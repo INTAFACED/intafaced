@@ -3,12 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { SupportVerificationChecks, SupportVerificationView, VerificationReply } from '@/lib/support/verification';
 import { VerificationGateView, type VerificationGateViewProps } from './support-verification-gate';
 
-/**
- * J-support-public-20 #2 on the desk ("Verify the customer", RC-support-public-01): how many of the two checks match, both
- * check inputs with the service that answers each, the three reads disabled with the named blocker until the gate holds,
- * and refusals as svc-support gave them.
- */
-
 const T1 = '22222222-2222-4222-8222-222222222222';
 const W1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OP = '33333333-3333-4333-8333-333333333333';

@@ -1,23 +1,12 @@
-/**
- * Genuine-communication policy (BK-safe-02, bank-security-support-040).
- *
- * The owner publishes how we contact customers: the official domains our
- * messages come from, the statement that we never ask a customer to move money,
- * the channels we use, whether an SMS ever carries a link, and where to report a
- * phishing attempt. Every field is owner input; none is defaulted and no copy is
- * seeded. A version is append-only and needs a second person's approval. Until a
- * version exists the public read says `not_published`, never an empty policy.
- */
-
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
-import { OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
 
 export const CONTACT_CHANNELS = ['email', 'sms', 'push', 'in_app', 'phone'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
-export const CONTACT_POLICY_DOMAINS_MAX = 20;
-export const CONTACT_POLICY_TEXT_MAX = 2000;
+const CONTACT_POLICY_DOMAINS_MAX = 20;
+const CONTACT_POLICY_TEXT_MAX = 2000;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export type ContactPolicyCopy = {
@@ -81,8 +70,7 @@ export class MemoryContactPolicyStore implements ContactPolicyStore {
   }
 }
 
-/** Refuses a blank field, a malformed domain, an unknown channel or over-long copy. Nothing is defaulted. */
-export function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
+function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
   const statement = input.neverAskStatement?.trim() ?? '';
   const report = input.phishingReport?.trim() ?? '';
   const domains = [...new Set((input.officialDomains ?? []).map((d) => d.trim().toLowerCase()))];
@@ -128,16 +116,19 @@ export class ContactPolicy {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** The newest published version, or `not_published`. Signed-out readers see this. */
   async current(): Promise<ContactPolicyWire> {
     return toWire(await this.store.latest());
   }
 
-  /** What a second person approves: the exact copy, bound to the version it replaces. */
   async proposal(input: ContactPolicyInput) {
     const copy = validateContactPolicy(input);
     const version = (await this.store.latest())?.version ?? 0;
-    return { targetId: 'contact_policy', expectedVersion: String(version), payloadHash: payloadHashOf({ ...copy, version }) };
+    return {
+      actionType: OPS_CONFIG_ACTION,
+      targetId: 'contact_policy',
+      expectedVersion: String(version),
+      payloadHash: payloadHashOf({ ...copy, version }),
+    };
   }
 
   async publish(

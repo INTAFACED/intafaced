@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { StatusPage } from '@intafaced/contracts';
 import { statusPageSchema, statusBadgeInputSchema, statusBadgeSchema, STATUS_UPTIME_DAYS_MAX } from '@intafaced/contracts/status-page';
 import { router, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
@@ -11,7 +10,7 @@ import { TemplateError, type IncidentTemplate, type IncidentTemplates } from './
 import { statusSubscriptionsRouter } from './subscriptions-router.js';
 import { MaintenanceError, type MaintenanceLifecycle, type MaintenanceWindow } from '../notices/maintenance.js';
 import { toOperatorNotice } from '../notices/board.js';
-import { POSTMORTEMS_LIST_MAX, PostmortemError, type Postmortem, type Postmortems } from './postmortems.js';
+import { PostmortemError, type Postmortem, type Postmortems } from './postmortems.js';
 import {
   postmortemOutput,
   definitionOutput,
@@ -29,6 +28,7 @@ import {
   NOTIFY_STATUS_PAGE_READ,
   NOTIFY_STATUS_PAGE_RECORD,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
 } from '@intafaced/contracts/notify-status-page-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { notifyRefusal } from '../record-refusal.js';
@@ -37,24 +37,12 @@ export type StatusPageDeps = {
   book: StatusPageBook;
   notices: NoticeBoard | null;
   subscriptions?: StatusSubscriptions;
-  /** Incident templates (SP-status-02). Absent, the template calls answer `notify.status_page_unavailable`. */
   templates?: IncidentTemplates;
-  /** Incident postmortems (SP-status-02). Absent, the postmortem calls answer `notify.status_page_unavailable`. */
   postmortems?: Postmortems;
-  /** Scheduled maintenance lifecycle (SP-status-03). Absent, its calls answer `notify.status_page_unavailable`. */
   maintenance?: MaintenanceLifecycle;
-  /** NOTIFY_PUBLIC_ORIGIN: the site address badge and subscription links use. Unset, the founders' read says so. */
   publicOrigin?: string | null;
   now?: () => Date;
 };
-
-/** What a visitor reads: who wrote it stays with the founders. */
-const publishedPostmortemOutput = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  publishedAt: z.string(),
-});
 
 const maintenanceWire = (w: MaintenanceWindow) =>
   maintenanceWindowOutput.parse({
@@ -88,10 +76,8 @@ function requireTemplates(templates: IncidentTemplates | undefined): IncidentTem
   return templates;
 }
 
-/** The page as a visitor reads it now: definition, latest readings, the uptime window and the incident feed. */
 export async function readStatusPage({ book, notices }: StatusPageDeps, at: Date): Promise<StatusPage> {
   const definition = await book.definition();
-  // Incidents resolved inside the uptime window are listed; with the window blank, the feed's own maximum.
   const days = definition.uptimeDays ?? STATUS_UPTIME_DAYS_MAX;
   const ids = definition.components.map((c) => c.id);
   const [latest, window, feed] = await Promise.all([
@@ -104,10 +90,6 @@ export async function readStatusPage({ book, notices }: StatusPageDeps, at: Date
   return statusPageSchema.parse(buildStatusPage({ definition, latest, window, feed, at }));
 }
 
-/**
- * The public status page (SP-status-01). `read` is signed-out. `configure` and `record` are founder calls under the same
- * scope as the notice board (`admin:write`, module notify); `configure` names the revision it read and a reason.
- */
 export function statusPageRouter(deps?: StatusPageDeps) {
   const now = () => deps?.now?.() ?? new Date();
   async function call<T>(run: (deps: StatusPageDeps) => Promise<T>): Promise<T> {
@@ -186,10 +168,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
       notifyRefusal,
     ),
 
-    /**
-     * Incident templates (SP-status-02): founders only, like the definition. Nothing is seeded, so an empty list is the
-     * honest answer until a founder defines one.
-     */
     templates: router({
       list: mountRecord(
         NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
@@ -213,20 +191,10 @@ export function statusPageRouter(deps?: StatusPageDeps) {
       ),
     }),
 
-    /**
-     * Postmortems (SP-status-02): written by founders on a resolved incident, published with a second founder's approval,
-     * read by anyone once published.
-     */
     postmortems: router({
-      published: publicProcedure
-        .input(
-          z
-            .object({ limit: z.number().int().min(1).max(POSTMORTEMS_LIST_MAX).default(50) })
-            .strict()
-            .optional(),
-        )
-        .output(z.array(publishedPostmortemOutput))
-        .query(({ input }) =>
+      published: mountRecord(
+        NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+        ({ input }) =>
           call(async ({ postmortems }) =>
             (await requirePostmortems(postmortems).published(input?.limit ?? 50)).map((p) => ({
               incidentId: p.incidentId,
@@ -235,7 +203,8 @@ export function statusPageRouter(deps?: StatusPageDeps) {
               publishedAt: p.publishedAt!,
             })),
           ),
-        ),
+        notifyRefusal,
+      ),
       forIncidents: mountRecord(
         NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
         ({ input }) =>
@@ -261,10 +230,6 @@ export function statusPageRouter(deps?: StatusPageDeps) {
       ),
     }),
 
-    /**
-     * Scheduled maintenance (SP-status-03): the founders' desk of windows with their derived state, moves and reminders,
-     * and the operator's moves. Drafting and the four-eyes publish are the notice board's (`notify.draftNotice` and on).
-     */
     maintenance: router({
       windows: mountRecord(
         NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,

@@ -3,16 +3,13 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 import { AccountAppeals } from './AccountAppeals';
+import { callAs } from '../../shared/api';
+import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 
-/**
- * I-signin-sessions-22: the account status card on /uc/account. It lists what the person can still do and what they
- * cannot, and each restriction with its reason, its start and how it ends, all from identity's `accountStatus.mine`.
- * An active account blocks nothing. A restriction staff gave no coded reason reads "No reason recorded".
- */
 export function AccountStatus() {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -20,7 +17,7 @@ export function AccountStatus() {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'accountStatus.mine', undefined, accountStatusSchema, { signal })
+        ? callAs(api, IDENTITY_ACCOUNT_STATUS_MINE, undefined, accountStatusSchema, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     `account-status:${userId}`,
   );
@@ -38,7 +35,6 @@ export function AccountStatus() {
       );
     const status = resource.data;
     if (!status) return null;
-    // A staff close with a grace date (J-identity-14 #1): closed, but open to withdraw until the date.
     const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
     return (
       <div>
@@ -49,7 +45,6 @@ export function AccountStatus() {
             <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
           )}
         </p>
-        {/* The two lists one under the other, each from the start: a wrapping toolbar centred the short one mid-list. */}
         <div className="lt-stack">
           <div>
             <h3>
@@ -107,17 +102,14 @@ export function AccountStatus() {
   );
 }
 
-/** Each restriction with its reason, its start, whether it stops anything and how it ends; shared with /verification. */
 export function RestrictionList({
   restrictions,
   labelledBy,
 }: {
   restrictions: readonly AccountRestriction[];
-  /** The id of the heading that names this list, when one does. */
   labelledBy?: string;
 }) {
   const { t, Copy } = copy.useCopy();
-  // The capability names /verification already uses, so a capability reads the same on both pages.
   const capabilities = verificationCapabilitiesCopy.useCopy();
   const { timeZone } = usePreferences();
   const lift = (r: AccountRestriction) => {
@@ -180,7 +172,20 @@ export function RestrictionList({
           </strong>{' '}
           {reason(r)} {r.since && <Copy k="since" params={{ time: stamp(r.since, timeZone) }} />}{' '}
           {r.kind === 'trading_restricted' && <Copy k="stops_trading_restricted" />}
-          {r.kind === 'capability_off' && <Copy k={r.blocks.length > 0 ? 'capabilityStops' : 'capabilityStopsNothing'} />} {lift(r)}
+          {r.kind === 'capability_off' && (
+            <Copy
+              k={
+                r.blocks.includes('trade')
+                  ? 'capabilityStopsTrade'
+                  : r.blocks.includes('withdraw_to_address')
+                    ? 'capabilityStopsTransfer'
+                    : r.blocks.length > 0
+                      ? 'capabilityStops'
+                      : 'capabilityStopsNothing'
+              }
+            />
+          )}{' '}
+          {lift(r)}
         </li>
       ))}
     </ul>

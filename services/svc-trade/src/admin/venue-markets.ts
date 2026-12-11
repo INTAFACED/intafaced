@@ -1,25 +1,6 @@
-/**
- * The venue markets desk (J-cex-spot-16): which markets of the outside venue INTAFACED shows, our routing state for each,
- * our largest routed order, and a scheduled delisting, each written by two operators. The venue's own state and largest
- * order are read live and shown beside ours.
- *
- *   admin.venueMarkets.list               every venue market and every listing we hold, ours beside the venue's (admin:read)
- *   admin.venueMarkets.listingSet         list a market, or move its opening time          `trade.venue_listing_set`
- *   admin.venueMarkets.routingSet         show | close_only | stop                         `trade.venue_routing_set`
- *   admin.venueMarkets.limitsSet          our largest order size and notional              `trade.venue_limits_set`
- *   admin.venueMarkets.delistingSchedule  the date the market leaves; one dated notice     `trade.venue_delisting_schedule`
- *
- * Each write consumes identity's two-person approval (the proposer cannot approve their own: identity refuses
- * `action_approval.same_person`), bound to the target, the version the operators saw and the hash of exactly what is
- * written. The approval id is the business key: a retry of an approved write writes nothing new and answers the version
- * it wrote. A blank or malformed value refuses by name before any approval is spent.
- *
- * Money: none. A routing state, a limit or a delisting moves nothing and cancels nothing; open venue orders stay as they
- * are on the venue, and no ledger recipe is imported here.
- */
 import { compare, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
-import { isTestVenue, type UserVenue, type UserVenueMarket } from '@intafaced/venue-contracts';
+import { isTestVenue, venueSymbolBody, type UserVenue, type UserVenueMarket } from '@intafaced/venue-contracts';
 import {
   delistingNoticeKey,
   VENUE_ROUTING_STATES,
@@ -45,24 +26,17 @@ export const VENUE_ROUTING_SET_ACTION = 'trade.venue_routing_set' as const;
 export const VENUE_LIMITS_SET_ACTION = 'trade.venue_limits_set' as const;
 export const VENUE_DELISTING_SCHEDULE_ACTION = 'trade.venue_delisting_schedule' as const;
 
-/** The approval target of a market's listing line (listing, routing and delisting share one version line). */
 export const venueListingTarget = (venueId: string, symbol: string) => `venue-listing:${venueId}:${symbol}`;
-/** The approval target of a market's routed-order limits. */
 export const venueLimitsTarget = (venueId: string, symbol: string) => `venue-limits:${venueId}:${symbol}`;
 
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 
-/** An exact unsigned decimal in its one canonical spelling (no trailing fraction zeros), the form every hash binds. */
 export function canonicalVenueDecimal(value: string): string {
   const [whole, frac = ''] = value.split('.');
   const f = frac.replace(/0+$/, '');
   return f === '' ? whole! : `${whole}.${f}`;
 }
 
-/**
- * A time as the canonical ISO string the hash binds, or null when it is not a real time: ISO with its zone, and every
- * field in range (no 2026-02-30, no 24:00, no +25:00), so a time never silently rolls over into another day.
- */
 export function canonicalVenueTime(value: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value.trim());
   if (!m) return null;
@@ -100,17 +74,14 @@ export function venueDelistingPayloadHash(b: {
   return payloadHash({ actionType: VENUE_DELISTING_SCHEDULE_ACTION, ...b });
 }
 
-/** One write. The venue is the door's connected venue (one per deployment); its id is bound into every hash. */
 interface WriteBase {
   readonly symbol: string;
-  /** The version the operators saw: `0` when there is none yet. */
   readonly expectedVersion: string;
   readonly reason: string;
   readonly approvalId: string;
   readonly operationId: string;
 }
 export interface VenueListingSetInput extends WriteBase {
-  /** When the market opens on INTAFACED (ISO). Blank or null refuses `trade.venue_listing_opening_window_blank`. */
   readonly opensAt: string | null;
 }
 export interface VenueRoutingSetInput extends WriteBase {
@@ -125,7 +96,6 @@ export interface VenueDelistingScheduleInput extends WriteBase {
 }
 
 export interface VenueMarketsDeps {
-  /** The connected venue; `null` when the user-venue door is off (every door refuses `trade.user_venue_off`). */
   readonly venue: (() => Promise<UserVenue>) | null;
   readonly store: VenueListingStore;
   readonly approvals: ApprovalBook;
@@ -170,7 +140,6 @@ function noticeView(n: VenueDelistingNotice | null) {
   return n ? { noticeKey: n.noticeKey, delistsAt: n.delistsAt.toISOString(), publishedAt: iso(n.publishedAt) } : null;
 }
 
-/** Rows by symbol, each symbol's rows in the order given (the store answers by symbol then version). */
 function groupBySymbol<T extends { symbol: string }>(rows: readonly T[]): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const row of rows) {
@@ -195,10 +164,6 @@ export class VenueMarketsAdmin {
     return market;
   }
 
-  /**
-   * Every venue market and every listing we hold, ours beside the venue's own state and largest order. A read only: it
-   * publishes and writes nothing (a pending notice is sent right after its commit, or by the background retry).
-   */
   async list(principal: Principal) {
     requireOperator(principal);
     const venue = await this.connected();
@@ -228,7 +193,6 @@ export class VenueMarketsAdmin {
         kind: m?.kind ?? null,
         baseAsset: m?.baseAsset ?? null,
         quoteAsset: m?.quoteAsset ?? null,
-        // The venue's own word: null where it reports none, and `listed: false` once the venue no longer lists it.
         venue: {
           listed: m !== null,
           status: m?.status ?? null,
@@ -254,7 +218,8 @@ export class VenueMarketsAdmin {
 
   private symbolOf(input: WriteBase): { venueSymbol: string } {
     const s = (input.symbol ?? '').trim();
-    if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(s)) throw new TradeOpsError('trade.venue_symbol_invalid', 'symbol is not a venue symbol');
+    if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(venueSymbolBody(s)))
+      throw new TradeOpsError('trade.venue_symbol_invalid', 'symbol is not a venue symbol');
     return { venueSymbol: s };
   }
 
@@ -263,10 +228,6 @@ export class VenueMarketsAdmin {
     return Number(text.trim());
   }
 
-  /**
-   * One listing-line write: replay by approval, stale check, consume, append. If the append fails after the approval was
-   * consumed, nothing was written and the approval is spent; the operators approve again.
-   */
   private async writeListing(
     principal: Principal,
     input: WriteBase,
@@ -283,7 +244,6 @@ export class VenueMarketsAdmin {
       if (replay.venueId !== venueId || replay.symbol !== input.symbol || !same(replay)) {
         throw new TradeOpsError('approval_reused', 'this approval already wrote a different change');
       }
-      // A replay answers what was written; a notice still pending is the background retry's to send.
       return this.answerListing(replay);
     }
     const expected = this.version(input.expectedVersion, 'trade.venue_listing_stale');
@@ -326,7 +286,6 @@ export class VenueMarketsAdmin {
       throw new TradeOpsError('trade.venue_listing_stale', 'another approved change landed first; the approval is spent, approve again');
     }
     const stored = (await this.deps.store.listingByApproval(input.approvalId))!;
-    // The notice row is written with the version; it is sent now, and again by the next run if the bus did not take it.
     await publishPendingDelistingNotices(this.deps.store, this.deps.notices, this.deps.now);
     return this.answerListing(stored);
   }
@@ -420,7 +379,6 @@ export class VenueMarketsAdmin {
       venueDelistingPayloadHash({ venueId, symbol: venueSymbol, delistsAt, expectedVersion: input.expectedVersion.trim(), reason }),
       (current) => {
         if (!current) throw new TradeOpsError('trade.venue_listing_missing', `${venueSymbol} has no listing; list it first`);
-        // One dated notice per market: a date once scheduled is not moved through this door.
         if (current.delistsAt) {
           throw new TradeOpsError(
             'trade.venue_delisting_already_scheduled',
@@ -480,7 +438,6 @@ export class VenueMarketsAdmin {
     if ((current?.version ?? 0) !== expected) {
       throw new TradeOpsError('trade.venue_limit_stale', `expected version ${expected}; the limits are at ${current?.version ?? 0}`);
     }
-    // Never above the venue's own: a venue that reports no largest order cannot prove it, so nothing is written.
     const market = await this.venueMarket(venue, venueSymbol);
     if (market.maxOrderQty === null || market.maxOrderNotional === null) {
       throw new TradeOpsError('trade.venue_limit_unknown', `${venue.venue.id} does not report its largest order on ${venueSymbol}`);

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { ADDRESS_BOOK_LABEL_MAX, WALLET_GROUP_NAME_MAX } from '@intafaced/contracts/protocol-address-book';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Field, Panel } from '../volt/parts';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { walletGroupPath } from '../routes';
 import type { AddressBook } from './address-book-api';
@@ -12,11 +12,6 @@ import { bookMessage, useAddressBook, type BookFailure } from './useAddressBook'
 
 type Book = { kind: 'idle' } | { kind: 'opening' } | { kind: 'ready'; book: AddressBook } | { kind: 'closed'; failure: BookFailure };
 
-/**
- * The address book and wallet groups (D-portfolio-wallet-03). Kept by svc-protocol for this wallet address, so a contact
- * saved here is there on another device: the book opens with a sign-in the wallet signs (it moves nothing), and every
- * call carries that session. A group is this wallet and some of its contacts; its page shows their combined activity.
- */
 export function AddressBookPanel() {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
@@ -30,14 +25,11 @@ export function AddressBookPanel() {
   const [grouping, setGrouping] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const turn = useRef(0);
-  // The wallet the page shows now: a call that returns after the wallet changed leaves the new wallet's book alone.
   const current = useRef(address);
   current.current = address;
 
-  // Words are chosen as the page renders: `t` is a new function on every render, so no effect or callback holds it.
   const fail = (failure: BookFailure) => bookMessage(t, failure);
 
-  /** Reads the book; opens the session first when there is none. A quiet re-read keeps the tables on screen meanwhile. */
   const load = useCallback(
     async (quiet = false) => {
       const mine = ++turn.current;
@@ -49,14 +41,15 @@ export function AddressBookPanel() {
     [run],
   );
 
-  useEffect(() => {
-    // The book is this wallet's: a new or changed wallet reads its own, and no wallet shows none.
-    if (address) void load();
-    else {
+  useWhenSet(address, () => void load());
+  const [bookFor, setBookFor] = useState(address);
+  if (bookFor !== address) {
+    setBookFor(address);
+    if (!address) {
       turn.current++;
       setBook({ kind: 'idle' });
     }
-  }, [address, load]);
+  }
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -271,18 +264,17 @@ function NewGroupDialog({
         />
         <fieldset>
           <legend>{t('groupMembers')}</legend>
-          <Checkbox
-            label={t('groupThisWallet')}
-            checked={chosen.has(book.owner)}
-            onChange={(event) => toggle(book.owner, event.target.checked)}
-          />
+          <Checkbox checked={chosen.has(book.owner)} onCheckedChange={(checked) => toggle(book.owner, checked)}>
+            {t('groupThisWallet')}
+          </Checkbox>
           {book.contacts.map((contact) => (
             <Checkbox
               key={contact.id}
-              label={contact.label}
               checked={chosen.has(contact.address)}
-              onChange={(event) => toggle(contact.address, event.target.checked)}
-            />
+              onCheckedChange={(checked) => toggle(contact.address, checked)}
+            >
+              {contact.label}
+            </Checkbox>
           ))}
         </fieldset>
         {problem && <p role="alert">{problem}</p>}

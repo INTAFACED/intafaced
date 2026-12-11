@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Dialog, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentGuardrailsCopy, hasGuardrailWords } from './agent-guardrails-copy';
 import {
@@ -27,18 +27,12 @@ import {
   AGENTS_OWN_APPROVALS,
   AGENTS_OWN_TOOL_TRY,
 } from '@intafaced/contracts/agents-own-procedures';
-
-/**
- * An own agent's Rules and Permissions pages, and the tool test on its Test page (AG-guardrails-01, AG-guardrails-02).
- * Every answer comes from svc-agents: a rule saves or is refused at save with its code; a call of a kind of tool the
- * person has not allowed is refused until they allow it on the consent card; a call a rule asks about is an approval
- * request and the tool has not run. Nothing here moves money.
- */
+import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentGuardrailsCopy.useCopy>['t'];
 const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbidden', 'not_mounted']);
-/** The service's own refusal code, or null for a timeout or anything else the app must word itself. */
 const refusalCode = (failed: Failed): string | null =>
   REFUSAL_REASONS.has(failed.reason) && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
@@ -69,19 +63,17 @@ const CODES = [
   'agents.identity.owner_inactive',
 ] as const;
 
-/** A refusal as words with its code beside them, or the app's own account of a failure that is not one. */
 export function Answer({ failed }: { failed: Failed }) {
   const { t } = agentGuardrailsCopy.useCopy();
   const refusal = refusalWords(t, failed);
   if (!refusal) return <Failure result={failed} />;
   return (
     <p role="alert">
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalReference code={refusal.code} />
     </p>
   );
 }
 
-/** A refusal's code and its words, as Answer says them; null for a failure that is not a refusal of svc-agents'. */
 export function refusalWords(t: Words, failed: Failed): { code: string; words: string } | null {
   const code = refusalCode(failed);
   if (!code) return null;
@@ -94,14 +86,12 @@ export function refusalWords(t: Words, failed: Failed): { code: string; words: s
   return { code, words };
 }
 
-/** A request's state in words: an approved one says whether its tool has run yet. */
 export function requestStateWords(t: Words, row: Pick<OwnAgentApprovalRequest, 'status' | 'ranAt'>): string {
   if (row.status === 'approved') return t(row.ranAt ? 'request_ran' : 'request_approved');
   return t(`request_${row.status}`);
 }
 
 const slug = (tool: string) => tool.replaceAll('.', '_');
-/** A tool in words, or its name when the copy has none. */
 export function toolWords(t: Words, tool: string): string {
   const key = `tool_${slug(tool)}`;
   return hasGuardrailWords(key) ? t(key) : tool;
@@ -114,7 +104,6 @@ const classWords = (t: Words, dataClass: OwnAgentDataClass) => t(`class_${dataCl
 const ruleWords = (t: Words, rule: Pick<OwnAgentRule, 'tool' | 'choice'>) =>
   t(`rule_${rule.choice}`, { action: actionWords(t, rule.tool) });
 
-/** The Rules page: the person's standing rules for this agent, one per tool. */
 export function RulesPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentGuardrailsCopy.useCopy();
@@ -185,7 +174,9 @@ function RulesForm({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRule[] 
       )}
       {saved ? <p role="status">{t('ruleSaved')}</p> : null}
       {refused ? <Answer failed={refused} /> : null}
-      <h3>{t('yourRules')}</h3>
+      <Text as="h3" variant="label">
+        {t('yourRules')}
+      </Text>
       {rules.length ? (
         <ul aria-label={t('yourRules')}>
           {rules.map((rule) => (
@@ -199,7 +190,6 @@ function RulesForm({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRule[] 
   );
 }
 
-/** The kinds of tools an agent's tools touch, in catalogue order, from the service's own catalogue. */
 function classesOf(agent: OwnAgent, catalogue: OwnAgentCatalogue): OwnAgentDataClass[] {
   const classes: OwnAgentDataClass[] = [];
   for (const tool of catalogue.tools) {
@@ -208,7 +198,6 @@ function classesOf(agent: OwnAgent, catalogue: OwnAgentCatalogue): OwnAgentDataC
   return classes;
 }
 
-/** The Permissions page: the acts-as-you statement and each kind of tool the agent uses, with its consent. */
 export function PermissionsPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentGuardrailsCopy.useCopy();
@@ -218,7 +207,9 @@ export function PermissionsPage({ agent }: { agent: OwnAgent }) {
     <>
       <Panel title={t('permissionsTitle')}>
         <p data-testid="acts-as-you">{t('actsAsYou')}</p>
-        <h3>{t('classesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('classesTitle')}
+        </Text>
         <Read resource={catalogue.resource} retry={catalogue.reload}>
           {(offered) => (
             <Read resource={consents.resource} retry={consents.reload}>
@@ -281,10 +272,6 @@ function Consents({ agent, classes, stored }: { agent: OwnAgent; classes: OwnAge
   );
 }
 
-/**
- * The tool test on the Test page: one call of one of the agent's tools in its session, through the same gates the agent's
- * calls pass. A kind of tool not yet allowed opens the consent card; a call a rule asks about lands in Approval requests.
- */
 export function TryTool({
   agent,
   session: [sessionId, setSessionId],
@@ -303,8 +290,6 @@ export function TryTool({
   const [allowed, setAllowed] = useState<OwnAgentDataClass | null>(null);
   const [busy, setBusy] = useState(false);
   const [requestsVersion, setRequestsVersion] = useState(0);
-  // Each press is its own call: a business key from this visit, the session and a count, so a retried request is the
-  // same call (one approval request at most) and a new press is a new one.
   const presses = useRef(0);
   const visit = useRef(Date.now().toString(36));
 
@@ -423,7 +408,6 @@ export function TryTool({
   );
 }
 
-/** The calls of this agent a rule held for the person, newest first. None of them has run. */
 function ApprovalRequests({ agent, version }: { agent: OwnAgent; version: number }) {
   const api = useApi();
   const { t } = agentGuardrailsCopy.useCopy();
@@ -439,7 +423,7 @@ function ApprovalRequests({ agent, version }: { agent: OwnAgent; version: number
             <DataTable label={t('requestsTitle')} headers={[t('requestWhen'), t('requestAction'), t('requestInput'), t('requestState')]}>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{new Date(row.createdAt).toLocaleString()}</td>
+                  <td>{localeDateTime(new Date(row.createdAt))}</td>
                   <td>{toolWords(t, row.tool)}</td>
                   <td>
                     {Object.entries(row.input)

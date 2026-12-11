@@ -1,17 +1,3 @@
-//! Slice `business-payouts`' database suite: the checks of `business/business-payouts.db.test.ts` (J-bank-21), each through
-//! the door, on a real Postgres, with the TEST partner bank holding the business's money (`business_kit`'s ledger
-//! stand-in counts every post, and none may be made).
-//!
-//! Ported as written: importing holds and moves nothing; under the threshold a run is one instruction carrying every
-//! valid line, sent once; the partner refuses recipients that do not add up; a run id cannot be reused on another file
-//! or left blank; the same import at once is one run; at or above the threshold a different approver; an unfunded run
-//! stays a draft and a lost answer is read back by its key; a contractor batch under the approval rules, once; with no
-//! partner the batch is kept refused `rail.bank`; self-onboarding once and crypto payroll signed by the business's own
-//! wallet only, the same month at once being one run. The CSV test is `csv.rs`' unit test.
-//!
-//! Differences in how the TypeScript sets the scene, the checks unchanged: the approver joins as a `checker` through
-//! `business.addMember` where the TypeScript invites them (slice `business-team`, not ported yet), and the approval
-//! rule is written as its row where the TypeScript calls `businessTeam.addRule`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -56,7 +42,6 @@ fn amt(v: &str) -> Amount {
     parse_amount(v).unwrap()
 }
 
-/// A TEST wallet key, public and made for this test only.
 fn key(seed: &str) -> SigningKey {
     SigningKey::from_slice(&Keccak256::digest(seed.as_bytes())).unwrap()
 }
@@ -81,7 +66,6 @@ fn address_of(k: &SigningKey) -> String {
     )
 }
 
-/// What a wallet's `personal_sign` returns: the EIP-191 digest signed, `r || s || v` with v 27/28.
 fn personal_sign(message: &str, k: &SigningKey) -> String {
     let (sig, id) = k.sign_prehash_recoverable(&personal_message_hash(message));
     let rs: [u8; 64] = sig.to_bytes().into();
@@ -108,7 +92,6 @@ fn now() -> Instant {
     svc_bank::door::system_now()
 }
 
-/// What the partner holds for the business.
 fn held(b: &Bank, account_id: &str) -> Amount {
     partner(b)
         .lock()
@@ -117,7 +100,6 @@ fn held(b: &Bank, account_id: &str) -> Amount {
         .unwrap()
 }
 
-/// The business's moves at the partner, newest first.
 fn moves(b: &Bank, account_id: &str) -> Vec<svc_bank::partner::Move> {
     partner(b).lock().moves(
         &format!("business:{account_id}"),
@@ -165,7 +147,6 @@ fn st(v: &str) -> Json {
     Json::str(v)
 }
 
-/// The owner's business, its money at the TEST partner (TEST `funded` USDT), threshold 500, an approver on the team.
 fn business(b: &Bank, funded: &str, at_partner: bool) -> String {
     if at_partner {
         ok(b, OWNER, "testPartner.set", &j(r#"{"custody":"off"}"#));
@@ -254,7 +235,6 @@ fn importing_holds_and_moves_nothing_and_under_the_threshold_it_is_one_instructi
     assert_eq!(s(&sent, "status"), "sent");
     assert_eq!(s(&sent, "partnerKey"), bulk_pay_key(&run_id));
     assert_eq!(held(&b, &account_id), amt("700"));
-    // Confirmed again: the same run, still one instruction.
     assert_eq!(
         s(
             &ok(&b, OWNER, "businessPayouts.confirmRun", &run_input(&run_id)),
@@ -265,7 +245,6 @@ fn importing_holds_and_moves_nothing_and_under_the_threshold_it_is_one_instructi
     let out = moves_under(&b, &account_id, &bulk_pay_key(&run_id));
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].amount, amt("300"));
-    // The one instruction carries every valid line as its recipients, and nothing from the report.
     let payees: Vec<(String, String, Amount, Option<String>)> = out[0]
         .payees
         .clone()
@@ -760,7 +739,6 @@ fn contractor_self_onboarding_once_and_each_crypto_payroll_run_signed_by_the_bus
     assert_eq!(s(first, "status"), "signed");
     assert_eq!(s(first, "walletAddress"), address);
 
-    // The business replaces its wallet: a run prepared for the old one is no longer signed by it.
     let later = items(prepare("2027-01").ok().get("runs").unwrap())
         .into_iter()
         .find(|r| s(r, "period") == "2027-01")
@@ -776,7 +754,6 @@ fn contractor_self_onboarding_once_and_each_crypto_payroll_run_signed_by_the_bus
     );
     connect(&next, &other_key()).ok();
     sign(&later, &business_key()).refused("bank.payroll_wallet_missing");
-    // The same month pressed several times at once is one run with its payslips once, and no caller gets 23505.
     for month in 3..=12 {
         let period = format!("2027-{month:02}");
         let raced: Vec<String> = std::thread::scope(|scope| {
@@ -802,7 +779,70 @@ fn contractor_self_onboarding_once_and_each_crypto_payroll_run_signed_by_the_bus
             1
         );
     }
-    // INTAFACED holds none of it: the partner balance and the ledger are untouched.
     assert_eq!(held(&b, &account_id), amt("1000"));
     ledger_untouched(&b);
+}
+
+#[test]
+fn concurrent_identical_batches_both_return_the_paid_batch() {
+    use std::time::{Duration, Instant as Clock};
+
+    let Some(b) = bank() else { return };
+    let account = business(&b, "1000", true);
+    let contractor = uuid();
+    add_contractor(&b, &account, &contractor, IBANS[0]);
+    let invoice = add_invoice(&b, &contractor, "TEST-CONCURRENT", "50");
+    let invoice_id = s(&items(invoice.get("invoices").unwrap())[0], "id");
+    let batch_id = uuid();
+    let body = pay_batch(&account, &batch_id, &invoice_id);
+
+    let mut blocker = b.sql();
+    let mut lock = blocker.transaction().unwrap();
+    lock.query_one(
+        "SELECT 1 FROM bank.business_contractor_invoices WHERE id = $1::text::uuid FOR UPDATE",
+        &[&invoice_id],
+    )
+    .unwrap();
+    let mut observer = b.sql();
+
+    let (first, second) = std::thread::scope(|scope| {
+        let ask = || call(&b, OWNER, WRITE, "businessPayouts.payBatch", &body);
+        let first = scope.spawn(ask);
+        let second = scope.spawn(ask);
+        let deadline = Clock::now() + Duration::from_secs(5);
+        let both_waiting = loop {
+            let waiting: i64 = observer
+                .query_one(
+                    "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND pid <> pg_backend_pid()
+                   AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF i%'",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            if waiting == 2 {
+                break true;
+            }
+            if Clock::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        lock.commit().unwrap();
+        assert!(
+            both_waiting,
+            "both requests must be past the existing-batch lookup"
+        );
+        (first.join().unwrap(), second.join().unwrap())
+    });
+
+    assert_eq!(
+        moves_under(&b, &account, &contractor_batch_key(&batch_id)).len(),
+        1
+    );
+    for answer in [first, second] {
+        let row = answer.ok();
+        assert_eq!(s(&row, "id"), batch_id);
+        assert_eq!(s(&row, "status"), "sent");
+    }
 }

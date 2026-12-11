@@ -1,28 +1,31 @@
+import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
+import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
 import { agentSessionCopy as sessionCopy } from './agents-session-copy';
 import { usePreferences } from '../../shared/preferences';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
+import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
+import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
+import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
 import { Campaigns } from './Campaigns';
-import { AgentsCatalogue, refusalKeyWords, refusalWords } from './AgentsCatalogue';
+import { AgentsCatalogue, agentRefusal, coachReasonWords, refusalKeyWords } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
 import { preservePaperHref } from './trade-context';
 import { type NavigatorOrder } from '@intafaced/contracts/agents-onchain';
 import { BackgroundRunStart } from './AgentRun';
 import { ResearchProvenance, ResearchReply } from './ResearchProvenance';
-import { researchProvenanceSchema, type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
+import { type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
 import { NavigatorCapLine, NavigatorOrderView, NavigatorOrders, NavigatorTradeRefusalView, useNavigatorTrading } from './NavigatorOrders';
 import { AgentsActivity, AgentsDashboard, AgentsUsage, RunTraces } from './AgentsReview';
 import { agentsReviewCopy } from './agents-review-copy';
@@ -43,69 +46,14 @@ import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-const uuid = z.string().guid();
-const routeSchema = z.object({
-  task: z.string(),
-  maxOutputTokens: z.number().int().positive().safe(),
-  capability: z.enum(['complete', 'stream', 'embed']),
-  /** Null when the deployment publishes no rate for the task: every run of it refuses. */
-  inputPerMillion: decimalSchema.nullable(),
-  outputPerMillion: decimalSchema.nullable(),
-  assetId: z.string().min(1),
-});
+import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
+import { inspectionSchema } from './Agents-stored';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
-const definition = z.object({
-  agentId: z.string(),
-  version: z.number().int().positive().safe(),
-  enabled: z.boolean(),
-  tools: z.array(
-    z.object({
-      name: z.string(),
-      module: z.string(),
-      mode: z.enum(['read', 'write']),
-      requiresApproval: z.boolean(),
-      maxCallsPerSession: z.number().int().nullable(),
-    }),
-  ),
-  limits: z.object({
-    maxActionsPerSession: z.number().int().positive().safe(),
-    maxOutputTokensPerCall: z.number().int().positive().safe(),
-    maxSpendPerSession: decimalSchema.nullable(),
-    allowedModules: z.array(z.string()),
-    allowedTasks: z.array(z.string()),
-  }),
-});
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
-const sessionSchema = z.object({
-  id: uuid,
-  agentId: z.string(),
-  guardrailVersion: z.number().int().positive().safe(),
-  status: z.enum(['open', 'closed']),
-  metered: z.boolean(),
-  openedAt: z.string().datetime({ offset: true }),
-  closedAt: z.string().datetime({ offset: true }).nullable(),
-});
-const actionSchema = z.object({
-  id: uuid,
-  sessionId: uuid,
-  agentId: z.string(),
-  sequence: z.number().int().nonnegative().safe(),
-  kind: z.enum(['session_open', 'session_close', 'completion', 'embedding', 'tool_call', 'usage_settlement']),
-  status: z.enum(['executed', 'refused', 'failed']),
-  tool: z.string().nullable(),
-  task: z.string().nullable(),
-  model: z.string().nullable(),
-  inputTokens: z.string().regex(/^\d+$/),
-  outputTokens: z.string().regex(/^\d+$/),
-  cost: decimalSchema,
-  refusalCode: z.string().nullable(),
-  messageKey: z.string(),
-  messageParams: z.record(z.string(), z.union([z.string(), z.number()])),
-  occurredAt: z.string().datetime({ offset: true }),
-});
 type AgentAction = z.infer<typeof actionSchema>;
 type Inspection = { owner: string; id: string; agentId: string };
-const inspectionSchema = z.object({ owner: uuid, id: uuid, agentId: z.string().min(1) });
 function readInspection(owner: string | null): Inspection | null {
   if (!owner) return null;
   try {
@@ -139,11 +87,9 @@ function actionList(limit: number, selected?: Inspection | null) {
       }
     });
 }
-/** The room's sections: each is a view of this one room, not an address of its own. */
 export type AgentTab = 'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'Product boundaries' | 'Campaigns';
 const TABS: readonly AgentTab[] = ['Catalogue', 'Sessions', 'Activity', 'Dashboard', 'Usage', 'Coach', 'Product boundaries', 'Campaigns'];
 
-/** The room's "Agent sections" row: one button per section, the open one pressed. */
 export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const labels: Readonly<Record<AgentTab, string>> = {
     Catalogue: agentsCatalogueCopy.t('tabCatalogue'),
@@ -155,9 +101,10 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
     'Product boundaries': copyText('agents.product.boundaries'),
     Campaigns: copyText('agents.campaigns'),
   };
+  const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
   return (
     <SectionTabs<AgentTab>
-      items={TABS.map((value) => ({ value, label: labels[value] }))}
+      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
       value={tab}
       onChange={onTab}
       label={copyText('agents.agent.sections')}
@@ -165,7 +112,6 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
   );
 }
 
-/** The open section of the Agents room, with every read, session and run it holds. */
 export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: boolean; tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -193,8 +139,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     [closing, setClosing] = useState(false),
     [closedNote, setClosedNote] = useState<string | null>(null),
     [closeFailure, setCloseFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null),
-    // The order the Navigator placed inside the cap the person signed (J-agents-19 #4), and a refused ask, which runs
-    // nothing and signs nothing.
     [placed, setPlaced] = useState<NavigatorOrder | null>(null),
     [askFailure, setAskFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null),
     [ordersRevision, setOrdersRevision] = useState(0),
@@ -202,13 +146,19 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
   const navigatorTrading = useNavigatorTrading(ordersRevision);
   const trading = navigatorTrading.resource.status === 'ready' ? navigatorTrading.resource.data : null;
   const [selectNotKept, setSelectNotKept] = useState(false);
+  const [inspectionFor, setInspectionFor] = useState(userId);
+  if (inspectionFor !== userId) {
+    setInspectionFor(userId);
+    setInspection(readInspection(userId));
+    setSessionFilter('');
+  }
   const selectedSession = inspection?.owner === userId ? inspection : null;
+  const inspected = useRef(selectedSession?.id);
+  inspected.current = selectedSession?.id;
   const activeOwner = useRef<string | null>(null);
   const active = activeOwner.current === userId && activeRecord?.agentId === agent ? activeRecord : null;
   const currentContext = useRef({ owner: userId, agent, sessionId: active?.id, task, ask });
   currentContext.current = { owner: userId, agent, sessionId: active?.id, task, ask };
-  /** Shows one session in history. A person's own choice is also kept by the service, so it follows them to a reload and
-   * another device; a default this device picked (`remember: false`) is not. */
   function inspect(row: Pick<AgentAction, 'sessionId' | 'agentId'>, { remember = true }: { remember?: boolean } = {}) {
     if (!userId) return;
     const next = { owner: userId, id: row.sessionId, agentId: row.agentId };
@@ -216,9 +166,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     try {
       localStorage.setItem(`intafaced:agents:selected:${userId}`, JSON.stringify(next));
-    } catch {
-      /* Inspection remains available in this view. */
-    }
+    } catch {}
     if (remember) void api.call(AGENTS_SESSION_SELECT, { sessionId: row.sessionId }).then((res) => setSelectNotKept(!res.ok));
   }
   function contextMatches(expected: typeof currentContext.current) {
@@ -267,7 +215,15 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
         ),
       `agent:${userId}:${agent}`,
     ),
-    stored = useResource((signal) => api.call(AGENTS_SESSION_SELECTED, undefined, { signal }), `agent-selected:${userId}`),
+    stored = useResource(
+      (signal) =>
+        api.call(AGENTS_SESSION_SELECTED, undefined, { signal }).then((res) => {
+          if (res.ok && res.data && userId && !signal.aborted && res.data.sessionId !== inspected.current)
+            inspect({ sessionId: res.data.sessionId, agentId: res.data.agentId }, { remember: false });
+          return res;
+        }),
+      `agent-selected:${userId}`,
+    ),
     log = useResource((signal) => callAs(api, AGENTS_LOG_MINE, { limit }, actionList(limit), { signal }), `agent-log:${userId}:${limit}`),
     sessionLog = useResource(
       (signal) =>
@@ -309,23 +265,13 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       `agent-inspect-detail:${userId}:${selectedSession?.id}`,
     ),
     coach = useResource((signal) => api.call(AGENTS_COACH_SESSION, { ask: coachQuery }, { signal }), `coach:${userId}:${coachQuery}`);
-  useEffect(() => {
-    setInspection(readInspection(userId));
-    setSessionFilter('');
-  }, [userId]);
-  // The session the person selected, as the service keeps it, wins over this device's copy.
   const storedSelection = stored.resource.status === 'ready' ? stored.resource.data : undefined;
-  useEffect(() => {
-    if (storedSelection && userId && storedSelection.sessionId !== selectedSession?.id)
-      inspect({ sessionId: storedSelection.sessionId, agentId: storedSelection.agentId }, { remember: false });
-  }, [userId, storedSelection?.sessionId]);
-  // With none selected anywhere yet, history opens on the newest session.
   const newestSession = log.resource.status === 'ready' ? log.resource.data[0] : undefined;
-  useEffect(() => {
-    if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
-      inspect(newestSession, { remember: false });
-  }, [selectedSession, stored.resource.status, storedSelection, newestSession?.sessionId]);
-  useEffect(() => {
+  if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
+    inspect(newestSession, { remember: false });
+  const [runFor, setRunFor] = useState(`${userId}:${agent}`);
+  if (runFor !== `${userId}:${agent}`) {
+    setRunFor(`${userId}:${agent}`);
     activeOwner.current = null;
     setActive(null);
     setReply(null);
@@ -336,8 +282,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     setPlaced(null);
     setAskFailure(null);
-  }, [userId, agent]);
-  // A refresh of the selected session keeps showing what was read until the new read lands.
+  }
   const steadyUsage = useSteady(selectedUsage.resource, selectedSession?.id),
     steadyHistory = useSteady(selectedHistory.resource, selectedSession?.id),
     steadyDetail = useSteady(selectedDetail.resource, selectedSession?.id);
@@ -356,10 +301,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
         : [],
     selectedRoute = available.find((r) => r.task === (task || available[0]?.task)),
     cap = defs?.limits.maxSpendPerSession;
-  /**
-   * Stages one engine run for review, as before J-agents-19: the person confirms the ceiling, then `run.complete` runs it
-   * once under `requestId`.
-   */
   function stageRun(
     requestId: string,
     selectedRoute: PricedRoute,
@@ -422,7 +363,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
           return preflightFailure('error', 'agents.agent.permissions.or.routing.prices.changed.reload');
         if (!canDispatch() || !contextMatches(expected))
           return preflightFailure('aborted', 'agents.the.account.or.session.changed.review.again');
-        // The run row exists before the engine is called, and says so.
         const row: RunRow = {
           requestId,
           task: selectedRoute.task,
@@ -444,35 +384,24 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             messages: [{ role: 'user', content: ask }],
             maxOutputTokens: Math.min(defs.limits.maxOutputTokensPerCall, selectedRoute.maxOutputTokens),
           },
-          z
-            .object({
-              text: z.string(),
-              inputTokens: z.number().int(),
-              outputTokens: z.number().int(),
-              cost: decimalSchema,
-              assetId: z.string(),
-              metered: z.boolean(),
-              action: actionSchema,
-              provenance: researchProvenanceSchema.nullable(),
-            })
-            .refine(
-              (row) =>
-                row.assetId === selectedRoute.assetId &&
-                row.action.sessionId === active.id &&
-                row.action.agentId === agent &&
-                row.action.task === selectedRoute.task &&
-                row.action.kind === 'completion' &&
-                row.action.status === 'executed' &&
-                Number.isSafeInteger(row.inputTokens) &&
-                row.inputTokens >= 0 &&
-                Number.isSafeInteger(row.outputTokens) &&
-                row.outputTokens >= 0 &&
-                BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
-                BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
-                parseAmount(row.cost) === parseAmount(row.action.cost) &&
-                (row.metered || parseAmount(row.cost) === 0n),
-              copyText('agents.engine.response.does.not.match.this.session'),
-            ),
+          runCompleteSchema.refine(
+            (row) =>
+              row.assetId === selectedRoute.assetId &&
+              row.action.sessionId === active.id &&
+              row.action.agentId === agent &&
+              row.action.task === selectedRoute.task &&
+              row.action.kind === 'completion' &&
+              row.action.status === 'executed' &&
+              Number.isSafeInteger(row.inputTokens) &&
+              row.inputTokens >= 0 &&
+              Number.isSafeInteger(row.outputTokens) &&
+              row.outputTokens >= 0 &&
+              BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
+              BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
+              parseAmount(row.cost) === parseAmount(row.action.cost) &&
+              (row.metered || parseAmount(row.cost) === 0n),
+            copyText('agents.engine.response.does.not.match.this.session'),
+          ),
         );
         setRuns((current) =>
           current.map((entry) =>
@@ -480,12 +409,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               ? entry
               : res.ok
                 ? { ...entry, status: 'completed', cost: res.data.cost }
-                : { ...entry, status: res.reason === 'uncertain' ? 'unknown' : 'refused', code: res.message },
+                : res.reason === 'uncertain'
+                  ? { ...entry, status: 'unknown', code: null }
+                  : { ...entry, status: 'refused', code: res.message },
           ),
         );
         if (res.ok && action.isCurrent() && contextMatches(expected)) setReply(res.data);
-        // Copy-Intel's returns-board refusal is said in its own words, not the generic failure; its typed
-        // code is in the session's log. Other refusals keep the shared failure copy.
         if (!res.ok && res.reason !== 'uncertain' && res.message === RETURNS_BOARD_REFUSAL) {
           return presentActionFailure(res, (locale) => refusalKeyWords(res.message, locale)!);
         }
@@ -526,17 +455,19 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   const visible = sessions.filter((row) => !sessionFilter || row.agentId === sessionFilter);
                   return (
                     <>
-                      <label className="lt-field">
-                        <span>{sessionCopy.t('filter')}</span>
-                        <select value={sessionFilter} onChange={(event) => setSessionFilter(event.target.value)}>
-                          <option value="">{sessionCopy.t('allAgents')}</option>
-                          {[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => (
-                            <option key={id} value={id} lang="zxx">
-                              {id}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField
+                        label={sessionCopy.t('filter')}
+                        value={sessionFilter}
+                        onChange={setSessionFilter}
+                        options={[
+                          { value: '', label: sessionCopy.t('allAgents') },
+                          ...[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => ({
+                            value: id,
+                            label: id,
+                            lang: 'zxx',
+                          })),
+                        ]}
+                      />
                       {visible.length ? (
                         <ScrollTable
                           headers={[
@@ -907,9 +838,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                         setPlaced(null);
                         setAskFailure(null);
                         if (agent !== 'navigator') return stageRun(requestId, selectedRoute, defs, active);
-                        // The service first sees whether the ask names a trade. Inside the cap the person signed it places
-                        // the order with no approval asked; above it, or to move money out, it refuses by name and signs
-                        // nothing. Neither calls the engine or charges. Any other ask goes on to the ordinary run.
                         const expectedAsk = { ...currentContext.current };
                         const session = active;
                         void api.call(AGENTS_NAVIGATOR_ASK, { sessionId: session.id, requestId, text: ask }).then((res) => {
@@ -942,14 +870,12 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <Runs
                     rows={runs}
                     onSendAgain={async (row) => {
-                      // The same request id is the same run: the service returns it or names it, and charges once.
                       const res = await api.call(AGENTS_RUN_COMPLETE, {
                         sessionId: active.id,
                         requestId: row.requestId,
                         task: row.task,
                         messages: [{ role: 'user', content: row.ask }],
                       });
-                      // Answered: the first try never reached the engine, so this is the run and its own cost.
                       if (res.ok) {
                         setRunNote(null);
                         setRuns((current) =>
@@ -975,7 +901,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   {reply && (
                     <>
                       <section role="region" aria-label={agentsCatalogueCopy.t('reply')}>
-                        <h3>{agentsCatalogueCopy.t('reply')}</h3>
+                        <KitText as="h3" variant="label">
+                          {agentsCatalogueCopy.t('reply')}
+                        </KitText>
                         {reply.provenance ? (
                           <ResearchReply text={reply.text} provenance={reply.provenance} />
                         ) : (
@@ -1083,7 +1011,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               c.status === 'refuse' ? (
                 <p role="status">
                   <Text k="agents.the.coach.cannot.ground.this.request" />
-                  {c.reason}
+                  {coachReasonWords(c.reason)}
                   <Text k="agents.nothing.was.generated" />
                 </p>
               ) : (
@@ -1095,9 +1023,13 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
+                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
+                          r.title
+                        ) : (
+                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                            {r.title}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1106,7 +1038,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             }
           </Read>
         </Section>
-      ) : tab === 'Campaigns' ? (
+      ) : tab === 'Campaigns' && !isHiddenPath('/campaigns') ? (
         <Campaigns />
       ) : (
         <Section className="lt-region" title={copyText('agents.product.agent.boundaries')}>
@@ -1152,18 +1084,22 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
-          <td>{r.occurredAt}</td>
+          <td>
+            <Stamp at={r.occurredAt} />
+          </td>
           <td>
             {r.agentId}
             <small className="lt-mono lt-muted">{r.sessionId}</small>
           </td>
           <td>
             {r.sequence}. {r.kind}
-            <small>{r.tool ?? r.task ?? ''}</small>
+            <KitText as="small" variant="label">
+              {r.tool ?? r.task ?? ''}
+            </KitText>
           </td>
           <td>
-            {r.status}
-            {r.refusalCode && <small>{r.refusalCode}</small>}
+            {agentsReviewCopy.t(`status_${r.status}`)}
+            {r.refusalCode && <RefusalWords code={r.refusalCode} />}
           </td>
           <td>
             {r.cost}
@@ -1176,11 +1112,14 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();
@@ -1193,13 +1132,15 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             <span lang={authored.languageFor(row.kind)}>{authored.t(row.kind)}</span> ·{' '}
             <span lang={authored.languageFor(row.status)}>{authored.t(row.status)}</span>
           </strong>
-          <small lang="zxx">
+          <KitText as="small" variant="label" lang="zxx">
             {row.sequence} · {row.id}
-          </small>
-          <small>
+          </KitText>
+          <KitText as="small" variant="label">
             <time dateTime={row.occurredAt}>{sessionTime(row.occurredAt, preferences)}</time>
-          </small>
-          <small lang="zxx">{row.tool ?? row.task ?? ''}</small>
+          </KitText>
+          <KitText as="small" variant="label" lang="zxx">
+            {row.tool ?? row.task ?? ''}
+          </KitText>
           <dl>
             <div>
               <dt>{sessionCopy.t('input')}</dt>
@@ -1216,27 +1157,16 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
               </dd>
             </div>
           </dl>
-          <small>
+          <KitText as="small" variant="label">
             <Text k="agents.asset.not.supplied.by.log" />
-          </small>
-          {row.refusalCode && (
-            <small>
-              {refusalWords(row.refusalCode)} <span lang="zxx">{row.refusalCode}</span>
-            </small>
-          )}
+          </KitText>
+          {row.refusalCode && <RefusalWords code={row.refusalCode} />}
         </li>
       ))}
     </ol>
   );
 }
 
-/**
- * What one run in a new session can cost before it is started. The worst case is
- * the session's spend cap: the figure the runtime's cap check refuses above,
- * before the engine is called. The expected range comes only from this
- * person's own completed runs of the task; without any there is none. The
- * log names no asset, so the range names none either.
- */
 function CostEstimate({
   cap,
   assetId,
@@ -1244,13 +1174,14 @@ function CostEstimate({
 }: {
   cap: string | null;
   assetId: string | null;
-  /** This person's runs from the loaded log page; `whole` when that page holds their entire log. */
   history: { range: { low: string; high: string } | null; whole: boolean } | undefined;
 }) {
   const { t } = agentsCatalogueCopy.useCopy();
   return (
     <section role="region" aria-label={t('estimateTitle')}>
-      <h3>{t('estimateTitle')}</h3>
+      <KitText as="h3" variant="label">
+        {t('estimateTitle')}
+      </KitText>
       <p data-testid="worst-case">
         {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: displayAmount(cap), asset: assetId }) : t('worstCaseNoCap')}
       </p>
@@ -1275,13 +1206,20 @@ type RunRow = {
   status: 'running' | 'completed' | 'refused' | 'unknown';
   cost: string | null;
   assetId: string;
-  /** The service's refusal, as its key, when the run did not complete. */
   code: string | null;
 };
 
+function RefusalWords({ code }: { code: string }) {
+  const refusal = agentRefusal(code);
+  return (
+    <KitText as="small" variant="label">
+      {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </KitText>
+  );
+}
+
 const RETURNS_BOARD_REFUSAL = 'agents.refused.copy_intel.returns_board_refused';
 
-/** This session's runs on this page, newest first: each row exists before the engine is called. */
 function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow) => void }) {
   const { t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
@@ -1289,8 +1227,6 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
     <ScrollTable headers={[t('runRequest'), t('runTask'), t('runStatus'), t('runCost')]} label={t('runs')}>
       {rows.map((row) => (
         <tr key={row.requestId}>
-          {/* Four columns, long ids wrapping and "Send again" under the status: the row fits the session workspace's
-              column, so its request, status and cost stay in view (J-agents-01 #5). */}
           <td lang="zxx" className="lt-wrap">
             {row.requestId}
           </td>
@@ -1299,7 +1235,7 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
           </td>
           <td>
             {t(`run_${row.status}`)}
-            {row.code ? <small lang="zxx"> {row.code}</small> : null}
+            {row.code ? <RefusalWords code={row.code} /> : null}
             {row.status === 'completed' ? (
               <div>
                 <Button tone="secondary" onClick={() => onSendAgain(row)}>
@@ -1323,7 +1259,6 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
   );
 }
 
-/** One recorded session's usage windows, and closing it: open windows settle once, and a closed session takes nothing more. */
 function SessionWindows({
   detail,
   closing,
@@ -1374,7 +1309,6 @@ function SessionWindows({
   );
 }
 
-/** The last ready read for the same key while a refresh of it loads; a new key starts from loading. */
 function useSteady<T>(resource: Resource<T>, key: string | undefined): Resource<T> {
   const last = useRef<{ key: string | undefined; resource: Resource<T> } | null>(null);
   if (resource.status === 'ready') last.current = { key, resource };

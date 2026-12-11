@@ -1,52 +1,25 @@
 #!/usr/bin/env node
-/**
- * The beta's invited testers, approved and funded with no agent step (#10243; docs/runbooks/beta-link.md).
- *
- * Who counts as invited: a person Cloudflare Access let through, which is only an email on the beta's invite list. The
- * public front puts that person's token (beta-front.mjs viewerToken) on every TEST mailbox request it passes on, and
- * the mailbox (beta-host.mjs) records each token it sees in `invited.json`. Every invited person opens the mailbox to
- * read their sign-up code, so every one is recorded before they can confirm an account. An account is an invited
- * person's when its email is a recorded token, or the token, a dot and more, at `local-test.invalid`: exactly the
- * addresses the mailbox shows that person. Any other account, uninvited or made on the box itself, gets nothing here.
- *
- *   node tooling/beta/beta-invited.mjs pass [--root <dir>] [--checkout <dir>]
- *       one pass on the stack named by LOCAL_STACK_SLOT and LOCAL_STACK_STATE (beta-host.mjs stackEnv): an invited
- *       account's pending basic or full request is approved by the stack's two TEST operators (local-test-gates.mjs,
- *       the same two-person door `verify` uses), and an invited account holding full gets GRANT once, through
- *       `local-test-stack.mjs fund` (the real ledger, what the stack's own exchange trades from), at most
- *       MAX_FUNDED_PER_PERSON accounts per person. The same GRANT is kept in that person's TEST partner account
- *       (`testPartner.set({ custody: 'off' })`, `testPartner.fund`), where the launch model holds a person's money and
- *       which Home and Money read (#10632): on every pass, once per account and fund id, so a restart of svc-bank (which
- *       empties the TEST partner) puts it back. It is made as that person on their own live session; an account not
- *       signed in waits for the next pass. An invited account holding full that has made its own embedded wallet gets
- *       TEST USDC on Hyperliquid's TEST network in that wallet, once (beta-testnet.mjs, #10842). Prints one line per
- *       action and nothing when there is nothing to do. `--root` holds invited.json, granted.json and
- *       testnet-funded.json (default ~/.intafaced/beta); `--checkout` is the stack's checkout whose tools it runs (default: this file's own).
- *
- * TEST funds only: it runs only the stack's own TEST tools, which refuse anything but this machine's TEST stack, and
- * the grant is fixed: one GRANT per account, its ledger reference fixed per account so a repeat posts nothing.
- */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { liveDeps, readTestnet, testnetCandidates, testnetStep } from './beta-testnet.mjs';
+import { viewerToken } from './beta-front.mjs';
+import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
-/** The TEST funds an invited person's verified account gets, once. */
-export const GRANT = Object.freeze({ asset: 'USDT', amount: '1000' });
-/** How many of one person's accounts are funded: the TEST funds one invite can reach are capped at 3 × GRANT. */
+export const GRANT = Object.freeze({ asset: 'USDC', amount: '1000' });
 export const MAX_FUNDED_PER_PERSON = 3;
-/** The only domain an invited person's TEST addresses use (the mailbox's own example address). */
 const INVITED_DOMAIN = 'local-test.invalid';
-/** A viewer token's shape (beta-front.mjs viewerToken): lowercase letters, digits and dashes, then 10 hex characters. */
 export const TOKEN_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{10}$/;
 
-/** The recorded token that owns `email`, or null: its local part is the token, or the token, a dot and more. */
 export function invitedOwner(email, tokens) {
-  const e = String(email ?? '').toLowerCase();
+  const e = String(email ?? '')
+    .trim()
+    .toLowerCase();
+  const own = tokens.emails?.get(e);
+  if (own && tokens.has(own)) return own;
   const at = e.lastIndexOf('@');
   if (at < 1 || e.slice(at + 1) !== INVITED_DOMAIN) return null;
   const local = e.slice(0, at);
@@ -54,29 +27,30 @@ export function invitedOwner(email, tokens) {
   return tokens.has(token) && (local === token || local.length > token.length + 1) ? token : null;
 }
 
-/** The ledger reference of an account's one grant: fixed, so a second post of it is a no-op. */
-export const grantRef = (userId) => `beta-invite-${userId}`;
-/** The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id. */
-export const PARTNER_FUND_ID = 'beta-invite:v1';
-
+export const AGENTS_INVITE_PREFIX = 'zenyoda';
 /**
- * The granted accounts whose GRANT is kept at the TEST partner on this pass: an account granted to a token still
- * recorded, with a live session (`sessions` Map userId -> sessionId). Returns [{ userId, sessionId, first }], `first`
- * when the partner has never been funded for it (so the pass prints a line only then).
+ * The SHA-256 of each Access email an agents' walk signs in with as a listed person would (#14946): project-state
+ * tooling/beta/real-path.mjs WALKER, which comes in through Cloudflare Access and signs up with that email, so its
+ * viewer token (beta-front.mjs viewerToken: readable part, then the hash's first 10 hex) has no agents' prefix. Kept as
+ * a hash only, as this repo is public. Its walks are the agents' own: never a tester's report, nor a tester seen.
  */
-export function planPartner({ granted, tokens, sessions }) {
+const AGENTS_ACCESS_EMAIL_SHA256 = Object.freeze(['97b039f8f2b54de85d748a95fd4fc5777c2394b6f7c7c2d9ab5cac5c5e659691']);
+export const agentsInvite = (token) => {
+  const t = String(token ?? '');
+  return t.startsWith(AGENTS_INVITE_PREFIX) || AGENTS_ACCESS_EMAIL_SHA256.some((h) => t.endsWith(`-${h.slice(0, 10)}`));
+};
+
+export const grantRef = (userId) => `beta-invite-${userId}`;
+export const PARTNER_FUND_ID = 'beta-invite:v2';
+
+export function planPartner({ granted, tokens }) {
   return Object.entries(granted)
-    .filter(([userId, g]) => tokens.has(g.token) && sessions.has(userId))
-    .map(([userId, g]) => ({ userId, sessionId: sessions.get(userId), first: !g.partnerAt }));
+    .filter(([, g]) => tokens.has(g.token))
+    .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
 
-/**
- * What one pass does, from what it read. `users` [{ id, email }], `approved` Map userId -> Set of tiers, `pending`
- * [{ userId, tier }], `tokens` Set, `granted` { userId: { token } }. Returns `{ approve: [userId], fund: [{ userId,
- * email, token }] }`; an account no recorded token owns is in neither.
- */
-export function planPass({ users, approved, pending, tokens, granted }) {
-  const owned = users.map((u) => ({ ...u, token: invitedOwner(u.email, tokens) })).filter((u) => u.token);
+export function planPass({ users, approved, pending, tokens, granted, revoked = new Set() }) {
+  const owned = users.map((u) => ({ ...u, token: invitedOwner(u.email, tokens) })).filter((u) => u.token && !revoked.has(u.token));
   const waiting = new Set(pending.filter((r) => r.tier === 'full' || r.tier === 'basic').map((r) => r.userId));
   const approve = owned.filter((u) => waiting.has(u.id)).map((u) => u.id);
   const perPerson = new Map();
@@ -86,7 +60,7 @@ export function planPass({ users, approved, pending, tokens, granted }) {
     const tiers = approved.get(u.id) ?? new Set();
     if (granted[u.id] || !(tiers.has('full') || tiers.has('institutional'))) continue;
     const n = perPerson.get(u.token) ?? 0;
-    if (n >= MAX_FUNDED_PER_PERSON) continue;
+    if (n >= MAX_FUNDED_PER_PERSON && !agentsInvite(u.token)) continue;
     perPerson.set(u.token, n + 1);
     fund.push({ userId: u.id, email: u.email, token: u.token });
   }
@@ -96,7 +70,10 @@ export function planPass({ users, approved, pending, tokens, granted }) {
 export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta')) => ({
   invited: path.join(root, 'invited.json'),
   granted: path.join(root, 'granted.json'),
-  /** The testnet sends to invited testers' embedded wallets (beta-testnet.mjs). */
+  changed: path.join(root, 'changed.json'),
+  seen: path.join(root, 'seen.json'),
+  frontEvents: path.join(root, 'front-events.log'),
+  answers: path.join(root, 'answers.json'),
   testnet: path.join(root, 'testnet-funded.json'),
 });
 
@@ -114,17 +91,86 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-/** The recorded tokens, as a Set. */
-export const readInvited = (file) => new Set(Object.keys(readJson(file, {})?.tokens ?? {}));
+export const INVITED_RECENT_MS = 24 * 3_600_000;
+const SEEN_EVERY_MS = 10 * 60_000;
 
-/** Record a token the mailbox saw on an Access-verified request; true when it is new. A malformed token is never kept. */
-export function recordInvited(file, token, now = new Date()) {
+export function readInvited(file, { seenSince, seen } = {}) {
+  const doc = readJson(file, {});
+  const revoked = doc?.revoked ?? {};
+  const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
+  const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
+  const on = (t, at) => seenSince === undefined || Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
+  const kept = new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
+  return withEmails(
+    kept,
+    Object.entries(doc?.emails ?? {})
+      .filter(([t]) => kept.has(t))
+      .map(([t, e]) => [e, t]),
+  );
+}
+
+function withEmails(tokens, pairs) {
+  tokens.emails = new Map(pairs.map(([e, t]) => [String(e).trim().toLowerCase(), t]));
+  return tokens;
+}
+
+export function recordInvited(file, token, now = new Date(), email = null) {
   if (!TOKEN_RE.test(String(token ?? ''))) return false;
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-invited', label: 'TEST beta: tokens of invited viewers', tokens: {} };
-  if (doc.tokens?.[token]) return false;
+  if (Object.hasOwn(doc.revoked ?? {}, token)) return false;
+  const own = email ? String(email).trim().toLowerCase() : null;
+  const newEmail = own !== null && viewerToken(own) === token && doc.emails?.[token] !== own;
+  if (newEmail) doc.emails = { ...doc.emails, [token]: own };
+  const seen = doc.tokens?.[token];
+  if (seen && !(now.getTime() - Date.parse(seen) >= SEEN_EVERY_MS)) {
+    if (newEmail) writePrivate(file, doc);
+    return false;
+  }
   doc.tokens = { ...doc.tokens, [token]: now.toISOString() };
   writePrivate(file, doc);
+  return !seen;
+}
+
+export function readRevoked(file) {
+  return new Set(Object.keys(readJson(file, {})?.revoked ?? {}));
+}
+
+export function revokeInvited(file, token, now = new Date()) {
+  if (!TOKEN_RE.test(String(token ?? ''))) return false;
+  const doc = readJson(file, null) ?? { kind: 'intafaced-beta-invited', label: 'TEST beta: tokens of invited viewers', tokens: {} };
+  doc.tokens = Object.fromEntries(Object.entries(doc.tokens ?? {}).filter(([t]) => t !== token));
+  doc.revoked = { ...doc.revoked, [token]: now.toISOString() };
+  writePrivate(file, doc);
   return true;
+}
+
+export function revokePlan({ users, token, email = null }) {
+  const one = withEmails(new Set([token]), email ? [[email, token]] : []);
+  return users.filter((u) => invitedOwner(u.email, one) === token).map((u) => u.id);
+}
+
+async function revoke({ root, checkout, token }) {
+  const files = invitedPaths(root);
+  if (!revokeInvited(files.invited, token)) throw new Error(`${token} is not a tester's token`);
+  console.log(`revoked ${token}: off the invite list; the front and the mailbox refuse them, no pass approves or funds them`);
+  const gates = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-gates.mjs')).href);
+  const secrets = readJson(gates.gatePaths().secrets, null);
+  if (!secrets) return void console.log('revoke: the stack has no secrets.json (down?): no session to end');
+  const email = readJson(files.invited, {})?.emails?.[token] ?? null;
+  const userIds = revokePlan({ users: gates.listAccountsAndTiers(secrets).users, token, email });
+  const ended = gates.endSessions(secrets, userIds);
+  console.log(`revoke: ${userIds.length} account(s) of ${token}; ${ended} live session(s) ended`);
+}
+
+export function markChanged(file, token, now = new Date()) {
+  if (!TOKEN_RE.test(String(token ?? ''))) return;
+  const doc = readJson(file, null) ?? {
+    kind: 'intafaced-beta-changed',
+    label: 'TEST beta: when each invited viewer last changed',
+    tokens: {},
+  };
+  doc.tokens = { ...doc.tokens, [token]: now.toISOString() };
+  writePrivate(file, doc);
 }
 
 async function pass({ root, checkout }) {
@@ -134,14 +180,19 @@ async function pass({ root, checkout }) {
   const gates = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-gates.mjs')).href);
   const secrets = readJson(gates.gatePaths().secrets, null);
   if (!secrets) throw new Error('the stack has no secrets.json: is it running?');
+  const ownerOf = new Map();
   const read = () => {
     const { users, approved, pending } = gates.listAccountsAndTiers(secrets);
-    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}) });
+    for (const u of users) ownerOf.set(u.id, invitedOwner(u.email, tokens));
+    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}), revoked: readRevoked(files.invited) });
   };
+  const { stackCustodyOff } = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-state.mjs')).href);
+  const ledgerGrant = !stackCustodyOff();
   let plan = read();
   if (plan.approve.length) {
     const ctx = await gates.makeContext({ log: (l) => console.log(l) });
     const rows = await gates.approvePending(ctx, null, { userIds: plan.approve });
+    for (const r of rows) if (r.ok) markChanged(files.changed, ownerOf.get(r.userId));
     for (const r of rows)
       console.log(
         `invited ${r.handle}: ${r.tier} ${r.ok ? "approved through the stack's two-person TEST door" : `NOT approved: ${r.why}`}`,
@@ -149,6 +200,15 @@ async function pass({ root, checkout }) {
     plan = read();
   }
   for (const f of plan.fund) {
+    if (!ledgerGrant) {
+      const granted = readJson(files.granted, {});
+      granted[f.userId] = { token: f.token, asset: GRANT.asset, amount: GRANT.amount, at: new Date().toISOString(), ledger: false };
+      writePrivate(files.granted, granted);
+      console.log(
+        `invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted at the TEST partner only (custody off: nothing in the ledger)`,
+      );
+      continue;
+    }
     const r = spawnSync(
       process.execPath,
       [
@@ -174,22 +234,19 @@ async function pass({ root, checkout }) {
     const granted = readJson(files.granted, {});
     granted[f.userId] = { token: f.token, asset: GRANT.asset, amount: GRANT.amount, at: new Date().toISOString() };
     writePrivate(files.granted, granted);
+    markChanged(files.changed, f.token);
     console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} added through the ledger (ref ${grantRef(f.userId)})`);
   }
-  await keepAtPartner({ gates, secrets, tokens, files });
+  await keepAtPartner({ gates, tokens, files });
   await sendOnTestnet({ gates, secrets, tokens, files, checkout });
 }
 
-/**
- * TEST USDC on the testnet to an invited, Full account's own embedded wallet, once (beta-testnet.mjs). The wallet's
- * address is read through svc-protocol's `protocol.embeddedWallet.status` record, as that person on their live session.
- */
 async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
   const { users, approved } = gates.listAccountsAndTiers(secrets);
   const candidates = testnetCandidates({ users, approved, tokens, accounts: readTestnet(files.testnet).accounts });
   const inFlight = Object.values(readTestnet(files.testnet).accounts).some((r) => r.state !== 'sent');
   if (candidates.length === 0 && !inFlight) return;
-  const { PROTOCOL_EMBEDDED_WALLET_STATUS } = await import(
+  const { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } = await import(
     pathToFileURL(path.join(checkout, 'packages', 'contracts', 'dist', 'protocol-wallet-procedures.js')).href
   );
   const sessions = gates.liveSessions(
@@ -199,10 +256,13 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
   let ctx = null;
   const walletOf = async (userId) => {
     const sessionId = sessions.get(userId);
-    if (!sessionId) return null; // not signed in: the next pass reads it
+    if (!sessionId) return null;
     ctx ??= await gates.makeContext({ log: () => {} });
     const token = await gates.personToken(ctx, { userId, sessionId }, 60, gates.PERSON_PROTOCOL_READ_SCOPES);
-    return (await ctx.edge.record(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, token)).data?.wallet?.address ?? null;
+    const embedded = (await ctx.edge.record(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, token)).data?.wallet?.address ?? null;
+    if (embedded) return embedded;
+    const connections = (await ctx.edge.record(PROTOCOL_VENUE_WALLET_STATUS, undefined, token)).data?.connections;
+    return testnetAddress({ embedded, connections });
   };
   try {
     await testnetStep({ file: files.testnet, candidates, deps: { ...liveDeps(), walletOf }, log: (l) => console.log(l) });
@@ -211,29 +271,55 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
   }
 }
 
-/** Keeps each granted account's GRANT in its own TEST partner account (planPartner), made as that person. */
-async function keepAtPartner({ gates, secrets, tokens, files }) {
+export async function keepGrantAtPartner(call, userId) {
+  const refused = (res) =>
+    res.status === 200 ? null : `${res.status} ${res.json?.error ?? ''} ${res.json?.message ?? res.text ?? ''}`.trim();
+  const set = refused(await call('/set', { owner: userId, custody: 'off' }));
+  if (set) return set;
+  return refused(await call('/fund', { owner: userId, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }));
+}
+
+function partnerToolDoor(ctx) {
+  return async (route, body) => {
+    const raw = JSON.stringify(body);
+    const res = await fetch(`${ctx.url('bank')}/test-partner${route}`, {
+      redirect: 'error',
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+    }
+    return { status: res.status, json, text: text.slice(0, 300) };
+  };
+}
+
+export async function keepAtPartner({ gates, tokens, files, door = partnerToolDoor, log = (l) => console.log(l) }) {
   const granted = readJson(files.granted, {});
-  const plan = planPartner({ granted, tokens, sessions: gates.liveSessions(secrets, Object.keys(granted)) });
+  const plan = planPartner({ granted, tokens });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
-  const refused = (res) => (res.json?.result?.data === undefined ? `${res.status} ${gates.refusalText(res)}` : null);
+  const call = door(ctx);
   for (const p of plan) {
-    const token = await gates.personToken(ctx, p);
-    const set = await ctx.edge.mutate('bank', 'testPartner.set', { custody: 'off' }, token);
-    const fund = refused(set)
-      ? set
-      : await ctx.edge.mutate('bank', 'testPartner.fund', { fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }, token);
-    const why = refused(fund);
+    const why = await keepGrantAtPartner(call, p.userId);
     if (why) {
-      console.log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
+      log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
       continue;
     }
     if (!p.first) continue;
     const now = readJson(files.granted, {});
     now[p.userId] = { ...now[p.userId], partnerAt: new Date().toISOString() };
     writePrivate(files.granted, now);
-    console.log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
+    markChanged(files.changed, granted[p.userId]?.token);
+    log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
   }
 }
 
@@ -244,13 +330,15 @@ function arg(argv, name, fallback) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   const argv = process.argv.slice(2);
-  if (argv[0] !== 'pass') {
-    console.error('usage: beta-invited.mjs pass [--root <dir>] [--checkout <dir>]');
+  const run = { pass, revoke }[argv[0]];
+  if (!run || (argv[0] === 'revoke' && !TOKEN_RE.test(argv[1] ?? ''))) {
+    console.error('usage: beta-invited.mjs pass | revoke <token> [--root <dir>] [--checkout <dir>]');
     process.exit(2);
   }
-  pass({
+  run({
     root: arg(argv, '--root', path.join(os.homedir(), '.intafaced', 'beta')),
     checkout: arg(argv, '--checkout', path.resolve(path.dirname(SELF), '..', '..')),
+    token: argv[1],
   }).catch((err) => {
     console.error(`beta-invited: ${err.message}`);
     process.exit(1);

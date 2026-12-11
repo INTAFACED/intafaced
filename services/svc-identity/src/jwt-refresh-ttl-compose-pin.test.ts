@@ -1,28 +1,9 @@
-/**
- * Unit card — compose stack passes JWT_REFRESH_TTL_SECONDS into svc-identity
- *
- * 1. Promise: host `.env` can pin refresh-token life
- *    (authEnvSchema already defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30).
- * 2. Break: compose booted identity with ACCESS TTL / SECRET / ISSUER /
- *    AUDIENCE but no refresh TTL → operator pin is a no-op and the container
- *    keeps the schema-only 30-day default forever.
- * 3. Done bar: docker-compose.apps.yml svc-identity has
- *    JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-identity block only)
- * 6. RED: pin fails if the line drops, is duplicated, or the compose default
- *    is not 2592000
- * 7. Collision: access TTL / secret / issuer / audience / WEBAUTHN / KYC /
- *    TOTP / waitlist / max-sub-accounts / affiliate-tier / registration pins —
- *    this pin does not restamp those keys
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
-const AUTH_ENV = resolve(import.meta.dirname, '../../../packages/config/src/env.ts');
 
 function identityServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-identity');
@@ -37,12 +18,10 @@ const LINE = /^\s+JWT_REFRESH_TTL_SECONDS:\s*\$\{JWT_REFRESH_TTL_SECONDS:-259200
 
 describe('compose JWT_REFRESH_TTL_SECONDS for svc-identity', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
-  const authEnv = readFileSync(AUTH_ENV, 'utf8');
-  const block = identityServiceBlock(compose);
-
-  it('authEnvSchema still defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30', () => {
-    expect(authEnv).toMatch(/JWT_REFRESH_TTL_SECONDS:\s*z\.coerce[\s\S]*?\.default\(60 \* 60 \* 24 \* 30\)/);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
+  const block = identityServiceBlock(compose);
 
   it('wires svc-identity JWT_REFRESH_TTL_SECONDS from the host, unique once, default 2592000', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

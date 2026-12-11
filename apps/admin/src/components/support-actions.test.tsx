@@ -93,10 +93,8 @@ describe('signature', () => {
     expect(withMacro(signatureBlock(sig), 'About T1.', sig)).toBe('About T1.\n\nSam, support');
     expect(withMacro(`Hi.${signatureBlock(sig)}`, 'About T1.', sig)).toBe('Hi.\n\nAbout T1.\n\nSam, support');
     expect(withMacro('', 'About T1.', null)).toBe('About T1.');
-    // The agent took their signature out of this draft: the macro does not put it back.
     expect(withMacro('Hi.', 'About T1.', sig)).toBe('Hi.\n\nAbout T1.');
     expect(draftWords(`Hi.${signatureBlock(sig)}`, sig)).toBe('Hi.');
-    // Words that merely end like the signature are the agent's own, not the signature block.
     expect(draftWords('Thanks, Sam', 'Sam')).toBe('Thanks, Sam');
     expect(withMacro('Thanks, Sam', 'About T1.', 'Sam')).toBe('Thanks, Sam\n\nAbout T1.');
     expect(draftWords('Thanks', 'Thanks')).toBe('Thanks');

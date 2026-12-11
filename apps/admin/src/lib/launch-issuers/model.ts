@@ -1,26 +1,10 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * The launch issuer lens (J-more-catalogue-14): svc-token's `launch.*` shapes as this console reads and sends them. Pure: no
- * service call here. svc-token is the authority for every rule; this file only refuses what it can never accept.
- */
 
-/** svc-token's launch and issuer ids. */
 export const LAUNCH_ID = /^[a-z0-9][a-z0-9-]{2,62}$/;
 export const LAUNCH_ISSUER_STATES = ['applied', 'reviewing', 'onboarded', 'suspended'] as const;
 export type LaunchIssuerState = (typeof LAUNCH_ISSUER_STATES)[number];
-export const LAUNCH_STATUSES = [
-  'draft',
-  'announced',
-  'snapshot',
-  'open',
-  'closed',
-  'allocated',
-  'distributing',
-  'complete',
-  'cancelled',
-] as const;
+const LAUNCH_STATUSES = ['draft', 'announced', 'snapshot', 'open', 'closed', 'allocated', 'distributing', 'complete', 'cancelled'] as const;
 export type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
-/** The statuses an operator can move a launch to from this console. Past closed needs a ledger recipe that is not wired. */
 export const LAUNCH_MOVE_TARGETS = ['announced', 'snapshot', 'open', 'closed', 'cancelled'] as const;
 export type LaunchMoveTarget = (typeof LAUNCH_MOVE_TARGETS)[number];
 export const LAUNCH_TYPES = ['token_sale', 'whitelist_drop', 'primary_subscription'] as const;
@@ -28,7 +12,6 @@ export type LaunchType = (typeof LAUNCH_TYPES)[number];
 export const ALLOCATION_METHODS = ['pro_rata', 'tickets', 'tiered'] as const;
 export type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
 
-/** Issuer review, as svc-token allows it: one step at a time, and a suspended issuer goes back through review. */
 export const ISSUER_NEXT: Record<LaunchIssuerState, readonly LaunchIssuerState[]> = {
   applied: ['reviewing'],
   reviewing: ['onboarded', 'applied'],
@@ -36,13 +19,11 @@ export const ISSUER_NEXT: Record<LaunchIssuerState, readonly LaunchIssuerState[]
   suspended: ['reviewing'],
 };
 
-/** A decimal as svc-token stores and prints it: no sign, no leading or trailing zeros. */
 const CANONICAL_AMOUNT = /^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{0,17}[1-9])?$/;
 const SYMBOL = /^[A-Z0-9]{2,12}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-/** svc-token's canonical launch payload (`launchEventPayload`), in its key order. */
 export interface LaunchEventPayload {
   id: string;
   issuerId: string;
@@ -63,7 +44,6 @@ const PAYLOAD_KEYS = 'id,issuerId,type,projectName,symbol,periods,method,perUser
 
 const amountOrNull = (v: unknown): v is string | null => v === null || (typeof v === 'string' && CANONICAL_AMOUNT.test(v));
 
-/** The payload text read back strictly, or null. Keys and their order are part of what the founders sign. */
 export function readLaunchEventPayload(text: string): LaunchEventPayload | null {
   if (text.length > 4_000) return null;
   let raw: unknown;
@@ -96,7 +76,6 @@ export function readLaunchEventPayload(text: string): LaunchEventPayload | null 
 
 const isZero = (v: string | null) => v !== null && /^0(?:\.0*)?$/.test(v);
 
-/** svc-token's cross-field rules for a launch, so a draft it would refuse never reaches the founders. Null when they hold. */
 function draftRuleBroken(p: LaunchEventPayload): string | null {
   const [announce, snapshot, open, close, distribution] = p.periods.map((t) => Date.parse(t)) as [number, number, number, number, number];
   if (!(announce <= snapshot && snapshot <= open && open < close && close <= distribution))
@@ -112,7 +91,6 @@ function draftRulesHold(p: LaunchEventPayload): boolean {
   return draftRuleBroken(p) === null;
 }
 
-/** The new-launch form as typed. Times are the operator's `datetime-local` values read as UTC; a blank amount is unset. */
 export interface LaunchDraftForm {
   id: string;
   issuerId: string;
@@ -130,7 +108,6 @@ export interface LaunchDraftForm {
 
 export const PERIOD_NAMES = ['Announce', 'Snapshot', 'Open', 'Close', 'Distribution'] as const;
 
-/** The payload for a typed form, or the first thing wrong with it in plain words. svc-token checks the rest again. */
 export function draftPayload(form: LaunchDraftForm): { ok: true; event: string } | { ok: false; message: string } {
   const blank = (v: string) => (v.trim() === '' ? null : v.trim());
   if (!LAUNCH_ID.test(form.id.trim())) return { ok: false, message: 'Launch id: 3 to 63 lowercase letters, digits or dashes.' };
@@ -182,7 +159,6 @@ export function draftPayload(form: LaunchDraftForm): { ok: true; event: string }
   return { ok: true, event: JSON.stringify(payload) };
 }
 
-/** svc-token `launch.events.create` input for an approved payload. */
 export function createInputFor(payload: LaunchEventPayload) {
   const [announceAt, snapshotAt, openAt, closeAt, distributionAt] = payload.periods;
   return {
@@ -284,7 +260,6 @@ export function readEvents(raw: unknown): LaunchEventRow[] | null {
   return out;
 }
 
-/** The trails of several issuers or launches, keyed by id, as svc-token `launch.admin.moves` answers. */
 export function readTrails(raw: unknown): Record<string, LaunchMove[]> | null {
   if (!isRecord(raw)) return null;
   const out: Record<string, LaunchMove[]> = {};
@@ -296,7 +271,7 @@ export function readTrails(raw: unknown): Record<string, LaunchMove[]> | null {
   return out;
 }
 
-export function readMoves(raw: unknown): LaunchMove[] | null {
+function readMoves(raw: unknown): LaunchMove[] | null {
   if (!Array.isArray(raw)) return null;
   const out: LaunchMove[] = [];
   for (const r of raw) {

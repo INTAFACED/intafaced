@@ -18,7 +18,6 @@ import { execFileSync } from 'node:child_process';
 export const PINNED_RUNNER = 'ubuntu-24.04';
 const NATS_ACTION = './.github/actions/nats-server';
 
-/** Each problem in one workflow or action file, as `file:line: what to write instead`. */
 export function runnerFaults(text, file) {
   const out = [];
   text.split('\n').forEach((line, i) => {
@@ -40,7 +39,7 @@ export function runnerFaults(text, file) {
 }
 
 function workflowFiles() {
-  return execFileSync('git', ['ls-files', '*.yml', '*.yaml'], { encoding: 'utf8' })
+  return execFileSync('git', ['ls-files', '*.yml', '*.yaml'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter((f) => f && !f.includes('node_modules/'))
     .filter((f) => f.startsWith('.github/') || /^\s*runs-on:/m.test(readFileSync(f, 'utf8')));

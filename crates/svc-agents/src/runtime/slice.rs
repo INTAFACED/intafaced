@@ -1,10 +1,3 @@
-//! The runtime slice's eighteen calls, answered as \`router.ts\`, \`runs/routes.ts\`, \`runs/session-events.ts\` and
-//! \`review/routes.ts\` answer them. The door has already checked the caller, the scope, the region, the person-only
-//! rules and the input; each handler here runs in the TypeScript's order, inside its \`guard\`.
-//!
-//! A Navigator session's \`run.complete\` is research when the ask names a market (\`crate::navigator::research\`): the
-//! service reads each market before anything runs, and the answer carries its provenance.
-
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
 use service_kit::schema::Value;
@@ -30,7 +23,6 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).as_str()
 }
 
-/// Answers one call of the slice.
 pub fn handle(
     ctx: &Ctx<'_>,
     store: &Store,
@@ -43,14 +35,11 @@ pub fn handle(
         .map_err(to_trpc)
 }
 
-/// Every declared tool shape by tool name (`tool_shapes.json`, written by `scripts/record-door.mjs` from the
-/// TypeScript's `own/catalog.ts` `DECLARED_TOOL_SHAPES` and held to it by `own/tool-shapes-rust.test.ts`).
 const TOOL_SHAPES: &str = include_str!("../tool_shapes.json");
 
 static DECLARED_TOOL_SHAPES: std::sync::LazyLock<Json> =
     std::sync::LazyLock::new(|| json::parse(TOOL_SHAPES).unwrap_or(Json::Null));
 
-/// A tool's declared input and output, as `agent.get` shows it; null when the tool declares none, never a guess.
 pub fn declared_tool_shape(name: &str) -> Json {
     DECLARED_TOOL_SHAPES
         .get(name)
@@ -313,7 +302,6 @@ fn answer(
             if let Some(c) = cursor {
                 reads::decode_log_cursor(c)?;
             }
-            // The limit is checked inside the log's read (`forUserAfter`), once the database is there.
             let limit = number(input.get("limit"));
             let p = pool(store)?;
             reads::log_export(
@@ -330,7 +318,6 @@ fn answer(
     }
 }
 
-/// A whole number the input's schema already checked (an int from 1 to 500).
 fn whole(v: &Value) -> i64 {
     #[allow(clippy::cast_possible_truncation, reason = "the schema bounds it")]
     number(v).map_or(0, |n| n as i64)
@@ -340,7 +327,6 @@ fn run_not_found() -> RunError {
     RunError::Trpc(TrpcError::plain("NOT_FOUND", "agents.run_not_found"))
 }
 
-/// \`run.complete\`: one metered engine call, stored as a run.
 fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
     let input = &ctx.input;
     let session_id = text(input, "sessionId").unwrap_or("");
@@ -359,8 +345,6 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
             content: msg.get("content").as_str().unwrap_or("").to_owned(),
         })
         .collect();
-    // A Navigator ask that names a market is research: each market is read before anything runs, and an answer it
-    // cannot source refuses uncharged, with no run row.
     let research = if s.agent_id == "navigator" {
         let ask = messages
             .iter()
@@ -372,7 +356,6 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
     } else {
         None
     };
-    // \`[input.system, research?.system].filter(Boolean).join('\n\n')\`.
     let joined = [
         text(input, "system"),
         research.as_ref().map(|r| r.system.as_str()),
@@ -396,6 +379,7 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
     )]
     let max_output_tokens = number(input.get("maxOutputTokens")).map(|n| n as i64);
     let fee = x.m.fee_asset_id.as_str();
+    let request_digest = runtime::think_request_digest(task, system, &messages, max_output_tokens);
     let (result, run) = runs::run_recorded(
         x.pool,
         &runs::RunInput {
@@ -405,6 +389,7 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
             request_id,
             task,
             asset_id: fee,
+            request_digest: Some(&request_digest),
             provenance_of: research
                 .is_some()
                 .then_some(&provenance_of as &dyn Fn(&str) -> Json),

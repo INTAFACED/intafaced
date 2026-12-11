@@ -1,7 +1,3 @@
-//! `assertProductionPosture` (`packages/config/src/production-posture.ts`), which `loadEnv` runs before any schema: a
-//! process that is not explicitly dev or test refuses to start on development material (well-known dev keys, the
-//! Anvil chain, published database passwords, placeholders) or on a migration-only service-call setting.
-
 use std::collections::BTreeMap;
 
 use crate::env::{EnvError, js_number};
@@ -9,6 +5,10 @@ use crate::money::js_trim;
 
 pub const PRODUCTION_POSTURE_REFUSE_CODE: &str = "config.dev_material_in_production_posture";
 pub const S2S_BODY_BIND_REFUSE_CODE: &str = "config.s2s_body_bind_not_required";
+pub const LOCAL_TEST_FIXTURE_REFUSE_CODE: &str = "config.local_test_fixture_outside_dev_test";
+
+const BETA_POSTURE_ENV: &str = "INTAFACED_BETA_POSTURE";
+const BETA_POSTURE_VALUE: &str = "test-networks";
 
 const KNOWN_DEV_PRIVATE_KEYS: [&str; 20] = [
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -114,12 +114,10 @@ fn published_password(p: &str) -> bool {
 const LOCAL_CHAIN_HOSTNAMES: [&str; 5] =
     ["evm", "anvil", "hardhat", "ganache", "host.docker.internal"];
 
-/// `isExplicitDevOrTest`.
 fn explicit_dev_or_test(app_env: Option<&str>) -> bool {
     matches!(app_env, Some("dev" | "test"))
 }
 
-/// `isProductionPosture(env)`.
 pub fn is_production_posture(env: &BTreeMap<String, String>) -> bool {
     let app_env = env.get("APP_ENV").map(String::as_str);
     if explicit_dev_or_test(app_env) {
@@ -135,7 +133,6 @@ fn word_char(c: Option<char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
-/// `PLACEHOLDER`: `dev-only-`/`test-only-` (also `_`) at a word start, or a whole-word `replace-me`/`change-me`.
 fn placeholder(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     let chars: Vec<char> = lower.chars().collect();
@@ -173,7 +170,6 @@ fn placeholder(value: &str) -> bool {
     false
 }
 
-/// `isLocalChainHost`.
 fn local_chain_host(hostname: &str) -> bool {
     let lower = hostname.to_lowercase();
     let host = lower.trim_start_matches('[').trim_end_matches(']');
@@ -199,7 +195,6 @@ fn local_chain_host(hostname: &str) -> bool {
     LOCAL_CHAIN_HOSTNAMES.contains(&host)
 }
 
-/// `decodeURIComponent`, falling back to the text as written.
 fn decoded(value: &str) -> String {
     let b = value.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -238,7 +233,6 @@ fn db_url(text: &str) -> bool {
     .any(|s| lower.starts_with(&format!("{s}://")))
 }
 
-/// `credentialIssues`.
 fn credential_issues(key: &str, value: &str, env: &BTreeMap<String, String>) -> Vec<String> {
     let mut issues = Vec::new();
     for part in value.split(',') {
@@ -294,7 +288,6 @@ fn test_runner_key(key: &str) -> bool {
     })
 }
 
-/// `/(?:^|_)(?:RPC|BUNDLER)(?:_|$)|(?:^|_)(?:INDEXER|PROTOCOL|CHAIN)_WS_URL$|CHAIN_URL$/i`.
 fn chain_url_key(key: &str) -> bool {
     let k = key.to_uppercase();
     let segments: Vec<&str> = k.split('_').collect();
@@ -310,7 +303,6 @@ fn chain_url_key(key: &str) -> bool {
     k.ends_with("CHAIN_URL")
 }
 
-/// `productionPostureIssues(env)`.
 pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -384,7 +376,6 @@ pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> 
     issues
 }
 
-/// `productionPostureS2sIssues(env)`.
 pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -415,7 +406,6 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
     issues
 }
 
-/// `assertProductionPosture(env)`.
 pub fn assert_production_posture(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
     let material = production_posture_issues(env);
     let s2s = production_posture_s2s_issues(env);
@@ -441,6 +431,65 @@ pub fn assert_production_posture(env: &BTreeMap<String, String>) -> Result<(), E
             issues.join("\n  - ")
         )
     };
+    Err(EnvError { message, issues })
+}
+
+fn is_beta_posture(env: &BTreeMap<String, String>) -> bool {
+    env.get("APP_ENV").map(String::as_str) == Some("staging")
+        && env.get(BETA_POSTURE_ENV).map(String::as_str) == Some(BETA_POSTURE_VALUE)
+}
+
+pub fn local_test_fixture_issues(env: &BTreeMap<String, String>) -> Result<Vec<String>, EnvError> {
+    if explicit_dev_or_test(env.get("APP_ENV").map(String::as_str)) {
+        return Ok(Vec::new());
+    }
+    let mut issues = Vec::new();
+    if crate::access::screening_fail_closed_is_explicitly_off(env) {
+        issues.push(format!(
+            "{} is set to an explicit off value (screening would let unscreened regions through)",
+            crate::access::SCREENING_FAIL_CLOSED_ENV
+        ));
+    }
+    if !is_beta_posture(env) {
+        let screening_issues =
+            crate::access::screening_list_stand_in_issues(env).map_err(|message| EnvError {
+                issues: vec![message.clone()],
+                message,
+            })?;
+        issues.extend(screening_issues);
+    }
+    if env
+        .get(crate::access::TEST_BUSINESS_BLOCKS_ENV)
+        .is_some_and(|v| !js_trim(v).is_empty())
+    {
+        issues.push(format!(
+            "{} is set (a TEST business block)",
+            crate::access::TEST_BUSINESS_BLOCKS_ENV
+        ));
+    }
+    if env
+        .get("LOCAL_TEST_KMS")
+        .is_some_and(|v| !js_trim(v).is_empty())
+    {
+        issues.push("LOCAL_TEST_KMS is set".to_owned());
+    }
+    Ok(issues)
+}
+
+pub fn assert_no_local_test_fixtures(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
+    let issues = local_test_fixture_issues(env)?;
+    if issues.is_empty() {
+        return Ok(());
+    }
+    let shown = match env.get("APP_ENV").map(String::as_str) {
+        None | Some("") => "<unset>",
+        Some(a) => a,
+    };
+    let message = format!(
+        "LOCAL-TEST STAND-INS ARE NOT ALLOWED HERE (APP_ENV={shown}, {LOCAL_TEST_FIXTURE_REFUSE_CODE}). Refusing to start.\n\
+         Stand-ins are only allowed when APP_ENV is exactly \"dev\" or \"test\". An unset APP_ENV counts as NOT dev.\n  - {}",
+        issues.join("\n  - ")
+    );
     Err(EnvError { message, issues })
 }
 
@@ -516,5 +565,92 @@ mod tests {
             ]))
             .is_ok()
         );
+    }
+
+    #[test]
+    fn local_test_fixtures_refuse_outside_explicit_dev_or_test() {
+        let stand_ins: [&[(&str, &str)]; 6] = [
+            &[("INTAFACED_SCREENING_FAIL_CLOSED", "off")],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo"),
+            ],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "test-fixture-list"),
+            ],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "local-test:sanctions"),
+            ],
+            &[("INTAFACED_TEST_BUSINESS_BLOCKS", "TEST:AA")],
+            &[("LOCAL_TEST_KMS", "1")],
+        ];
+
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in stand_ins {
+                let mut m = env(stand_in);
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                let err = assert_no_local_test_fixtures(&m).unwrap_err();
+                assert!(
+                    err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE),
+                    "APP_ENV={app_env:?} stand_in={stand_in:?}: {}",
+                    err.message
+                );
+            }
+        }
+
+        for app_env in ["dev", "test"] {
+            for stand_in in stand_ins {
+                let mut m = env(stand_in);
+                m.insert("APP_ENV".to_owned(), app_env.to_owned());
+                assert!(assert_no_local_test_fixtures(&m).is_ok());
+            }
+        }
+
+        for app_env in [Some("staging"), Some("prod"), None] {
+            for ok in [
+                &[][..],
+                &[
+                    ("INTAFACED_SANCTIONS_REGIONS", "KP:UN ref,XK:counsel ref"),
+                    ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo-2026-10"),
+                ],
+                &[
+                    ("INTAFACED_SANCTIONS_REGIONS", "XK:counsel ref"),
+                    ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo-2026-10"),
+                ],
+            ] {
+                let mut m = env(ok);
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                assert!(assert_no_local_test_fixtures(&m).is_ok());
+            }
+        }
+
+        assert!(
+            assert_no_local_test_fixtures(&env(&[
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "test-fixture"),
+            ]))
+            .is_ok()
+        );
+        for forbidden in [
+            ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+            ("LOCAL_TEST_KMS", "1"),
+            ("INTAFACED_TEST_BUSINESS_BLOCKS", "TEST:AA"),
+        ] {
+            let err = assert_no_local_test_fixtures(&env(&[
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+                forbidden,
+            ]))
+            .unwrap_err();
+            assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+        }
     }
 }

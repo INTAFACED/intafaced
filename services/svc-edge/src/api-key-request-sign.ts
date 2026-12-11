@@ -1,38 +1,7 @@
-/**
- * Inbound API-key request signature (opt-in, per key).
- *
- * Canonical string v1, UTF-8, no trailing newline:
- *   INTAFACED-REQ-V1\n
- *   METHOD\n
- *   PATH\n
- *   TIMESTAMP\n
- *   NONCE\n
- *   BODY_SHA256
- *
- * METHOD is uppercase. PATH is the absolute path plus query as the edge
- * received it (no scheme, no host). TIMESTAMP is unix seconds. NONCE is
- * unique per key inside the window. BODY_SHA256 is lowercase hex of the raw
- * body (empty body hashes as empty bytes).
- *
- * HMAC-SHA256(secret, canonical) as lowercase hex. Compare with
- * timingSafeEqual after a length check. A catch-all allowlist (0.0.0.0/0 or
- * ::/0) does not satisfy a required IP allowlist.
- *
- * The live check is identity's (svc-identity `auth/api-key-request-sign.ts`):
- * the edge reads these headers and sends them with the key exchange, and
- * identity judges them inside the owner's window, which it publishes as
- * `requestSigningPolicy` (blank refuses `auth.request_window_unset`). The
- * verifier below, with its fixed window, is this module's reference for its
- * own tests, not the window a caller is held to.
- *
- * Unsigned is accepted only when the key has not opted in. A key that
- * requires a signature and has no secret refuses (fail closed).
- */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 export const REQUEST_SIGN_VERSION = 'INTAFACED-REQ-V1';
-/** The reference verifier's window (tests only). The live window is the owner's, from identity. */
-export const REQUEST_SIGN_WINDOW_SECONDS = 300;
+const REFERENCE_SIGN_WINDOW_SECONDS = 300;
 
 export const REQUEST_TIMESTAMP_HEADER = 'x-intafaced-request-timestamp';
 export const REQUEST_NONCE_HEADER = 'x-intafaced-request-nonce';
@@ -50,17 +19,17 @@ export interface RequestSignMaterial {
 }
 
 export interface NonceStore {
-  /** True when this key+nonce was not already inside the retention window. `signedAt` is the client timestamp. */
   consume(keyId: string, nonce: string, now: Date, signedAt?: Date): boolean | Promise<boolean>;
 }
 
-/** Retain through the last second the signature is still acceptable (age === window). */
-export function nonceRetainUntil(signedAtSeconds: number): Date {
-  return new Date((signedAtSeconds + REQUEST_SIGN_WINDOW_SECONDS + 1) * 1000);
+function nonceRetainUntil(signedAtSeconds: number, windowSeconds: number): Date {
+  return new Date((signedAtSeconds + windowSeconds + 1) * 1000);
 }
 
 export class MemoryNonceStore implements NonceStore {
   private readonly seen = new Map<string, number>();
+
+  constructor(private readonly windowSeconds: number = REFERENCE_SIGN_WINDOW_SECONDS) {}
 
   consume(keyId: string, nonce: string, now: Date, signedAt: Date = now): boolean {
     const cutoff = now.getTime();
@@ -69,7 +38,7 @@ export class MemoryNonceStore implements NonceStore {
     }
     const id = `${keyId}\0${nonce}`;
     if (this.seen.has(id)) return false;
-    const retainUntil = nonceRetainUntil(Math.floor(signedAt.getTime() / 1000)).getTime();
+    const retainUntil = nonceRetainUntil(Math.floor(signedAt.getTime() / 1000), this.windowSeconds).getTime();
     this.seen.set(id, retainUntil);
     return true;
   }
@@ -103,7 +72,6 @@ export function signRequest(secret: string, canonical: string): string {
   return createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
 }
 
-/** Constant-time on the decoded bytes. Length mismatch returns false and does not throw. */
 export function signaturesEqual(provided: string, expected: string): boolean {
   if (!/^[0-9a-f]+$/i.test(provided) || !/^[0-9a-f]+$/i.test(expected)) return false;
   const left = Buffer.from(provided, 'hex');
@@ -114,7 +82,6 @@ export function signaturesEqual(provided: string, expected: string): boolean {
 
 const CATCH_ALL_ALLOWLIST = new Set(['0.0.0.0/0', '::/0']);
 
-/** A catch-all route counts as empty: it does not restrict the caller. */
 export function ipAllowlistEntryCounts(entry: string): boolean {
   const trimmed = entry.trim().toLowerCase();
   if (!trimmed) return false;
@@ -166,6 +133,7 @@ export async function assessRequestSignature(input: {
   readonly now: Date;
   readonly keyId: string;
   readonly nonceStore: NonceStore;
+  readonly windowSeconds: number;
 }): Promise<{ ok: true } | { ok: false; reason: RequestSignReason }> {
   if (!input.requireSignature) return { ok: true };
   const material = input.material;
@@ -194,8 +162,11 @@ export async function assessRequestSignature(input: {
   if (signedAt === null || !signaturesEqual(material.signature, expected)) {
     return { ok: false, reason: signedAt === null ? 'stale' : 'tampered' };
   }
+  if (!Number.isSafeInteger(input.windowSeconds) || input.windowSeconds < 1) {
+    return { ok: false, reason: 'stale' };
+  }
   const age = Math.abs(Math.floor(input.now.getTime() / 1000) - signedAt);
-  if (age > REQUEST_SIGN_WINDOW_SECONDS) return { ok: false, reason: 'stale' };
+  if (age > input.windowSeconds) return { ok: false, reason: 'stale' };
   const fresh = await input.nonceStore.consume(input.keyId, material.nonce, input.now, new Date(signedAt * 1000));
   if (!fresh) return { ok: false, reason: 'replay' };
   return { ok: true };

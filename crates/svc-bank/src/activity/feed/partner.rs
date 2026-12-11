@@ -1,15 +1,8 @@
-//! History when the partner bank holds the money (`partner-activity.ts`, OWNER 226): the ledger holds no line for a
-//! partner-held person's bank money, so their history is the partner's own record of its moves, each labelled with
-//! whose record it is. One move is a line on each of the person's accounts it touched.
-//!
-//! Only the filters the partner's record can answer are taken (asset, kind, direction, dates, account, text); any other
-//! filter or oldest first refuses `bank.partner_history_filter_unsupported`.
-
 use std::collections::BTreeMap;
 
 use service_kit::time::js_date;
 
-use super::service::{FeedError, Found, Item, Page, PartnerBook, Query, Spaces, bank};
+use super::service::{FeedError, Found, Item, Page, PartnerBook, Query, Spaces, bank, year_range};
 use crate::partner::{AccountRef, FEES_OWNER, Move, MovesQuery, PAY_INS_OWNER, PAYOUTS_OWNER};
 
 const SCAN_WINDOW: usize = 100;
@@ -25,6 +18,9 @@ fn unsupported(name: &str) -> FeedError {
 }
 
 fn assert_supported(q: &Query) -> Result<(), FeedError> {
+    if q.tax_year.is_some() {
+        return Err(FeedError::TaxYearUnset);
+    }
     if q.sort.as_deref() == Some("asc") {
         return Err(unsupported("oldest first"));
     }
@@ -33,8 +29,6 @@ fn assert_supported(q: &Query) -> Result<(), FeedError> {
         (q.max_amount.is_some(), "amount"),
         (q.address.is_some(), "address"),
         (q.has_note.is_some_and(|h| h), "note"),
-        (q.year.is_some(), "year"),
-        (q.tax_year.is_some(), "tax year"),
     ];
     match set.iter().find(|(on, _)| *on) {
         Some((_, name)) => Err(unsupported(name)),
@@ -42,7 +36,6 @@ fn assert_supported(q: &Query) -> Result<(), FeedError> {
     }
 }
 
-/// `partnerLines`: the person's lines for one move, theirs only.
 pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<Item> {
     let own = m.from.user_id == m.to.user_id;
     let payout = m.from.user_id == PAYOUTS_OWNER || m.to.user_id == PAYOUTS_OWNER;
@@ -80,7 +73,7 @@ pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<I
         private_note: None,
         report_description: None,
         dispute: None,
-        address: None,
+        address: m.sent_to.as_ref().map(|t| t.address.clone()),
         held_at: Some(m.label.to_owned()),
         fees: None,
     };
@@ -94,8 +87,6 @@ pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<I
     out
 }
 
-/// `new Date(text).toISOString()` as milliseconds; an unreadable date is NaN (every comparison false). The schema
-/// held these to ISO date-times, so it does not arise from the door.
 fn at(text: &str) -> Option<i64> {
     js_date(text).map(|i| i.0)
 }
@@ -164,7 +155,6 @@ fn cursor_ok(c: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `partnerActivityPage`.
 pub fn page(
     user_id: &str,
     book: &dyn PartnerBook,
@@ -173,6 +163,16 @@ pub fn page(
     limit: usize,
 ) -> Result<Page, FeedError> {
     assert_supported(q)?;
+    let (from, to) = year_range(q);
+    let q = &Query {
+        from,
+        to,
+        year: None,
+        ..q.clone()
+    };
+    if book.down(user_id) {
+        return Err(FeedError::Unavailable);
+    }
     let from = q.from.as_deref().filter(|f| !f.is_empty()).map(at);
     if let (Some(Some(f)), Some(Some(t))) =
         (from, q.to.as_deref().filter(|t| !t.is_empty()).map(at))
@@ -201,7 +201,6 @@ pub fn page(
             },
         )?;
         for m in &window {
-            // Newest first: once a move is older than the range's start, nothing after it can match.
             if let Some(Some(f)) = from
                 && m.moved_at.0 < f
             {
@@ -214,7 +213,6 @@ pub fn page(
                 .into_iter()
                 .filter(|l| keeps(l, if l.direction == "out" { &m.from } else { &m.to }, q))
                 .collect();
-            // A page ends on a whole move, so a cursor never splits one move's two lines.
             if !items.is_empty() && items.len() + mine.len() > limit {
                 return Ok(Page {
                     items,
@@ -245,7 +243,6 @@ pub fn page(
     })
 }
 
-/// `partnerActivityItem`: one line of a partner move, and the person's other line of the same move.
 pub fn item(
     user_id: &str,
     book: &dyn PartnerBook,
@@ -281,6 +278,5 @@ pub fn item(
         before = window.last().map(|m| m.id.clone());
         scanned += SCAN_WINDOW;
     }
-    // The scan stopped before the partner's record ended, so "not found" would be a guess.
     Err(FeedError::LookupBounded)
 }

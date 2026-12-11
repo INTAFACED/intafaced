@@ -25,10 +25,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-// J-agents-18 #1 #2 at the service: the Portfolio planner's rebalance of a person's own agent's sub-account, against the
-// TEST venue simulator over loopback HTTP. Every figure is TEST. The person's wallet is a fixed TEST key; svc-agents'
-// gate is a fixed answer here (its own tests decide the rules).
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f1';
 const AGENT = '22222222-2222-4222-8222-2222222222f2';
@@ -107,7 +103,6 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
   let submitFault: 'none' | 'lost_after_send' = 'none';
   let subA: UserVenueAccount;
 
-  /** The person's wallet signs one action on its own venue account, on the TEST venue directly (the journey's start). */
   async function own(account: UserVenueAccount, intent: VenueIntent) {
     const prepared = await sim.prepare(account, { role: 'owner', address: owner }, intent);
     const outcome = await sim.submit(prepared, await sign(prepared));
@@ -141,8 +136,8 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       store: actions,
       stepUp: noStepUp,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      // Blank: an agent's market order carries the owner's agent bound as its worst price, never the spot protection.
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => new Date(),
     });
@@ -178,13 +173,11 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       amount: a('0.001'),
       moveKey: `own:${runs}:fund-btc`,
     });
-    // A sell on the venue carries the builder fee, which the wallet approved once, as a person who has sold there has.
     await own(subA, { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
     build();
     submitFault = 'none';
   });
 
-  /** A granted allowance for a week, its agent permission signed by the wallet. */
   async function active(amount = '50'): Promise<AllowanceView> {
     let v = await trading.grant(person, AGENT, { allowanceId: uuid('a11'), owner, subAccount: subA.subAccount, amount, period: 'week' });
     for (let i = 0; v.next && i < 3; i += 1)
@@ -194,7 +187,6 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
   }
 
   const agentKeys = () => actions.listByPrefix(USER, 'agent:order:');
-  /** What the venue holds and has traded on sub-account A, and the main account's orders. */
   const venueState = async () => ({
     balances: (await sim.balances(subA)).value.map((b) => [b.asset, b.total]),
     fills: (await sim.fills(subA, new Date(0))).value.length,
@@ -214,15 +206,12 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
       ['USDC', a('100')],
       ['BTC', a('0.001')],
     ]);
-    // BTC is about 60 of about 160 TEST USDC; 25% is about 40, so the planner sells BTC in whole lots of 0.0001.
     expect(p.orders).toHaveLength(1);
     expect(p.orders[0]).toMatchObject({ symbol: 'BTC-USDC', side: 'sell', base: 'BTC', size: a('0.0003') });
     expect(p.orders[0]!.orderId).toBe(rebalanceOrderId(p.proposalId, 0));
-    // Nothing executed: nothing prepared, signed or sent, nothing drawn on the allowance.
     expect(await agentKeys()).toEqual([]);
     expect(await store.draws(USER, p.allowanceId)).toEqual([]);
     expect(await venueState()).toEqual(before);
-    // The same proposal id again is the stored proposal, not a second one.
     expect((await propose('25', p.proposalId)).orders).toEqual(p.orders);
     expect(await planner.list(person, AGENT)).toHaveLength(1);
   });
@@ -249,12 +238,10 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
     const buy = await propose('75');
     expect(buy.orders[0]).toMatchObject({ side: 'buy', base: 'BTC' });
     const before = await venueState();
-    // Rejected: nothing is prepared, signed, sent or drawn.
     expect((await planner.reject(person, AGENT, buy.proposalId)).status).toBe('rejected');
     expect(await venueState()).toEqual(before);
     expect(await agentKeys()).toEqual([]);
     expect((await refusedAs(planner.approve(person, AGENT, buy.proposalId))).code).toBe('agents.rebalance_rejected');
-    // Approved: the sell is placed on A, signed by the allowance's agent key, and fills on the venue.
     const done = await planner.approve(person, AGENT, sell.proposalId);
     expect(done.proposal.status).toBe('approved');
     expect(done.orders.map((o) => [o.orderId, o.state, o.side, o.size, o.subAccount, o.signedBy])).toEqual([
@@ -265,7 +252,6 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
     expect(after.balances.find(([x]) => x === 'BTC')![1]).toBe(a('0.0007'));
     expect(after.mainOpen).toBe(before.mainOpen);
     expect((await agentKeys()).map((r) => r.businessKey)).toEqual([ownAgentOrderKey(AGENT, sell.orders[0]!.orderId)]);
-    // Approved again (a double press): the same order read back from the venue, never a second one.
     const again = await planner.approve(person, AGENT, sell.proposalId);
     expect(again.orders.map((o) => [o.orderId, o.state, o.replayed])).toEqual([[sell.orders[0]!.orderId, 'accepted', true]]);
     expect((await venueState()).fills).toBe(after.fills);

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { registerTestAgeDoor, type TestAgeDoorDeps } from '@intafaced/service-kit';
 import { deskVsAgentSplit } from './desk-vs-agent-split.js';
 import { supportHealthHonesty, supportStoreHonesty } from './identity-grounding-honesty.js';
 import { describeSupportSettlement } from './settlement-refuse.js';
@@ -14,12 +15,9 @@ export type SupportHttpAppDeps = {
   identitySecret: string | undefined;
   loop: { snapshot(): TicketKbLoopSnapshot };
   logLevel?: string;
+  testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
 };
 
-/**
- * The Fastify/tRPC mount `index.ts` listens on. Tests inject this same app
- * so a store-only suite cannot green a procedure nothing registered.
- */
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.logLevel ? { level: deps.logLevel } : false,
@@ -49,14 +47,19 @@ export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<Fa
       identitySecretSet: health.identitySecretSet,
       identityGroundingRefuse: health.identityGroundingRefuse,
       identity: health.identity,
-      // Live compose observation is Class X. This process reports its own
-      // last successful ticket+KB timestamps (zeros until first success).
       ticketKbLoopObservedInLiveCompose: ticketKbLoopObservedInLiveCompose(),
       lastTicketCreateAtMs: loop.lastTicketCreateAtMs,
       lastKbSearchAtMs: loop.lastKbSearchAtMs,
       lastKbGetAtMs: loop.lastKbGetAtMs,
     };
   });
+
+  const testAge = deps.testAge;
+  if (testAge) {
+    await app.register(async (scope) => {
+      registerTestAgeDoor(scope, testAge);
+    });
+  }
 
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',

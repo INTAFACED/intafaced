@@ -1,19 +1,10 @@
-/**
- * COPYFLAT acceptance — `copy.flatten` sells the follow's own filled mirrors.
- *
- * Quantity comes from `copy_placed_mirrors` joined to this follower's fills.
- * The plan row is a decoy (99) and another account's fill is a decoy (50).
- * Neither may change the sell. Docker is not started; the admin URL is
- * TEST_DATABASE_URL, moved onto `intafaced_test` when the file names `test`
- * because the suite guard only accepts a database ending in `_test`.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount, recipes, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
@@ -24,8 +15,6 @@ import { readyMarket } from '../spot/testing.js';
 import type { Market } from '../spot/types.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
-/** Identity's step-up, approving: these tests are about the close-all itself (the gate's own tests are in copy-flatten-step-up.test.ts). */
-/** Identity's step-up, approving, and like identity a second use of one approval for the same request is a replay. */
 const usedApprovals = new Set<string>();
 const approveStepUp: StepUpCheck = {
   require: async ({ approvalId, requestId }) => {
@@ -192,7 +181,7 @@ describe('copy.flatten follower port (TRD-0723)', () => {
     }
   }
 
-  async function deposit(ledger: LedgerClient, assetId: string, amount: string): Promise<void> {
+  async function deposit(ledger: MemoryLedgerBook, assetId: string, amount: string): Promise<void> {
     await ledger.post(
       recipes.deposit({
         userId: FOLLOWER,
@@ -262,7 +251,7 @@ describe('copy.flatten follower port (TRD-0723)', () => {
       permittedMarkets: markets,
       maxNotionalPerOrder: '100000',
       maxAggregateExposure: '100000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
   }
 
@@ -371,7 +360,6 @@ describe('copy.flatten follower port (TRD-0723)', () => {
     expect(box.calls).toHaveLength(1);
     expect(again.orderIds).toEqual(acked.orderIds);
 
-    // A new close-all (a new confirmation and request) on the follow already left is refused, and nothing is placed (#6920).
     await expect(
       box.copy.flatten(principal(), { followId: follow.followId, requestId: 'flatten-0002', stepUpApprovalId: 'appr-test-2' }),
     ).rejects.toMatchObject({ code: 'trade.copy_detached' });
@@ -397,14 +385,12 @@ describe('copy.flatten follower port (TRD-0723)', () => {
       planQty: '99',
     });
     await deposit(box.ledger, 'BTC', '10');
-    // Leave and keep: the copied BTC stays the person's own, with no close placed.
     await box.copy.detach(principal(), { followId: follow.followId });
     const left = await box.store.getFollow(follow.followId);
     expect(left?.relationshipState).toBe('DETACHED');
 
     const request = { followId: follow.followId, requestId: 'flatten-keep-01', stepUpApprovalId: 'appr-keep-1' };
     await expect(box.copy.flatten(principal(), request)).rejects.toMatchObject({ code: 'trade.copy_detached' });
-    // The same approval and request again is identity's replay; it still finds no close to answer, so it places none.
     await expect(box.copy.flatten(principal(), request)).rejects.toMatchObject({ code: 'trade.copy_detached' });
     expect(box.calls).toEqual([]);
     expect(await box.store.getFollow(follow.followId)).toEqual(left);

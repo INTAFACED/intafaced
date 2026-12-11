@@ -1,23 +1,23 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { MARKET_SUBSCRIPTION_ACCESS, type MarketPurchase } from '@intafaced/contracts/market-procedures';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
-export type MarketPurchaseRecord = MarketPurchase;
+type MarketPurchaseRecord = MarketPurchase;
 type Props = {
   resource: Resource<MarketPurchaseRecord[]>;
   reload: () => void;
   limit: number;
   renderCancel: (row: MarketPurchaseRecord) => ReactNode;
-  /** The listing's title from the catalogue, when it is loaded. */
   titleOf?: (listingId: string) => string | undefined;
   renderRefund?: (row: MarketPurchaseRecord) => ReactNode;
-  /** The named blocker shown with the refund control on a held row (the refund policy is not set). */
   refundNote?: ReactNode;
 };
 type StatusKey =
@@ -36,7 +36,6 @@ const statusKey = (row: MarketPurchaseRecord): StatusKey =>
           : row.status === 'released'
             ? 'statusReleased'
             : 'statusRefunded';
-/** A receipt is offered only for money that reached the seller: never for a pending, held or refunded purchase. */
 const hasReceipt = (row: MarketPurchaseRecord) =>
   (row.status === 'settled' || row.status === 'released') && row.ledgerTxId !== null && row.settledAt !== null;
 type Fact =
@@ -53,7 +52,6 @@ type Fact =
   | 'status'
   | 'rejection';
 
-/** Actor changes discard selection and every private access read. */
 export function MarketPurchaseRecords(props: Props) {
   const { userId } = useSession();
   return userId ? <OwnerRecords key={userId} userId={userId} {...props} /> : null;
@@ -62,7 +60,6 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
   const { Copy, t, languageFor } = copy.useCopy();
   const { hideBalances } = usePreferences();
   const [selected, setSelected] = useState<string | null>(null);
-  // The rows were read through MARKET_MY_PURCHASES; here they must also be this person's, one page, newest first, each once.
   const read = resource.status === 'ready' ? resource.data : null;
   const valid =
     read !== null &&
@@ -71,9 +68,7 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
     new Set(read.map((row) => row.id)).size === read.length;
   const rows = valid ? read : null;
   const current = rows?.find((row) => row.id === selected);
-  useEffect(() => {
-    if (selected) document.getElementById(`market-receipt-${selected}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [selected]);
+  const revealReceipt = useCallback((receipt: HTMLElement | null) => receipt?.scrollIntoView?.({ block: 'nearest' }), [selected]);
   return (
     <section className="lt-stack" aria-label={t('title')} lang={languageFor('title')}>
       <p className="lt-hint">
@@ -82,9 +77,9 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
       <div className="lt-grid lt-grid-main-side">
         <div className="lt-col-main lt-stack">
           <header className="lt-toolbar">
-            <h3>
+            <Text as="h3" variant="label">
               <Copy k="newest" />
-            </h3>
+            </Text>
             <Button tone="secondary" onClick={reload}>
               <Copy k="refresh" />
             </Button>
@@ -132,7 +127,6 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
                                 href={`#market-receipt-${row.id}`}
                                 aria-current={selected === row.id ? 'true' : undefined}
                                 onClick={(event) => {
-                                  // The room keeps its own address: a fragment change would retire the Market action in flight.
                                   event.preventDefault();
                                   setSelected(row.id);
                                 }}
@@ -166,11 +160,11 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
         </div>
         <div className="lt-col-side">
           {selected && (
-            <section className="lt-stack" id={`market-receipt-${selected}`} aria-label={t('selected')}>
+            <section className="lt-stack" id={`market-receipt-${selected}`} ref={revealReceipt} aria-label={t('selected')}>
               <header className="lt-toolbar">
-                <h3>
+                <Text as="h3" variant="label">
                   <Copy k="selected" />
-                </h3>
+                </Text>
                 <Button tone="quiet" onClick={() => setSelected(null)}>
                   <Copy k="hide" />
                 </Button>
@@ -214,12 +208,15 @@ function Timestamp({ value }: { value: string }) {
   const { timeZone } = usePreferences();
   return (
     <time className="lt-muted" dateTime={value} lang={requestedLocale}>
-      {new Intl.DateTimeFormat(requestedLocale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-      }).format(new Date(value))}{' '}
-      · {timeZone === 'device' ? Intl.DateTimeFormat().resolvedOptions().timeZone : timeZone}
+      {dateTimeFormatter(
+        {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
+        },
+        requestedLocale,
+      ).format(new Date(value))}{' '}
+      · {timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone}
     </time>
   );
 }
@@ -241,9 +238,9 @@ function OriginalRecord({ row }: { row: MarketPurchaseRecord }) {
   return (
     <>
       <div className="lt-stack">
-        <h3>
+        <Text as="h3" variant="label">
           <Copy k={recorded ? 'recorded' : rejected ? 'rejected' : 'unconfirmed'} />
-        </h3>
+        </Text>
         <p className="lt-hint">
           <Copy k={recorded ? 'recordedBody' : rejected ? 'rejectedBody' : 'unconfirmedBody'} />
         </p>
@@ -297,7 +294,6 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
   const { Copy, t } = copy.useCopy();
   const [requested, setRequested] = useState(false);
   const [cycle, setCycle] = useState(0);
-  // Read-only, manual, owned listing check. Its aggregate paid window is not an original-purchase outcome.
   const access = useResource(
     (signal) =>
       requested
@@ -322,9 +318,9 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
             : null;
   return (
     <section className="lt-stack" aria-label={t('currentAccess')}>
-      <h4>
+      <Text as="h4" variant="label">
         <Copy k="currentAccess" />
-      </h4>
+      </Text>
       <p className="lt-hint">
         <Copy k="accessMeaning" />
       </p>
@@ -336,9 +332,9 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
         <Waiting label={<Copy k="checking" />} />
       ) : failure ? (
         <div className="lt-stack" role="status">
-          <h4>
+          <Text as="h4" variant="label">
             <Copy k="accessUnavailable" />
-          </h4>
+          </Text>
           {refusalKey && (
             <p>
               <Copy k={refusalKey} />
@@ -353,15 +349,15 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
           )}
           {failure.code && (
             <p>
-              <Copy k="serviceCode" />: <span lang="zxx">{failure.code}</span>
+              <Copy k="serviceCode" />: <RefusalReference code={failure.code} />
             </p>
           )}
         </div>
       ) : access.resource.status === 'ready' && access.resource.data ? (
         <div className="lt-stack" role="status">
-          <h4>
+          <Text as="h4" variant="label">
             <Copy k="grant" />
-          </h4>
+          </Text>
           <dl className="lt-kv">
             <div>
               <dt>

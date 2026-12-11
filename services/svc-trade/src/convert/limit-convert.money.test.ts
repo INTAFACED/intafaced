@@ -1,10 +1,3 @@
-/**
- * Limit convert (J-cex-spot-11 #8). PG-hard, never skipped.
- *
- * The source is held whole while the limit waits; a quote at or better than the target settles once through the
- * ordinary convert path, and what the fill did not use is free again. Every branch ends with nothing held and the
- * ledger reconciled; a crash between the claim and the settle replays the same release and the same quote.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,6 +6,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import {
+  LedgerError,
   MemoryLedger,
   formatAmount,
   orderHoldAccount,
@@ -27,6 +21,7 @@ import { TradeService, readyTestAdmission } from '../controls/test-admission.js'
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { LIMIT_CONVERT_LIST_SIZE, rateReached } from '../spot/trade-service/limit-convert.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -75,7 +70,7 @@ describe('limit convert (PG-hard)', () => {
   const alice = () => principalFor(ALICE, ['trade:read', 'trade:write']);
 
   function service(sweepMs: number | null = 2_000) {
-    return new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       convertEnabled: true,
@@ -113,7 +108,6 @@ describe('limit convert (PG-hard)', () => {
     clock = new Date('2026-11-06T06:00:00.000Z');
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    // The book now: the ask is 100, above a 99 target once the spread is on.
     matching.asks = [['100', '5']];
     matching.bids = [['99', '5']];
     admission = readyTestAdmission();
@@ -141,13 +135,12 @@ describe('limit convert (PG-hard)', () => {
     expect(limit.status).toBe('waiting');
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
     expect(await held(ALICE, 'USDT', limit.id)).toBe(amt('20'));
+    expect(await ledger.getTxByKey(`order.hold:${limit.id}`)).not.toBeNull();
 
-    // Not reached: the quote's own rate (ask plus spread) is above 99.
     expect(await trade.sweepLimitConverts()).toMatchObject({ examined: 1, filled: 0 });
     expect(fills()).toHaveLength(0);
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
 
-    // The book falls: 98 plus 20 bps is under 99.
     matching.asks = [['98', '5']];
     expect(await trade.sweepLimitConverts()).toMatchObject({ filled: 1 });
     const [done] = await trade.limitConverts(alice());
@@ -162,7 +155,6 @@ describe('limit convert (PG-hard)', () => {
     expect(await held(ALICE, 'USDT', limit.id)).toBe(0n);
     expect(ledger.reconcile()).toEqual({ ok: true });
 
-    // Filled once: later sweeps find nothing to do.
     expect(await trade.sweepLimitConverts()).toMatchObject({ examined: 0 });
     expect(fills()).toHaveLength(1);
   });
@@ -178,7 +170,7 @@ describe('limit convert (PG-hard)', () => {
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
   });
 
-  // Postgres checks only the key ON CONFLICT names before it inserts; two inserts of one row at once can both pass that
+  // External: Postgres checks only the key ON CONFLICT names before it inserts; two inserts of one row at once can both pass that
   // check and the loser then meets the other key. The window is narrow, so many rounds of eight calls let all eight
   // insert together: an insert whose target names only one of the two keys fails this nearly every run.
   it('the same request id from eight calls at once: every call answers with the one limit, held once', async () => {
@@ -216,7 +208,6 @@ describe('limit convert (PG-hard)', () => {
   it('more than the balance, refused on its one attempt: the limit ends at once and holds nothing', async () => {
     const trade = service();
     const post = ledger.post.bind(ledger);
-    // The shared HTTP client stamps how many attempts a post made; one attempt and a named refusal prove nothing booked.
     vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
       try {
         return await post(req);
@@ -234,11 +225,19 @@ describe('limit convert (PG-hard)', () => {
 
   it('a refused hold that does not prove nothing booked: never held again; ended once the in-flight bound has passed', async () => {
     const trade = service();
+    const post = ledger.post.bind(ledger);
+    vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
+      try {
+        return await post(req);
+      } catch (err) {
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+    });
     await expect(place(trade, '150')).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
     const [row] = await trade.limitConverts(alice());
     expect(row!.status).toBe('placing');
     const journal = ledger.journal().length;
-    // Within the bound the sweep only reads the key back: no second hold, no fill, the row keeps placing.
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100'), rail: 'test', railRef: `${ALICE}:${randomUUID()}` }),
     );
@@ -246,7 +245,6 @@ describe('limit convert (PG-hard)', () => {
     expect(ledger.journal()).toHaveLength(journal + 1);
     expect((await trade.limitConverts(alice()))[0]!.status).toBe('placing');
     expect(await free(ALICE, 'USDT')).toBe(amt('200'));
-    // Past the bound with no hold booked, it ends; nothing was ever set aside.
     await db.sql`UPDATE trade.convert_limits SET updated_at = now() - interval '8 minutes' WHERE id = ${row!.id}`;
     await trade.sweepLimitConverts();
     expect((await trade.limitConverts(alice()))[0]).toMatchObject({ status: 'ended', endCode: 'trade.convert_limit_hold_not_booked' });
@@ -267,6 +265,7 @@ describe('limit convert (PG-hard)', () => {
     const cancelled = await trade.cancelLimitConvert(alice(), limit.id);
     expect(cancelled.status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
+    expect(await ledger.getTxByKey(`order.release:${limit.id}:0`)).not.toBeNull();
     expect((await trade.cancelLimitConvert(alice(), limit.id)).status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
     matching.asks = [['90', '5']];
@@ -278,7 +277,6 @@ describe('limit convert (PG-hard)', () => {
   it('a waiting limit stays listed behind any number of newer ended ones, while only the latest ended ones are', async () => {
     const trade = service();
     const limit = await place(trade);
-    // More newer cancelled rows than one list holds, each written after the waiting one.
     const cols = (
       await db.sql<{ column_name: string }[]>`
         SELECT column_name FROM information_schema.columns WHERE table_schema = 'trade' AND table_name = 'convert_limits'`
@@ -302,7 +300,6 @@ describe('limit convert (PG-hard)', () => {
     const list = await trade.limitConverts(alice());
     expect(list.filter((l) => l.status === 'waiting').map((l) => l.id)).toEqual([limit.id]);
     expect(list.filter((l) => l.status === 'cancelled')).toHaveLength(LIMIT_CONVERT_LIST_SIZE);
-    // Still cancellable, and its hold comes back.
     expect((await trade.cancelLimitConvert(alice(), limit.id)).status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
   });
@@ -366,12 +363,38 @@ describe('limit convert (PG-hard)', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+  it('a retried settle hold refused after its earlier attempt booked: the limit stays triggered, never ended', async () => {
+    const trade = service();
+    const limit = await place(trade, '100');
+    matching.asks = [['98', '5']];
+    const post = ledger.post.bind(ledger);
+    let released = false;
+    const spy = vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
+      const done = await post(req);
+      if (req.reason === 'order.hold.released') released = true;
+      else if (released && req.reason === 'order.hold') {
+        spy.mockRestore();
+        const err = new LedgerError('short', 'ledger.insufficient_funds');
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+      return done;
+    });
+    await trade.sweepLimitConverts();
+    const [row] = await trade.limitConverts(alice());
+    expect(row).toMatchObject({ id: limit.id, status: 'triggered' });
+    expect(fills()).toHaveLength(0);
+    await trade.sweepLimitConverts();
+    expect((await trade.limitConverts(alice()))[0]).toMatchObject({ id: limit.id, status: 'filled' });
+    expect(fills()).toHaveLength(1);
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
   it('the source spent elsewhere before the settle: the limit ends, nothing more is taken', async () => {
     const trade = service();
     const limit = await place(trade, '100');
     matching.asks = [['98', '5']];
     const post = ledger.post.bind(ledger);
-    // Between the release and the settle's own hold, the freed USDT leaves (a withdrawal elsewhere).
     const spy = vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
       const done = await post(req);
       if (req.reason === 'order.hold.released') {

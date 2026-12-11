@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useInterval } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { fetchView, postEnrolment } from '@/lib/academy/enrolment-browser';
@@ -19,13 +21,6 @@ import {
 } from '@/lib/academy/enrolment-model';
 import type { AcademyBulkEnrol, AcademyCourseInvitation } from '@intafaced/contracts/academy-staff-enrolment';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
-
-/**
- * STAFF ENROLMENT (J-academy-15): enrol people in bulk or one at a time, invite an address, tag learners in bulk, write
- * to a course, and export learners by tag. Every change asks for a reason (svc-academy refuses one without it), shows
- * every refusal, and reads again; nothing is retried on its own. This build has no email provider, so every mail step
- * says so with `vendor.email`, and nobody is ever marked sent.
- */
 
 export function EnrolmentNav() {
   return (
@@ -46,18 +41,18 @@ function MailNotice({ action }: { action: string }) {
   );
 }
 
-function CourseSelect({ name, label }: { name: string; label: string }) {
+function CourseSelect({ id, name, label }: { id: string; name: string; label: string }) {
   return (
-    <label>
-      {label}
-      <select name={name} aria-label={label} defaultValue="foundations">
+    <div className="adm-field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="adm-select" name={name} aria-label={label} defaultValue="foundations">
         {COURSES.map((c) => (
           <option key={c.slug} value={c.slug}>
             {c.title}
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
 
@@ -128,15 +123,20 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             });
           }}
         >
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Addresses
-            <textarea name="addresses" rows={8} aria-label="Addresses, one per line" />
-          </label>
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the bulk enrolment" />
-          </label>
+          <CourseSelect id="enrol-bulk-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-bulk-addresses">Addresses</label>
+            <textarea id="enrol-bulk-addresses" className="adm-textarea" name="addresses" rows={8} aria-label="Addresses, one per line" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-bulk-enrolment">Reason</label>
+            <input
+              id="enrol-reason-for-the-bulk-enrolment"
+              className="adm-input"
+              name="reason"
+              aria-label="Reason for the bulk enrolment"
+            />
+          </div>
           <button type="submit" className="adm-btn" disabled={bulk.busy}>
             Enrol everyone
           </button>
@@ -186,15 +186,15 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void one.send({ op: 'staffEnrol', path: field(form, 'path'), learner: field(form, 'learner'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Whole email or handle
-            <input name="learner" aria-label="Learner email or handle" />
-          </label>
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the enrolment" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-learner-email-or-handle">Whole email or handle</label>
+            <input id="enrol-learner-email-or-handle" className="adm-input" name="learner" aria-label="Learner email or handle" />
+          </div>
+          <CourseSelect id="enrol-one-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-enrolment">Reason</label>
+            <input id="enrol-reason-for-the-enrolment" className="adm-input" name="reason" aria-label="Reason for the enrolment" />
+          </div>
           <button type="submit" className="adm-btn" disabled={one.busy}>
             Enrol learner
           </button>
@@ -262,15 +262,15 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void invite.send({ op: 'invite', path: field(form, 'path'), address: field(form, 'address'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Email address
-            <input name="address" aria-label="Address to invite" />
-          </label>
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the invitation" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-address-to-invite">Email address</label>
+            <input id="enrol-address-to-invite" className="adm-input" name="address" aria-label="Address to invite" />
+          </div>
+          <CourseSelect id="enrol-invite-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-invitation">Reason</label>
+            <input id="enrol-reason-for-the-invitation" className="adm-input" name="reason" aria-label="Reason for the invitation" />
+          </div>
           <button type="submit" className="adm-btn" disabled={invite.busy}>
             Invite
           </button>
@@ -326,18 +326,24 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void tag.send({ op: 'bulkTag', learners: field(form, 'learners'), tag: field(form, 'tag'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Learners
-            <textarea name="learners" rows={5} aria-label="Learners to tag, one email or handle per line" />
-          </label>
-          <label>
-            Tag
-            <input name="tag" aria-label="Tag" />
-          </label>
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the tag" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-tag-learners">Learners</label>
+            <textarea
+              id="enrol-tag-learners"
+              className="adm-textarea"
+              name="learners"
+              rows={5}
+              aria-label="Learners to tag, one email or handle per line"
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-tag">Tag</label>
+            <input id="enrol-tag" className="adm-input" name="tag" aria-label="Tag" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-tag">Reason</label>
+            <input id="enrol-reason-for-the-tag" className="adm-input" name="reason" aria-label="Reason for the tag" />
+          </div>
           <button type="submit" className="adm-btn" disabled={tag.busy}>
             Tag learners
           </button>
@@ -365,9 +371,7 @@ export function MailDesk({ initial }: { initial: MailView }) {
     const next = await fetchView<MailView>(`view=mail${open ? `&id=${open}` : ''}`);
     if (next) setView(next);
   }, [open]);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useResource(() => reload(), `academy-mail:${open ?? ''}`);
   const mail = useSend(reload);
   const history = view.history.kind === 'ok' ? view.history.data : [];
 
@@ -387,7 +391,6 @@ export function MailDesk({ initial }: { initial: MailView }) {
           e.preventDefault();
           const form = e.currentTarget;
           const path = field(form, 'path');
-          // One key per press, from the course's stored history: a retry after a lost reply answers the stored email.
           const n = history.filter((h) => h.path === path).length + 1;
           void mail
             .send({ op: 'sendMail', path, subject: field(form, 'subject'), body: field(form, 'body'), key: `mail:${path}:${n}` })
@@ -396,15 +399,15 @@ export function MailDesk({ initial }: { initial: MailView }) {
             });
         }}
       >
-        <CourseSelect name="path" label="Course" />
-        <label>
-          Subject
-          <input name="subject" aria-label="Subject" />
-        </label>
-        <label>
-          Message
-          <textarea name="body" rows={6} aria-label="Message" />
-        </label>
+        <CourseSelect id="enrol-mail-course" name="path" label="Course" />
+        <div className="adm-field">
+          <label htmlFor="enrol-subject">Subject</label>
+          <input id="enrol-subject" className="adm-input" name="subject" aria-label="Subject" />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="enrol-message">Message</label>
+          <textarea id="enrol-message" className="adm-textarea" name="body" rows={6} aria-label="Message" />
+        </div>
         <button type="submit" className="adm-btn" disabled={mail.busy}>
           Send to participants
         </button>
@@ -491,12 +494,7 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
   const ask = useSend(reload);
   const tasks = view.tasks.kind === 'ok' ? view.tasks.data : [];
   const waiting = tasks.some((t) => t.state === 'queued' || t.state === 'running');
-  // While an export runs in the background, the list is read again every two seconds until it finishes.
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => void reload(), 2000);
-    return () => clearTimeout(timer);
-  }, [waiting, view, reload]);
+  useInterval(() => void reload(), waiting ? 2000 : null);
 
   return (
     <section className="dk-stack" aria-labelledby="h-reports" data-testid="reports-desk">
@@ -511,14 +509,13 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
         onSubmit={(e) => {
           e.preventDefault();
           const tag = field(e.currentTarget, 'tag').trim();
-          // One key per press of Request, from the stored list: a retry after a lost reply reuses the same task.
           const n = tasks.filter((t) => (t.tag ?? '') === tag).length + 1;
           void ask.send({ op: 'requestExport', tag, key: `report:learners:${tag}:${n}` });
         }}
       >
-        <label>
-          Learners tagged
-          <select name="tag" aria-label="Filter by tag" defaultValue="">
+        <div className="adm-field">
+          <label htmlFor="enrol-filter-by-tag">Learners tagged</label>
+          <select id="enrol-filter-by-tag" className="adm-select" name="tag" aria-label="Filter by tag" defaultValue="">
             <option value="">Every learner</option>
             {view.tags.kind === 'ok' &&
               view.tags.data.map((t) => (
@@ -527,7 +524,7 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
                 </option>
               ))}
           </select>
-        </label>
+        </div>
         <button type="submit" className="adm-btn" disabled={ask.busy}>
           Request export
         </button>

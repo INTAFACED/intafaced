@@ -1,8 +1,3 @@
-/**
- * algo.createTwap on a market the matching engine holds no book for
- * (matching 404 → MatchingNoBookError) is a named refusal `trade.no_book`,
- * not an HTTP 500. Nothing is held, no parent row or operation intent is left.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -33,6 +28,12 @@ import {
 import { TradeError } from '../spot/types.js';
 import { MatchingNoBookError, MatchingUnavailableError, type EngineDepth } from '../spot/matching-client.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { withBracketPlace } from '../spot/bracket-place.js';
+import { withOcoPlace } from '../spot/oco-place.js';
+import { layered } from '../layered.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredTradeService = layered(TradeService, withBracketPlace, withOcoPlace);
 
 const ALICE = 'a1111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-08-24T16:00:00.000Z');
@@ -74,13 +75,12 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
       },
     };
     const controls = new TradingControls(db.sql, { check: async () => 'enabled' }, identity);
-    return new TradeService(db.sql, ledger, matching, perks, new MemoryEventBus('svc-trade'), {
+    return new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, perks, new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketSlippageCapBps: 100,
-      // CB-bots-10 (#5831) gates bot creates first; this file is about the no-book refusal, so the gate is off here.
       botVerification: { mode: 'off' },
       now: () => NOW,
     });
@@ -100,7 +100,6 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the copy SQL suites.
     await truncateTradeExceptOrderEvents(db.sql);
     ledger = new MemoryLedger();
     matching = new NoBookMatching();
@@ -152,12 +151,10 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
     await fund(ALICE, 'USDT', '1000');
     matching.noBook = true;
     const refused = await trade.createTwap(principalFor(ALICE), schedule('no-book')).catch((err: unknown) => err);
-    // A TradeError is a named refusal the router maps; a raw MatchingNoBookError is a 500.
     expect(refused).toBeInstanceOf(TradeError);
     expect(refused).toMatchObject({ code: 'trade.no_book' });
     expect(await available(ALICE, 'USDT')).toBe('1000');
     expect(await counts()).toEqual({ parents: '0', intents: '0' });
-    // The same clientAlgoId is free to create once the book exists.
     matching.noBook = false;
     const parent = await trade.createTwap(principalFor(ALICE), schedule('no-book'));
     expect(parent.status).toBe('active');
@@ -168,7 +165,6 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
     const unavailable = new MatchingUnavailableError('matching down');
     matching.depthError = unavailable;
     const thrown = await trade.createTwap(principalFor(ALICE), schedule('down')).catch((err: unknown) => err);
-    // Only no-book becomes trade.no_book; anything else surfaces as the same object.
     expect(thrown).toBe(unavailable);
     expect(thrown).not.toBeInstanceOf(TradeError);
     expect(await available(ALICE, 'USDT')).toBe('1000');
@@ -208,8 +204,6 @@ describe('algo.createTwap with no matching book (isolated PostgreSQL)', () => {
         clientAlgoId: 'wire-no-book',
       },
     });
-    // tRPC has no specific case for trade.no_book, so it takes the default BAD_REQUEST.
-    // CCXT REST maps the same code to 404 (ccxt-errors.ts). Pinned so a change is deliberate.
     expect(res.statusCode).toBe(400);
     const body = res.json() as { error?: { data?: { cause?: { code?: string } } } };
     expect(body.error?.data?.cause?.code).toBe('trade.no_book');

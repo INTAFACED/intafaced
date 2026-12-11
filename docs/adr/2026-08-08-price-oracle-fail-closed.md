@@ -1,16 +1,5 @@
-# ADR — Fail-closed price oracle (S-A12)
+# ADR: Fail-closed price oracle (S-A12)
 
-**Status:** Accepted  
-**Date:** 2026-08-08  
-**Board:** S-A12 · tracker `socket.price-oracle`  
-**Blocks:** S-A4 lending
+Lending marks (LTV, liquidation) come only from `FailClosedOracle`. Stale or disagreeing feeds revert: no average, no last-good fallback, no read of our AMM (SPEC-LENDING §1.1).
 
-## Decision
-
-Marks for lending LTV and liquidation come from `FailClosedOracle`: **two independent push reporters**, a **staleness bound**, and a **max disagreement bps**. The returned mark is the **minimum** of the two fresh agreeing prices.
-
-## Consequences
-
-- Stale or disagreeing feeds **revert**. There is no average, no last-good fallback, and **no read of our AMM** (SPEC-LENDING §1.1).
-- Lending `borrow` / `liquidate` inherit refuse-closed behaviour via `IPriceOracle.getMark`.
-- Own-pool TWAP and IFC marks remain residual; they must not be wired as a silent substitute for this path.
+Own-pool TWAP and IFC marks must not be wired as a silent substitute. S-A4 lending does not start before S-A12.

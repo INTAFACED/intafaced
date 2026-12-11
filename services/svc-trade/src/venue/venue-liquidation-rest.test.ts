@@ -16,12 +16,6 @@ import { VENUE_ADL_VERSION_STALE, attachUserVenueRoutes } from './user-venue-res
 import { UserVenueRouter } from './venue-router.js';
 import { memoryVenueAdlAcks, type VenueAdlAcks } from './venue-adl-acks.js';
 
-/**
- * J-derivatives-07 through svc-trade's venue door: a liquidation's state, parts and fee, the venue's insurance fund, its
- * auto-deleveraging rules with the person's acknowledged version, the person's deleveragings, and the public alerts, each
- * the TEST venue's own figure passed through, never computed here. Every figure is TEST.
- */
-
 const USER = { userId: '11111111-1111-4111-8111-1111111111d7', sid: 's-7', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue liquidation rest')));
 const owner = key.address.toLowerCase();
@@ -38,10 +32,10 @@ beforeAll(async () => {
 afterAll(async () => new Promise<void>((r) => server.close(() => r())));
 afterEach(async () => app?.close());
 
-async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks()) {
+async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks(), fetchVia?: typeof fetch) {
   app = Fastify();
   const door = new UserVenueDoor({
-    connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+    connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000, ...(fetchVia ? { fetch: fetchVia } : {}) }),
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
     stepUp: {
@@ -51,6 +45,7 @@ async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks()) {
     },
     builder: null,
     slippageCapBps: null,
+    closeSlippageBps: 1000,
     spreadLimitBps: 100,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'XLIQ-PERP'])),
@@ -112,7 +107,6 @@ describe('J-derivatives-07 through the venue door', () => {
     sim.setMark('XLIQ-PERP', parseAmount('92'));
     const live = (await get(`/api/v1/venue/liquidation?owner=${owner}&symbol=XLIQ-PERP`)).json().value;
     expect(live).toMatchObject({ state: 'in_progress' });
-    // A change the venue refuses meanwhile answers its reason, as the venue wrote it.
     const refused = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/prepare',
@@ -129,7 +123,6 @@ describe('J-derivatives-07 through the venue door', () => {
     const list = (await get(`/api/v1/venue/liquidations?owner=${owner}`)).json().value;
     const mine = list.find((l: { liquidationId: string }) => l.liquidationId === live.liquidationId);
     expect(mine).toMatchObject({ symbol: 'XLIQ-PERP', side: 'long', state: 'done' });
-    // Every figure a decimal string, every part the venue's own id.
     expect(mine.parts.map((p: Record<string, string>) => [p.partId, p.size, p.price, p.fee, p.feeAsset])).toEqual([
       [`${live.liquidationId}-1`, '0.5', '92', '0.46', 'USDC'],
       [`${live.liquidationId}-2`, '0.5', '91', '0.455', 'USDC'],
@@ -152,6 +145,22 @@ describe('J-derivatives-07 through the venue door', () => {
     }
   });
 
+  it('#4 an adapter whose venue offers no fund (422 not_offered, as the Hyperliquid adapter answers) reads known: false, never a failure (#13863)', async () => {
+    const noFund: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === '/insurance-fund')
+        return new Response(
+          JSON.stringify({ refusal: { venueId: sim.venue.id, code: 'not_offered', detail: 'TEST venue does not offer insuranceFund' } }),
+          { status: 422, headers: { 'content-type': 'application/json' } },
+        );
+      return fetch(input, init);
+    };
+    await mount(memoryVenueAdlAcks(), noFund);
+    const res = await get('/api/v1/venue/insurance-fund');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().value).toEqual({ known: false });
+    expect(JSON.stringify(res.json())).not.toContain('insuranceFund');
+  });
+
   it('#5 "I have read this" stores the version read; a stale version is refused and a new venue version is not acknowledged', async () => {
     await mount();
     const first = (await get('/api/v1/venue/adl-disclosure')).json();
@@ -161,7 +170,6 @@ describe('J-derivatives-07 through the venue door', () => {
     expect(ack.json()).toMatchObject({ acknowledged: true, acknowledgedVersion: 'TEST-adl-1' });
     sim.setAdlRules({ version: 'TEST-adl-2', text: 'TEST rule: new words.' });
     try {
-      // The venue's new version: the stored one no longer satisfies, and acknowledging the old one is refused.
       expect((await get('/api/v1/venue/adl-disclosure')).json()).toMatchObject({
         acknowledged: false,
         acknowledgedVersion: 'TEST-adl-1',

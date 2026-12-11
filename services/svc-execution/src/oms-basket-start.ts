@@ -1,18 +1,11 @@
-/**
- * Start one already-approved live basket / rebalance parent.
- * Named legs carry ledger qty strings. Blank/missing leg qty refuses.
- * Partial-failure policy must be explicit — never invent remaining flatten.
- * Jobs off refuses. Credit and residual leftover are ledger amounts.
- * Not paper. Mill start does not place children — HTTP hitch posts matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 import type { AlgoJobsGate } from './oms-start.js';
 
-export type BasketParentKind = 'basket' | 'rebalance';
-export type BasketPartialFailurePolicy = 'refuse_all';
+type BasketParentKind = 'basket' | 'rebalance';
+type BasketPartialFailurePolicy = 'refuse_all';
 
-export type OmsBasketStartRefuseReason =
+type OmsBasketStartRefuseReason =
   | 'missing_parent'
   | 'not_live'
   | 'not_approved'
@@ -34,7 +27,7 @@ export type OmsBasketStartRefuseReason =
   | 'venue_halted'
   | 'venue_halt_unavailable';
 
-export type OmsBasketStartRefusal = {
+type OmsBasketStartRefusal = {
   readonly ok: false;
   readonly reason: OmsBasketStartRefuseReason;
   readonly detail: string;
@@ -176,20 +169,12 @@ function parsePartialFailurePolicy(
   return { ok: true, policy: 'refuse_all' };
 }
 
-/**
- * Start an already-approved live basket/rebalance parent.
- * Jobs off refuses. Blank leg qty refuses. Flatten-remaining refuses.
- * Not paper. Mill start does not submit; HTTP hitch posts matching children.
- */
 export function startBasketParent(input: {
   parentClientOrderId?: string;
   kind?: string;
-  /** Must be true — start needs an already-approved live parent. */
   approved?: boolean;
-  /** Live-approved status is 'approved'. Status paper refuses even when approved is true. Running refuses already_started. */
   status?: 'approved' | 'running' | 'paper' | string;
   legs?: readonly OmsBasketLegInput[] | null;
-  /** Explicit policy. Only `refuse_all` is accepted — never invent flatten. */
   partialFailurePolicy?: string | null;
   credit?: string | null;
   remaining?: string | null;

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import type { UserVenueOrder, UserVenueOrderRecord } from '@intafaced/venue-contracts';
 import type { StoredVenueAction } from './prepared-action-store.js';
-import { amendTrail, historyPage, orderOriginOf, parseHistoryQuery, VenueHistoryQueryError } from './venue-order-history.js';
+import { historyPage, orderOriginOf, parseHistoryQuery, VenueHistoryQueryError } from '@intafaced/venue-contracts';
+import { amendTrail } from './venue-order-history.js';
 
 const NOW = Date.parse('2026-11-16T08:00:00.000Z');
 const cloid = (n: number) => `0x${String(n).padStart(32, '0')}`;
@@ -23,7 +24,6 @@ const order = (n: number, side: 'buy' | 'sell', status: UserVenueOrder['status']
   lockedAsset: 'USDC',
   reduceOnly: false,
 });
-/** 25 orders, newest first: every fifth a filled sell, the rest cancelled buys, one a minute apart. */
 const history: UserVenueOrderRecord[] = Array.from({ length: 25 }, (_, i) => {
   const n = 25 - i;
   return { order: order(n, n % 5 === 0 ? 'sell' : 'buy', n % 5 === 0 ? 'filled' : 'canceled'), placedAt: new Date(NOW - i * 60_000) };
@@ -117,7 +117,6 @@ describe('the amend trail (J-cex-spot-06 #10)', () => {
     userId: 'u1',
     businessKey: key,
     createdAt: new Date(at),
-    // Only the account and the amend intent are read: the rest of a prepared action is left out of this fake.
     prepared: {
       account: on,
       intent: {

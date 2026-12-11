@@ -1,7 +1,3 @@
-//! The `spreads` slice's doors, past the caller and input checks (`router.ts`, "Spreads"): the listings and a spread's
-//! book are public reads; a listing spends a two-person approval bound to its exact definition; a spread order runs the
-//! normal submit with the listing stamped on it.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::server::{Request, Response};
@@ -39,7 +35,6 @@ fn amount_text(a: Option<service_kit::money::Amount>) -> Json {
     })
 }
 
-/// `{ ...parsed.data, spreadId }` as `readSpreadListing` reads it.
 fn listing_input(body: &Value, spread_id: &str) -> SpreadListingInput {
     SpreadListingInput {
         spread_id: Some(spread_id.to_owned()),
@@ -79,7 +74,6 @@ fn list_refused(
     ]))
 }
 
-/// One of the slice's doors, its caller and input already let in.
 pub fn serve(
     route: &Route,
     req: &Request<'_>,
@@ -154,8 +148,6 @@ pub fn serve(
     }
 }
 
-/// `POST /spreads/:spreadId/list`: read the definition before the approval is spent, so a blank owner field refuses
-/// and the approval stays unused; the approval binds the exact definition.
 fn list(
     spread_id: String,
     body: &Value,

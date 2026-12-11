@@ -17,12 +17,10 @@ import { bpsPercent, isPlatformAccount, nodeName, parsePercentToBps } from '../a
 import type { SubMerchant } from '../account/schemas';
 import { NotPlatform } from './NotPlatform';
 
-/** `/pay/network` on the record-list template, for the account the access resolved. */
 export function NetworkRoom({ portal, mode }: { portal: PortalApi; mode: string | null }) {
   return <RecordListRoom>{({ merchantId }) => ({ list: <Network portal={portal} merchantId={merchantId} mode={mode} /> })}</RecordListRoom>;
 }
 
-/** `/pay/network`: the businesses under this platform account, and a way to add one. */
 function Network({ portal, merchantId, mode }: { portal: PortalApi; merchantId: string; mode: string | null }) {
   const { canOwnerWrite } = useMerchantAccess();
   const subs = useResource((s) => portal.subList(merchantId, s), `portal:subs:${merchantId}`);
@@ -64,8 +62,11 @@ export function NetworkView({
                 href={(r) => `/pay/network/${encodeURIComponent(r.id)}`}
                 columns={[
                   { header: t('colSub'), cell: (r) => <strong>{nodeName(r, t('subWord'))}</strong> },
-                  { header: p('colStatus'), cell: (r) => <Chip kind="merchant" value={r.status} /> },
-                  { header: t('fVerification'), cell: (r) => <Chip kind="kyb" value={r.kybStatus} /> },
+                  { header: p('colStatus'), cell: (r) => (r.status === null ? t('notSet') : <Chip kind="merchant" value={r.status} />) },
+                  {
+                    header: t('fVerification'),
+                    cell: (r) => (r.kybStatus === null ? t('notSet') : <Chip kind="kyb" value={r.kybStatus} />),
+                  },
                   { header: t('colFee'), cell: (r) => (r.feeBps === null ? t('notSet') : bpsPercent(r.feeBps)) },
                   { header: t('colAdded'), cell: (r) => <DateTime value={r.createdAt} /> },
                 ]}

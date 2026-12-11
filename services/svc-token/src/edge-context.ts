@@ -3,7 +3,6 @@ import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { Env } from './env.js';
 
-/** Built before the listener opens: verifies the shared secret and, when set, the edge public key. */
 export function buildEdgeContext(env: Env, s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }) {
   const internalSecret = env.INTERNAL_SERVICE_SECRET;
   return createEdgeContext({

@@ -1,7 +1,3 @@
-/**
- * Issue and consume action-bound approval. A typed-in second name is not
- * authority. TTL is owner-published; blank refuses propose.
- */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type {
   ActionApproval,
@@ -39,8 +35,9 @@ import {
   newApprovalIds,
   toActionApproval,
 } from './action-approval-store.js';
+import { stepUpPurposeOf } from './passkey-purposes.js';
 
-export const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
+const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
 
 export type ActionApprovalErrorCode =
   | typeof ACTION_APPROVAL_TTL_UNSET
@@ -78,19 +75,10 @@ export class ActionApprovalError extends Error {
 
 export type ActionApprovalPolicy = {
   readonly ttlSeconds: number | undefined;
-  /**
-   * Who is a founder right now. Founder-only action types are refused at approve and at consume without it
-   * (fail closed): an unwired directory never lets a founder-only approval through.
-   */
   readonly founders?: FounderDirectory | undefined;
-  /**
-   * Owner policy rows for governed action types (OPS-change-control-01 CR-1), read again on every propose, approve and
-   * consume. Absent, every governed type is `action_approval.policy_unset`. Ungoverned types never read it.
-   */
   readonly policies?: ApprovalPolicySource | undefined;
 };
 
-/** Constant-time equality of two hash strings of any length (both are digested first, so length does not leak). */
 export function payloadHashesEqual(a: string, b: string): boolean {
   const da = createHash('sha256').update(a).digest();
   const db = createHash('sha256').update(b).digest();
@@ -102,20 +90,16 @@ export class ActionApprovalService {
     private readonly store: ActionApprovalStore,
     private readonly policy: ActionApprovalPolicy,
     private readonly clock: () => Date = () => new Date(),
-    /** Same-person consume writes the customer step-up audit. Absent in unit tests. */
     private readonly onSamePersonConsumed?: (row: StoredApproval, at: Date) => Promise<void>,
   ) {}
 
   async propose(requesterId: string, input: ActionApprovalProposeInput): Promise<ActionApproval> {
-    // Same-person step-up types have their own door (`createSamePerson`), which demands a fresh
-    // factor. They are never four-eyes types, so a second person cannot approve one.
     if (isSamePersonActionType(input.actionType)) {
       throw new ActionApprovalError(
         'this action type is a same-person step-up, not a four-eyes approval',
         'action_approval.type_not_four_eyes',
       );
     }
-    // A governed type is refused before anything else when its owner row is not set: nothing is written.
     const governed = governedActionTypeOf(input.actionType) === null ? null : this.requirePolicy(input.actionType);
     const ttl = this.policy.ttlSeconds;
     if (ttl === undefined) {
@@ -124,7 +108,6 @@ export class ActionApprovalService {
     if (governed && input.targetService !== governed.applier) {
       throw new ActionApprovalError('this action type is applied only by the service its policy names', 'action_approval.service_mismatch');
     }
-    // The policy's maximum age caps the shared lifetime; it never lengthens it.
     const lifetime = governed ? Math.min(ttl, governed.maxAgeSeconds) : ttl;
     const now = this.clock();
     const ids = newApprovalIds();
@@ -149,18 +132,11 @@ export class ActionApprovalService {
     return toActionApproval(await this.store.insert(row));
   }
 
-  /**
-   * Money-out step-up approval. The CALLER must already have proven a fresh second factor
-   * (passkey or TOTP, never a recovery code) in this same request; this method only records
-   * the result. The row is born APPROVED, bound to the proving user and session, valid five
-   * minutes, and only that user in that session can consume it, once, through the target
-   * service's HMAC consume. The four-eyes rule (`same_person` refusal in `approve`) is untouched.
-   */
   async createSamePerson(
     principal: { readonly userId: string; readonly sessionId: string },
     input: { readonly actionType: string; readonly payloadHash: string },
   ): Promise<ActionApproval> {
-    if (!isSamePersonActionType(input.actionType)) {
+    if (!isSamePersonActionType(input.actionType) || stepUpPurposeOf(input.actionType) !== 'money_out') {
       throw new ActionApprovalError('this action type does not take a same-person step-up', 'action_approval.type_not_same_person');
     }
     const now = this.clock();
@@ -169,14 +145,12 @@ export class ActionApprovalService {
       approvalId,
       actionType: input.actionType,
       targetService: samePersonTargetService(input.actionType),
-      // The consuming service recomputes the same hash. The payload carries every business field.
       targetId: input.actionType,
       expectedVersion: '1',
       payloadHash: input.payloadHash,
       requesterId: principal.userId,
       approverId: principal.userId,
       policyVersion: 'step-up-v1',
-      // The client holds only the approval id, so the operation id is the approval id (unique per row).
       operationId: approvalId,
       status: 'APPROVED',
       createdAt: now,
@@ -194,11 +168,9 @@ export class ActionApprovalService {
     if (row.status !== 'PENDING') {
       throw this.terminal(row, 'action_approval.not_pending');
     }
-    // Ids compare as the vote counter does, ignoring case, so the four-eyes refusal is the one given.
     if (row.requesterId.toLowerCase() === approverId.toLowerCase()) {
       throw new ActionApprovalError('the requester cannot approve their own action', 'action_approval.same_person');
     }
-    // The approver signs off on the payload they reviewed, not on an id. Constant-time, on the stored hash.
     if (!payloadHashesEqual(row.payloadHash, expectedPayloadHash)) {
       throw new ActionApprovalError('the approval is for a different payload than the one reviewed', 'action_approval.payload_mismatch');
     }
@@ -213,7 +185,6 @@ export class ActionApprovalService {
       return toActionApproval(vote.row);
     }
     if (audienceOfApproval(row) === 'founder') {
-      // Both parties: an approval a non-founder proposed is not one a founder pair can complete.
       await this.requireFounders(row, { approverId });
     }
     const next = await this.store.casApprove(approvalId, approverId, this.clock());
@@ -249,8 +220,6 @@ export class ActionApprovalService {
 
   async consume(callerService: string, input: ActionApprovalConsumeInput): Promise<ActionApproval> {
     const row = await this.loadLive(input.approvalId);
-    // Already used: a repeat of the same request id replays; any other request id is consumed,
-    // even when the payload also differs. That distinction is not a payload error.
     if (row.status === 'CONSUMED') {
       return this.consumedAgain(row, callerService, input);
     }
@@ -272,18 +241,12 @@ export class ActionApprovalService {
     return { ...toActionApproval(next), ...approvalProvenance(next), ...founderAttestation };
   }
 
-  /**
-   * Resolves when `consume` with this input would spend the approval, without spending it: the same checks, read only.
-   * A first phase of a two-phase change (starting an authenticator replace) checks the approval its second phase then
-   * consumes. An approval already used refuses `action_approval.consumed`.
-   */
   async check(callerService: string, input: ActionApprovalConsumeInput): Promise<void> {
     const row = await this.loadLive(input.approvalId);
     if (row.status === 'CONSUMED') throw new ActionApprovalError('approval already consumed', 'action_approval.consumed');
     await this.consumable(row, callerService, input);
   }
 
-  /** Every check `consume` makes before it spends the row; the founder attestation it returns rides on the answer. */
   private async consumable(
     row: StoredApproval,
     callerService: string,
@@ -298,19 +261,7 @@ export class ActionApprovalService {
     if (row.targetId !== input.targetId || row.expectedVersion !== input.expectedVersion || row.operationId !== input.operationId) {
       throw new ActionApprovalError('target, version, or operation id does not match', 'action_approval.target_mismatch');
     }
-    const samePerson = row.kind === 'same_person';
-    const hasPrincipal = input.principalUserId !== undefined || input.principalSessionId !== undefined;
-    if (samePerson !== hasPrincipal) {
-      // A same-person row is consumed only with the consumer's principal, and a four-eyes row never is.
-      throw new ActionApprovalError('approval kind does not match this consume', 'action_approval.target_mismatch');
-    }
-    if (samePerson && (row.requesterId !== input.principalUserId || row.sessionId !== input.principalSessionId)) {
-      throw new ActionApprovalError(
-        'only the user and session that proved the factor can consume this approval',
-        'action_approval.not_requester',
-      );
-    }
-    // Governed: the policy row is read again, must be the one the request was proposed under, and names the applier.
+    this.requireConsumer(row, input);
     const governed = this.governedPolicyOf(row);
     if (governed && callerService !== governed.applier) {
       throw new ActionApprovalError('this action type is applied only by the service its policy names', 'action_approval.service_mismatch');
@@ -320,7 +271,6 @@ export class ActionApprovalService {
     }
     let founderAttestation: { approverIsFounder: true; requesterIsFounder: true } | null = null;
     if (governed) {
-      // Consumable only with at least the required distinct approvals, none of them the requester.
       const approvers = await this.distinctApprovers(row);
       if (approvers.length < governed.requiredApprovals) {
         throw new ActionApprovalError('the request does not yet have the approvals its policy requires', 'action_approval.not_approved');
@@ -329,18 +279,25 @@ export class ActionApprovalService {
         for (const approverId of approvers) founderAttestation = await this.requireFounders(row, { approverId });
       }
     } else if (audienceOfApproval(row) === 'founder') {
-      // Founder-only types: the proposer and the approver must both still be live founders NOW. This is evaluated on
-      // every consume, so a row approved before this check existed (by an operator who is not a founder) is refused
-      // here, not grandfathered. The result is attested to the target service on the returned row.
       founderAttestation = await this.requireFounders(row, { approverId: row.approverId });
     }
     return { founderAttestation };
   }
 
-  /**
-   * A second consume. The same request id, caller and binding returns the original row so a retry
-   * after a lost reply is not the same refusal as someone else's use.
-   */
+  private requireConsumer(row: StoredApproval, input: ActionApprovalConsumeInput): void {
+    const samePerson = row.kind === 'same_person';
+    const hasPrincipal = input.principalUserId !== undefined || input.principalSessionId !== undefined;
+    if (samePerson !== hasPrincipal) {
+      throw new ActionApprovalError('approval kind does not match this consume', 'action_approval.target_mismatch');
+    }
+    if (samePerson && (row.requesterId !== input.principalUserId || row.sessionId !== input.principalSessionId)) {
+      throw new ActionApprovalError(
+        'only the user and session that proved the factor can consume this approval',
+        'action_approval.not_requester',
+      );
+    }
+  }
+
   private consumedAgain(row: StoredApproval, callerService: string, input: ActionApprovalConsumeInput): ActionApproval {
     const sameRequest =
       input.requestId !== undefined &&
@@ -359,6 +316,7 @@ export class ActionApprovalService {
     if (callerService !== input.targetService || callerService !== row.targetService) {
       throw new ActionApprovalError('consume is only for the target service', 'action_approval.service_mismatch');
     }
+    this.requireConsumer(row, input);
     return {
       ...toActionApproval(row),
       ...approvalProvenance(row),
@@ -366,12 +324,6 @@ export class ActionApprovalService {
     };
   }
 
-  /**
-   * Pending approvals this caller may decide, or the caller's own rows.
-   * `pending` is empty of founder-only rows unless the caller is a live founder,
-   * and empty of operator rows unless the caller is an operator. The router
-   * refuses the pending view entirely when the caller is neither.
-   */
   async listForCaller(
     callerId: string,
     view: 'pending' | 'mine',
@@ -388,7 +340,6 @@ export class ActionApprovalService {
     for (const row of rows) {
       const audience = this.visibleAudienceOf(row);
       if (audience === 'self') continue;
-      // A governed row waiting on more approvers is not the caller's to act on once they have voted on it.
       if (row.approvalsRequired != null && (await this.store.listVotes(row.approvalId)).some((v) => v.approverId.toLowerCase() === caller))
         continue;
       if (audience === 'founder' && access.founder) visible.push(toActionApproval(row));
@@ -398,10 +349,6 @@ export class ActionApprovalService {
     return { approvals: visible, pageFull: rows.length === limit };
   }
 
-  /**
-   * One approval the caller may read: their own row, or a pending/decided row
-   * whose audience they belong to. Anyone else is refused. Missing is not found.
-   */
   async getForCaller(
     callerId: string,
     approvalId: string,
@@ -428,29 +375,16 @@ export class ActionApprovalService {
     return { ...toActionApproval(row), ...approvalProvenance(row) };
   }
 
-  /**
-   * The two people on an approval, or null when there is none. Read before a consume so a door can refuse a
-   * request one of them may not make without spending the approval. Discloses nothing past the two ids.
-   */
   async partiesOf(approvalId: string): Promise<{ readonly requesterId: string; readonly approverId: string | null } | null> {
     const row = await this.store.get(approvalId);
     return row ? { requesterId: row.requesterId, approverId: row.approverId } : null;
   }
 
-  /**
-   * The audience-relevant fields of a stored approval, or null. Lets a door classify it before acting on it.
-   * Only the request's own type, target service, target id and kind: nothing else is disclosed.
-   */
   async subjectOf(approvalId: string): Promise<ApprovalSubject | null> {
     const row = await this.store.get(approvalId);
     return row ? { actionType: row.actionType, targetService: row.targetService, targetId: row.targetId, kind: row.kind } : null;
   }
 
-  /**
-   * Is this user a founder right now, according to the wired directory. False when no directory is wired or the
-   * directory says no. A directory that cannot answer (it throws) is `founders_unavailable`: still refused, but
-   * told apart from "not a founder" so an outage is not read as a policy refusal.
-   */
   async isFounder(userId: string): Promise<boolean> {
     try {
       return (await this.policy.founders?.isFounder(userId)) === true;
@@ -459,11 +393,6 @@ export class ActionApprovalService {
     }
   }
 
-  /**
-   * Both parties of a founder-only approval must be live founders and distinct. Refuses with `founder_only`, or
-   * `founders_unavailable` when the founder list cannot be read (nothing is consumed either way).
-   * `approverId` is null when nobody approved (a consume of an unapproved row never reaches here).
-   */
   private async requireFounders(
     row: StoredApproval,
     parties: { readonly approverId: string | null },
@@ -483,15 +412,8 @@ export class ActionApprovalService {
     return { approverIsFounder: true, requesterIsFounder: true };
   }
 
-  /**
-   * Who may propose, approve or reject this request. A governed type answers with its policy's audience, or refuses
-   * `action_approval.policy_unset` when the row is not set. Every other request keeps `audienceOfApproval`.
-   * `whenUnset: 'default'` (reject only) falls back to the fixed audience instead, so a pending governed request can
-   * still be turned down while its row is blank; nothing can be approved or applied that way.
-   */
   audienceFor(subject: ApprovalSubject, whenUnset: 'refuse' | 'default' = 'refuse'): ActionAudience {
     if (subject.kind === 'same_person' || governedActionTypeOf(subject.actionType) === null) return audienceOfApproval(subject);
-    // The row decides who may approve its type (an owner value, CR-1), but never lowers a founder-namespaced request.
     if (inFounderNamespace(subject)) {
       if (whenUnset === 'refuse') this.requirePolicy(subject.actionType);
       return 'founder';
@@ -503,17 +425,14 @@ export class ActionApprovalService {
     return this.requirePolicy(subject.actionType).approverAudience;
   }
 
-  /** True when the request is policy-governed, so a door can name `audience_mismatch` instead of the fixed codes. */
   isGoverned(subject: ApprovalSubject): boolean {
     return subject.kind !== 'same_person' && governedActionTypeOf(subject.actionType) !== null;
   }
 
-  /** Every governed type with its policy row or `unset`, read now. */
   policyEntries(): ActionApprovalPolicyEntry[] {
     return approvalPolicyEntries(this.policy.policies);
   }
 
-  /** The current row for a governed type, or null when it is unset or cannot be read (fail closed). */
   private lookupPolicy(actionType: string): GovernedPolicy | null {
     const type = governedActionTypeOf(actionType);
     if (type === null || !this.policy.policies) return null;
@@ -536,11 +455,6 @@ export class ActionApprovalService {
     return found;
   }
 
-  /**
-   * The policy a stored request is judged by, or null when it is not governed. A governed type's row must exist now and
-   * be the exact version the request was proposed under; a row that changed, or a request filed before the type was
-   * governed, is refused rather than judged by a different rule.
-   */
   private governedPolicyOf(row: StoredApproval): GovernedPolicy | null {
     if (row.kind === 'same_person') return null;
     const governedType = governedActionTypeOf(row.actionType) !== null;
@@ -550,7 +464,6 @@ export class ActionApprovalService {
         'the approval policy for this action type changed after the request was made; propose it again',
         ACTION_APPROVAL_POLICY_CHANGED,
       );
-    // A request filed under a policy whose type is no longer governed has no row to be judged by: changed, not unset.
     if (!governedType) throw changed();
     const current = this.requirePolicy(row.actionType);
     if (
@@ -564,7 +477,6 @@ export class ActionApprovalService {
     return current;
   }
 
-  /** Distinct recorded approvers of a governed row, none of them the requester. */
   private async distinctApprovers(row: StoredApproval): Promise<string[]> {
     const requester = row.requesterId.toLowerCase();
     const seen = new Map<string, string>();
@@ -575,12 +487,10 @@ export class ActionApprovalService {
     return [...seen.values()];
   }
 
-  /** Audience used to decide who may SEE a row: never refuses, falls back to the fixed audience. */
   private visibleAudienceOf(row: StoredApproval): ActionAudience {
     return this.audienceFor(row, 'default');
   }
 
-  /** Two strings in one body never become an approval. */
   namesAreNotAuthority(input: { readonly actorId?: string | null; readonly confirmActorId?: string | null }): true {
     return namesAreNotActionApproval(input);
   }

@@ -1,5 +1,5 @@
 import { AccountDetailsPanel } from './AccountDetails';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DepositPendingPanel, DepositRecordsPanel } from './DepositRecords';
 import { DepositAddressPanel, DepositNetworkPicker } from './DepositFunding';
 import { DepositAssetPicker } from './DepositAssetPicker';
@@ -19,7 +19,6 @@ import { DepthPanel } from './DepthParts';
 import { useHoldings } from './holdings';
 import './bank-depth.css';
 
-/** `/uc/recharge`: the whole deposit room. The address panel names why it is empty instead of replacing the page. */
 export function Deposit() {
   const { t, Copy } = depositCopy.useCopy();
   const held = useHoldings();
@@ -28,13 +27,11 @@ export function Deposit() {
   const catalogue = useDepositCatalogue();
   const [picked, setPicked] = useState('');
   const [networkId, setNetworkId] = useState('');
-  // `?asset=&network=` chooses once, when custody's list is known. An unpublished asset or network chooses nothing and says so.
   const [link] = useState(() => readDepositLink(location.search));
   const [refused, setRefused] = useState<Extract<DepositLinkResult, { status: 'refused' }> | null>(null);
-  const linked = useRef(false);
-  useEffect(() => {
-    if (linked.current || catalogue.resource.status !== 'ready') return;
-    linked.current = true;
+  const [linked, setLinked] = useState(false);
+  if (!linked && catalogue.resource.status === 'ready') {
+    setLinked(true);
     const result = resolveDepositLink(link, catalogue.resource.data);
     if (result.status === 'ok') {
       setPicked(result.asset);
@@ -43,12 +40,10 @@ export function Deposit() {
       if (result.code === 'bank.deposit_network_unpublished') setPicked(result.asset);
       setRefused(result);
     }
-  }, [catalogue.resource, link]);
+  }
   const [onlyAsset, setOnlyAsset] = useState(true);
   const heldIds = held.resource.status === 'ready' ? held.resource.data.assets.map((asset) => asset.assetId) : [];
   const listed = markets.status === 'ready' ? markets.data.map((row) => row.base) : [];
-  // Only what custody publishes can be paid in. While the list is unavailable the person still sees the coins they know.
-  // A coin whose every network is switched off stays listed, so the person can see why.
   const published =
     catalogue.resource.status === 'ready'
       ? [
@@ -70,7 +65,7 @@ export function Deposit() {
       description={t('lead')}
       actions={
         <a className="text-link" href="/uc/assets">
-          {supportedAssetsCopy.t('linkLabel')} ↗
+          {supportedAssetsCopy.t('linkLabel')} <span aria-hidden="true">↗</span>
         </a>
       }
     >

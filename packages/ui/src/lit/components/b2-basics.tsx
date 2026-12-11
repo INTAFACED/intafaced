@@ -1,20 +1,20 @@
-/**
- * Owner: lane B2 (templates). Components the templates need first: EqualChoice, Stepper, Skeleton, KeyValue,
- * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Checkbox, Dialog, Sheet, Select, DecimalInput. They read only `--lit-*` roles (styles in `../templates/templates.css`).
- */
 import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
-import { blurDecimalValue, nextDecimalValue, pastedDecimalValue, stepValueForKey } from '../../components/input-logic.js';
+import {
+  blurDecimalValue,
+  decimalRefusalWords,
+  pastedDecimalValue,
+  readTypedDecimal,
+  stepValueForKey,
+  type DecimalRefusal,
+} from '../../components/input-logic.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
 
-/**
- * Two or more choices of the same size, style and level (COBS 4.12A.18R(2); Directive 2023/2673 Art 16e(1)(a)).
- * No choice is pre-focused or styled as the default, and the labels name outcomes, never "Yes" or "No".
- */
 export function EqualChoice({ choices }: { choices: readonly { label: string; onSelect?: () => void; href?: string }[] }) {
   return (
     <div className="lt-equal" data-slot="equal-choice">
@@ -33,40 +33,6 @@ export function EqualChoice({ choices }: { choices: readonly { label: string; on
   );
 }
 
-/**
- * One choice of two or more that stays selected (Buy or Sell on a ticket): a radio group drawn as one switch. The
- * options keep equal size and style; only the selected one is marked, by a state the switch shows, not by colour.
- */
-export function Segmented({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: string; label: string }[];
-  value: string;
-  onChange?: (value: string) => void;
-}) {
-  return (
-    <div className="lt-segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className="lt-segment"
-          onClick={() => onChange?.(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The steps of a flow; on a phone only the current step's name shows, the others as bars. */
 export function Stepper({ labels, current }: { labels: readonly string[]; current: number }) {
   return (
     <ol className="lt-stepper" aria-label={`Step ${current + 1} of ${labels.length}`}>
@@ -81,10 +47,6 @@ export function Stepper({ labels, current }: { labels: readonly string[]; curren
 
 export type SkeletonShape = 'figure' | 'rows' | 'chart' | 'grid' | 'text' | 'form' | 'keys';
 
-/**
- * A placeholder in the content's final shape, so nothing jumps when data arrives and nothing flashes "no
- * records". `busy` pulses (while loading); without it, it is the still ghost a gated room shows behind its gate.
- */
 export function Skeleton({ shape, busy = true, count: given }: { shape: SkeletonShape; busy?: boolean; count?: number }) {
   const count = given ?? { rows: 5, text: 6, grid: 3, form: 3, keys: 4, figure: 1, chart: 1 }[shape];
   return (
@@ -100,15 +62,11 @@ export interface KeyValueRow {
   label: string;
   value: React.ReactNode;
   note?: string;
-  /** The row the others add up to. */
   total?: boolean;
-  /** The value is not set: drawn as a caution, never as zero. */
   unset?: boolean;
-  /** Addresses, IBANs and references stay left-to-right in a right-to-left page. */
   ltr?: boolean;
 }
 
-/** Label and value rows: review, receipt, details. */
 export function KeyValue({ rows, label }: { rows: readonly KeyValueRow[]; label?: string }) {
   return (
     <dl className="lt-kv" aria-label={label}>
@@ -134,10 +92,6 @@ const STATUS_WORDS: Record<MoneyStatus, string> = {
   unknown: 'Checking',
 };
 
-/**
- * Money status in words with a shape mark, never colour alone. `label` overrides the word. `returned` marks a
- * failed movement whose money is back in the balance: neutral, never the failure red.
- */
 export function StatusChip({ status, label, returned = false }: { status: MoneyStatus; label?: string; returned?: boolean }) {
   return (
     <span className="lt-chip" data-status={status} data-returned={returned || undefined}>
@@ -147,7 +101,6 @@ export function StatusChip({ status, label, returned = false }: { status: MoneyS
   );
 }
 
-/** One link in a section's tab bar. `match` names more path prefixes the tab owns (a room's detail pages). */
 export interface TabLink {
   label: string;
   href: string;
@@ -156,11 +109,6 @@ export interface TabLink {
 
 const pathOf = (href: string) => (href.split(/[?#]/)[0] ?? href).replace(/(.)\/$/, '$1');
 
-/**
- * The href of the tab `pathname` sits in: the tab whose path is the route, else the longest tab path (or `match`
- * prefix) the route sits under. A tab at a section's root (`/bank`, `/quant`: one segment) lights only on itself, so a
- * room the bar does not list lights no tab rather than the wrong one.
- */
 export function currentTab(items: readonly TabLink[], pathname: string): string {
   const here = pathOf(pathname);
   const exact = items.find((t) => pathOf(t.href) === here);
@@ -186,16 +134,11 @@ const onRoute = (listener: () => void) => {
 };
 const routePath = () => (typeof location === 'undefined' ? '' : location.pathname);
 
-/**
- * Scrolls a tab row (only the row, never the page) as far as brings its lit tab (`aria-current`, `aria-pressed` or
- * `aria-selected`) wholly into view, once per lit tab, so a row that scrolls never opens with its lit tab off-screen.
- */
 const shown = new WeakMap<HTMLElement, string>();
 function showLit(row: HTMLElement | null, lit: string) {
   if (!row || shown.get(row) === lit) return;
   shown.set(row, lit);
   reveal(row);
-  // The row's face may arrive after the first layout and widen each tab: once the fonts are in, bring the lit tab into view again.
   if (typeof document !== 'undefined') void document.fonts?.ready.then(() => shown.get(row) === lit && reveal(row));
 }
 function reveal(row: HTMLElement) {
@@ -207,25 +150,16 @@ function reveal(row: HTMLElement) {
   else if (at.left < box.left) row.scrollLeft -= box.left - at.left + 24;
 }
 
-/**
- * One row of tabs. With `href`s it is a section's tab bar: links, the open room marked `aria-current`; the lit tab is the
- * route's (`currentTab`) unless `current` names one. With `value`s and `onChange` it is in-page tabs: a `tablist` of
- * `tab`s, the shown one `aria-selected`, one Tab stop, and the arrow keys, Home and End move and show (the panel is a
- * `TabPanel` with the same `id`). Either row is one line at every width: a longer row scrolls sideways, fading at the
- * end that has more, with the lit tab scrolled into view.
- */
 export type TabsProps =
   | { items: readonly TabLink[]; current?: string; label: string }
   | {
-      /** In-page tabs: each item names the panel it shows. */
       items: readonly { label: string; value: string }[];
       value: string;
       onChange: (value: string) => void;
-      /** The tab row's name; a row whose tabs name themselves (Order book, Last trades) may go without. */
       label?: string;
-      /** Prefix for the tab and panel ids, shared with each `TabPanel`. */
       id: string;
       className?: string;
+      soft?: boolean;
     };
 
 export function Tabs(props: TabsProps) {
@@ -244,7 +178,7 @@ export function Tabs(props: TabsProps) {
       </nav>
     );
   }
-  const { items, value, onChange, label, id, className } = props;
+  const { items, value, onChange, label, id, className, soft } = props;
   const at = Math.max(
     0,
     items.findIndex((t) => t.value === value),
@@ -259,7 +193,7 @@ export function Tabs(props: TabsProps) {
     refs.current[next]?.focus();
   };
   return (
-    <div className={className ? `lt-tabs ${className}` : 'lt-tabs'} role="tablist" aria-label={label}>
+    <div className={['lt-tabs', soft ? 'lt-tabs-soft' : '', className ?? ''].filter(Boolean).join(' ')} role="tablist" aria-label={label}>
       {items.map((t, i) => (
         <button
           key={t.value}
@@ -283,7 +217,6 @@ export function Tabs(props: TabsProps) {
   );
 }
 
-/** The tab an arrow, Home or End key moves to from `index` (wrapping), or null for any other key. */
 export function nextTabIndex(index: number, key: string, count: number): number | null {
   if (count === 0) return null;
   if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count;
@@ -293,33 +226,21 @@ export function nextTabIndex(index: number, key: string, count: number): number 
   return null;
 }
 
-/**
- * A key as the row reads it: on a right-to-left page the row reads from the right, so ArrowLeft goes to the next tab and
- * ArrowRight to the one before. Every other key is itself.
- */
 export function readingArrow(key: string, rtl: boolean): string {
   if (!rtl) return key;
   return key === 'ArrowLeft' ? 'ArrowRight' : key === 'ArrowRight' ? 'ArrowLeft' : key;
 }
 
-/** Whether an element sits in a right-to-left run: the nearest `dir` on it or an ancestor says `rtl`. */
 export function isRightToLeft(el: Pick<Element, 'closest'>): boolean {
   return el.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl';
 }
 
-/** What a keyboard can reach inside a panel. */
 const PANEL_CONTROL = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
-/**
- * Whether a tab's panel is itself a Tab stop: only while it holds nothing a keyboard can reach, so Tab from the tab
- * still lands in it. A panel with controls leaves the stop to its first control, never to the whole (often tall) panel,
- * whose focus ring would run under the phone's dock.
- */
 export function panelIsTabStop(panel: Pick<ParentNode, 'querySelector'>): boolean {
   return panel.querySelector(PANEL_CONTROL) === null;
 }
 
-/** The panel an in-page tab shows. Only the shown panel is rendered, so a hidden one reads nothing. */
 export function TabPanel({
   id,
   value,
@@ -331,7 +252,6 @@ export function TabPanel({
   id: string;
   value: string;
   current: string;
-  /** A layout class for the panel's own parts (`lt-stack`). */
   className?: string;
   testId?: string;
   children: React.ReactNode;
@@ -364,11 +284,6 @@ export function TabPanel({
   );
 }
 
-/**
- * A room's own sections, one button each, the open one pressed: the same row as Tabs, for sections a room switches
- * itself (it navigates in `onChange`) rather than by link. One line that scrolls sideways when it overflows, as Tabs do. The
- * arrow keys move focus between the sections (`arrow-focus.ts`).
- */
 export function SectionTabs<T extends string>({
   items,
   value,
@@ -391,12 +306,6 @@ export function SectionTabs<T extends string>({
   );
 }
 
-/**
- * Tabs that switch a panel in place (Send, Receive and Request on one card): a WAI-ARIA tab list drawn like Tabs. The
- * chosen tab is selected and is the only one in the Tab order; arrow keys, Home and End move between the tabs and choose
- * the one they reach, and `onChange` is called with it (a room that keeps each tab at its own address navigates there).
- * `panelOf` names the id of the panel each tab shows, when the panel is drawn.
- */
 export function TabList<T extends string>({
   items,
   value,
@@ -451,14 +360,6 @@ export function TabList<T extends string>({
   );
 }
 
-/**
- * A room's own bar (an asset page's name, price and sections), given to the room as its `bar`: the frame draws it
- * first, and it stays right under the app's top bar (and under the legal band when that is on) while the page scrolls.
- * Its place is the top bar's real bottom edge as measured (`--a11y-obscured-top`, from `trackObscuringBars`), so a
- * banner above the top bar or a top bar of another height moves it too; before the first measure it is the
- * `--lit-topbar-h` token. Its children sit in a row, the first at the start and the last at the end. `marks` are the
- * bar's own (`data-testid`), where a room's tests find it.
- */
 export function RoomBar({ marks, children }: { marks?: DataMarks; children: React.ReactNode }) {
   return (
     <div className="lt-room-bar" data-region="room-bar" {...marks}>
@@ -468,17 +369,11 @@ export function RoomBar({ marks, children }: { marks?: DataMarks; children: Reac
 }
 
 export interface DisclosureItem {
-  /** Names the section in `defaultOpen`; stable across renders. */
   value: string;
   title: React.ReactNode;
   body: React.ReactNode;
 }
 
-/**
- * Sections that fold: each one's heading is a button that opens and closes it, and its open body is a region named by
- * that heading. One is open at a time unless `multiple`; `defaultOpen` names the ones open at first. A closed body is
- * not drawn, so nothing folded away is read out or reached by Tab.
- */
 export function Disclosure({
   items,
   defaultOpen = [],
@@ -501,7 +396,14 @@ export function Disclosure({
         return (
           <div key={item.value} className="lt-disclosure-item" data-open={isOpen || undefined}>
             <h3 className="lt-disclosure-head">
-              <button type="button" id={head} aria-expanded={isOpen} aria-controls={body} onClick={() => toggle(item.value)}>
+              <button
+                type="button"
+                className="lt-disclosure-toggle"
+                id={head}
+                aria-expanded={isOpen}
+                aria-controls={body}
+                onClick={() => toggle(item.value)}
+              >
                 {item.title}
               </button>
             </h3>
@@ -517,35 +419,26 @@ export function Disclosure({
   );
 }
 
-/** A tick with its words, one row: the box, then the label. Every other attribute goes to the native checkbox. */
-export function Checkbox({ label, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: React.ReactNode }) {
-  return (
-    <label className="lt-field">
-      <input {...input} type="checkbox" />
-      <span>{label}</span>
-    </label>
-  );
-}
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
 
-/**
- * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
- * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
- * on Escape or its Close button by calling `onClose`. Built on the native <dialog> element, named by its title.
- * `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
- */
 export function Dialog({
   title,
   onClose,
   closeLabel,
   alert = false,
+  pressOutside = false,
+  returnTo,
+  moveHint,
   children,
   'data-testid': testId,
 }: {
   title: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
-  /** A confirmation before a step that cannot be undone: role `alertdialog`. */
+  moveHint?: string;
+  returnTo?: () => HTMLElement | null;
   alert?: boolean;
+  pressOutside?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }) {
@@ -553,11 +446,23 @@ export function Dialog({
   const titleId = React.useId();
   React.useEffect(() => {
     const d = ref.current;
-    if (!d || d.open) return;
-    // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
-    if (typeof d.showModal === 'function') d.showModal();
-    else d.setAttribute('open', '');
-  }, []);
+    if (!d) return;
+    if (!d.open) {
+      const now = document.activeElement;
+      dialogOpeners.set(d, now instanceof HTMLElement && now !== document.body ? now : null);
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+      const first = d.querySelector<HTMLElement>('[data-autofocus]');
+      first?.focus();
+      if (first instanceof HTMLInputElement || first instanceof HTMLTextAreaElement) first.select();
+    }
+    return () => {
+      const stillShown = d.isConnected;
+      if (stillShown) return;
+      const target = returnTo?.() ?? dialogOpeners.get(d) ?? null;
+      if (target?.isConnected) target.focus();
+    };
+  }, [returnTo]);
   return (
     <dialog
       ref={ref}
@@ -570,11 +475,25 @@ export function Dialog({
         event.preventDefault();
         onClose();
       }}
+      onPointerDown={(event) => {
+        if (!pressOutside || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
+      }}
     >
       <header className="lt-sheet-head">
-        <h2 id={titleId} className="lt-sheet-title">
-          {title}
-        </h2>
+        {moveHint ? (
+          <MoveHandle dialog={ref} hint={moveHint}>
+            <h2 id={titleId} className="lt-sheet-title">
+              {title}
+            </h2>
+          </MoveHandle>
+        ) : (
+          <h2 id={titleId} className="lt-sheet-title">
+            {title}
+          </h2>
+        )}
         <button type="button" className="lt-button lt-button-secondary" aria-label={closeLabel} onClick={onClose}>
           ×
         </button>
@@ -584,15 +503,86 @@ export function Dialog({
   );
 }
 
-/**
- * A bottom sheet on a phone, a side sheet on a computer: one of the two layers allowed glass. It is a modal
- * dialog (focus stays inside, Escape closes, focus returns to what opened it), built on the native <dialog> element.
- * As an `alertdialog` it asks for an answer: it draws no Close button of its own (its own buttons answer it), Escape
- * asks `onClose` and the sheet stays open until `open` turns false. An element inside marked `data-autofocus` takes
- * the focus when it opens.
- * A `description` (what the answer does) is drawn under the title and describes the sheet; a `footer` holds its buttons,
- * at its end.
- */
+const DIALOG_STEP = 16;
+
+function keptInView(
+  { at, by }: { at: { x: number; y: number }; by: { x: number; y: number } },
+  box: { left: number; top: number; right: number; bottom: number },
+  room: { width: number; height: number },
+) {
+  const along = (move: number, [start, end, size]: readonly [number, number, number]) => {
+    const least = -start;
+    return Math.min(Math.max(move, least), Math.max(size - end, least));
+  };
+  return { x: at.x + along(by.x, [box.left, box.right, room.width]), y: at.y + along(by.y, [box.top, box.bottom, room.height]) };
+}
+
+function MoveHandle({
+  dialog,
+  hint,
+  children,
+}: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  const hintId = React.useId();
+  const at = React.useRef({ x: 0, y: 0 });
+  const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const move = (dx: number, dy: number) => {
+    const d = dialog.current;
+    if (!d) return;
+    at.current = keptInView({ at: at.current, by: { x: dx, y: dy } }, d.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    d.style.transform = `translate(${at.current.x}px, ${at.current.y}px)`;
+  };
+  const STEPS: Record<string, [number, number]> = {
+    ArrowLeft: [-DIALOG_STEP, 0],
+    ArrowRight: [DIALOG_STEP, 0],
+    ArrowUp: [0, -DIALOG_STEP],
+    ArrowDown: [0, DIALOG_STEP],
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-roledescription="draggable"
+      aria-describedby={hintId}
+      className="lt-dialog-move"
+      onKeyDown={(event) => {
+        const step = STEPS[event.key];
+        if (!step) return;
+        event.preventDefault();
+        move(step[0], step[1]);
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const from = drag.current;
+        if (!from || from.id !== event.pointerId) return;
+        move(event.clientX - from.x, event.clientY - from.y);
+        drag.current = { id: from.id, x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+    >
+      {children}
+      <span id={hintId} hidden>
+        {hint}
+      </span>
+    </div>
+  );
+}
+
 export function Sheet({
   open,
   title,
@@ -609,22 +599,13 @@ export function Sheet({
 }: {
   open: boolean;
   title: string;
-  /**
-   * The language of `title`, when the room's copy fell back to another one than the page's: the heading carries it and
-   * names the sheet, so the name is read in the words' own language.
-   */
   titleLang?: string;
-  /** What the sheet asks or does, read out with its name (`aria-describedby`). */
   description?: React.ReactNode;
   onClose: () => void;
   role?: 'dialog' | 'alertdialog';
-  /** The sheet's own Close button; off for a sheet whose own buttons answer it (a form with Not now). */
   closeButton?: boolean;
-  /** The Close button's spoken name, when it says more than its word ("Close dialog"). */
   closeLabel?: string;
-  /** The language of `closeLabel`, when the room's copy fell back to another one than the page's. */
   closeLang?: string;
-  /** The sheet's buttons, at its end. */
   footer?: React.ReactNode;
   testId?: string;
   children: React.ReactNode;
@@ -633,7 +614,6 @@ export function Sheet({
   const descriptionId = React.useId();
   const titleId = React.useId();
   const alert = role === 'alertdialog';
-  // Focus goes back to what opened the sheet when it closes or goes away, as a modal dialog's should.
   const opener = React.useRef<HTMLElement | null>(null);
   const giveBack = () => {
     const back = opener.current;
@@ -666,7 +646,7 @@ export function Sheet({
       aria-describedby={description ? descriptionId : undefined}
       onClose={alert ? undefined : onClose}
       onCancel={(e) => {
-        if (alert) e.preventDefault();
+        e.preventDefault();
         onClose();
       }}
     >
@@ -693,23 +673,15 @@ export function Sheet({
   );
 }
 
-export interface SelectOption {
+export interface ListSelectOption {
   value: string;
   label: string;
-  /** Listed but not choosable (`aria-disabled`): a choice the room shows and refuses, with its reason in the label. */
   disabled?: boolean;
-  /** Help on hover. */
   title?: string;
-  /** The option's own `data-*` marks, for a room's tests. */
   data?: Readonly<Record<`data-${string}`, string>>;
 }
 
-/**
- * One choice from a list, as a button that opens a list: a `combobox` with a `listbox` of `option`s. Focus stays on
- * the button; the arrow keys, Home and End move through the open list, Enter or Space picks, Escape and Tab close.
- * A value not among the options is shown as itself, so a choice in force is never hidden; an empty one shows `placeholder`.
- */
-export function Select({
+export function ListSelect({
   label,
   labelledBy,
   describedBy,
@@ -722,20 +694,16 @@ export function Select({
   disabled,
   placeholder,
 }: {
-  /** Its name; or `labelledBy`, the id of the words on the page that name it. */
   label?: string;
   labelledBy?: string;
   describedBy?: string;
   title?: string;
-  /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   className?: string;
-  options: readonly SelectOption[];
+  options: readonly ListSelectOption[];
   value: string;
-  /** Leave it out for a list that only shows a choice in force (every other option disabled). */
   onChange?: (value: string) => void;
   disabled?: boolean;
-  /** Shown while nothing is chosen (an empty value). */
   placeholder?: string;
 }) {
   const id = React.useId();
@@ -803,7 +771,6 @@ export function Select({
               aria-disabled={o.disabled || undefined}
               title={o.title}
               data-active={i === active || undefined}
-              // Keep the focus on the button, so the list closes on blur only when focus really leaves.
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(i)}
@@ -819,7 +786,6 @@ export function Select({
 
 type SelectStep = 'open' | 'close' | 'pick' | 'next' | 'previous' | 'first' | 'last';
 
-/** What a key does to a Select, closed or open; null for a key it leaves alone. */
 export function selectKey(key: string, open: boolean): SelectStep | null {
   if (!open) return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ' ? 'open' : null;
   if (key === 'Escape' || key === 'Tab') return 'close';
@@ -831,7 +797,6 @@ export function selectKey(key: string, open: boolean): SelectStep | null {
   return null;
 }
 
-/** The option a move lands on, held at the ends of the list. */
 export function nextOptionIndex(index: number, step: 'next' | 'previous' | 'first' | 'last', count: number): number {
   if (count === 0) return 0;
   if (step === 'first') return 0;
@@ -839,14 +804,6 @@ export function nextOptionIndex(index: number, step: 'next' | 'previous' | 'firs
   return Math.min(count - 1, Math.max(0, index + (step === 'next' ? 1 : -1)));
 }
 
-/**
- * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A keystroke that
- * would make it invalid or longer than `precision` decimals is refused, a paste is cleaned and cut down to it, and an
- * unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
- * field: the label names the box, the `unit` sits after it (not part of its name), the hint and the error describe it.
- * With a `tick` (a market's tick size) the arrow keys step by it (Shift, PageUp and PageDown: ten ticks) and the field
- * draws two steppers; `onMax` and `onBbo` add the Max and BBO keys after the unit. Stepping is bigint work, never a float.
- */
 export function DecimalInput({
   label,
   hint,
@@ -858,27 +815,52 @@ export function DecimalInput({
   maxLabel = 'Max',
   onBbo,
   bboLabel = 'BBO',
-  ...props
+  refusalWords = decimalRefusalWords,
+  figure,
+  ...given
 }: DecimalBoxProps & {
-  /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
-  /** The unit after the value ("USDT"). */
   unit?: string;
-  /** The up and down steppers; drawn by default when there is a `tick` and the box can be changed. */
   steppers?: boolean;
   stepLabels?: { up: string; down: string };
   onMax?: () => void;
   maxLabel?: string;
   onBbo?: () => void;
   bboLabel?: string;
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
-  if (label === undefined) return <DecimalBox {...props} />;
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
+  const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
+  const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
+  if (label === undefined) {
+    const refusalId = `${props.id ?? auto}-refusal`;
+    return (
+      <>
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          aria-invalid={refusal ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], refusal ? refusalId : null].filter(Boolean).join(' ') || undefined}
+          title={refusal ?? props.title}
+        />
+        {refusal ? (
+          <span id={refusalId} className="lt-sr" role="alert">
+            {refusal}
+          </span>
+        ) : null}
+      </>
+    );
+  }
   const id = props.id ?? auto;
+  const shownError = error ?? refusal;
   const describedBy =
-    [props['aria-describedby'], hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    [props['aria-describedby'], hint ? `${id}-hint` : null, shownError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   const { tick, value, onValueChange, precision, min, max, disabled, readOnly } = props;
   const showSteppers = (steppers ?? true) && tick !== undefined && !readOnly;
   const step = (direction: 1 | -1) => {
@@ -887,10 +869,19 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
-        <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
+      <div className="lt-field-row lt-field-row-decimal">
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          id={id}
+          dir="ltr"
+          aria-invalid={shownError ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
+        />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (
           <span className="lt-field-steps">
@@ -918,9 +909,9 @@ export function DecimalInput({
         ) : null}
       </div>
       {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
-      {error ? (
+      {shownError ? (
         <small id={`${id}-error`} role="alert">
-          {error}
+          {shownError}
         </small>
       ) : null}
     </div>
@@ -931,17 +922,31 @@ type DecimalBoxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'
   value: string;
   onValueChange: (value: string) => void;
   precision: number;
-  /** The step for the arrow keys (a market's tick size), as a decimal string. */
   tick?: string;
-  /** Where stepping stops (typing is never clamped); the lower bound is "0" unless given. */
   min?: string;
   max?: string;
 };
 
-function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, onKeyDown, ...rest }: DecimalBoxProps) {
+function DecimalBox({
+  value,
+  onValueChange,
+  precision,
+  tick,
+  min,
+  max,
+  onBlur,
+  onKeyDown,
+  draft,
+  setDraft,
+  refusesKey,
+  ...rest
+}: DecimalBoxProps & {
+  draft: DecimalDraft | null;
+  setDraft: (draft: DecimalDraft | null) => void;
+  refusesKey: ReturnType<typeof useDecimalDraft>['refusesKey'];
+}) {
   const ref = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
-  // After a cleaned keystroke the value changes and the box draws again: put the caret back where the person typed.
   React.useLayoutEffect(() => {
     const at = caret.current;
     caret.current = null;
@@ -950,6 +955,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
   return (
     <input
       {...rest}
+      data-slot="input"
       ref={ref}
       onKeyDown={(e) => {
         onKeyDown?.(e);
@@ -963,20 +969,29 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
-      value={value}
+      value={draft?.text ?? value}
       onChange={(e) => {
         const box = e.currentTarget;
         const raw = box.value;
-        const next = nextDecimalValue(value, raw, { precision });
-        // What was refused or cleaned away sat before the caret: the caret keeps its place in what stays.
-        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - next.length));
+        const read = readTypedDecimal(raw, { precision });
+        const shown = draft?.text ?? value;
+        if (refusesKey({ read, raw, shown, caret: box.selectionStart ?? raw.length })) {
+          keepCaretAfterRefusedKey(box, raw, shown);
+          return;
+        }
+        const kept = draftAfterTyping(raw, read, { precision });
+        setDraft(kept);
+        if ('refused' in read) {
+          if (value !== '') onValueChange('');
+          return;
+        }
+        const next = read.value;
+        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - (kept?.text ?? next).length));
         if (next !== value) {
           caret.current = at;
           onValueChange(next);
           return;
         }
-        // A refused keystroke changes no value, so nothing draws again; React puts the old text back once this event
-        // is done, which sends the caret to the end. Put it back after that.
         queueMicrotask(() => {
           if (box.isConnected && box.value === value) placeCaret(box, at);
         });
@@ -984,6 +999,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       onPaste={(e) => {
         if (rest.readOnly || rest.disabled) return;
         e.preventDefault();
+        setDraft(null);
         const next = pastedDecimalValue(value, e.clipboardData.getData('text'), { precision });
         if (next !== value) onValueChange(next);
       }}
@@ -1001,17 +1017,12 @@ function placeCaret(box: HTMLInputElement, at: number) {
   box.setSelectionRange(pos, pos);
 }
 
-/** The TEST label an illustrative figure or sample list carries (AGENTS.md: an illustrative figure says TEST). */
 export function TestTag() {
   return <span className="lt-test">TEST</span>;
 }
 
 const FRESHNESS_WORDS: Record<Freshness, string> = { live: 'Live', stale: 'Stale', unknown: 'Unknown', refused: 'Refused' };
 
-/**
- * How fresh a polled read is, as a shape and a word (Live, Stale, Unknown, Refused), never colour alone, with its
- * "as of" time when `showAsOf`. It keeps its own clock, so Live turns Stale by itself; pass `now` only for screenshots.
- */
 export function FreshnessChip({
   asOf,
   staleAfterMs,
@@ -1029,15 +1040,10 @@ export function FreshnessChip({
   refused?: boolean;
   showAsOf?: boolean;
   now?: number;
-  /** Why it is unknown, refused or behind: in the title and read out (a title alone is not read reliably). */
   reason?: string;
-  /** A fixed kind (a lifecycle state drawn in the chip's shapes); absent, it is read from `asOf`. */
   kind?: Freshness;
-  /** The room's own words for each kind. */
   labels?: Partial<Record<Freshness, string>>;
-  /** The room's own words for "as of". */
   asOfLabel?: string;
-  /** IANA zone for the as-of time; the browser's own when not given. */
   timeZone?: string;
 }) {
   const clock = useFreshnessClock({ asOf, now, staleAfterMs, refused, enabled: fixed == null });
@@ -1061,10 +1067,6 @@ export function FreshnessChip({
   );
 }
 
-/**
- * How much of a limit is used: a bar that fills to `value` of `max`, read out as a progress bar with its words (`text`,
- * for example "62% used"). At or past the limit it is marked full by a state, never by colour alone.
- */
 export function Meter({ label, value, max = 100, text }: { label: string; value: number; max?: number; text: string }) {
   const shown = Math.max(0, Math.min(value, max));
   const share = max > 0 ? (shown / max) * 100 : 0;
@@ -1085,11 +1087,6 @@ export function Meter({ label, value, max = 100, text }: { label: string; value:
   );
 }
 
-/**
- * A sample of someone else's brand, as their own page will show it (a business's checkout colour): a named figure whose
- * `lt-brand-*` parts take `accent` and the text colour on it, `onAccent`. The colours are the person's own, never the
- * kit's roles, so this is the one part that takes a colour as a value; everything around it stays in the kit's look.
- */
 export function BrandSample({
   label,
   accent,
@@ -1097,9 +1094,7 @@ export function BrandSample({
   children,
 }: {
   label: string;
-  /** A `#rrggbb` colour the person chose. */
   accent: string;
-  /** The text colour that reads on `accent`. */
   onAccent: string;
   children: React.ReactNode;
 }) {

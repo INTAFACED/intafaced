@@ -1,11 +1,3 @@
-/**
- * The trading checks (J-cex-spot-01 #3; OWNER 258 (4)): legal name, sign-up date of birth and country screened against
- * the owner's sanctions list (`IDENTITY_SANCTIONS_PERSONS_LIST`, NO DEFAULT). No ID document, selfie or vendor.
- * Clear: a basic record for trading alone (`reviewed_by` 'trading-checks'), in one transaction. Hit: held for
- * compliance, nothing granted. Blank list: refuses `kyc.screening_list_unset`, writes nothing.
- * Business key `kyc:trading-checks:<user id>`: a repeat answers the first outcome, never screens again. Personal fields
- * are sealed under the KYC document key (unset refuses `kyc.trading_checks_unconfigured`) and never logged.
- */
 import { checkAccess, type KycTier } from '@intafaced/config';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
@@ -38,14 +30,11 @@ export class TradingCheckError extends Error {
   }
 }
 
-/** Who reviewed a level the trading checks cleared. Never a person's id, so it can never be read as an operator's. */
 export const TRADING_CHECKS_REVIEWER = 'trading-checks';
 
-/** What a clear holds: trading, and nothing that custody, transfer or withdrawal reads (OWNER 258 (4)). */
 export const TRADING_CAPABILITIES: readonly KycCapability[] = ['trade_crypto'];
 
-/** The owner's map cut to the trading capabilities at `basic`: what a clear grants, and what a hold marks requested. */
-export function tradingCapabilityMap(map: KycCapabilityMap): KycCapabilityMap {
+function tradingCapabilityMap(map: KycCapabilityMap): KycCapabilityMap {
   return new Map([['basic', capabilitiesOfLevel(map, 'basic').filter((cap) => TRADING_CAPABILITIES.includes(cap))]]);
 }
 
@@ -56,7 +45,6 @@ export interface SanctionsPerson {
 }
 
 export interface SanctionsPersonList {
-  /** What the list is (its source and date), as the owner published it. */
   readonly label: string;
   readonly entries: readonly SanctionsPerson[];
 }
@@ -64,10 +52,6 @@ export interface SanctionsPersonList {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TEST_LABEL = /^TEST\b/;
 
-/**
- * A name as the screen compares it: accents and case folded, every run of non-letters one space. "TEST  listed-person"
- * and "test listed person" are the same name; nothing fuzzier is claimed.
- */
 export function screeningName(value: string): string {
   return value
     .normalize('NFKD')
@@ -77,10 +61,6 @@ export function screeningName(value: string): string {
     .trim();
 }
 
-/**
- * `IDENTITY_SANCTIONS_PERSONS_LIST`: `{"label", "entries": [{"legalName", "dateOfBirth", "country"}]}`. Blank is no list
- * (null): every check refuses. No entries or malformed JSON stops the service. A TEST list is refused outside dev or test.
- */
 export function parseSanctionsPersonsList(raw: string | undefined, appEnv: string | undefined): SanctionsPersonList | null {
   const setting = 'IDENTITY_SANCTIONS_PERSONS_LIST';
   if (raw === undefined || raw.trim() === '') return null;
@@ -106,14 +86,12 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
   return { label: value.label.trim(), entries };
 }
 
-/** A hit is the same name, the same date of birth and the same country as one entry. */
 export function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
   const name = screeningName(person.legalName);
   const country = person.country.toUpperCase();
   return list.entries.some((e) => e.legalName === name && e.dateOfBirth === person.dateOfBirth && e.country === country) ? 'hit' : 'clear';
 }
 
-/** True when every approved, unlapsed level was cleared by the trading checks alone, so it reads "for trading". */
 export async function tradingOnly(sql: Sql, userId: string): Promise<boolean> {
   const rows = await sql<Array<{ reviewed_by: string | null }>>`
     SELECT reviewed_by FROM kyc_records
@@ -121,10 +99,6 @@ export async function tradingOnly(sql: Sql, userId: string): Promise<boolean> {
   return rows.length > 0 && rows.every((r) => r.reviewed_by === TRADING_CHECKS_REVIEWER);
 }
 
-/**
- * The country screened is the one recorded at sign-up, never one typed: a different one refuses `kyc.country_mismatch`,
- * none recorded refuses `kyc.country_unknown`.
- */
 export function screeningCountry(recorded: string | null, submitted: string): string {
   const onRecord = countryCode(recorded ?? '');
   if (!onRecord)
@@ -137,11 +111,17 @@ export function screeningCountry(recorded: string | null, submitted: string): st
   return onRecord;
 }
 
+export function assertLegalName(value: string): string {
+  const legalName = value.trim().replace(/\s+/g, ' ');
+  if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
+    throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+  return legalName;
+}
+
 export function tradingCheckKey(userId: string): string {
   return `kyc:trading-checks:${userId}`;
 }
 
-/** What /verification shows before and after the check. `country` is the one given at sign-up, to confirm. */
 export interface TradingChecksView {
   readonly state: 'not_run' | 'cleared' | 'held';
   readonly country: string | null;
@@ -151,7 +131,6 @@ export interface TradingChecksView {
 export interface TradingChecksResult {
   readonly outcome: 'cleared' | 'held';
   readonly recordId: string;
-  /** False when this answers an earlier check with the same business key. */
   readonly fresh: boolean;
 }
 
@@ -159,9 +138,7 @@ export interface TradingChecksDeps {
   readonly key: Buffer | null;
   readonly list: SanctionsPersonList | null;
   readonly capabilities: KycCapabilityMap;
-  /** The level the person holds now, read the way the token issuer reads it. */
   readonly kycTier: (userId: string, sql: Queryable) => Promise<KycTier>;
-  /** After a clear commits: the approval event and its XP, as an operator's approval sends them. */
   readonly now?: () => Date;
 }
 
@@ -186,9 +163,7 @@ export class TradingChecksDesk {
 
   async run(userId: string, input: { legalName: string; country: string; confirmed: boolean }): Promise<TradingChecksResult> {
     const key = this.requireKey();
-    const legalName = input.legalName.trim().replace(/\s+/g, ' ');
-    if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
-      throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+    const legalName = assertLegalName(input.legalName);
     const submitted = countryCode(input.country);
     if (!submitted) throw new TradingCheckError('Choose the country you live in from the list.', 'kyc.country_invalid');
     if (!input.confirmed) throw new TradingCheckError('Confirm the country you live in.', 'kyc.country_unconfirmed');
@@ -196,15 +171,12 @@ export class TradingChecksDesk {
 
     const outcome = await transaction(this.sql, async (tx): Promise<TradingChecksResult & { jurisdiction?: string }> => {
       await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-      // The same business key answers what it answered before; a held person is never screened again.
       const [prior] = await tx<Row[]>`SELECT outcome, record_id FROM trading_checks WHERE business_key = ${tradingCheckKey(userId)}`;
       if (prior) return { outcome: prior.outcome, recordId: prior.record_id, fresh: false };
       const held = await this.deps.kycTier(userId, tx);
       if (held !== 'none') throw new TradingCheckError('Your account is already verified for trading.', 'kyc.level_held');
-      // A blank owner list refuses before anything is read or written.
       const list = this.deps.list;
       if (!list) throw new TradingCheckError('The trading checks are paused: no list is set.', 'kyc.screening_list_unset');
-      // The screen, the region check and the record all use the country recorded at sign-up; a different one clears nothing.
       const [profile] = await tx<Array<{ region: string | null }>>`SELECT region FROM profiles WHERE user_id = ${userId}`;
       const country = screeningCountry(profile?.region ?? null, submitted);
       const decision = checkAccess({ module: 'identity', region: country, plane: 'fiat', kycTier: 'none' });

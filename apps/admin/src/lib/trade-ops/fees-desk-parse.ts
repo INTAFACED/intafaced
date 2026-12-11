@@ -1,16 +1,9 @@
-/**
- * Parsers for the Fees and convert room's finance reads (J-cex-spot-17 #4, #7, #8): svc-trade's snapshot runs, Convert's
- * owner values and quotes, and svc-bank's fiat buy quotes and the buy fees its partner did not give. Each returns null for a body that is not the expected shape, so
- * the room refuses it rather than half-show it. Amounts stay the decimal strings the services sent. No network, no clock.
- */
-
 const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const dec = (v: unknown): v is string => str(v) && DECIMAL.test(v);
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
-/** Parse an array whose every item must parse; one bad item refuses the whole list. */
 function listOf<T>(raw: unknown, item: (v: unknown) => T | null): T[] | null {
   if (!Array.isArray(raw)) return null;
   const out = raw.map(item);
@@ -46,7 +39,7 @@ export const parseSnapshotRuns = (raw: unknown): SnapshotRun[] | null =>
       : null,
   );
 
-export interface DeskBounds {
+interface DeskBounds {
   readonly minQty: string;
   readonly maxQty: string;
 }
@@ -59,7 +52,6 @@ export interface ConvertSettings {
   }>;
   readonly restricted: readonly string[];
   readonly spreadBps: string | null;
-  /** Set but refused by Convert: the code every quote refuses with. */
   readonly spreadRefusal: string | null;
   readonly quoteTtlMs: string | null;
   readonly quoteTtlRefusal: string | null;
@@ -159,13 +151,8 @@ export const parseConvertQuotes = (raw: unknown): ConvertQuote[] | null =>
       : null,
   );
 
-/** A figure the venue gave, or "not known" (`known: false`), never a zero standing in for one. */
 export type VenueFigure = { readonly known: true; readonly amount: string; readonly asset: string } | { readonly known: false };
 
-/**
- * A Convert sell the venue priced on the customer's own venue account (svc-trade `admin.convertDesk.venueSellQuotes`,
- * J-cex-spot-17 #8): the venue's own preview of the sell, stored as the venue gave it.
- */
 export interface VenueSellQuote {
   readonly quoteId: string;
   readonly userId: string;
@@ -176,7 +163,6 @@ export interface VenueSellQuote {
   readonly baseAsset: string;
   readonly quoteAsset: string;
   readonly amount: string;
-  /** How much of the sell the venue's book takes now and its average price (null when it takes none), or not known. */
   readonly fill: { readonly known: true; readonly amount: string; readonly averagePrice: string | null } | { readonly known: false };
   readonly venueFee: VenueFigure;
   readonly builderFee: VenueFigure;
@@ -281,11 +267,7 @@ export const parseOnrampQuotes = (raw: unknown): OnrampQuote[] | null =>
       : null,
   );
 
-/**
- * A buy ask the partner's ramp gave no fee for (svc-bank `ops.onrampFeesNotKnown`): no fee, pay amount or rate was quoted,
- * so the room shows "not known", never 0.
- */
-export interface OnrampFeeNotKnown {
+interface OnrampFeeNotKnown {
   readonly requestId: string;
   readonly userId: string;
   readonly assetId: string;
@@ -296,7 +278,6 @@ export interface OnrampFeeNotKnown {
 }
 
 export interface OnrampFeesNotKnown {
-  /** The TEST partner's label when the local stack's TEST partner ramp gave no fee, or null. */
   readonly testPartner: string | null;
   readonly rows: OnrampFeeNotKnown[];
 }
@@ -327,7 +308,6 @@ export const parseOnrampFeesNotKnown = (raw: unknown): OnrampFeesNotKnown | null
   return rows ? { testPartner: raw.testPartner, rows } : null;
 };
 
-/** A notice row as svc-notify answers a draft: its id, kind and the time it takes effect. */
 export interface FeeNotice {
   readonly id: string;
   readonly kind: string;
@@ -343,7 +323,6 @@ export function parseFeeNotice(raw: unknown): FeeNotice | null {
   return { id: raw.id, kind: raw.kind, status: raw.status, version: raw.version, startsAt };
 }
 
-/** What identity's approval for a notice publish must carry, as svc-notify states it. */
 export interface NoticeProposal {
   readonly actionType: string;
   readonly targetService: string;

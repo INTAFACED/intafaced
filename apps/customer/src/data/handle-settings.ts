@@ -1,12 +1,3 @@
-// hand-declared-ok: svc-identity's handle.get, handle.change and handle.setDiscoverable answers have no schema in packages/contracts.
-/**
- * The caller's own handle settings (PP-send-request-03): change the handle under a lifetime cap the owner publishes,
- * and choose whether people can find the account by its handle. svc-identity `handle.get`, `handle.change` and
- * `handle.setDiscoverable`.
- *
- * A blank cap is the owner's setting not yet published: `changeCap` and `changesLeft` are null and every change is
- * refused with `identity.handle_change_cap_unset`. This file never fills in a number.
- */
 import { z } from 'zod';
 import type { ApiClient } from '../shared/api';
 import {
@@ -14,18 +5,11 @@ import {
   IDENTITY_HANDLE_CHANGE,
   IDENTITY_HANDLE_SET_DISCOVERABLE,
 } from '@intafaced/contracts/identity-handle-procedures';
+import { handleSettingsSchema } from '@intafaced/contracts/customer-data-handle-settings';
 
-const handleSettingsSchema = z.object({
-  handle: z.string().min(1),
-  discoverable: z.boolean(),
-  changesUsed: z.number().int().nonnegative(),
-  changeCap: z.number().int().positive().nullable(),
-  changesLeft: z.number().int().nonnegative().nullable(),
-});
 export type HandleSettings = z.infer<typeof handleSettingsSchema>;
 
-/** The refusal codes the service sends for a change or a switch, each naming the rule or state that refused it. */
-export const HANDLE_CHANGE_CODES = [
+const HANDLE_CHANGE_CODES = [
   'identity.handle_characters',
   'identity.handle_length',
   'identity.handle_taken',

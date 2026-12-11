@@ -7,14 +7,15 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_RECEIPT, runHostDispatch } from './host-dispatch.mjs';
+import { APEX_DESCRIPTOR, DEFAULT_RECEIPT, runHostDispatch } from './host-dispatch.mjs';
 
 const script = fileURLToPath(new URL('./host-dispatch.mjs', import.meta.url));
 const customerIndex = '<!doctype html><html><body><div id="root"></div></body></html>';
 const inviteIndex = '<!doctype html><html><body><div id="app"></div></body></html>';
 const descriptor = JSON.stringify({ product: 'intafaced-customer', frontend: 'react', transport: 'same-origin', schemaVersion: 1 });
-const apexDescriptor = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1 });
+const apexDescriptor = JSON.stringify(APEX_DESCRIPTOR);
 const apexStandIn = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1, test: true });
+const inviteDescriptor = JSON.stringify({ product: 'intafaced-invitation', schemaVersion: 1 });
 const edgeError = (path) => JSON.stringify([{ error: { message: 'No procedure', code: -32004, data: { code: 'NOT_FOUND', path } } }]);
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
@@ -24,7 +25,6 @@ const stop = (server) =>
     server.close(resolve);
   });
 
-/** One stub server per host. `handle(path)` returns [status, body] or null to leave the socket silent. */
 async function stubs(handlers) {
   const servers = {};
   const hits = { apex: [], app: [], join: [] };
@@ -40,7 +40,6 @@ async function stubs(handlers) {
     ports[role] = await listen(servers[role]);
   }
   const names = { apex: 'apex.test', app: 'app.test', join: 'join.test' };
-  // Each owner HTTPS host name is answered by its own local stub. The check itself still sees https origins.
   const fetchImpl = (url, init) => {
     const target = new URL(url);
     const role = Object.keys(names).find((key) => names[key] === target.hostname);
@@ -58,7 +57,12 @@ async function stubs(handlers) {
 const healthy = {
   apex: (path) => (path === '/apex-deployment.json' ? [200, apexDescriptor] : [200, '<!doctype html><main>marketing</main>']),
   app: (path) => (path === '/customer-deployment.json' ? [200, descriptor] : [200, customerIndex]),
-  join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError(path.slice('/api/ops/trpc/'.length))] : [200, inviteIndex]),
+  join: (path) =>
+    path.startsWith('/api/ops/trpc/')
+      ? [404, edgeError(path.slice('/api/ops/trpc/'.length))]
+      : path === '/invitation-deployment.json'
+        ? [200, inviteDescriptor]
+        : [200, inviteIndex],
 };
 
 async function withRun(handlers, mutate, assertions) {
@@ -150,13 +154,13 @@ test('a deployed apex whose own index mounts #root is served when its descriptor
   });
 });
 
-test('each served build id is the hash of what that host served: the apex and app descriptors, the join index', async () => {
+test('each served build id is the hash of the descriptor that host served', async () => {
   await withRun(healthy, undefined, async ({ run }) => {
     const { hosts } = await run();
     const id = (body) => createHash('sha256').update(body).digest('hex').slice(0, 16);
     assert.deepEqual(
       hosts.map((host) => host.buildId),
-      [id(apexDescriptor), id(descriptor), id(inviteIndex)],
+      [id(apexDescriptor), id(descriptor), id(inviteDescriptor)],
     );
   });
 });
@@ -229,21 +233,21 @@ test('a host that does not resolve, answers an error, redirects or times out is 
   });
 });
 
-test('an api path whose prefix was rewritten is host.proxy_prefix_changed; a non-edge answer is host.proxy_unproven', async () => {
+test('probing (the LOCAL TEST default), an api path whose prefix was rewritten is host.proxy_prefix_changed; a non-edge answer is host.proxy_unproven', async () => {
   const rewritten = {
     ...healthy,
-    join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError('ops/trpc/host-dispatch.probe')] : [200, inviteIndex]),
+    join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError('ops/trpc/host-dispatch.probe')] : healthy.join(path)),
   };
   await withRun(rewritten, undefined, async ({ run }) => {
-    const { ok, hosts } = await run();
+    const { ok, hosts } = await run({ probe: true });
     assert.equal(ok, false);
     const join = hosts.find((host) => host.role === 'join');
     assert.equal(join.result, 'host.proxy_prefix_changed');
     assert.match(join.detail, /ops\/trpc\/host-dispatch\.probe/);
   });
-  // The index fallback answering the api path means the edge was never reached.
-  await withRun({ ...healthy, join: () => [200, inviteIndex] }, undefined, async ({ run }) => {
-    const { hosts } = await run();
+  const fallback = (path) => (path === '/invitation-deployment.json' ? [200, inviteDescriptor] : [200, inviteIndex]);
+  await withRun({ ...healthy, join: fallback }, undefined, async ({ run }) => {
+    const { hosts } = await run({ probe: true });
     assert.equal(hosts.find((host) => host.role === 'join').result, 'host.proxy_unproven');
   });
 });
@@ -262,7 +266,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
       now: () => new Date('2026-10-20T10:00:00Z'),
     });
     assert.equal(first.ok, true);
-    // A second run with the join host down.
     const failing = await runHostDispatch({
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
@@ -277,7 +280,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
     assert.equal(receipt.lastGood.staleSince, '2026-10-20T11:00:00.000Z');
     assert.equal(receipt.lastGood.checkedAt, '2026-10-20T10:00:00.000Z');
     assert.equal(receipt.lastGood.status, 'served');
-    // A third failing run keeps pointing at the same good run and the time it first went stale.
     await runHostDispatch({
       env: { ...stub.env, INTAFACED_JOIN_HOST: 'https://nowhere.test' },
       fetchImpl: stub.fetchImpl,
@@ -289,7 +291,6 @@ test('a failed run keeps the last good receipt, marked stale with the failing ru
     assert.equal(third.lastGood.checkedAt, '2026-10-20T10:00:00.000Z');
     assert.equal(third.lastGood.staleSince, '2026-10-20T11:00:00.000Z');
     assert.equal(third.lastGood.lastGood, undefined);
-    // A good run replaces it all.
     const recovered = await runHostDispatch({ env: stub.env, fetchImpl: stub.fetchImpl, receiptFile, timeoutMs: 400 });
     assert.equal(recovered.ok, true);
     assert.equal(JSON.parse(readFileSync(receiptFile, 'utf8')).lastGood, undefined);
@@ -327,7 +328,6 @@ test('the command exits 1 with the typed code and writes a receipt when a settin
   }
 });
 
-/** The local stack's own sites: real loopback servers, checked with the real fetch. */
 async function withLoopback(handlers, assertions) {
   const temp = mkdtempSync(join(tmpdir(), 'intafaced-host-dispatch-'));
   const servers = [];
@@ -421,7 +421,6 @@ test('LOCAL TEST: refused outside a dev or test APP_ENV, and never into the rece
 
 test('LOCAL TEST: the command checks loopback sites with the real fetch and exits 0', async () => {
   await withLoopback(healthy, async ({ env, receiptFile }) => {
-    // Spawned without blocking, so this process's loopback servers can answer the command.
     const cli = await new Promise((done) => {
       const child = spawn(process.execPath, [script, '--local-test', '--out', receiptFile], { env: { PATH: process.env.PATH, ...env } });
       let stdout = '';
@@ -433,4 +432,27 @@ test('LOCAL TEST: the command checks loopback sites with the real fetch and exit
     assert.match(cli.stdout, new RegExp(`host dispatch \\(TEST\\): app ${env.INTAFACED_APP_HOST} served`));
     assert.equal(JSON.parse(readFileSync(receiptFile, 'utf8')).test, true);
   });
+});
+
+test('each deployed host is read only at its build descriptor, never its api', async () => {
+  await withRun(healthy, undefined, async ({ run, stub }) => {
+    assert.equal((await run()).ok, true);
+    assert.deepEqual(stub.hits, {
+      apex: ['GET /apex-deployment.json'],
+      app: ['GET /customer-deployment.json'],
+      join: ['GET /invitation-deployment.json'],
+    });
+  });
+});
+
+test('the join host serving an index but no invitation descriptor is host.join_wrong_build', async () => {
+  const join = (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError(path.slice('/api/ops/trpc/'.length))] : [200, inviteIndex]);
+  await withRun({ ...healthy, join }, undefined, async ({ run }) => {
+    const { hosts } = await run();
+    assert.equal(hosts.find((host) => host.role === 'join').result, 'host.join_wrong_build');
+  });
+});
+
+test('the deployed apex descriptor is the one the apex answers, compact, so its build id is known', () => {
+  assert.equal(JSON.stringify(APEX_DESCRIPTOR), '{"product":"intafaced-apex","schemaVersion":1}');
 });

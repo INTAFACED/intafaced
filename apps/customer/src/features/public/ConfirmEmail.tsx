@@ -1,5 +1,7 @@
 // volt-room: /confirm-email
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLinkToken } from '../../shared/link-token';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -7,34 +9,18 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { confirmEmailCopy } from './confirm-email-copy';
 import { IDENTITY_AUTH_CONFIRM_EMAIL } from '@intafaced/contracts/identity-auth-procedures';
-
-// hand-declared-ok: svc-identity's auth.confirmEmail answer has no browser-safe schema in packages/contracts yet
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /confirm-email?token=… : the page the confirmation email links to (I-kyc-compliance-18, I-signin-sessions-32). Nothing
- * is spent on opening the page, so a mail scanner that fetches the link does not use it up; the person presses
- * Confirm. A wrong, expired or used link is one refusal from the service, shown as a page with the next step and never
- * the token itself.
- */
 export function ConfirmEmail() {
   const { t } = confirmEmailCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(location.search).get('token')?.trim() ?? '').current;
+  const token = useLinkToken();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    // The token stays out of the address bar and history once read.
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function confirm() {
     if (busy) return;
@@ -47,7 +33,6 @@ export function ConfirmEmail() {
     else setRefusal(answer);
   }
 
-  // A link that ran out and one already used are named apart; a missing or unknown token is the general dead link.
   const dead: 'expired' | 'used' | 'dead' | null =
     refusal?.code === 'auth.email_confirm_expired'
       ? 'expired'
@@ -86,7 +71,7 @@ export function ConfirmEmail() {
             </div>
             {refusal?.code === 'auth.email_confirm_unwired' ? (
               <p className="lt-refusal" role="alert">
-                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+                {t('unwired')} <RefusalReference code={refusal.code} />
               </p>
             ) : (
               refusal && <FailureNote result={refusal} />

@@ -1,21 +1,20 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type DragEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
-import { Button, ColumnWidths } from '@intafaced/ui/lit';
-import { KeyValue, Sheet } from '@intafaced/ui/lit/templates';
-import { fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarkets, useTickers, type MarketRow, type TickerRow } from '../../data';
+import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Dialog, FileField } from '@intafaced/ui/lit/templates';
+import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
+import { useTimeout, useWhenSet } from '../../shared/outside';
 import { watchlistsCopy } from './copy';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from './links';
 import {
@@ -43,12 +42,7 @@ import {
 import { exportFileName, exportListCsv, importSummary, IMPORT_MAX_BYTES, readImportCsv } from './csv';
 import { MAX_WIDTH, MIN_WIDTH, readWatchlistView, writeWatchlistView, type WatchlistView } from './view';
 import { useWatchlists, type RecordUpdate } from './store';
-
-/** Each column's width until the person resizes it, so a narrow panel scrolls the table sideways rather than drawing its
- *  columns over each other (the table's layout is fixed, so the columns keep these widths). */
-const DEFAULT_WIDTH: Record<WatchlistColumn, number> = { symbol: 104, last: 96, change: 80, high: 96, low: 96, volume: 104 };
-/** The last column: a row's Details and Remove buttons. */
-const ACTIONS_WIDTH = 136;
+import './watchlists.css';
 
 const COLUMN_LABEL: Record<WatchlistColumn, 'Market' | 'Last' | 'Change 24h' | 'High 24h' | 'Low 24h' | 'Volume 24h'> = {
   symbol: 'Market',
@@ -59,7 +53,6 @@ const COLUMN_LABEL: Record<WatchlistColumn, 'Market' | 'Last' | 'Change 24h' | '
   volume: 'Volume 24h',
 };
 
-/** The reason a refused write carries, as the words a person reads. */
 type RefusalKey = 'Cap unset symbols' | 'Cap unset lists' | 'Cap exceeded' | 'Version conflict' | 'Not saved';
 function refusalWords(code: string): RefusalKey {
   if (code === 'identity.watchlist_symbol_cap_unset') return 'Cap unset symbols';
@@ -85,114 +78,117 @@ interface Notice {
   text: string;
 }
 
-/** A notice's kit note: a warning reads as one. */
-const noticeClass: Record<Notice['tone'], string> = { ok: 'lt-note lt-note-good', warn: 'lt-note lt-note-warn' };
-/** A quote that just moved takes the market's gain or loss colour for a moment (its figure says the move too). */
-const TICK_CLASS: Record<'up' | 'down', string> = { up: 'lt-up', down: 'lt-down' };
+type Tick = 'up' | 'down';
+type TickEnd = { moved: Record<string, Tick>; at: number; wait: number };
+const TICK_MS = 1500;
 
-/** Quote cells read the live ticker; a tick that moved is coloured for a moment (up or down). */
-function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, 'up' | 'down'> {
-  const [ticks, setTicks] = useState<Record<string, 'up' | 'down'>>({});
-  const seen = useRef<Record<string, string>>({});
-  const timers = useRef<number[]>([]);
-  useEffect(() => {
-    if (!tickers) return;
-    const moved: Record<string, 'up' | 'down'> = {};
-    for (const [symbol, ticker] of Object.entries(tickers)) {
+function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, Tick> {
+  const [memory, setMemory] = useState<{
+    tickers: typeof tickers;
+    seen: Record<string, string>;
+    ticks: Record<string, Tick>;
+    ends: TickEnd[];
+  }>(() => ({ tickers: undefined, seen: {}, ticks: {}, ends: [] }));
+  if (tickers !== memory.tickers) {
+    const seen = { ...memory.seen };
+    const moved: Record<string, Tick> = {};
+    for (const [symbol, ticker] of Object.entries(tickers ?? {})) {
       const last = ticker.last;
       if (last === null) continue;
-      const before = seen.current[symbol];
+      const before = seen[symbol];
       if (before !== undefined) {
         const order = compareDecimal(last, before);
         if (order !== null && order !== 0) moved[symbol] = order > 0 ? 'up' : 'down';
       }
-      seen.current[symbol] = last;
+      seen[symbol] = last;
     }
-    if (Object.keys(moved).length === 0) return;
-    setTicks((now) => ({ ...now, ...moved }));
-    const timer = window.setTimeout(() => {
-      setTicks((now) => {
-        const next = { ...now };
-        for (const symbol of Object.keys(moved)) if (next[symbol] === moved[symbol]) delete next[symbol];
-        return next;
-      });
-    }, 1500);
-    timers.current.push(timer);
-  }, [tickers]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) window.clearTimeout(timer);
-    };
-  }, []);
-  return ticks;
+    if (Object.keys(moved).length === 0) setMemory({ ...memory, tickers, seen });
+    else {
+      const at = Date.now() + TICK_MS;
+      const previous = memory.ends[memory.ends.length - 1];
+      const end = { moved, at, wait: previous ? Math.max(0, at - previous.at) : TICK_MS };
+      setMemory({ tickers, seen, ticks: { ...memory.ticks, ...moved }, ends: [...memory.ends, end] });
+    }
+  }
+  const next = memory.ends[0] ?? null;
+  useTimeout(
+    () =>
+      setMemory((now) => {
+        const [ended, ...ends] = now.ends;
+        if (!ended) return now;
+        const ticks = { ...now.ticks };
+        for (const symbol of Object.keys(ended.moved)) if (ticks[symbol] === ended.moved[symbol]) delete ticks[symbol];
+        return { ...now, ticks, ends };
+      }),
+    next ? next.wait : null,
+    next,
+  );
+  return memory.ticks;
 }
 
 function Quote({ row, column, tickSize }: { row: WatchRow; column: Exclude<WatchlistColumn, 'symbol'>; tickSize: string | null }) {
   const { t } = watchlistsCopy.useCopy();
   const ticker = row.ticker;
-  if (quoteState(ticker) === 'no-data') return <span className="lt-quiet">{t('no data')}</span>;
+  if (quoteState(ticker) === 'no-data') return <span className="wl-nodata">{t('no data')}</span>;
   if (column === 'change') return <span>{fmtPct(ticker?.changePct24h)}</span>;
   if (column === 'volume') return <span>{fmtAmount(ticker?.baseVolume24h)}</span>;
   const value = column === 'last' ? ticker?.last : column === 'high' ? ticker?.high24h : ticker?.low24h;
   return <span>{fmtPrice(value, tickSize)}</span>;
 }
 
-/** The symbol's statistics and market rules. A stat the service does not serve reads 'not served', never zero. */
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="wl-stat">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
 function Details({ row, onClose }: { row: WatchRow; onClose: () => void }) {
   const { t } = watchlistsCopy.useCopy();
   const { ticker, market } = row;
   const or = (value: string | null | undefined) => value ?? t('not served');
   return (
-    <Sheet open title={t('Details title', { symbol: row.symbol })} onClose={onClose}>
-      <h3 className="lt-heading">{t('Statistics')}</h3>
-      <KeyValue
-        label={t('Statistics')}
-        rows={[
-          { label: t('Stat last'), value: or(ticker?.last) },
-          { label: t('Stat bid'), value: or(ticker?.bid) },
-          { label: t('Stat ask'), value: or(ticker?.ask) },
-          { label: t('Stat open'), value: or(ticker?.open24h) },
-          { label: t('Stat high'), value: or(ticker?.high24h) },
-          { label: t('Stat low'), value: or(ticker?.low24h) },
-          { label: t('Stat change'), value: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served') },
-          { label: t('Stat base volume'), value: or(ticker?.baseVolume24h) },
-          { label: t('Stat quote volume'), value: or(ticker?.quoteVolume24h) },
-          { label: t('Stat open interest'), value: t('Not served on spot') },
-        ]}
-      />
-      <h3 className="lt-heading">{t('Market rules')}</h3>
-      <KeyValue
-        label={t('Market rules')}
-        rows={[
-          { label: t('Rule price step'), value: market?.tickSize ?? t('not served') },
-          { label: t('Rule amount step'), value: market?.lotSize ?? t('not served') },
-          { label: t('Rule minimum amount'), value: market?.minAmount ?? t('not served') },
-          {
-            label: t('Rule trading'),
-            value: market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served'),
-          },
-        ]}
-      />
-    </Sheet>
+    <Dialog title={t('Details title', { symbol: row.symbol })} closeLabel={t('Close')} onClose={onClose}>
+      <h3 className="wl-sub">{t('Statistics')}</h3>
+      <dl className="wl-stats" aria-label={t('Statistics')}>
+        <DetailRow label={t('Stat last')} value={or(ticker?.last)} />
+        <DetailRow label={t('Stat bid')} value={or(ticker?.bid)} />
+        <DetailRow label={t('Stat ask')} value={or(ticker?.ask)} />
+        <DetailRow label={t('Stat open')} value={or(ticker?.open24h)} />
+        <DetailRow label={t('Stat high')} value={or(ticker?.high24h)} />
+        <DetailRow label={t('Stat low')} value={or(ticker?.low24h)} />
+        <DetailRow label={t('Stat change')} value={ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served')} />
+        <DetailRow label={t('Stat base volume')} value={or(ticker?.baseVolume24h)} />
+        <DetailRow label={t('Stat quote volume')} value={or(ticker?.quoteVolume24h)} />
+        <DetailRow label={t('Stat open interest')} value={t('Not served on spot')} />
+      </dl>
+      <h3 className="wl-sub">{t('Market rules')}</h3>
+      <dl className="wl-stats" aria-label={t('Market rules')}>
+        <DetailRow label={t('Rule price step')} value={market?.tickSize ?? t('not served')} />
+        <DetailRow label={t('Rule amount step')} value={market?.lotSize ?? t('not served')} />
+        <DetailRow label={t('Rule minimum amount')} value={market?.minAmount ?? t('not served')} />
+        <DetailRow
+          label={t('Rule trading')}
+          value={market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served')}
+        />
+      </dl>
+    </Dialog>
   );
 }
 
 export interface WatchlistPanelProps {
-  /** The chart workbench the rows open into (`?w=`), so a row click keeps that workbench's interval. */
   workbench: string;
 }
 
-/**
- * Watchlists beside the chart: named lists kept on the account (every device sees them), with sections, a sort and column
- * widths kept on this device, live quotes, and CSV in and out. A click or a drag of a row opens its chart.
- */
 export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
   const store = useWatchlists();
-  const markets = useMarkets({ includeClosed: true });
-  const tickers = useTickers({ intervalMs: 5000 });
+  const catalogue = useMarketCatalogue({ intervalMs: 5000 });
+  const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
+  const tickers = catalogue.tickers;
   const listing: MarketRow[] = markets.status === 'ready' ? markets.data : [];
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
   const ticks = useTicks(tickerMap);
@@ -206,7 +202,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const [newTitle, setNewTitle] = useState('');
   const [details, setDetails] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  // A new object per pick, so the same file picked twice is read twice.
   const [pendingImport, setPendingImport] = useState<{ text: string } | null>(null);
 
   const list = store.value.find((item) => item.id === selectedId) ?? store.value[0] ?? null;
@@ -219,10 +214,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     if (persist) writeWatchlistView(userId, next);
   };
 
-  /**
-   * Commits one change. The change is computed from the record as it stands when the write is sent (`update`), so a write queued
-   * behind another never restores a stale copy. A refusal says why nothing changed.
-   */
   const save = async (update: RecordUpdate<WatchlistsValue>): Promise<boolean> => {
     const result = await store.commit(update);
     if (result.ok) return true;
@@ -230,10 +221,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     return false;
   };
 
-  /**
-   * The list an add goes to, on the record being written: the selected one, or a new "Watchlist" when there is none. The section
-   * is the one chosen, when it is still there, else the list's first.
-   */
   const listsWithTarget = (base: WatchlistsValue): { lists: WatchlistsValue; listId: string; sectionId: string } | null => {
     const current = base.find((item) => item.id === selectedId) ?? base[0];
     if (current) {
@@ -251,7 +238,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
       setNotice({ tone: 'warn', text: t('Already listed', { symbol: market.symbol }) });
       return;
     }
-    // Set inside the updater, which runs when the write is sent (not here): the cast keeps the type after the await.
     let target = null as { listId: string; name: string } | null;
     const saved = await save((latest) => {
       const picked = listsWithTarget(latest);
@@ -338,16 +324,13 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     setNotice({ tone: 'ok', text: t('Export ready', { file }) });
   };
 
-  const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  const importCsv = async (file: File | null) => {
+    if (fileInput.current) fileInput.current.value = '';
     if (!file || !userId) return;
     if (file.size > IMPORT_MAX_BYTES) {
       setNotice({ tone: 'warn', text: t('Import too large') });
       return;
     }
-    // Rows are checked against the listing, so the file is read on the render that has it (the effect below): a file picked
-    // before the listing arrives waits for it rather than refusing every row as unknown.
     setPendingImport({ text: await file.text() });
   };
 
@@ -390,20 +373,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     }
   };
 
-  // A picked file is read once the listing has settled: checked against it when it arrives, refused when it cannot be read.
-  useEffect(() => {
-    if (pendingImport === null) return;
-    if (markets.status === 'loading') {
-      setNotice({ tone: 'ok', text: t('Import waits for markets') });
-      return;
-    }
+  const waiting = pendingImport !== null && markets.status === 'loading' ? pendingImport : null;
+  const [toldWaiting, setToldWaiting] = useState<{ text: string } | null>(null);
+  if (waiting !== toldWaiting) {
+    setToldWaiting(waiting);
+    if (waiting) setNotice({ tone: 'ok', text: t('Import waits for markets') });
+  }
+  useWhenSet(pendingImport !== null && markets.status !== 'loading' ? pendingImport : null, (picked) => {
     setPendingImport(null);
-    void runImport(pendingImport.text);
-    // runImport reads the render it is called from; only a new file or the listing settling starts it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingImport, markets.status]);
+    void runImport(picked.text);
+  });
 
-  // The separator also takes the arrow keys: 8 pixels a press, kept on this device.
   const nudgeResize = (event: ReactKeyboardEvent<HTMLSpanElement>, column: WatchlistColumn) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
@@ -416,7 +396,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     writeWatchlistView(userId, next);
   };
 
-  // Column widths follow the pointer while a separator is dragged, and are kept on this device when it lets go.
   const startResize = (event: ReactPointerEvent<HTMLSpanElement>, column: WatchlistColumn) => {
     event.preventDefault();
     const th = event.currentTarget.parentElement as HTMLElement;
@@ -454,117 +433,110 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
 
   const detailRow = details && list ? findRow(list, details, listing, tickerMap) : null;
   const signedOut = store.status === 'signed-out';
-  // Nothing that changes the lists is offered while a save is on its way, or before the lists have been read.
   const locked = store.busy || store.status !== 'ready';
 
   return (
-    <section className="lt-stack" aria-label={t('Watchlists')} data-status={store.status} data-workbench={workbench}>
-      <header className="lt-stack">
-        <h2 className="lt-heading">{t('Watchlists')}</h2>
-        <div className="lt-toolbar">
+    <section className="wl" aria-label={t('Watchlists')} data-status={store.status} data-workbench={workbench}>
+      <header className="wl-head">
+        <h2>{t('Watchlists')}</h2>
+        <div className="wl-head-actions">
           {store.value.length > 0 && (
-            <label className="lt-field">
-              <span>{t('List')}</span>
-              <select aria-label={t('List')} value={list?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
-                {store.value.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('List')}
+              aria-label={t('List')}
+              value={list?.id ?? ''}
+              onChange={setSelectedId}
+              options={store.value.map((item) => ({ value: item.id, label: item.name }))}
+            />
           )}
           {list && (
-            <label className="lt-field">
-              <span>{t('Flag')}</span>
-              <select aria-label={t('Flag')} value={list.flag ?? ''} disabled={locked} onChange={(event) => chooseFlag(event.target.value)}>
-                <option value="">{t('No flag')}</option>
-                {WATCHLIST_FLAG_IDS.map((flag) => (
-                  <option key={flag} value={flag}>
-                    {t(FLAG_KEY[flag])}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Flag')}
+              aria-label={t('Flag')}
+              value={list.flag ?? ''}
+              disabled={locked}
+              onChange={chooseFlag}
+              options={[
+                { value: '', label: t('No flag') },
+                ...WATCHLIST_FLAG_IDS.map((flag) => ({ value: flag, label: t(FLAG_KEY[flag]) })),
+              ]}
+            />
           )}
-          <Button size="sm" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
+          <Button tone="bare" type="button" className="wl-btn" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
             {t('New list')}
           </Button>
-          <Button size="sm" disabled={!list} onClick={exportCsv}>
+          <Button tone="bare" type="button" className="wl-btn" disabled={!list} onClick={exportCsv}>
             {t('Export CSV')}
           </Button>
-          <label className="lt-button lt-button-secondary" aria-disabled={signedOut || undefined}>
-            {t('Import CSV')}
-            <input
+          <div className="wl-btn wl-import" aria-disabled={signedOut || undefined}>
+            <FileField
               ref={fileInput}
-              type="file"
+              label={t('Import CSV')}
               accept=".csv,text/csv"
               aria-label={t('Import CSV file')}
-              className="lt-sr"
+              className="wl-file"
               disabled={locked}
-              onChange={(event) => void importCsv(event)}
+              onChange={(file) => void importCsv(file)}
             />
-          </label>
+          </div>
         </div>
       </header>
 
-      {signedOut && <p className="lt-note">{t('Signed out')}</p>}
+      {signedOut && <p className="lt-hint">{t('Signed out')}</p>}
       {newName !== null && (
         <form
-          className="lt-row"
+          className="wl-inline"
           onSubmit={(event) => {
             event.preventDefault();
             void createNamed();
           }}
         >
-          <span className="lt-input">
-            <input aria-label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
-          </span>
-          <Button type="submit" size="sm" disabled={locked}>
+          <Field label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
+          <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
             {t('Create list')}
           </Button>
         </form>
       )}
 
       {store.status === 'error' && (
-        <p role="alert" className="lt-note lt-note-bad">
+        <p role="alert" className="lt-hint">
           {t('Could not read your lists')}{' '}
-          <Button size="sm" onClick={store.reload}>
+          <Button tone="bare" type="button" className="wl-btn" onClick={store.reload}>
             {t('Try again')}
           </Button>
         </p>
       )}
       {!signedOut && store.status !== 'error' && (
-        <div className="lt-stack">
-          <label className="lt-field">
-            <span>{t('Add a market')}</span>
-            <input
-              type="search"
-              disabled={locked}
-              aria-label={t('Add a market')}
-              placeholder={t('Search markets')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+        <div className="wl-add">
+          <Field
+            className="wl-field wl-search"
+            label={t('Add a market')}
+            type="search"
+            disabled={locked}
+            placeholder={t('Search markets')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           {list && list.sections.length > 1 && (
-            <label className="lt-field">
-              <span>{t('Section to add to')}</span>
-              <select aria-label={t('Section to add to')} value={section?.id ?? ''} onChange={(event) => setSectionId(event.target.value)}>
-                {list.sections.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Section to add to')}
+              aria-label={t('Section to add to')}
+              value={section?.id ?? ''}
+              onChange={setSectionId}
+              options={list.sections.map((item) => ({ value: item.id, label: item.title }))}
+            />
           )}
           {query.trim() !== '' && (
-            <ul className="lt-list" aria-label={t('Matching markets')}>
+            <ul className="wl-results" aria-label={t('Matching markets')}>
               {matches.map((market) => (
                 <li key={market.symbol}>
                   <Button
-                    size="sm"
+                    tone="bare"
+                    type="button"
+                    className="wl-btn"
                     aria-label={t('Add to list', { symbol: market.symbol })}
                     disabled={locked}
                     onClick={() => void addMarket(market)}
@@ -574,7 +546,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                 </li>
               ))}
               {matches.length === 0 && (
-                <li className="lt-note">
+                <li className="lt-hint">
                   {markets.status === 'loading'
                     ? t('Markets loading')
                     : markets.status === 'ready' || markets.status === 'empty'
@@ -588,177 +560,150 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
       )}
 
       {notice && (
-        <p role="status" className={noticeClass[notice.tone]} data-tone={notice.tone}>
+        <p role="status" className="wl-notice" data-tone={notice.tone}>
           {notice.text}
         </p>
       )}
 
       {list && store.status !== 'error' && (
-        <div className="lt-stack">
-          <div className="lt-table-scroll">
-            <table
-              className="lt-table lt-table-dense"
-              data-resizable=""
-              aria-label={t('Watchlist rows')}
-              data-sorted={sort ? `${sort.column}:${sort.direction}` : ''}
-            >
-              <ColumnWidths widths={[...WATCHLIST_COLUMNS.map((column) => view.widths[column] ?? DEFAULT_WIDTH[column]), ACTIONS_WIDTH]} />
-              <thead>
-                <tr>
-                  {WATCHLIST_COLUMNS.map((column) => {
-                    const active = sort?.column === column ? sort.direction : null;
-                    const label = t(COLUMN_LABEL[column]);
-                    return (
-                      <th
-                        key={column}
-                        scope="col"
-                        aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}
+        <div className="wl-body">
+          <table className="wl-table" aria-label={t('Watchlist rows')} data-sorted={sort ? `${sort.column}:${sort.direction}` : ''}>
+            <colgroup>
+              {WATCHLIST_COLUMNS.map((column) => (
+                <col key={column} style={view.widths[column] ? { width: view.widths[column] } : undefined} />
+              ))}
+              <col className="wl-col-actions" />
+            </colgroup>
+            <thead>
+              <tr>
+                {WATCHLIST_COLUMNS.map((column) => {
+                  const active = sort?.column === column ? sort.direction : null;
+                  const label = t(COLUMN_LABEL[column]);
+                  return (
+                    <th key={column} scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}>
+                      <Button
+                        tone="bare"
+                        type="button"
+                        className="wl-sort"
+                        aria-label={t('Sort by {column}', { column: label })}
+                        onClick={() => sortBy(column)}
                       >
-                        <button
-                          type="button"
-                          className="lt-sort"
-                          aria-label={t('Sort by {column}', { column: label })}
-                          onClick={() => sortBy(column)}
-                        >
-                          {label}
-                          {active && <span aria-hidden="true">{active === 'asc' ? ' ▲' : ' ▼'}</span>}
-                        </button>
-                        <span
-                          role="separator"
-                          aria-orientation="vertical"
-                          aria-label={t('Resize {column} column', { column: label })}
-                          className="lt-col-grip"
-                          tabIndex={0}
-                          onKeyDown={(event) => nudgeResize(event, column)}
-                          onPointerDown={(event) => startResize(event, column)}
-                        />
-                      </th>
-                    );
-                  })}
-                  <th scope="col">
-                    <span className="lt-sr">{t('Remove')}</span>
-                  </th>
-                </tr>
-              </thead>
-              {list.sections.map((item) => {
-                const rows = sortRows(rowsOf(item, listing, tickerMap), sort);
-                return (
-                  <tbody key={item.id} data-section={item.id}>
-                    <tr>
-                      <th colSpan={WATCHLIST_COLUMNS.length + 1} scope="rowgroup">
-                        <span className="lt-row">
-                          <button
-                            type="button"
-                            className="lt-link"
-                            aria-expanded={!item.collapsed}
-                            aria-label={
-                              item.collapsed
-                                ? t('Expand section {title}', { title: item.title })
-                                : t('Minimise section {title}', { title: item.title })
-                            }
-                            disabled={locked}
-                            onClick={() => toggleSection(item.id, !item.collapsed)}
-                          >
-                            {item.title}
-                          </button>
-                          <span className="lt-quiet">{t('{count} markets', { count: item.symbols.length })}</span>
-                        </span>
-                      </th>
-                    </tr>
-                    {!item.collapsed &&
-                      rows.map((row) => {
-                        const href = chartHrefFor(row.symbol, workbench);
-                        const tick = ticks[row.symbol];
-                        const tickClass = tick ? TICK_CLASS[tick] : undefined;
-                        return (
-                          <tr
-                            key={row.symbol}
-                            data-symbol={row.symbol}
-                            draggable
-                            onDragStart={(event) => onRowDragStart(event, row.symbol)}
-                          >
-                            <th scope="row">
-                              <a href={href} onClick={(event) => openRow(event, href)} className="lt-row-link">
-                                {row.symbol}
-                              </a>
-                            </th>
-                            {(['last', 'change', 'high', 'low', 'volume'] as const).map((column) => {
-                              const quoted = column === 'last' || column === 'change';
-                              return (
-                                <td
-                                  key={column}
-                                  className={quoted ? tickClass : undefined}
-                                  data-align="end"
-                                  data-column={column}
-                                  data-tick={quoted ? (tick ?? '') : undefined}
-                                  data-state={quoteState(row.ticker)}
-                                >
-                                  <Quote row={row} column={column} tickSize={row.market?.tickSize ?? null} />
-                                </td>
-                              );
-                            })}
-                            <td data-align="end">
-                              <span className="lt-row lt-row-end lt-row-nowrap">
-                                <Button
-                                  size="sm"
-                                  tone="quiet"
-                                  aria-label={t('Details for {symbol}', { symbol: row.symbol })}
-                                  onClick={() => setDetails(row.symbol)}
-                                >
-                                  {t('Details')}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  tone="quiet"
-                                  aria-label={t('Remove {symbol}', { symbol: row.symbol })}
-                                  disabled={locked}
-                                  onClick={() => void removeMarket(row.symbol)}
-                                >
-                                  {t('Remove')}
-                                </Button>
-                              </span>
+                        {label}
+                        {active && <span aria-hidden="true">{active === 'asc' ? ' ▲' : ' ▼'}</span>}
+                      </Button>
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={t('Resize {column} column', { column: label })}
+                        className="wl-grip"
+                        tabIndex={0}
+                        onKeyDown={(event) => nudgeResize(event, column)}
+                        onPointerDown={(event) => startResize(event, column)}
+                      />
+                    </th>
+                  );
+                })}
+                <th scope="col">
+                  <span className="lt-sr">{t('Remove')}</span>
+                </th>
+              </tr>
+            </thead>
+            {list.sections.map((item) => {
+              const rows = sortRows(rowsOf(item, listing, tickerMap), sort);
+              return (
+                <tbody key={item.id} data-section={item.id}>
+                  <tr className="wl-section">
+                    <th colSpan={WATCHLIST_COLUMNS.length + 1} scope="rowgroup">
+                      <Button
+                        tone="bare"
+                        type="button"
+                        className="wl-collapse"
+                        aria-expanded={!item.collapsed}
+                        aria-label={
+                          item.collapsed
+                            ? t('Expand section {title}', { title: item.title })
+                            : t('Minimise section {title}', { title: item.title })
+                        }
+                        disabled={locked}
+                        onClick={() => toggleSection(item.id, !item.collapsed)}
+                      >
+                        {item.title}
+                      </Button>
+                      <span className="wl-count">{t('{count} markets', { count: item.symbols.length })}</span>
+                    </th>
+                  </tr>
+                  {!item.collapsed &&
+                    rows.map((row) => {
+                      const href = chartHrefFor(row.symbol, workbench);
+                      return (
+                        <tr key={row.symbol} data-symbol={row.symbol} draggable onDragStart={(event) => onRowDragStart(event, row.symbol)}>
+                          <th scope="row">
+                            <a href={href} onClick={(event) => openRow(event, href)} className="wl-symbol">
+                              {row.symbol}
+                            </a>
+                          </th>
+                          {(['last', 'change', 'high', 'low', 'volume'] as const).map((column) => (
+                            <td
+                              key={column}
+                              className={column === 'last' || column === 'change' ? 'wl-quote' : undefined}
+                              data-column={column}
+                              data-tick={column === 'last' || column === 'change' ? (ticks[row.symbol] ?? '') : undefined}
+                              data-state={quoteState(row.ticker)}
+                            >
+                              <Quote row={row} column={column} tickSize={row.market?.tickSize ?? null} />
                             </td>
-                          </tr>
-                        );
-                      })}
-                    {!item.collapsed && item.symbols.length === 0 && (
-                      <tr>
-                        <td className="lt-quiet" colSpan={WATCHLIST_COLUMNS.length + 1}>
-                          {t('Empty list')}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                );
-              })}
-            </table>
-          </div>
+                          ))}
+                          <td className="wl-actions">
+                            <Button
+                              tone="bare"
+                              type="button"
+                              className="wl-btn"
+                              aria-label={t('Details for {symbol}', { symbol: row.symbol })}
+                              onClick={() => setDetails(row.symbol)}
+                            >
+                              {t('Details')}
+                            </Button>
+                            <Button
+                              tone="bare"
+                              type="button"
+                              className="wl-btn"
+                              aria-label={t('Remove {symbol}', { symbol: row.symbol })}
+                              disabled={locked}
+                              onClick={() => void removeMarket(row.symbol)}
+                            >
+                              {t('Remove')}
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  {!item.collapsed && item.symbols.length === 0 && (
+                    <tr className="wl-empty">
+                      <td colSpan={WATCHLIST_COLUMNS.length + 1}>{t('Empty list')}</td>
+                    </tr>
+                  )}
+                </tbody>
+              );
+            })}
+          </table>
           <form
-            className="lt-row"
+            className="wl-inline"
             onSubmit={(event) => {
               event.preventDefault();
               void createSection();
             }}
           >
-            <span className="lt-input">
-              <input
-                aria-label={t('New section name')}
-                placeholder={t('New section name')}
-                value={newTitle}
-                onChange={(event) => setNewTitle(event.target.value)}
-                maxLength={40}
-              />
-            </span>
-            <Button type="submit" size="sm" disabled={locked}>
+            <Field label={t('New section name')} value={newTitle} onChange={(event) => setNewTitle(event.target.value)} maxLength={40} />
+            <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
               {t('Add section')}
             </Button>
           </form>
         </div>
       )}
 
-      {!list && store.status === 'ready' && <p className="lt-note">{t('No lists')}</p>}
+      {!list && store.status === 'ready' && <p className="lt-hint">{t('No lists')}</p>}
       {store.status === 'loading' && (
-        <p className="lt-note" role="status">
+        <p className="lt-hint" role="status">
           {t('Prices have not arrived')}
         </p>
       )}

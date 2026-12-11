@@ -1,6 +1,3 @@
-// Writes a package's procedures/<service>.schema.json from its built records, and deletes a file no service writes any
-// more. Run from the package: `node ../contracts/scripts/write-procedures.mjs ./dist/procedure-registry.js LEDGER_PROCEDURES`
-// (each package's `procedures:write` does).
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

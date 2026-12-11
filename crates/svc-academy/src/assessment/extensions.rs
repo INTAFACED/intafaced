@@ -1,9 +1,3 @@
-//! What the assessment calls borrow from neighbouring rooms, ported for them: a learner's later date on an item with a
-//! window (`release/access.ts` `grantItemExtension`), a learner's later due date on an assignment and the course's item
-//! rules it answers with (`curriculum/course-item-rules.ts` `grantExtension`, `viewIn`), the desk's void of a finished
-//! quiz attempt (`learners/learner-desk.ts` `voidAttempt`), and the course team's permission check
-//! (`team/course-team.ts` `require`) for `reports`.
-
 use postgres::GenericClient;
 
 use crate::db::Store;
@@ -12,12 +6,10 @@ use service_kit::schema::js_trim;
 
 use super::{
     begin, cell, exec, first, int, iso, iso_or_null, ms, opt_str, query, refuse, serializable,
-    with_client,
 };
 use crate::curriculum::spine;
 use crate::errors::Refusal;
 
-/// `ACADEMY_BUILTIN_ROLE_PERMISSIONS[role]` holds `reports`, or the role is not built in (`None`).
 fn builtin_has_reports(role: &str) -> Option<bool> {
     match role {
         "admin" | "instructor" | "author" | "staff" | "limited_staff" | "data_researcher" => {
@@ -28,8 +20,6 @@ fn builtin_has_reports(role: &str) -> Option<bool> {
     }
 }
 
-/// `team.require(accountId, courseId, 'reports')`: every permission while the account holds no role on the course or
-/// academy-wide, otherwise the union of what its active roles permit now.
 pub fn require_reports<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -83,7 +73,6 @@ pub fn require_reports<C: GenericClient>(
     Ok(())
 }
 
-/// `grantItemExtension(input)` (`ReleaseAccess`): `(userId, itemSlug, revision, reason, extendedUntil, clientRequestId)`.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"
@@ -211,7 +200,6 @@ pub fn grant_item_extension(
     })
 }
 
-/// `requireReason(reason)` of the learner desk.
 fn desk_reason(reason: &str) -> Result<String, Refusal> {
     let t = js_trim(reason);
     if t.is_empty() {
@@ -223,7 +211,6 @@ fn desk_reason(reason: &str) -> Result<String, Refusal> {
     Ok(t.to_owned())
 }
 
-/// `desk.voidAttempt(input)`: a finished attempt no longer counts; a repeat answers with when it was voided.
 pub fn void_attempt(
     pool: &Store,
     user_id: &str,
@@ -290,7 +277,6 @@ pub fn void_attempt(
     })
 }
 
-/// `courseItemRules.viewIn(sql, courseId)`.
 pub fn item_rules_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Refusal> {
     if first(
         c,
@@ -382,12 +368,6 @@ pub fn item_rules_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Jso
     ]))
 }
 
-/// `courseItemRules.adminView(courseId)`.
-pub fn item_rules(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
-    with_client(pool, |c| item_rules_in(c, course_id))
-}
-
-/// `courseItemRules.grantExtension(input)`: a learner's own later due date on an assignment of the course.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's fields, as the TypeScript takes them"

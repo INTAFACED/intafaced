@@ -19,7 +19,7 @@ import { assertActiveLocalStack } from './local-test-state.mjs';
 import { describeMoneyRefusal, founderChange, populateUuid, trpcData } from './local-test-world.mjs';
 import { planPricingLayer } from './local-test-merchant-pricing.mjs';
 
-export const FEE_PARTS_USAGE = 'usage: local-test-merchant-fee-parts.mjs <merchantId>';
+const FEE_PARTS_USAGE = 'usage: local-test-merchant-fee-parts.mjs <merchantId>';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** TEST VALUE merchant-layer fee: 1.00% + 0.50 USDT on every payment, no minimum or maximum; the platform keeps fractions. */

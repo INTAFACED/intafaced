@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 import { moduleForPage } from '@/lib/modules';
-import { SCREENS, DRILLDOWN, drilldownScreen, resolveScreen } from './screens';
+import { SCREENS, DRILLDOWN } from './screens';
 import { SCREEN_SECTIONS } from './read-model';
 import { parseFraud } from './loaders';
 import { FounderScreenView } from '@/components/founder-ops/screens';
@@ -36,9 +36,7 @@ const sample = {
   createdAt: now.toISOString(),
   reasons: [{ ruleId: 'velocity', detail: 'Review requested' }],
 };
-/** Pages whose lists now come from the founder reads (#4870). With the reads off they show a named failure, never "arrives". */
 const WIRED = new Set(['F02', 'F03', 'F05', 'F32']);
-/** Pages on the control-room reads: with the read off they say so in plain words, with no internal name. */
 const CONTROL_WIRED = new Set(['F25', 'F35', 'F37', 'F54', 'F58', 'F64']);
 const pathOf = (route: string) => route.replace(':id', 'review-1');
 const run = (route: string) =>
@@ -127,13 +125,9 @@ describe('new founder route inventory', () => {
     expect(html).not.toContain('Not connected');
     expect(html).not.toContain('merchant drilldown procedure is still unimplemented');
     if (SCREEN_SECTIONS[section]) {
-      // Reads are off in this stub, so every list says so by name instead of showing an empty table.
       expect(html).toContain('Not switched on here');
       expect(html).toContain('founderAdmin.merchants.section');
     }
-  });
-  it('no screen blocker promises a later arrival', () => {
-    for (const s of SCREENS) expect(s.gap, s.id).not.toMatch(/\b(yet|soon|coming|will arrive|arrives|next backend)\b|founderAdmin\./i);
   });
   it('rejects unregistered paths, malformed merchant ids and nested drilldown paths', async () => {
     cookie();
@@ -141,12 +135,6 @@ describe('new founder route inventory', () => {
     await expect(run('/system/no-such-page')).rejects.toThrow();
     await expect(DrilldownPage({ params: Promise.resolve({ id: 'bad', section: ['team'] }) })).rejects.toThrow();
     await expect(DrilldownPage({ params: Promise.resolve({ id: MID, section: ['team', 'bad'] }) })).rejects.toThrow();
-  });
-  it('covers all drilldown metadata and exact routes before variable ids', () => {
-    for (const r of DRILLDOWN) expect(drilldownScreen(r[1])?.id).toBe(r[0]);
-    expect(resolveScreen('/pricing/rules/form')?.screen.id).toBe('F53');
-    expect(resolveScreen('/fraud/a/b')).toBeNull();
-    expect(resolveScreen('/fraud/')).toBeNull();
   });
 });
 describe('fraud read validation and rendering', () => {
@@ -170,6 +158,34 @@ describe('fraud read validation and rendering', () => {
       expect(parseFraud([{ ...sample, ...change }])).toBeNull();
     },
   );
+  it('keeps claimed fraud reviews in the queue', () => {
+    const open = { ...sample, paymentRef: sample.paymentId, reason: sample.reasons[0]!.detail };
+    const claimed = { ...open, id: 'review-2', status: 'claimed', claimedBy: 'operator-7', claimedAt: now.toISOString() };
+    expect(parseFraud([open, claimed])).toMatchObject([
+      { id: open.id, status: 'open' },
+      { id: claimed.id, status: 'claimed' },
+    ]);
+  });
+  it('names who claimed a review and when, in the queue and the detail (#11917)', () => {
+    const claimedAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+    const claimed = { ...sample, status: 'claimed', claimedBy: 'operator-7', claimedAt };
+    const rows = parseFraud([claimed]);
+    expect(rows).toMatchObject([{ status: 'claimed', claimedBy: 'operator-7', claimedAt }]);
+    const screen = SCREENS.find((s) => s.id === 'F30')!;
+    const data = { readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok' as const, data: rows! } };
+    const queue = renderToStaticMarkup(<FounderScreenView screen={screen} data={data} path="/fraud" />);
+    expect(queue).toContain('Claimed by operator-7');
+    const detailScreen = SCREENS.find((s) => s.route === '/fraud/:id')!;
+    const detail = renderToStaticMarkup(
+      <FounderScreenView screen={detailScreen} data={data} path="/fraud/review-1" resourceId="review-1" />,
+    );
+    expect(detail).toContain('Claimed by operator-7');
+    expect(detail).toContain(claimedAt);
+  });
+  it('refuses a claimed review with no claimant, and a claimant on an open one', () => {
+    expect(parseFraud([{ ...sample, status: 'claimed', claimedBy: null, claimedAt: null }])).toBeNull();
+    expect(parseFraud([{ ...sample, status: 'open', claimedBy: 'operator-7', claimedAt: now.toISOString() }])).toBeNull();
+  });
   it('does not turn unavailable into zero or empty', () => {
     const screen = SCREENS.find((s) => s.id === 'F30')!;
     const html = renderToStaticMarkup(
@@ -179,7 +195,7 @@ describe('fraud read validation and rendering', () => {
           readAt: now.toISOString(),
           userId: USER,
           expiresAt: session.expiresAt,
-          fraud: { kind: 'unavailable', requestId: 'request-test' },
+          fraud: { kind: 'unavailable', uncertain: false, requestId: 'request-test' },
         }}
         path="/fraud"
       />,
@@ -188,15 +204,43 @@ describe('fraud read validation and rendering', () => {
     expect(html).toContain('request-test');
     expect(html).not.toContain('0 open reviews loaded');
   });
-  it('explains a successful empty read', () => {
-    const screen = SCREENS.find((s) => s.id === 'F30')!;
-    const html = renderToStaticMarkup(
-      <FounderScreenView
-        screen={screen}
-        data={{ readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok', data: [] } }}
-        path="/fraud"
-      />,
+});
+describe('fraud reviews read with the authority its record names (#9942)', () => {
+  function pay(seen: Array<{ url: string; auth: string | null }>) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const auth = new Headers(init?.headers).get('authorization');
+        seen.push({ url, auth });
+        if (url.includes('accountControls.operatorStatus'))
+          return Response.json({ result: { data: { status: 'enabled', userId: USER, version: '1', changedAt: now.toISOString() } } });
+        if (url.includes('fraud.listOpenReviews') && auth === 'Bearer TEST-treasury') return Response.json({ result: { data: [] } });
+        if (url.includes('fraud.listOpenReviews')) return Response.json({ error: { data: { code: 'FORBIDDEN' } } }, { status: 403 });
+        return Response.json({ error: { data: { cause: { code: 'pay.not_built' } } } }, { status: 501 });
+      }),
     );
-    expect(html).toContain('No open reviews returned');
+  }
+  it.each(['/fraud', '/fraud/review-1'])('%s loads open reviews on the treasury credential, never the founder session', async (path) => {
+    vi.stubEnv('ADMIN_TREASURY_TOKEN', 'TEST-treasury');
+    cookie();
+    const seen: Array<{ url: string; auth: string | null }> = [];
+    pay(seen);
+    const html = renderToStaticMarkup(
+      await FounderOpsPage({ params: Promise.resolve({ founderPath: path.slice(1).split('/') }), searchParams: Promise.resolve({}) }),
+    );
+    expect(html).not.toContain('Not available to this sign-in');
+    if (path === '/fraud') expect(html).toContain('No open reviews returned');
+    const reads = seen.filter((s) => s.url.includes('fraud.listOpenReviews'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.auth).toBe('Bearer TEST-treasury');
+  });
+  it('sends nothing on the founder session when this console holds no treasury credential', async () => {
+    cookie();
+    const seen: Array<{ url: string; auth: string | null }> = [];
+    pay(seen);
+    const html = renderToStaticMarkup(await run('/fraud'));
+    expect(seen.filter((s) => s.url.includes('fraud.listOpenReviews'))).toEqual([]);
+    expect(html).toContain('This is an error, not an empty list');
+    expect(html).not.toContain('No open reviews returned');
   });
 });

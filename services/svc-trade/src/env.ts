@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseCustodyLayer, resolveOwnOrderBook } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
+import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
+import { HEADLINES_SOURCES } from './market-facts/headlines.js';
+import { OPTION_QUOTE_SOURCES } from './spot/options-outside-quotes.js';
 
-// Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
-// request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
-// making the call. A mounted money service needs both — see #50.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -14,19 +14,10 @@ const schema = serviceEnvSchema
     z.object({
       SERVICE_NAME: z.string().default('svc-trade'),
 
-      /**
-       * B1 user-venue door (src/venue/): the base URL of a user-signed venue reached over HTTP. Unset is off: every
-       * `/api/v1/venue/*` route but `status` refuses `trade.user_venue_off`. A TEST venue (the simulator) is refused at boot
-       * unless the raw APP_ENV is exactly dev or test (`refuseTestVenueOutsideTest`).
-       */
       TRADE_USER_VENUE_URL: z.string().default(''),
-      // J-derivatives-28: more user-signed venues beside TRADE_USER_VENUE_URL, comma-separated; the ticket routes over all.
       TRADE_USER_VENUE_URLS: z.string().default(''),
-      /** Per call to the venue, milliseconds. A submit that times out is `definite: false` and is read back. */
       TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
-      /** Owner value: our builder address on the venue (lowercase 0x). Blank refuses orders `builder_fee_not_published`. */
       TRADE_USER_VENUE_BUILDER_ADDRESS: z.string().default(''),
-      /** Owner value: our builder fee, basis points as a decimal string (`0.5` is half a bp). Blank refuses orders. */
       TRADE_USER_VENUE_BUILDER_FEE_BPS: z.string().default(''),
       /**
        * J-derivatives-12 #5, NO DEFAULT: the verification level (`basic`, `full` or `institutional`) an account needs for the
@@ -46,11 +37,20 @@ const schema = serviceEnvSchema
        * (src/venue/agent-key.ts). Blank refuses every create `agents.agent_key_unset`.
        */
       TRADE_AGENT_KEY_SEED: z.string().default(''),
-      /**
-       * How often our engine judges the protections the venue does not take (J-derivatives-03: a trailing stop, a stop on
-       * the venue's index), in milliseconds. Blank: the engine does not run, and such a stop stays armed, unjudged.
-       */
       TRADE_PROTECTION_ENGINE_INTERVAL_MS: z.string().default(''),
+      /**
+       * External: How often the venue balance watch (J-cex-spot-15 #9) reads every watched account, in milliseconds. Blank or not all
+       * digits: as often as the protection engine; `0`: the watch is off. A venue that limits reads by weight a minute (Hyperliquid's test network: 1200 per IP) needs a
+       * slower watch than the TEST venue, as each reading costs it two balance reads per account.
+       */
+      TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
+      TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /**
+       * NO DEFAULT owner value: the margin-use levels in percent (`80,90`) at which every linked venue account's margin use
+       * (used margin over equity) sends one in-app warning per crossing, on by default (src/venue/margin-use-watch.ts).
+       * Blank: no margin-use warning is judged, and Home's trade read refuses `trade.margin_use_levels_unset`.
+       */
+      TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),
       /** NO DEFAULT drain bound: the largest notional of one agent order. Blank refuses every agent order `agents.order_bound_unset`. */
       TRADE_AGENT_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** NO DEFAULT drain bound: the worst price an agent order may name, bps from the mark. Blank refuses `agents.price_bound_unset`. */
@@ -73,22 +73,11 @@ const schema = serviceEnvSchema
        * refuses every list `trade.venue_orders_page_max_unset`, never a guessed page size.
        */
       TRADE_USER_VENUE_ORDERS_PAGE_MAX: z.string().default(''),
-      /**
-       * D-venue-07 builder-fee poster (src/builder-fee/builder-fee-poster.ts): with the door on, how often it reads our users'
-       * venue fills and posts our builder fee on each to the ledger. `off` stops it, so fills wait unposted (the recon then
-       * lists them as not in the ledger); the next run posts each once.
-       */
       TRADE_BUILDER_FEE_POSTER: z.enum(['on', 'off']).default('on'),
       TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(10_000),
-      /**
-       * OWNER 288 change 1e: how often the builder-fee recon runs on its own over the last day, with the door on, and logs
-       * `trade.builder_fee_recon_break` when the venue's fills or its own totals and the ledger disagree.
-       */
+      TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: z.string().default(''),
       TRADE_BUILDER_FEE_RECON_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(300_000),
-      /**
-       * J-ops-console-28: how often svc-trade reads our builder address's account mode at each venue, with the door on and
-       * our builder address set; the founder console's view checks again on every read.
-       */
+      TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: z.string().default(''),
       TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(60_000),
       /**
        * J-ops-console-28 (owner value): the named contact an alert goes to when our builder address leaves the mode a venue
@@ -96,42 +85,16 @@ const schema = serviceEnvSchema
        * `trade.builder_mode_alert_contact_unset`; no alert is recorded.
        */
       TRADE_BUILDER_MODE_ALERT_CONTACT: z.string().default(''),
-      /**
-       * J-derivatives-17, J-campaigns-03 (launch money model, rule 5): how often svc-trade reads each venue's own record of
-       * the claims of our builder fees and posts `builderFeeReceive` once per claim. A venue whose adapter does not read
-       * the claim record collects nothing and says so. `off` stops it; the next run posts each claim once.
-       */
       TRADE_BUILDER_FEE_COLLECT: z.enum(['on', 'off']).default('on'),
       TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(60_000),
-      /**
-       * Move own funds (OWNER 288 Q4: "Claimed on a schedule and moved to a wallet INTAFACED controls, above a float"). All
-       * four are the owner's; any one blank and the sweep waits, naming it, and nothing moves:
-       * - the float, in USDC, left at the venue (it pays the venue's withdrawal fee, so it is at least that fee);
-       * - the schedule, as how often a run happens;
-       * - the wallet, `<walletId>=<0x address>`, where `walletId`'s first segment names the network that carries it;
-       * - the builder key's seed (a secret; the key is derived, never stored) that signs the withdrawal as
-       *   `TRADE_USER_VENUE_BUILDER_ADDRESS`.
-       */
       TRADE_OWN_FUNDS_FLOAT: z.string().default(''),
       TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: z.string().default(''),
       TRADE_OWN_FUNDS_WALLET: z.string().default(''),
       TRADE_BUILDER_KEY_SEED: z.string().default(''),
 
-      /**
-       * J-cex-spot-16 LOCAL TEST seed: a comma list of venue symbols (e.g. `BTC-USDC,BTC-PERP`) svc-trade lists on a TEST
-       * venue when it connects, recorded with the stack ids `LOCAL TEST stack seed` / `... approval`, so the stack's venue journeys see their
-       * markets. Blank lists nothing (every market then needs two operators). Refused at boot unless the raw APP_ENV is
-       * exactly dev or test, and refused on a venue that is not a TEST venue. Set only by the local stack's launcher.
-       */
       TRADE_USER_VENUE_TEST_LISTINGS: z.string().default(''),
-      /** CB-bots-10 bot verification switch: `required` (unset) or `off`, written explicitly. See algo/bots-verification.ts. */
       TRADE_BOTS_VERIFICATION: z.enum(['required', 'off']).optional(),
-      /** CB-bots-10 lowest tier allowed to create a bot (basic|full|institutional). Blank refuses every bot create. */
       TRADE_BOTS_VERIFICATION_LEVEL: z.string().default(''),
-      /**
-       * CB-ops-05 window the operator desk's RFQ counts cover, whole seconds. Owner value: blank refuses
-       * `trade.ops_metrics_window_not_set` (admin/copy-bots-otc.ts), never a guessed window.
-       */
       TRADE_OPS_METRICS_WINDOW_SECONDS: z.string().default(''),
       /**
        * J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names
@@ -144,51 +107,20 @@ const schema = serviceEnvSchema
        * blank refuses `trade.chart_feed.export_row_limit_unset`; more matching rows refuse `trade.chart_feed.export_over_limit`.
        */
       TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: z.string().default(''),
-      /**
-       * J-cex-spot-18 #3: the most orders one operator reconcile sweep looks at (whole number, 1 to 10000). Owner value:
-       * blank refuses `reconcile_sweep_unconfigured` (admin/service.ts startReconcileSweep), never a guessed size.
-       */
-      /**
-       * J-cex-spot-18 #3: the operator reconcile sweep's kill switch. Off unless set to true; off, the sweep refuses
-       * `reconcile_sweep_disabled`. Separate from TRADE_RECONCILE_JOBS_ENABLED (the scheduled job), which stays as it is.
-       */
       TRADE_OPERATOR_SWEEP_ENABLED: z.string().default(''),
       TRADE_OPERATOR_SWEEP_LIMIT: z.string().default(''),
-      /**
-       * J-cex-spot-18 #3: whole seconds, 1 to 86400, used twice. An order must have gone unchanged this long before a
-       * sweep looks at it, and its engine miss must have lasted this long (two sightings this far apart, the book not
-       * listing it in between) before a sweep releases its hold, so a fill the book made but trade has not yet recorded is
-       * never read as "never filled". Owner value: blank refuses `reconcile_sweep_unconfigured`.
-       */
       TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS: z.string().default(''),
       HTTP_PORT: z.coerce.number().int().default(4004),
 
-      /** svc-ledger's internal address. All value movement goes through it. */
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
-      /** svc-identity — rank perks at order accept + sub-account ownership gate. */
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
-      /**
-       * svc-bank's address, for the partner's cash leg of a cash-through-a-coin convert (J-cex-spot-11 #11), asked as the
-       * person. Blank: no cash leg is offered, and Convert says so for every cash currency.
-       */
       BANK_URL: z.string().default(''),
-      /**
-       * svc-agents' address, for its gate on a person's own agent's order (J-agents-08 #4 #6: the person's rules and the
-       * sub-accounts they gave the agent access to). Blank: every grant and agent order refuses agents.policy_unavailable.
-       */
+      PROTOCOL_URL: z.string().default(''),
+      PROTOCOL_PQ_ACCOUNT_URL: z.string().default(''),
       AGENTS_URL: z.string().default(''),
-      /**
-       * svc-campaigns' address, for a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3). Blank: no
-       * coupon is asked for, and every venue order carries the rank's rate or the builder fee in force.
-       */
       CAMPAIGNS_URL: z.string().default(''),
-      /**
-       * svc-quant's address, for the strategy version a live run trades (J-algo-dev-07; src/quant/live-run/). Read as the
-       * person, with their own edge-signed principal passed on. Blank: every live start refuses quant.live_plan_unavailable.
-       */
       QUANT_URL: z.string().default(''),
-      /** `on` lets a live strategy run start (a test stack today). Anything else: every start refuses quant.live_disabled. */
       TRADE_QUANT_LIVE: z.string().default(''),
       /**
        * Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with
@@ -196,34 +128,12 @@ const schema = serviceEnvSchema
        * quant.heartbeat_interval_unset.
        */
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
-      /** Dedicated trading decision key; blank disables new exposure, never founder/read auth. */
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
-      /**
-       * svc-notify's address, for the market maintenance windows on the lifecycle read (J-cex-spot-14 #5). Blank: the
-       * read says maintenance is unavailable, never that there is none.
-       */
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
 
-      /** svc-matching — the book. This service never runs one of its own. */
       MATCHING_URL: z.string().url().default('http://localhost:4005'),
 
-      /**
-       * svc-fix drop-copy ingest base URL. Owner-set only.
-       * Blank → no POST (ingest dark). Never invent a host.
-       */
-      TRADE_FIX_DROPCOPY_INGEST_URL: z.string().default(''),
-
-      /**
-       * Kill-switch mirror of the `trade.spot` flag (§14 admin controls): our own order book's spot plane.
-       *
-       * OFF stops NEW orders. It deliberately does not stop cancellations: an
-       * operator halting the market must be able to let users out of their
-       * positions, and a switch that traps funds is not a safety control.
-       *
-       * Unset follows the custody switch (`resolveOwnOrderBook`, ledger-client): on only when LEDGER_CUSTODY_LAYER is on,
-       * because our own book settles every fill as customer money in our ledger. Set on with custody off refuses boot.
-       */
       TRADE_SPOT_ENABLED: z
         .union([z.boolean(), z.string()])
         .optional()
@@ -231,10 +141,6 @@ const schema = serviceEnvSchema
           v === undefined ? undefined : typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()),
         ),
 
-      /**
-       * The custody switch (OWNER 226), the same value svc-ledger reads, with its parser: unset or blank is `off`, any
-       * value but `on` or `off` refuses to start. Read here only to decide our own order book (TRADE_SPOT_ENABLED).
-       */
       LEDGER_CUSTODY_LAYER: z
         .string()
         .optional()
@@ -269,6 +175,18 @@ const schema = serviceEnvSchema
        * `trade.spread_limit_unset` ("protection not set"), on preview and on prepare. Never invented.
        */
       TRADE_MARKET_SPREAD_LIMIT_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
+      /**
+       * How far a stop's fired market exit and a reduce-only close on the person's own venue account may cross the
+       * market, in bps from the price it is judged on (venue/close-slippage.ts): the one home of the close tolerance.
+       * NO DEFAULT. Blank / unset / non-integer → null, and every such close refuses `trade.close_slippage_unset`.
+       */
+      TRADE_CLOSE_SLIPPAGE_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
+      /**
+       * The largest order the desk may send at once, without its review (instant placement), as a positive decimal in
+       * the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
+       * NO DEFAULT. Blank refuses every instant order `trade.instant_cap_unset`; a reviewed order is untouched.
+       */
+      TRADE_INSTANT_ORDER_MAX_QUOTE: z.string().default(''),
 
       /**
        * Cancel-all-after timeouts the owner publishes, in seconds, comma separated (for example "10,30,60").
@@ -286,23 +204,17 @@ const schema = serviceEnvSchema
             .filter((p) => p !== '');
           if (parts.length === 0) return null;
           const values = parts.map((p) => parseOwnerIntegerEnv(p));
-          if (values.some((v) => v === null || v <= 0)) return null;
-          return values as number[];
+          if (!values.every((v): v is number => v !== null && v > 0)) return null;
+          return values;
         }),
 
-      /** How often the dead-man switch checks for countdowns past their deadline. Default 5s. */
       TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
 
-      /**
-       * Opens the svc-bank standing-instruction convert door (auto-invest). Default OFF:
-       * turn it on only once svc-identity decides the `standing_instruction` authority.
-       */
       TRADE_STANDING_INSTRUCTION_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Kill-switch for one-tap Convert (`trade.convert`). */
       TRADE_CONVERT_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
@@ -332,36 +244,16 @@ const schema = serviceEnvSchema
        */
       TRADE_CONVERT_ACCEPT_WINDOW_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * Kill-switch for TWAP algo execution (D-S-04 / trade.algo).
-       * OFF refuses new schedules; cancel/pause of existing still work.
-       */
       TRADE_ALGO_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      /**
-       * TWAP slice scheduler (D-S-04 / trade.algo). Default OFF.
-       *
-       * Distinct from TRADE_ALGO_ENABLED: that one decides whether a user may
-       * CREATE a schedule, this one decides whether anything ever executes it.
-       * Off, a TWAP is accepted, persisted, and never places a child — which is
-       * exactly the pre-mount state, so this defaults off until an operator
-       * turns it on deliberately (denylist: only 1/true/on/yes enable).
-       *
-       * Mount is legal only with ADR 2026-08-08 re-space + cancel honesty.
-       */
       TRADE_ALGO_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * How often the TWAP scheduler asks the engine for the next due slice.
-       * Cap 1000ms: the engine's floor for sliceIntervalMs is 1s, so anything
-       * above 1s here can under-run a legal schedule. Refuse at boot.
-       */
       TRADE_ALGO_JOBS_INTERVAL_MS: z.coerce.number().int().min(250).max(1_000).default(1_000),
 
       /**
@@ -412,12 +304,6 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * Local TEST swap listing on GET /markets. Default OFF.
-       * Does not enable TRADE_FUTURES_ENABLED or TRADE_FUTURES_JOBS_ENABLED,
-       * and does not publish a leverage cap, a mark, or a liquidation policy.
-       * The listing itself comes only from the local seed script.
-       */
       TRADE_FUTURES_TEST_SEED: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -435,33 +321,40 @@ const schema = serviceEnvSchema
        */
       TRADE_OPTIONS_SETTLEMENT_ASSET_LAW: z.string().default(''),
 
-      /**
-       * OPTIONS SETTLEMENT FIXING CONFIG (trade.options / D7).
-       *
-       * EMPTY BY DEFAULT — and empty is a refusal, not a crash. listMarket with
-       * kind=options throws `trade.options_fixing_unconfigured` until this is
-       * set to a non-empty opaque string (and P0-05 law is also stamped). The
-       * string is stamped on the market row as `settlement_fixing`; it is NOT
-       * parsed for source, window, expiry clock, or funded payor account. Those
-       * are owner law (D7) and inventing them here would be the exact failure
-       * this thin slice exists to prevent.
-       *
-       * No IV surface. No pricing model. Orders on options remain refused by
-       * `assertTradable` (`trade.market_kind_unsupported`) until an engine exists.
-       */
-      TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
+      TRADE_OPTIONS_TEST_QUOTES: z.string().default(''),
 
       /**
-       * Options exercise / assignment / expiry jobs (R-E5 / PTX-M11-R08).
-       * Default OFF. Blank TRADE_OPTIONS_SETTLEMENT_FIXING / settlement asset
-       * still refuse by name when on. Does not unlock live listing (R-E8).
+       * The paper options starting amount per account (spot/paper-options.ts), a decimal string in the paper contracts'
+       * quote asset. An owner value: blank refuses every paper option order and read with
+       * `trade.paper_options_balance_unset`. The local stack sets a labelled TEST amount. Paper only: never a real balance.
        */
+      TRADE_PAPER_OPTIONS_START_BALANCE: z.string().default(''),
+
+      TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
+
+      TRADE_OPTIONS_QUOTE_SOURCE: z.enum(OPTION_QUOTE_SOURCES).default(''),
+
+      /**
+       * Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`,
+       * market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads
+       * CoinGecko's public API, which takes no key and no sign-up.
+       */
+      TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
+
+      /**
+       * Where the desk's asset panel reads its Recent headlines (`facts.headlines`, market-facts/headlines.ts). Blank
+       * refuses every read by name (`trade.headlines_source_unset`); `rss` reads two news sites' public RSS feeds, which
+       * take no key and no sign-up.
+       */
+      TRADE_HEADLINES_SOURCE: z.enum(HEADLINES_SOURCES).default(''),
+
+      TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
+
       TRADE_OPTIONS_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Exercise scan interval when jobs enabled. Default 15s. Does not invent a fixing. */
       TRADE_OPTIONS_JOBS_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
 
       /**
@@ -489,27 +382,8 @@ const schema = serviceEnvSchema
       TRADE_PROMO_BUDGET: z.string().default(''),
       TRADE_PROMO_END: z.string().default(''),
 
-      /**
-       * DATED FUTURES SETTLEMENT FIXING CONFIG (trade.futures / PTX-M10-R03).
-       *
-       * EMPTY BY DEFAULT — and empty is a refusal, not a crash. listMarket with
-       * futuresContractStyle=dated throws `trade.dated_futures_fixing_unconfigured`
-       * until this is a non-empty opaque string. The string is stamped on the
-       * market row as `futures_settlement_fixing`; it is NOT parsed for source,
-       * window, expiry clock, or settlement *price*. Those are owner law
-       * (PX-S07-O03). Inventing last trade / mark as settlement is the failure
-       * this gate exists to prevent. Perpetual listings ignore this env.
-       */
       TRADE_FUTURES_SETTLEMENT_FIXING: z.string().default(''),
 
-      /**
-       * FUTURES SETTLE ASSETS the owner has switched on (D-instruments-03). Comma-separated asset codes.
-       *
-       * EMPTY BY DEFAULT — and empty is a refusal, not a crash. A linear USDT contract settles in its quote
-       * asset and needs nothing here. listMarket for a USDC-settled linear contract throws
-       * `trade.futures_settle_asset_unconfigured` until `USDC` is named. Presence only: this never picks a
-       * settle asset for a listing and never converts between assets.
-       */
       TRADE_FUTURES_SETTLE_ASSETS: z.string().default(''),
 
       /**
@@ -521,21 +395,11 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * Conditional-order trigger (stop, stop-limit, take-profit, trailing).
-       * Default OFF. Does not enable TRADE_FUTURES_ENABLED or TRADE_FUTURES_JOBS_ENABLED.
-       * A blank interval does not start the timer and does not invent a cadence.
-       */
       TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * Tick interval for the conditional-order job, in milliseconds.
-       * EMPTY = do not schedule. There is no product cadence. A set value must
-       * be an integer 1000–3600000, the same window as the liquidation scan.
-       */
       TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS: z
         .string()
         .default('')
@@ -553,26 +417,12 @@ const schema = serviceEnvSchema
           return n;
         }),
 
-      /** Liquidation scan interval when jobs enabled. Default 15s. */
       TRADE_FUTURES_LIQ_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
 
-      /**
-       * Owner-published D3 ladder policy JSON (`FuturesLadderPolicy`).
-       * Empty = refuse — never invent `DEFAULT_FUTURES_LADDER_POLICY`.
-       */
       TRADE_FUTURES_LADDER_POLICY: z.string().default(''),
 
-      /**
-       * Owner-published liquidation mark limits JSON (`futures/liquidation-limits.ts`, MKT-0057).
-       * Empty = unpublished: the liquidation tick refuses every position (trade.mark_unusable). Malformed stops boot.
-       */
       TRADE_FUTURES_LIQUIDATION_LIMITS: z.string().default(''),
 
-      /**
-       * Funding tick interval per market when jobs enabled.
-       * EMPTY = do not schedule funding ticks. D2: there is no product 8h default.
-       * A set value must be an integer 60000–86400000.
-       */
       TRADE_FUTURES_FUNDING_INTERVAL_MS: z
         .string()
         .default('')
@@ -590,13 +440,6 @@ const schema = serviceEnvSchema
           return n;
         }),
 
-      /**
-       * Poll interval of the funding rate computer (D-instruments-01), in ms.
-       * EMPTY (default) = the computer is not scheduled and the funding tick reads only the rate book the S2S
-       * publish route fills. When set, each funding market is sampled and its latest closed period computed at this
-       * interval; every owner number the formula needs still lives in `admin.fundingParams` and refuses when blank.
-       * A set value must be an integer 1000-86400000.
-       */
       TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS: z
         .string()
         .default('')
@@ -614,10 +457,6 @@ const schema = serviceEnvSchema
           return n;
         }),
 
-      /**
-       * Comma-separated market UUIDs for funding ticks.
-       * Empty (default) = funding jobs not scheduled — never invent market list.
-       */
       TRADE_FUTURES_FUNDING_MARKET_IDS: z.string().default(''),
 
       /**
@@ -654,20 +493,8 @@ const schema = serviceEnvSchema
        */
       TRADE_FUTURES_PROFIT_SOURCE: z.string().default(''),
 
-      /**
-       * Maximum leverage on a futures open (decimal string, same units as the
-       * request). EMPTY = DIRECTION §1 10× in code (D26-P0-07). Set only to
-       * tighten (≤ 10). A value above 10× fails boot — that is a raise.
-       */
       TRADE_FUTURES_MAX_LEVERAGE: z.string().default(''),
 
-      /**
-       * FUTURES ORDERS THROUGH svc-matching (docs/adr/2026-10-20-futures-matched-traders.md slice 6). OFF by default,
-       * so main keeps today's futures behaviour until slice 6b retires open and close at mark.
-       *
-       * Off refuses NEW matched futures orders only. Settling a fill the engine has already matched, and releasing a
-       * hold, keep running: a kill switch that traps margin is not a safety control.
-       */
       TRADE_FUTURES_MATCHING_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -697,19 +524,10 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Seed scan interval when enabled. Unset keeps the host unscheduled. */
       TRADE_MM_SEED_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).optional(),
 
-      /**
-       * Explicit seed targets: `marketId:base:quote,...`
-       * Empty (default) = job not scheduled even when enabled.
-       */
       TRADE_MM_SEED_MARKETS: z.string().default(''),
 
-      /**
-       * External mids for seed: `marketId:mid,...`
-       * Missing mid for a market → skip that market (never invent).
-       */
       TRADE_MM_SEED_MIDS: z.string().default(''),
 
       /**
@@ -735,18 +553,8 @@ const schema = serviceEnvSchema
       TRADE_MM_SEED_LEVELS: z.coerce.number().int().min(1).max(50).default(3),
       TRADE_MM_SEED_QTY: z.string().default('1'),
 
-      /**
-       * Durable last-run map for MM seed cancel/reseed across process restarts.
-       * Empty = in-memory only (legacy). Relative paths resolve from process cwd.
-       */
       TRADE_MM_SEED_STATE_PATH: z.string().default('.data/mm-seed-last-run.json'),
 
-      /**
-       * Futures mark from our own spot book: `<futures symbol>=<spot symbol>`, comma-separated
-       * (`futures/mark-from-spot-index.ts`). The owner's pairing. Empty (default) = off, and a futures market is
-       * marked by its own book's mid as before. A malformed pair fails boot; a pair whose spot market does not share
-       * the futures market's base and quote marks nothing (never a nearby price).
-       */
       TRADE_FUTURES_INDEX_SPOT_MARKETS: z.string().default(''),
 
       /**
@@ -758,18 +566,8 @@ const schema = serviceEnvSchema
        */
       TRADE_VENUE_MARK_VENUE: z.string().default(''),
 
-      /**
-       * Map our market UUIDs to venue unified symbols for the mark port:
-       * `marketId:BTC/USDT,other:ETH/USDT`.
-       * Unmapped market → null mark for that id (never invent symbol).
-       */
       TRADE_VENUE_MARK_SYMBOLS: z.string().default(''),
 
-      /**
-       * When true, futures venue marks read the sequenced MaintainedBook
-       * (stream-first + snapshot join) instead of polling snapshotBook each tick.
-       * Default OFF. Empty symbol map still starts nothing. Desynced feed → null mark.
-       */
       TRADE_VENUE_MARK_STREAM: z
         .union([z.boolean(), z.string()])
         .default(false)
@@ -786,13 +584,8 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Materialization tick interval when enabled. Default 60s. */
       TRADE_CANDLE_JOBS_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
 
-      /**
-       * Comma-separated market UUIDs to materialize.
-       * Empty (default) = job not scheduled even when enabled.
-       */
       TRADE_CANDLE_JOBS_MARKET_IDS: z.string().default(''),
 
       /**
@@ -824,7 +617,6 @@ const schema = serviceEnvSchema
        */
       TRADE_TRAILING_MARK_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /** Comma-separated market UUIDs. Empty (default) = job not scheduled even when enabled. */
       TRADE_TRAILING_MARK_JOBS_MARKET_IDS: z.string().default(''),
 
       /**
@@ -841,10 +633,6 @@ const schema = serviceEnvSchema
        */
       TRADE_HISTORY_BOOK_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
-      /**
-       * Operational tick interval in ms for materializing downloadable historical datasets (`spot/history-jobs.ts`).
-       * Blank → the background materializer is off.
-       */
       TRADE_HISTORY_JOBS_INTERVAL_MS: z.string().default('').transform(parseOwnerIntegerEnv),
 
       /**
@@ -853,39 +641,20 @@ const schema = serviceEnvSchema
        */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
 
-      /**
-       * Engine ↔ ledger reconcile sweep (A10 / ENGINE-LEDGER-RECONCILE-HANDOFF).
-       * Default OFF — builds counterpart view from trade.orders + hold balances,
-       * POSTs matching `/reconcile`, alerts on refuse, auto-deletes only
-       * unfunded pending. Never releases funded missing silently.
-       */
       TRADE_RECONCILE_JOBS_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Reconcile sweep interval when enabled. Default 60s. */
       TRADE_RECONCILE_JOBS_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
 
-      /**
-       * Lost order.hold reply sweep (TRD-0540). Default ON — a timeout after
-       * the hold is booked leaves the row in hold_unknown, and this pass reads
-       * order.hold:<orderId>. Set false to stop the timer; the place path
-       * still resolves a reply it can read.
-       */
       TRADE_HOLD_UNKNOWN_SWEEP_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** Hold-unknown sweep interval when enabled. Default 60s. */
       TRADE_HOLD_UNKNOWN_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
 
-      /**
-       * A market, IOC, or FOK order left in hold_unknown is released instead of
-       * submitted once it is older than this on the database clock. The customer
-       * was told the outcome was unknown. Default 30s. Min 1s. Max 10 minutes.
-       */
       TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
 
       /**
@@ -897,19 +666,8 @@ const schema = serviceEnvSchema
        * maxMidAgeSeconds is required when published — never invent mid freshness.
        */
       TRADE_OTC_DESK_LAW: z.string().default(''),
-      /** CB-otc-01 owner provider directory + selection cap. Blank → "No providers set". */
       TRADE_OTC_MAKER_DIRECTORY: z.string().default(''),
 
-      /**
-       * OTC reference mids, ops-published: `BASE/QUOTE:mid,BASE/QUOTE:mid`.
-       *
-       * Empty (default) = the desk can source no price and every quote refuses
-       * `trade.otc_no_reference_price`. Boot-stamped asOf + desk-law
-       * `maxMidAgeSeconds` makes a static map go dark after the owner window.
-       * Boot-stamped map is not a live feed. When TRADE_OTC_MID_FROM_VENUE is
-       * on, production uses the venue observation source instead (no boot fallback).
-       * Deliberately not a caller input.
-       */
       TRADE_OTC_MIDS: z.string().default(''),
 
       /**
@@ -924,13 +682,7 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /**
-       * OTC pairKey → venue unified symbol: `BTC/USDT:BTC/USDT,ETH/USDT:ETH/USDT`.
-       * Empty (default) = every pair unmapped → null mid (never invent symbols).
-       * Keys are OTC pair keys, not trade.markets UUIDs (those stay on TRADE_VENUE_MARK_SYMBOLS).
-       */
       TRADE_OTC_VENUE_SYMBOLS: z.string().default(''),
-      /** CB-otc-12 owner amount bounds for one-click buy / convert at OTC pricing. Blank → both refuse. */
       TRADE_OTC_CONVERT_BOUNDS: z.string().default(''),
 
       /**
@@ -982,25 +734,10 @@ const schema = serviceEnvSchema
        */
       TRADE_COPY_LEAD_MIN_VENUE_USDC: z.string().default(''),
 
-      /**
-       * The new-trader mission minimum: the USDC an applicant's own venue account must hold, as the venue reports it, to
-       * complete the funding mission (CB-copy-12, J-copy-bots-otc-04 #3). Empty (default) = unset → the mission reads
-       * "Not set by the platform" and is never done. Owner value; never invented.
-       */
       TRADE_COPY_LEAD_MISSION_MIN_USDC: z.string().default(''),
 
-      /**
-       * The most a lead may buy in lead trades per owner day, in the pair's quote asset, a decimal string (CB-copy-16,
-       * J-copy-bots-otc-04 #7). Empty (default) = unset → every lead buy refuses `trade.copy_leader_limit_not_set`.
-       * Owner value; never invented.
-       */
       TRADE_COPY_LEAD_DAILY_BUY_CAP: z.string().default(''),
 
-      /**
-       * The most a lead may hold per pair in lead trades, as JSON of pair to decimal string in its quote asset
-       * (`{"BTC/USDT":"5000"}`; CB-copy-16, J-copy-bots-otc-04 #7). Empty (default) = unset → every lead trade refuses
-       * `trade.copy_pair_limit_not_set`, as does a pair it does not name. Owner value; never invented.
-       */
       TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: z.string().default(''),
 
       /**
@@ -1010,25 +747,10 @@ const schema = serviceEnvSchema
        */
       TRADE_COPY_MIN_INVESTMENT: z.string().default(''),
 
-      /**
-       * When a copy day starts, as whole minutes east of UTC (-720 to 840): a follower's most per day counts from local
-       * midnight at that offset and resumes the next one (CB-copy-06, J-copy-bots-otc-02 #3).
-       *
-       * Empty (default) = unset → a follow with a daily cap refuses `trade.copy_day_not_set`. Owner value.
-       */
       TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES: z.string().default(''),
 
-      /**
-       * The oldest chart alert a webhook accepts, in whole seconds (1 to 3600): server time minus the alert's time
-       * (CB-bots-api-signal-01, J-copy-bots-otc-20 #2). Empty (default) = unset → every alert refuses
-       * `trade.signal_latency_not_set`. Owner value; never invented.
-       */
       TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: z.string().default(''),
 
-      /**
-       * How long a chart alert webhook may place orders for its creator, in whole days (1 to 366). Empty (default) =
-       * unset → every webhook create refuses `trade.signal_webhook_life_not_set`. Owner value; never invented.
-       */
       TRADE_SIGNAL_WEBHOOK_DAYS: z.string().default(''),
 
       /**
@@ -1045,10 +767,6 @@ const schema = serviceEnvSchema
         }, 'blank, or a whole number of milliseconds from 250 to 60000')
         .transform(parseOwnerIntegerEnv),
 
-      /**
-       * How often the copy driver (CB-copy-10) looks for new leader fills to copy. It runs only while
-       * TRADE_COPY_PLACE_MIRROR is on; off, nothing is copied and copy.placeMirror refuses by name.
-       */
       TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 
       /**
@@ -1118,12 +836,10 @@ const schema = serviceEnvSchema
        */
       TRADE_DEVELOPER_BOT_POLICY: z.string().default(''),
 
-      /** svc-token — stakeOf for OTC staked-tier gate. */
       TOKEN_URL: z.string().url().default('http://localhost:4003'),
     }),
   )
   .transform((raw, ctx) => {
-    // The boot guard: our own order book never runs with the custodial layer off (OWNER 288).
     const book = resolveOwnOrderBook('TRADE_SPOT_ENABLED', raw.TRADE_SPOT_ENABLED, raw.LEDGER_CUSTODY_LAYER);
     if ('refusal' in book) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TRADE_SPOT_ENABLED'], message: book.refusal });

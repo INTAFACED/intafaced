@@ -1,11 +1,5 @@
-//! The Academy's own refines: the `.refine(...)` checks its TypeScript schemas carry (`packages/contracts/src/academy-*.ts`),
-//! by the name `scripts/record-door.mjs` gives each in `door/schemas.json`. Each takes the value zod hands a refine (the
-//! part's parsed output) and answers as the TypeScript function does: pass, fail, or throw (only `levels_ascend` can,
-//! when a level is not an integer `BigInt` reads, with V8's message).
-
 use service_kit::schema::{Refiner, Value};
 
-/// `ACADEMY_BUILTIN_ROLES`.
 pub const BUILTIN_ROLES: [&str; 9] = [
     "admin",
     "instructor",
@@ -18,38 +12,10 @@ pub const BUILTIN_ROLES: [&str; 9] = [
     "community_ta",
 ];
 
-/// `ACADEMY_DISCUSSION_GENERAL_TOPIC`.
 pub const GENERAL_TOPIC: &str = "general";
-
-/// Every refine the schemas name.
-pub const NAMES: [&str; 21] = [
-    "grant_or_public_id",
-    "not_builtin_role",
-    "pricing_holds",
-    "has_nonzero_digit",
-    "link_has_url",
-    "unique_question_ids",
-    "graded_has_keys",
-    "only_survey_anonymous",
-    "after_last_needs_limit",
-    "unique_choice_ids",
-    "single_key_is_choice",
-    "multi_keys_are_choices",
-    "partial_credit_splits",
-    "not_negative",
-    "text_or_file",
-    "levels_ascend",
-    "unique_topic_ids",
-    "unique_course_slugs",
-    "not_general_topic",
-    "only_delayed_has_delay",
-    "course_or_certificate",
-];
 
 pub struct AcademyRefines;
 
-/// `new Set(values).size === values.length`, for the strings, numbers and booleans these hold (an object is never equal
-/// to another).
 fn unique(values: &[&Value]) -> bool {
     values.iter().enumerate().all(|(i, a)| {
         values
@@ -67,7 +33,6 @@ fn is(v: &Value, s: &str) -> bool {
     v.as_str() == Some(s)
 }
 
-/// `TypeError: Cannot read properties of ...` when a refine reaches into what is not there.
 fn items<'a>(v: &'a Value, key: &str) -> Result<&'a [Value], String> {
     match v.get(key) {
         Value::Array(a) => Ok(a),
@@ -78,7 +43,6 @@ fn items<'a>(v: &'a Value, key: &str) -> Result<&'a [Value], String> {
     }
 }
 
-/// `questionHasKey`.
 fn question_has_key(q: &Value) -> bool {
     let kind = q.get("kind");
     if is(kind, "essay") {
@@ -93,7 +57,6 @@ fn question_has_key(q: &Value) -> bool {
     !is_null(q.get("answer"))
 }
 
-/// A signed integer as `BigInt` holds it: a sign and base-1e9 limbs, least significant first.
 #[derive(Clone, PartialEq, Eq)]
 struct Big {
     negative: bool,
@@ -120,7 +83,6 @@ impl Big {
         self
     }
 
-    /// `|self| * m + a`, sign kept.
     fn mul_add(mut self, m: u32, a: u32) -> Big {
         let mut carry = u64::from(a);
         for limb in &mut self.limbs {
@@ -198,7 +160,6 @@ impl Big {
     }
 }
 
-/// `BigInt(text)`: ECMAScript's StringToBigInt, or V8's SyntaxError message.
 fn bigint(text: &str) -> Result<Big, String> {
     let fail = || format!("Cannot convert {text} to a BigInt");
     let s = service_kit::schema::js_trim(text);
@@ -227,7 +188,6 @@ fn bigint(text: &str) -> Result<Big, String> {
     Ok(n.trim())
 }
 
-/// `levelHundredths`: `BigInt(whole) * 100n + BigInt(`${fraction}00`.slice(0, 2))`.
 fn hundredths(level: &str) -> Result<Big, String> {
     let mut parts = level.split('.');
     let whole = parts.next().unwrap_or("");
@@ -245,7 +205,6 @@ fn hundredths(level: &str) -> Result<Big, String> {
     Ok(Big { negative, ..scaled }.trim().add(f))
 }
 
-/// `ascending(levels)`: each level above the one before, compared as exact decimals.
 fn ascending(levels: &[Value]) -> Result<bool, String> {
     for pair in levels.windows(2) {
         let [a, b] = pair else { continue };
@@ -312,7 +271,6 @@ impl Refiner for AcademyRefines {
                     || is_null(v.get("correctChoiceIds"))
                     || {
                         let n = items(v, "correctChoiceIds")?.len();
-                        // `points` is a safe integer here: its int check aborts first otherwise.
                         let points = v.get("points").as_number().unwrap_or(f64::NAN);
                         let whole = format!("{points}").parse::<i64>().ok();
                         match (whole, i64::try_from(n)) {

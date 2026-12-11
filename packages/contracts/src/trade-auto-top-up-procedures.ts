@@ -1,71 +1,54 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
-/**
- * svc-trade's auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4;
- * svc-trade src/venue/auto-top-up.ts). INTAFACED holds and moves nothing, and the ledger posts nothing. The person's
- * wallet approves, on the venue, the auto top-up agent permission with its own cap; for each position they set the margin
- * level that starts a top-up, the amount each adds and a cap. Each time the position's margin falls to the level, our
- * engine adds the set amount once, one `update_isolated_margin` the agent key signs under
- * `margin:<owner>:<symbol>:auto:<sequence>`, never past the position's cap or the permission's own cap.
- */
-
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
-/** A decimal typed by the person, or blank: the service names a blank or malformed field in its refusal. */
 const typed = z.string().max(64).optional().nullable();
 const owner = z.string().max(64);
 const symbol = z.string().min(3).max(64);
 
-export const AUTO_TOP_UP_STOPS = ['cap', 'permission_cap'] as const;
+export const AUTO_TOP_UP_STOPS = ['cap', 'permission_cap', 'unsettled'] as const;
 export const AUTO_TOP_UP_ADD_STATES = ['sending', 'added', 'refused'] as const;
 
-/** One position's auto top-up as the person reads it: every figure a decimal string, the position's from the venue. */
 export const autoTopUpViewSchema = z.object({
   venue: z.object({ id: z.string(), name: z.string(), test: z.boolean() }),
   owner: z.string(),
   symbol: z.string(),
-  /** The venue's collateral asset every amount here is in. */
   asset: z.string(),
-  /** The position as the venue reports it now; `null` with no isolated position open on the symbol. */
   position: z
     .object({
       margin: decimal,
       unrealisedPnl: decimal,
-      /** The figure a top-up watches: the position's margin with its unrealised result. */
       marginWithResult: decimal,
       asOf: z.string(),
     })
     .nullable(),
-  /** The auto top-up agent permission on this venue account, or `null` before one is asked for. */
   permission: z
     .object({
       agentAddress: z.string(),
       agentName: z.string(),
-      /** Whether the venue lists the agent key approved now. Our engine signs nothing until it does. */
       approved: z.boolean(),
       cap: decimal,
-      /** What every top-up under it added, or is adding, on every position. */
       used: decimal,
       room: decimal,
+      validUntil: z.string().nullable().optional(),
+      renewBefore: z.string().nullable().optional(),
+      needsRenewal: z.boolean().optional(),
+      revokePending: z.boolean().optional(),
     })
     .nullable(),
-  /** The position's setting, or `null` when auto top-up was never turned on for it. */
   setting: z
     .object({
       on: z.boolean(),
       triggerLevel: decimal,
       amountEach: decimal,
       cap: decimal,
-      /** What this run's top-ups added, or are adding, toward its cap. */
       added: decimal,
       room: decimal,
-      /** True once the margin was read above the level: the next fall to it is a new crossing. */
       armed: z.boolean(),
-      /** Why the last crossing sent nothing, or `null`. */
       stopped: z.enum(AUTO_TOP_UP_STOPS).nullable(),
     })
     .nullable(),
@@ -74,16 +57,15 @@ export const autoTopUpViewSchema = z.object({
       sequence: z.number().int(),
       changeKey: z.string(),
       amount: decimal,
-      /** The margin with its result our engine read when it crossed the level. */
       marginAt: decimal,
       state: z.enum(AUTO_TOP_UP_ADD_STATES),
       refusal: z.string().nullable(),
       at: z.string(),
     }),
   ),
-  /** The agent permission the person's wallet is asked to sign, while the venue does not list it. */
   next: z
     .object({
+      step: z.enum(['approve_agent', 'revoke_agent']).optional(),
       actionKey: z.string(),
       digest: z.string(),
       typedData: z.object({
@@ -106,7 +88,6 @@ const COMMON = {
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 
-/** One position's auto top-up, its agent permission and its top-ups, with the position as the venue reports it now. */
 export const AUTO_TOP_UP_GET = defineProcedure({
   ...base,
   name: 'trade.autoTopUp.get',
@@ -123,11 +104,6 @@ export const AUTO_TOP_UP_GET = defineProcedure({
   ],
 });
 
-/**
- * Turn auto top-up on for an isolated position, or change its terms (J-derivatives-06 #4): the margin level that starts a
- * top-up, the amount each adds, and a cap, never below the amount. The first time on a venue account it also sets the
- * agent permission's own cap and answers the permission for the wallet to sign (`next`). Refused naming the field.
- */
 export const AUTO_TOP_UP_SET = defineProcedure({
   ...base,
   name: 'trade.autoTopUp.set',
@@ -146,7 +122,6 @@ export const AUTO_TOP_UP_SET = defineProcedure({
     triggerLevel: typed,
     amountEach: typed,
     cap: typed,
-    /** The agent permission's own cap: asked only while the account has no permission yet. */
     permissionCap: typed,
   }),
   output: autoTopUpViewSchema,
@@ -160,7 +135,6 @@ export const AUTO_TOP_UP_SET = defineProcedure({
   ],
 });
 
-/** The wallet's signature of the auto top-up agent permission, sent once under its key. */
 export const AUTO_TOP_UP_SUBMIT_PERMISSION = defineProcedure({
   ...base,
   name: 'trade.autoTopUp.submitPermission',
@@ -198,7 +172,6 @@ export const AUTO_TOP_UP_SUBMIT_PERMISSION = defineProcedure({
   ],
 });
 
-/** Turn a position's auto top-up off: no top-up starts again until it is turned on, which starts a new cap. */
 export const AUTO_TOP_UP_OFF = defineProcedure({
   ...base,
   name: 'trade.autoTopUp.off',

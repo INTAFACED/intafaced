@@ -5,7 +5,7 @@ import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { formatAmount, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { MarketAction } from '@intafaced/exchange-contract';
-import type { MarketLifecyclePort } from '../market-lifecycle.js';
+import { isPaperOption, type MarketLifecyclePort } from '../market-lifecycle.js';
 import {
   assertMarketOpen,
   assertOutsideOpeningWindow,
@@ -54,13 +54,10 @@ export interface SpotOrderPreviewRefusal {
     | 'stopPrice'
     | 'exit';
   message: string;
-  /** Exact decimal strings the refusal names (a price band's edges, an open-order cap and count). Absent otherwise. */
   data?: Record<string, string>;
 }
 
-/** The fee a linked exit leg would post if it filled: the take-profit rests (maker), the stop-loss takes. */
 export interface SpotOrderPreviewExitLegFee {
-  /** Price the estimate is figured at: the take-profit price, or the stop trigger (its limit for a buy). */
   price: string;
   feeRole: 'maker' | 'taker';
   feeBps: number;
@@ -69,7 +66,6 @@ export interface SpotOrderPreviewExitLegFee {
 }
 
 export interface SpotOrderPreviewExitFees {
-  /** Side the exit legs trade: the order's side for an OCO, the opposite for a bracket's exit. */
   side: 'buy' | 'sell';
   takeProfit: SpotOrderPreviewExitLegFee;
   stopLoss: SpotOrderPreviewExitLegFee;
@@ -81,33 +77,20 @@ export interface SpotOrderPreviewWire {
   type: string;
   amount: string;
   price: string | null;
-  /** The trigger of a stop-limit; null for every other type. */
   stopPrice: string | null;
   timeInForce: TimeInForce;
-  /** Asset that placeOrder would reserve. Null when the hold cannot be named. */
   holdAsset: string | null;
-  /** Decimal string of the reservation. Paper places post `'0'`. */
   holdAmount: string | null;
   protectionPrice: string | null;
-  /** Owner-schedule maker/taker bps applied as preview — never invented. */
   estimatedFee: string | null;
   feeAsset: string | null;
   feeBps: number | null;
   feeRole: 'maker' | 'taker' | null;
-  /** Owner schedule version. Null when the schedule is unpublished. */
   feeScheduleVersion: string | null;
-  /** The fee tier the rates above are for: the one an order placed now would keep. */
   feeTier: string;
-  /** Discounted maker bps the fill would post if this order rests. */
   makerFeeBps: number | null;
-  /** Discounted taker bps the fill would post if this order takes. */
   takerFeeBps: number | null;
-  /**
-   * The maker rebate this market's row publishes, in bps of what the maker pays, if this order rests: 0 = none, null
-   * = not known (no row). Up to: the ledger pays it from each fill's own taker fee, so it is held below that rate.
-   */
   makerRebateBps: number | null;
-  /** Fees of the linked exit legs when the request carries `exit`; null otherwise or when a leg cannot be figured. */
   exitFees: SpotOrderPreviewExitFees | null;
   orderable: boolean;
   refusals: SpotOrderPreviewRefusal[];
@@ -119,57 +102,25 @@ export interface SpotOrderPreviewRestDeps {
   serviceName: string;
   now(): Date;
   marketBySymbol(symbol: string): Promise<Market | null>;
-  /** PX-S01 admission. Null is a typed refusal, not OPEN. */
   marketLifecycle: MarketLifecyclePort | null;
-  /**
-   * Best ask for market-buy protection only. Absent/null → `trade.no_reference_price`.
-   * This is a depth peek — never submit.
-   */
   bestAsk?(marketId: string): Promise<Amount | null>;
-  /** Best bid for market-sell protection. Absent/null → `trade.no_reference_price`. */
   bestBid?(marketId: string): Promise<Amount | null>;
-  /**
-   * Matching's operator halt of this market, or of the whole venue (its public board). A halted book refuses every
-   * new submit with `market_halted`, so the preview says so before Confirm. Absent or a failed read adds nothing:
-   * place stays the authority and refuses on its own.
-   */
   matchingHalt?(marketId: string): Promise<{ readonly market: boolean; readonly venue: boolean }>;
-  /**
-   * The operator limits place enforces (`assertOperatorRiskOnPlace`), bound to this service's store and book. A
-   * TradeError becomes a refusal row with its data. Absent in tests means no operator limits.
-   */
   operatorRisk?(
     market: Market,
     userId: string,
     input: { readonly side: OrderSide; readonly price: Amount | null; readonly qty: Amount; readonly rests: boolean },
   ): Promise<void>;
-  /** True when the stop-trigger store is wired, the same condition under which placement accepts `stop_limit`. */
   stopLimitEnabled?: boolean;
   spotEnabled: boolean;
   futuresEnabled: boolean;
   optionsSettlementLawStamped: boolean;
-  /** Null/unset → market-buy preview refuses `trade.slippage_cap_unset`. */
   slippageCapBps: number | null;
-  /**
-   * The cap a stop-market on this market is placed at (the operator's per-market cap, else the env cap), the same one
-   * placement reads. Absent: the env cap above.
-   */
   stopMarketCapBps?: (marketId: string) => Promise<number | null>;
-  /** PTX-M21 owner fee/rebate schedule. Unpublished → typed refuse, never invent bps. */
   feeSchedule: OwnerFeeSchedule;
-  /** The schedule in force now (a later approved version, else `feeSchedule`). Absent: `feeSchedule` as booted. */
   feeScheduleNow?: () => Promise<OwnerFeeSchedule>;
-  /**
-   * Snapshotted rank discount, the same read place uses. Absent in tests means
-   * zero. A failure refuses the fee rather than showing a rate the fill will not post.
-   */
   feeDiscountBps?(userId: string): Promise<number>;
-  /** The fee tier an order placed now would take, the same read place uses. Absent in tests means regular. */
   feeTier?(userId: string): Promise<string>;
-  /**
-   * The caller's own available (free) ledger balance in one asset, read-only: the hold place posts must fit in it, so
-   * a too-large order is refused here, before Confirm (#4679). Absent: the preview does not check the balance.
-   */
   availableBalance?(userId: string, assetId: string): Promise<Amount>;
 }
 
@@ -233,11 +184,6 @@ function pushError(refusals: SpotOrderPreviewRefusal[], error: unknown, field: S
   throw error;
 }
 
-/**
- * Read-only spot place preview. This route never receives a ledger port and
- * never calls matching submit — hold/fee figures are the same formulas
- * `placeOrder` would use, or blank with a typed refusal.
- */
 export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrderPreviewRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
@@ -322,7 +268,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
         message: 'maker-or-cancel is not yet accepted by the trade service',
       });
     }
-    // Good-till-date rests at a limit price until the caller's instant; the service never invents one.
     const expireWire = body.expireAt === undefined ? null : typeof body.expireAt === 'string' ? body.expireAt.trim() : '';
     if (tif === 'GTD') {
       const expiresAt = expireWire === null || expireWire === '' ? null : Date.parse(expireWire);
@@ -331,7 +276,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       } else if (expiresAt === null || Number.isNaN(expiresAt)) {
         refusals.push({ code: 'trade.invalid_tif', field: 'expireAt', message: 'the expiry must be a date and time in the future' });
       } else if (expiresAt <= deps.now().getTime()) {
-        // The same code the place door refuses a spent expiry with, so a preview and a send never disagree on it.
         refusals.push({ code: 'trade.invalid_expiry', field: 'expireAt', message: 'the expiry must be a date and time in the future' });
       }
       if (typeWire !== 'limit') {
@@ -340,7 +284,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
     } else if (expireWire !== null) {
       refusals.push({ code: 'trade.invalid_tif', field: 'expireAt', message: 'an expiry only applies to a good-till-date order' });
     }
-    // A stop-market (`stop`) is previewed as the stop-limit it is placed as, at its protection price (spot/stop-market.ts).
     const isStopMarket = typeWire === STOP_MARKET && deps.stopLimitEnabled === true;
     const isStopLimit = (typeWire === 'stop_limit' || isStopMarket) && deps.stopLimitEnabled === true;
     if (isStopMarket && priceWire !== null) {
@@ -497,8 +440,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       refusals.push({ code: 'trade.invalid_price', field: 'price', message: 'a market order must not carry a price' });
     }
 
-    // The higher-risk zone, as place judges it: limit orders only, under the owner cap, none while the cap is unset. A
-    // limit order is judged only once its price reads.
     if (orderType !== 'limit' || limitPrice !== null) {
       try {
         assertZoneOrder(market, { type: typeWire, price: orderType === 'limit' ? limitPrice : null, qty });
@@ -507,8 +448,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       }
     }
 
-    // The operator's limits for this market (fat finger, price band, open-order cap), the same gate place runs, so a
-    // price outside the band or a full cap is said before Confirm. A limit order is judged only once its price reads.
     if (deps.operatorRisk && !market.paper && orderType !== null && (orderType !== 'limit' || limitPrice !== null)) {
       try {
         await deps.operatorRisk(market, principal.userId, {
@@ -530,11 +469,11 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
 
     let protectionPrice: Amount | null = null;
     let fundingPrice: Amount | null = limitPrice;
-    // A market sell's best bid: its fee is figured there, the most its proceeds can be (it fills at the bid or lower).
     let sellBid: Amount | null = null;
     const needsBestAsk =
-      (orderType === 'market' && side === 'buy') ||
-      (orderType === 'limit' && side === 'buy' && (tif === 'GTC' || tif === 'GTD') && limitPrice !== null);
+      !isPaperOption(market) &&
+      ((orderType === 'market' && side === 'buy') ||
+        (orderType === 'limit' && side === 'buy' && (tif === 'GTC' || tif === 'GTD') && limitPrice !== null));
     const bestAsk = needsBestAsk && deps.bestAsk ? await deps.bestAsk(market.id) : null;
     if (orderType === 'market' && side === 'buy') {
       try {
@@ -583,9 +522,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
         holdAmount = hold.amount;
       }
     }
-    // The hold place posts comes out of the caller's own available balance; one that does not fit is refused at send
-    // with `ledger.insufficient_funds`, so the preview says it first. A sub-account order holds from that account,
-    // which this read does not cover. A balance that cannot be read is said, never taken as enough.
     if (
       deps.availableBalance &&
       !market.paper &&
@@ -623,7 +559,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       }
     }
 
-    // As placement reads it: a sub-account order and anything but spot are regular.
     let feeTier: string = REGULAR_FEE_TIER;
     if (deps.feeTier && market.kind === 'spot' && !market.paper && body.subAccountId == null) {
       try {
@@ -634,7 +569,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       }
     }
 
-    // A stop-limit's role is unknown until it triggers, so the preview shows the taker (worst-case) fee.
     const takes =
       orderType !== null &&
       (isStopLimit ||
@@ -646,9 +580,7 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
         ));
     const rests = orderType === 'limit' && !takes;
     const feeRole: 'maker' | 'taker' | null = orderType === null ? null : rests ? 'maker' : 'taker';
-    // A schedule row that refuses (no row, rebate or minimum with no recipe) leaves the fee unavailable, never a guess.
     const scheduleNow = deps.feeScheduleNow ? await deps.feeScheduleNow() : deps.feeSchedule;
-    // The code a refusing row gave (no row for this market's pair group, say), so the refusal names it.
     let feeRowRefusal: FeeScheduleError | null = null;
     const feeBpsFor = (role: 'maker' | 'taker'): number | null => {
       if (!discountKnown) return null;
@@ -664,18 +596,13 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
     };
     const makerFeeBps = feeBpsFor('maker');
     const takerFeeBps = feeBpsFor('taker');
-    // Same row as the maker rate above, so it is known exactly when that rate is.
     const makerRebateBps = makerFeeBps === null ? null : makerRebateBpsFor(scheduleNow, { symbol: market.symbol, tierId: feeTier });
     const feeScheduleVersion = scheduleNow.published === true ? scheduleNow.version : null;
     const feeBps = feeRole === null ? null : feeRole === 'maker' ? makerFeeBps : takerFeeBps;
     let estimatedFee: Amount | null = null;
     let feeAsset: string | null = null;
     if (feeRole === null) {
-      // type already refused
     } else if (feeBps === null) {
-      // A blank schedule, or a row that refuses for this market, names the same code the order path refuses with, in
-      // plain words (the schedule's own message names its env key and internal ids). An unknown rank discount is
-      // the remaining case.
       const rowRefusal = feeRowRefusal as FeeScheduleError | null;
       refusals.push(
         rowRefusal
@@ -689,7 +616,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
         ? limitPrice !== null
         : fundingPrice !== null && (orderType !== 'market' || side === 'sell' || protectionPrice !== null)
     ) {
-      // A market sell fills between its floor and the best bid, so the bid gives the most its fee can be (#4679).
       const notionalPrice =
         orderType === 'limit' ? limitPrice : side === 'sell' && protectionPrice !== null ? sellBid : (protectionPrice ?? fundingPrice);
       if (notionalPrice !== null && notionalPrice > 0n) {
@@ -725,7 +651,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       } else if (discountKnown && makerFeeBps !== null && takerFeeBps !== null) {
         const legSide: 'buy' | 'sell' = kind === 'oco' ? side : side === 'buy' ? 'sell' : 'buy';
         const leg = (role: 'maker' | 'taker', bps: number, price: Amount): SpotOrderPreviewExitLegFee => {
-          // Same formulas as the order's own fee: a buy pays in base, a sell in quote.
           const fee = legSide === 'buy' ? mulBps(qty, bps, 'ceil') : mulBps(mul(price, qty, 'floor'), bps, 'ceil');
           return {
             price: formatAmount(price),
@@ -749,11 +674,6 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
       }
     }
 
-    // Same trade checkAccess gate as POST /api/v1/orders. A blank list is a refusal, not a
-    // clearance: the shared switch fails closed unless INTAFACED_SCREENING_FAIL_CLOSED is
-    // explicitly off AND APP_ENV is dev/test. Read it from the shared config (as the other
-    // trade doors and every other service do) rather than hard-coding, so a local-test stack
-    // that turned it off previews the same way it places. This route posts no hold.
     const access = checkAccess({
       module: 'trade',
       plane: 'fiat',

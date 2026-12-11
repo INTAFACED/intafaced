@@ -13,6 +13,7 @@ const stamp = (watermark: string): WatermarkStamp => ({
   recordedAt: '2026-10-20T06:00:00.000Z',
   recordedBy: 'founder-a',
   approverId: 'founder-b',
+  integrity: `digest-${watermark}`,
 });
 
 function contract(
@@ -37,6 +38,13 @@ function contract(
           recordedAt: '2026-10-20T06:00:01.000Z',
         });
         expect(await store.list()).toEqual([second, first]);
+        expect(first.integrity).toBe('digest-seq-1');
+        const bare = await store.append('restore-key-3', stampFingerprint({ watermark: 'seq-4' }), {
+          ...stamp('seq-4'),
+          integrity: null,
+          recordedAt: '2026-10-20T06:00:02.000Z',
+        });
+        expect(bare.integrity).toBeNull();
       } finally {
         await close();
       }

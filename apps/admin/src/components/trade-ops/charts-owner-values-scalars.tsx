@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Badge, Input, Table, type TableColumn } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import {
@@ -15,14 +15,13 @@ import {
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * The five counts. Each row is one write: type the new whole number (blank clears it), then confirm with a reason. The
- * service decides the bounds and refuses an out-of-range count in words. A count that is not set refuses the customer
- * action that needs it, which is why the page says "Not set" plainly rather than showing a default.
- */
 export function ChartScalarsForm({ view, onChanged }: { view: ChartOwnerValuesView; onChanged: (next: ChartOwnerValuesView) => void }) {
   const [draft, setDraft] = useState<Record<ChartScalarKey, string>>(() => typedText(view.scalars.values));
-  useEffect(() => setDraft(typedText(view.scalars.values)), [view]);
+  const [seenView, setSeenView] = useState(view);
+  if (view !== seenView) {
+    setSeenView(view);
+    setDraft(typedText(view.scalars.values));
+  }
   const version = view.scalars.version ?? '0';
 
   const columns: TableColumn<(typeof CHART_SCALARS)[number]>[] = [

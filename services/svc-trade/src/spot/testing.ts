@@ -17,25 +17,17 @@ import type {
 } from './matching-client.js';
 import { massCancelSessionRefuse, readSessionId } from './matching-client.js';
 import type { RankPerksSource } from './rank-perks.js';
-import type { SubAccountOwnershipSource } from './sub-account-ownership.js';
 import type { EmailProofSource } from './email-proof.js';
-import type { SubAccountOwnership } from '@intafaced/contracts';
 import { TradeError } from './types.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import type { Market } from './types.js';
 import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
 import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';
 
-/** Owner-published test schedule as decimal strings — never a JSON number. */
 export const PUBLISHED_TEST_FEE_SCHEDULE: OwnerFeeSchedule = parseFeeScheduleJson(
   JSON.stringify({ published: true, version: 'test', makerBps: '10', takerBps: '20' }),
 );
 
-/**
- * Explicit test-only PX-S01 authority. Production must inject the SQL-backed
- * authority; this fixture makes the test's admission fact visible rather than
- * relying on the production refuse-closed default.
- */
 export const READY_MARKET_LIFECYCLE: MarketLifecyclePort = {
   snapshot(market): MarketStateSnapshot {
     const observedAt = '2026-08-24T16:00:00.000Z';
@@ -60,10 +52,8 @@ export const READY_MARKET_LIFECYCLE: MarketLifecyclePort = {
   },
 };
 
-/** Stable clock paired with READY_MARKET_LIFECYCLE for MM seed fixtures. */
 export const READY_MARKET_NOW = (): Date => new Date('2026-08-24T16:00:00.000Z');
 
-/** Full catalog-shaped market for MM tests, including lifecycle identity. */
 export function readyMarket(marketId: string, overrides: Partial<Market> = {}): Market {
   return {
     id: marketId,
@@ -86,27 +76,6 @@ export function readyMarket(marketId: string, overrides: Partial<Market> = {}): 
   };
 }
 
-/**
- * TEST DOUBLES.
- *
- * Why these and not the real engine: §15.2 forbids one service importing
- * another's source, and svc-matching is a separate service with its own 76
- * tests covering the book itself. What is under test here is svc-trade's
- * ORDERING — hold before submit, fills before releases, one release per order —
- * and for that the engine needs to be scriptable, not realistic. A test that
- * had to construct a real book to produce a partial fill would be testing the
- * book.
- *
- * The shapes are svc-matching's published wire contract, decimal strings and
- * all, so a drift between the two would show up as a type error rather than as
- * a production surprise.
- *
- * The ledger, by contrast, is the REAL reference implementation
- * (`MemoryLedger`), which the conformance suite proves equivalent to
- * svc-ledger's Postgres engine. Nothing about money is faked.
- */
-
-/** Builder: the order rests in full, nothing matched. */
 export function restsInFull(request: EngineSubmitRequest, sequence: number): EngineSubmitResult {
   return {
     accepted: true,
@@ -141,35 +110,25 @@ export class StubMatching implements MatchingClient {
   readonly massCancels: Array<{ marketId: string; accountId: string }> = [];
   readonly amended: Array<{ marketId: string; orderId: string; request: EngineAmendRequest }> = [];
   readonly listedMarkets: string[] = [];
-  /** Remaining qty / version for live orders (native amend + list). */
   readonly liveRemaining = new Map<string, string>();
   readonly liveVersion = new Map<string, number>();
   readonly liveAccount = new Map<string, string>();
 
-  /** Depth answered to `bestAsk`, used to price a market buy. */
   asks: Array<readonly [string, string]> = [];
   bids: Array<readonly [string, string]> = [];
 
-  /** Called before each submit result is produced — lets a test observe ordering. */
   onSubmit: ((request: EngineSubmitRequest) => Promise<void> | void) | null = null;
 
   private sequence = 0;
   private readonly script: Array<(request: EngineSubmitRequest, next: () => number) => EngineSubmitResult> = [];
   private readonly cancelScript = new Map<string, EngineCancelResult>();
-  /**
-   * Orders the list endpoint reports as live (orderId → marketId).
-   * Default: empty → list miss. Tests that need "engine live" seed this set.
-   * When cancel is scripted as a miss, list also reports miss for that id.
-   */
   private readonly liveById = new Map<string, string>();
 
-  /** Queue one submit outcome. Unscripted submissions rest in full. */
   script1(fn: (request: EngineSubmitRequest, next: () => number) => EngineSubmitResult): this {
     this.script.push(fn);
     return this;
   }
 
-  /** Queue a submission that fills against an existing resting order. */
   scriptFills(fills: readonly ScriptedFill[], options: { restRemainder?: string; cancelRemainder?: string } = {}): this {
     return this.script1((request, next) => {
       const sequence = next();
@@ -216,7 +175,6 @@ export class StubMatching implements MatchingClient {
     });
   }
 
-  /** Queue a rejection — post-only would cross, FOK unfillable, and so on. */
   scriptRejection(code: string, message = code): this {
     return this.script1(() => ({
       accepted: false,
@@ -229,7 +187,6 @@ export class StubMatching implements MatchingClient {
     }));
   }
 
-  /** Queue a submission that pulls one of the submitter's own resting orders (§5.1 STP). */
   scriptSelfTradePrevention(pulledOrderId: string, accountId: string, remainingQty: string): this {
     return this.script1((request, next) => {
       const sequence = next();
@@ -253,7 +210,6 @@ export class StubMatching implements MatchingClient {
     });
   }
 
-  /** The engine reports the order is not live — it already filled, or never arrived. */
   scriptCancelMiss(orderId: string): this {
     this.cancelScript.set(orderId, { cancelled: false, orderId, sequence: null, cancellation: null });
     this.liveById.delete(orderId);
@@ -263,7 +219,6 @@ export class StubMatching implements MatchingClient {
     return this;
   }
 
-  /** Report order as live on list (and default cancel success unless miss scripted). */
   scriptLive(orderId: string, marketId: string, remaining = '1', version = 1, accountId = ''): this {
     this.liveById.set(orderId, marketId);
     this.liveRemaining.set(orderId, remaining);
@@ -277,7 +232,6 @@ export class StubMatching implements MatchingClient {
 
   async submit(marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
     this.submitted.push({ marketId, request });
-    // Default list liveness: resting/unscripted submissions appear on the book.
     this.liveById.set(request.orderId, marketId);
     this.liveRemaining.set(request.orderId, request.qty);
     this.liveVersion.set(request.orderId, 1);
@@ -298,7 +252,6 @@ export class StubMatching implements MatchingClient {
       return scripted;
     }
 
-    // The engine reports what was still unexecuted when it cancelled.
     const remainingQty = this.liveRemaining.get(orderId) ?? '0';
     this.liveById.delete(orderId);
     this.liveRemaining.delete(orderId);
@@ -375,6 +328,23 @@ export class StubMatching implements MatchingClient {
       };
     }
     const previous = parseAmount(this.liveRemaining.get(orderId) ?? '0');
+    if (request.expectedRemaining !== undefined && parseAmount(request.expectedRemaining) !== previous) {
+      return {
+        accepted: false,
+        orderId,
+        sequence: null,
+        version: expected,
+        priority: null,
+        fills: [],
+        resting: null,
+        rejected: {
+          code: 'remaining_mismatch',
+          message: `order ${orderId} has remaining ${this.liveRemaining.get(orderId) ?? '0'}`,
+        },
+        cancellations: [],
+        triggered: [],
+      };
+    }
     const remaining = request.qty ?? this.liveRemaining.get(orderId) ?? '0';
     const next = parseAmount(remaining);
     const version = expected + 1;
@@ -426,7 +396,6 @@ export class StubMatching implements MatchingClient {
     return { marketId, orders };
   }
 
-  /** Default: empty engine set (tests that care set this). */
   engineMarketIds: string[] = [];
 
   async listMarkets(): Promise<import('./matching-client.js').EngineMarketList> {
@@ -437,7 +406,6 @@ export class StubMatching implements MatchingClient {
     return { checked: 0, agreed: 0, findings: [], refusals: 0, ok: true };
   }
 
-  /** Every mark the engine was asked to walk trailing stops with. */
   readonly marked: Array<{ marketId: string; mark: string }> = [];
 
   async markTrailingStops(marketId: string, mark: string): Promise<import('./matching-client.js').EngineMarkResult> {
@@ -445,15 +413,6 @@ export class StubMatching implements MatchingClient {
     return { accepted: true, applied: false, rejected: null };
   }
 
-  /**
-   * CX-7 F6 — simulate matching **process** death + cold start before journal replay.
-   *
-   * Real matching restarts clear in-process book/script state but keep a
-   * monotonic sequence floor and then re-emit journal events. Tests call this
-   * *before* redelivering fill/cancel events so redelivery is not just "same
-   * live process, loop again" — the stub no longer holds pre-restart book
-   * scripts either.
-   */
   simulateProcessRestart(): this {
     this.submitted.length = 0;
     this.cancelledOrders.length = 0;
@@ -468,7 +427,6 @@ export class StubMatching implements MatchingClient {
     this.liveAccount.clear();
     this.amendScript = null;
     this.onSubmit = null;
-    // Sequence must not go backwards after restart (journal floor).
     this.sequence = Math.max(this.sequence, 1);
     this.asks = [];
     this.bids = [];
@@ -476,11 +434,6 @@ export class StubMatching implements MatchingClient {
   }
 }
 
-/**
- * H8c — matching 200 then trade death before fill/ack.
- * The engine accepted (rest is live); the caller dies before applySubmitResult.
- * Opposite of SubmitUnknownThenAbsentMatching: list still shows the order.
- */
 export class SubmitAcceptedThenDieMatching extends StubMatching {
   override async submit(marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
     await super.submit(marketId, request);
@@ -488,10 +441,6 @@ export class SubmitAcceptedThenDieMatching extends StubMatching {
   }
 }
 
-/**
- * H8c matching retry shape: HTTP 200 + accepted:false + duplicate_order_id.
- * The id is already live; qty/price on the book stay the original decimal strings.
- */
 export class DuplicateOrderIdMatching extends StubMatching {
   override async submit(marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
     await super.submit(marketId, request);
@@ -507,8 +456,6 @@ export class DuplicateOrderIdMatching extends StubMatching {
   }
 }
 
-/** Submit may have reached the engine, but a later definitive cancel miss and
- * empty live-order lookup prove the order never remained fillable. */
 export class SubmitUnknownThenAbsentMatching extends StubMatching {
   override async submit(_marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
     this.submitted.push({ marketId: _marketId, request });
@@ -527,52 +474,8 @@ export class CancelTimeoutMatching extends StubMatching {
   }
 }
 
-/** An engine that cannot be reached. Used to test the indeterminate-submit branch. */
-export class UnreachableMatching implements MatchingClient {
-  readonly submitted: EngineSubmitRequest[] = [];
-
-  async submit(_marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
-    this.submitted.push(request);
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async cancel(_marketId: string, orderId: string): Promise<EngineCancelResult> {
-    // A cancel for an order the engine never took.
-    return { cancelled: false, orderId, sequence: null, cancellation: null };
-  }
-
-  async massCancel(_marketId: string, _request: EngineMassCancelRequest): Promise<EngineMassCancelResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async amend(_marketId: string, _orderId: string, _request: EngineAmendRequest): Promise<EngineAmendResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async depth(): Promise<EngineDepth> {
-    return { bids: [], asks: [], sequence: 0 };
-  }
-
-  async listOrders(_marketId: string): Promise<import('./matching-client.js').EngineLiveOrders> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async listMarkets(): Promise<import('./matching-client.js').EngineMarketList> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async reconcile(): Promise<import('./matching-client.js').ReconcileReport> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async markTrailingStops(): Promise<import('./matching-client.js').EngineMarkResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-}
-
 export class StubPerks implements RankPerksSource {
   readonly discounts = new Map<string, number>();
-  /** Set to make the perk source fail, exercising the fail-closed branch. */
   unavailable = false;
 
   async perksOf(userId: string): Promise<RankPerks> {
@@ -581,29 +484,6 @@ export class StubPerks implements RankPerksSource {
   }
 }
 
-/** Scriptable identity S2S for sub-account ownership on placeOrder. */
-export class StubSubAccounts implements SubAccountOwnershipSource {
-  readonly rows = new Map<string, SubAccountOwnership>();
-  /** When true, get() throws the same fail-closed code as a down identity. */
-  unavailable = false;
-  /** Observed lookups — proves the gate runs before hold. */
-  readonly lookedUp: string[] = [];
-
-  seed(row: SubAccountOwnership): this {
-    this.rows.set(row.id, row);
-    return this;
-  }
-
-  async get(subAccountId: string): Promise<SubAccountOwnership | null> {
-    this.lookedUp.push(subAccountId);
-    if (this.unavailable) {
-      throw new TradeError('svc-identity is unreachable', 'trade.sub_account_unavailable');
-    }
-    return this.rows.get(subAccountId) ?? null;
-  }
-}
-
-/** A verified session with the given scopes. */
 export function principalFor(userId: string, scopes: readonly string[] = ['trade:write']): Principal {
   return {
     sub: userId,
@@ -616,14 +496,9 @@ export function principalFor(userId: string, scopes: readonly string[] = ['trade
   };
 }
 
-/**
- * Email-proof stand-in (RC-identity-01). Every user is proved unless listed in
- * `missing`; `unavailable` throws the same fail-closed code as a down identity.
- */
 export class StubEmailProof implements EmailProofSource {
   readonly missing = new Set<string>();
   unavailable = false;
-  /** Observed reads — proves the gate runs, and runs before any hold. */
   readonly lookedUp: string[] = [];
 
   async get(userId: string): Promise<'accepted' | 'missing'> {

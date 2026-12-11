@@ -1,12 +1,3 @@
-/**
- * One-click large buy and convert at OTC pricing: owner amount bounds (CB-otc-12).
- *
- * TRADE_OTC_CONVERT_BOUNDS publishes separate bounds for the two flows, as
- * base-asset quantities: `{"convert":{"minQty":"…","maxQty":"…"},"oneClickBuy":{…}}`.
- * A flow with no published bounds refuses `trade.convert_bounds_not_set`;
- * blank never means unbounded. Amounts are decimal strings, held as scaled bigint.
- */
-
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { OtcError } from './errors.js';
 
@@ -35,7 +26,6 @@ function parseQty(value: unknown, label: string): Amount {
   return qty;
 }
 
-/** Blank → no flow has bounds (every OTC convert refuses). Malformed → refuses. */
 export function parseOtcConvertBoundsJson(raw: string | null | undefined): OtcConvertBounds {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return NO_OTC_CONVERT_BOUNDS;
@@ -61,7 +51,6 @@ export function parseOtcConvertBoundsJson(raw: string | null | undefined): OtcCo
   return out;
 }
 
-/** Refuse unless `qty` is inside the owner bounds of `flow`. */
 export function assertOtcConvertBounds(bounds: OtcConvertBounds, flow: OtcConvertFlow, qty: Amount): void {
   const b = bounds[flow];
   if (!b)
@@ -77,7 +66,6 @@ export function assertOtcConvertBounds(bounds: OtcConvertBounds, flow: OtcConver
   }
 }
 
-/** Read for the screen: each flow's bounds, or null when not set. */
 export function describeOtcConvertBounds(bounds: OtcConvertBounds) {
   const view = (flow: OtcConvertFlow) => {
     const b = bounds[flow];

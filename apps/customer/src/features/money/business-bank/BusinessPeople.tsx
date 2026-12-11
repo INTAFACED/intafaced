@@ -11,7 +11,7 @@ import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { useSession } from '../../session';
 import { DisabledAction, Failure, Loading, Panel, ResourceView } from '../bank-settings/parts';
 import { RecipientPicker } from './RecipientPicker';
-import type { Payee } from '../payees';
+import type { Payee } from '../../../shared/payees';
 import { businessCopy } from '../business-copy';
 import {
   canSend,
@@ -32,18 +32,12 @@ import { BANK_BUSINESS_PROPOSE_TRANSFER } from '@intafaced/contracts/bank-busine
 
 type Business = z.infer<typeof businessSchema>;
 type OwnSpace = { id: string; name: string; assetId: string; balance: string };
-/** What the customer's role on a team is: still loading, unreadable, or known. */
 export type RoleState = Resource<{ role: Role }>;
 
-/** The role the customer holds, or null while it is not known. The service has the last word either way. */
 export const roleOf = (state: RoleState): Role | null => (state.status === 'ready' ? state.data.role : null);
 
 export type FoundPerson = { handle: string; spaceId: string };
 
-/**
- * Find a person by exact handle or email and the main account of theirs that can receive this currency.
- * Nothing is guessed: no match, no account in the currency, and every refusal from the lookup are said in words.
- */
 export function PersonFinder({
   accountId,
   assetId,
@@ -138,7 +132,6 @@ export function PersonFinder({
 
 type BusinessCopy = ReturnType<typeof businessCopy.forLocale>;
 
-/** The review for paying a person found by handle or email: who gets it, how much, and what happens at the threshold. */
 export function personPaymentSpec(copy: BusinessCopy, account: Business, own: readonly OwnSpace[], person: FoundPerson): ActionSpec {
   const { t } = copy;
   return {
@@ -157,7 +150,6 @@ export function personPaymentSpec(copy: BusinessCopy, account: Business, own: re
       [t('threshold'), funds(account.spendThreshold, account.assetId)],
     ],
     notes: [t('sendNote'), t('needsSecondStep')],
-    // The request id is the client id, so sending the same payment again is recognised and never posted twice.
     input: (values, requestId) => ({
       accountId: account.id,
       fromSpaceId: values.fromSpaceId,
@@ -178,7 +170,6 @@ export function personPaymentSpec(copy: BusinessCopy, account: Business, own: re
   };
 }
 
-/** Pay a person outside the customer's own accounts: found by handle or email, then proposed like any other payment. */
 export function PayPerson({
   account,
   own,
@@ -222,7 +213,6 @@ export function PayPerson({
 
 type Member = { userId: string; handle: string; role: Role };
 
-/** The people on a team, each with their role and what that role can do. The customer is marked. */
 export function TeamList({
   members,
   me,
@@ -231,7 +221,6 @@ export function TeamList({
 }: {
   members: readonly Member[];
   me: string | null;
-  /** Given only to an administrator. Never offered for the person themselves. */
   onChangeRole?: (member: Member) => void;
   onRemove?: (member: Member) => void;
 }) {
@@ -276,7 +265,6 @@ export function TeamList({
   );
 }
 
-/** The confirmation for giving a teammate a different role. The request id is the command id, so a resend applies once. */
 export function changeRoleSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
   const { t } = copy;
   return {
@@ -304,7 +292,6 @@ export function changeRoleSpec(copy: BusinessCopy, account: Business, member: Me
   };
 }
 
-/** The confirmation for removing a teammate. The bank refuses the last administrator and anyone with a payment waiting. */
 export function removeMemberSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
   const { t } = copy;
   return {
@@ -321,7 +308,6 @@ export function removeMemberSpec(copy: BusinessCopy, account: Business, member: 
   };
 }
 
-/** Everyone on the team and what they can do, read from the bank; adding a teammate sits beneath. */
 export function TeamPanel({ account, role, open }: { account: Business; role: RoleState; open: (spec: ActionSpec) => void }) {
   const copy = businessCopy.useCopy();
   const { t } = copy;

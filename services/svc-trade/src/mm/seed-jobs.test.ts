@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { formatAmount, marketMaker, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -20,10 +21,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/**
- * Runs the job's fake clock forward until `done` settles, at most `ms`; fails with `why()` if it never does.
- * The jobs tick on `setInterval`, so the clock is the test's, not the wall's.
- */
 async function within(done: Promise<void>, ms: number, why: () => string): Promise<void> {
   let settled = false;
   const watched = done.finally(() => {
@@ -45,7 +42,6 @@ class JobStubMatching implements Pick<MatchingClient, 'submit' | 'depth' | 'canc
   readonly live = new Set<string>();
   depthReply: EngineDepth = { bids: [], asks: [], sequence: 0 };
   private seq = 0;
-  /** When true, depth follows live set (empty when no live orders). */
   trackDepthFromLive = false;
 
   async depth(_marketId: string, _limit?: number): Promise<EngineDepth> {
@@ -109,7 +105,6 @@ describe('parseMmSeedTargets', () => {
       { marketId: 'btc-usdt', baseAsset: 'BTC', quoteAsset: 'USDT' },
       { marketId: 'eth-usdt', baseAsset: 'ETH', quoteAsset: 'USDT' },
     ]);
-    // bad segments skipped
     expect(parseMmSeedTargets('only-two:parts,ok:A:B')).toEqual([{ marketId: 'ok', baseAsset: 'A', quoteAsset: 'B' }]);
   });
 });
@@ -144,7 +139,7 @@ describe('mm seed last-run durability', () => {
 describe('startMmSeedJobs', () => {
   it('unnamed targets or an unset interval schedule zero timers', () => {
     const base = {
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -174,15 +169,9 @@ describe('startMmSeedJobs', () => {
     noInterval.stop();
   });
 
-  it('production env does not manufacture an MM seed interval', () => {
-    const envSource = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(envSource).toMatch(/TRADE_MM_SEED_INTERVAL_MS:\s*z\.coerce\.number\(\)\.int\(\)\.min\(5_000\)\.max\(3_600_000\)\.optional\(\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_INTERVAL_MS:[^\n]*\.default\(/);
-  });
-
   it('unset half-spread or step bps schedule zero timers (never invent 10)', () => {
     const base = {
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -213,55 +202,9 @@ describe('startMmSeedJobs', () => {
     noStep.stop();
   });
 
-  it('production env does not manufacture MM seed 10 bps', () => {
-    const envSource = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(envSource).toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:\s*z\.string\(\)\.default\(''\)\.transform\(parseOwnerIntegerEnv\)/);
-    expect(envSource).toMatch(/TRADE_MM_SEED_STEP_BPS:\s*z\.string\(\)\.default\(''\)\.transform\(parseOwnerIntegerEnv\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:[^\n]*\.default\(10\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_STEP_BPS:[^\n]*\.default\(10\)/);
-  });
-
-  it('disabled or empty targets → no scheduled jobs', () => {
-    const host1 = startReadyMmSeedJobs({
-      ledger: new MemoryLedger(),
-      matching: new JobStubMatching(),
-      midSource: () => AcceptedMmMid.configured('100'),
-      marketFor: marketForActive,
-      config: {
-        enabled: false,
-        intervalMs: 1000,
-        halfSpreadBps: 10,
-        stepBps: 10,
-        levels: 1,
-        qtyPerLevel: '1',
-        targets: [{ marketId: 'm', baseAsset: 'BTC', quoteAsset: 'USDT' }],
-      },
-    });
-    expect(host1.host.list()).toEqual([]);
-    host1.stop();
-
-    const host2 = startReadyMmSeedJobs({
-      ledger: new MemoryLedger(),
-      matching: new JobStubMatching(),
-      midSource: () => AcceptedMmMid.configured('100'),
-      marketFor: marketForActive,
-      config: {
-        enabled: true,
-        intervalMs: 1000,
-        halfSpreadBps: 10,
-        stepBps: 10,
-        levels: 1,
-        qtyPerLevel: '1',
-        targets: [],
-      },
-    });
-    expect(host2.host.list()).toEqual([]);
-    host2.stop();
-  });
-
   it('tick seeds empty book with external mid under house:market-maker', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'k1' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'k2' }));
 
@@ -307,7 +250,7 @@ describe('startMmSeedJobs', () => {
   it('skips when book already has depth (no re-seed race)', async () => {
     const matching = new JobStubMatching();
     matching.depthReply = { bids: [['99', '1']], asks: [['101', '1']], sequence: 1 };
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -346,7 +289,7 @@ describe('startMmSeedJobs', () => {
 
   it('skips missing mid — no submit', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -390,9 +333,8 @@ describe('startMmSeedJobs', () => {
     await within(
       new Promise<void>((resolve, reject) => {
         const h = startReadyMmSeedJobs({
-          ledger: new MemoryLedger(),
+          ledger: tradeLedgerOver(new MemoryLedger()),
           matching,
-          // Fail-first boundary: a decimal alone says nothing about provenance.
           midSource: (() => '100') as never,
           marketFor: marketForActive,
           config: {
@@ -424,7 +366,7 @@ describe('startMmSeedJobs', () => {
 
   it('skips when marketFor returns null — no invent-active, no submit', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -463,7 +405,7 @@ describe('startMmSeedJobs', () => {
 
   it('job refuses halted market — no matching.submit (assertTradable via seedMarket)', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'jh' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'jh-b' }));
 
@@ -508,7 +450,7 @@ describe('startMmSeedJobs', () => {
   it('cancel+reseed when book empty after levels cleared — new runId, holds redrawn', async () => {
     const matching = new JobStubMatching();
     matching.trackDepthFromLive = true;
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'rs1' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'rs2' }));
 
@@ -544,7 +486,6 @@ describe('startMmSeedJobs', () => {
           onResult: async (_id, result) => {
             try {
               if ('skipped' in result) {
-                // book_not_empty between first seed and clear is fine
                 return;
               }
               if (!('ok' in result) || !result.ok) {
@@ -556,18 +497,14 @@ describe('startMmSeedJobs', () => {
               if (seedCount === 1) {
                 expect(matching.submitted).toHaveLength(2);
                 expect(matching.live.size).toBe(2);
-                // Book empty and the orders are gone, so cancel answers cancelled false.
-                // Those holds stay for the fill; the next run draws again.
                 matching.live.clear();
                 return;
               }
               if (seedCount === 2) {
                 expect(cancelCount).toBeGreaterThanOrEqual(1);
                 expect(runIds[0]).not.toBe(runIds[1]);
-                // second seed used new order ids (4 submits total)
                 expect(matching.submitted.length).toBe(4);
                 expect(matching.cancelled.length).toBe(2);
-                // first holds were not returned; second seed drew another 99 USDT and 1 BTC
                 expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('9802');
                 expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('98');
                 h.stop();

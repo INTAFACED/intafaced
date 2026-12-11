@@ -11,11 +11,9 @@ import { buildTracking, type CompletionRow, type Tracking, type LessonSummary } 
 import { ACADEMY_MY_COMPLETIONS } from '@intafaced/contracts/academy-my-completions-procedures';
 import { ACADEMY_MY_CERTS } from '@intafaced/contracts/academy-my-certs-procedures';
 
-/** The service caps a page at 200 and a completion is one per curriculum lesson, so more than a few pages is not a real answer. */
 const COMPLETION_PAGE = 200;
 const COMPLETION_MAX_PAGES = 5;
-/** Every lesson completion on this account, following the service's cursor. */
-export async function readCompletions(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<CompletionRow[]>> {
+async function readCompletions(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<CompletionRow[]>> {
   const rows: CompletionRow[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < COMPLETION_MAX_PAGES; page++) {
@@ -34,11 +32,6 @@ export async function readCompletions(api: ApiClient, signal?: AbortSignal): Pro
   return authoredRefusal('invalid_response', { key: 'unverifiedRead' });
 }
 
-/**
- * One read of everything Academy knows about this account's learning: the published lessons, every
- * certificate definition, this account's progress against each, the certificates it holds and the lessons it completed.
- * Failure in any part fails the whole read, so a screen never shows progress built from half the facts.
- */
 export function useAcademyTracking() {
   const api = useApi();
   const { userId } = useSession();
@@ -54,7 +47,6 @@ export function useAcademyTracking() {
       const progress: AcademyCertProgress[] = [];
       for (const [index, row] of rows.entries()) {
         if (!row.ok) return row;
-        // A progress answer for another account or certificate is not this account's progress.
         if (row.data.userId !== userId || row.data.certId !== definitions.data[index]!.id)
           return authoredRefusal('invalid_response', { key: 'loadFailed' });
         progress.push(row.data);

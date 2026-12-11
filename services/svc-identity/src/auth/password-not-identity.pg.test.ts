@@ -9,16 +9,10 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { MAIL_RETRY_CAP, MAIL_RETRY_FIRST_WAIT_MS } from './password-reset.js';
-import { killPasswordResetProofs } from '../account/contact-common.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { parseBreachedPasswords, useBreachedPasswords } from './passwords.js';
 import { RankService } from '../rank/rank-service.js';
-
-/**
- * I-signin-sessions-04: a password that is the account's handle, email or email local part is refused at
- * register, change and reset with `auth.password_policy`, and nothing changes. Numbers here are TEST fixtures.
- */
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const OLD = 'correct horse battery staple';
@@ -28,6 +22,7 @@ const POLICY = {
   maxAttempts: 3,
   requestMax: 2,
   requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
   subjectKey: 'test-only-flow-subject-key-0123456789abcdef',
   notifyUnknown: false,
 } as const;
@@ -108,7 +103,6 @@ if (!available) {
     auth.usePasswordResetTtl(RESET_TTL_SECONDS);
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
-    // TEST fixtures, not owner settings.
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
     auth.usePasswordResetClock(() => new Date(nowMs));
@@ -131,7 +125,6 @@ if (!available) {
         expect(refused).toMatchObject({ trpc: 'BAD_REQUEST', code: 'auth.password_policy' });
         expect(await db.sql`SELECT id FROM users WHERE handle = ${handle}`).toHaveLength(0);
       }
-      // A password that merely contains the handle is allowed: only equality is refused.
       const handle = `${unique()}okname`;
       await expect(auth.register({ handle, email: `${handle}@example.com`, password: `${handle} plus more words` })).resolves.toMatchObject(
         {
@@ -170,7 +163,6 @@ if (!available) {
       const refused = await refusal(anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: user.email }));
       expect(refused.code).toBe('auth.password_policy');
       await expect(anon().auth.login({ identifier: user.email, password: OLD })).resolves.toMatchObject({ userId: user.userId });
-      // The same code still completes with an acceptable password.
       await anon().auth.completePasswordReset({ email: user.email, code: sent[0]!.code, newPassword: NEW });
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).resolves.toMatchObject({ userId: user.userId });
     });
@@ -178,7 +170,6 @@ if (!available) {
 
   describe("the owner's breached-password list (I-signin-sessions-04)", () => {
     const BREACHED = 'TEST-breached-password-0001';
-    // SHA-1 of BREACHED, as a published list carries it. A TEST fixture, not an owner list.
     const LIST = '# TEST list\n638F34801EC5D76EE0162EDF72DBAA147110536D:1\n';
 
     it('screens nothing until the owner sets a list', async () => {
@@ -216,7 +207,6 @@ if (!available) {
       expect((await refusal(anon().auth.completePasswordReset({ email: user.email, code, newPassword: BREACHED }))).code).toBe(
         'auth.password_breached',
       );
-      // The refusal spends nothing: the same code completes with a password that is not listed.
       await anon().auth.completePasswordReset({ email: user.email, code, newPassword: NEW });
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).resolves.toMatchObject({ userId: user.userId });
     });
@@ -254,7 +244,6 @@ if (!available) {
         { status: 'sent' },
         { status: 'sent' },
       ]);
-      // Each is also a sign-in factor change for the inbox (J-identity-03 #6), with no second mail: the notice above is it.
       expect(
         await db.sql`SELECT change, notice_key FROM security_factor_events WHERE user_id = ${user.userId} ORDER BY created_at`,
       ).toEqual([
@@ -287,8 +276,6 @@ if (!available) {
         newPassword: NEW,
       });
       expect(notices(unproved.email)).toHaveLength(0);
-      // The refused change queued nothing for the inbox either; the unproved account's change still did, as the inbox
-      // needs no proved address.
       expect(await db.sql`SELECT id FROM security_factor_events WHERE user_id = ${user.userId}`).toHaveLength(0);
       expect(await db.sql`SELECT change FROM security_factor_events WHERE user_id = ${unproved.userId}`).toEqual([
         { change: 'password_changed' },
@@ -332,7 +319,6 @@ if (!available) {
       await auth.drainMailOutbox();
       expect(notices(user.email)).toHaveLength(1);
 
-      // Before its wait is over, relays send fresh mail and leave the notice alone.
       const other = await register();
       await proved(other.userId);
       failSend = false;
@@ -342,7 +328,6 @@ if (!available) {
       expect(sent.filter((m) => m.email === other.email).map((m) => m.purpose)).toEqual(['password-reset']);
       expect(notices(user.email)).toHaveLength(1);
 
-      // Each failed send doubles the wait; a relay inside it sends nothing, one after it tries again.
       failSend = true;
       for (let failed = 1; failed < MAIL_RETRY_CAP; failed += 1) {
         const wait = MAIL_RETRY_FIRST_WAIT_MS * 2 ** (failed - 1);
@@ -353,7 +338,6 @@ if (!available) {
         await auth.drainMailOutbox();
         expect(notices(user.email)).toHaveLength(failed + 1);
       }
-      // At the cap it stays `unknown`, however long the relay runs.
       nowMs += 30 * 24 * 3_600_000;
       await auth.drainMailOutbox();
       expect(notices(user.email)).toHaveLength(MAIL_RETRY_CAP);

@@ -1,7 +1,3 @@
-//! `BusinessPayoutsService` (`business/business-payouts.ts`): bulk runs, contractors and their batches, and crypto
-//! payroll. Every call names the caller's seat first (`super::super::seat`); what each may do is their permissions on
-//! that business.
-
 use std::collections::BTreeSet;
 
 use base64::Engine as _;
@@ -28,7 +24,6 @@ use crate::ramps::refs::{compact_upper, is_evm_address_ref, is_iban_ref};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// Partner refusals that say nothing moved: the run or batch is declined with the partner's reason and never sent again.
 const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.partner_insufficient_funds",
     "bank.partner_move_conflict",
@@ -37,10 +32,6 @@ const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.account_restricted",
 ];
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reading rows
-
-/// `floor(extract(epoch from <col>) * 1000)::int8`: a time column as JavaScript's `Date` reads it.
 fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
@@ -92,9 +83,6 @@ fn sha256_hex(data: &[u8]) -> String {
         .collect()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
-
 fn closed() -> Refusal {
     refuse("bank.business_closed", "This business account is closed.")
 }
@@ -138,7 +126,6 @@ fn invite_invalid() -> Refusal {
     )
 }
 
-/// `need`: the caller's role on this business grants `permission`.
 fn need(seat: &Seat, permission: &str) -> Result<(), Refusal> {
     if seat.holds(permission) {
         return Ok(());
@@ -152,8 +139,6 @@ fn need(seat: &Seat, permission: &str) -> Result<(), Refusal> {
     ))
 }
 
-/// `moneyMayMove`: `bank.posting_frozen` while posting is frozen, or while the freeze cannot be read; the refusal is
-/// counted.
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
     assert_posting_enabled(d.custody.freeze, d.store, "bank_move", true)
 }
@@ -162,7 +147,6 @@ fn seat_of(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Seat, Refusa
     with(d.store, |c| seat::seat(c, account_id, user_id))
 }
 
-/// `accountRow`: the business account's status, name and threshold, in this service's own words.
 struct AccountRow {
     name: String,
     status: String,
@@ -189,8 +173,6 @@ fn account_row(c: &mut impl GenericClient, account_id: &str) -> Result<AccountRo
     })
 }
 
-/// What one instruction to the partner came to: made (its id, when, and how many recipients the partner took), or a
-/// definite refusal (its code and words).
 enum Sent {
     Made {
         id: String,
@@ -203,9 +185,6 @@ enum Sent {
     },
 }
 
-/// `sendOnce`: one instruction under its key, from the business's account to the partner's outbound payments. A retry
-/// first asks the partner for the move under this key, so a lost answer is never sent again blind. A definite refusal
-/// is `Declined`; anything else fails, and the row stays `sending` to be read back.
 fn send_once(
     d: &Deps<'_>,
     partner: &Held<'_>,
@@ -241,9 +220,6 @@ fn send_once(
         Err(e) => Err(e),
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Bulk runs
 
 struct RunRow {
     id: String,
@@ -337,7 +313,6 @@ fn approvals_json(rows: &[Row]) -> Result<Json, Refusal> {
     ))
 }
 
-/// `runView` as `bulkRunView` writes it.
 fn run_view(c: &mut impl GenericClient, row: &RunRow) -> Result<Json, Refusal> {
     let lines = c
         .query(
@@ -409,14 +384,12 @@ fn run_view(c: &mut impl GenericClient, row: &RunRow) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `run`: one run, read by a member of its business.
 pub fn run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| run_row(c, run_id, false))?;
     seat_of(d, &row.account_id, user_id)?;
     with(d.store, |c| run_view(c, &row))
 }
 
-/// `runs`: the business's newest 50 runs.
 pub fn runs(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
@@ -438,7 +411,6 @@ pub fn runs(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refus
     })
 }
 
-/// What `importRun` asks.
 pub struct ImportRun<'a> {
     pub account_id: &'a str,
     pub user_id: &'a str,
@@ -446,8 +418,6 @@ pub struct ImportRun<'a> {
     pub csv: &'a str,
 }
 
-/// `importRun`: a CSV as a draft run under its own id; nothing is held or sent. The same id on the same file is the same
-/// run; on another file it is `bank.business_request_conflict`.
 pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     if ask.csv.len() > MAX_BULK_FILE_BYTES {
         return Err(refuse(
@@ -470,7 +440,6 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     let (lines, issues) = parse_bulk_csv(ask.csv, &seat.asset_id)?;
     let total: Amount = lines.iter().map(|l| l.amount).sum();
     in_tx(d.store, |tx| {
-        // No target: partner_key is the run id's key (business_bulk_runs_key_ck), so either key's clash is the same run.
         let made = tx
             .query(
                 "INSERT INTO bank.business_bulk_runs (id, account_id, created_by, file_sha256, asset_id, amount, partner_key) \
@@ -528,7 +497,6 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     run(d, &row.id, ask.user_id)
 }
 
-/// `sendRun`: the run's one instruction, every line a recipient, and its answer recorded.
 fn send_run(d: &Deps<'_>, row: &RunRow, partner: Option<&Held<'_>>) -> Result<(), Refusal> {
     let Some(partner) = partner else {
         return Err(no_partner());
@@ -588,10 +556,6 @@ fn send_run(d: &Deps<'_>, row: &RunRow, partner: Option<&Held<'_>>) -> Result<()
     })
 }
 
-/// `confirmRun`: the funding step and the confirmation. The partner's figure for the business's account must cover the
-/// total, or nothing changes (`bank.bulk_run_unfunded`). At or above the business's threshold the run waits for an
-/// approver; under it the one instruction goes now. A run already sending is sent again under the same key, which the
-/// partner makes at most once.
 pub fn confirm_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let prior = with(d.store, |c| run_row(c, run_id, false))?;
     let seat = seat_of(d, &prior.account_id, user_id)?;
@@ -693,7 +657,6 @@ pub fn confirm_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
     run(d, run_id, user_id)
 }
 
-/// `approveRun`: an approver's yes, never the person who confirmed it. The last one needed sends the run.
 pub fn approve_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let prior = with(d.store, |c| run_row(c, run_id, false))?;
     let seat = seat_of(d, &prior.account_id, user_id)?;
@@ -755,9 +718,6 @@ pub fn approve_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
     run(d, run_id, user_id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Contractors and invoices
-
 fn contractor_cols() -> String {
     format!(
         "id::text, account_id::text, name, email, iban, wallet_address, onboarded, {}",
@@ -772,7 +732,6 @@ fn invoice_cols() -> String {
     )
 }
 
-/// `contractorView`: the IBAN shown by its last four characters only, with the contractor's invoices.
 fn contractor_view(r: &Row, invoices: &[Row]) -> Result<Json, Refusal> {
     let id = s(r, 0)?;
     let iban = o(r, 4)?;
@@ -792,7 +751,6 @@ fn contractor_view(r: &Row, invoices: &[Row]) -> Result<Json, Refusal> {
             ("createdAt", Json::str(t0(i, 7)?.iso())),
         ]));
     }
-    // `iban.slice(-4)`: the IBAN is ASCII once it has passed `isIbanRef`.
     let last4 = iban.as_deref().map(|v| {
         let units: Vec<u16> = v.encode_utf16().collect();
         String::from_utf16_lossy(
@@ -814,7 +772,6 @@ fn contractor_view(r: &Row, invoices: &[Row]) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `contractors`: the business's contractors, oldest first, each with its invoices.
 pub fn contractors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
@@ -846,7 +803,6 @@ pub fn contractors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json
     })
 }
 
-/// `contractor`: one contractor, read by a member of its business.
 pub fn contractor(d: &Deps<'_>, contractor_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| {
         c.query(
@@ -876,7 +832,6 @@ pub fn contractor(d: &Deps<'_>, contractor_id: &str, user_id: &str) -> Result<Js
     contractor_view(row, &invoices)
 }
 
-/// The fields a contractor is made of, by the business or by the contractor through a link.
 pub struct ContractorFields<'a> {
     pub name: &'a str,
     pub email: Option<&'a str>,
@@ -884,7 +839,6 @@ pub struct ContractorFields<'a> {
     pub wallet_address: Option<&'a str>,
 }
 
-/// `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`: no white space, one `@` with something before it, and a dot inside what follows.
 fn email_shaped(email: &str) -> bool {
     let ws = |c: char| js_trim(c.encode_utf8(&mut [0; 4])).is_empty();
     if email.chars().any(ws) {
@@ -901,8 +855,6 @@ fn email_shaped(email: &str) -> bool {
         .any(|(i, c)| c == '.' && i > 0 && i + 1 < domain.len())
 }
 
-/// `insertContractor`: the fields checked and normalised, then the row once by its id; the same id on other details is
-/// `bank.business_request_conflict`.
 fn insert_contractor(
     c: &mut impl GenericClient,
     account_id: &str,
@@ -967,7 +919,6 @@ fn insert_contractor(
     Ok(())
 }
 
-/// `addContractor`: a contractor the business adds. The same id on the same details is the same contractor.
 pub fn add_contractor(
     d: &Deps<'_>,
     account_id: &str,
@@ -986,7 +937,6 @@ pub fn add_contractor(
     contractor(d, contractor_id, user_id)
 }
 
-/// `isDate`: `YYYY-MM-DD`, a day the calendar has.
 fn is_date(raw: &str) -> bool {
     let b = raw.as_bytes();
     if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
@@ -1011,7 +961,6 @@ fn is_date(raw: &str) -> bool {
     (1..=days).contains(&day)
 }
 
-/// What `addInvoice` asks.
 pub struct NewInvoice<'a> {
     pub contractor_id: &'a str,
     pub user_id: &'a str,
@@ -1021,8 +970,6 @@ pub struct NewInvoice<'a> {
     pub due_date: Option<&'a str>,
 }
 
-/// `addInvoice`: an invoice against a contractor, in the business account's asset. The same id on the same terms is the
-/// same invoice.
 pub fn add_invoice(d: &Deps<'_>, ask: &NewInvoice<'_>) -> Result<Json, Refusal> {
     let number = js_trim(ask.number);
     if number.is_empty() || js_len(number) > 64 {
@@ -1091,7 +1038,6 @@ pub fn add_invoice(d: &Deps<'_>, ask: &NewInvoice<'_>) -> Result<Json, Refusal> 
     contractor(d, ask.contractor_id, ask.user_id)
 }
 
-/// `createInvite`: a one-use onboarding link. Only its hash is kept; the token is shown once.
 pub fn create_invite(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let seat = seat_of(d, account_id, user_id)?;
     need(&seat, "manage_team")?;
@@ -1117,7 +1063,6 @@ pub fn create_invite(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Js
     ]))
 }
 
-/// `inviteInfo`: the business's name, and whether the link is still open.
 pub fn invite_info(d: &Deps<'_>, token: &str) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -1137,8 +1082,6 @@ pub fn invite_info(d: &Deps<'_>, token: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `joinAsContractor`: the contractor adds themselves through the link, once, with their own payout IBAN and wallet.
-/// The same person again gets their contractor back.
 pub fn join_as_contractor(
     d: &Deps<'_>,
     token: &str,
@@ -1192,9 +1135,6 @@ pub fn join_as_contractor(
         ]))
     })
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Contractor batches
 
 struct BatchRow {
     id: String,
@@ -1279,7 +1219,6 @@ fn first_batch(rows: &[Row]) -> Result<BatchRow, Refusal> {
         .ok_or_else(|| Refusal::Other("the batch's write returned no row".to_owned()))
 }
 
-/// `batchView` as `batchView` in the router writes it.
 fn batch_view(c: &mut impl GenericClient, row: &BatchRow) -> Result<Json, Refusal> {
     let lines = c
         .query(
@@ -1332,14 +1271,12 @@ fn batch_view(c: &mut impl GenericClient, row: &BatchRow) -> Result<Json, Refusa
     ]))
 }
 
-/// `batch`: one batch, read by a member of its business.
 pub fn batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| batch_row(c, batch_id, false))?;
     seat_of(d, &row.account_id, user_id)?;
     with(d.store, |c| batch_view(c, &row))
 }
 
-/// `batches`: the business's newest 50 batches.
 pub fn batches(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
@@ -1364,7 +1301,6 @@ pub fn batches(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Re
 const REOPEN_LINES: &str = "UPDATE bank.business_contractor_invoices SET status = $2 WHERE id IN \
      (SELECT invoice_id FROM bank.business_contractor_batch_lines WHERE batch_id = $1::text::uuid)";
 
-/// `sendBatch`: the batch's one instruction to the payout rail, and its answer recorded with its invoices.
 fn send_batch(d: &Deps<'_>, row: &BatchRow, partner: Option<&Held<'_>>) -> Result<(), Refusal> {
     let Some(partner) = partner else {
         return Err(no_partner());
@@ -1431,7 +1367,6 @@ fn send_batch(d: &Deps<'_>, row: &BatchRow, partner: Option<&Held<'_>>) -> Resul
     })
 }
 
-/// What `payBatch` asks.
 pub struct PayBatch<'a> {
     pub account_id: &'a str,
     pub user_id: &'a str,
@@ -1439,9 +1374,6 @@ pub struct PayBatch<'a> {
     pub invoice_ids: Vec<String>,
 }
 
-/// `payBatch`: pays a batch of open invoices. The intent row is written first, with its key and the business's
-/// approval rule fixed then. With approvals needed it waits for them; otherwise it goes to the partner's payout rail
-/// now, as one instruction; with no partner it is kept refused `rail.bank`.
 #[allow(
     clippy::too_many_lines,
     reason = "one step after another, as the TypeScript's one method takes them"
@@ -1463,25 +1395,7 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
     need(&seat, "propose")?;
     let partner = seat::partner_of(d, &seat);
     if let Some(prior) = with(d.store, |c| batch_row_or_none(c, ask.batch_id, false))? {
-        let lines: Vec<String> = with(d.store, |c| {
-            c.query(
-                "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
-                  WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
-                &[&prior.id],
-            )
-            .map_err(|e| pg(&e))?
-            .iter()
-            .map(|r| s(r, 0))
-            .collect()
-        })?;
-        if prior.account_id != ask.account_id || lines != ids {
-            return Err(conflict("batch"));
-        }
-        if prior.status == "sending" {
-            money_may_move(d)?;
-            send_batch(d, &prior, partner.as_ref())?;
-        }
-        return batch(d, &prior.id, ask.user_id);
+        return replay_batch(d, ask, &ids, &prior, partner.as_ref());
     }
     if seat.status != "active" {
         return Err(closed());
@@ -1490,7 +1404,7 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
         money_may_move(d)?;
     }
     let rules = with(d.store, |c| seat::rule_list(c, ask.account_id))?;
-    let created = in_tx(d.store, |tx| {
+    let (created, made_by_twin) = in_tx(d.store, |tx| {
         let invoices = tx
             .query(
                 "SELECT i.id::text, i.account_id::text, i.status, i.amount::text, i.asset_id, c.iban \
@@ -1500,6 +1414,9 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
                 &[&ids],
             )
             .map_err(|e| pg(&e))?;
+        if let Some(prior) = batch_row_or_none(tx, ask.batch_id, false)? {
+            return Ok((prior, true));
+        }
         let mut total = Amount::ZERO;
         let mut foreign = invoices.len() != ids.len();
         let (mut taken, mut no_iban, mut other_asset) = (false, false, false);
@@ -1559,7 +1476,6 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
             "refused"
         };
         let refused = status == "refused";
-        // The intent row, before anything reaches the partner.
         let rows = tx
             .query(
                 &format!(
@@ -1603,16 +1519,45 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
             )
             .map_err(|e| pg(&e))?;
         }
-        first_batch(&rows)
+        Ok((first_batch(&rows)?, false))
     })?;
+    if made_by_twin {
+        return replay_batch(d, ask, &ids, &created, partner.as_ref());
+    }
     if created.status == "sending" {
         send_batch(d, &created, partner.as_ref())?;
     }
     batch(d, ask.batch_id, ask.user_id)
 }
 
-/// `approveBatch`: one distinct approver's yes, never the person who made the batch. The last one needed sends it to
-/// the payout rail; with no partner it is refused `rail.bank` and its invoices are open again.
+fn replay_batch(
+    d: &Deps<'_>,
+    ask: &PayBatch<'_>,
+    ids: &[String],
+    prior: &BatchRow,
+    partner: Option<&Held<'_>>,
+) -> Result<Json, Refusal> {
+    let lines: Vec<String> = with(d.store, |c| {
+        c.query(
+            "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
+              WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
+            &[&prior.id],
+        )
+        .map_err(|e| pg(&e))?
+        .iter()
+        .map(|r| s(r, 0))
+        .collect()
+    })?;
+    if prior.account_id != ask.account_id || lines != ids {
+        return Err(conflict("batch"));
+    }
+    if prior.status == "sending" {
+        money_may_move(d)?;
+        send_batch(d, prior, partner)?;
+    }
+    batch(d, &prior.id, ask.user_id)
+}
+
 pub fn approve_batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let prior = with(d.store, |c| batch_row(c, batch_id, false))?;
     let seat = seat_of(d, &prior.account_id, user_id)?;
@@ -1696,10 +1641,6 @@ pub fn approve_batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json
     batch(d, batch_id, user_id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Crypto payroll
-
-/// `walletConnectMessage`: the exact text the business's wallet signs to connect it. It moves nothing.
 pub fn wallet_connect_message(account_id: &str, address: &str, offer_id: &str) -> String {
     [
         "INTAFACED business payroll wallet".to_owned(),
@@ -1711,13 +1652,11 @@ pub fn wallet_connect_message(account_id: &str, address: &str, offer_id: &str) -
     .join("\n")
 }
 
-/// One payslip a run's message names.
 pub struct Slip<'a> {
     pub wallet_address: &'a str,
     pub amount: Amount,
 }
 
-/// What `payrollRunMessage` names.
 pub struct RunMessage<'a> {
     pub run_key: &'a str,
     pub business: &'a str,
@@ -1728,8 +1667,6 @@ pub struct RunMessage<'a> {
     pub total: Amount,
 }
 
-/// `payrollRunMessage`: the exact text the business's wallet signs for one month's run: its key, every payee and
-/// amount, and the total.
 pub fn payroll_run_message(m: &RunMessage<'_>) -> String {
     let mut out = vec![
         "INTAFACED crypto payroll run".to_owned(),
@@ -1754,7 +1691,6 @@ pub fn payroll_run_message(m: &RunMessage<'_>) -> String {
     out.join("\n")
 }
 
-/// `walletOf`: the business's connected wallet and when, none before one is.
 fn wallet_of(d: &Deps<'_>, account_id: &str) -> Result<Option<(String, Instant)>, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -1776,14 +1712,11 @@ fn wallet_view((address, connected_at): (String, Instant)) -> Json {
     ])
 }
 
-/// `wallet`: the business's own wallet, or null.
 pub fn wallet(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     Ok(wallet_of(d, account_id)?.map_or(Json::Null, wallet_view))
 }
 
-/// `walletOffer`: the message the business's own wallet signs to connect it. Each offer is new; nothing is connected
-/// until it is signed.
 pub fn wallet_offer(
     d: &Deps<'_>,
     account_id: &str,
@@ -1815,7 +1748,6 @@ pub fn wallet_offer(
     ]))
 }
 
-/// `connectWallet`: connects the wallet that signed the offer; another signer is refused and nothing changes.
 pub fn connect_wallet(
     d: &Deps<'_>,
     offer_id: &str,
@@ -1873,7 +1805,6 @@ fn payroll_not_found() -> Refusal {
     )
 }
 
-/// `payrollView` as `payrollView` in the router writes it: the members, and the newest 24 runs with their payslips.
 fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
         let p = c
@@ -1981,7 +1912,6 @@ fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
     })
 }
 
-/// `payrolls`: the business's payrolls, oldest first.
 pub fn payrolls(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     let ids = with(d.store, |c| {
@@ -2002,7 +1932,6 @@ pub fn payrolls(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ))
 }
 
-/// What `createPayroll` asks.
 pub struct NewPayroll<'a> {
     pub account_id: &'a str,
     pub user_id: &'a str,
@@ -2012,8 +1941,6 @@ pub struct NewPayroll<'a> {
     pub members: Vec<(String, Amount)>,
 }
 
-/// `createPayroll`: a recurring payroll of contractors with a wallet, paid monthly on a day from the business's own
-/// wallet. The same id on the same name is the same payroll.
 pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusal> {
     let name = js_trim(ask.name);
     if name.is_empty() || js_len(name) > 128 {
@@ -2116,7 +2043,6 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
     payroll_view(d, ask.payroll_id)
 }
 
-/// `/^\d{4}-(0[1-9]|1[0-2])$/`.
 fn is_period(p: &str) -> bool {
     let b = p.as_bytes();
     b.len() == 7
@@ -2128,8 +2054,6 @@ fn is_period(p: &str) -> bool {
         )
 }
 
-/// `prepareRun`: one month's run, its payslips and the message the business's own wallet signs, under the run key. The
-/// same month again is the same run; nothing is sent, held or posted.
 pub fn prepare_run(
     d: &Deps<'_>,
     payroll_id: &str,
@@ -2203,8 +2127,6 @@ pub fn prepare_run(
             total,
         });
         let run_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
-        // No conflict target: run_key and (payroll_id, period) name the same run (business_crypto_payroll_runs_key_ck),
-        // so a racing loser on either key gets nothing back here instead of 23505, whatever the isolation level.
         let made = tx
             .query(
                 "INSERT INTO bank.business_crypto_payroll_runs \
@@ -2239,8 +2161,6 @@ pub fn prepare_run(
     payroll_view(d, payroll_id)
 }
 
-/// `signRun`: the business's own wallet, as connected now, signs the run. Any other signer is refused and the run stays
-/// unsigned.
 pub fn sign_run(
     d: &Deps<'_>,
     run_id: &str,
@@ -2269,7 +2189,6 @@ pub fn sign_run(
     if status == "signed" {
         return payroll_view(d, &payroll_id);
     }
-    // Signed by the business's own wallet as it is now: a run prepared for a wallet since replaced is not signed by it.
     if wallet_of(d, &account_id)?.is_none_or(|(now, _)| now != wallet) {
         return Err(refuse(
             "bank.payroll_wallet_missing",

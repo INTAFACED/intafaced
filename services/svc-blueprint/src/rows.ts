@@ -7,16 +7,6 @@ import {
   visibilitySchema,
 } from '@intafaced/contracts/blueprint';
 
-/**
- * The rows `BlueprintService` checks as it reads them. Their own file so the Rust port's recorder
- * (`crates/svc-blueprint/scripts/record-door.mjs`) reads the same schemas the service runs.
- */
-
-/**
- * `blueprints.profile` as stored. Every write goes through
- * `blueprintProfileSchema` first; `loose` keeps any key a row holds beyond it,
- * so a read returns the stored object unchanged.
- */
 export const StoredProfile = blueprintProfileSchema.extend({ guardrails: guardrailsSchema.loose() }).loose();
 
 export const BlueprintRow = z.object({

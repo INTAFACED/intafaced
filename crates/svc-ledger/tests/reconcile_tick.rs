@@ -1,5 +1,3 @@
-//! The hourly tick with no book: `scheduled-reconcile-tick.test.ts`'s "returned result" and "staleness reporting"
-//! cases and its fake-ledger real-book cases, case for case, against a ledger that records what it is asked.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -26,7 +24,6 @@ const INCOMPLETE_LOG: &str = "LEDGER RECONCILIATION INCOMPLETE — the book was 
 const UNPROVEN_LOG: &str = "LEDGER RECONCILIATION UNPROVEN — posting frozen after consecutive incomplete runs, operator attention required";
 const STALE_LOG: &str = "LEDGER RECONCILIATION STALE — the book is NOT verified, posting unchanged, operator attention required";
 const HOUR: i64 = 3_600_000;
-/// 2026-10-14T12:00:00.000Z.
 const NOW: i64 = 1_791_979_200_000;
 
 fn now() -> i64 {
@@ -72,7 +69,6 @@ impl Sink {
     }
 }
 
-/// A ledger that records every freeze and alert it is asked for.
 #[derive(Default)]
 struct Recording {
     froze: RefCell<Vec<(String, String)>>,
@@ -81,7 +77,6 @@ struct Recording {
     durable: Option<Cell<Result<i64, ()>>>,
     freeze_fails: Option<StoreError>,
     halted: Option<bool>,
-    /// A due-controls hook that throws, and whether it was called; none without one.
     controls_throw: bool,
     controls_called: Cell<bool>,
 }
@@ -370,7 +365,7 @@ fn the_nth_incomplete_run_in_a_row_freezes_as_unproven_and_every_one_alerts() {
     go();
     go();
     assert!(ledger.froze.borrow().is_empty());
-    go(); // backed off
+    go();
     assert_eq!(ledger.alerted.borrow().len(), 2);
     go();
     assert_eq!(
@@ -409,18 +404,18 @@ fn backoff_spans_ticks_and_one_ok_run_resets_it() {
         )
         .unwrap();
     };
-    go(incomplete); // run 1, skip 0
-    go(incomplete); // run 2, skip 1
+    go(incomplete);
+    go(incomplete);
     assert_eq!(runs.get(), 2);
-    go(green); // skipped
+    go(green);
     assert_eq!(runs.get(), 2);
-    go(incomplete); // run 3, skip 3
+    go(incomplete);
     assert_eq!(runs.get(), 3);
     go(green);
     go(green);
     go(green);
     assert_eq!(runs.get(), 3);
-    go(green); // run 4: ok resets
+    go(green);
     assert_eq!(runs.get(), 4);
     assert_eq!((state.consecutive_incomplete, state.skip_ticks), (0, 0));
 }
@@ -473,8 +468,6 @@ fn a_freeze_write_that_fails_is_returned_and_never_claimed_as_frozen() {
     assert_eq!(e.message, "posting_freeze write failed");
     assert!(sink.fatal().is_empty());
 }
-
-// ── staleness reporting ─────────────────────────────────────────────────────────────────────────────────────────────
 
 fn with_last(last: LastVerified) -> Recording {
     Recording {
@@ -630,7 +623,6 @@ fn an_operator_freeze_already_standing_is_left_and_the_stale_page_still_goes_out
     assert_eq!(sink.messages(), [STALE_LOG]);
 }
 
-/// `runs due controls from the tick and does not freeze when that hook throws` (`reconciliation-controls.test.ts`).
 #[test]
 fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
     let sink = Sink::default();
@@ -648,4 +640,33 @@ fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
     .unwrap();
     assert!(ledger.controls_called.get());
     assert!(ledger.froze.borrow().is_empty());
+}
+
+#[test]
+fn a_recorded_mismatch_ends_the_incomplete_streak() {
+    let sink = Sink::default();
+    let ledger = Recording {
+        durable: Some(Cell::new(Ok(0))),
+        ..Recording::default()
+    };
+    let mut state = TickState::new(NOW);
+    let mut step = |run: fn() -> Result<SnapshotRun, StoreError>, durable| {
+        ledger.durable.as_ref().unwrap().set(Ok(durable));
+        tick(&run, &ledger, &sink.logger(), &mut state, &options(None, 3)).unwrap();
+    };
+
+    step(incomplete, 1);
+    step(incomplete, 2);
+    step(mismatch, 2);
+    step(mismatch, 0);
+    // The operator has thawed posting; the timer keeps its state.
+    step(incomplete, 1);
+
+    let counts: Vec<_> = ledger
+        .alerted
+        .borrow()
+        .iter()
+        .map(|alert| alert.consecutive_incomplete)
+        .collect();
+    assert_eq!((counts, ledger.froze.borrow().len()), (vec![1, 2, 1], 0));
 }

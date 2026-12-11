@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
 import { useApi } from '../../session';
@@ -36,18 +36,10 @@ type Outcome =
   | { kind: 'refused'; message: string };
 
 const NATIVE = 'native';
-/** How long the panel waits for a sent transfer to be mined before it says its fee is not known. */
 const FEE_WAIT_MS = 120_000;
 
-/** A sent transfer's network fee: waiting for the chain, read from its receipt, or not known (never shown as 0). */
 type SentFee = { kind: 'waiting' } | { kind: 'known'; units: bigint } | { kind: 'unknown' };
 
-/**
- * Send: the network's own currency from the connected wallet to an address (D-portfolio-wallet-03, D-swap-12). The
- * wallet builds, signs and sends the transaction itself; nothing posts to the ledger. Review shows every line first, and
- * a new address needs its last four characters typed. A name is never guessed into an address: with no name service
- * connected it says so. `to` and `token` arrive pre-filled from a scanned code; nothing is chosen for the person.
- */
 export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to?: string; token?: string }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
@@ -57,32 +49,32 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const api = useMemo(() => createProtocolApi(transport), [transport]);
   const network = networkLabel(APP_CHAIN_ID).name;
   const native = nativeCurrency(APP_CHAIN_ID);
-  // Tokens come from the pools the network's factory lists; the network's own currency is always there.
   const pairs = useResource((signal) => api.ammPairs(signal), 'send:pairs');
   const listed = pairs.resource.status === 'ready' ? pairs.resource.data.tokens : [];
   const askedListed = askedToken ? listed.find((entry) => entry.address.toLowerCase() === askedToken.toLowerCase()) : undefined;
   const [token, setToken] = useState('');
-  useEffect(() => {
+  const [askedSeen, setAskedSeen] = useState<typeof askedListed>(undefined);
+  if (askedListed !== askedSeen) {
+    setAskedSeen(askedListed);
     if (askedListed) setToken(askedListed.address);
-  }, [askedListed]);
+  }
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState(prefilledTo);
-  // A new pre-filled address (another scanned code) replaces the old one and closes any review of the old one.
-  useEffect(() => {
-    setTo(prefilledTo);
-    setReviewing(false);
-  }, [prefilledTo]);
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [prefilledSeen, setPrefilledSeen] = useState(prefilledTo);
+  if (prefilledTo !== prefilledSeen) {
+    setPrefilledSeen(prefilledTo);
+    setTo(prefilledTo);
+    setReviewing(false);
+  }
   const [typed, setTyped] = useState('');
   const [contract, setContract] = useState<Contract>('checking');
   const [ticked, setTicked] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const asked = useRef(0);
-  /** The send whose fee is being read; another send or an edit of the form ends that read. */
   const feeFor = useRef<string | null>(null);
 
-  /** Reads the sent transfer's receipt from the chain through the wallet, and shows the fee it paid or "not known". */
   const readFee = async (hash: string) => {
     const mined = await waitMined(
       (h) => wallet.read('eth_getTransactionReceipt', [h]),
@@ -109,7 +101,6 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
         })();
   const units = chosen ? toBaseUnits(amount, chosen.decimals) : null;
   const ready = wallet.status === 'connected' && wallet.address !== null && wallet.guard?.ok === true;
-  // A code that asked for a token this list does not hold is never paid in another currency instead.
   const canReview = ready && destination.kind === 'address' && (!askedToken || askedListed !== undefined);
   const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
     set(event.target.value);
@@ -138,7 +129,6 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const send = async () => {
     if (destination.kind !== 'address' || !wallet.address || units === null) return;
     setOutcome({ kind: 'busy' });
-    // A send is a signing action: the representation gate runs first and never fails open.
     const gate = await signingGate(api, wallet.address);
     if (gate.kind === 'refused') {
       setReviewing(false);
@@ -155,7 +145,6 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
         : { kind: 'transaction', to: destination.address, value: toHexValue(units) },
     );
     if (result.status === 'sent') {
-      // Kept in this browser so Activity shows it while it is pending, and a speed-up or cancel can name it.
       recordSent(APP_CHAIN_ID, wallet.address, {
         hash: result.hash,
         sentAt: Date.now(),
@@ -216,7 +205,6 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
             <select
               value={token}
               onChange={edit(setToken)}
-              // A code that asked for one token is paid in that token only.
               disabled={askedListed !== undefined}
               aria-labelledby="wallet-send-token-label"
               aria-describedby="wallet-send-token-note"

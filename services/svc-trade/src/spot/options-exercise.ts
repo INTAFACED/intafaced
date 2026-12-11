@@ -1,17 +1,5 @@
-/**
- * Options exercise / assignment / expiry mill (R-E5 / PTX-M11-R08).
- *
- * Hitch: European cash classification from an owner decimal fixing only.
- * Blank TRADE_OPTIONS_SETTLEMENT_FIXING → `trade.options_fixing_unconfigured`.
- * Blank settlement asset (law stamp or explicit asset) → `trade.options_settlement_law_unset`.
- * lastTrade / mark are accepted only so tests can prove they are ignored.
- * Never last trade as fixing. Never invent a settlement asset, multiplier, ATM
- * treatment, or options ledger recipe. PX-S08-O02 stays open — this mill does
- * not post. Listing gates in `options-listing.ts` stay refuse-closed (R-E8).
- *
- * Idempotent on outcome id (`option-exercise|assign|expire:${positionId}`).
- */
-import { formatAmount, parseAmount, type Amount, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   OPTIONS_FIXING_UNCONFIGURED,
   OPTIONS_SETTLEMENT_LAW_UNSET,
@@ -21,7 +9,7 @@ import {
 } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, OPTIONS_TERMS_INCOMPLETE };
+export { OPTIONS_TERMS_INCOMPLETE };
 
 export type OptionsExerciseKind = 'exercise' | 'assignment' | 'expire';
 
@@ -37,7 +25,7 @@ export function optionsExpiryIdFor(positionId: string): string {
   return `option-expire:${positionId}`;
 }
 
-export function optionsOutcomeIdFor(kind: OptionsExerciseKind, positionId: string): string {
+function optionsOutcomeIdFor(kind: OptionsExerciseKind, positionId: string): string {
   if (kind === 'exercise') return optionsExerciseIdFor(positionId);
   if (kind === 'assignment') return optionsAssignmentIdFor(positionId);
   return optionsExpiryIdFor(positionId);
@@ -96,10 +84,6 @@ function parseOwnerDecimal(raw: string | null | undefined): Amount | null {
   }
 }
 
-/**
- * European cash ITM/OTM from owner fixing vs strike. ATM is owner law
- * (PX-S08-O04) — refuse rather than invent auto-exercise.
- */
 export function classifyEuropeanCash(input: {
   readonly optionType: OptionType;
   readonly side: 'long' | 'short';
@@ -116,11 +100,6 @@ export function classifyEuropeanCash(input: {
   return { kind: input.side === 'long' ? 'exercise' : 'assignment' };
 }
 
-/**
- * One-series expiry job. Does not post. Does not invent a settlement price
- * from last trade, mark, or depth. Does not invent a settlement asset from
- * the opaque TRADE_OPTIONS_SETTLEMENT_ASSET_LAW stamp.
- */
 export async function runOptionsExerciseJob(input: {
   readonly kind: MarketKind;
   readonly optionType: OptionType | null;
@@ -128,23 +107,14 @@ export async function runOptionsExerciseJob(input: {
   readonly strike: Amount | null;
   readonly expiryAt: Date | null;
   readonly now: Date;
-  /** Opaque P0-05 stamp (`TRADE_OPTIONS_SETTLEMENT_ASSET_LAW`). Empty refuses. */
   readonly settlementAssetLawConfigured: string | null | undefined;
-  /** Opaque D7 stamp (`TRADE_OPTIONS_SETTLEMENT_FIXING`). Empty refuses. */
   readonly settlementFixingConfigured: string | null | undefined;
-  /** Owner-published settlement/fixing price (decimal string). Empty refuses. */
   readonly ownerSettlementPrice: string | null | undefined;
-  /**
-   * Owner-named settlement asset. Empty refuses. NEVER parsed from the law stamp.
-   * Production omits this (SOCKET §13).
-   */
   readonly settlementAsset: string | null | undefined;
-  /** MUST NOT be used. Present so tests can prove last-trade is not settlement. */
   readonly lastTradePrice?: string | null;
-  /** MUST NOT be used. Present so tests can prove mark is not settlement. */
   readonly markPrice?: string | null;
   readonly positions: readonly OptionsExercisePosition[];
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  readonly ledger: RecipePoster;
 }): Promise<OptionsExerciseJobResult> {
   void input.lastTradePrice;
   void input.markPrice;
@@ -218,7 +188,6 @@ export async function runOptionsExerciseJob(input: {
       fixing,
     });
     if (classified.kind === 'refused') {
-      // ATM treatment is owner law (PX-S08-O04) — omit, never auto-exercise/expire.
       continue;
     }
     outcomes.push({

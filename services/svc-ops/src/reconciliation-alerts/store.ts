@@ -38,14 +38,11 @@ import type { CorrectiveTxPort } from './transactions-client.js';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
 const SOURCE = 'ledger.reconciliation_evaluations';
-/** The actor the timeline names for what the feed did; a person is always their own user id. */
-export const FEED_ACTOR = 'system:reconciliation-feed';
-/** The actor for what the evaluator decided on its own: a reopen and an automatic resolve. The events say `auto` too. */
-export const AUTO_ACTOR = 'auto';
+const FEED_ACTOR = 'system:reconciliation-feed';
+const AUTO_ACTOR = 'auto';
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-/** The hash an acceptance freezes: SHA-256 (hex) of the evidence as the contract orders it. */
-export const evidenceHash = (evidence: unknown): string => sha256(opsAlertEvidenceCanonical(evidence));
+const evidenceHash = (evidence: unknown): string => sha256(opsAlertEvidenceCanonical(evidence));
 const LIVE = ['open', 'acknowledged'] as const;
 
 interface AlertRow {
@@ -112,20 +109,13 @@ const ALERT_COLUMNS = (sql: Queryable, now: Date) => sql`
 const iso = (date: Date): string => date.toISOString();
 
 export interface ReconciliationAlertStoreOptions {
-  /** Owner value: how often a still-failing alert may notify again. Null is blank: nothing is re-sent. */
   readonly repeatSeconds: number | null;
   readonly now?: () => Date;
   readonly newId?: () => string;
-  /** identity's approval consumer; without it an acceptance refuses `action_approval.identity_unwired`. */
   readonly approvals?: ApprovalConsumer;
-  /** The ledger's `transactionsExist` door; without it a fix refuses `ops.resolve_ledger_unavailable`. */
   readonly correctiveTx?: CorrectiveTxPort;
 }
 
-/**
- * The reconciliation alert store (OPS-reconciliation-03). Every write is one transaction; every evaluation is taken once
- * by run id, so reading the feed again from an older cursor changes nothing. No call here holds or moves a balance.
- */
 export class ReconciliationAlertStore {
   private readonly now: () => Date;
   private readonly newId: () => string;
@@ -149,7 +139,6 @@ export class ReconciliationAlertStore {
     return row?.cursor_finished_at && row.cursor_run_id ? { finishedAt: row.cursor_finished_at, id: row.cursor_run_id } : null;
   }
 
-  /** A read succeeded: the source is ok and the cursor moves to where the page ended (never backwards). */
   async recordRead(next: ReconciliationEvaluationCursor | null): Promise<void> {
     const at = this.now();
     await this.sql`
@@ -162,7 +151,6 @@ export class ReconciliationAlertStore {
     `;
   }
 
-  /** A read failed: the source is unavailable since the first failure in a row; the cursor stays. */
   async recordFailure(message: string): Promise<void> {
     const at = this.now();
     await this.sql`
@@ -188,12 +176,6 @@ export class ReconciliationAlertStore {
     return row?.last_ok_at ? { status: 'ok', readAt: iso(row.last_ok_at) } : { status: 'never_read' };
   }
 
-  /**
-   * Takes one settled evaluation: counts it against its period, then for each alert it raises (a failing asset to
-   * finance, a run that could not finish to the platform team) counts the live alert, reopens a resolved one, leaves an
-   * accepted one with the same figures frozen, or opens a new one. A passing run resolves every live alert of its control
-   * and period automatically. Returns false when the run was already taken.
-   */
   async ingest(evaluation: ReconciliationEvaluation): Promise<boolean> {
     const { run } = evaluation;
     if (run.status === 'started') return false;
@@ -219,7 +201,6 @@ export class ReconciliationAlertStore {
     })) as boolean;
   }
 
-  /** A passing run resolves each live alert of its control and period, FAIL and ERROR alike, naming the run. */
   private async autoResolve(tx: TransactionSql, evaluation: ReconciliationEvaluation, now: Date): Promise<void> {
     const { run } = evaluation;
     const resolved = await tx<{ id: string; version: number }[]>`
@@ -270,9 +251,7 @@ export class ReconciliationAlertStore {
       asset,
     };
     const finishedAt = evaluation.finishedAt;
-    // One live alert per fingerprint; the lock makes two feed readers count a failure once, never open two alerts.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.reconciliation_alert:${run.controlId}:${target.cause}:${assetId ?? ''}:${run.periodStart}`}))`;
-    // The newest alert of this fingerprint, whatever its state.
     const [latest] = await tx<{ id: string; state: OpsAlert['state']; last_notice_at: Date | null; snoozed: boolean }[]>`
       SELECT a.id, a.state, a.last_notice_at, EXISTS (
         SELECT 1 FROM ops.reconciliation_alert_snoozes s
@@ -285,8 +264,6 @@ export class ReconciliationAlertStore {
        LIMIT 1
        FOR UPDATE OF a
     `;
-    // An accepted discrepancy is frozen: a failure with the figures any accepted alert of this fingerprint froze changes
-    // nothing, whatever alert came after it; different figures count on the live alert, reopen, or open a new one.
     if (target.cause === 'fail') {
       const accepted = await tx<{ evidence: OpsAlert['evidence'] }[]>`
         SELECT a.evidence FROM ops.reconciliation_alerts a
@@ -316,8 +293,6 @@ export class ReconciliationAlertStore {
       return;
     }
     if (latest?.state === 'resolved') {
-      // A repeat failure in the period reopens the resolved alert: the acknowledgement and resolution clear (the timeline
-      // keeps both) and the in-console notice goes again unless a snooze is in force.
       const notice = repeatNotice({ repeatSeconds: 0, lastNoticeAt: null, now, snoozed: latest.snoozed });
       const sent = notice === 'sent';
       const [reopened] = await tx<{ version: number }[]>`
@@ -432,10 +407,6 @@ export class ReconciliationAlertStore {
     };
   }
 
-  /**
-   * One founder takes an open alert. Compare and set on the state: of two at once one wins and the other is refused
-   * `ops.alert_state_illegal` with the alert unchanged. The same key from the same founder answers the stored result.
-   */
   async acknowledge(input: { alertId: string; actor: string; note: string; key: string }): Promise<OpsAlertDetail> {
     return this.write(input.key, input.alertId, 'acknowledged', input.actor, async (tx, now) => {
       const moved = await tx<{ version: number }[]>`
@@ -465,7 +436,6 @@ export class ReconciliationAlertStore {
     });
   }
 
-  /** Mutes notices until `endsAt`; the alert still counts. A new snooze replaces the one in force, which stays readable. */
   async snooze(input: { alertId: string; actor: string; endsAt: string; reason: string | null; key: string }): Promise<OpsAlertDetail> {
     return this.write(input.key, input.alertId, 'snoozed', input.actor, async (tx, now) => {
       const state = await this.liveState(tx, input.alertId);
@@ -498,10 +468,6 @@ export class ReconciliationAlertStore {
     });
   }
 
-  /**
-   * Lifts the snooze in force on an open or acknowledged alert. With none in force it changes nothing and answers the
-   * alert as it is. A resolved or accepted alert has none: resolving and accepting end it.
-   */
   async unsnooze(input: { alertId: string; actor: string; key: string }): Promise<OpsAlertDetail> {
     return this.write(input.key, input.alertId, 'unsnoozed', input.actor, async (tx, now) => {
       const state = await this.liveState(tx, input.alertId);
@@ -528,13 +494,6 @@ export class ReconciliationAlertStore {
     });
   }
 
-  /**
-   * One founder resolves a live FAIL alert as fixed, linking the corrective ledger transactions. Each id is first checked
-   * with the ledger's `transactionsExist` door: an id the ledger never booked refuses `ops.resolve_transaction_not_found`
-   * and a door that cannot answer refuses `ops.resolve_ledger_unavailable`, both with nothing changed. Then compare and set
-   * on the state, as acknowledge does. A platform (ERROR) alert resolves only when a later run passes. The same key from
-   * the same founder answers the stored result without asking the ledger again.
-   */
   async resolveFixed(input: {
     alertId: string;
     actor: string;
@@ -597,12 +556,6 @@ export class ReconciliationAlertStore {
     });
   }
 
-  /**
-   * Accepts a live FAIL discrepancy two founders approved. A blank note refuses before any approval is spent. The evidence
-   * the approval signed must still be the alert's evidence: if a later run changed it, the acceptance is refused and the
-   * approval is not spent. Then identity spends the approval (proposed by `requesterId`, approved by another founder) and
-   * the alert freezes: state, note, both names and the evidence hash. Replaying the same approval answers the stored result.
-   */
   async accept(input: {
     alertId: string;
     requesterId: string;
@@ -611,7 +564,6 @@ export class ReconciliationAlertStore {
     approvalId: string;
     operationId: string;
   }): Promise<OpsAlertDetail> {
-    // The note is stored and hashed exactly as the approval bound it; only the blank check trims.
     const note = input.note;
     if (!note.trim()) {
       throw new OpsError(OPS_RESOLVE_NOTE_REQUIRED, 'Accepting a discrepancy needs a note. Nothing was changed and no approval was spent.');
@@ -671,7 +623,6 @@ export class ReconciliationAlertStore {
     });
   }
 
-  /** Ledger reconcile runs that could not finish, newest received first, as `ledger.reconciliation_run.failed` brought them. */
   async incidents(limit: number): Promise<OpsPlatformIncident[]> {
     const rows = await this.sql<
       {
@@ -699,7 +650,6 @@ export class ReconciliationAlertStore {
     }));
   }
 
-  /** Why a resolve or accept does not fit the alert as it stands now. */
   private async illegal(tx: TransactionSql, alertId: string, move: string): Promise<OpsError> {
     const current = await this.get(alertId, tx);
     const { alert } = current;
@@ -712,7 +662,6 @@ export class ReconciliationAlertStore {
     return new OpsError(OPS_ALERT_STATE_ILLEGAL, `This alert is ${alert.state}, so it cannot be ${move}. Nothing was changed.`);
   }
 
-  /** Each evaluated period, newest first. Green only when evaluated and no alert in it is open or acknowledged. */
   async periods(input: OpsReconciliationPeriodsInput): Promise<OpsReconciliationPeriods> {
     const rows = await this.sql<
       {
@@ -760,7 +709,6 @@ export class ReconciliationAlertStore {
     apply: (tx: TransactionSql, now: Date) => Promise<void>,
   ): Promise<OpsAlertDetail> {
     return (await this.sql.begin(async (tx) => {
-      // One key at a time, so a retried request waits for the first and then answers its stored result.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.reconciliation_alert_key:${key}`}))`;
       const [used] = await tx<{ alert_id: string; kind: string; actor: string }[]>`
         SELECT alert_id, kind, actor FROM ops.reconciliation_alert_timeline WHERE idempotency_key = ${key}
@@ -776,7 +724,6 @@ export class ReconciliationAlertStore {
     })) as OpsAlertDetail;
   }
 
-  /** Resolving and accepting end the snooze in force; it stays readable as expired. */
   private async endSnooze(tx: TransactionSql, alertId: string, now: Date): Promise<void> {
     await tx`UPDATE ops.reconciliation_alert_snoozes SET expired_at = ${now} WHERE alert_id = ${alertId} AND expired_at IS NULL`;
   }

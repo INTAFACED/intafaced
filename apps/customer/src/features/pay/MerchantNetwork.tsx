@@ -4,7 +4,8 @@ import { payCopy, PayCopy } from './copy';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, ChoiceGroup as Tabs } from '@intafaced/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import { Field } from './ui-kit';
 import type { BusinessPayApi } from './pay-api';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status } from './components';
@@ -19,6 +20,7 @@ import {
   PAY_SUBMERCHANT_PERMISSION_LIST,
   PAY_SUBMERCHANT_PERMISSION_HISTORY,
 } from '@intafaced/contracts/pay-submerchant-permission-procedures';
+import { Stamp } from '../../shared/Stamp';
 
 export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
@@ -42,7 +44,7 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
         description={payCopy.t('theServiceResolvesYourOwnMerchantNode')}
         action={
           <Button
-            variant="secondary"
+            tone="secondary"
             onClick={() => {
               setNode(merchantId);
               setOpened('');
@@ -58,7 +60,7 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={children.resource} retry={children.reload} empty={payCopy.t('noDirectChildrenReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('directSubMerchants')}
                 headers={[
                   payCopy.t('merchantUser'),
@@ -73,21 +75,19 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
                   <tr key={child.id}>
                     <td>
                       {child.id}
-                      <small className="lt-hint">{child.userId}</small>
+                      {child.userId === null ? null : <small className="lt-hint">{child.userId}</small>}
                     </td>
-                    <td>{child.kybStatus}</td>
+                    <td>{child.kybStatus ?? payCopy.t('notPublished')}</td>
                     <td>{child.feeBps === null ? payCopy.t('notPublished') : payCopy.t('bps', { feeBps: child.feeBps })}</td>
-                    <td>{child.settlingParty}</td>
-                    <td>
-                      <Status value={child.status} />
-                    </td>
+                    <td>{child.settlingParty ?? payCopy.t('notPublished')}</td>
+                    <td>{child.status === null ? payCopy.t('notPublished') : <Status value={child.status} />}</td>
                     <td>
                       <div className="lt-actions">
-                        <Button variant="ghost" onClick={() => setOpened(child.id)}>
+                        <Button tone="quiet" onClick={() => setOpened(child.id)}>
                           <PayCopy k="details" />
                         </Button>
                         <Button
-                          variant="ghost"
+                          tone="quiet"
                           onClick={() => {
                             setNode(child.id);
                             setOpened('');
@@ -99,7 +99,7 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -111,13 +111,13 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
             <PayDetails
               values={[
                 [payCopy.t('merchant'), data.id],
-                [payCopy.t('user'), data.userId],
+                [payCopy.t('user'), data.userId ?? payCopy.t('notPublished')],
                 [payCopy.t('parent'), data.parentMerchantId ?? payCopy.t('root')],
                 [payCopy.t('depth'), String(data.depth)],
                 [payCopy.t('acquiringMode'), data.mode],
-                [payCopy.t('state'), data.status],
-                [payCopy.t('businessVerification'), data.kybStatus],
-                [payCopy.t('settlingParty'), data.settlingParty],
+                [payCopy.t('state'), data.status ?? payCopy.t('notPublished')],
+                [payCopy.t('businessVerification'), data.kybStatus ?? payCopy.t('notPublished')],
+                [payCopy.t('settlingParty'), data.settlingParty ?? payCopy.t('notPublished')],
                 [payCopy.t('feeRate'), data.feeBps === null ? payCopy.t('notPublished') : payCopy.t('bps', { feeBps: data.feeBps })],
               ]}
             />
@@ -231,14 +231,14 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
             required
             pattern="[0-9a-fA-F-]{36}"
           />
-          <Button type="submit" variant="secondary">
+          <Button type="submit" tone="secondary">
             <PayCopy k="readPermissions" />
           </Button>
         </form>
         <PayState resource={grants.resource} retry={grants.reload} empty={payCopy.t('noExplicitGrantsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('permissionGrants')}
                 headers={[payCopy.t('grantee'), payCopy.t('area'), payCopy.t('reason'), payCopy.t('grantedByAt')]}
               >
@@ -249,11 +249,13 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{grant.reason}</td>
                     <td>
                       {grant.actorId}
-                      <small className="lt-hint">{grant.grantedAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={grant.grantedAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -326,7 +328,7 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={history.resource} retry={history.reload} empty={payCopy.t('noPermissionChangesReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('permissionJournal')}
                 headers={[payCopy.t('sequenceAction'), payCopy.t('granteeArea'), payCopy.t('reason'), payCopy.t('actorTime')]}
               >
@@ -342,11 +344,13 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{event.reason}</td>
                     <td>
                       {event.actorId}
-                      <small className="lt-hint">{event.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={event.createdAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -359,10 +363,12 @@ export function MerchantDeveloper({ pay }: { pay: BusinessPayApi }) {
   const [tab, setTab] = useState('Sandbox keys');
   return (
     <div className="lt-stack">
-      <Tabs
+      <Segmented
         label={payCopy.t('developerSettings')}
-        items={['Sandbox keys', 'Merchant webhooks']}
-        labels={{ 'Sandbox keys': <PayCopy k="sandboxKeys" />, 'Merchant webhooks': <PayCopy k="merchantWebhooks" /> }}
+        options={[
+          { value: 'Sandbox keys', label: payCopy.t('sandboxKeys') },
+          { value: 'Merchant webhooks', label: payCopy.t('merchantWebhooks') },
+        ]}
         value={tab}
         onChange={setTab}
       />
@@ -370,7 +376,7 @@ export function MerchantDeveloper({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
-export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?: boolean }) {
+function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?: boolean }) {
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>([]);
   const [secret, setSecret] = useState('');
@@ -424,7 +430,7 @@ export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; fo
           {secret && (
             <PayNotice title={payCopy.t('sandboxSecretReturnedOnce')}>
               <code className="pay-secret">{secret}</code>
-              <Button variant="secondary" onClick={() => setSecret('')}>
+              <Button tone="secondary" onClick={() => setSecret('')}>
                 <PayCopy k="hideSecret" />
               </Button>
             </PayNotice>
@@ -439,7 +445,7 @@ export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; fo
               return (
                 <>
                   {sandbox.length ? (
-                    <DataTable
+                    <Grid
                       label={payCopy.t('sandboxPayKeys')}
                       headers={[payCopy.t('namePrefix'), payCopy.t('modeScopes'), payCopy.t('lastUsed'), payCopy.t('state'), '']}
                     >
@@ -453,7 +459,7 @@ export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; fo
                             <PayCopy k="sandbox2" />
                             <small className="lt-hint">{key.scopes.join(', ')}</small>
                           </td>
-                          <td>{key.lastUsedAt ?? payCopy.t('notUsed')}</td>
+                          <td>{key.lastUsedAt ? <Stamp at={key.lastUsedAt} /> : payCopy.t('notUsed')}</td>
                           <td>{key.revoked ? payCopy.t('revoked') : payCopy.t('active')}</td>
                           <td>
                             {!key.revoked && (
@@ -467,7 +473,7 @@ export function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; fo
                           </td>
                         </tr>
                       ))}
-                    </DataTable>
+                    </Grid>
                   ) : (
                     <p className="lt-muted">
                       <PayCopy k="noSandboxPayKeysInTheReturned" />
@@ -496,7 +502,7 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={endpoints.resource} retry={endpoints.reload} empty={payCopy.t('noWebhookEndpointsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('webhookEndpoints')}
                 headers={[payCopy.t('endpoint'), payCopy.t('state'), payCopy.t('failures'), payCopy.t('updated'), '']}
               >
@@ -508,13 +514,15 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       <small className="lt-hint">{endpoint.disabledReason ?? ''}</small>
                     </td>
                     <td>{endpoint.consecutiveFailures}</td>
-                    <td>{endpoint.updatedAt}</td>
+                    <td>
+                      <Stamp at={endpoint.updatedAt} />
+                    </td>
                     <td>
                       <WebhookToggle key={endpoint.id} endpoint={endpoint} pay={pay} reload={endpoints.reload} />
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={200} setLimit={() => {}} />
             </>
           )}
@@ -524,7 +532,7 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={deliveries.resource} retry={deliveries.reload} empty={payCopy.t('noWebhookDeliveriesReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('webhookDeliveries')}
                 headers={[
                   payCopy.t('eventEndpoint'),
@@ -546,10 +554,12 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       {delivery.lastStatusCode ?? payCopy.t('noResponse')}
                       <small className="lt-hint">{delivery.lastError ?? ''}</small>
                     </td>
-                    <td>{delivery.nextAttemptAt}</td>
+                    <td>
+                      <Stamp at={delivery.nextAttemptAt} />
+                    </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={200} setLimit={() => {}} />
             </>
           )}
@@ -558,7 +568,7 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
     </div>
   );
 }
-export function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: () => void }) {
+function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: () => void }) {
   const [url, setUrl] = useState('');
   useUnsavedForm(Boolean(url), extensionCopy.t('draftWarning'));
   const [idempotencyKey, setIdempotencyKey] = useState(() => `webhook-register:${crypto.randomUUID()}`);
@@ -596,7 +606,7 @@ export function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: ()
         {secret && (
           <PayNotice title={payCopy.t('webhookSigningSecretReturnedOnce')}>
             <code className="pay-secret">{secret}</code>
-            <Button variant="secondary" onClick={() => setSecret('')}>
+            <Button tone="secondary" onClick={() => setSecret('')}>
               <PayCopy k="hideSigningSecret" />
             </Button>
           </PayNotice>
@@ -605,15 +615,7 @@ export function CreateWebhook({ pay, reload }: { pay: BusinessPayApi; reload: ()
     </PaySection>
   );
 }
-export function WebhookToggle({
-  endpoint,
-  pay,
-  reload,
-}: {
-  endpoint: z.infer<typeof s.webhookSchema>;
-  pay: BusinessPayApi;
-  reload: () => void;
-}) {
+function WebhookToggle({ endpoint, pay, reload }: { endpoint: z.infer<typeof s.webhookSchema>; pay: BusinessPayApi; reload: () => void }) {
   const [key, setKey] = useState(() => `webhook-change:${endpoint.id}:${crypto.randomUUID()}`);
   const action = endpoint.status === 'active' ? 'disable' : 'enable';
   return (

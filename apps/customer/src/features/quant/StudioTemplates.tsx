@@ -12,10 +12,6 @@ import './algo.css';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * First-party starter templates. Use reads the template's newest version and hands it to the form as a new draft: a
- * read, so pressing Use again after a lost reply reads again and still leaves one draft in the form.
- */
 export function StudioTemplates({ onUse }: { onUse: (template: QuantTemplateVersion) => boolean }) {
   const api = useApi();
   const { t } = templatesCopy.useCopy();
@@ -25,7 +21,6 @@ export function StudioTemplates({ onUse }: { onUse: (template: QuantTemplateVers
   const [failure, setFailure] = useState<{ result: Failed; retry: () => void } | null>(null);
   const [used, setUsed] = useState<QuantTemplateVersion | null>(null);
   const [viewing, setViewing] = useState<{ id: string; name: string; versions: QuantTemplateVersionSource[] } | null>(null);
-  // The form's guard as of now, not as of the press: edits typed while the read was in flight are still guarded.
   const latestOnUse = useRef(onUse);
   latestOnUse.current = onUse;
   const reload = () => {
@@ -44,7 +39,6 @@ export function StudioTemplates({ onUse }: { onUse: (template: QuantTemplateVers
     if (latestOnUse.current(newest)) setUsed(newest);
   }
 
-  // Every version of one template, newest first, each with its source: read only, nothing here changes the form.
   async function view(id: string, name: string) {
     if (busy) return;
     setBusy(id);
@@ -116,7 +110,6 @@ export function StudioTemplates({ onUse }: { onUse: (template: QuantTemplateVers
   );
 }
 
-/** One template's versions and the source of the one chosen, read only: Use always takes the newest version. */
 function TemplateSource(props: { name: string; versions: QuantTemplateVersionSource[]; onClose: () => void }) {
   const { t } = templatesCopy.useCopy();
   const newest = props.versions[0]!;

@@ -1,10 +1,3 @@
-/**
- * The margin adjustment sequence is the ledger post key and is unique per position (migration 0075).
- * A leverage request equal to the current leverage posts nothing, but it still takes a sequence; the next
- * real adjustment must not reuse it. Also: 0075 refuses, deleting nothing, over pre-existing duplicates.
- *
- * H8a PG-hard: never skip-green when Postgres is down.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -24,6 +17,7 @@ import { PositionService } from '../controls/test-admission.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -88,7 +82,7 @@ describe('margin adjustment sequence (Postgres)', () => {
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${randomUUID()}` }),
     );
-    service = new PositionService(sql, ledger, {
+    service = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -183,31 +177,28 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
         INSERT INTO trade.positions (user_id, market_id, side, status, margin_mode, size, entry_price, leverage,
           margin_initial, margin_current, margin_asset, funding_paid)
         VALUES (${ALICE}, ${MARKET}, 'long', 'open', 'isolated', '1', '50000', '10', '5000', '5000', 'USDT', '0') RETURNING id`;
-      // A no-op leverage request completed at sequence 2 under the old code; the counter stayed at 1.
       await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence, status, result, completed_at)
         VALUES (${p!.id}, 'noop', 'leverage:10', 2, 'completed', '{}'::jsonb, now())`;
-      // A second position with a PENDING claim at counter + 1 (its ledger post may already have happened).
       const [q] = await s<{ id: string }[]>`
         INSERT INTO trade.positions (user_id, market_id, side, status, margin_mode, size, entry_price, leverage,
           margin_initial, margin_current, margin_asset, funding_paid, margin_adjust_request)
         VALUES (${ALICE}, ${MARKET}, 'short', 'open', 'isolated', '1', '50000', '10', '5000', '5000', 'USDT', '0', 'pend') RETURNING id`;
-      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence)
-        VALUES (${q!.id}, 'pend', 'leverage:5', 2)`;
+      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence, created_at)
+        VALUES (${q!.id}, 'pend', 'leverage:5', 2, ${new Date(NOW.getTime() - 8 * 60 * 1000)})`;
       await s.unsafe(readFileSync(join(drizzle, names[idx]!), 'utf8'));
       const [pos] = await s<{ margin_adjust_seq: number }[]>`SELECT margin_adjust_seq FROM trade.positions WHERE id = ${p!.id}`;
       expect(pos!.margin_adjust_seq).toBe(2);
 
       const [pend] = await s<{ margin_adjust_seq: number }[]>`SELECT margin_adjust_seq FROM trade.positions WHERE id = ${q!.id}`;
-      expect(pend!.margin_adjust_seq).toBe(1); // a pending claim does not move the counter
+      expect(pend!.margin_adjust_seq).toBe(1);
 
-      // The service below is today's code: bring the schema up to date past 0075 first.
       for (const later of names.slice(idx + 1)) await s.unsafe(readFileSync(join(drizzle, later), 'utf8'));
 
       const ledger = new MemoryLedger();
       await ledger.post(
         recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${randomUUID()}` }),
       );
-      const svc = new PositionService(s, ledger, {
+      const svc = new PositionService(s, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -220,7 +211,6 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
         SELECT sequence FROM trade.position_margin_adjustments WHERE position_id = ${p!.id} ORDER BY sequence`;
       expect(seqs.map((r) => r.sequence)).toEqual([2, 3]);
 
-      // The retry of the pending claim reuses its own sequence, so it posts under the same ledger key.
       const retried = await svc.setLeverage({
         userId: ALICE,
         symbol: SYMBOL,

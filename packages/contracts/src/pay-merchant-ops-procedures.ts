@@ -11,9 +11,8 @@ import {
   payExportDownloadSchema,
   payPayoutListItemSchema,
 } from './pay-portal-reads.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantOps.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
+import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
@@ -67,11 +66,9 @@ export const evidenceSchema = z.object({
   note: z.string().nullable(),
   addedBy: z.string(),
   createdAt: timestamp,
-  /** Whether the file's bytes are stored (an upload with a clean scan), not only its description. */
   hasContent: z.boolean().optional(),
 });
 
-/** `merchantOps.disputes.getEvidence` on main: the evidence row plus its bytes, for a signed-in session only. */
 export const evidenceFileSchema = evidenceSchema.extend({ contentBase64: z.string() });
 
 export const iso = z.string().datetime({ offset: true });
@@ -128,17 +125,6 @@ export const preferenceSchema = z.object({
   updatedAt: timestamp.nullable(),
 });
 
-/**
- * IN-APP NOTIFICATIONS ONLY. A row here is something a merchant sees when they
- * open the portal. Nothing in this file sends email or SMS, and there is no
- * address or phone column anywhere to send to.
- *
- * The feed is the business's (one feed per merchant) and so is its read state.
- * Preferences are each person's own (J-merchant-01 #6, "saved per person"): a
- * person's view of the feed and their unread count leave out the kinds they
- * turned off; a kind with no row for the person is ON. A `threshold` is
- * whatever the person typed (decimal string); there is no default number.
- */
 export const NOTIFICATION_KINDS = [
   'payout_awaiting_approval',
   'settlement_failed',
@@ -189,7 +175,6 @@ export const attemptsSchema = z.object({
   ),
 });
 
-/** The owner's webhook values; each null is not set. */
 export const policySchema = z.object({
   endpointCap: z.number().int().nullable(),
   overlapMaxSeconds: z.number().int().nullable(),
@@ -197,6 +182,14 @@ export const policySchema = z.object({
   retryScheduleSeconds: z.array(z.number().int()).nullable(),
   resendRate: z.object({ maxPerWindow: z.number().int(), windowMs: z.number().int() }).nullable(),
 });
+
+export const webhookCatalogueSchema = z
+  .object({
+    events: z.array(z.object({ type: z.string(), summary: z.string(), payloadSchema: z.record(z.string(), jsonValueSchema) }).strict()),
+    ordering: z.string(),
+    duplicates: z.string(),
+  })
+  .strict();
 
 export const guideSchema = z.object({
   headers: z.object({ timestamp: z.string(), signature: z.string(), eventId: z.string() }),
@@ -206,7 +199,6 @@ export const guideSchema = z.object({
   vector: z.object({ secret: z.string(), timestamp: z.string(), body: z.string(), signature: z.string() }),
 });
 
-/** Which role the caller holds, so the portal can hide what they cannot do. */
 export const PAY_MERCHANT_OPS_TEAM_ME = defineProcedure({
   ...base,
   name: 'pay.merchantOps.team.me',
@@ -409,21 +401,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_GUIDE = defineProcedure({
   ],
 });
 
-/**
- * Merchant activity (portal /pay/activity).
- *
- * A read of rows the merchant already owns: payment events, team changes, KYB
- * transitions, dispute evidence and responses, export jobs, payout approvals,
- * webhook endpoints and deliveries, and each payer detail a teammate unmasked
- * (who, which field; the reason stays in `payment.unmaskReads`). `pay.control_audit` is not a source. That
- * table is the founder control room (captured-over-cap, destination reads,
- * tier and pricing edits).
- *
- * Destinations are masked with the same function the approval view uses. Free
- * text (KYB reasons, dispute notes, webhook payloads, signing secrets) is not
- * selected. Detail keys are an allowlist applied again in process, so a new
- * column cannot leak by being named in SQL alone.
- */
 export const ACTIVITY_OBJECT_TYPES = ['payment', 'team', 'kyb', 'dispute', 'export', 'approval', 'webhook'] as const;
 
 export const kybEventSchema = z.object({
@@ -459,7 +436,6 @@ export const notificationSchema = z.object({
   readAt: timestamp.nullable(),
 });
 
-/** One change to a notification preference (`merchantOps.notifications.preferences.history`): what it was set to, by whom. */
 export const preferenceChangeSchema = z.object({
   seq: z.string(),
   kind: z.enum(notificationKinds),
@@ -644,7 +620,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_CREATE = defineProcedure({
       .array(z.string().regex(/^[a-z_]{1,64}$/))
       .max(32)
       .optional(),
-    /** M-rep-01: local days in a time zone; the server computes the UTC boundaries. Not combined with filters.from/to. */
     period: z
       .object({
         fromDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -657,6 +632,21 @@ export const PAY_MERCHANT_OPS_EXPORTS_CREATE = defineProcedure({
   output: payExportJobSchema,
   samples: [
     { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', kind: 'payments' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_EXPORTS_EXPIRE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.exports.expire',
+  kind: 'mutation',
+  path: 'merchantOps.exports.expire',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ jobId: id }),
+  output: payExportJobSchema,
+  samples: [
+    { verdict: 'accept', input: { jobId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
@@ -705,9 +695,7 @@ export const endpointSchema = z.object({
   status: z.enum(['active', 'disabled']),
   disabledReason: z.string().nullish(),
   consecutiveFailures: z.number().int().min(0),
-  /** The event types it subscribed to. An older service that does not send them is read as every type. */
   eventTypes: z.array(z.string()).optional(),
-  /** While a rolled secret still signs beside the new one: when it stops. */
   previousSecretUntil: stamp.nullish(),
   createdAt: stamp,
   updatedAt: stamp,
@@ -881,6 +869,685 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ = defineProcedure({
   refusals: {},
   input: z.object({}).strict(),
   output: markedSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const asset = z.string().min(1).max(16);
+
+export const amount = decimalSchema.regex(/^\d+(\.\d{1,18})?$/);
+
+export const disputeSummarySchema = z.object({
+  total: z.number().int().min(0),
+  byStatus: z.object({
+    open: z.number().int(),
+    contested: z.number().int(),
+    accepted: z.number().int(),
+    won: z.number().int(),
+    lost: z.number().int(),
+  }),
+  amountAtRisk: z.array(z.object({ assetId: asset, amount })),
+});
+
+export const disputeStatuses = ['open', 'contested', 'accepted', 'won', 'lost'] as const;
+
+export const disputeSchema = z.object({
+  disputeId: z.string(),
+  paymentId: z.string(),
+  amount,
+  assetId: asset,
+  reasonCode: z.string().nullable(),
+  status: z.enum(disputeStatuses),
+  openedAt: timestamp,
+  contestedAt: timestamp.nullable(),
+  closedAt: timestamp.nullable(),
+  responseDueAt: timestamp.nullable(),
+  responseDueSource: z.literal('rail_event').nullable(),
+  ledgerWire: z.enum(['posted', 'refused']),
+  ledgerRefuseCode: z.string().nullable(),
+  openingLedger: z.object({
+    wire: z.enum(['posted', 'refused']),
+    txId: z.string().nullable(),
+    refuseCode: z.string().nullable(),
+    refuseSocket: z.string().nullable(),
+  }),
+});
+
+export const disputeDetailSchema = disputeSchema.extend({
+  canRespond: z.boolean(),
+  evidence: z.array(evidenceSchema),
+  responses: z.array(
+    z.object({
+      responseId: z.string(),
+      action: z.enum(['contest', 'accept_liability']),
+      note: z.string().nullable(),
+      resultingStatus: z.string(),
+      evidenceCount: z.number().int(),
+      respondedBy: z.string(),
+      createdAt: timestamp,
+    }),
+  ),
+  payment: z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp }).nullable(),
+});
+
+export const totalsSchema = z.object({ assetId: asset, capturedAmount: amount, refundedAmount: amount, paymentCount: z.number().int() });
+
+export const customerSchema = z.object({
+  customerRef: z.string(),
+  paymentCount: z.number().int(),
+  subscriptionCount: z.number().int(),
+  mandateCount: z.number().int(),
+  firstSeenAt: timestamp,
+  lastSeenAt: timestamp,
+  totals: z.array(totalsSchema),
+});
+
+export const customerDetailSchema = customerSchema.extend({
+  recentPayments: z.array(z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp })),
+});
+
+export const disputeFundsSchema = z.object({
+  disputeId: z.string(),
+  assetId: asset,
+  status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']),
+  disputed: amount,
+  takenAtOpening: amount,
+  openingBooked: z.boolean(),
+  notYetTaken: amount,
+  returned: amount,
+  shortfall: amount.nullable(),
+  shortfallRecovered: amount,
+  fee: z.object({ state: z.literal('not_set'), note: z.string() }),
+  ledgerTxIds: z.object({
+    open: z.string().nullable(),
+    shortfall: z.string().nullable(),
+    won: z.string().nullable(),
+    shortfallRecovered: z.string().nullable(),
+  }),
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_SUMMARY = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.summary',
+  kind: 'query',
+  path: 'merchantOps.disputes.summary',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: disputeSummarySchema,
+  outputChecks: { decimal_holds: { at: 'output.amountAtRisk[].amount', says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.get',
+  kind: 'query',
+  path: 'merchantOps.disputes.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
+  output: disputeDetailSchema,
+  outputChecks: { decimal_holds: { at: ['output.amount', 'output.payment.amount'], says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: { disputeId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.addEvidence',
+  kind: 'mutation',
+  path: 'merchantOps.disputes.addEvidence',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    disputeId: z.string().trim().min(1).max(200),
+    kind: z.enum(EVIDENCE_KINDS),
+    fileName: z.string().trim().min(1).max(255),
+    contentType: z.string().trim().min(1).max(127),
+    sizeBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    note: note.optional(),
+  }),
+  output: evidenceSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        disputeId: 'USDC',
+        kind: 'receipt',
+        fileName: 'USDC',
+        contentType: 'USDC',
+        sizeBytes: 0,
+        sha256: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_RESPOND = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.respond',
+  kind: 'mutation',
+  path: 'merchantOps.disputes.respond',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    requestId: id,
+    disputeId: z.string().trim().min(1).max(200),
+    action: z.enum(['contest', 'accept_liability']),
+    note: note.optional(),
+  }),
+  output: disputeDetailSchema,
+  outputChecks: { decimal_holds: { at: ['output.amount', 'output.payment.amount'], says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', disputeId: 'USDC', action: 'contest' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_CUSTOMERS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.customers.list',
+  kind: 'query',
+  path: 'merchantOps.customers.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({
+    limit: limitInput,
+    cursor: cursorInput,
+    search: z.string().trim().min(1).max(200).optional(),
+    seenAfter: iso.optional(),
+    seenBefore: iso.optional(),
+  }),
+  output: z.object({ items: z.array(customerSchema), nextCursor: z.string().nullable() }),
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.items[].totals[].capturedAmount', 'output.items[].totals[].refundedAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_CUSTOMERS_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.customers.get',
+  kind: 'query',
+  path: 'merchantOps.customers.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ customerRef: z.string().trim().min(1).max(200), recentPaymentsLimit: limitInput }),
+  output: customerDetailSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.totals[].capturedAmount', 'output.totals[].refundedAmount', 'output.recentPayments[].amount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { customerRef: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_FUNDS = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.funds',
+  kind: 'query',
+  path: 'merchantOps.disputes.funds',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
+  output: disputeFundsSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: [
+        'output.disputed',
+        'output.takenAtOpening',
+        'output.notYetTaken',
+        'output.returned',
+        'output.shortfall',
+        'output.shortfallRecovered',
+      ],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { disputeId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const INVOICE_STATUSES = ['draft', 'sent', 'void', 'paid'] as const;
+
+export const invoiceStatuses = ['draft', 'sent', 'paid', 'void'] as const;
+
+export const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/);
+
+export const invoiceLineSchema = z.object({
+  kind: z.enum(['charge', 'credit']),
+  description: z.string(),
+  quantity: amount,
+  unitAmount: amount,
+  amount: signedDecimal,
+});
+
+export const invoiceSchema = z.object({
+  id,
+  status: z.enum(invoiceStatuses),
+  assetId: asset,
+  amount,
+  customerRef: z.string().nullable(),
+  customerEmail: z.string().nullable(),
+  description: z.string().nullable(),
+  dueAt: timestamp.nullable(),
+  lineItems: z.array(invoiceLineSchema),
+  paymentLinkId: z.string().nullable(),
+  paymentId: z.string().nullable(),
+  sentAt: timestamp.nullable(),
+  voidedAt: timestamp.nullable(),
+  paidAt: timestamp.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
+export const invoiceLinkSchema = z.object({
+  id: z.string(),
+  prefix: z.string(),
+  expiresAt: timestamp.nullable(),
+  maxUses: z.number().int().nullable(),
+  token: z.string().nullable(),
+  alreadyIssued: z.boolean(),
+});
+
+export const invoiceSentSchema = z.object({ invoice: invoiceSchema, paymentLink: invoiceLinkSchema.nullable() });
+
+export const permissionCatalogueSchema = z.object({
+  roles: z.array(
+    z.object({
+      role: memberRoleSchema,
+      builtIn: z.literal(true),
+      editable: z.literal(false),
+      description: z.string(),
+      grants: z.array(z.string()),
+    }),
+  ),
+  areas: z.array(
+    z.object({
+      area: z.string(),
+      permissions: z.array(
+        z.object({
+          key: z.string(),
+          area: z.string(),
+          kind: z.enum(['read', 'write']),
+          requires: z.array(z.string()),
+          heldBy: z.array(memberRoleSchema),
+          unheld: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const MERCHANT_WEBHOOK_EVENT_TYPES = ['payment.authorized', 'payment.captured', 'payment.refunded', 'payment.failed'] as const;
+
+export const createdEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string() });
+
+export const rotatedEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string().nullable(), rotated: z.boolean() });
+
+export const retriedSchema = z.object({ retried: z.boolean(), delivery: deliverySchema });
+
+export const recoveredSchema = z.object({ recovered: z.boolean(), queued: z.number().int().min(0) });
+
+export const PAY_MERCHANT_OPS_INVOICES_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.list',
+  kind: 'query',
+  path: 'merchantOps.invoices.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({
+    limit: limitInput,
+    cursor: cursorInput,
+    status: z.enum(INVOICE_STATUSES).optional(),
+    assetId: assetIdIn.optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    from: iso.optional(),
+    to: iso.optional(),
+  }),
+  output: z.object({ items: z.array(invoiceSchema), nextCursor: z.string().nullable() }),
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.items[].amount', 'output.items[].lineItems[].quantity', 'output.items[].lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.get',
+  kind: 'query',
+  path: 'merchantOps.invoices.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ invoiceId: id }),
+  output: invoiceSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.amount', 'output.lineItems[].quantity', 'output.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { invoiceId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.create',
+  kind: 'mutation',
+  path: 'merchantOps.invoices.create',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    requestId: id,
+    assetId: assetIdIn,
+    amount: z.string().trim().min(1).max(80),
+    customerRef: z.string().trim().min(1).max(200).optional(),
+    customerEmail: z.string().trim().min(3).max(254).optional(),
+    description: z.string().trim().min(1).max(2000).optional(),
+    dueAt: iso.optional(),
+    lineItems: z
+      .array(
+        z
+          .object({
+            description: z.string().trim().min(1).max(500),
+            quantity: z.string().trim().min(1).max(80),
+            unitAmount: z.string().trim().min(1).max(80),
+            kind: z.enum(['charge', 'credit']).default('charge'),
+          })
+          .strict(),
+      )
+      .max(40)
+      .optional(),
+  }),
+  output: invoiceSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.amount', 'output.lineItems[].quantity', 'output.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', assetId: 'USDC', amount: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_SEND = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.send',
+  kind: 'mutation',
+  path: 'merchantOps.invoices.send',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, invoiceId: id }),
+  output: invoiceSentSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.invoice.amount', 'output.invoice.lineItems[].quantity', 'output.invoice.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', invoiceId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.reissueLink',
+  kind: 'mutation',
+  path: 'merchantOps.invoices.reissueLink',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, invoiceId: id }),
+  output: invoiceSentSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.invoice.amount', 'output.invoice.lineItems[].quantity', 'output.invoice.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', invoiceId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_VOID = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.void',
+  kind: 'mutation',
+  path: 'merchantOps.invoices.void',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, invoiceId: id }),
+  output: invoiceSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.amount', 'output.lineItems[].quantity', 'output.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', invoiceId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.invoices.markPaidByPayment',
+  kind: 'mutation',
+  path: 'merchantOps.invoices.markPaidByPayment',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, invoiceId: id, paymentId: id }),
+  output: invoiceSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.amount', 'output.lineItems[].quantity', 'output.lineItems[].unitAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        invoiceId: '11111111-1111-4111-8111-111111111111',
+        paymentId: '11111111-1111-4111-8111-111111111111',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.permissions.catalogue',
+  kind: 'query',
+  path: 'merchantOps.permissions.catalogue',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: permissionCatalogueSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.create',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.create',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    url: z.string().trim().min(1).max(2048),
+    eventTypes: z
+      .array(z.string().trim().min(1).max(100))
+      .max(MERCHANT_WEBHOOK_EVENT_TYPES.length * 2)
+      .optional(),
+  }),
+  output: createdEndpointSchema,
+  samples: [
+    { verdict: 'accept', input: { url: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_UPDATE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.update',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.update',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ endpointId: id, url: z.string().trim().min(1).max(2048) }),
+  output: endpointSchema,
+  samples: [
+    { verdict: 'accept', input: { endpointId: '11111111-1111-4111-8111-111111111111', url: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_DISABLE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.disable',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.disable',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ endpointId: id }),
+  output: endpointSchema,
+  samples: [
+    { verdict: 'accept', input: { endpointId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.rotateSecret',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.rotateSecret',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ endpointId: id, requestId: id, overlapSeconds: z.number().int().min(0).max(31_536_000).optional() }),
+  output: rotatedEndpointSchema,
+  samples: [
+    { verdict: 'accept', input: { endpointId: '11111111-1111-4111-8111-111111111111', requestId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.deliveries.retry',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.deliveries.retry',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, deliveryId: id }),
+  output: retriedSchema,
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', deliveryId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.deliveries.recover',
+  kind: 'mutation',
+  path: 'merchantOps.webhooks.deliveries.recover',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({ requestId: id, endpointId: id, since: iso }),
+  output: recoveredSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        endpointId: '11111111-1111-4111-8111-111111111111',
+        since: '2026-01-01T00:00:00.000Z',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.list',
+  kind: 'query',
+  path: 'merchantOps.disputes.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({
+    limit: limitInput,
+    cursor: cursorInput,
+    status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']).optional(),
+    paymentId: id.optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    from: iso.optional(),
+    to: iso.optional(),
+    dueAfter: iso.optional(),
+    dueBefore: iso.optional(),
+    deadline: z.enum(['set', 'unset']).optional(),
+  }),
+  output: z.object({ items: z.array(disputeSchema), nextCursor: z.string().nullable() }),
+  outputChecks: { decimal_holds: { at: 'output.items[].amount', says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.catalogue',
+  kind: 'query',
+  path: 'merchantOps.webhooks.catalogue',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: webhookCatalogueSchema,
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },

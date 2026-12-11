@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import { venueGridSchema } from '@intafaced/contracts/trade-grid-procedures';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -23,7 +23,16 @@ import { NO_PAUSES, botOrdersHalted, newBotPausedReason, type PauseSnapshot } fr
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from '../venue/protections.js';
-import { UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { freezePrincipal } from '../venue/self-freeze.js';
+import {
+  InMemoryServerAgentKeyStore,
+  ServerAgentKeys,
+  serverAgentApprovalKey,
+  type NextMode,
+  type ServerAgentKeyStore,
+} from '../venue/server-agent-keys.js';
+import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { finalOrderRefusal } from '../venue/door-refusal.js';
 import { GridError } from './errors.js';
 import { assertBoundsInBand, checkGridFields, gridApr, gridBotIdFor, type GridCreateInput } from './grid-service.js';
 import { floorTo, levelsBelowMark, markInRange, planGrid } from './plan.js';
@@ -31,29 +40,8 @@ import type { GridPolicy } from './policy.js';
 import { gridClientOrderId } from './types.js';
 import type { VenueGridBot, VenueGridOrder, VenueGridStatus, VenueGridStore } from './venue-grid-store.js';
 
-/**
- * THE SPOT GRID BOT ON THE PERSON'S OWN VENUE ACCOUNT (J-copy-bots-otc-14; CB-bots-02, CB-bots-05, CB-bots-10).
- *
- * Money (J-copy-bots-otc-14 "Money"): INTAFACED holds and moves nothing. The person's coins stay on their own venue
- * account. Each level is one venue limit order on that account, placed under its own business key
- * (`grid:<botId>:<level>:b|s<cycle>`, from which the venue's client order id derives), signed by the grid agent key
- * INTAFACED derives for the person on that account and the person's wallet approves there (the agent permission). The
- * venue lets an agent key place and cancel orders and nothing else: it can never withdraw or approve. Before the key signs
- * a buy, our policy holds the bot to its cap, the investment: the quote every open buy of the bot holds, with this one,
- * never exceeds it. A sell is for the base its own buy received, never more. Each order holds only what the venue locks
- * for it. Grid profit is the sum of closed level pairs, each the sell's quote less the venue's fee and our builder fee,
- * less what the base it sold cost on the buy below it (its fees included), all read from the venue's fills. The ledger
- * posts nothing here: our builder fee on each fill is posted once by the builder-fee poster (builder-fee-poster.ts),
- * which reads the fills of every order our door stored.
- *
- * Crash points (whose funds are stranded? none, ever): an order row is written before its key signs; the door stores the
- * signed bytes before they are sent, and the next pass reads the venue's record by the key first and re-sends only those
- * bytes. Everything rests or fills on the person's own account, which their wallet controls; a stop cancels what is open.
- */
-
 const GRID_AGENT_NAME = 'grid-bots';
-/** The grid agent permission's business key on one venue account. */
-export const gridAgentKey = (owner: string, agentAddress: string) => `grid-agent:${owner.toLowerCase()}:${agentAddress.toLowerCase()}`;
+export const gridAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('grid-bots', owner, agentAddress);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const OPEN: ReadonlySet<string> = new Set(['pending', 'open', 'partially_filled']);
@@ -64,19 +52,16 @@ export const WITHDRAW_REFUSED = "A bot's agent permission can't withdraw. Withdr
 export interface VenueGridDeps {
   readonly door: UserVenueDoor;
   readonly store: VenueGridStore;
+  readonly keys?: ServerAgentKeyStore;
   readonly policy: GridPolicy;
   readonly verification: () => BotVerificationPolicy;
-  /** The seed every venue agent key here derives from (TRADE_AGENT_KEY_SEED); blank refuses every venue grid. */
   readonly keySeed: string;
-  /** The person's level, read from identity before each order the bot sends. */
   readonly liveTier: (userId: string) => Promise<Principal['tier']>;
-  /** The person's own freeze, read before each order the bot sends (null: no order is sent). */
   readonly freeze: AccountFreezeRead | null;
   readonly platformPauses?: () => Promise<PauseSnapshot>;
   readonly now: () => Date;
 }
 
-/** A venue grid as the person reads it: its record's reply (`@intafaced/contracts/trade-grid-procedures`). */
 export type VenueGridView = z.output<typeof venueGridSchema>;
 type VenueGridNext = NonNullable<VenueGridView['next']>;
 const NEXT_TYPED_DATA = venueGridSchema.shape.next.unwrap().shape.typedData;
@@ -98,11 +83,6 @@ function requestHash(input: GridCreateInput & { owner: string }): string {
 
 const sumOf = (xs: readonly Amount[]) => xs.reduce((a, b) => add(a, b), ZERO);
 
-/**
- * One closed level pair's profit, from the venue's fills of its buy and its sell: the sell's quote less its fees in the
- * quote, less the share of the buy's cost (its quote and any fee charged in the quote) that the base sold is of the base
- * the buy received net of any fee charged in the base. The cost share is rounded up, so a profit is never overstated.
- */
 export function pairProfit(
   market: Pick<UserVenueMarket, 'baseAsset' | 'quoteAsset'>,
   buy: readonly UserVenueFill[],
@@ -119,29 +99,35 @@ export function pairProfit(
 }
 
 export class VenueGrid {
-  /** Bots this process is driving now, so a create and the tick never place the same level at once. */
   private readonly driving = new Map<string, Promise<unknown>>();
+  private readonly keys: ServerAgentKeys;
 
-  constructor(private readonly deps: VenueGridDeps) {}
+  constructor(private readonly deps: VenueGridDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
+  }
 
-  /** The grid agent key INTAFACED holds for one person's grids on one venue account. Derived, never stored. */
-  gridKey(userId: string, owner: string): PrivateKeyAccount {
+  private requireSeed(): void {
     if (this.deps.keySeed.trim() === '') {
       throw new GridError(
         'No key seed is set for the grid agent key (owner value blank), so no grid runs on the venue',
         'trade.bots_grid_agent_key_unset',
       );
     }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced grid bot key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  }
+
+  gridKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive({ kind: 'grid-bots', userId, owner, generation });
   }
 
   private pauses(): Promise<PauseSnapshot> {
     return this.deps.platformPauses ? this.deps.platformPauses() : Promise.resolve(NO_PAUSES);
   }
 
-  /** One bot at a time per process: a create, a signature, a stop and the tick for it run one after another. */
   private async locked<T>(botId: string, f: () => Promise<T>): Promise<T> {
     const before = this.driving.get(botId) ?? Promise.resolve();
     const run = before.then(f, f);
@@ -170,7 +156,6 @@ export class VenueGrid {
     return market;
   }
 
-  /** The mid of the venue's best bid and ask; null while either side is empty. */
   private async mark(symbol: string): Promise<Amount | null> {
     const venue = await this.deps.door.venue();
     const book = (await venue.book(symbol, 1)).value;
@@ -217,7 +202,9 @@ export class VenueGrid {
     assertBoundsInBand(this.deps.policy.boundsMaxDistanceBps, lower, upper, mark);
 
     const { venue, account } = await this.venueOf(owner);
-    // The bot's cap is the investment: it must be free on the person's own venue account now, as the venue reports it.
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new GridError('Your account is frozen, so no new grid bot can start', 'trade.bots_grid_not_signing');
+    }
     let free: Amount;
     try {
       free = (await venue.balances(account)).value.find((b) => b.asset === market.quoteAsset)?.free ?? ZERO;
@@ -237,10 +224,13 @@ export class VenueGrid {
         { asset: market.quoteAsset, free: formatAmount(free) },
       );
     }
-    // Every sell carries our builder fee: without the person's approval of it the venue would refuse each sell.
     await this.assertBuilderFeeApproved(account, market.symbol);
 
-    const agent = this.gridKey(principal.userId, owner);
+    this.requireSeed();
+    const key = await this.keys.ensureActive(
+      { userId: principal.userId, venueId: venue.venue.id, owner, kind: 'grid-bots' },
+      venue.venue.agentValidityMaxMs,
+    );
     const at = this.deps.now();
     const bot: VenueGridBot = {
       botId,
@@ -249,7 +239,7 @@ export class VenueGrid {
       requestHash: hash,
       venueId: venue.venue.id,
       owner,
-      agentAddress: agent.address.toLowerCase(),
+      agentAddress: key.agentAddress,
       region,
       symbol: market.symbol,
       baseAsset: market.baseAsset,
@@ -293,21 +283,18 @@ export class VenueGrid {
     }
   }
 
-  /** Whether the venue lists the bot's agent permission on the person's account now. */
   private async permitted(bot: VenueGridBot): Promise<boolean> {
     const { venue, account } = await this.venueOf(bot.owner);
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === bot.agentAddress);
-    return !!listed && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
+    const status = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
+    return status.approved && status.active !== null;
   }
 
-  /** A bot this service stored: read again after a write, so it is there unless its row was removed under it. */
   private async stored(botId: string): Promise<VenueGridBot> {
     const bot = await this.deps.store.find(botId);
     if (!bot) throw new GridError(`grid bot ${botId} not found`, 'trade.grid_not_found');
     return bot;
   }
 
-  /** A signing bot starts once the venue lists its agent permission; a live one places what it is missing. */
   private async advance(principal: Principal, start: VenueGridBot): Promise<VenueGridBot> {
     let bot = start;
     if (bot.status === 'signing') {
@@ -322,17 +309,30 @@ export class VenueGrid {
     return await this.stored(bot.botId);
   }
 
-  /** The person's wallet signed the grid agent permission: it is sent once under its key, then the bot starts. */
   async submitPermission(
     principal: Principal,
     sent: { botId: string; actionKey: string; signature: VenueSignature },
   ): Promise<VenueGridView> {
     const { actionKey, signature } = sent;
     const bot = await this.own(principal, sent.botId);
-    if (actionKey !== gridAgentKey(bot.owner, bot.agentAddress)) {
+    const classified = await this.keys.classifyActionKey(
+      { userId: bot.userId, venueId: bot.venueId, owner: bot.owner, kind: 'grid-bots' },
+      actionKey,
+    );
+    const legacy = actionKey === gridAgentKey(bot.owner, bot.agentAddress);
+    if (classified === null && !legacy) {
       throw new GridError(`${JSON.stringify(actionKey)} is not this bot's agent permission`, 'trade.grid_not_found');
     }
-    if (bot.status !== 'signing' && !(await this.permitted(bot))) {
+    const step = classified?.step ?? 'approve_agent';
+    if (step === 'revoke_agent') {
+      const answer = await this.deps.door.submit(principal, actionKey, signature);
+      if (answer.outcome.definite && !answer.outcome.accepted) {
+        throw new GridError(`The venue refused the agent revoke: ${answer.outcome.refusal.detail}`, 'trade.bots_grid_not_signing');
+      }
+      return this.locked(bot.botId, async () => this.view(principal, await this.stored(bot.botId)));
+    }
+    const isRenewal = classified?.key.status === 'pending_renewal';
+    if (!isRenewal && bot.status !== 'signing' && !(await this.permitted(bot))) {
       throw new GridError(`The bot is ${bot.status}; its agent permission is no longer asked for`, 'trade.bots_grid_not_signing');
     }
     if (this.deps.freeze && (await this.deps.freeze.frozen(bot.userId))) {
@@ -342,6 +342,8 @@ export class VenueGrid {
     if (answer.outcome.definite && !answer.outcome.accepted) {
       throw new GridError(`The venue refused the agent permission: ${answer.outcome.refusal.detail}`, 'trade.bots_grid_not_signing');
     }
+    const { venue, account } = await this.venueOf(bot.owner);
+    await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     return this.locked(bot.botId, async () => this.view(principal, await this.advance(principal, await this.stored(bot.botId))));
   }
 
@@ -355,23 +357,29 @@ export class VenueGrid {
     return (await this.deps.store.find(botId)) !== null;
   }
 
-  async get(principal: Principal, botId: string): Promise<VenueGridView> {
-    return this.view(principal, await this.own(principal, botId));
+  async get(principal: Principal, botId: string, opts: { prepare?: boolean } = {}): Promise<VenueGridView> {
+    return this.view(principal, await this.own(principal, botId), opts.prepare ? 'strict' : 'ifConnected');
   }
 
   async list(principal: Principal): Promise<readonly VenueGridView[]> {
     const out: VenueGridView[] = [];
-    for (const bot of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, bot, false));
+    for (const bot of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, bot, 'none'));
     return out;
   }
 
-  /** CB-bots-05 on the venue: a bot's agent permission can't withdraw, so nothing is asked of the venue and nothing moves. */
   async withdrawProfit(principal: Principal, botId: string): Promise<never> {
     await this.own(principal, botId);
     throw new GridError(WITHDRAW_REFUSED, 'trade.bots_grid_withdraw_not_permitted');
   }
 
-  /** Stop: no new order; every open order of the bot is cancelled on the venue by its key. What filled stays the person's. */
+  private async stopKeyIfLastUse(userId: string, venueId: string, owner: string): Promise<void> {
+    const o = owner.toLowerCase();
+    const stillLive = (await this.deps.store.listForUser(userId)).some(
+      (b) => b.venueId === venueId && sameOwner(b.owner, o) && (b.status === 'signing' || LIVE.includes(b.status)),
+    );
+    if (!stillLive) await this.keys.stopKey({ userId, venueId, owner: o, kind: 'grid-bots' }, 'last_use_ended');
+  }
+
   async stop(principal: Principal, botId: string): Promise<VenueGridView> {
     const bot = await this.own(principal, botId);
     return this.locked(bot.botId, async () => {
@@ -388,14 +396,55 @@ export class VenueGrid {
         await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: 'user_stop', at: this.deps.now(), from: LIVE });
         await this.cancelOpen(now, principal.tier);
       } else if (now.status === 'stopped' && (await this.deps.store.orders(bot.botId)).some((o) => o.status === 'open')) {
-        // A stopped bot whose earlier cancel did not get a definite answer still has orders on the venue: Stop finishes them.
         await this.cancelOpen(now, principal.tier);
       }
-      return this.view(principal, await this.stored(bot.botId));
+      await this.stopKeyIfLastUse(now.userId, now.venueId, now.owner);
+      return this.view(principal, await this.stored(bot.botId), 'ifConnected');
     });
   }
 
-  /** Every live bot, once: read its orders from the venue, close pairs, place what is missing, pause out of range. */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const bots = await this.deps.store.listForUser(userId);
+    const pendingCancels: string[] = [];
+    for (const bot of bots) {
+      const shouldStop = bot.status === 'signing' || LIVE.includes(bot.status);
+      const needsCancel =
+        shouldStop || (bot.status === 'stopped' && (await this.deps.store.orders(bot.botId)).some((o) => o.status === 'open'));
+      if (!shouldStop && !needsCancel) continue;
+      await this.locked(bot.botId, async () => {
+        const now = await this.stored(bot.botId);
+        if (now.status === 'signing' || LIVE.includes(now.status)) {
+          await this.deps.store.setStatus({
+            botId: now.botId,
+            status: 'stopped',
+            reason: 'account_frozen',
+            at: this.deps.now(),
+            from: ['signing', ...LIVE],
+          });
+        }
+        if (this.deps.keySeed.trim() !== '') {
+          await this.keys.stopKey({ userId, venueId: now.venueId, owner: now.owner, kind: 'grid-bots' }, 'account_frozen');
+        }
+        await this.cancelOpen(now, 'none');
+        if ((await this.deps.store.orders(now.botId)).some((o) => o.status === 'open')) {
+          pendingCancels.push(now.botId);
+        }
+      });
+    }
+    if (this.deps.keySeed.trim() !== '') {
+      await this.keys.freezeUser({
+        door: this.deps.door,
+        principal: freezePrincipal(userId, 'none'),
+        userId,
+        kind: 'grid-bots',
+        extraOwners: bots.map((b) => ({ venueId: b.venueId, owner: b.owner })),
+      });
+    }
+    if (pendingCancels.length > 0) {
+      throw new Error(`grid freeze cancel pending for bots: ${pendingCancels.join(', ')}`);
+    }
+  }
+
   async tickAll(): Promise<void> {
     for (const bot of await this.deps.store.live()) {
       try {
@@ -412,22 +461,20 @@ export class VenueGrid {
     }
   }
 
-  // ── one pass ────────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async step(bot0: VenueGridBot, tier: Principal['tier']): Promise<void> {
     let bot = bot0;
     const actor = engineActor(bot.userId, tier);
     await this.readOrders(bot, actor);
-    // A symbol the platform halted stops the bot, with that reason; its open orders are cancelled.
     if (botOrdersHalted(await this.pauses(), bot.symbol)) {
       if (
         await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: 'platform_halt', at: this.deps.now(), from: LIVE })
-      )
+      ) {
         await this.cancelOpen(bot, tier);
+        await this.stopKeyIfLastUse(bot.userId, bot.venueId, bot.owner);
+      }
       return;
     }
     const orders = await this.deps.store.orders(bot.botId);
-    // Each filled buy with no sell yet: its sell one level up, for what the buy received, in range or not.
     for (const buy of orders.filter((o) => o.side === 'buy' && o.status === 'filled')) {
       if (orders.some((o) => o.side === 'sell' && o.levelIndex === buy.levelIndex && o.cycle === buy.cycle)) continue;
       const up = bot.levels[buy.levelIndex + 1];
@@ -436,7 +483,7 @@ export class VenueGrid {
       const market = await this.market(bot.owner, bot.symbol);
       const qty = floorTo(received, market.lotSize);
       if (compare(qty, ZERO) <= 0) continue;
-      await this.place(bot, actor, { levelIndex: buy.levelIndex, side: 'sell', cycle: buy.cycle, price: up.price, qty });
+      if (await this.place(bot, actor, { levelIndex: buy.levelIndex, side: 'sell', cycle: buy.cycle, price: up.price, qty })) return;
     }
     const mark = await this.mark(bot.symbol);
     if (mark === null) return;
@@ -452,13 +499,11 @@ export class VenueGrid {
       });
       bot = await this.stored(bot.botId);
     }
-    // The range pause: no new buy while the mark is outside the bounds.
     if (!inRange) return;
     const after = await this.deps.store.orders(bot.botId);
     for (const level of levelsBelowMark(bot.levels, mark)) {
       if (level.index >= bot.gridCount - 1) continue;
       const mine = after.filter((o) => o.levelIndex === level.index);
-      // A level is busy while its buy is open, or its bought pair's sell is not yet filled.
       const busy =
         mine.some((o) => o.status === 'open') ||
         mine.some(
@@ -469,13 +514,12 @@ export class VenueGrid {
         );
       if (busy) continue;
       const cycle = mine.filter((o) => o.side === 'buy').reduce((n, o) => Math.max(n, o.cycle + 1), 0);
-      await this.place(bot, actor, { levelIndex: level.index, side: 'buy', cycle, price: level.price, qty: level.qty });
+      if (await this.place(bot, actor, { levelIndex: level.index, side: 'buy', cycle, price: level.price, qty: level.qty })) return;
     }
     if (bot.status === 'initializing')
       await this.deps.store.setStatus({ botId: bot.botId, status: 'running', reason: null, at: this.deps.now(), from: ['initializing'] });
   }
 
-  /** The venue's fills of one of the bot's orders, by the client order id its key derives. */
   private async fillsOf(bot: VenueGridBot, actor: Principal, orderKey: string): Promise<UserVenueFill[]> {
     const cloid = (await this.deps.door.stored(actor, orderKey))?.prepared.venueClientOrderId;
     if (!cloid) return [];
@@ -488,7 +532,6 @@ export class VenueGrid {
     return buy.feeAsset === bot.baseAsset ? sub(buy.filled, add(buy.venueFee, buy.builderFee)) : buy.filled;
   }
 
-  /** Each open order as the venue reports it now: filled, part filled, or ended; a closed sell's pair profit, from fills. */
   private async readOrders(bot: VenueGridBot, actor: Principal): Promise<void> {
     const market = await this.market(bot.owner, bot.symbol);
     const orders = await this.deps.store.orders(bot.botId);
@@ -534,24 +577,20 @@ export class VenueGrid {
     }
   }
 
-  /**
-   * One level order, written before the key signs. The bot's policy first: a buy only while the quote its open buys hold,
-   * with this one, fits in its investment. A key already stored is sent again only as it was signed.
-   */
   private async place(
     bot: VenueGridBot,
     actor: Principal,
     o: { levelIndex: number; side: 'buy' | 'sell'; cycle: number; price: Amount; qty: Amount },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const orderKey = gridClientOrderId(bot.botId, o.levelIndex, o.side, o.cycle);
     if (o.side === 'buy') {
       const open = (await this.deps.store.orders(bot.botId)).filter(
         (x) => x.side === 'buy' && x.status === 'open' && x.orderKey !== orderKey,
       );
       const held = sumOf(open.map((x) => mul(x.price, sub(x.qty, x.filled), 'ceil')));
-      if (compare(add(held, mul(o.price, o.qty, 'ceil')), bot.investment) > 0) return;
+      if (compare(add(held, mul(o.price, o.qty, 'ceil')), bot.investment) > 0) return false;
     }
-    if (!(await this.mayTrade(bot, actor.tier))) return;
+    if (!(await this.mayTrade(bot, actor.tier))) return false;
     const row = await this.deps.store.insertOrder({
       orderKey,
       botId: bot.botId,
@@ -581,11 +620,23 @@ export class VenueGrid {
       clientOrderKey: orderKey,
       builderFee: null,
     };
-    const sent = await this.sendAsAgent(bot, actor, intent);
+    let sent: 'done' | 'refused' | 'pending';
+    try {
+      sent = await this.sendAsAgent(bot, actor, intent);
+    } catch (err) {
+      const refusal = finalOrderRefusal(err);
+      if (refusal === null) throw err;
+      await this.deps.store.updateOrder({ ...row, status: 'refused', closedAt: this.deps.now() });
+      if (await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: refusal, at: this.deps.now(), from: LIVE })) {
+        await this.cancelOpen(bot, actor.tier);
+        await this.stopKeyIfLastUse(bot.userId, bot.venueId, bot.owner);
+      }
+      return true;
+    }
     if (sent === 'refused') await this.deps.store.updateOrder({ ...row, status: 'refused', closedAt: this.deps.now() });
+    return false;
   }
 
-  /** The person's level, freeze and region, read again before each order (as an order they send themselves). */
   private async mayTrade(bot: VenueGridBot, tier: Principal['tier']): Promise<boolean> {
     if (!this.deps.freeze || (await this.deps.freeze.frozen(bot.userId))) return false;
     try {
@@ -605,15 +656,22 @@ export class VenueGrid {
     await this.readOrders(bot, actor);
   }
 
-  /** One action on the person's venue account signed by the grid key. `pending` when the venue has not answered definitely. */
   private async sendAsAgent(
     bot: VenueGridBot,
     actor: Principal,
     intent: PlaceUserOrderIntent | { kind: 'cancel_order'; symbol: string; clientOrderKey: string },
   ): Promise<'done' | 'refused' | 'pending'> {
-    const signer = this.gridKey(bot.userId, bot.owner);
-    if (signer.address.toLowerCase() !== bot.agentAddress)
-      throw new Error(`the grid key of bot ${bot.botId} does not derive to its address`);
+    this.requireSeed();
+    const { venue } = await this.venueOf(bot.owner);
+    const signing = await this.keys.signingKeyFor(
+      { userId: bot.userId, venueId: bot.venueId, owner: bot.owner, kind: 'grid-bots' },
+      {
+        venue,
+        allowStoppedForCancel: intent.kind === 'cancel_order',
+      },
+    );
+    if (!signing) return 'refused';
+    const { signer, key: agentRecord } = signing;
     const key = intent.kind === 'cancel_order' ? `${intent.clientOrderKey}:cancel` : intent.clientOrderKey;
     const stored = await this.deps.door.stored(actor, key);
     let answer: { actionKey: string; prepared: PreparedVenueAction; signed: boolean; lastOutcome: VenueSubmitOutcome | null };
@@ -622,7 +680,7 @@ export class VenueGrid {
         ? { actionKey: stored.businessKey, prepared: stored.prepared, signed: stored.signature !== null, lastOutcome: stored.lastOutcome }
         : await this.deps.door.prepare(actor, {
             owner: bot.owner,
-            signer: { role: 'agent', address: bot.agentAddress },
+            signer: { role: 'agent', address: agentRecord.agentAddress },
             intent,
             actionKey: key,
           });
@@ -630,7 +688,6 @@ export class VenueGrid {
       if (err instanceof VenueRefusalError || err instanceof AuthError) return 'refused';
       throw err;
     }
-    // The invariant: every action names the person's own account and the grid key, nothing else.
     if (
       !sameOwner(answer.prepared.account.owner, bot.owner) ||
       answer.prepared.account.subAccount !== null ||
@@ -643,7 +700,11 @@ export class VenueGrid {
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(actor, answer.actionKey, { digest: answer.prepared.digest, signature, signedBy: bot.agentAddress })
+        await this.deps.door.submit(actor, answer.actionKey, {
+          digest: answer.prepared.digest,
+          signature,
+          signedBy: agentRecord.agentAddress,
+        })
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? 'pending' : 'refused';
@@ -653,24 +714,40 @@ export class VenueGrid {
     return outcome.accepted ? 'done' : 'refused';
   }
 
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  private async view(principal: Principal, bot: VenueGridBot, withNext = true): Promise<VenueGridView> {
-    const venue = await this.deps.door.venue();
+  private async view(principal: Principal, bot: VenueGridBot, mode: NextMode = 'strict'): Promise<VenueGridView> {
+    const { venue, account } = await this.venueOf(bot.owner);
+    const keyStatus = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     let next: VenueGridNext | null = null;
-    if (bot.status === 'signing' && withNext) {
-      const answer = await this.deps.door.prepare(principal, {
-        owner: bot.owner,
-        signer: { role: 'owner', address: bot.owner },
-        intent: { kind: 'approve_agent', agentAddress: bot.agentAddress, agentName: GRID_AGENT_NAME, validUntil: null },
-        actionKey: gridAgentKey(bot.owner, bot.agentAddress),
-      });
-      next = {
-        actionKey: answer.actionKey,
-        digest: answer.prepared.digest,
-        // Read back through the record's own schema, so what the wallet is asked to sign is the shape the record names.
-        typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
-      };
+    if (mode !== 'none' && isInteractive(principal)) {
+      if (bot.status === 'signing' || (LIVE.includes(bot.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
+        const approval = { door: this.deps.door, principal, kind: 'grid-bots' as const, owner: bot.owner };
+        const prepared =
+          mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
+        const answer = prepared?.answer;
+        if (answer)
+          next = {
+            step: 'approve_agent',
+            actionKey: answer.actionKey,
+            digest: answer.prepared.digest,
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
+          };
+      } else if (bot.status === 'stopped' && keyStatus.active === null && keyStatus.pendingRevoke) {
+        const rev = await this.keys.prepareRevokeIfListed({
+          door: this.deps.door,
+          principal,
+          kind: 'grid-bots',
+          venue,
+          account,
+        });
+        if (rev) {
+          next = {
+            step: 'revoke_agent',
+            actionKey: rev.answer.actionKey,
+            digest: rev.answer.prepared.digest,
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(rev.answer.prepared.typedData)),
+          };
+        }
+      }
     }
     const orders = await this.deps.store.orders(bot.botId);
     const pairs = orders.flatMap((o) => (o.side === 'sell' && o.status === 'filled' && o.pairProfit !== null ? [o.pairProfit] : []));
@@ -717,7 +794,6 @@ export class VenueGrid {
         price: formatAmount(o.price),
         qty: formatAmount(o.qty),
         holdAmount: o.side === 'buy' ? formatAmount(mul(o.price, o.qty, 'ceil')) : formatAmount(o.qty),
-        // A refused order is shown as cancelled: it never rested.
         status: o.status === 'refused' ? 'cancelled' : o.status,
         pairProfit: o.pairProfit === null ? null : formatAmount(o.pairProfit),
       })),
@@ -731,8 +807,11 @@ export class VenueGrid {
         name: venue.venue.displayName,
         test: isTestVenue(venue.venue),
         owner: bot.owner,
-        agentAddress: bot.agentAddress,
+        agentAddress: LIVE.includes(bot.status) && keyStatus.active ? keyStatus.active.agentAddress : bot.agentAddress,
         agentName: GRID_AGENT_NAME,
+        validUntil: keyStatus.validUntil?.toISOString() ?? null,
+        renewBefore: keyStatus.renewBefore?.toISOString() ?? null,
+        needsRenewal: keyStatus.needsRenewal,
       },
       next,
       fees: [...fees].map(([asset, f]) => ({ asset, venueFee: formatAmount(f.venueFee), builderFee: formatAmount(f.builderFee) })),

@@ -1,10 +1,3 @@
-// The oxlint plugin tooling/lint/hand-typed-patch-codemod.mjs runs with --fix. For each garden/no-hand-typed-patch
-// finding named in HAND_PATCH_TARGETS ({ "<abs file>": [{ name, line }] }) that sits in the type literal of a prototype
-// cast (`ctor.prototype as { open: (...) => ... }`), it writes the member's type from the class: `open: Cls['open']`.
-// The class is the cast's receiver when it is a class name, or the `typeof Cls` its parameter is declared as.
-// TradeService is skipped: its members' types live in TradeServiceInternal, which
-// services/svc-trade/src/spot/trade-service/boundary.test.ts keeps inside spot/trade-service, so those are a judgement. A type is erased when TypeScript compiles, so this
-// cannot change what runs; the driver keeps a member only when tsc accepts the class's own type there.
 import { readFileSync } from 'node:fs';
 
 let cache = null;
@@ -20,7 +13,6 @@ function underCasts(n) {
 }
 const isFunction = (n) => n?.type === 'FunctionDeclaration' || n?.type === 'FunctionExpression' || n?.type === 'ArrowFunctionExpression';
 
-/** The class a `<receiver>.prototype` belongs to: the receiver's own name, or the `typeof Cls` of the parameter it is. */
 function classOf(receiver) {
   if (receiver?.type !== 'Identifier') return null;
   for (let n = receiver.parent; n; n = n.parent) {
@@ -46,7 +38,7 @@ export default {
         if (!targets.length) return {};
         const sc = context.sourceCode;
         const visit = (node) => {
-          if (node.parent?.type === 'TSAsExpression' || node.parent?.type === 'TSSatisfiesExpression') return; // the outer cast only
+          if (node.parent?.type === 'TSAsExpression' || node.parent?.type === 'TSSatisfiesExpression') return;
           const target = underCasts(node);
           if (!isPrototype(target) || node.typeAnnotation?.type !== 'TSTypeLiteral') return;
           const cls = classOf(target.object);

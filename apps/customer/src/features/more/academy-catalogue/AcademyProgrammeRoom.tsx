@@ -6,10 +6,6 @@ import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { AcademyVisitor, academyCatalogue } from './frame';
 import { SignInNeeded } from './SignInNeeded';
 
-/**
- * /academy/programmes/:slug on the catalogue template (intafaced issue 9566): one programme's courses in order with the
- * reader's state on each, its counts and its certificate, under Programmes. Signed out it says programmes need sign-in.
- */
 export function AcademyProgrammeRoom({ slug, signedIn }: { slug: string; signedIn: boolean }) {
   if (!signedIn)
     return (

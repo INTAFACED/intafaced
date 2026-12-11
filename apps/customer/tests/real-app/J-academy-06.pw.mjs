@@ -1,5 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { api, journeyState } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
 
@@ -32,15 +33,9 @@ async function read(who, procedure, input) {
 }
 
 /** Staff act through Academy's admin door with the stack's TEST founders, the same door the ops desk uses. */
-let staffDoor;
+const staffDoor = founderDoor();
 async function staff(procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
+  const { ctx, token } = await staffDoor();
   const res = await ctx.edge.mutate('academy', procedure, input, token);
   expect(res.status, res.text.slice(0, 300)).toBe(200);
   return res;
@@ -49,8 +44,8 @@ async function staff(procedure, input) {
 const counts = (completed, enrolled, notEnrolled) => `${completed} completed · ${enrolled} enrolled · ${notEnrolled} not enrolled`;
 const programmePage = (page) => page.locator(`[data-programme-page="${programmeOf()}"]`);
 
-/** From the programme page, Start on one course, enrol on its page, and see the enrolment. */
-async function startCourse(page, course) {
+/** From the programme page, Start on one course, enrol on its page, and see the enrolment (with `picture`, taken there). */
+async function startCourse(page, course, picture) {
   await page.goto(`/academy/programmes/${programmeOf()}`);
   const row = programmePage(page).locator(`[data-programme-course="${course}"]`);
   await expect(row).toHaveAttribute('data-state', 'not_enrolled');
@@ -58,6 +53,7 @@ async function startCourse(page, course) {
   await expect(page).toHaveURL(new RegExp(`/academy/learning/course/${course}$`));
   await page.locator('[data-academy-enrol]').getByRole('button', { name: 'Enrol now', exact: true }).click();
   await expect(page.getByText(/^You are enrolled on the Free track since /)).toBeVisible();
+  await picture?.();
 }
 
 /** Every item of the course but the last through the learner's own API, then the last from its page. */
@@ -77,6 +73,7 @@ async function finishCourse(page, who, course) {
 
 test(`${J} #1 the Programmes tab shows each programme with its counts, and a programme with no published courses says so`, async ({
   page,
+  stepPicture,
 }) => {
   const RUN = Date.now().toString(36);
   const PROGRAMME = `test-j06-${RUN}`;
@@ -107,6 +104,8 @@ test(`${J} #1 the Programmes tab shows each programme with its counts, and a pro
   await expect(card.getByTestId('programme-counts')).toHaveText(counts(0, 0, 3));
   const empty = list.locator(`[data-programme="${EMPTY}"]`);
   await expect(empty.getByTestId('programme-empty')).toHaveText('This programme has no published courses, so there is nothing to start.');
+  // The step's picture is the tab itself, with both cards on it, before the test goes on to each programme's page.
+  await stepPicture();
 
   // Each programme has its own page: the course list in order, and the empty one names why there is nothing to start.
   await card.getByRole('link', { name: 'Open programme', exact: true }).click();
@@ -121,10 +120,18 @@ test(`${J} #1 the Programmes tab shows each programme with its counts, and a pro
   );
 });
 
-test(`${J} #2 Start on a course I am not enrolled in opens its page with Enrol; I enrol and begin`, async ({ page }) => {
+test(`${J} #2 Start on a course I am not enrolled in opens its page with Enrol; I enrol and begin`, async ({ page, stepPicture }) => {
   const { learner } = state('learner');
   await signIn(page, learner);
-  await startCourse(page, COURSES[0]);
+  await startCourse(page, COURSES[0], stepPicture);
+  // I begin: the course's first item opens from its page, as the current item of the course outline.
+  const first = (await read(learner, 'curriculum', { path: COURSES[0], limit: 50 }))[0].slug;
+  await page.locator(`[data-academy-course="${COURSES[0]}"]`).locator(`a[href="/academy/${first}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/academy/${first}$`));
+  await expect(page.locator(`[data-academy-outline="${COURSES[0]}"] [data-outline-item="${first}"] a`)).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await page.goto(`/academy/programmes/${programmeOf()}`);
   await expect(programmePage(page).getByTestId('programme-counts')).toHaveText(counts(0, 1, 2));
   await expect(programmePage(page).locator(`[data-programme-course="${COURSES[0]}"]`)).toHaveAttribute('data-state', 'enrolled');

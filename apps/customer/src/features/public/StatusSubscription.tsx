@@ -1,28 +1,25 @@
 // volt-room: /status/confirm
 // volt-room: /status/unsubscribe
 import { useState } from 'react';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+} from '@intafaced/contracts/notify-status-page-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { useLinkToken } from './status-link-token';
+import { useLinkToken } from '../../shared/link-token';
 import { useDataEnv } from '../../data/hooks';
-import { writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
-import { statusSubscriptionConfirm, statusUnsubscribe } from './status';
 import { DEAD, ManageSubscription, StatusManageRoom, type View } from './StatusManage';
 import { statusSubscribeCopy } from './status-subscribe-copy';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * /status/confirm, /status/manage and /status/unsubscribe (SP-status-04): the pages the links in status mail open. Opening
- * a page changes nothing, so a mail scanner that fetches the link spends nothing; the person presses the button. The
- * token leaves the address bar once read. The manage page is on its settings template (StatusManage.tsx).
- */
 export function StatusSubscriptionPage({ mode }: { mode: 'confirm' | 'manage' | 'unsubscribe' }) {
   return mode === 'manage' ? <StatusManageRoom /> : <StatusLinkPage mode={mode} />;
 }
 
-/** /status/confirm and /status/unsubscribe: one button each; a confirmed link then shows the subscription to manage. */
 function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();
@@ -37,14 +34,14 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
     setBusy(true);
     setRefusal(null);
     if (mode === 'confirm') {
-      const answer = await writeContract(api, statusSubscriptionConfirm, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM, { token });
       if (answer.ok) {
         const { manageToken: next, ...rest } = answer.data;
         setManageToken(next);
         setView(rest);
       } else setRefusal(answer);
     } else {
-      const answer = await writeContract(api, statusUnsubscribe, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE, { token });
       if (answer.ok) setView(answer.data);
       else setRefusal(answer);
     }
@@ -73,11 +70,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
           {dead ? (
             <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
               <p className="lt-refusal-body">{t('deadBody')}</p>
-              {refusal?.code ? (
-                <small className="lt-ref" lang="zxx">
-                  {refusal.code}
-                </small>
-              ) : null}
+              {refusal?.code ? <RefusalReference code={refusal.code} /> : null}
             </div>
           ) : mode === 'unsubscribe' && view ? (
             <p role="status" data-testid="status-subscription-left">
@@ -93,7 +86,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
               </div>
               {refusal ? (
                 <p role="alert">
-                  {t('failed')} <small lang="zxx">{refusal.code}</small>
+                  {t('failed')} <RefusalReference code={refusal.code} />
                 </p>
               ) : null}
             </>

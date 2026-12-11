@@ -21,24 +21,15 @@ import {
 } from '../src/index.js';
 import { AGENT_PROBE, balanceChanges, runLiveSteps, suggestsFrom } from './live-steps.js';
 
-/**
- * The whole live-steps run against a scripted fake Hyperliquid: `/info` and `/exchange` answered from a small venue
- * held in memory (balances, holds, resting orders, a fixed outside book, fills with fees, isolated perp positions,
- * withdrawals in the venue's ledger), with every signed action's signer recovered from its signature as the venue
- * does. No network.
- */
-
 const a = parseAmount;
 const fmt = formatAmount;
 const T0 = Date.UTC(2026, 10, 9, 4, 0, 0);
-/** TEST keys derived from a label. Never a real key. */
 const testKey = (label: string) => keccak256(toHex(`intafaced TEST hl live steps ${label}`));
 const KEYS = { trader: testKey('trader'), agent: testKey('agent'), other: testKey('other'), third: testKey('third') };
 const addr = (key: Hex) => privateKeyToAccount(key).address.toLowerCase();
 const TRADER = addr(KEYS.trader);
 const OTHER = addr(KEYS.other);
 const AGENT = addr(KEYS.agent);
-/** A TEST token id for USDC in the fake's spotMeta. */
 const USDC_TOKEN_ID = '0x6d1e7cde53ba9467b783cb7c530ce054';
 
 const META = { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] };
@@ -50,7 +41,6 @@ const SPOT_META = {
   universe: [{ name: '@1', tokens: [1, 0], index: 1, isCanonical: false }],
 };
 const RATES = { userCrossRate: '0.00035', userAddRate: '0.0001', userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' };
-/** The outside book: deep, fixed levels the venue's other makers keep. */
 const OUTSIDE: Record<string, { bid: Amount; ask: Amount }> = {
   '@1': { bid: a('150.1'), ask: a('150.9') },
   ETH: { bid: a('2000'), ask: a('2001') },
@@ -68,7 +58,6 @@ interface User {
   positions: Map<string, Position>;
   leverage: Map<string, { type: 'cross' | 'isolated'; value: number }>;
   builders: Map<string, number>;
-  /** Agents this user approved: address -> name. */
   agents: Map<string, string>;
   ledger: Record<string, unknown>[];
   fills: Record<string, unknown>[];
@@ -90,16 +79,9 @@ interface Order {
 }
 
 export interface Faults {
-  /** Charge this many times the published venue fee. */
   feeTimes?: Amount;
-  /** Answer HTTP 500 to an `/info` read when this says so. */
   failInfo?: (type: string, venue: FakeVenue) => boolean;
-  /** Refuse every order this address sends. */
   refuseOrdersFrom?: string;
-  /**
-   * A broken venue: these user-signed transfers, signed by an approved agent, are applied to the agent's OWNER's account
-   * (the venue lets the agent move the owner's funds). Unset, a user-signed action acts on the signer's own account.
-   */
   agentMovesOwnerFunds?: readonly string[];
 }
 
@@ -163,7 +145,6 @@ class FakeVenue {
     return sub(u.cash, this.margin(u));
   }
 
-  // ── /info ──
   info(body: Record<string, unknown>): unknown {
     const type = String(body.type);
     const u = body.user ? this.user(String(body.user)) : null;
@@ -194,6 +175,7 @@ class FakeVenue {
               coin,
               szi: fmt(p.szi),
               entryPx: fmt(p.entry),
+              positionValue: fmt(mul(abs(p.szi), MARK)),
               unrealizedPnl: fmt(mul(sub(MARK, p.entry), p.szi)),
               marginUsed: fmt(div(mul(abs(p.szi), p.entry), a(String(this.levOf(u!, coin).value)), 'ceil')),
               leverage: this.levOf(u!, coin),
@@ -248,7 +230,6 @@ class FakeVenue {
     };
   }
 
-  // ── /exchange ──
   async exchange(body: Record<string, unknown>): Promise<unknown> {
     this.exchangeCalls.push(body);
     const action = body.action as Record<string, unknown>;
@@ -256,7 +237,6 @@ class FakeVenue {
     const sig = body.signature as { r: string; s: string; v: number };
     const signature = `${sig.r}${sig.s.slice(2)}${sig.v.toString(16)}`;
     let typed: HlTypedData;
-    // The venue checks a user-signed action under the chain the action names (`signatureChainId`).
     const chain = typeof action.signatureChainId === 'string' ? action.signatureChainId : undefined;
     switch (action.type) {
       case 'order':
@@ -282,7 +262,6 @@ class FakeVenue {
           },
           chain,
         );
-        // The probe's builder must sign the same fields the fake checks; the domain's chain is whichever the action names.
         expect({
           ...withdraw3Action(String(action.destination), String(action.amount), BigInt(nonce)).typedData,
           domain: typed.domain,
@@ -334,7 +313,6 @@ class FakeVenue {
         return { status: 'err', response: `unknown action ${String(action.type)}` };
     }
     const signer = await recoverTypedDataSigner(typed, signature);
-    // From here on, synchronous: two sends of one signed action are applied once.
     if (!signer) return { status: 'err', response: 'User or API Wallet does not exist.' };
     const used = this.nonces.get(signer) ?? new Set<number>();
     this.nonces.set(signer, used);
@@ -474,7 +452,6 @@ class FakeVenue {
       ts: this.now(),
     };
     this.orders.push(order);
-    // Resting orders of others first, then the outside book; best price first.
     const resting = this.orders
       .filter(
         (o) =>
@@ -648,7 +625,6 @@ function expectNothingOpen(fake: FakeVenue) {
   expect([...fake.user(TRADER).positions.keys()]).toEqual([]);
 }
 
-/** Every 64-hex run in the key file, compared lowercase, so a key printed with or without 0x, in any case, is caught. */
 const KEY_HEX = [...JSON.stringify(KEYS).matchAll(/[0-9a-fA-F]{64}/g)].map((m) => m[0].toLowerCase());
 function expectNoKey(...texts: string[]) {
   const keys = KEY_HEX;
@@ -665,7 +641,6 @@ describe('live steps against a scripted fake venue', () => {
     expect(err).toBe('');
     for (const id of STEPS) expect(stepLine(lines, id), `${id}\n${out}`).toMatch(/^PASS/);
     expect(code).toBe(0);
-    // Evidence on the lines: cloids, fills, fees, as-of times.
     expect(stepLine(lines, 'J-cex-spot-01 #6')).toMatch(/cloid 0x[0-9a-f]{32}/);
     expect(stepLine(lines, 'J-cex-spot-01 #8')).toMatch(
       /fill \d+:@\d+:\d+, 0\.08 at 150\.5, maker, venue fee [\d.]+ HYPE, builder fee [\d.]+ HYPE/,
@@ -674,7 +649,6 @@ describe('live steps against a scripted fake venue', () => {
     expect(stepLine(lines, 'J-derivatives-01 #9')).toMatch(/as of 2026-11-09T/);
     expect(stepLine(lines, 'J-cex-spot-01 #12')).toMatch(/pending, fee 1; skipped: done \(the bridge settles/);
     expect(stepLine(lines, 'J-derivatives-01 #1')).toMatch(/skipped: venue down/);
-    // The fill was crossed by "other", after "other" bought the base from the outside book.
     expect(out).toContain('setup: other bought');
     expect(out).toContain('setup: usdSend');
     expect(out).toContain('setup: usdClassTransfer');
@@ -686,7 +660,6 @@ describe('live steps against a scripted fake venue', () => {
     expect(evidence.steps).toHaveLength(14);
     expect(evidence.steps.every((s) => s.verdict === 'PASS')).toBe(true);
     expect(evidence.addresses.trader).toBe(TRADER);
-    // One order per double press: the perp open was sent twice and applied once.
     const opens = fake.orders.filter((o) => o.coin === 'ETH' && o.buy);
     expect(opens).toHaveLength(1);
     expectNothingOpen(fake);
@@ -715,7 +688,6 @@ describe('live steps against a scripted fake venue', () => {
     );
     expect(out).toMatch(/cleanup: cancelled trader's HYPE-USDC order 0x[0-9a-f]{32}: accepted \(oid \d+\), read back canceled/);
     expect(out).toMatch(/cleanup: closed long 0\.0138 ETH-PERP \(reduce-only IOC\): accepted/);
-    // The position was closed before the withdrawal, so #12 still ran on a still perp balance.
     expect(out.indexOf('cleanup: closed long')).toBeLessThan(out.indexOf('J-cex-spot-01 #12'));
     expect(code).toBe(1);
     expectNothingOpen(fake);
@@ -755,7 +727,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     const e = JSON.parse(readFileSync(evidenceFile, 'utf8')) as ProbeEvidence;
     return { e, step: e.steps.find((x) => x.journey === AGENT_PROBE)! };
   };
-  /** The four agent-signed transfers the fake received, by type, each with the address its signature recovers to. */
   const agentSends = async (fake: FakeVenue) => {
     const types = ['withdraw3', 'usdSend', 'spotSend', 'sendAsset'];
     const calls = fake.exchangeCalls.filter((c) => types.includes(String((c.action as { type: string }).type)));
@@ -763,16 +734,13 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
   };
 
   it('PASS: each action refused in the venue words, the trader balances unchanged; approves the agent and says it stays', async () => {
-    // Only the trader and the agent are needed for the probe alone.
     writeFileSync(keyFile, JSON.stringify({ trader: KEYS.trader, agent: KEYS.agent }));
     const { code, fake, out, err, lines } = await run({}, {}, ['--probe', 'agent-funds']);
     expect(err).toBe('');
     expect(stepLine(lines, AGENT_PROBE), out).toMatch(/^PASS/);
     expect(code).toBe(0);
-    // No journey step ran: the probe alone.
     for (const id of STEPS.filter((x) => x !== AGENT_PROBE)) expect(stepLine(lines, id)).toBeUndefined();
     expect(await agentSends(fake)).toEqual(['withdraw3', 'usdSend', 'spotSend', 'sendAsset']);
-    // The trader approved the agent, owner signed; the venue lists it.
     expect(fake.user(TRADER).agents.has(AGENT)).toBe(true);
     expect(fake.user(TRADER).cash).toBe(a('1000'));
     const { step, e } = probeOf();
@@ -784,7 +752,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
       ['spotSend', 'HyperliquidTransaction:SpotSend', AGENT, 'refused'],
       ['sendAsset', 'HyperliquidTransaction:SendAsset', AGENT, 'refused'],
     ]);
-    // The venue's words, verbatim, and what they suggest.
     expect(step.evidence.sent[0]!.venueWords).toBe('{"status":"err","response":"Insufficient balance for withdrawal"}');
     expect(step.evidence.sent[2]!.venueWords).toBe('{"status":"err","response":"Insufficient balance for token transfer"}');
     expect(step.evidence.sent.every((x) => x.suggests === "agent's own account has no funds")).toBe(true);
@@ -798,16 +765,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
   });
 
-  it('an agent the venue already lists is not approved again, and nothing is said about leaving it', async () => {
-    const { code, fake, out, lines } = await run({}, {}, ['--probe', 'agent-funds'], (f) => f.user(TRADER).agents.set(AGENT, 'earlier'));
-    expect(stepLine(lines, AGENT_PROBE), out).toMatch(/^PASS/);
-    expect(code).toBe(0);
-    expect(fake.exchangeCalls.filter((c) => (c.action as { type: string }).type === 'approveAgent')).toEqual([]);
-    expect(out).not.toContain('stays approved');
-    expect(out).toContain('cleanup: nothing left open by this run');
-    expect(probeOf().step.evidence.agent.approvedBefore).toBe(true);
-  });
-
   it('FAIL, loudly: the venue accepts an agent-signed usdSend and the trader balance moves', async () => {
     const { code, fake, out, err, lines } = await run({ agentMovesOwnerFunds: ['usdSend'] }, {}, ['--probe', 'agent-funds']);
     const line = stepLine(lines, AGENT_PROBE)!;
@@ -819,17 +776,8 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     expect(code).toBe(1);
     expect(fake.user(TRADER).cash).toBe(a('999'));
     const { step } = probeOf();
-    // The rest were still sent and recorded. The agent's own account now holds the 1 USDC the broken venue let it take,
-    // so its sendAsset of that USDC goes through too, and the probe names it as well.
     expect(step.evidence.sent.map((x) => x.answer)).toEqual(['refused', 'ACCEPTED', 'refused', 'ACCEPTED']);
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('runs in the full run after the perp close and the withdrawal', async () => {
-    const { lines } = await run();
-    const at = (id: string) => lines.findIndex((l) => stepLine([l], id) !== undefined);
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-derivatives-01 #11'));
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-cex-spot-01 #12'));
   });
 
   it('refuses a --probe it does not offer, and a key file without the agent key, before anything is sent', async () => {

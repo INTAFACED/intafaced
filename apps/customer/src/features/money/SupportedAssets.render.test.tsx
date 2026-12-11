@@ -37,7 +37,6 @@ async function mount(node: React.ReactNode) {
 const row = (id: string) => host.querySelector(`tr[data-asset="${id}"]`)!;
 const cell = (id: string, col: string) => row(id).querySelector(`[data-col="${col}"]`)!.textContent;
 
-// TEST rows, not published settings.
 const asset = (over: Partial<SupportedAsset>): SupportedAsset => ({
   assetId: asAssetId('USDT'),
   kind: 'crypto',
@@ -79,11 +78,32 @@ describe('supported assets and networks', () => {
     expect(cell('OLD', 'state')).toContain('Retired');
     expect(cell('OLD', 'state')).toContain('What you hold and your history with it stay.');
     expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD');
-    // A paused asset keeps its listed actions in the registry, but nothing new is allowed while it is paused.
     expect(cell('PAUSED', 'actions')).toBe('Nothing new');
     expect(cell('PAUSED', 'state')).toContain('Paused');
     expect(host.querySelector('a[href="/uc/recharge"]')).not.toBeNull();
     expect(host.querySelector('a[href="/uc/withdraw"]')).not.toBeNull();
+  });
+
+  it("on the launch model, a retired asset's history link asks for the records of the places that hold it, not our ledger", async () => {
+    await mount(
+      <SupportedAssetsView
+        resource={ready([asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' })])}
+        reload={() => undefined}
+        sourceRecords
+      />,
+    );
+    expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD?source=all');
+  });
+
+  it('while the venue door has not answered, no history link is offered: it could still open the wrong history (#11288)', async () => {
+    const assets = ready([
+      asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' }),
+    ]);
+    await mount(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords="checking" />);
+    expect(host.querySelector('table')).toBeNull();
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
+    await act(async () => root!.render(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords />));
+    expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD?source=all');
   });
 
   it('an empty registry says nothing is published; a refusal is named with a retry; loading shows no rows', async () => {

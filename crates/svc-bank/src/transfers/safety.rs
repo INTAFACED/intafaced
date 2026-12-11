@@ -1,7 +1,3 @@
-//! The slice's safety calls (`safety/`): the region notice a signed-out page reads (`safety.regionNotice`,
-//! `region-notice.ts`), svc-support's one question about a reported transfer (`safety.transferSent`), and the person's
-//! own extra checks on a send to another person (`extra-controls.ts` `assertExtrasAllow`).
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 
@@ -12,14 +8,11 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// `publishedWording`: the owner's sentence, trimmed; blank is none.
 pub fn published_wording(raw: Option<&str>) -> Option<String> {
     let text = raw.unwrap_or("").trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// `regionNotice`: whether the bank is refused in the caller's region, by which authority, and the owner's wording.
-/// A refusal for a verification tier is not the region's, so it never shows.
 pub fn region_notice(ctx: &Ctx<'_>, wording: Option<&str>) -> Json {
     let refused = ctx.jurisdiction.check_open(ctx.region).err();
     let field = |v: Option<String>| v.map_or(Json::Null, Json::str);
@@ -48,14 +41,16 @@ pub fn region_notice(ctx: &Ctx<'_>, wording: Option<&str>) -> Json {
     ])
 }
 
-/// `PersonalPayService.sentBy`: whether this person sent this transfer (posted, or reserved and on its way).
 pub fn sent_by(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<bool, Refusal> {
     with(d.store, |c| {
         let rows = c
             .query(
                 "SELECT 1 AS one FROM bank.personal_transfers \
                   WHERE transfer_id = $1 AND from_user_id = $2 AND status IN ('posted', 'reserved') \
-                  LIMIT 1",
+                 UNION ALL \
+                 SELECT 1 AS one FROM bank.personal_send_reviews \
+                  WHERE transfer_id = $1 AND from_user_id = $2 AND status IN ('in_review', 'releasing') \
+                 LIMIT 1",
                 &[&transfer_id, &user_id],
             )
             .map_err(|e| pg(&e))?;
@@ -63,8 +58,6 @@ pub fn sent_by(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<bool, R
     })
 }
 
-/// `assertExtrasAllow`: a send to another person above the person's own extra-checks allowance waits, as those checks
-/// cannot be done yet. A send to themselves, no allowance, no controls, or another asset is let through.
 pub fn assert_extras_allow(
     extras: &dyn ExtraControls,
     user_id: &str,
@@ -93,7 +86,6 @@ pub fn assert_extras_allow(
     ))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     match ctx.call.path {
         "safety.regionNotice" => Some(Ok(region_notice(

@@ -185,7 +185,6 @@ for (const [width, language, title, button, role] of [
     await context.addInitScript((language) => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ language })), language);
     const state = await network(context, { exportReply: record({ blueprint: null, card: null, crew: { ...record().crew, name: '' } }) });
     await signIn(page);
-    // Locale setup is verified by its actual rendered authored wrapper, never a raw-key assertion.
     const action = panel(page).getByRole('button', { name: button, exact: true });
     await expect(panel(page)).toContainText(title);
     await action.focus();
@@ -235,7 +234,7 @@ test('malformed displayed timestamps refuse the old snapshot and keep current re
     await expect(panel(page)).toContainText('Crew information can’t be verified');
     await expect(panel(page)).not.toContainText('Northline');
     await expect(panel(page).locator('.blueprint-crew-roster')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reload the app', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'This room could not open', exact: true })).toHaveCount(0);
     state.exportReply = change('2026-10-10T12:00:00+05:30');
     await panel(page).getByRole('button', { name: 'Retry crew read', exact: true }).click();
     await expect(panel(page)).toContainText('Northline');

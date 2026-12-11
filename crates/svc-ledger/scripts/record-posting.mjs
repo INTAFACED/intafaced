@@ -1,24 +1,3 @@
-// Records, from `@intafaced/ledger-client`'s gate (`packages/ledger-client/src/gate/`) in this checkout, what the Rust
-// ledger's posting door is held to:
-//
-// - `src/posting/recorded.rs`: the recipe gate's catalog (`recipeCatalogRows`, `recipe-gate.ts`), who may post which
-//   recipe in which module (`LEDGER_POST_ALLOWLIST`, `caller-allowlist.ts`), the recipes only a proven key may post
-//   (`KEY_REQUIRED_RECIPES`, `caller-judge.ts`), and the account prefixes whose balance is held as a negative
-//   (`accounts.ts`).
-// - `src/door/callers.rs`: which services may call each service door (`LEDGER_DOOR_CALLERS`, `door-callers.ts`).
-// - `tests/fixtures/posting-parity/`: what the TypeScript answers for every recipe the gate was sampled from, and for
-//   variants of each: the gate's candidates, every caller's allowlist verdict, `assertValidPost`'s refusal,
-//   `postFingerprint`, `hashTx`, `movesCustomerBalance`, and the balance rule on each leg's account. `meta.json` holds the
-//   callers in verdict order and the replay-meta cases; `cases-NN.jsonl` one recorded post a line, in parts small enough
-//   for the CI review to read each whole.
-//
-// Run from the repository root:
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check  fails when a written file is stale
-//
-// The gate is the one place a grant, a door's callers or a recipe's legs change: change it there, run this, and commit
-// both. CI's Rust job runs `--check`, so a gate change whose recorded tables were not rewritten fails there.
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,14 +11,11 @@ if (process.env.TZ !== 'UTC') {
   process.exit(2);
 }
 
-// Literal paths, so the dead-code scan (knip.jsonc) sees what this reads.
 const lc = await import('../../../packages/ledger-client/src/index.ts');
 const { recipeCatalogRows, recipeGateSamples, recipeCandidates } = await import('../../../packages/ledger-client/src/gate/recipe-gate.ts');
 const { LEDGER_POST_ALLOWLIST } = await import('../../../packages/ledger-client/src/gate/caller-allowlist.ts');
 const { KEY_REQUIRED_RECIPES, judgeCallerPost } = await import('../../../packages/ledger-client/src/gate/caller-judge.ts');
 const { LEDGER_DOOR_CALLERS } = await import('../../../packages/ledger-client/src/gate/door-callers.ts');
-
-// ── The recorded tables ────────────────────────────────────────────────────────────────────────────────────────────
 
 const catalog = recipeCatalogRows();
 const allowlist = Object.entries(LEDGER_POST_ALLOWLIST).map(([service, grants]) => [
@@ -51,8 +27,6 @@ const allowlist = Object.entries(LEDGER_POST_ALLOWLIST).map(([service, grants]) 
 const keyRequired = [...KEY_REQUIRED_RECIPES].sort();
 const heldNegative = [...lc.OWN_FUNDS_PLACE_PREFIXES, lc.CHARGE_RECEIVABLE_PREFIX, lc.PARTNER_FEE_RECEIVABLE_PREFIX];
 
-// ── The parity cases ───────────────────────────────────────────────────────────────────────────────────────────────
-
 const wire = (post) => ({
   idempotencyKey: post.idempotencyKey,
   module: post.module,
@@ -61,7 +35,6 @@ const wire = (post) => ({
   ...(post.meta ? { meta: post.meta } : {}),
 });
 
-/** A refusal as `{ code, message }`, or null when the call returns. */
 function refusal(fn) {
   try {
     fn();
@@ -72,9 +45,7 @@ function refusal(fn) {
 }
 
 const SERVICES = [...allowlist.map(([s]) => s), 'svc-unknown'];
-/** A verdict as one line: `ok <recipe or ->`, or `<code> <reason> <recipe or ->`. */
 const said = (j) => (j.ok ? `ok ${j.recipe ?? '-'}` : `${j.violation.code} ${j.violation.reason} ${j.violation.recipe ?? '-'}`);
-/** Each caller's verdict, in `SERVICES` order, then an unclaimed shared-secret caller's. */
 function verdicts(body) {
   const out = [];
   for (const service of SERVICES) {
@@ -107,8 +78,8 @@ function caseOf(label, post) {
     verdicts: verdicts(body),
     valid: refusal(() => lc.assertValidPost(post)),
     fingerprint: lc.postFingerprint(post),
-    hash: lc.hashTx(hashed, null),
-    chained: lc.hashTx(hashed, 'f'.repeat(64)),
+    hash: lc.hashTxV1(hashed, null),
+    chained: lc.hashTxV1(hashed, 'f'.repeat(64)),
     customer: lc.movesCustomerBalance(post.entries),
     allowed: post.entries.map((e) => [-1n, 0n, 1n].map((n) => lc.balanceAllowed(e.account, n))),
     held: post.entries.map((e) => lc.formatAmount(lc.heldForRefusal(e.account, -5n))),
@@ -119,7 +90,6 @@ const samples = recipeGateSamples();
 const cases = [];
 samples.forEach(({ name, post }, i) => {
   cases.push(caseOf(`${name} #${i}`, post));
-  // The same legs under another module or reason, reversed, one leg short, and with one leg's owner and purpose moved.
   cases.push(caseOf(`${name} #${i}: another module`, { ...post, module: `${post.module}x` }));
   cases.push(caseOf(`${name} #${i}: another reason`, { ...post, reason: `${post.reason}.x` }));
   if (post.entries.length > 1) cases.push(caseOf(`${name} #${i}: reversed`, { ...post, entries: [...post.entries].reverse() }));
@@ -135,7 +105,6 @@ samples.forEach(({ name, post }, i) => {
   }
 });
 
-// Bodies the samples never make: every refusal of `assertValidPost`, in its order.
 const U = '11111111-1111-4111-8111-111111111111';
 const avail = (ownerId, assetId = 'USDT', ownerType = 'user') => ({ ownerType, ownerId, assetId, kind: 'available' });
 const leg = (account, direction, amount) => ({ account, direction, amount: lc.parseAmount(amount) });
@@ -228,7 +197,6 @@ const HANDMADE = [
 ];
 for (const [label, post] of HANDMADE) cases.push(caseOf(`handmade: ${label}`, post));
 
-// `replayMetaDiffers`: posted meta against a retry's.
 const META = [
   ['ledger', 'withdraw.held', { fee: '1', rail: 'r' }, { fee: '1', rail: 'r' }],
   ['ledger', 'withdraw.held', { fee: '1', rail: 'r' }, { rail: 'r' }],
@@ -248,8 +216,6 @@ const meta = META.map(([module, reason, posted, asked]) => ({
   asked,
   differs: lc.replayMetaDiffers(posted, { module, reason, meta: asked }),
 }));
-
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const HEADER = '// @generated by crates/svc-ledger/scripts/record-posting.mjs from packages/ledger-client/src/gate. Do not edit by hand.\n';
 const rs = (s) => JSON.stringify(s);
@@ -301,7 +267,6 @@ pub const HELD_NEGATIVE: [&str; ${heldNegative.length}] = [${heldNegative.map(rs
 `;
 
 const FIXTURES = `${CRATE}tests/fixtures/posting-parity/`;
-// One part stays well under the CI review's 400,000-byte part.
 const PART_BYTES = 300_000;
 const parts = [];
 for (const line of cases.map((c) => `${JSON.stringify(c)}\n`)) {
@@ -317,13 +282,64 @@ pub const DOOR_CALLERS: [(&str, &[&str]); ${doorCallers.length}] = [
 ${doorCallers.map(([door, callers]) => `    (${rs(door)}, &[${callers.map(rs).join(', ')}]),`).join('\n')}
 ];
 `;
+const v2DigestEntries = [
+  {
+    id: '1',
+    txId: TX_ID,
+    accountId: accountId(0),
+    assetId: 'USDT',
+    direction: 'credit',
+    amount: lc.parseAmount('10.25'),
+    balanceAfter: 0n,
+  },
+  { id: '2', txId: TX_ID, accountId: accountId(1), assetId: 'USDT', direction: 'debit', amount: lc.parseAmount('10.25'), balanceAfter: 0n },
+];
+const v2Digests = [
+  {
+    label: 'empty meta genesis',
+    idempotencyKey: 'deposit:test:v2-empty',
+    module: 'ledger',
+    reason: 'deposit.credited',
+    meta: {},
+    previous: null,
+  },
+  {
+    label: 'nested and array-index keys',
+    idempotencyKey: 'deposit:test:v2-nested',
+    module: 'ledger',
+    reason: 'deposit "quoted"\n',
+    meta: { z: 1, a: { b: true, a: [null, 2, { y: 'ok', x: 0 }] }, 10: 'ten', 2: 'two' },
+    previous: 'f'.repeat(64),
+  },
+  {
+    label: 'chained onto v2 previous hash',
+    idempotencyKey: 'market.purchase:p-v2-chain',
+    module: 'market',
+    reason: 'market.purchase',
+    meta: { purchaseId: 'p-v2-chain', listingId: 'l-1', commissionBps: 500 },
+    previous: `v2:${'a'.repeat(64)}`,
+  },
+].map((v) => ({
+  ...v,
+  hash: lc.hashTxV2(
+    {
+      id: TX_ID,
+      idempotencyKey: v.idempotencyKey,
+      module: v.module,
+      reason: v.reason,
+      meta: v.meta,
+      postedAt: POSTED_AT,
+      entries: v2DigestEntries,
+    },
+    v.previous,
+  ),
+}));
 const outputs = [
   [`${CRATE}src/posting/recorded.rs`, recordedRs],
   [`${CRATE}src/door/callers.rs`, callersRs],
-  [`${FIXTURES}meta.json`, JSON.stringify({ services: SERVICES, meta })],
+  [`${FIXTURES}meta.json`, JSON.stringify({ services: SERVICES, meta, v2Digests })],
   ...parts.map((text, i) => [`${FIXTURES}cases-${String(i).padStart(2, '0')}.jsonl`, text]),
 ];
-// A part the recording no longer makes is stale too.
 const written = new Set(outputs.map(([file]) => file));
 const leftover = existsSync(FIXTURES)
   ? readdirSync(FIXTURES)

@@ -4,12 +4,6 @@ import { z } from 'zod';
 import type { FeeShareAttribution } from './fee-share.js';
 import type { FundPlan, NewVenueShare, VenueFeeShareStore, VenueShareRow } from './venue-fee-share.js';
 
-/**
- * Where venue-fee-share.ts keeps its rows: svc-trade's own `copy_settled_fee_shares` (venue columns,
- * drizzle/20261120140000_copy_venue_fee_shares.sql), `copy_period_stats` (the pair's cap, as the TEST-book path counts it)
- * and `copy_fee_share_funds`. Never a balance: the ledger is the record of what is set aside and owed.
- */
-
 const when = z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v)));
 const ShareRow = z.object({
   fill_id: z.string(),
@@ -110,7 +104,6 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
           RETURNING fill_id`,
       );
       if (inserted.length === 0) return;
-      // Counted against the pair's cap with the row, so two runs can never both pass one reading of it.
       await tx`
         UPDATE trade.copy_period_stats
            SET earnings_paid = earnings_paid + ${formatAmount(a.cappedLeaderShare)}::numeric,
@@ -168,7 +161,6 @@ export class SqlVenueFeeShareStore implements VenueFeeShareStore {
           RETURNING fill_id, capped_leader_share::text AS capped_leader_share`,
       );
       const sum = tagged.reduce((s, r) => s + parseAmount(r.capped_leader_share), 0n);
-      // Another run covered one of these rows first: this plan is not stored, and the next run plans again.
       if (tagged.length !== rowIds.length || sum !== plan.amount) throw new Error('fee-share fund plan raced another run; not stored');
     });
     return stored;

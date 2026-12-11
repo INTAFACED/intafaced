@@ -145,7 +145,6 @@ describe('founder admin session security boundaries', () => {
     vi.stubGlobal('fetch', fetchMock);
     const request = new Request('http://localhost:3100/api/crm', { method: 'POST', headers });
     await expect(authorizeAdminRequest(request)).resolves.toMatchObject({ session: { userId: USER_ID } });
-    // The founder check, then the maintenance-mode read every write makes (here unreadable, so the write is not held).
     expect(fetchMock).toHaveBeenCalledTimes(2);
     fetchMock.mockClear();
     await expect(
@@ -275,7 +274,6 @@ describe('founder admin session security boundaries', () => {
     const ROLES = ['support', 'compliance', 'risk', 'finance'] as const;
     const staffStatus = (role: string | null, userId = USER_ID): Response =>
       Response.json({ result: { data: { json: { userId, role } } } });
-    /** Identity says: not a founder, and a TEST staff member with `role`. Records each procedure asked. */
     function identity(role: string | null, opts: { status?: 'not_operator' | 'revoked' | 'unconfigured'; staffUserId?: string } = {}) {
       const asked: string[] = [];
       vi.stubGlobal(
@@ -340,7 +338,6 @@ describe('founder admin session security boundaries', () => {
       await expect(assertCurrentFounder(session(), config(), { APP_ENV: 'test' })).rejects.toMatchObject({
         code: 'admin.founder_required',
       });
-      // An answer the console can't read is not shown to be staff: the same refusal as any other non-founder.
       identity('auditor');
       await expect(assertCurrentFounder(session(), config(), { APP_ENV: 'test' })).rejects.toMatchObject({
         code: 'admin.founder_required',
@@ -467,9 +464,7 @@ describe('founder admin session security boundaries', () => {
       upstream: 'auth.device_authorisation_required',
       deviceAuthorisation: waiting,
     });
-    // The founder's own browser names the device identity trusts, not this server.
     expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({ 'user-agent': 'Founder Browser/1' });
-    // Any other call never carries a waiting sign-in to the page.
     const other = await founderEdgeCall(config(), 'ops', 'outreach.metrics', 'GET', {}, ACCESS).catch((error: unknown) => error);
     expect(await adminSessionErrorResponse(other).json()).toEqual({
       code: 'admin.authority_refused',
@@ -478,7 +473,6 @@ describe('founder admin session security boundaries', () => {
   });
 
   it("reads identity's typed code from the formatter's `data.cause.code`, beside a message in prose", async () => {
-    // The body svc-identity's auth.login sends a browser it has not seen (the shared errorFormatter in packages/contracts).
     const waiting = { flowId: USER_ID, secret: 's'.repeat(43), expiresAt: '2026-10-10T12:10:00.000Z', mailed: false };
     const body = {
       error: {
@@ -507,11 +501,9 @@ describe('founder admin session security boundaries', () => {
       upstream: 'auth.device_authorisation_required',
       deviceAuthorisation: waiting,
     });
-    // A wrong emailed code arrives the same way and is named, so the page can say so.
     expect(upstreamCodeOf({ error: { message: 'That code is not valid.', data: { cause: { code: 'auth.code_invalid' } } } })).toBe(
       'auth.code_invalid',
     );
-    // Free text in the cause is not a code either.
     expect(upstreamCodeOf({ error: { data: { cause: { code: 'refused for user 3faadae7' } } } })).toBeNull();
   });
 

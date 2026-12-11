@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount, VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { composeVenueStatement } from './venue-statements.js';
-
-// J-cex-spot-07 #5 on the launch model: the statement lists exactly the venue account's orders placed, trades filled and
-// money moved in [from, to), from the venue's own records, each row named with its source. Every figure is TEST.
 
 const a = parseAmount;
 const T0 = Date.UTC(2026, 10, 16, 0, 0, 0);
@@ -52,11 +49,9 @@ const parse = (csv: string) => {
 describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
   it("lists exactly the range's orders, trades and money movements from the venue's records, with their source", async () => {
     const w = world();
-    // Before the range: a deposit and a resting order.
     w.sim.deposit(w.me.account, 'USDC', a('1000'), 'chain:statement:before');
     w.sim.deposit(w.maker.account, 'BTC', a('1'), 'chain:statement:maker');
     await w.me.run(order(w.me.owner, 'before', 'buy', '19000'));
-    // Inside it: a deposit, a filled buy against the maker's sell, a resting order and a withdrawal.
     w.clock.now = T0 + HOUR;
     w.sim.deposit(w.me.account, 'USDC', a('50'), 'chain:statement:inside');
     await w.maker.run(order(w.maker.owner, 'ask', 'sell', '20500'));
@@ -69,7 +64,6 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
       destination: w.me.owner,
       withdrawalKey: `withdraw:${w.me.owner}:d1`,
     });
-    // After it: a deposit.
     w.clock.now = T0 + 25 * HOUR;
     w.sim.deposit(w.me.account, 'USDC', a('5'), 'chain:statement:after');
 
@@ -169,5 +163,21 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     );
     expect(built.liquidations).toBe(0);
     expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
+  });
+  it('lists no liquidation where the venue refuses its liquidation read not_offered, and fails on any other refusal (#14479)', async () => {
+    const w = world();
+    const refusing = (code: 'not_offered' | 'venue_down') =>
+      Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, {
+        liquidations: async () => {
+          throw new VenueRefusalError({ venueId: w.sim.venue.id, code, detail: 'TEST venue simulator does not offer liquidations' });
+        },
+      });
+    const range = { from: new Date(T0), to: new Date(T0 + HOUR) };
+    const built = await composeVenueStatement({ venue: refusing('not_offered'), account: w.me.account, withdrawalNonces: [] }, range);
+    expect(built.liquidations).toBe(0);
+    expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
+    await expect(
+      composeVenueStatement({ venue: refusing('venue_down'), account: w.me.account, withdrawalNonces: [] }, range),
+    ).rejects.toBeInstanceOf(VenueRefusalError);
   });
 });

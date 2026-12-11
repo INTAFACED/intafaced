@@ -5,24 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_status_events.actor_id and actor_scope are text NOT NULL. 0006
- * already refuses a blank reason. These two columns do not. NOT NULL still
- * admits '' and a string of spaces. A blank actor fails the question the
- * history exists to answer. 0026 adds CHECK (length(btrim(column)) > 0) on
- * each column.
- *
- * The table is append-only. A blank row already stored cannot be repaired in
- * place, so a failed ADD CONSTRAINT leaves that row. This file clears a
- * fixture with TRUNCATE, which the migration does not do.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * The fixture actor lives only in this test. The migration does not invent one.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0026_pay_merchant_status_actor_not_blank.sql';
@@ -32,7 +14,6 @@ const ACTOR_ID_CK = 'merchant_status_events_actor_id_not_blank';
 const ACTOR_SCOPE_CK = 'merchant_status_events_actor_scope_not_blank';
 const REASON_CK = 'merchant_status_events_reason_not_blank';
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
 const FIXTURE_ACTOR_ID = 'l871-fixture-actor';

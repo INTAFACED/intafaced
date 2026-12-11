@@ -269,7 +269,6 @@ describe('the strict action reader', () => {
 describe('the rating reader', () => {
   const ok = { ticketId: T1, userId: U, score: 5, note: null, createdAt: '2026-10-17T02:00:00.000Z' };
   it('null is "not rated"; a good row is a rating; anything else is unreadable', () => {
-    // null is the record's own answer for "not rated", read as data (`founderRecordCall` boxes it), never as unreadable.
     expect(SUPPORT_DESK_RATING.output.safeParse(null)).toMatchObject({ success: true, data: null });
     expect(recordReads(SUPPORT_DESK_RATING, ok)).toEqual(ok);
     expect(recordReads(SUPPORT_DESK_RATING, { ...ok, score: 0 })).toBeNull();

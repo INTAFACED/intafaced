@@ -30,37 +30,15 @@ import {
   type ReleaseResult,
 } from './recipient-health.js';
 
-/** Insert plus delivery scope. `outOfApp: false` is inbox-only (agentActionCompleted). */
 export type CreateNotificationInput = InsertNotificationInput & {
   readonly outOfApp?: boolean;
-  /** Out-of-app channels the person chose for this message: each gets a delivery row even when unusable (dispatch.ts). */
   readonly askedChannels?: readonly OutOfAppChannel[];
-  /** True: only the asked channels are tried out of app, even where another address is confirmed (an alert's own channels). */
   readonly onlyAsked?: boolean;
 };
 
-/**
- * svc-notify — event-driven fan-out (ops.notifications).
- *
- * Holds no balances. Inserts are driven by the bus; the inbox row is written
- * first and always, and out-of-app channels are attempted afterwards, against
- * addresses the user confirmed.
- *
- * The invariant this class exists to protect: **the inbox row is the
- * notification; a channel's delivery is a separate, separately recorded fact.**
- * An email that bounced does not un-notify the user in-app, and an in-app row
- * never claims an email went out.
- */
-
 export interface CreateResult {
-  /** True only when THIS call wrote the row. False on a redelivery. */
   inserted: boolean;
-  /** The row this call wrote. Null on a redelivery — the row already existed. */
   notification: Notification | null;
-  /**
-   * What happened on each channel. Present even on a redelivery: a crash between
-   * the insert and the send is only recoverable if redelivery still fans out.
-   */
   dispatch: DispatchReport | null;
 }
 
@@ -77,17 +55,8 @@ export type VerifyOutcome = { status: 'verified' } | { status: 'rejected' } | { 
 
 export interface NotifyServiceOptions {
   readonly fanoutEnabled: boolean;
-  /** Minutes a confirmation code stays valid. Unset refuses — never invent 15. Inbox-only callers omit. */
   readonly verifyTtlMinutes?: number;
-  /**
-   * HMAC key for address-confirmation codes. Unset refuses — never invent a pepper.
-   * Inbox-only callers omit.
-   */
   readonly verifyCodePepper?: string;
-  /**
-   * Optional rate limiter for register/verify. Production always wires one;
-   * tests may inject a tight window or omit (a default limiter is created).
-   */
   readonly targetRateLimiter?: TargetRateLimiterPort;
 }
 
@@ -95,7 +64,6 @@ export const NOTIFY_VERIFY_TTL_UNSET = 'notify.verify_ttl_unset' as const;
 
 export const NOTIFY_ANNOUNCEMENT_UNSET = 'notify.announcement_unset' as const;
 
-/** Public announcement content unpublished. Empty stays empty. */
 export class NotifyAnnouncementUnsetError extends Error {
   readonly code = NOTIFY_ANNOUNCEMENT_UNSET;
   readonly missingPiece = 'content' as const;
@@ -107,14 +75,12 @@ export class NotifyAnnouncementUnsetError extends Error {
   }
 }
 
-/** No announcement is published here. Caller text is not content. */
 export function readPublicAnnouncement(): never {
   throw new NotifyAnnouncementUnsetError();
 }
 
 export const NOTIFY_LIST_LIMIT_UNSET = 'notify.list_limit_unset' as const;
 
-/** `notify.list` page size unpublished. Blank is not 20. */
 export class NotifyListLimitUnsetError extends Error {
   readonly code = NOTIFY_LIST_LIMIT_UNSET;
   constructor() {
@@ -123,7 +89,6 @@ export class NotifyListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published `notify.list` page size. Blank / non-finite / <1 refuses. Never invent 20. */
 export function assertNotifyListLimit(limit: number | null | undefined): number {
   if (limit === undefined || limit === null || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new NotifyListLimitUnsetError();
@@ -137,7 +102,6 @@ export function assertNotifyListLimit(limit: number | null | undefined): number 
 
 export const NOTIFY_OPERATOR_DELIVERIES_LIMIT_UNSET = 'notify.operator_deliveries_limit_unset' as const;
 
-/** Operator deliveries page size unpublished. Blank is not 50. */
 export class NotifyOperatorDeliveriesLimitUnsetError extends Error {
   readonly code = NOTIFY_OPERATOR_DELIVERIES_LIMIT_UNSET;
   constructor() {
@@ -146,7 +110,6 @@ export class NotifyOperatorDeliveriesLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published operator-deliveries page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertOperatorDeliveriesLimit(limit: number | null | undefined): number {
   if (limit === undefined || limit === null || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new NotifyOperatorDeliveriesLimitUnsetError();
@@ -158,7 +121,6 @@ export function assertOperatorDeliveriesLimit(limit: number | null | undefined):
   return Math.min(200, n);
 }
 
-/** Owner `NOTIFY_VERIFY_TTL_MINUTES` unpublished. Blank env is not 15. */
 export class NotifyVerifyTtlUnsetError extends Error {
   readonly code = NOTIFY_VERIFY_TTL_UNSET;
   constructor() {
@@ -167,7 +129,6 @@ export class NotifyVerifyTtlUnsetError extends Error {
   }
 }
 
-/** Blank / non-integer / out of 1..120 refuses. Never invent 15. */
 export function publishedVerifyTtlMinutes(minutes: number | null | undefined): number {
   if (minutes == null || !Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
     throw new NotifyVerifyTtlUnsetError();
@@ -177,7 +138,6 @@ export function publishedVerifyTtlMinutes(minutes: number | null | undefined): n
 
 export const NOTIFY_VERIFY_CODE_PEPPER_UNSET = 'notify.verify_code_pepper_unset' as const;
 
-/** Owner `NOTIFY_VERIFY_CODE_PEPPER` unpublished. Blank is not a pepper. */
 export class NotifyVerifyCodePepperUnsetError extends Error {
   readonly code = NOTIFY_VERIFY_CODE_PEPPER_UNSET;
   constructor() {
@@ -186,7 +146,6 @@ export class NotifyVerifyCodePepperUnsetError extends Error {
   }
 }
 
-/** Blank / missing pepper refuses. Never invent a pepper. */
 export function publishedVerifyCodePepper(pepper: string | null | undefined): string {
   if (typeof pepper !== 'string' || pepper.trim() === '') {
     throw new NotifyVerifyCodePepperUnsetError();
@@ -199,7 +158,6 @@ export interface NotifyServiceDeps {
   readonly deliveries: DeliveryStore;
   readonly channels: ChannelRegistry;
   readonly dispatcher: NotificationDispatcher;
-  /** Mute prefs store — Postgres in prod, memory in unit harnesses. */
   readonly muteStore?: MuteStore;
   readonly account?: AccountPrefs;
   readonly categories?: CategoryPrefs;
@@ -207,20 +165,15 @@ export interface NotifyServiceDeps {
   readonly notices?: NoticeBoard;
   readonly channelSettings?: ChannelSettings;
   readonly templates?: MessageTemplates;
-  /** Genuine-communication contact policy. Absent: the public read and the publish refuse `notify.contact_policy_unavailable`. */
   readonly contactPolicy?: ContactPolicy;
-  /** Recipient health and quarantine. Absent: the operator list is empty and a release refuses. */
   readonly recipientHealth?: RecipientHealthStore;
-  /** Owner-set count of consecutive terminal failures that quarantines an address. Null = never. */
   readonly quarantineThreshold?: number | null;
 }
 
-/** Stored as HMAC-SHA256 keyed by the owner pepper. A bare digest of the six-digit code is reversible. */
 function hashCode(code: string, pepper: string): string {
   return createHmac('sha256', publishedVerifyCodePepper(pepper)).update(code).digest('hex');
 }
 
-/** Six digits from a CSPRNG — not `Math.random`, which is predictable. */
 function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
@@ -233,7 +186,6 @@ export class NotifyService {
     private readonly options: NotifyServiceOptions = { fanoutEnabled: true },
     private readonly deps?: NotifyServiceDeps,
   ) {
-    // Always on: unlimited verify/register is the hole, not an opt-in feature.
     this.targetRateLimiter = options.targetRateLimiter ?? new TargetRateLimiter();
   }
 
@@ -241,12 +193,6 @@ export class NotifyService {
     return this.options.fanoutEnabled;
   }
 
-  /**
-   * Idempotent insert, then fan out.
-   *
-   * When fan-out is killed, returns inserted:false without writing — consumers
-   * still ack the bus message.
-   */
   async create(input: CreateNotificationInput): Promise<CreateResult> {
     return withNotifySpan('notify.create', { op: 'create', kind: input.kind, sourceSubject: input.sourceSubject }, async (span) => {
       if (!this.options.fanoutEnabled) {
@@ -262,11 +208,6 @@ export class NotifyService {
 
       if (!this.deps) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
-      // On a redelivery the insert is a no-op, so recover the row the FIRST
-      // delivery wrote. Without this, a process that died after the insert and
-      // before the send would never send: the retry would find nothing to fan
-      // out and ack anyway. The delivery table stops the recovered row being
-      // sent twice.
       const row = result.notification ?? (await this.store.findBySource(input.userId, input.sourceSubject, input.sourceIdempotencyKey));
       if (!row) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
@@ -279,11 +220,10 @@ export class NotifyService {
     });
   }
 
-  /**
-   * One audience-all inbox notice, shown to every user with their own read mark.
-   * Inbox only: no out-of-app channel is attempted for a platform-wide notice.
-   * Killed fan-out acks without writing, like `create`.
-   */
+  async findBySource(userId: string, sourceSubject: string, sourceIdempotencyKey: string): Promise<Notification | null> {
+    return this.store.findBySource(userId, sourceSubject, sourceIdempotencyKey);
+  }
+
   async createSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }> {
     if (!this.options.fanoutEnabled) return { inserted: false };
     return this.store.insertSystemNotice(input);
@@ -307,10 +247,6 @@ export class NotifyService {
     });
   }
 
-  /**
-   * Mark specific notifications read. Always scoped to `userId` — foreign ids
-   * are silently ignored (self-only; never leaks existence).
-   */
   markRead(userId: string, ids: readonly string[]): Promise<number> {
     return withNotifySpan('notify.markRead', { op: 'markRead' }, async (span) => {
       span.setAttribute('intafaced.notify.id_count', ids.length);
@@ -328,8 +264,6 @@ export class NotifyService {
     });
   }
 
-  // ── channels ──────────────────────────────────────────────────────────────
-
   /**
    * Configured vs unprobed vs not wired.
    *
@@ -346,17 +280,6 @@ export class NotifyService {
     return withNotifySpan('notify.listTargets', { op: 'listTargets' }, async () => (this.deps ? this.deps.targets.list(userId) : []));
   }
 
-  /**
-   * Register an address and send its confirmation code THROUGH THE CHANNEL
-   * BEING REGISTERED.
-   *
-   * That is the design rather than a convenience: proving the address belongs to
-   * this user and proving the channel actually works are the same test. If the
-   * gateway has no credentials the address is still recorded and the refusal
-   * code is returned — the address simply stays unconfirmed and nothing will
-   * ever be sent to it. There is no path here that reports success without a
-   * transport having accepted something.
-   */
   async registerTarget(input: { userId: string; channel: OutOfAppChannel; address: string; locale: string }): Promise<RegisterOutcome> {
     return withNotifySpan('notify.registerTarget', { op: 'registerTarget' }, async (span) => {
       span.setAttribute('intafaced.notify.channel', input.channel);
@@ -366,8 +289,6 @@ export class NotifyService {
       const pepper = publishedVerifyCodePepper(this.options.verifyCodePepper);
       const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
 
-      // Rate limit BEFORE upsert/send so a flood neither rotates the code nor
-      // bills the gateway. Named code — not a silent drop.
       if (!(await this.targetRateLimiter.tryTake(input.userId, input.channel, 'register'))) {
         span.setAttribute('intafaced.notify.rate_limited', true);
         return {
@@ -395,9 +316,6 @@ export class NotifyService {
 
       try {
         await adapter.deliver({
-          // Deliberately NOT an inbox row: a code readable by anyone already
-          // holding the session would defeat the point of confirming a new
-          // address.
           notificationId: `verify:${input.userId}:${input.channel}`,
           userId: input.userId,
           channel: input.channel,
@@ -422,11 +340,6 @@ export class NotifyService {
     });
   }
 
-  /**
-   * Confirm an address. Wrong, expired and already-spent codes are all
-   * `rejected`. Rate limit is `refused` with a named code so a client can tell
-   * "try later" from "wrong code" without learning whether a code exists.
-   */
   async verifyTarget(userId: string, channel: OutOfAppChannel, code: string): Promise<VerifyOutcome> {
     return withNotifySpan('notify.verifyTarget', { op: 'verifyTarget' }, async (span) => {
       span.setAttribute('intafaced.notify.channel', channel);
@@ -450,14 +363,6 @@ export class NotifyService {
     );
   }
 
-  /**
-   * What happened to one of the caller's own notifications, per channel.
-   *
-   * Scoped by loading the notification under the caller's id FIRST, so a
-   * delivery record is only ever returned for a row the caller owns. An id
-   * belonging to somebody else returns an empty list rather than an error that
-   * would confirm it exists.
-   */
   async deliveriesFor(userId: string, notificationId: string): Promise<DeliveryRecord[]> {
     return withNotifySpan('notify.deliveries', { op: 'deliveries' }, async () => {
       if (!this.deps) return [];
@@ -467,13 +372,6 @@ export class NotifyService {
     });
   }
 
-  /**
-   * Operator delivery-outcomes view — D26-P1-O5 residual after #1701.
-   *
-   * Cross-user, newest-first. Router gates with `admin:read`. Does not invent
-   * delivered status: `accepted` is gateway acceptance, not end-device proof.
-   * Page size is owner-published — omit is not 50.
-   */
   async operatorDeliveryOutcomes(limit?: number, status?: DeliveryRecord['status']): Promise<DeliveryRecord[]> {
     const cap = assertOperatorDeliveriesLimit(limit);
     return withNotifySpan('notify.operatorDeliveries', { op: 'operatorDeliveries' }, async () => {
@@ -482,10 +380,6 @@ export class NotifyService {
     });
   }
 
-  /**
-   * Counts of every delivery row. Refuses when the store is unwired rather than
-   * returning a zero that could be read as "nothing was sent".
-   */
   async operatorDeliveryAggregates(): Promise<{
     asOf: string;
     total: number;
@@ -499,11 +393,6 @@ export class NotifyService {
     return { asOf: new Date().toISOString(), ...counts };
   }
 
-  /**
-   * Recipients by state: active, unconfirmed or quarantined. Addresses are masked.
-   * `thresholdCode` is `notify.quarantine_threshold_unset` while the owner has not
-   * set the count: nothing is quarantined then, and the page says so.
-   */
   async operatorRecipients(
     state: RecipientState,
     limit?: number,
@@ -514,7 +403,6 @@ export class NotifyService {
     return { items, threshold, thresholdCode: threshold === null ? QUARANTINE_THRESHOLD_UNSET : null };
   }
 
-  /** Lift a quarantine. A reason is required; the request id makes a replay a no-op; every release is audited. */
   async operatorReleaseRecipient(
     actorId: string,
     input: { userId: string; channel: 'email' | 'push' | 'sms'; reason: string; reasonId: string },
@@ -524,8 +412,6 @@ export class NotifyService {
     return this.deps.recipientHealth.release({ ...input, reason, actorId, now: new Date() });
   }
 
-  // ── Preferences (mute) ─────────────────────────────────────────────────────
-
   async getMutePrefs(userId: string): Promise<ChannelMutePrefs> {
     if (!this.deps?.muteStore) return { muted: new Set() };
     return this.deps.muteStore.get(userId);
@@ -534,7 +420,6 @@ export class NotifyService {
   async setChannelMute(userId: string, channel: MuteableChannel, muted: boolean): Promise<ChannelMutePrefs> {
     const store = this.deps?.muteStore;
     if (!store) {
-      // Process without mute store still applies pure toggle ephemerally? Refuse — no sink.
       throw new Error('Mute preferences store is not configured');
     }
     return store.setMuted(userId, channel, muted);
@@ -576,11 +461,6 @@ export class NotifyService {
     return this.deps?.contactPolicy ?? null;
   }
 
-  /**
-   * The caller's finished deliveries, newest first.
-   * Limit above {@link RECENT_DELIVERIES_LIMIT_MAX} is clamped. Pending rows
-   * are not on the page. Counts are for this page only.
-   */
   async recentDeliveries(userId: string, limit: number, cursor: string | null) {
     const cap = clampRecentDeliveriesLimit(limit);
     const empty = { rows: [], counts: { sent: 0, refused: 0, failed: 0 }, nextCursor: null as string | null };

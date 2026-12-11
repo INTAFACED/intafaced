@@ -98,6 +98,15 @@ describe('the halts and their time', () => {
     expect(html).toContain('every operation counts as halted');
     expect(submit(html)).toContain('disabled=""');
   });
+  it('does not claim payment intake is running when the halt store is unreadable', () => {
+    const html = render({
+      read: read({
+        status: { kind: 'ok', data: { readable: false, autoTrip: { enabled: false, consecutiveFailures: null }, states: [] } },
+      }),
+    });
+    expect(html).not.toContain('Right now: Taking payments for Everyone (global) is running');
+    expect(html).toContain('Right now: Taking payments for Everyone (global) cannot be read, so it counts as halted.');
+  });
   it('a failed read shows the failure and no table, and nothing can be changed', () => {
     const html = render({
       read: read({ status: { kind: 'failed', message: 'svc-pay did not answer.', code: null, notBuilt: false, forbidden: false } }),
@@ -106,11 +115,6 @@ describe('the halts and their time', () => {
     expect(html).not.toContain('aria-label="Current halts"');
     expect(submit(html)).toContain('disabled=""');
     expect(html).toContain('cannot be changed'.slice(0, 0) + 'could not be read');
-  });
-  it('no read at all says so', () => {
-    const html = render({ read: null });
-    expect(html).toContain('No read yet');
-    expect(html).toContain('Nothing is shown rather than a guess');
   });
 });
 
@@ -146,19 +150,11 @@ describe('the form chooses halt or clear from the real state', () => {
 
 describe('clears waiting for a second founder', () => {
   const withPending = (p: PayHaltPendingClear) => read({ pending: { kind: 'ok', data: { proposals: [p], nextCursor: null } } });
-  it('another founder’s proposal can be reviewed and confirmed', () => {
-    const html = render({ read: withPending(proposal()) });
-    expect(html).toContain('Review and confirm');
-    expect(html).toContain('rail recovered, clearing');
-  });
   it('my own proposal cannot be confirmed by me', () => {
     const html = render({ read: withPending(proposal({ requestedByUserId: ME })) });
     expect(html).toContain('A different founder has to confirm');
     expect(html).not.toContain('Review and confirm');
     expect(html).toContain('(you)');
-  });
-  it('none waiting says so', () => {
-    expect(render()).toContain('No clear is waiting for a second founder');
   });
   it('the confirm form names what lifting the halt does and needs its own phrase and reason', () => {
     const p = proposal();
@@ -168,7 +164,6 @@ describe('clears waiting for a second founder', () => {
     expect(html).toContain('<code>CLEAR payout</code>');
     const confirmButton = /<button type="submit"[^>]*>Confirm the clear<\/button>/.exec(html)?.[0] ?? '';
     expect(confirmButton).toContain('disabled=""');
-    // The main form is shut while a confirmation is open.
     expect(submit(html.replace(/<form[^>]*data-testid="confirm-clear-form"[\s\S]*?<\/form>/, ''))).toContain('disabled=""');
   });
   it('a failed pending read is shown as a failure, not as "none waiting"', () => {

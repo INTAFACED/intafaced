@@ -1,12 +1,3 @@
-/**
- * PTX-M26-R02 — follower allocation / instrument / loss caps.
- *
- * Leader (or platform) settings are recommendations only. Bind takes the
- * tighter number and the instrument intersection. A missing follower limit
- * refuses rather than inheriting the leader's. Leader values never raise
- * a follower cap.
- */
-
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
 import { parseOptionalConcurrent, parseOptionalDrawdown, parseOptionalSlippageBps } from './follow-limits-extra.js';
@@ -85,12 +76,6 @@ function parseOptionalLeaderInstruments(raw: readonly string[] | null | undefine
   return raw.map((m) => m.trim()).filter(Boolean);
 }
 
-/**
- * Compose independent follower caps with optional leader recommendations.
- * Missing follower allocation/instruments always refuse. Follower maxLoss,
- * slippage, concurrency and drawdown refuse when that axis is in play
- * (follower or leader supplied it). A leader value can only tighten.
- */
 export function bindCopyFollowerLimits(input: {
   follower: CopyFollowerLimitInput;
   leader?: CopyLeaderLimitSettings | null;

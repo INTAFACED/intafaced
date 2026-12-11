@@ -1,20 +1,8 @@
-/**
- * THE DEMO WORLD'S SEEDED TRADER: one TEST account on the venue, with balances, two open positions, resting orders and
- * fills, priced from the recorded venue feed (recording.json) so its marks and profit agree with the book beside them.
- * Every figure is TEST and invented; nothing here is a real account. The answers are svc-trade's door's wire shapes
- * (packages/contracts/src/trade-venue-door.ts), so the app's own schemas read them.
- *
- * The trader's wallet is the browser TEST wallet (../test-wallet.mjs) with demoWalletKey(): a fixed TEST key, never
- * funded anywhere, so every picture shows the same address.
- */
-
 import { keccak256, toHex } from 'viem';
 
-/** The demo wallet's TEST key: the keccak of a label (as the journeys' TEST keys are), never funded on any network. */
 export const demoWalletKey = () => keccak256(toHex('intafaced TEST demo wallet'));
 
 const SCALE = 10n ** 8n;
-/** A decimal string as a scaled bigint (8 places), and back: money never passes through a float here either. */
 const big = (s) => {
   const [w, f = ''] = String(s).split('.');
   const neg = w.startsWith('-');
@@ -29,23 +17,17 @@ const dec = (v, places = 8) => {
 };
 const mul = (a, b) => (a * b) / SCALE;
 
-/** The recorded mid of `symbol` (best bid and ask), or null when the recording has none. */
 function recordedMid(calls, symbol) {
   const best = calls[`GET /api/v1/venue/best-prices?symbol=${symbol}`]?.json?.value;
   if (!best?.bid || !best?.ask) return null;
   return (big(best.bid) + big(best.ask)) / 2n;
 }
 
-/**
- * The seeded trader's venue reads, keyed by the door's path: `{ status, json }`, or a function of the request's URL. `now` is the picture's
- * time; `venueId` the recorded venue's.
- */
 export function seededAccount(calls, { now, venueId }) {
   const at = (msAgo) => new Date(now - msAgo).toISOString();
   const asOf = (value) => ({ status: 200, json: { venueId, value, asOf: at(0), reportedAt: at(0), test: true } });
   const btc = recordedMid(calls, 'BTC-PERP') ?? big('58000');
   const eth = recordedMid(calls, 'ETH-PERP') ?? big('1650');
-  // Two positions opened earlier: long BTC a little below the mark, short ETH a little above it.
   const positions = [
     { symbol: 'BTC-PERP', side: 'long', size: big('0.25'), entry: (btc * 98n) / 100n, lev: 10n },
     { symbol: 'ETH-PERP', side: 'short', size: big('3'), entry: (eth * 103n) / 100n, lev: 5n },
@@ -161,15 +143,19 @@ export function seededAccount(calls, { now, venueId }) {
         asOf: at(0),
       },
     },
-    // The leverage the trader set on each contract they hold, else the venue's default of 10x cross.
     '/api/v1/venue/leverage': (u) => {
       const symbol = u.searchParams.get('symbol');
       const held = positions.find((p) => p.symbol === symbol);
       return asOf(symbol ? { symbol, leverageBps: held?.leverageBps ?? 100_000, marginMode: 'cross' } : null);
     },
     '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot: null, perps: null, actions: null }),
-    // The builder fee the trader approved for us, in percent as the venue holds it (TEST).
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
+    ...(calls['GET /api/v1/venue/fee-tier'] ? { '/api/v1/venue/fee-tier': calls['GET /api/v1/venue/fee-tier'] } : {}),
+    '/api/v1/venue/convert/history': { status: 200, json: { conversions: [], asOf: at(0) } },
+    '/api/v1/venue/session': (u) => ({
+      status: 200,
+      json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
+    }),
     '/api/v1/venue/account-summary': asOf({
       asset: 'USDC',
       equity: dec(equity, 2),

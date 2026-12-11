@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import {
   CAMPAIGN_TYPES,
   PARKED_CAMPAIGN_TYPES,
@@ -13,7 +14,7 @@ import {
   type ParticipationRules,
 } from '@intafaced/contracts/campaigns-catalogue';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
-import { isoToZonedInput, zonedInputToIso } from '@/lib/time-zone';
+import { isoToZonedInput, zonedInputToIso, zonedWindowToIso } from '@/lib/time-zone';
 import { fetchCampaignDetail, postCampaignChange } from '@/lib/campaigns-ops/builder-browser';
 import {
   BUILDER_STEPS,
@@ -39,17 +40,6 @@ import { RuleBuilder } from '@/components/campaigns-rule-builder';
 import { EarningRules } from '@/components/campaigns-earning-rules';
 import { CampaignVouchers } from '@/components/campaigns-vouchers';
 import './desk.css';
-
-/**
- * CAMPAIGN BUILDER (CM-campaign-types-02, CM-eligibility-rules-01 and -03, CM-campaign-admin-03; J-campaigns-16 #2, #3, #5,
- * #7, #8, #9).
- *
- * Each tab saves the draft in svc-campaigns as a new revision, so a founder who leaves comes back to the first tab that
- * is still blank. "Check the draft" lists every blank of the saved draft by the service's own activation gate; "Ask to
- * activate" saves the open tab, names each blank by its code, and with none sends the revision for approval. A second
- * founder approves that revision and takes it live; whoever wrote or asked cannot. Rules and earning rules are parked
- * with their blocker until svc-campaigns has them.
- */
 
 const TYPE_LABEL: Record<(typeof CAMPAIGN_TYPES)[number], string> = {
   referral: 'Referral',
@@ -91,17 +81,13 @@ type Fields = {
   asset: string;
   budget: string;
   perPerson: string;
-  /** How many rewards one customer may take in each period, and the period in whole hours (CM-eligibility-rules-03). */
   perCustomerCount: string;
   perCustomerHours: string;
-  /** The most rewards for everyone together; blank: the budget is the only cap. */
   totalRedemptions: string;
-  /** A voucher campaign's claim-by and use-by, read in the campaign's zone (J-campaigns-08); blank refuses each claim. */
   claimBy: string;
   useBy: string;
 };
 
-/** The zone stored times are shown in: the campaign's own, else the platform's, else UTC as this console shows times. */
 const shownZone = (c: Campaign | null, platform: string | null) => c?.timeZone ?? platform ?? 'UTC';
 
 const fieldsOf = (c: Campaign | null, platform: string | null): Fields => ({
@@ -109,7 +95,6 @@ const fieldsOf = (c: Campaign | null, platform: string | null): Fields => ({
   type: c?.type ?? 'task',
   rules: c?.rules ?? '',
   exclusions: c?.participation?.exclusions ?? [],
-  // A compliance list is asked for: a new rule set lists the regions that cannot take part, blank until typed.
   regionScope: c?.participation?.regionScope ?? 'listed',
   regions: c?.participation?.restrictedRegions?.join(', ') ?? '',
   startsAt: c?.startsAt ? isoToZonedInput(c.startsAt, shownZone(c, platform)) : '',
@@ -128,7 +113,6 @@ const fieldsOf = (c: Campaign | null, platform: string | null): Fields => ({
   useBy: c?.vouchers?.useBy ? isoToZonedInput(c.vouchers.useBy, shownZone(c, platform)) : '',
 });
 
-/** A whole number from 1 to `max` typed in a field, or null when blank; NaN when it is not one. */
 const wholeOf = (raw: string, max: number): number | null => {
   const t = raw.trim();
   if (t === '') return null;
@@ -136,7 +120,6 @@ const wholeOf = (raw: string, max: number): number | null => {
   return n <= max ? n : NaN;
 };
 
-/** A period typed in hours (a decimal is allowed) as whole seconds, from a minute to a year; null when blank. */
 const periodOf = (raw: string): number | null => {
   const t = raw.trim();
   if (t === '') return null;
@@ -168,7 +151,6 @@ const local = (body: string): Outcome => ({
   code: null,
 });
 
-/** The fields one tab owns, laid over the stored definition, so a tab never blanks another tab's answers. */
 function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']): Partial<CampaignDefinitionInput> | string | null {
   switch (step) {
     case 'basics':
@@ -181,7 +163,6 @@ function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']
           ...(rule ? { rule } : {}),
           exclusions: f.exclusions,
           regionScope: f.regionScope,
-          // A listed campaign with no region typed stays blank, and the gate refuses it by name: never "no region".
           restrictedRegions: f.regionScope === 'listed' && regions.regions.length > 0 ? regions.regions : null,
         },
       };
@@ -190,10 +171,10 @@ function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']
       const voucher = f.type === 'voucher';
       const typed = f.startsAt.trim() || f.endsAt.trim() || (voucher && (f.claimBy.trim() || f.useBy.trim()));
       if (typed && !f.timeZone) return 'Pick the time zone first: the start and end are read in it.';
-      // A time that is not one in the zone (30 February, or one a clock change skips) refuses; it is never moved.
       const at = (typed: string) => (typed.trim() ? zonedInputToIso(typed, f.timeZone) : undefined);
-      const startsAt = at(f.startsAt);
-      const endsAt = at(f.endsAt);
+      const window = zonedWindowToIso(f.startsAt.trim(), f.endsAt.trim(), f.timeZone);
+      const startsAt = f.startsAt.trim() ? window.startsAt : undefined;
+      const endsAt = f.endsAt.trim() ? window.endsAt : undefined;
       if (startsAt === null || endsAt === null) return `A start or end time is not a time in ${f.timeZone}.`;
       const claimBy = voucher ? at(f.claimBy) : undefined;
       const useBy = voucher ? at(f.useBy) : undefined;
@@ -208,7 +189,6 @@ function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']
       if (Number.isNaN(count)) return 'Rewards per customer is a whole number from 1 to 1,000,000, or blank.';
       if (Number.isNaN(period)) return 'The period is in hours, from one minute (0.0167) to a year (8,760), or blank.';
       if (Number.isNaN(total)) return 'Rewards in all is a whole number from 1 to 100,000,000, or blank.';
-      // Blank stays blank: the gate names a blank budget or limit, and svc-campaigns checks every amount.
       return {
         startsAt: startsAt ?? null,
         endsAt: endsAt ?? null,
@@ -221,7 +201,6 @@ function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']
           perCustomer: count === null && period === null ? null : { count, periodSeconds: period },
           totalRedemptions: total,
         },
-        // Only a voucher campaign has a window; blank stays blank, and each claim then refuses campaigns.voucher_window_unset.
         ...(voucher ? { vouchers: claimBy || useBy ? { claimBy: claimBy ?? null, useBy: useBy ?? null } : null } : {}),
       };
     }
@@ -336,15 +315,9 @@ export function CampaignBuilder({
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  // True once the form answers typing: a value typed or a button pressed before then would be lost.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   const set = (patch: Partial<Fields>) => setFields((f) => ({ ...f, ...patch }));
 
-  /**
-   * Reads the campaign and its gate again. What the founder typed stays: the fields are read from the store only when the
-   * builder opens. A read that fails keeps the last one on screen and says so.
-   */
   const reload = useCallback(async (id: string) => {
     const next = await fetchCampaignDetail(id);
     if (!next) {
@@ -365,7 +338,6 @@ export function CampaignBuilder({
 
   const editable = campaign === null || isEditable(campaign);
 
-  /** Saves one tab's fields. Null when nothing was saved (refused, or a parked tab). */
   const saveTab = async (tab: BuilderStep): Promise<Campaign | null> => {
     const patch = patchFor(tab, fields, campaign ? baseDefinition(campaign).participation?.rule : null);
     if (patch === null) return campaign;
@@ -380,13 +352,12 @@ export function CampaignBuilder({
           revision: latestRevision(campaign),
           definition: { ...baseDefinition(campaign), ...patch },
         })
-      : // A new draft's time zone is left for the founder to pick, so the check names it until they do.
+      :
         await postCampaignChange({
           op: 'create',
           definition: { name: fields.name.trim(), type: fields.type, rules: fields.rules, timeZone: null },
         });
     if (!answer.ok) {
-      // Read again first, so the refusal is what stays on screen even when that read fails.
       if (campaign) await reload(campaign.id);
       setOutcome(refusedFrom(answer, campaign, me));
       return null;
@@ -399,12 +370,10 @@ export function CampaignBuilder({
     event.preventDefault();
     const from = step;
     setOutcome(null);
-    // While the tab saves, no tab is selected: the next one opens only once the draft holds what this one asked.
     setSaving(true);
     const saved = editable ? await saveTab(from) : campaign;
     if (saved) setStep(nextStep(from));
     setSaving(false);
-    // The new draft's address, without a route change: the builder already holds the draft it just saved.
     if (saved && !campaign) window.history.replaceState(null, '', `/more-ops/campaigns/builder?id=${encodeURIComponent(saved.id)}`);
     if (saved && editable) {
       const change = saved.pendingChange;
@@ -418,7 +387,6 @@ export function CampaignBuilder({
     }
   };
 
-  /** Puts a library revision on the campaign's rules: the draft, or the next revision of a live campaign. */
   const putRule = async (rule: NonNullable<ParticipationRules['rule']>) => {
     if (!campaign) return;
     const base = baseDefinition(campaign);
@@ -444,7 +412,6 @@ export function CampaignBuilder({
     setBusy(false);
   };
 
-  /** Saves the earning rules: the draft, or the next revision of a live campaign. The tab shows a refusal itself. */
   const saveEarning = async (earning: EarningRule[]): Promise<CampaignDeskReply> => {
     if (!campaign)
       return {
@@ -524,7 +491,6 @@ export function CampaignBuilder({
     setOutcome(null);
     const change = campaign.pendingChange;
     if (action === 'approve_live' && change) {
-      // A change of a live campaign goes live as it is approved: the campaign keeps its state.
       const approved = await move(campaign, 'approve', change.revision);
       setOutcome(
         approved.ok
@@ -609,7 +575,13 @@ export function CampaignBuilder({
             <>
               <div className="adm-field">
                 <label htmlFor="cmp-name">Name</label>
-                <input id="cmp-name" value={fields.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
+                <input
+                  className="adm-input"
+                  id="cmp-name"
+                  value={fields.name}
+                  maxLength={120}
+                  onChange={(e) => set({ name: e.target.value })}
+                />
                 <p className="dk-muted">The name is the campaign&apos;s key: two campaigns never share one.</p>
               </div>
               <fieldset className="adm-field">
@@ -625,7 +597,14 @@ export function CampaignBuilder({
               </fieldset>
               <div className="adm-field">
                 <label htmlFor="cmp-rules">What customers read</label>
-                <textarea id="cmp-rules" rows={4} maxLength={4000} value={fields.rules} onChange={(e) => set({ rules: e.target.value })} />
+                <textarea
+                  className="adm-textarea"
+                  id="cmp-rules"
+                  rows={4}
+                  maxLength={4000}
+                  value={fields.rules}
+                  onChange={(e) => set({ rules: e.target.value })}
+                />
               </div>
             </>
           )}
@@ -672,7 +651,7 @@ export function CampaignBuilder({
               {fields.regionScope === 'listed' && (
                 <div className="adm-field">
                   <label htmlFor="cmp-regions">Restricted regions</label>
-                  <input id="cmp-regions" value={fields.regions} onChange={(e) => set({ regions: e.target.value })} />
+                  <input className="adm-input" id="cmp-regions" value={fields.regions} onChange={(e) => set({ regions: e.target.value })} />
                   <p className="dk-muted">
                     Two-letter codes (ISO 3166), separated by commas. The list is a compliance value: left blank, the campaign cannot go
                     live.
@@ -709,7 +688,7 @@ export function CampaignBuilder({
             <>
               <div className="adm-field">
                 <label htmlFor="cmp-zone">Time zone</label>
-                <select id="cmp-zone" value={fields.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
+                <select className="adm-select" id="cmp-zone" value={fields.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
                   <option value="">Not set</option>
                   {platformTimeZone && <option value={platformTimeZone}>{platformTimeZone}</option>}
                 </select>
@@ -723,6 +702,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-starts">Starts</label>
                   <input
+                    className="adm-input"
                     id="cmp-starts"
                     type="datetime-local"
                     value={fields.startsAt}
@@ -731,7 +711,13 @@ export function CampaignBuilder({
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-ends">Ends</label>
-                  <input id="cmp-ends" type="datetime-local" value={fields.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-ends"
+                    type="datetime-local"
+                    value={fields.endsAt}
+                    onChange={(e) => set({ endsAt: e.target.value })}
+                  />
                 </div>
               </div>
               {fields.type === 'voucher' && (
@@ -740,6 +726,7 @@ export function CampaignBuilder({
                     <div className="adm-field">
                       <label htmlFor="cmp-claim-by">Vouchers claimable until</label>
                       <input
+                        className="adm-input"
                         id="cmp-claim-by"
                         type="datetime-local"
                         value={fields.claimBy}
@@ -748,7 +735,13 @@ export function CampaignBuilder({
                     </div>
                     <div className="adm-field">
                       <label htmlFor="cmp-use-by">Claimed vouchers usable until</label>
-                      <input id="cmp-use-by" type="datetime-local" value={fields.useBy} onChange={(e) => set({ useBy: e.target.value })} />
+                      <input
+                        className="adm-input"
+                        id="cmp-use-by"
+                        type="datetime-local"
+                        value={fields.useBy}
+                        onChange={(e) => set({ useBy: e.target.value })}
+                      />
                     </div>
                   </div>
                   <p className="dk-muted">
@@ -775,26 +768,51 @@ export function CampaignBuilder({
               <div className="dk-row">
                 <div className="adm-field">
                   <label htmlFor="cmp-hours-from">Daily from</label>
-                  <input id="cmp-hours-from" type="time" value={fields.hoursFrom} onChange={(e) => set({ hoursFrom: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-hours-from"
+                    type="time"
+                    value={fields.hoursFrom}
+                    onChange={(e) => set({ hoursFrom: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-hours-to">Daily to</label>
-                  <input id="cmp-hours-to" type="time" value={fields.hoursTo} onChange={(e) => set({ hoursTo: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-hours-to"
+                    type="time"
+                    value={fields.hoursTo}
+                    onChange={(e) => set({ hoursTo: e.target.value })}
+                  />
                 </div>
                 <p className="dk-muted">Both blank: all day.</p>
               </div>
               <div className="dk-row">
                 <div className="adm-field">
                   <label htmlFor="cmp-asset">Asset</label>
-                  <input id="cmp-asset" maxLength={12} value={fields.asset} onChange={(e) => set({ asset: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-asset"
+                    maxLength={12}
+                    value={fields.asset}
+                    onChange={(e) => set({ asset: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-budget">Budget, {fields.asset.trim().toUpperCase() || 'asset not set'}</label>
-                  <input id="cmp-budget" inputMode="decimal" value={fields.budget} onChange={(e) => set({ budget: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-budget"
+                    inputMode="decimal"
+                    value={fields.budget}
+                    onChange={(e) => set({ budget: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-per-person">Reward per person</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-person"
                     inputMode="decimal"
                     value={fields.perPerson}
@@ -806,6 +824,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-per-customer">Rewards per customer</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-customer"
                     inputMode="numeric"
                     value={fields.perCustomerCount}
@@ -815,6 +834,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-per-customer-hours">In any period of, hours</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-customer-hours"
                     inputMode="numeric"
                     value={fields.perCustomerHours}
@@ -824,6 +844,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-total">Rewards in all</label>
                   <input
+                    className="adm-input"
                     id="cmp-total"
                     inputMode="numeric"
                     value={fields.totalRedemptions}

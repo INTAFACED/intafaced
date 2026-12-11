@@ -9,10 +9,6 @@ import { personCopy } from './rooms/person';
 import { teamCopy } from './rooms/team';
 import { web3Copy } from './rooms/web3';
 
-// Explicit authored room labels only; route IDs and API content never enter this catalog.
-// Each area's room labels live beside its rows, as `<area>Copy` in rooms/<area>.ts: one shared file of every label was
-// edited by 16 merged PRs in 7 days (project-state issue 2617). This file keeps only the labels no single area owns (used by
-// rooms of more than one area, or by none) and joins every area's into the one catalog (rooms/rooms.test.ts).
 export const sharedNavigationCopy = {
   en: {
     'API keys': 'API keys',
@@ -29,6 +25,8 @@ export const sharedNavigationCopy = {
     Sandbox: 'Sandbox',
     Quant: 'Quant',
     'Research and strategy sandbox': 'Research and strategy sandbox',
+    'Data downloads': 'Data downloads',
+    'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
   },
   es: {
     Home: 'Inicio',
@@ -72,7 +70,6 @@ const parts = [
   teamCopy,
   web3Copy,
 ] as const;
-/** Each label has one home: a key written in two parts would let one silently win over the other. */
 function oneHome(): void {
   const seen = new Map<string, number>();
   parts.forEach((part, i) => {
@@ -127,5 +124,4 @@ export const navigationCopy: ReturnType<typeof defineCopy<typeof messages>> = de
   },
 });
 export type NavigationCopyKey = Parameters<typeof navigationCopy.t>[0];
-/** A label more than one area uses, or none: any area's row may take it. */
 export type SharedNavigationCopyKey = keyof typeof sharedNavigationCopy.en;

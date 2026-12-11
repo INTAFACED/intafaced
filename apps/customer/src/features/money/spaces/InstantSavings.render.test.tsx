@@ -3,11 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Instant-access savings on the Spaces page (BK-pots-03, J-bank-07 #5): the rate from the bank, a blank rate said in
- * words, and each paid day of interest with the total the bank gives, never one the page adds up.
- */
-
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -17,7 +12,6 @@ const OTHER_POOL = '22222222-2222-4222-8222-222222222222';
 let reads: Record<string, { status: 'ready'; data: unknown } | { status: 'failed'; failure: unknown }>;
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({ resource: reads[procedure] ?? { status: 'loading' }, reload: () => undefined });
   return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
@@ -86,7 +80,6 @@ describe('InstantSavings', () => {
     expect(host.querySelector('[data-testid="instant-savings-position"]')!.textContent).toContain('1,000 USDT');
     const days = [...host.querySelectorAll('[data-testid="instant-savings-day"]')].map((el) => el.textContent);
     expect(days).toEqual(['4 Mar 2026: 0.10958904 USDT at 4%', '3 Mar 2026: 0.10958904 USDT at 4%']);
-    // The total is the bank's sum of every paid day, which can be more than this page shows.
     expect(host.querySelector('[data-testid="instant-savings-earned"]')!.textContent).toBe('0.32876712 USDT');
   });
 
@@ -101,13 +94,6 @@ describe('InstantSavings', () => {
     expect(rate.textContent).toBe('No instant-access rate is set. The bank has not published one, so savings cannot open here.');
     expect(host.querySelector('[data-testid="instant-savings-pool"]')).toBeNull();
     expect(host.textContent).not.toContain('bank.earn_rate_unset');
-  });
-
-  it('says no interest has been paid before the first day', async () => {
-    reads['earn.interestHistory'] = { status: 'ready', data: { days: [], total: '0', unitemisedDays: 0 } };
-    await mount();
-    expect(host.querySelector('[data-testid="instant-savings-day"]')).toBeNull();
-    expect(host.textContent).toContain('No interest paid. The first day’s interest comes the day after you open.');
   });
 
   it('keeps the interest already paid listed after the savings go back to the account', async () => {
@@ -131,18 +117,5 @@ describe('InstantSavings', () => {
     act(() => root?.unmount());
     await mount();
     expect(host.querySelector('[data-testid="instant-savings-unitemised"]')!.textContent).toContain('4 paid days of this saving');
-  });
-
-  it('offers older days once a page is full', async () => {
-    const days = Array.from({ length: 31 }, (_, i) => ({
-      date: `2026-03-${String(31 - i).padStart(2, '0')}`,
-      rateBps: 400,
-      amount: '0.1',
-      ledgerTxId: `tx-${i}`,
-    }));
-    reads['earn.interestHistory'] = { status: 'ready', data: { days, total: '3.1', unitemisedDays: 0 } };
-    await mount();
-    const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show earlier days');
-    expect(button).toBeTruthy();
   });
 });

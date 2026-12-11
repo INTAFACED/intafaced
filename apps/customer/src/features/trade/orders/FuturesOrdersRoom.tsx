@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, Segmented, Tag } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -7,18 +7,19 @@ import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
-import { dayTime } from '../../../screens/trade/desk/time';
+import { held, useResource } from '../../../shared/resource';
+import { dayTime } from '../screen/desk/time';
 import {
   FUTURES_EXECUTION_KINDS,
   FUTURES_ORDER_ORIGINS,
   ORDER_LABEL,
   type FuturesExecution,
   type FuturesOrder,
-} from '../../../screens/trade/futures/api';
-import { useFuturesApi } from '../../../screens/trade/futures/data';
-import { cancellable, FuturesOrderOrigin, FuturesOrderStatus } from '../../../screens/trade/futures/OrderStatus';
-import { futuresRefusal } from '../../../screens/trade/futures/refusals';
-import { tabsCopy } from '../../../screens/trade/futures/tabs-copy';
+} from '../screen/futures/api';
+import { useFuturesApi } from '../screen/futures/data';
+import { cancellable, FuturesOrderOrigin, FuturesOrderStatus } from '../screen/futures/OrderStatus';
+import { futuresRefusal } from '../screen/futures/refusals';
+import { tabsCopy } from '../screen/futures/tabs-copy';
 import { useSession } from '../../session';
 import { futuresOrdersCopy, type FuturesOrdersT } from './futures-orders-copy';
 import { appendPage } from './history-query';
@@ -31,7 +32,6 @@ type View = 'open' | 'history' | 'executions';
 const VIEWS: readonly View[] = ['open', 'history', 'executions'];
 const PAGE = 50;
 
-/** The room's filters, as the address holds them (`/trade/orders?product=futures&view=history&origin=stop`). */
 export interface FuturesParams {
   readonly view: View;
   readonly symbol: string;
@@ -40,7 +40,7 @@ export interface FuturesParams {
   readonly kind: string;
 }
 
-export function readFuturesParams(search: string): FuturesParams {
+function readFuturesParams(search: string): FuturesParams {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   return {
@@ -52,14 +52,13 @@ export function readFuturesParams(search: string): FuturesParams {
   };
 }
 
-export function writeFuturesParams(params: FuturesParams): string {
+function writeFuturesParams(params: FuturesParams): string {
   const out = new URLSearchParams({ product: 'futures' });
   if (params.view !== 'open') out.set('view', params.view);
   for (const key of ['symbol', 'origin', 'label', 'kind'] as const) if (params[key] !== '') out.set(key, params[key]);
   return `?${out.toString()}`;
 }
 
-/** Spot or futures orders: the two halves of the orders room, each with its own address. */
 export function ProductSwitch({ product }: { product: 'spot' | 'futures' | 'venue' }) {
   const { t } = futuresOrdersCopy.useCopy();
   const venue = venueOrdersCopy.useCopy().t;
@@ -72,7 +71,7 @@ export function ProductSwitch({ product }: { product: 'spot' | 'futures' | 'venu
       ]}
       value={product}
       label={t('productLabel')}
-      onChange={(next) => navigate(next === 'spot' ? '/trade/orders' : `/trade/orders?product=${next}`, true)}
+      onChange={(next) => navigate(`/trade/orders?product=${next}`, true)}
     />
   );
 }
@@ -82,8 +81,9 @@ type State<T> =
   | { status: 'refused'; words: string }
   | { status: 'failed'; failure: Refusal }
   | { status: 'ready'; rows: T[]; next: string | null };
+type Page =
+  { view: 'orders'; rows: FuturesOrder[]; next: string | null } | { view: 'executions'; rows: FuturesExecution[]; next: string | null };
 
-/** The service's typed refusals of a filter, said in the room's own words. */
 function refusedWords(code: string | undefined, t: FuturesOrdersT): string | null {
   if (code === 'trade.invalid_filter') return t('refusedFilter');
   if (code === 'trade.order_label_invalid') return t('refusedLabel');
@@ -91,11 +91,6 @@ function refusedWords(code: string | undefined, t: FuturesOrdersT): string | nul
   return null;
 }
 
-/**
- * The futures half of the orders room (J-derivatives-04 step 1): open orders with cancel, ended orders, and executions,
- * a page at a time, filtered by the service itself by contract, origin and label. An order's state and origin are the
- * desk's own words, so an order reads the same in both places.
- */
 export function FuturesOrdersRoom({ path }: { path: string }) {
   const { t } = futuresOrdersCopy.useCopy();
   const tabs = tabsCopy.useCopy().t;
@@ -108,8 +103,12 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
   const params = useMemo(() => readFuturesParams(search), [search]);
   const [labelDraft, setLabelDraft] = useState(params.label);
   const [symbolDraft, setSymbolDraft] = useState(params.symbol);
-  const [orderState, setOrderState] = useState<State<FuturesOrder>>({ status: 'loading' });
-  const [execState, setExecState] = useState<State<FuturesExecution>>({ status: 'loading' });
+  const [shown, setShown] = useState({ label: params.label, symbol: params.symbol });
+  if (shown.label !== params.label || shown.symbol !== params.symbol) {
+    setShown({ label: params.label, symbol: params.symbol });
+    if (shown.label !== params.label) setLabelDraft(params.label);
+    if (shown.symbol !== params.symbol) setSymbolDraft(params.symbol);
+  }
   const [olderBusy, setOlderBusy] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -117,52 +116,48 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
   const [revision, setRevision] = useState(0);
   const reads = useRef(0);
 
-  useEffect(() => setLabelDraft(params.label), [params.label]);
-  useEffect(() => setSymbolDraft(params.symbol), [params.symbol]);
-
   const key = `${writeFuturesParams(params)}:${revision}:${userId ?? 'out'}`;
-  useEffect(() => {
-    if (!userId) return;
-    const ticket = ++reads.current;
-    const controller = new AbortController();
-    setOlderFailed(false);
+  const { resource } = useResource((signal): Promise<ApiResult<Page>> => {
+    if (!userId) return held();
+    reads.current += 1;
     env.poller.recordExternalRequest();
-    if (params.view === 'executions') {
-      setExecState({ status: 'loading' });
-      void api
+    if (params.view === 'executions')
+      return api
         .executions(
           { limit: PAGE, ...(params.symbol ? { symbol: params.symbol } : {}), ...(params.kind ? { kind: params.kind } : {}) },
-          controller.signal,
+          signal,
         )
-        .then((result) => {
-          if (ticket !== reads.current) return;
-          if (result.ok) setExecState({ status: 'ready', rows: result.data.executions, next: result.data.next });
-          else {
-            const words = refusedWords(result.code, t);
-            setExecState(words ? { status: 'refused', words } : { status: 'failed', failure: result });
-          }
-        });
-    } else {
-      setOrderState({ status: 'loading' });
-      void api.orderPage(orderQuery(params), controller.signal).then((result) => {
-        if (ticket !== reads.current) return;
-        if (result.ok) {
-          const last = result.data[result.data.length - 1];
-          setOrderState({ status: 'ready', rows: result.data, next: result.data.length === PAGE && last ? last.orderId : null });
-        } else {
-          const words = refusedWords(result.code, t);
-          setOrderState(words ? { status: 'refused', words } : { status: 'failed', failure: result });
-        }
-      });
-    }
-    return () => controller.abort();
-  }, [key]);
+        .then((result) =>
+          result.ok ? { ok: true, data: { view: 'executions', rows: result.data.executions, next: result.data.next } } : result,
+        );
+    return api.orderPage(orderQuery(params), signal).then((result) => {
+      if (!result.ok) return result;
+      const last = result.data[result.data.length - 1];
+      return { ok: true, data: { view: 'orders', rows: result.data, next: result.data.length === PAGE && last ? last.orderId : null } };
+    });
+  }, `futures-orders:${key}`);
+  const [paged, setPaged] = useState<{ key: string; page: Page } | null>(null);
+  const [readKey, setReadKey] = useState(key);
+  if (readKey !== key) {
+    setReadKey(key);
+    setPaged(null);
+    setOlderFailed(false);
+  }
+  const page = paged?.key === key ? paged.page : resource.status === 'ready' ? resource.data : null;
+  const refusal = (failure: Refusal): State<never> => {
+    const words = refusedWords(failure.code, t);
+    return words ? { status: 'refused', words } : { status: 'failed', failure };
+  };
+  const notReady: State<never> = resource.status === 'failed' ? refusal(resource.failure) : { status: 'loading' };
+  const orderState: State<FuturesOrder> = page?.view === 'orders' ? { status: 'ready', rows: page.rows, next: page.next } : notReady;
+  const execState: State<FuturesExecution> = page?.view === 'executions' ? { status: 'ready', rows: page.rows, next: page.next } : notReady;
 
   const setParams = (next: FuturesParams) => navigate(`/trade/orders${writeFuturesParams(next)}`, true);
 
   async function older() {
     if (olderBusy) return;
     const ticket = reads.current;
+    const asked = key;
     setOlderBusy(true);
     setOlderFailed(false);
     env.poller.recordExternalRequest();
@@ -177,7 +172,10 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
       setOlderBusy(false);
       if (ticket !== reads.current) return;
       if (!result.ok) return setOlderFailed(true);
-      setExecState({ status: 'ready', rows: appendPage(execState.rows, result.data.executions).rows, next: result.data.next });
+      setPaged({
+        key: asked,
+        page: { view: 'executions', rows: appendPage(execState.rows, result.data.executions).rows, next: result.data.next },
+      });
       return;
     }
     if (orderState.status !== 'ready' || !orderState.next) return setOlderBusy(false);
@@ -187,17 +185,19 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
     if (!result.ok) return setOlderFailed(true);
     const seen = new Set(orderState.rows.map((row) => row.orderId));
     const last = result.data[result.data.length - 1];
-    setOrderState({
-      status: 'ready',
-      rows: [...orderState.rows, ...result.data.filter((row) => !seen.has(row.orderId))],
-      next: result.data.length === PAGE && last ? last.orderId : null,
+    setPaged({
+      key: asked,
+      page: {
+        view: 'orders',
+        rows: [...orderState.rows, ...result.data.filter((row) => !seen.has(row.orderId))],
+        next: result.data.length === PAGE && last ? last.orderId : null,
+      },
     });
   }
 
   async function cancel(order: FuturesOrder) {
     setCancelling(order.orderId);
     setCancelFailure(null);
-    // Safe to press twice: the id names the one order, and an order already off the book answers as it stands.
     const result = await api.cancelOrder(order.orderId);
     setCancelling(null);
     if (!result.ok) setCancelFailure(futuresRefusal(result).title);
@@ -340,8 +340,6 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
             value={params.view}
             label={t('viewLabel')}
             onChange={(view) =>
-              // Executions filter by contract and kind; orders by contract, origin and label. A filter the next view can't
-              // use is dropped, so nothing hidden narrows the list.
               setParams(view === 'executions' ? { ...params, view, origin: '', label: '' } : { ...params, view, kind: '' })
             }
           />

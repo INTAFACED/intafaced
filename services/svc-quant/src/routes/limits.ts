@@ -7,10 +7,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 export function limitsRoutes(core: QuantCore) {
   const { deps, quota, accountOf } = core;
   return router({
-    /**
-     * Every limit the caller's runs meet (J-algo-dev-12 #4), as the sandbox will apply it: the applied plan's sandbox
-     * limits (null: not set, and then no run starts) and the two ceilings every plan shares.
-     */
     get: mountRecord(
       QUANT_LIMITS_GET,
       async ({ input, ctx }) => {

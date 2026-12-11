@@ -8,6 +8,7 @@ import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
 import { SubscriptionService } from './subscription-service.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /** M-bill-01 collection method against a real Postgres. */
 
@@ -49,7 +50,7 @@ describe('M-bill-01 setCollectionMethod (Postgres)', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: 'owner-collection', pricing: { feeBps: 0 } })).id;
     subs = new SubscriptionService(
       sql,

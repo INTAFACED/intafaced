@@ -34,14 +34,12 @@ use svc_bank::partner::router::Wiring;
 
 use support::TestDb;
 
-/// The pinned clock: each step's `at`.
 static CLOCK: AtomicI64 = AtomicI64::new(0);
 
 fn now() -> Instant {
     Instant(CLOCK.load(Ordering::SeqCst))
 }
 
-/// The world each step runs in, as the story sets it.
 struct World {
     posting: bool,
     cause: Option<String>,
@@ -56,7 +54,6 @@ static WORLD: Mutex<World> = Mutex::new(World {
     paid: Vec::new(),
 });
 
-/// svc-ledger's freeze as the story sets it.
 struct StoryFreeze;
 
 impl Freeze for StoryFreeze {
@@ -69,7 +66,6 @@ impl Freeze for StoryFreeze {
     }
 }
 
-/// The TEST venue's deposit control: it fails while the story says so, and keeps each payment.
 struct StoryVenue;
 
 impl Payout for StoryVenue {
@@ -88,7 +84,6 @@ impl Payout for StoryVenue {
             ("ref", Json::str(reference)),
             ("owner", Json::str(&venue.owner)),
             ("coin", Json::str(coin)),
-            // `String(amount)` of the scaled bigint, as the TypeScript keeps it.
             ("amount", Json::str(amount.scaled().to_string())),
         ]));
         Ok(())
@@ -115,7 +110,6 @@ fn golden() -> Json {
     json::parse(&std::fs::read_to_string(file).unwrap()).unwrap()
 }
 
-/// The probe's masks: the TEST book's random boot id as `<boot>`, tRPC's stack trace as `<stack>`.
 fn normal(body: &str) -> String {
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
@@ -153,8 +147,6 @@ fn normal(body: &str) -> String {
     out
 }
 
-/// The rows the TypeScript's stand-in answers from: the story's two businesses, their administrators, and one open
-/// business invite made at the story's start.
 fn seed(db: &TestDb, g: &Json) {
     let mut c = db.client();
     let Some(Json::Array(businesses)) = g.get("businesses") else {
@@ -207,7 +199,6 @@ fn stops(db: &TestDb, stopped: &[String]) {
 }
 
 fn door(db: &TestDb, g: &Json) -> BankDoor {
-    // The probe's process: NODE_ENV and APP_ENV test, nothing else of the slice's set.
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -312,7 +303,6 @@ fn the_rust_door_answers_the_partner_story_as_the_typescript_does() {
         wrong.join("\n")
     );
 
-    // Each refusal the desk counted, summed over days as the stand-in keeps them.
     let mut counted = BTreeMap::new();
     for row in db
         .client()

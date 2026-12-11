@@ -1,7 +1,6 @@
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { OperatorNote } from './notes';
 
-/** Browser hop to `/api/merchants/notes`. The CSRF nonce is fetched per call; no token is ever stored. */
 export type NotesReply =
   | { readonly ok: true; readonly note: OperatorNote }
   | { readonly ok: false; readonly title: string; readonly body: string; readonly next: string };
@@ -51,16 +50,8 @@ export async function postNotes(request: NotesRequest, signal?: AbortSignal): Pr
         'The console did not accept your founder session for this action.',
         'Sign out and in again. Nothing was saved.',
       );
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was saved.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   } catch {
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was saved.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   }
 }

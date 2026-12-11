@@ -1,16 +1,12 @@
 import type { CrmContact, CrmOpportunity } from '@intafaced/contracts';
 
-/** Columns the enquiry list can be sorted by. `due` is the next action's due time. */
 export type CrmSortKey = 'received' | 'due' | 'amount' | 'name';
-export type CrmSortDirection = 'asc' | 'desc';
+type CrmSortDirection = 'asc' | 'desc';
 export type CrmSort = { key: CrmSortKey; direction: CrmSortDirection };
 
-/** The server already returns newest first, so this is also "no re-ordering". */
 export const DEFAULT_CRM_SORT: CrmSort = { key: 'received', direction: 'desc' };
-/** The direction a column starts in when first chosen: newest, soonest, largest, A to Z. */
-export const FIRST_DIRECTION: Record<CrmSortKey, CrmSortDirection> = { received: 'desc', due: 'asc', amount: 'desc', name: 'asc' };
+const FIRST_DIRECTION: Record<CrmSortKey, CrmSortDirection> = { received: 'desc', due: 'asc', amount: 'desc', name: 'asc' };
 
-/** A click on a header: a new column starts in its natural direction, the same column flips. */
 export function nextSort(current: CrmSort, key: CrmSortKey): CrmSort {
   if (current.key !== key) return { key, direction: FIRST_DIRECTION[key] };
   return { key, direction: current.direction === 'asc' ? 'desc' : 'asc' };
@@ -21,7 +17,6 @@ export function ariaSort(current: CrmSort, key: CrmSortKey): 'ascending' | 'desc
   return current.direction === 'asc' ? 'ascending' : 'descending';
 }
 
-/** Phone sort menu: one choice that sets both column and direction. */
 export const SORT_PRESETS: Array<{ value: string; label: string; sort: CrmSort }> = [
   { value: 'received:desc', label: 'Newest first', sort: { key: 'received', direction: 'desc' } },
   { value: 'received:asc', label: 'Oldest first', sort: { key: 'received', direction: 'asc' } },
@@ -32,7 +27,6 @@ export const SORT_PRESETS: Array<{ value: string; label: string; sort: CrmSort }
 ];
 export const sortValue = (sort: CrmSort) => `${sort.key}:${sort.direction}`;
 
-/** The investor's stated amount, or null (undecided, or any other audience). Indicative only, never a balance. */
 export function indicativeAmountOf(item: CrmOpportunity): { amount: string; currency: string } | null {
   if (item.audience !== 'investor' || item.indicativeContribution.status !== 'stated') return null;
   return { amount: item.indicativeContribution.amount, currency: item.indicativeContribution.currency };
@@ -44,29 +38,24 @@ function grouped(value: string): string {
   return fraction === undefined ? digits : `${digits}.${fraction}`;
 }
 
-/** "€150,000", or "—" when there is no stated amount. Whole amounts have no decimals. */
+const STATED_FRACTION_DIGITS = 18;
+
 export function formatIndicativeAmount(value: { amount: string; currency: string } | null): string {
   if (!value) return '—';
   try {
-    // A decimal string keeps its exact digits where the browser supports it (it falls back to a number otherwise).
     return new Intl.NumberFormat('en-GB', {
       style: 'currency',
       currency: value.currency,
       minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+      maximumFractionDigits: STATED_FRACTION_DIGITS,
     }).format(value.amount as never);
   } catch {
     return `${grouped(value.amount)} ${value.currency}`;
   }
 }
 
-/** Longest amount text the list's amount column holds without clipping; longer ones show in compact form. */
-export const AMOUNT_CELL_MAX_CHARS = 11;
+const AMOUNT_CELL_MAX_CHARS = 11;
 
-/**
- * What the list's amount cell shows. `text` is the full value ("€12,500,000") unless that would clip the column, then the
- * compact form ("€12.5M"). `full` is always the exact value, for the cell's title. Both are "—" and "" when nothing is stated.
- */
 export function amountCell(value: { amount: string; currency: string } | null): { text: string; full: string; compact: boolean } {
   const full = formatIndicativeAmount(value);
   if (!value || full.length <= AMOUNT_CELL_MAX_CHARS) return { text: full, full: value ? full : '', compact: false };
@@ -75,7 +64,7 @@ export function amountCell(value: { amount: string; currency: string } | null): 
       style: 'currency',
       currency: value.currency,
       notation: 'compact',
-      // Explicit 0: older ICU (Node 20, CI) otherwise keeps a currency's own minimum digits and prints "€125.0M".
+      // External: Explicit 0: older ICU (Node 20, CI) otherwise keeps a currency's own minimum digits and prints "€125.0M".
       minimumFractionDigits: 0,
       maximumFractionDigits: 1,
     }).format(value.amount as never);
@@ -85,7 +74,6 @@ export function amountCell(value: { amount: string; currency: string } | null): 
   }
 }
 
-/** Compares two non-negative decimal strings exactly, without turning them into floating-point numbers. */
 export function compareDecimal(a: string, b: string): number {
   const [wholeA = '0', fractionA = ''] = a.split('.');
   const [wholeB = '0', fractionB = ''] = b.split('.');
@@ -97,7 +85,6 @@ export function compareDecimal(a: string, b: string): number {
   return left === right ? 0 : left < right ? -1 : 1;
 }
 
-/** True when the stated amounts on this page are not all in one currency, so they cannot be compared as one total. */
 export function hasMixedCurrencies(items: readonly CrmOpportunity[]): boolean {
   const currencies = new Set<string>();
   for (const item of items) {
@@ -108,19 +95,12 @@ export function hasMixedCurrencies(items: readonly CrmOpportunity[]): boolean {
 }
 export const MIXED_CURRENCY_NOTE = 'Amounts in different currencies are not converted.';
 
-/** A date string as milliseconds, or null when it is missing or not a real date (bad data counts as missing). */
 function timeOf(value: string | undefined): number | null {
   if (!value) return null;
   const time = Date.parse(value);
   return Number.isNaN(time) ? null : time;
 }
 
-/**
- * Re-orders the rows already loaded on this page; it never asks the server. Rows with nothing to compare (no next action,
- * no stated amount, an unreadable date) always go last, whichever way the column runs, and ties keep the order they arrived
- * in. Amounts are never converted between currencies: rows are grouped by currency code first (A to Z), then ordered by
- * amount within each currency.
- */
 export function sortEnquiries(
   items: CrmOpportunity[],
   contacts: ReadonlyMap<string, Pick<CrmContact, 'name'>>,
@@ -132,7 +112,6 @@ export function sortEnquiries(
     let missingA = false;
     let missingB = false;
     let result = 0;
-    // Added after the direction is applied, so the currency groups keep one fixed order.
     let group = 0;
     if (sort.key === 'received') {
       const left = timeOf(a.createdAt);

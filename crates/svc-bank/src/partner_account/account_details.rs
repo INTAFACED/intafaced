@@ -13,18 +13,12 @@ use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
 use service_kit::money::js_trim;
-use service_kit::schema::Value;
-use service_kit::server::Response;
 
 use super::{Deps, refuse};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::{LABEL, TestPartner, partner_down};
 
-/// The states a partner's details can be in (`ACCOUNT_DETAIL_REQUEST_STATES`).
-pub const REQUEST_STATES: [&str; 3] = ["pending_user", "requirements_fulfilled", "done"];
-
-/// One set of details as the partner issued it (`AccountDetailSet`). A field the scheme has no use for is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailSet {
     pub id: String,
@@ -39,7 +33,6 @@ pub struct DetailSet {
 }
 
 impl DetailSet {
-    /// The set as the router's `detailSet` output writes it, in its order.
     pub fn json(&self) -> Json {
         let opt = |v: &Option<String>| v.as_deref().map_or(Json::Null, Json::str);
         Json::obj([
@@ -59,33 +52,27 @@ impl DetailSet {
     }
 }
 
-/// What the partner says for one currency (`AccountDetailsForCurrency`): one of [`REQUEST_STATES`] and its sets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForCurrency {
     pub state: String,
     pub sets: Vec<DetailSet>,
 }
 
-/// The banking partner (`AccountDetailsPartner`). `request` takes a business key so a retry is the same request. A
-/// [`Refusal::Bank`] is passed on as it is; anything else is the partner not answering.
 pub trait DetailsPartner: Send + Sync {
     fn details_for(&self, user_id: &str, currency: &str) -> Result<ForCurrency, Refusal>;
     fn request(&self, user_id: &str, currency: &str, key: &str) -> Result<ForCurrency, Refusal>;
 }
 
-/// One currency's answer (`CurrencyDetails`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurrencyDetails {
     pub currency: String,
     /// `unavailable` or the partner's state.
     pub state: String,
-    /// `rail.bank` while no partner answers the person; `None` once one does.
     pub blocker: Option<&'static str>,
     pub sets: Vec<DetailSet>,
 }
 
 impl CurrencyDetails {
-    /// The router's `currencyDetails` output, in its order.
     pub fn json(&self) -> Json {
         Json::obj([
             ("currency", Json::str(&self.currency)),
@@ -99,27 +86,18 @@ impl CurrencyDetails {
     }
 }
 
-/// What this part holds, built once from the environment (`index.ts`'s `accountDetails` options).
 pub struct Wiring {
-    /// `BANK_ACCOUNT_DETAILS_CURRENCIES`: the owner's comma-separated ISO-4217 codes.
     pub currencies: Option<String>,
-    /// `BANK_ELIGIBILITY_JSON`: the owner's rule set.
     pub eligibility_json: Option<String>,
-    /// `options.partner`: a partner for everyone, which wins over the TEST partner's per-person switch. No build wires
-    /// one; a test does.
     pub partner: Option<Box<dyn DetailsPartner>>,
-    /// `activeBusinessBlocks()`: the matrix's whole-region blocks and, on a dev or test process, the TEST ones
-    /// (`INTAFACED_TEST_BUSINESS_BLOCKS`), each with its reason.
     pub business_blocks: Vec<(String, String)>,
 }
 
-/// `SHIPPED_BUSINESS_BLOCKS` (`JURISDICTION_MATRIX`'s `blocked: true` rows), with their reasons.
 pub const SHIPPED_BUSINESS_BLOCKS: [(&str, &str); 2] = [
     ("US", "The United States is not served at launch."),
     ("CA-ON", "Ontario, Canada is not served at launch."),
 ];
 
-/// `TEST_BUSINESS_BLOCK_REASON`.
 const TEST_BLOCK_REASON: &str = "TEST region, not served at launch";
 
 impl Wiring {
@@ -128,7 +106,6 @@ impl Wiring {
             .iter()
             .map(|(r, why)| ((*r).to_owned(), (*why).to_owned()))
             .collect();
-        // `testBusinessBlocksFromEnv`: the door's jurisdiction check has already refused a malformed list at start-up.
         let dev_or_test = matches!(env.get("APP_ENV").map(String::as_str), Some("dev" | "test"));
         let raw = env
             .get("INTAFACED_TEST_BUSINESS_BLOCKS")
@@ -155,7 +132,6 @@ impl Wiring {
     }
 }
 
-/// `requestKey`: the business key of one person's request for one currency.
 pub fn request_key(user_id: &str, currency: &str) -> String {
     format!("accountDetails:request:{user_id}:{currency}")
 }
@@ -164,7 +140,6 @@ fn is_currency(code: &str) -> bool {
     code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase())
 }
 
-/// `currencies()`: the owner's currencies, in the order given, without repeats. Blank, unreadable or empty refuses.
 pub fn currencies(w: &Wiring) -> Result<Vec<String>, Refusal> {
     let raw = w.currencies.as_deref().map(js_trim).unwrap_or_default();
     let mut codes: Vec<String> = Vec::new();
@@ -196,7 +171,6 @@ fn known(w: &Wiring, currency: &str) -> Result<String, Refusal> {
     Ok(code)
 }
 
-/// The TEST partner's details for one person (`testPartnerAccountDetails`): one set per currency, every value TEST.
 pub(crate) fn test_set(user_id: &str, currency: &str) -> DetailSet {
     DetailSet {
         id: format!("test-partner:{user_id}:{currency}"),
@@ -216,7 +190,6 @@ pub(crate) fn test_set(user_id: &str, currency: &str) -> DetailSet {
     }
 }
 
-/// Who answers a person's details.
 enum Issuer<'a> {
     Wired(&'a dyn DetailsPartner),
     Test(&'a TestPartner),
@@ -234,7 +207,6 @@ impl Issuer<'_> {
                 Some(key) => p.request(user_id, currency, key),
                 None => p.details_for(user_id, currency),
             },
-            // `assertPartnerAnswering`: the partner down answers nothing.
             Issuer::Test(p) => {
                 if p.switches(user_id).down {
                     Err(partner_down())
@@ -246,7 +218,6 @@ impl Issuer<'_> {
                 }
             }
         };
-        // `fromPartner`: a BankError passes; anything else is the partner not answering.
         got.map_err(|e| match e {
             Refusal::Bank(_) => e,
             _ => refuse(
@@ -257,7 +228,6 @@ impl Issuer<'_> {
     }
 }
 
-/// `partnerOf`: the wired partner, else the TEST partner for a person it issued details to.
 fn partner_of<'a>(d: &'a Deps<'_>, user_id: &str) -> Option<Issuer<'a>> {
     if let Some(p) = d.wiring.account_details.partner.as_deref() {
         return Some(Issuer::Wired(p));
@@ -303,7 +273,6 @@ pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<CurrencyDetails>, Refusal
         .collect()
 }
 
-/// `get`: one owner-listed currency's details from the person's partner.
 pub fn get(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<CurrencyDetails, Refusal> {
     let code = known(&d.wiring.account_details, currency)?;
     let got = partner(d, user_id)?.answer(user_id, &code, None)?;
@@ -315,7 +284,6 @@ pub fn get(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<CurrencyDetail
     })
 }
 
-/// `request`: asks the partner for details in one currency; the same person and currency twice is one request.
 pub fn request(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<CurrencyDetails, Refusal> {
     let code = known(&d.wiring.account_details, currency)?;
     let key = request_key(user_id, &code);
@@ -335,12 +303,10 @@ fn eligibility_unset() -> Refusal {
     )
 }
 
-/// A JavaScript string's `.length`.
 fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// The strict object's fields, when it holds exactly `keys`.
 fn strict<'a>(v: &'a Json, keys: &[&str]) -> Option<Vec<&'a Json>> {
     let Json::Object(fields) = v else { return None };
     if fields.iter().any(|(k, _)| !keys.contains(&k.as_str())) {
@@ -417,9 +383,6 @@ fn rules_of(v: &Json) -> Option<Json> {
     ]))
 }
 
-/// `eligibilityFor`: the owner's rules and, for a region, the platform's verdict for the bank module there. No region of
-/// the matrix names the bank module, so its rule is the default (`open`, tier `full`), or `BLOCKED` for an unresolved
-/// region (`XX`); a whole-region business block says `blocked` with the block's reason.
 pub fn eligibility(w: &Wiring, region: Option<&str>) -> Result<Json, Refusal> {
     let rules = parse_rules(w.eligibility_json.as_deref())?;
     let Some(region) = region else {
@@ -456,7 +419,6 @@ pub fn eligibility(w: &Wiring, region: Option<&str>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -489,11 +451,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "eligibility.get" => eligibility(&d.wiring.account_details, input.get("region").as_str()),
         _ => return None,
     })
-}
-
-/// No job door is this part's.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]
@@ -604,7 +561,6 @@ mod tests {
         );
     }
 
-    /// While the TypeScript runs, the matrix's business blocks are the ones held here.
     #[test]
     fn the_business_blocks_are_the_matrixs() {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

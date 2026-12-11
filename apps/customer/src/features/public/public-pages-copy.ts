@@ -1,8 +1,6 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Every page here says what exists and what does not; nothing is promised that the product cannot do today.
 export const pagesCopy = defineCopy('public-pages', {
-  // Partner
   partnerTitle: 'Work with Intafaced',
   partnerLead: 'Partner, integration and referral enquiries are read by a person.',
   partnerFormTitle: 'Send an enquiry',
@@ -27,7 +25,6 @@ export const pagesCopy = defineCopy('public-pages', {
   partnerMerchantTitle: 'Taking payments for a business?',
   partnerMerchantBody: 'Merchant accounts are opened from Pay, with business verification, not through a partner enquiry.',
   partnerMerchantOpen: 'Open merchant set-up',
-  // Notices
   noticeTitle: 'Notices',
   noticeAccountTitle: 'Notices about your account',
   noticeAccountBody: 'Order fills, verification results and rank changes arrive in your private inbox, not on this page.',
@@ -37,7 +34,6 @@ export const pagesCopy = defineCopy('public-pages', {
   noticeStuckBody: 'Search the help centre first. If it does not cover it, write to us.',
   noticeHelp: 'Open the help centre',
   noticeBack: 'Back to notices',
-  // App
   appTitle: 'Get the app',
   appNoneTitle: 'There is no store app',
   appNoneBody: 'No App Store or Google Play release has been published. The web app works in your phone browser and uses the same account.',
@@ -48,7 +44,6 @@ export const pagesCopy = defineCopy('public-pages', {
   appIphone: 'iPhone or iPad: open this site in Safari, tap Share, then Add to Home Screen.',
   appAndroid: 'Android: open this site in Chrome, open the menu, then choose Add to Home screen or Install app.',
   appOpen: 'Open the web app',
-  // Campaigns
   campTitle: 'Activities and campaigns',
   campNoneTitle: 'No campaign is running right now',
   campNoneBody:
@@ -60,7 +55,6 @@ export const pagesCopy = defineCopy('public-pages', {
   participationBlueprint: 'Build a private profile that you choose whether to share.',
   campOpen: 'Open',
   campSignIn: 'Sign in to open',
-  // About and landing
   insideTitle: 'What is inside today',
   insideIntro: 'Explore what is in your account today. Anything still being rolled out says so when you open it.',
   andMore: 'and {count} more',

@@ -19,7 +19,6 @@ import { definite, neverRan } from './not-available';
 import { InvoiceCreate } from './InvoiceCreate';
 import { successRate } from './model';
 
-// Everything below is TEST DATA written for these tests.
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const noop = () => undefined;
 const merchant: MerchantRecord = {
@@ -85,7 +84,6 @@ describe('Home panels, in plain words', () => {
     const test = panels({ merchant: { ...merchant, feeBps: 250, starterFee: { bps: 250, source: 'local_test' as const } } });
     expect(test).toContain('Starter fee 2.50% (TEST value) — taken when a payment settles');
     expect(test).not.toMatch(/bps|basis points/i);
-    // An account with no rate says so, and nothing else stands in for it: no price list, no claim about a default.
     const none = panels({ merchant: { ...merchant, feeBps: null } });
     expect(none).toContain('No rate is set on your account.');
     expect(none).not.toMatch(/platform default|per payment|1\.5%/);
@@ -195,6 +193,8 @@ describe('disputes rows', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: null,
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
   };
   function Harness({ items }: { items: Dispute[] }) {
     const filters = useListFilters();

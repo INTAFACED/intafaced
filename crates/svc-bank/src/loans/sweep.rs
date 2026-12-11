@@ -1,17 +1,10 @@
-//! Marking, margin calls and the liquidation ladder (`loan-service.ts`, "Marking, margin calls, liquidation").
-//!
-//! The first mark over the liquidation line raises a call and nothing else; only a later mark, after grace, sells.
-//! Insolvency alone waives grace, recorded on the tranche. A sale needs a stricter mark than a call. A rung whose post
-//! had an unknown outcome is finished from the sale stored on it, never followed by a second sale of the same
-//! collateral.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, Rounding, format_amount, mul_div, mul_ratio, parse_amount};
 use service_kit::time::Instant;
 
 use super::apply::quote_value;
-use super::model::{Debt, Loan, Product, loan, loan_cols, outstanding, product};
+use super::model::{Debt, Loan, Product, loan, loan_cols, open_loans, outstanding, product};
 use super::ports::{Deps, MarginCallNotice, ONE, SaleAsk, VenueQuote};
 use super::prices::{QuotedMark, assert_acceptable_for_liquidation};
 use super::risk::{
@@ -45,7 +38,6 @@ fn set_status(d: &Deps<'_>, sql: &str, loan_id: &str) -> Result<(), Refusal> {
     })
 }
 
-/// `markUser`: one borrower's portfolio, marked and reported; never acts.
 pub fn mark_user(d: &Deps<'_>, user_id: &str) -> Result<PortfolioMark, Refusal> {
     let loans = with(d.store, |c| {
         c.query(
@@ -99,7 +91,6 @@ pub fn mark_user(d: &Deps<'_>, user_id: &str) -> Result<PortfolioMark, Refusal> 
     mark_portfolio(&exposures, &marks).map_err(backlog)
 }
 
-/// What one sweep did.
 #[derive(Debug, Default)]
 pub struct Swept {
     pub marked: i64,
@@ -134,7 +125,6 @@ impl Swept {
     }
 }
 
-/// `assertLoanRiskSweepLimit`.
 pub fn sweep_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     crate::earn::service::job_batch_limit(
         limit,
@@ -145,23 +135,9 @@ pub fn sweep_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `runRiskSweep`: mark every open loan and act on it; one bad mark is reported and never stops the rest.
 pub fn run_risk_sweep(d: &Deps<'_>, now: Instant, limit: Option<f64>) -> Result<Swept, Refusal> {
     let batch = sweep_limit(limit)?;
-    let loans = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {} FROM bank.loans WHERE status IN ('active', 'margin_call', 'liquidating')
-                  ORDER BY opened_at ASC LIMIT $1",
-                loan_cols("")
-            ),
-            &[&batch],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(Loan::from_row)
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+    let loans = with(d.store, |c| open_loans(c, batch))?;
     let mut out = Swept::default();
     for l in loans {
         match mark_and_act(d, &l, now) {
@@ -187,7 +163,6 @@ enum Outcome {
     Cleared,
 }
 
-/// The inputs a rung is planned with.
 struct Rung<'a> {
     loan: &'a Loan,
     product: &'a Product,
@@ -195,7 +170,6 @@ struct Rung<'a> {
     grace_waived: bool,
     collateral_to_sell: Amount,
     closes_position: bool,
-    /// Collateral the rung was priced against: a sale that already moved it makes this plan stale.
     collateral_at_plan: Amount,
     collateral_mark: &'a QuotedMark,
     debt: Debt,
@@ -234,7 +208,6 @@ fn mark_and_act(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Outcome, Refusal
     )?;
     let collateral_mark = get_mark(&marks, &l.collateral_asset_id)?;
     let debt_mark = get_mark(&marks, &l.debt_asset_id)?;
-    // A pending repayment may already have moved the borrower's money: re-drive it before the debt is read.
     redrive_pending_repayments(d, l)?;
     cover_open_shortfalls(d, l)?;
     let debt = with(d.store, |c| outstanding(c, &l.id))?;
@@ -287,7 +260,6 @@ fn mark_and_act(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Outcome, Refusal
         &debt_mark,
         now,
     )?;
-    // The accepted mark is the baseline the deviation breaker measures the next mark against: recorded whatever follows.
     with(d.store, |c| {
         c.execute(
             "UPDATE bank.loans
@@ -302,7 +274,6 @@ fn mark_and_act(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Outcome, Refusal
         .map(|_| ())
         .map_err(|e| pg(&e))
     })?;
-    // A rung left pending is finished from its stored sale; no other sale is planned.
     let pending = with(d.store, |c| {
         c.query(
             "SELECT ltv_bps::int8, grace_waived, collateral_sold::text FROM bank.loan_liquidations
@@ -346,7 +317,6 @@ fn mark_and_act(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Outcome, Refusal
                 collateral,
                 l.margin_called_at,
             ) {
-                // Cured: clearing the call resets the grace clock, a fresh warning before anything is sold.
                 set_status(
                     d,
                     "UPDATE bank.loans SET status = 'active', margin_called_at = NULL, updated_at = now() WHERE id = $1::text::uuid",
@@ -355,7 +325,6 @@ fn mark_and_act(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<Outcome, Refusal
                 clear_margin_calls(d, &l.id, now)?;
                 return Ok(Outcome::Cleared);
             }
-            // A residual claim with no collateral left stays non-active.
             if debt.total > Amount::ZERO
                 && collateral <= Amount::ZERO
                 && l.status != "margin_call"
@@ -420,8 +389,6 @@ fn release_all(d: &Deps<'_>, l: &Loan, held: Amount) -> Result<(), Refusal> {
     super::service::release_collateral_closing(d, l, held).map(|_| ())
 }
 
-/// `raiseMarginCall`: an open call is the call; a later sweep only re-sends a notice that never got out, on the same
-/// row. A new call's cure is rounded up, and `margin_called_at` is set only if unset, so the grace clock never restarts.
 #[allow(
     clippy::too_many_arguments,
     reason = "the TypeScript's own parameter list"
@@ -438,7 +405,6 @@ fn raise_margin_call(
     now: Instant,
 ) -> Result<(), Refusal> {
     let debt_value = quote_value(debt, debt_mark.mark.price, Round::Ceil);
-    // Wide intermediates, as the TypeScript's bigint: `short * ONE` alone passes i128 at a few thousand units.
     let needed = mul_ratio(
         debt_value,
         10_000,
@@ -483,7 +449,6 @@ fn raise_margin_call(
         .transpose()
     })?;
     if let Some((sequence, call_ltv, call_cure, called_at, grace_at, notified)) = open {
-        // A crash between the call row and the loan update leaves no grace clock: finish it from the call's own time.
         with(d.store, |c| {
             c.execute(
                 "UPDATE bank.loans
@@ -544,7 +509,6 @@ fn raise_margin_call(
     Ok(())
 }
 
-/// `deliverMarginCall`: a failed notice is recorded on the call and never fails it.
 fn deliver(
     d: &Deps<'_>,
     l: &Loan,
@@ -611,7 +575,6 @@ fn venue_quote(
         .map_err(Refusal::Other)
 }
 
-/// `liquidateTranche`: a new sale's quote runs before the loan lock; a pending rung stays inside it.
 fn liquidate_tranche(d: &Deps<'_>, r: &Rung<'_>) -> Result<(), Refusal> {
     let l = r.loan;
     if l.quote_asset_id != l.debt_asset_id || with(d.store, |c| has_pending_liquidation(c, &l.id))?
@@ -678,7 +641,6 @@ fn liquidate_locked(
     external: Option<VenueQuote>,
 ) -> Result<(), Refusal> {
     let l = r.loan;
-    // The mark is in the quote asset: booking it from the debt asset's market maker would treat two units as one.
     if l.quote_asset_id != l.debt_asset_id {
         return Err(refuse(
             "bank.loan_seizure_cross_asset",
@@ -690,7 +652,6 @@ fn liquidate_locked(
         ));
     }
     let pending = with(d.store, |c| pending_sale(c, &l.id))?;
-    // A new sale needs the loan still open and both sides of the priced LTV unchanged.
     let mut open_status: Option<String> = None;
     let mut priced = r.debt;
     if pending.is_none() {
@@ -718,7 +679,6 @@ fn liquidate_locked(
             ));
         }
     }
-    // A stored sale keeps its buyer only while unposted; once posted, a later quote is not a buyer for it.
     let quoted = match &pending {
         Some(p) if p.ledger_tx_id.is_some() => None,
         Some(p) => venue_quote(d, l, p.collateral_sold, p.mark_price)?,
@@ -736,7 +696,6 @@ fn liquidate_locked(
             l,
         ));
     }
-    // Claim the open loan before a tranche is allocated.
     if pending.is_none() {
         let claimed = with(d.store, |c| {
             Ok(!c
@@ -754,7 +713,6 @@ fn liquidate_locked(
     }
     let out = sell(d, r, pending.as_ref(), quoted.as_ref(), priced);
     if out.is_err() && !with(d.store, |c| has_pending_liquidation(c, &l.id))? {
-        // Nothing left pending: the loan goes back to its open status, so the next sweep can plan and the borrower cure.
         let back = open_status.unwrap_or_else(|| "margin_call".to_owned());
         with(d.store, |c| {
             c.execute(
@@ -823,7 +781,6 @@ fn sell(
             next_sequence(c, "loan_liquidations", &l.id, "tranche")
         })?,
     };
-    // A stored sale's shortfall is worked out after its post: only then does "no collateral left" mean it closed.
     let debt_principal = r.debt.principal;
     let before: Option<Box<dyn Fn() -> Result<(), Refusal> + '_>> = match stored {
         Some(s) if s.shortfall > Amount::ZERO => None,
@@ -954,15 +911,12 @@ fn sell(
     );
     let remaining = with(d.store, |c| outstanding(c, &l.id))?;
     let held = collateral_of(d, l)?;
-    // A stored sale already moved its collateral: whether it closed the position is what is left.
     let closes = if posted(stored) {
         held <= Amount::ZERO
     } else {
         r.closes_position
     };
     if remaining.total <= Amount::ZERO || closes {
-        // Surviving collateral on a cleared debt is the borrower's: the difference between a liquidation and a
-        // confiscation.
         if remaining.total <= Amount::ZERO && held > Amount::ZERO {
             release_all(d, l, held)?;
         }
@@ -983,7 +937,6 @@ fn sell(
             clear_margin_calls(d, &l.id, r.now)?;
         }
     } else {
-        // More rungs to come: back to margin_call, so the next sweep re-reads the grace clock.
         set_status(
             d,
             "UPDATE bank.loans SET status = 'margin_call', updated_at = now()
@@ -998,8 +951,6 @@ fn posted(stored: Option<&StoredSale>) -> bool {
     stored.is_some_and(|s| s.ledger_tx_id.is_some())
 }
 
-/// `coverShortfallTranche`: `loanBadDebt` from the insurance fund, keyed per loan; the figure and its tx are written
-/// once, while the stored shortfall is still 0.
 fn cover_shortfall(d: &Deps<'_>, l: &Loan, tranche: i64, shortfall: Amount) -> Result<(), Refusal> {
     let posted = post(
         d,
@@ -1041,7 +992,6 @@ fn cover_shortfall(d: &Deps<'_>, l: &Loan, tranche: i64, shortfall: Amount) -> R
     })
 }
 
-/// `coverOpenShortfalls`: settled sales whose shortfall never reached the insurance fund.
 fn cover_open_shortfalls(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -1066,7 +1016,6 @@ fn cover_open_shortfalls(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// What `seize` answers.
 pub struct Seized {
     pub ledger_tx_id: String,
     pub collateral_sold: Amount,
@@ -1076,7 +1025,6 @@ pub struct Seized {
     pub closed: bool,
 }
 
-/// `seize`: an operator's liquidation of a loan the ladder would sell now, on the stricter mark.
 pub fn seize(d: &Deps<'_>, loan_id: &str, now: Instant) -> Result<Seized, Refusal> {
     assert_enabled(d)?;
     let l = with(d.store, |c| loan(c, loan_id))?;

@@ -13,15 +13,11 @@ import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
 import { parseMfaResetWait } from './auth/mfa-reset.js';
 
-// Self-mounts /trpc — must authenticate the edge principal (see packages/contracts/src/edge.ts).
-// INTERNAL_SERVICE_SECRET is required because rank.awardXp is a serviceProcedure
-// (user sessions carry identity:write and must never mint rank).
 const boolish = z
   .union([z.boolean(), z.string()])
   .default(true)
   .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase())));
 
-/** Owner-published registration gate. Blank / unset → unpublished, never invented true. */
 const registrationOpen = z.preprocess((v) => {
   if (v === undefined || v === null) return undefined;
   if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -34,11 +30,6 @@ const registrationOpen = z.preprocess((v) => {
   return v;
 }, z.boolean().optional());
 
-/**
- * A founder-invite value that is either unset/blank (→ undefined, enrolment closed)
- * or valid. A malformed value fails boot with the parser's message; it is never
- * silently dropped, because a typo here would otherwise look like a closed door.
- */
 function founderInviteVar<T>(parse: (raw: string) => T | undefined) {
   return z
     .string()
@@ -62,17 +53,7 @@ const schema = serviceEnvSchema
     z.object({
       SERVICE_NAME: z.string().default('svc-identity'),
       HTTP_PORT: z.coerce.number().int().default(4002),
-      /**
-       * Seconds a just-rotated refresh token may be presented again (two tabs).
-       * Default 10. 0 disables the grace window. Ceiling 120.
-       */
       REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(120).default(10),
-      /**
-       * Owner-published seconds after rotation during which a lost refresh reply
-       * may be presented again, past the grace window. Blank, 0, or unset is off
-       * (today's reuse burn). Never a default — blank is not 120. Ceiling 600.
-       * Do not set this in compose or in a local env file; the lead publishes it.
-       */
       REFRESH_RECOVERY_SECONDS: z
         .unknown()
         .optional()
@@ -87,29 +68,13 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
-      /** Existing verified platform UUIDs. Missing/malformed/duplicate pair disables controls. */
       IDENTITY_FOUNDER_NITRO_USER_ID: z.string().optional(),
       IDENTITY_FOUNDER_PHANTOM_USER_ID: z.string().optional(),
-      /**
-       * Founder enrolment (`auth.registerFounder`): two lowercase sha256 hex values,
-       * comma-separated, of the single-use invite codes made by
-       * `pnpm --filter @intafaced/svc-identity founder:invites`. Hashes only; the
-       * codes are never configured. Blank / unset → enrolment closed. Never defaulted.
-       * Malformed → fail boot.
-       */
       IDENTITY_FOUNDER_INVITE_HASHES: founderInviteVar(parseInviteHashes),
-      /**
-       * ISO 8601 instant (with a zone) after which the invites above are refused,
-       * about 72 h after they were generated. Blank / unset → enrolment closed.
-       * Never defaulted. Malformed → fail boot.
-       */
       IDENTITY_FOUNDER_INVITE_EXPIRES_AT: founderInviteVar(parseInviteExpiry),
-      /** Independent owner keys; generic service/read credentials cannot admit operations. */
       IDENTITY_TRADE_ADMISSION_SECRET: z.string().min(32).optional(),
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
-      /** Dedicated private-stream read key; never the generic or owner admission key. */
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
-      /** Dedicated HTTP perimeter read key, scoped to authority and key policy. */
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /**
        * Registration open? §11 gates this behind the drop sequence.
@@ -118,11 +83,6 @@ const schema = serviceEnvSchema
        * Malformed → fail boot.
        */
       REGISTRATION_OPEN: registrationOpen,
-      /**
-       * Invited addresses that may sign up while REGISTRATION_OPEN=false (a staging stack open to a short list).
-       * Comma-separated emails. Ignored while registration is open; refuses nothing while unset.
-       * Blank / unset → no list. Malformed → fail boot.
-       */
       REGISTRATION_EMAIL_ALLOWLIST: z
         .string()
         .optional()
@@ -137,15 +97,9 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
-      /**
-       * WebAuthn relying party. Defaults suit local dev; production must set
-       * the real registrable domain and HTTPS origin.
-       */
       WEBAUTHN_RP_ID: z.string().min(1).default('localhost'),
       WEBAUTHN_RP_NAME: z.string().min(1).default('INTAFACED'),
-      /** Comma-separated allowed origins for clientDataJSON.origin. */
       WEBAUTHN_ORIGIN: z.string().min(1).default('http://localhost:3000'),
-      /** Kill-switch for the WebAuthn procedures without a redeploy of TOTP. */
       WEBAUTHN_ENABLED: boolish,
       /**
        * Owner-published affiliate commission accrual tiers (DIRECTION §8).
@@ -154,23 +108,8 @@ const schema = serviceEnvSchema
        * Malformed → fail boot (parseAccrualTierLawJson throws). Never invent rates.
        */
       IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON: z.string().optional().default(''),
-      /**
-       * Owner-published DMA broker / desk / shift hierarchy law (M01-R06/R07).
-       * Blank / unset → unpublished; createDmaHierarchyProduct refuses.
-       * JSON shape: { "published": true } — never a broker tree.
-       * Malformed → fail boot (parseDmaHierarchyLawJson throws).
-       */
       IDENTITY_DMA_HIERARCHY_LAW_JSON: z.string().optional().default(''),
-      /**
-       * 32-byte AES-256 key (base64 or 64-char hex) for §10 KYC document store.
-       * Blank = store refuses put/get (no improvised key). Vendor integration Class X.
-       */
       IDENTITY_KYC_DOC_KEY: z.string().optional().default(''),
-      /**
-       * 32-byte AES-256 key (base64 or 64-char hex) for users.totp_secret at rest.
-       * Blank = TOTP enrol refuses (no plaintext write). Prod boot refuses if missing.
-       * Dual-read still accepts legacy unprefixed plaintext until re-enrol.
-       */
       IDENTITY_TOTP_SECRET_KEY: z.string().optional().default(''),
       /**
        * The owner's embedded-wallet provider's organisation and backend API key pair (P-256, hex), J-wallet-22
@@ -181,15 +120,9 @@ const schema = serviceEnvSchema
       TURNKEY_ORGANIZATION_ID: z.string().max(64).optional(),
       TURNKEY_API_PUBLIC_KEY: z.string().max(200).optional(),
       TURNKEY_API_PRIVATE_KEY: z.string().max(200).optional(),
-      /**
-       * Access-token signing keys for rotation: `id:secret,id2:secret2` (each secret at least 32 characters;
-       * the id `legacy` is JWT_ACCESS_SECRET). Blank = no rotation possible; `authKeys.rotate` refuses.
-       */
+      IDENTITY_EMBEDDED_WALLET_WALKERS: z.string().max(80).optional(),
+      IDENTITY_EMBEDDED_WALLET_OWNER_WALK: z.string().max(420).optional(),
       IDENTITY_AUTH_KEYS: z.string().optional().default(''),
-      /**
-       * 32-byte AES-256 key (base64 or 64-char hex) for api_keys.request_signing_secret.
-       * Blank = signing opt-in refuses (no plaintext write). Prod and staging boot refuse if missing.
-       */
       API_KEY_SIGNING_ENC_KEY: z.string().optional().default(''),
       /**
        * The owner's request-signing timestamp window, whole seconds from 1 to 3600 (DV-auth-01): how far a signed
@@ -203,10 +136,6 @@ const schema = serviceEnvSchema
        * `identity.stream_token_ttl_unset`.
        */
       IDENTITY_STREAM_TOKEN_TTL_SECONDS: z.string().optional().default(''),
-      /**
-       * The owner's `API_KEY_SIGNING_OPTIONAL` (DV-auth-01): `true` lets a key that places orders turn signing off,
-       * with a fresh factor. Blank (or anything else): signing stays required on such a key.
-       */
       API_KEY_SIGNING_OPTIONAL: z.string().optional().default(''),
       /**
        * svc-ledger base URL for the ONE money path this service has: the
@@ -220,30 +149,12 @@ const schema = serviceEnvSchema
        * `affiliate.payout.ledger_unwired`. Unset is a legible state, not a gap.
        */
       LEDGER_URL: z.string().url().optional(),
-      /**
-       * svc-pay base URL. Used for the owner pay-scope grant at session issue,
-       * and for claiming a merchant email invite once this account's email is
-       * confirmed. Unset → sessions stay on ordinary scopes and invites stay
-       * pending. No localhost default.
-       */
       PAY_URL: z.string().url().optional(),
-      /**
-       * Owner-published max *live* (non-revoked) sub-accounts per identity
-       * (SPEC-SUBACCOUNTS §4 / §8). Blank / unset → unpublished; create refuses
-       * (`auth.sub_account_cap_unset`). Never git-default 25 — that looks published.
-       * Owner-explicit 25 is allowed. Malformed / out of range → fail boot.
-       */
-      /** Owner setting: most passkeys one account may hold. Blank = no limit stated, nothing refused. */
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(100).optional()),
-      /**
-       * Owner setting: the sub-account kinds beyond `standard` that may be created, comma separated
-       * (managed, spot, derivatives). Blank = only standard is offered. Derivatives is also refused until the
-       * main account's derivatives eligibility can be read.
-       */
       IDENTITY_SUB_ACCOUNT_KINDS: z.preprocess(
         (v) =>
           typeof v === 'string'
@@ -285,17 +196,7 @@ const schema = serviceEnvSchema
        * Never git-default. Parsed at start by `parseSandboxCapByTier`; a malformed value stops the service.
        */
       IDENTITY_SANDBOXES_MAX_BY_TIER: z.string().optional(),
-      /**
-       * Owner setting: the origin where the door serves sandbox keys (one of the edge's `EDGE_SANDBOX_HOSTS`), shown
-       * with a new sandbox key. Blank: the room says the sandbox address is not set. Never git-default.
-       */
       IDENTITY_SANDBOX_BASE_URL: z.string().optional(),
-      /**
-       * Owner setting: whole seconds an API key may go unused before it is due to end (DV-keys-03, ENGINE KS-7). The key
-       * detail shows it; no dormant sweep is built yet, so a set value ends no key today and the detail says so. NO
-       * DEFAULT. Blank: the detail shows the idle expiry as `not set`. Parsed at start by `parseApiKeyIdleExpirySeconds`;
-       * a value that is not a positive whole number stops the service.
-       */
       IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS: z.string().optional(),
       /**
        * Owner setting: API rate tiers for keys and the most a reviewer may grant one key (DV-limits-01, J-developer-06).
@@ -408,12 +309,6 @@ const schema = serviceEnvSchema
       IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY: z.string().optional(),
       IDENTITY_KYC_UPLOAD_MAX_BYTES: z.string().optional(),
       IDENTITY_KYC_UPLOAD_TYPES: z.string().optional(),
-      /**
-       * Owner settings (I-kyc-compliance-11), NO DEFAULT. How many days old a proof of address may be (unset refuses
-       * every submission `kyc.poa_rule_unset`), and per country which documents count and which never do, as JSON
-       * `{"<country>": {"accepted": [{"type","label"}], "rejected": [...]}}` (a country not listed reads not published).
-       * Parsed at start; malformed stops the service.
-       */
       /**
        * Owner setting (J-cex-spot-01 #3, OWNER 258 (4)), NO DEFAULT: the sanctions list of persons the trading checks
        * screen a legal name, date of birth and country against, as JSON `{"label", "entries": [{"legalName",
@@ -534,11 +429,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(50).optional()),
-      /**
-       * Owner-published saved desk layout limits (C-workspace-02): layouts per account, deleted layouts kept for restoring,
-       * and the days a deleted layout can be restored in. Blank / unset → unpublished; a write that needs one refuses
-       * (`identity.desk_layout_*`). Never a default: the stack sets labelled TEST values only.
-       */
       IDENTITY_DESK_LAYOUT_CAP: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -647,10 +537,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(3600).optional()),
-      /**
-       * W-balances-04. Owner-published membership tiers (JSON list of { id, name, price, assetId,
-       * periodDays, perks }). Blank / unset → "Membership is not offered". Never defaulted.
-       */
       IDENTITY_MEMBERSHIP_TIERS: z
         .string()
         .optional()
@@ -746,11 +632,6 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
-      /**
-       * Owner-published display currencies, comma-separated codes. Blank / unset →
-       * nothing is listed: an account can only keep "no choice" (USD is shown) and the
-       * display page says the list is not set. Malformed → fail boot.
-       */
       IDENTITY_DISPLAY_CURRENCIES: z
         .string()
         .optional()
@@ -762,30 +643,16 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
-      /**
-       * Owner-published lifetime for a signed-out password-reset proof, in seconds.
-       * Blank / unset → unpublished; the reset request refuses (`auth.reset_unwired`).
-       * Never git-default 900 or 15 minutes. One day is the ceiling.
-       */
       IDENTITY_PASSWORD_RESET_TTL_SECONDS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /**
-       * Owner-published wrong-code cap for a password reset. Blank / unset → unpublished; a reset request
-       * refuses (`auth.reset_unwired`). The ceiling is 5. A higher number is not a published cap.
-       */
       IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(5).optional()),
-      /**
-       * Owner-published reset and username-recovery requests per address per window. Blank / unset, or a
-       * window without a max, stays unpublished and the request refuses (`auth.reset_unwired`). The
-       * ceiling is technical. It is not a default budget.
-       */
       IDENTITY_PASSWORD_RESET_REQUEST_MAX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -796,19 +663,16 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /**
-       * Secret that turns an address into the identifier recovery flows are counted by (an HMAC key).
-       * Blank / unset → unpublished; recovery requests refuse (`auth.reset_unwired`). At least 32 characters.
-       */
+      IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       IDENTITY_FLOW_SUBJECT_KEY: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.string().min(32).optional()),
-      /**
-       * When true, an address with no account is mailed a "no account here" notice. Unset, blank, false,
-       * off, or 0 stays off: nothing is mailed to an address that is not ours by default.
-       */
       IDENTITY_RESET_NOTIFY_UNKNOWN: z.preprocess((v) => {
         if (v === undefined || v === null) return false;
         if (typeof v === 'boolean') return v;
@@ -819,104 +683,66 @@ const schema = serviceEnvSchema
         }
         return v;
       }, z.boolean().default(false)),
-      /**
-       * Owner-published lifetime for an email or phone change proof, in seconds.
-       * Blank / unset → unpublished; the change refuses (`auth.change_unwired`).
-       * Never git-default a lifetime. One day is the ceiling.
-       */
       IDENTITY_CONTACT_CHANGE_TTL_SECONDS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /**
-       * Owner-published wrong-code cap for a contact-change proof.
-       * Blank / unset → unpublished; the change refuses (`auth.change_unwired`).
-       * The ceiling is 5. A higher number is not a published cap.
-       */
       IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(5).optional()),
-      /**
-       * Mail transport (`auth/local-mail.ts`). `local-outbox` (a LOCAL-TEST file) is refused at boot unless APP_ENV is
-       * exactly dev or test; `http-gateway` posts each mail to IDENTITY_MAIL_GATEWAY_URL. Any other name refuses at boot.
-       * Blank / unset: dev and test run unwired (confirmation, sign-up and reset requests refuse); staging and prod
-       * refuse at boot. No provider is configured here.
-       */
       IDENTITY_MAIL_TRANSPORT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** The mail gateway's https address, for `http-gateway`. Required when that transport is selected. */
       IDENTITY_MAIL_GATEWAY_URL: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** The mail gateway's bearer key: a secret, set on the host only. Required for `http-gateway`. */
       IDENTITY_MAIL_GATEWAY_KEY: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** The address mail is sent from, for `http-gateway`. Required when that transport is selected. */
       IDENTITY_MAIL_FROM: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** The customer app's https address; a mail's link is a path under it. Required for `http-gateway`. */
       IDENTITY_MAIL_LINK_BASE: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** The founder console's https address, for the staff invite's link. Unset: a staff invite refuses to send. */
       IDENTITY_MAIL_CONSOLE_LINK_BASE: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** Absolute file path for the local-outbox transport. Required when that transport is selected. */
       IDENTITY_LOCAL_MAIL_OUTBOX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /**
-       * Text-message transport. Blank / unset → unwired; a phone sign-in link refuses `vendor.sms`. `local-outbox` is the
-       * only implemented transport and is refused at boot unless APP_ENV is exactly dev or test. Any other name refuses at
-       * boot. No SMS provider is configured here.
-       */
       IDENTITY_SMS_TRANSPORT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /** Absolute file path for the local-outbox text transport. Required when that transport is selected. */
       IDENTITY_LOCAL_SMS_OUTBOX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      /**
-       * Owner-published lifetime for an email-confirmation proof, in seconds.
-       * Blank / unset → unpublished; the request refuses (`auth.email_confirm_unwired`).
-       * Never git-default a lifetime. One day is the ceiling.
-       */
       IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /**
-       * Owner-published confirmation requests per window. Blank / unset, or a
-       * window without a max, stays unpublished and the request refuses.
-       * The ceiling is technical. It is not a default budget.
-       */
       IDENTITY_EMAIL_CONFIRM_RATE_MAX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -927,20 +753,16 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
-      /**
-       * Owner-published seconds before another confirmation mail to the same account (J-identity-01 #7). Blank / unset
-       * refuses every request (`auth.email_confirm_unwired`). The ceiling is technical, not a default.
-       */
+      IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(3_600).optional()),
-      /**
-       * Owner-published wrong confirmation codes allowed per account inside the rate window, across its mails; at the
-       * limit codes are held until guesses leave the window (the mail's link keeps working).
-       * Blank / unset refuses every request. The ceiling (10) is technical, not a default.
-       */
       IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -955,49 +777,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(25).optional()),
-      /**
-       * Owner-published lifetime of a sign-up code, in seconds. NO DEFAULT: blank / unset refuses every sign-up
-       * (`identity.signup_unwired`), as do the four sign-up numbers below. One day is the ceiling.
-       */
-      IDENTITY_SIGNUP_CODE_TTL_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
-      /**
-       * Owner-published wrong codes allowed per sign-up before it locks. NO DEFAULT (`identity.signup_unwired`).
-       * The ceiling is 5.
-       */
-      IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(5).optional()),
-      /**
-       * Owner-published seconds before another sign-up code may be sent. NO DEFAULT (`identity.signup_unwired`).
-       */
-      IDENTITY_SIGNUP_RESEND_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
-      /**
-       * Owner-published sign-ups and resends per address per window. NO DEFAULT (`identity.signup_unwired`).
-       * The ceiling is technical, not a default budget.
-       */
-      IDENTITY_SIGNUP_REQUEST_MAX: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(1000).optional()),
-      /**
-       * The window for IDENTITY_SIGNUP_REQUEST_MAX, in seconds. NO DEFAULT (`identity.signup_unwired`).
-       */
-      IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
       /**
        * Owner-published lifetime of a sign-in code, in seconds (I-signin-sessions-19). NO DEFAULT: blank / unset refuses
        * every code sign-in (`auth.codes_unwired`), as do the four sign-in code numbers below. One day is the ceiling.
@@ -1042,20 +821,19 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(86400).optional()),
       /**
-       * The owner's breached-password list (I-signin-sessions-04): a file of SHA-1 digests, one per line (`HASH` or
-       * `HASH:count`), read once at boot. A new password on it is refused (`auth.password_breached`). Blank: nothing is
-       * screened. A relative path is read from the svc-identity folder. A path that cannot be read stops the boot.
+       * Owner-published sign-in codes per caller address inside the window, resends included. NO DEFAULT
+       * (`auth.codes_unwired`). Ceiling is technical, not a default.
        */
+      IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       IDENTITY_BREACHED_PASSWORDS_FILE: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.string().min(1).optional()),
-      /**
-       * New-device check (I-signin-sessions-07): `on` or `off`. Blank leaves it off, and the Security page says the owner
-       * has not turned it on. With it on, a sign-in from a browser with no trusted device for the account waits for
-       * approval by a mailed code or from a trusted session.
-       */
       IDENTITY_NEW_DEVICE_CHECK: z.preprocess(
         (v) => {
           if (v === undefined || v === null) return undefined;
@@ -1073,26 +851,16 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86400).optional()),
-      /**
-       * Owner-published wrong mailed codes allowed per new-device sign-in (ceiling 5). Blank: no code is mailed and only
-       * a trusted session can approve.
-       */
       IDENTITY_NEW_DEVICE_MAX_ATTEMPTS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(5).optional()),
-      /** Owner-published seconds a device stays trusted. Blank: until the person removes it (the Security page says so). */
       IDENTITY_TRUSTED_DEVICE_TTL_SECONDS: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(315360000).optional()),
-      /**
-       * The owner's per-country off switch for sign-up: comma-separated ISO country codes. Blank closes none,
-       * because sign-up is open everywhere the sanctions screening allows (owner decision 2026-10-22). A code
-       * that is not two letters refuses boot.
-       */
       IDENTITY_SIGNUP_CLOSED_COUNTRIES: z.preprocess(
         (v) =>
           typeof v === 'string'
@@ -1105,25 +873,6 @@ const schema = serviceEnvSchema
               : v,
         z.array(z.string().regex(/^[A-Z]{2}$/)),
       ),
-      /**
-       * Optional pin for `waitlist.enabled` / `referral.queue` (packages/config
-       * `envVarNameFor`). Unset or blank (compose `${VAR:-}`) follows the drop
-       * clock — drop 0 opens both. Explicit `off` refuse-closes capture.
-       * A blank string is not a pin.
-       */
-      /**
-       * When true, a trading restriction on accountControls.change needs a consumed
-       * `trading.restrict` approval. Unset, blank, false, off, or 0 stays off: identity
-       * does not start requiring two people, and does not apply trading restrictions.
-       * Any other string refuses boot. This ships off. Turning it on is a lead decision.
-       */
-      /**
-       * Operator scopes added to a live founder's interactive MFA session.
-       * Comma-separated allowlist. Blank or unset grants nothing — which
-       * founder holds which scope is the lead's decision, not a default here.
-       * A name outside the allowlist, or any unknown scope, refuses boot
-       * (`identity.founder_scope_invalid`). Do not set this in compose.
-       */
       IDENTITY_FOUNDER_SESSION_SCOPES: z
         .string()
         .optional()
@@ -1146,10 +895,6 @@ const schema = serviceEnvSchema
        * risk is a built-in role). The TEST value lives in tooling/profiles/test-owner-values/identity.json.
        */
       IDENTITY_STAFF_TEST_ROSTER: z.string().optional(),
-      /**
-       * Account closure. Unset, blank, false, off, or 0 stays off.
-       * Do not set this in compose or in a local env file. The lead turns it on.
-       */
       IDENTITY_ACCOUNT_CLOSE_ENABLED: z.preprocess((v) => {
         if (v === undefined || v === null) return false;
         if (typeof v === 'boolean') return v;
@@ -1170,7 +915,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(90).optional()),
-      /** Owning-service closure checks. Blank refuses the check as unavailable. Do not invent a host. */
       IDENTITY_CLOSURE_BANK_URL: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -1201,6 +945,5 @@ const schema = serviceEnvSchema
   );
 
 export const env = loadEnv(schema);
-// loadEnv's posture scan sees only variables that are set; the WebAuthn relying party has local defaults.
 assertWebauthnPosture(env);
 export type Env = typeof env;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -6,16 +7,13 @@ import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { parseRecording, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, ordersOf } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-
-// J-cex-spot-05 at the door: a resting venue order lowered in place, refused a raise before the wallet is asked, replaced
-// at a new price in one signed action (a retry is the stored action), and several cancelled in one signed action. Against
-// the TEST venue simulator over loopback HTTP. Every figure is TEST.
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c5';
@@ -58,6 +56,16 @@ const buy = (k: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrde
   ...over,
 });
 
+async function refusalOf(p: Promise<unknown>) {
+  try {
+    await p;
+  } catch (error) {
+    if (error instanceof UserVenueDoorError) return error.code;
+    throw error;
+  }
+  return 'none';
+}
+
 function closeServer(server: http.Server) {
   return new Promise<void>((resolve) => {
     server.closeAllConnections();
@@ -94,6 +102,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'ETH-USDC'])),
       slippageCapBps: null,
+      closeSlippageBps: 1000,
     });
   });
   afterAll(async () => closeServer(venue.server));
@@ -102,15 +111,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
-  const refusalOf = async (p: Promise<unknown>) => {
-    try {
-      await p;
-    } catch (error) {
-      if (error instanceof UserVenueDoorError) return error.code;
-      throw error;
-    }
-    return 'none';
-  };
 
   it('lowers an amount in place, and refuses a raise before anything is prepared or signed', async () => {
     await run(buy('a'));
@@ -142,6 +142,22 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     expect(await resting('a')).toMatchObject({ remaining: a('0.001'), status: 'open' });
   });
 
+  it('refuses an amend to a new price before the venue is asked: a new price is a replacement, with every new-order check (#13300)', async () => {
+    await run(buy('p'));
+    for (const price of ['60000', '49999']) {
+      const actionKey = `amend:${owner}:p:${price}`;
+      const moved = d.prepare(principal, {
+        owner,
+        signer,
+        intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('p'), amount: a('0.001'), price: a(price) },
+        actionKey,
+      });
+      await expect(moved).rejects.toMatchObject({ code: 'trade.venue_order_price_change' });
+      expect(await store.find(USER, actionKey)).toBeNull();
+    }
+    expect(await resting('p')).toMatchObject({ remaining: a('0.002'), price: a('50000'), status: 'open' });
+  });
+
   it('replaces at a new price in one signed action; asked again under its key, the first answer, and nothing new', async () => {
     await run(buy('b'));
     const intent = {
@@ -161,7 +177,6 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     const again = await d.prepare(principal, { owner, signer, intent, actionKey: `replace:${owner}:b:1` });
     expect(again).toMatchObject({ reused: true, signed: true });
     expect(again.lastOutcome).toEqual(first.outcome);
-    // The replacement is an order of ours exactly as one placed alone (the builder-fee poster and the recon read it).
     const row = (await store.find(USER, `replace:${owner}:b:1`))!;
     expect(ordersOf(row)).toEqual([{ venueClientOrderId: cloid('b2'), feeBps: null, accepted: true }]);
     const open = (await venue.sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid('b2'));
@@ -210,5 +225,64 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
       actionKey: `cancel-batch:${owner}:2`,
     });
     expect(await refusalOf(twice)).toBe('trade.venue_request_invalid');
+  });
+});
+
+describe('UserVenueDoor: a replacement on a venue whose replace carries no builder fee (#12904)', { timeout: 60_000 }, () => {
+  let hl: http.Server;
+  let d: UserVenueDoor;
+  let store: InMemoryPreparedActionStore;
+  const ORIGINAL = '0x53589693dc41debe52bde26873935ba1';
+
+  beforeAll(async () => {
+    const recording = parseRecording(
+      JSON.parse(
+        readFileSync(
+          new URL('../../../../packages/venue-hyperliquid/recordings/frozen-2026-12-04-J-derivatives-03.json', import.meta.url),
+          'utf8',
+        ),
+      ),
+    );
+    const started = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      fetch: replayRecording(recording, { trader: owner }),
+    });
+    hl = started.server;
+    store = new InMemoryPreparedActionStore();
+    d = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5000 }),
+      appEnv: 'test',
+      store,
+      stepUp: noStepUp,
+      builder: BUILDER,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+    });
+  });
+  afterAll(async () => closeServer(hl));
+
+  it('says in its status that a replacement carries no fee here', async () => {
+    expect(await d.status()).toMatchObject({ available: true, venue: { id: 'hyperliquid-testnet' }, replacesCarryBuilderFee: false });
+  });
+
+  it('refuses a perp replacement, which would carry our fee, as trade.replace_not_offered; nothing is stored', async () => {
+    const key = `replace:${owner}:12904`;
+    const replace = d.prepare(principal, {
+      owner,
+      signer,
+      intent: {
+        kind: 'replace_order',
+        symbol: 'ETH-PERP',
+        venueClientOrderId: ORIGINAL,
+        order: buy('12904', { symbol: 'ETH-PERP', amount: a('0.0074'), price: a('1600') }),
+      },
+      actionKey: key,
+    });
+    expect(await refusalOf(replace)).toBe('trade.replace_not_offered');
+    expect(await store.find(USER, key)).toBeNull();
   });
 });

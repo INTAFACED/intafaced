@@ -1,7 +1,16 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type LedgerClient } from '@intafaced/ledger-client';
+import {
+  LedgerError,
+  MemoryLedger,
+  parseAmount,
+  recipes,
+  stampPostAttempts,
+  userAvailable,
+  type MemoryLedgerBook,
+} from '@intafaced/ledger-client';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +21,6 @@ import { CryptoNativeAdapter } from '../../rails/crypto-native.js';
 import { MemoryChain } from '../../rails/chain-port.js';
 import { CustodyDepositBook } from './book.js';
 
-/** The customer deposit record and its crediting against a real Postgres and the memory ledger. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -103,7 +111,6 @@ describe('custody deposit record (real Postgres)', () => {
     await db.sql`TRUNCATE pay.custody_deposit_travel_rule_events, pay.custody_deposit_travel_rule, pay.travel_rule_inbound_rule_events, pay.custody_deposits, pay.custody_deposit_settings, pay.custody_deposit_addresses, pay.custody_deposit_reorgs`;
     await db.sql`INSERT INTO pay.custody_deposit_addresses (user_id, asset_id, network_id, address) VALUES (${ALICE}, 'USDT', 'ethereum', ${ADDRESS})`;
     await setting();
-    // The inbound travel rule is set and does not apply here: its holds are travel-rule.db.test.ts.
     await db.sql`INSERT INTO pay.travel_rule_inbound_rule_events (asset_id, applies, threshold, fields, reason, set_by) VALUES ('USDT', false, NULL, '[]', 'TEST rule off', 'test-profile')`;
   }, 30_000);
 
@@ -244,7 +251,6 @@ describe('custody deposit record (real Postgres)', () => {
         status: 'held_for_release',
         reason: 'address_expired',
       });
-      // Redeliveries and the open-row pass leave it held: only a person releases it.
       await b.receive(seen({ address: EXTRA }));
       await book().receive(seen({ address: EXTRA }));
       expect(await book().settleOpen()).toBe(0);
@@ -314,16 +320,16 @@ describe('custody deposit record (real Postgres)', () => {
   });
 
   describe('a transfer the chain takes back (W-deposit-06)', () => {
-    // The real engines: the credit and its reversal post through UserMoneyService, so the keys are the ones production uses.
     let failReverse = false;
-    // How many attempts the HTTP client stamps on a failed post (`stampPostAttempts`); 2 is a post it retried.
     let postAttempts = 1;
-    const counted = (): LedgerClient =>
+    let refuseReverse: LedgerError | null = null;
+    const counted = (): MemoryLedgerBook =>
       new Proxy(ledger, {
         get(target, prop) {
           if (prop === 'post') {
-            return async (request: Parameters<LedgerClient['post']>[0]) => {
+            return async (request: Parameters<MemoryLedger['post']>[0]) => {
               try {
+                if (refuseReverse && request.reason === 'deposit.reversed') throw refuseReverse;
                 return await target.post(request);
               } catch (err) {
                 stampPostAttempts(err, postAttempts);
@@ -338,7 +344,7 @@ describe('custody deposit record (real Postgres)', () => {
     const engines = () =>
       new UserMoneyService(
         db.sql,
-        counted(),
+        payLedgerOver(counted()),
         new RailRegistry([
           new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
         ]),
@@ -373,7 +379,6 @@ describe('custody deposit record (real Postgres)', () => {
         await db.sql<Array<{ status: string; reason: string | null; ledger_tx_id: string | null; reversal_ledger_tx_id: string | null }>>`
           SELECT status, reason, ledger_tx_id, reversal_ledger_tx_id FROM pay.custody_deposits`
       )[0]!;
-    /** Takes `amount` out of Alice's available TEST balance into a withdrawal hold, as a withdrawal would. */
     async function spend(amount: string) {
       await ledger.post(
         recipes.withdrawHold({
@@ -385,13 +390,13 @@ describe('custody deposit record (real Postgres)', () => {
         }),
       );
     }
-    /** The last reversal attempt was made `minutes` ago, as if the in-flight bound had passed. */
     const attemptedAgo = (minutes: number) =>
       db.sql`UPDATE pay.custody_deposits SET reversal_attempted_at = now() - make_interval(mins => ${minutes})
               WHERE reversal_started_at IS NOT NULL`;
     beforeEach(() => {
       failReverse = false;
       postAttempts = 1;
+      refuseReverse = null;
     });
 
     it('a credited deposit is reversed once: one depositReverse under its business key, the balance drops by the amount once', async () => {
@@ -399,8 +404,6 @@ describe('custody deposit record (real Postgres)', () => {
       await b.receive(seen());
       expect(await balance()).toBe(parseAmount('25'));
       const outcomes = await Promise.all(Array.from({ length: 3 }, () => b.reverse(reorg())));
-      // One delivery reverses it. One racing it either sees the reversal done, or finds it running and leaves it to that one
-      // (needs_review, never a second post).
       expect(
         outcomes.filter((o) => o.state === 'recorded' && o.status === 'reversed' && o.reason === 'chain_reorg').length,
       ).toBeGreaterThanOrEqual(1);
@@ -426,7 +429,6 @@ describe('custody deposit record (real Postgres)', () => {
       expect(await b.reverse(reorg())).toEqual({ state: 'recorded', status: 'reversed', reason: 'chain_reorg' });
       expect(posts()).toHaveLength(0);
       expect(reversals()).toHaveLength(0);
-      // Later sightings of the reversed transfer at full depth do not credit it.
       expect(await b.settleOpen()).toBe(0);
     });
 
@@ -440,7 +442,6 @@ describe('custody deposit record (real Postgres)', () => {
       expect(await b.settleOpen()).toBe(0);
       expect(posts()).toHaveLength(0);
       expect(logs.filter((l) => l.extra?.alert === true)).toHaveLength(1);
-      // Reported again, it closes again, still with nothing posted.
       expect(await b.reverse(reorg())).toMatchObject({ status: 'reversed' });
       expect(posts()).toHaveLength(0);
     });
@@ -452,7 +453,6 @@ describe('custody deposit record (real Postgres)', () => {
       expect(await b.receive(seen())).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
       expect(posts()).toHaveLength(0);
       expect(logs.some((l) => l.extra?.alert === true)).toBe(true);
-      // Another position at the same address is not touched by it.
       expect(await b.receive(seen({ outputIndex: 1 }))).toMatchObject({ status: 'credited' });
     });
 
@@ -499,7 +499,6 @@ describe('custody deposit record (real Postgres)', () => {
       expect(await balance()).toBe(parseAmount('5'));
       expect(logs.some((l) => l.extra?.alert === true && l.extra.depositId)).toBe(true);
       expect(await db.sql`SELECT reversal_started_at FROM pay.custody_deposits`).toEqual([{ reversal_started_at: null }]);
-      // Topped up (TEST), a later reorg delivery reverses it, once.
       await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: parseAmount('20'), rail: 'test', railRef: 'top-up' }));
       expect(await b.reverse(reorg())).toMatchObject({ status: 'reversed', reason: 'chain_reorg' });
       expect(reversals()).toHaveLength(1);
@@ -511,17 +510,14 @@ describe('custody deposit record (real Postgres)', () => {
       await b.receive(seen());
       failReverse = true;
       await expect(b.reverse(reorg())).rejects.toThrow('ledger timeout');
-      // Not `credited` any more: a sweep or an announcement does not treat it as money that stays.
       expect(await db.sql`SELECT status, reason, reversal_started_at IS NOT NULL AS started FROM pay.custody_deposits`).toEqual([
         { status: 'needs_review', reason: 'chain_reorg', started: true },
       ]);
       expect(await b.receive(seen())).toMatchObject({ status: 'needs_review' });
       failReverse = false;
-      // The timed-out post may still land: inside the in-flight bound nothing is posted again.
       await reorging().settleOpen();
       expect(await row()).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
       expect(reversals()).toHaveLength(0);
-      // No reorg redelivery needed: once the bound has passed, the watcher tick's settle pass finishes it under the same key.
       await attemptedAgo(8);
       await reorging().settleOpen();
       expect(await row()).toMatchObject({ status: 'reversed', reason: 'chain_reorg' });
@@ -544,7 +540,6 @@ describe('custody deposit record (real Postgres)', () => {
       });
       await db.sql`UPDATE pay.custody_deposits
                       SET reversal_started_at = now(), reversal_attempted_at = now(), status = 'needs_review', reason = 'chain_reorg'`;
-      // Inside the bound a redelivery leaves the started reversal alone.
       expect(await reorging().reverse(reorg())).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
       await attemptedAgo(8);
       expect(await reorging().reverse(reorg())).toMatchObject({ status: 'reversed' });
@@ -559,14 +554,12 @@ describe('custody deposit record (real Postgres)', () => {
       await spend('20');
       logs.length = 0;
       postAttempts = 2;
-      // Attempt 1 may still be queued on the ledger: not parked as unfunded, and no unfunded alert.
       expect(await b.reverse(reorg())).toEqual({ state: 'recorded', status: 'needs_review', reason: 'chain_reorg' });
       expect(await db.sql`SELECT reversal_started_at IS NOT NULL AS started FROM pay.custody_deposits`).toEqual([{ started: true }]);
-      expect(logs.some((l) => l.extra?.alert === true)).toBe(false);
+      expect(logs.map((l) => l.msg)).toEqual(['custody deposit reversal unsure: a retried post was refused; left started']);
       postAttempts = 1;
       await b.settleOpen();
       expect(await row()).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
-      // After the bound the key is absent, so nothing earlier can land: the refusal now proves it, and the row is parked.
       await attemptedAgo(8);
       await b.settleOpen();
       expect(await row()).toMatchObject({ status: 'needs_review', reason: 'reversal_unfunded' });
@@ -575,11 +568,55 @@ describe('custody deposit record (real Postgres)', () => {
       expect(logs.some((l) => l.extra?.alert === true)).toBe(true);
     });
 
+    it('a first post refused under a ledger freeze is logged as waiting on the freeze, never as a refused retry (#13971)', async () => {
+      const b = reorging();
+      await b.receive(seen());
+      logs.length = 0;
+      refuseReverse = new LedgerError('account frozen', 'ledger.frozen');
+      expect(await b.reverse(reorg())).toEqual({ state: 'recorded', status: 'needs_review', reason: 'chain_reorg' });
+      expect(await db.sql`SELECT reversal_started_at IS NOT NULL AS started FROM pay.custody_deposits`).toEqual([{ started: true }]);
+      expect(logs.map((l) => l.msg)).toEqual([
+        'custody deposit reversal waits: the ledger refused it under a freeze; nothing posted, left started',
+      ]);
+      expect(logs.some((l) => l.extra?.alert === true)).toBe(false);
+      await db.sql`UPDATE pay.custody_deposits SET reversal_started_at = now() - make_interval(mins => 22) WHERE reversal_started_at IS NOT NULL`;
+      await attemptedAgo(8);
+      logs.length = 0;
+      await b.settleOpen();
+      expect(logs.filter((l) => l.extra?.alert === true).map((l) => l.msg)).toEqual([
+        'custody deposit reversal still waiting on a ledger freeze after several rounds: nothing posted',
+      ]);
+      refuseReverse = null;
+      await attemptedAgo(8);
+      await b.settleOpen();
+      expect(await row()).toMatchObject({ status: 'reversed', reason: 'chain_reorg' });
+      expect(reversals()).toHaveLength(1);
+      expect(await balance()).toBe(0n);
+    });
+
+    it('a first post the ledger refuses as a bad entry alerts at once, and a refused retry of the same is only unsure (#13971)', async () => {
+      const b = reorging();
+      await b.receive(seen());
+      logs.length = 0;
+      refuseReverse = new LedgerError('bad entry', 'ledger.invalid_entry');
+      expect(await b.reverse(reorg())).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
+      expect(logs.filter((l) => l.extra?.alert === true).map((l) => l.msg)).toEqual([
+        'custody deposit reversal refused by the ledger: nothing posted, and it will be refused again; left started',
+      ]);
+      postAttempts = 2;
+      await attemptedAgo(8);
+      logs.length = 0;
+      await b.settleOpen();
+      expect(logs.map((l) => l.msg)).toEqual(['custody deposit reversal unsure: a retried post was refused; left started']);
+      expect(reversals()).toHaveLength(0);
+      expect(await balance()).toBe(parseAmount('25'));
+    });
+
     it('a reversal still unsure after several rounds raises an alert; before that it only logs', async () => {
       const unsure = new CustodyDepositBook({
         sql: db.sql,
         postDeposit: (input) => engines().postCustodyDeposit(input),
-        reverseDeposit: async () => ({ state: 'unsure' }),
+        reverseDeposit: async () => ({ state: 'unsure', why: 'retried' }),
         registries: { listRoutableNetworks: async () => networks },
         log: (msg, extra) => logs.push({ msg, extra }),
       });
@@ -587,7 +624,6 @@ describe('custody deposit record (real Postgres)', () => {
       logs.length = 0;
       await unsure.reverse(reorg());
       expect(logs.some((l) => l.extra?.alert === true)).toBe(false);
-      // Started 22 minutes ago, last tried 8 minutes ago: the next round is still unsure, and now it is an alert.
       await db.sql`UPDATE pay.custody_deposits SET reversal_started_at = now() - make_interval(mins => 22) WHERE reversal_started_at IS NOT NULL`;
       await attemptedAgo(8);
       await unsure.settleOpen();
@@ -601,14 +637,13 @@ describe('custody deposit record (real Postgres)', () => {
     it('a retried post that did commit is found by the read-back after the bound and flipped once', async () => {
       const b = reorging();
       await b.receive(seen());
-      // The ledger committed attempt 1 and answered attempt 2 with a refusal: the engine is told only of the refusal.
       const money = engines();
       const book2 = new CustodyDepositBook({
         sql: db.sql,
         postDeposit: (input) => money.postCustodyDeposit(input),
         reverseDeposit: async (input) => {
           await money.reverseCustodyDeposit(input);
-          return { state: 'unsure' };
+          return { state: 'unsure', why: 'retried' };
         },
         registries: { listRoutableNetworks: async () => networks },
       });

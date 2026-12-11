@@ -38,7 +38,6 @@ fn pairs(fields: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The file as the crate makes it.
 fn golden() -> Json {
     let vectors: Vec<(&str, Vec<(String, String)>)> = vec![
         ("bank.ops.x", pairs(&[("fee", "0"), ("assetId", "USDT")])),
@@ -82,8 +81,6 @@ fn golden() -> Json {
             ])
         })
         .collect();
-    // The local stack's TEST transfer terms (local-test-gates.mjs `TEST_TRANSFER_TERMS`) as `ops.publishTransferTerms`
-    // binds them.
     let terms = [("USDT", "1000", "5000", "0"), ("USDC", "1000", "5000", "0")]
         .iter()
         .map(|(asset, per, daily, fee)| {
@@ -112,8 +109,6 @@ fn golden() -> Json {
             ])
         })
         .collect();
-    // The fraud list's changes (`ops.setDestinationFraudListing`): the fields the approval is bound to, normalised, for
-    // the gates' cases and the local stack's TEST listing (local-test-gates.mjs `TEST_FRAUD_LIST`).
     let fraud_cases: [(&str, &str, bool, i64, &str); 3] = [
         (
             "*",
@@ -163,7 +158,6 @@ fn golden() -> Json {
         })
         .collect();
     Json::obj([
-        // What every bank ops approval is consumed against (`ops_approval::consume`).
         (
             "consume",
             Json::obj([

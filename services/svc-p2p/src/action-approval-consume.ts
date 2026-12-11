@@ -1,9 +1,5 @@
-/**
- * P2P consumes identity-issued action-bound approval for operator mutates
- * (method schema + merchant decide). A typed-in second name is not this.
- */
 import { createHash } from 'node:crypto';
-import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { createIdentityApprovalClient as createSharedIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 
@@ -58,8 +54,13 @@ export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer
   };
 }
 
-export function createIdentityApprovalClient(baseUrl: string, internalSecret: string): ActionApprovalConsumer {
+export function createIdentityApprovalClient(
+  baseUrl: string,
+  internalSecret: string,
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
+): ActionApprovalConsumer {
   return createSharedIdentityApprovalClient({
+    s2s,
     service: 'svc-p2p',
     baseUrl,
     internalSecret,
@@ -67,14 +68,8 @@ export function createIdentityApprovalClient(baseUrl: string, internalSecret: st
   });
 }
 
-/** Identity action type for a dispute ruling. Operator audience: svc-p2p is already an operator target. */
-export const DISPUTE_RESOLVE_ACTION = 'p2p.dispute_resolve';
+const DISPUTE_RESOLVE_ACTION = 'p2p.dispute_resolve';
 
-/**
- * Hash of the ruling the second person approved.
- * `winner` is `buyer` on release and `seller` on refund. `note` is the ruling note, or `''` when none was sent.
- * Key order is fixed: actionType, disputeId, winner, note.
- */
 export function disputeResolvePayloadHash(input: { disputeId: string; winner: 'buyer' | 'seller'; note: string }): string {
   return p2pActionPayloadHash(DISPUTE_RESOLVE_ACTION, {
     disputeId: input.disputeId,
@@ -91,10 +86,6 @@ export interface DisputeResolveApproval {
   readonly note: string;
 }
 
-/**
- * Consume `p2p.dispute_resolve` bound to this dispute and this ruling.
- * The caller runs this inside the ruling transaction, before commit and before the ledger post.
- */
 export async function consumeDisputeResolveApproval(
   approvals: ActionApprovalConsumer,
   input: DisputeResolveApproval,

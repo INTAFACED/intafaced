@@ -1,0 +1,46 @@
+import { z } from 'zod';
+import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
+import type { EventBus } from '@intafaced/events';
+
+const IdRow = z.object({ id: z.string() });
+const DueRow = z.object({ user_id: z.string(), recorded_at: z.date(), published_at: z.date().nullable() });
+
+export async function recordStaffAccountFreeze(
+  tx: Queryable,
+  freeze: { readonly auditId: string; readonly userId: string },
+): Promise<void> {
+  await tx`INSERT INTO staff_account_freezes (id, user_id) VALUES (${freeze.auditId}, ${freeze.userId})`;
+}
+
+export async function relayStaffAccountFreezeEvents(
+  deps: { readonly sql: Sql; readonly bus: Pick<EventBus, 'publish'>; readonly now: () => Date },
+  limit = 50,
+): Promise<number> {
+  const due = IdRow.array().parse(
+    await deps.sql`SELECT id FROM staff_account_freezes WHERE published_at IS NULL ORDER BY recorded_at, id LIMIT ${limit}`,
+  );
+  let published = 0;
+  let failure: unknown;
+  for (const { id } of due) {
+    try {
+      published += await deps.sql.begin(async (tx) => {
+        const [row] = DueRow.array().parse(
+          await tx`SELECT user_id, recorded_at, published_at FROM staff_account_freezes WHERE id = ${id} FOR UPDATE SKIP LOCKED`,
+        );
+        if (!row || row.published_at) return 0;
+        await deps.bus.publish(
+          'staffAccountFrozen',
+          { userId: row.user_id, freezeId: id, since: row.recorded_at.toISOString() },
+          { idempotencyKey: `identity.staff_account_freeze.frozen:${id}` },
+        );
+        await tx`UPDATE staff_account_freezes SET published_at = ${deps.now()} WHERE id = ${id}`;
+        return 1;
+      });
+    } catch (err) {
+      failure ??= err;
+    }
+  }
+  if (failure !== undefined) throw failure;
+  return published;
+}

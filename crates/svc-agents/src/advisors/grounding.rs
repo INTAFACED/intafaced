@@ -1,7 +1,3 @@
-//! The Coach's grounding (`coach/grounded-session.ts`, `coach/policy.ts`, `coach/academy-curriculum-source.ts`): the
-//! curriculum it may cite, the honesty board, and `coach.session`'s ruling. Titles come only from svc-academy's
-//! answer; a failed read is the empty catalog (a chatbot, refused), never invention.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -10,10 +6,8 @@ use service_kit::s2s::CallSigner;
 
 use super::text::position_ask;
 
-/// `COACH_REFUSE_COPY`.
 pub const REFUSE_COPY: &str = "agents.error.capability_unavailable";
 
-/// `COACH_REFUSE_REASONS`.
 pub const REFUSE_REASONS: [&str; 5] = [
     "curriculum_empty",
     "library_import_pending",
@@ -22,7 +16,6 @@ pub const REFUSE_REASONS: [&str; 5] = [
     "advice_forbidden",
 ];
 
-/// `CoachCatalogItem`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lesson {
     pub slug: String,
@@ -37,7 +30,6 @@ impl Lesson {
         ])
     }
 
-    /// A stored `{ slug, title }`.
     pub fn from_json(j: &Json) -> Option<Lesson> {
         match (j.get("slug"), j.get("title")) {
             (Some(Json::String(slug)), Some(Json::String(title))) => Some(Lesson {
@@ -49,20 +41,16 @@ impl Lesson {
     }
 }
 
-/// `CoachGrounding`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Grounding {
     pub items: Vec<Lesson>,
-    /// The licensed library import: false until it exists, never invented.
     pub licensed_library_imported: bool,
 }
 
-/// Where the Coach reads its curriculum (`loadCoachGrounding`). `Err` is a read that threw.
 pub trait Curriculum: Send + Sync {
     fn load(&self) -> Result<Grounding, String>;
 }
 
-/// `envCoachGrounding()`: no academy wired, the empty catalog.
 pub struct NoCurriculum;
 
 impl Curriculum for NoCurriculum {
@@ -71,23 +59,8 @@ impl Curriculum for NoCurriculum {
     }
 }
 
-/// A fixed spine (`FixedAcademyCurriculumSource`): tests. The licensed library stays false.
-pub struct FixedCurriculum(pub Vec<Lesson>);
-
-impl Curriculum for FixedCurriculum {
-    fn load(&self) -> Result<Grounding, String> {
-        Ok(Grounding {
-            items: self.0.clone(),
-            licensed_library_imported: false,
-        })
-    }
-}
-
-/// `ACADEMY_INTERNAL_CURRICULUM`'s path.
 pub const ACADEMY_CURRICULUM_PATH: &str = "/internal/curriculum";
 
-/// `createAcademyCurriculumSource`: svc-academy's record, a GET signed as svc-agents over the empty body. A refusal,
-/// a transport failure or a reply the record refuses reads as the empty catalog.
 pub struct AcademyCurriculum {
     pub base_url: String,
     pub signer: CallSigner,
@@ -116,7 +89,6 @@ impl AcademyCurriculum {
             return Err(format!("{ACADEMY_CURRICULUM_PATH}: {}", res.status));
         }
         let body = json::parse(&res.body).map_err(|e| e.message)?;
-        // The record's output: `{ items: [{ slug, title }], licensedLibraryImported: false, source: 'platform-spine' }`.
         let shaped = body.get("licensedLibraryImported") == Some(&Json::Bool(false))
             && body.get("source") == Some(&Json::str("platform-spine"));
         let Some(Json::Array(items)) = body.get("items") else {
@@ -143,7 +115,6 @@ impl Curriculum for AcademyCurriculum {
     }
 }
 
-/// `describeCoachPolicy()`: the public honesty board.
 pub fn policy() -> Json {
     Json::obj([
         ("notAdvice", Json::Bool(true)),
@@ -163,7 +134,6 @@ pub fn policy() -> Json {
     ])
 }
 
-/// `CoachSessionInput`.
 #[derive(Debug, Clone, Default)]
 pub struct SessionAsk<'a> {
     pub ask: Option<&'a str>,
@@ -172,7 +142,6 @@ pub struct SessionAsk<'a> {
     pub as_advice: bool,
 }
 
-/// `runCoachSession`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ruling {
     Refuse {
@@ -185,7 +154,6 @@ pub enum Ruling {
     },
 }
 
-/// `runCoachSession`: ground an ask, or refuse when the catalog or the owner's line cannot support one.
 pub fn rule(grounding: &Grounding, input: &SessionAsk<'_>) -> Ruling {
     let licensed = grounding.licensed_library_imported;
     let refuse = |reason| Ruling::Refuse {
@@ -221,7 +189,6 @@ pub fn rule(grounding: &Grounding, input: &SessionAsk<'_>) -> Ruling {
     }
 }
 
-/// `coach.session`'s answer, in its output schema's order.
 pub fn session_output(ruling: &Ruling) -> Json {
     match ruling {
         Ruling::Refuse {
@@ -292,7 +259,6 @@ mod tests {
         }
     }
 
-    /// `grounded-session.test.ts`: the order of the refusals and what a grounded answer cites.
     #[test]
     fn the_ruling_refuses_in_order_and_cites_only_the_catalog() {
         let empty = Grounding::default();

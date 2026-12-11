@@ -2,129 +2,63 @@
 
 The Customer app on the latest `main`, always on, on TEST funds only, for the owner's beta walk and the people he invites (#9346).
 
-- **Link:** `https://beta.intafaced.com/`, behind a login only invited emails pass
-- **TEST mailbox** (the codes the app sends): `https://beta-mail.intafaced.com/`, behind the same login
-- **On the box itself:** `http://localhost:6210/` and `http://localhost:6290/`
-- **State now:** `node tooling/beta/beta-host.mjs status` on the box (`~/.intafaced/beta/status.json`): `up` with the
-  main commit it shows, `updating` while a round moves it to main, `blocked` or `down` with the reason.
+- **Link:** `https://beta.intafaced.com/`, behind a login only invited emails pass. **TEST mailbox:** `https://beta-mail.intafaced.com/`. **Join host:** `https://join.intafaced.com/` (project-state decision PR #4539, 7 Dec 2026). On the box: `http://localhost:6210/` and `http://localhost:6290/`.
+- All commands below run on the box: `node tooling/beta/beta-host.mjs <command>`.
+  - `status`: state (`up`, `updating`, `blocked`, `down`, `refused`), commit served and why (`~/.intafaced/beta/status.json`).
+  - `testers` (`--json`): each invited account's stages, STUCK with why, and help requests from /support.
+  - `move`: move to main now, for a fix testers need before the daily slot; it also ends a hold.
+  - `back [<sha>]`: within 15 seconds go back to a commit on main (default: the one before the served) and hold until main moves past (#11065).
+  - `keep <sha> <until> [<by>]`: pin a launch candidate for at most 30 hours (#11065); `keep <sha> now` or `move` ends it, and a kept commit that fails to come up ends it too.
+  - `revoke <their Access email>` (#12398): the token leaves `invited.json` (kept under `revoked`), the front and mailbox refuse them, no pass approves or funds them, their sessions end. It does not touch Cloudflare: remove their Access seat by hand in the dashboard.
+  - `backup`: run the nightly backup now.
+  - `install` (once, from the beta checkout), `stop`.
+- **A tester's trouble reaches a builder** (#11218): every 5 minutes `tooling/beta/beta-reports.mjs` files each STUCK invited tester and help request as a `bug` + `beta` issue (account id, stage, last call, venue refusal words; never an email, viewer token or the tester's words). `beta-reports.mjs pass --dry` shows the plan; filed state is `~/.intafaced/beta/reports.json`.
 
 ## How it works
 
-One copy of the local test stack (`tooling/scripts/local-test-stack.mjs`) runs on the Linux box, in its own checkout of
-`origin/main` (`~/.intafaced/beta/checkout`), its own state folder (`~/.intafaced/beta/state`) and slot 3, so its ports
-never move. The systemd user service `intafaced-beta.service` runs `tooling/beta/beta-host.mjs serve`, which every 30
-minutes fetches main and runs `verify launch`, which readies the stack the way a journeys shard is readied and restarts
-what is down. When main has moved, it first moves the checkout to main and installs, so the launch rebuilds what
-changed: a merge to main is on the link within about 35 minutes. The mailbox page names the commit served.
+One copy of the local test stack runs on the Linux box in `~/.intafaced/beta/checkout` (state `~/.intafaced/beta/state`, slot 3). `intafaced-beta.service` runs `beta-host.mjs serve`, which every 30 minutes fetches main and runs `verify launch`. A failed install, launch, TEST funds check or ready check goes back to the last commit that came up, behind the updating page, and that commit is refused, even on demand, until main moves past it (`~/.intafaced/beta/served.json`; #11029).
 
-**While it updates:** the update rebuilds and restarts the stack in its one checkout, which takes about five minutes on
-the box. From before the checkout moves until the new stack passes the TEST funds check and Markets lists priced markets,
-`status.json` reads `updating`, and the front answers every page load with a short "Updating the beta" page that reloads
-itself; an open app tab reloads onto it within 15 seconds. A launch on a stack that is up and readied changes nothing a
-tester sees. When the app refuses, or the status is `down`, `refused` or `blocked`, a page load gets "The beta is
-resting" instead of a browser error. A second stack readied beside the first would avoid the wait, at twice the build and
-memory on a box that is already loaded.
+Only the launch desk runs (`LOCAL_STACK_PROFILE=launch-desk`, `tooling/scripts/local-stack-profile.mjs`). Other services read `off` and edge answers their routes as not connected (`EDGE_UPSTREAMS_OFF`).
 
-**Who can open it (the allow list):** the stack listens only on the box's own loopback, and nothing on the home
-network can reach it. The only way in from outside is a Cloudflare Tunnel, which the box dials out. Cloudflare Access sits
-in front of both names: a one-time PIN mailed to an email on the invite list, and nobody else gets past the login. The
-tunnel itself also refuses any request that does not carry an Access token for its app (cloudflared's
-`originRequest.access`), so a request can't skip the login even if the Access app were removed.
+While testers are on (anyone invited has opened the TEST mailbox, `~/.intafaced/beta/invited.json`), a move restarts the stack and sends every open tab to the updating page, so main moves once a day at the first round after 20:00 UTC (04:00 Bali; `BETA_MOVE_AT=HH:MM` sets another) or on demand. With nobody invited it follows main each round. An update takes about five minutes and `status.json` reads `updating`; the front shows an "Updating the beta" page, and "The beta is resting" when the app refuses.
 
-| Piece                                          | On the box                                                                                                              | What it does                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `intafaced-beta-tunnel.service` (systemd user) | `~/.local/bin/cloudflared`, config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600)                | `beta.intafaced.com` → `127.0.0.1:6211`, `beta-mail.intafaced.com` → `127.0.0.1:6291`, anything else 404 |
-| `intafaced-beta-front.service` (systemd user)  | `~/.intafaced/beta/checkout/tooling/beta/beta-front.mjs`; `serve` writes its unit and restarts it when the file changes | maps the public origin onto the stack's loopback names (below); shows the updating page                  |
-| `intafaced-beta.service`                       | `tooling/beta/beta-host.mjs serve`                                                                                      | the stack itself, unchanged                                                                              |
+**Who can open it:** the stack listens on loopback only. The only way in is a Cloudflare Tunnel the box dials out, behind Cloudflare Access (one-time PIN to an invited email). The tunnel also refuses any request without an Access token (`originRequest.access`).
 
-**Why the front:** the stack knows only its loopback origin. Its Customer server refuses any other `Host`, and Edge and
-svc-ws accept only `http://localhost:6210` as an `Origin`. The front rewrites the `Host`, and rewrites the `Origin` only
-when it is exactly `https://beta.intafaced.com`, so a cross-site call is still refused. It points loopback redirects and the
-mailbox's links at the public name, and strips Access's token before the stack sees it. Nothing in the stack's environment
-changes, so the TEST funds check below stays as strict as before. Test: `node --test tooling/beta/beta-front.test.mjs
-tooling/beta/beta-round.test.mjs`.
+| Unit (systemd user)             | What it does                                                                                                                                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intafaced-beta-tunnel.service` | `beta.intafaced.com` to `127.0.0.1:6211`, `beta-mail` to `6291`, `join` to `6221`; the host check's exact public paths first, without the Access check; anything else 404. Config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600). |
+| `intafaced-beta-front.service`  | `tooling/beta/beta-front.mjs`: maps the public origin onto the stack's loopback names, shows the updating page; `serve` rewrites its unit when the file changes.                                                                                         |
+| `intafaced-beta.service`        | the stack itself.                                                                                                                                                                                                                                        |
 
-**The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the two Access apps and their invite
-list) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
+The stack accepts only its loopback `Host` and `Origin`, so the front rewrites `Host`, and rewrites `Origin` only when it is exactly `https://beta.intafaced.com` (a cross-site call stays refused). Test: `node --test tooling/beta/beta-front.test.mjs tooling/beta/beta-round.test.mjs`. The front also refuses the code-less `auth.register` door and any raw path that is not in normal form (`.` or `..` segment, `%2e`, backslash).
 
-**TEST funds only, shown by a check:** after every round, `beta-host.mjs check` reads the environment of every process
-the stack started and fails when any address names a host other than this machine, so no service has a route to a real
-chain, venue, bank or card rail. It also checks that the page carries the TEST banner. A failed check stops the stack.
-Blank prices and limits refuse, as on every test stack. Every rail is a TEST stand-in (`docs/LOCAL-TEST-STACK.md`).
+**Cloudflare side:** the `intafaced.com` zone, tunnel `intafaced-beta`, Access apps and invite list are set by the owner's agents with his Cloudflare key, which lives outside this repository. Bypass apps open exactly three public descriptor paths and nothing else: the apex's `/apex-deployment.json`, the beta's `/customer-deployment.json`, the join host's `/invitation-deployment.json` (project-state decision PRs #4539, #4543); J-home-ia-11 #5 reads them with no secret. Every other path stays behind the login.
 
-## Sign in as a test customer, on the phone
+**TEST funds only:** after every round `beta-host.mjs check` reads the environment of every stack process and fails when any address names a host other than this machine, and checks the TEST banner. A failed check stops the stack. Every rail is a TEST stand-in (`docs/LOCAL-TEST-STACK.md`).
 
-1. Open `https://beta.intafaced.com/`. Cloudflare asks for your email. Enter an invited one, then type the 6-digit code
-   Cloudflare mails you. You stay signed in for a week on that browser.
-2. Open `https://beta-mail.intafaced.com/` in a second tab. The TEST mailbox names your token (your login email, with
-   every other character a dash, then a short code of it) and shows only mail to TEST addresses that start with it, so each person sees only the
-   codes for the accounts they created. Back in the app, tap **Sign up**. Enter an email that is your token, or your
-   token, a dot and anything (for example `alice-gmail-com-1a2b3c4d5e.1@local-test.invalid`), a handle, a password of your choice,
-   a country, "No, I am not a US person", and a birth date. Tap **Create account**.
-3. The app asks for the code from the email. The mailbox tab shows the newest code for your address. Type it in and tap **Confirm and open my account**. A new browser signing in
-   later is asked for a device code: it is in the same mailbox.
-4. You are on Home, in Volt, dark. To unlock the rooms that need a verified person, open **Verification**, request
-   **Full**, enter any country code, and submit. Within a minute the stack's TEST approvers approve it and 1000 TEST
-   USDT reach the account, with nobody in the loop (below). Sign out and in once so the app sees it, then trade.
+**Nightly backup** (`tooling/beta/beta-backup.mjs`, #12400): first round after 19:17 UTC (`BETA_BACKUP_AT=HH:MM`) dumps Postgres with `tooling/infra/backup/pg-backup.sh`, copies `invited.json`, `granted.json`, `testnet-funded.json`, `reports.json`, `served.json` and `state/secrets.json` to `~/.intafaced/beta/backups/<UTC stamp>/`, and sends it with `restic` to the repository named in `~/.intafaced/beta/backup.env` (mode 600: `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`, the store's credentials), then runs a restore test. Result: `~/.intafaced/beta/backup.json`; without `backup.env` the copy stays on the box and `status` warns. Restore: `restic restore latest --tag intafaced-beta --target /tmp/r`, put the files back, `pg-backup.sh restore <dir>` into a fresh server.
 
-Everything you see is TEST: prices, balances and limits carry the TEST label, and nothing can move real money.
+**Sized for testers** (#12400): svc-ws starts with 1,000 sockets per address and per hub (`BETA_WS_SOCKETS`, `tooling/beta/beta-sockets.test.mjs`). A desk tab on the venue opens no socket (2 Dec).
 
-**Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes
-each Access-verified viewer's token to the mailbox, and the mailbox records it in `~/.intafaced/beta/invited.json`;
-every invited person opens the mailbox for their sign-up code. Every 15 seconds `serve` runs one pass: an account whose
-address is a recorded token, or the token, a dot and more, at `local-test.invalid` has its pending Full (or Basic)
-request approved through the stack's two-person TEST door, and once it holds Full gets 1000 TEST USDT through the real
-ledger, once per account (a fixed ledger reference) and for at most 3 accounts per person
-(`~/.intafaced/beta/granted.json`). The same 1000 TEST USDT is kept in that account's TEST partner account, where the
-launch model holds a person's money and which Home and Money read (#10632); every pass puts it back after an svc-bank
-restart, as that person, while they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
-(the ops profile's labelled TEST price list, `USDC=1,USDT=1`) so Home and Money value that holding with a TEST total.
-Once such an account has made its own embedded wallet (`/wallet/embedded`), the same pass sends 25 TEST USDC to that
-wallet on Hyperliquid's TEST network, for the futures desk (`tooling/beta/beta-testnet.mjs`, #10842): it reads the
-address through svc-protocol's `protocol.embeddedWallet.status` record as that person, and dispatches
-`hl-testnet-send.yml` on main with `gh`, so the funded testnet key stays in CI and never comes to the box. Once per
-account and address, for at most 3 accounts per person (`~/.intafaced/beta/testnet-funded.json`, written before each
-dispatch), one send at a time; a failed dispatch or run is tried again after 5 minutes, 3 tries in all; a send whose
-run id was lost waits 20 minutes, or until the address shows the funds, before it counts as failed, so a crash makes
-a tester wait, never a second send. Below 25 free TEST USDC at the funder, nothing is sent and `round.log` says so once.
-Any other account, uninvited or made on the box, gets nothing. The pass's lines are in `round.log`. Test, on the box: `node tooling/beta/beta-host.mjs invited-test --checkout ~/.intafaced/beta/checkout
---watch`, run as below.
+## Sign in as a test customer
 
-**Approve or fund anyone else (an agent, on the box).** Run these under the user's systemd manager, as the stack runs.
-An agent's own shell may not read the stack's processes, and then the tools refuse with "not active".
+1. Open the link, enter an invited email at Cloudflare and type the 6-digit code it mails.
+2. Tap **Sign up** with the same email (#14902): its code is filled in for you. Any other address is refused by the front (`tooling/beta/beta-front.mjs`, #11217, #11578) because its code could never reach you.
+3. More than one account, or an agent's walk: open the TEST mailbox, which leads with **Sign up with <your address>**. That address is your token (login email with every other character a dash, then a short code), a dot and `1`, at `local-test.invalid`; the mailbox shows only mail to addresses starting with your token.
+4. Home is in the kit's look, dark (its values are Volt's until the new palette lands). Under **Verification** request **Full**; the stack's TEST approvers approve it and 1000 TEST USDT arrive with nobody in the loop; the app reloads itself (#11217).
 
-```sh
-B=~/.intafaced/beta
-run() { systemd-run --user --quiet --wait --pipe --collect -p WorkingDirectory=$B/checkout \
-  --setenv=LOCAL_STACK_SLOT=3 --setenv=LOCAL_STACK_STATE=$B/state /bin/bash -lc "$1"; }
-run 'node tooling/scripts/local-test-gates.mjs verify'                        # if a request still waits: TEST operators approve it now
-run 'node tooling/scripts/local-test-stack.mjs fund <email> USDT 1000'        # TEST USDT through the real ledger
-```
+**Tour** (#14350): open `https://beta.intafaced.com/__tour/on` once, signed in; in this browser only it types what a tester would, using a fresh `.tour` TEST address (#14409). It presses nothing; `/__tour/off` turns it off.
 
-**Passkeys and wallet messages** work on the public name only: the beta starts the stack with
-`LOCAL_STACK_PUBLIC_ORIGIN` set to it, so svc-identity's relying party is `beta.intafaced.com`, and the TEST wallet
-provider and svc-protocol's wallet messages accept that origin. A sign-in passkey made there does not work on the box's
-`localhost` page.
+**Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes each Access viewer's token to the mailbox, which records it in `invited.json`. An Access service token (the public walk's) names no email; the front passes the walker token `SERVICE_VIEWER` (#11637). Every 15 seconds `serve` approves a pending Full or Basic request of an account at a recorded token (token, or token, a dot and more, at `local-test.invalid`) through the two-person TEST door, then once it holds Full gives it 1000 TEST USDC through the real ledger, once per account (fixed ledger reference), at most 3 accounts per person (`granted.json`; the agents' own invite is not capped, #11104). The same amount is kept in that account's TEST partner account, put back after an svc-bank restart through its signed loopback tool door (#10632, #12422, #12441); the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`. Any other account gets nothing.
 
-**Known gaps on the public name:** the TEST bank pay-in's return link and the academy's videos point at the box's loopback. On a phone-width screen the desk's order-type
-tabs overlap, so "OTO" covers "Market".
+Once the account has an embedded wallet, the same pass sends 25 TEST USDC to it on Hyperliquid's TEST network (`tooling/beta/beta-testnet.mjs`, #10842) by dispatching `hl-testnet-send.yml` with `gh`, so the funded key stays in CI. Once per account and address, at most 3 accounts per person (`testnet-funded.json`, written before each dispatch), one send at a time; a failure is retried after 5 minutes, 3 tries; a send whose run id was lost waits 20 minutes or until the funds show before it counts as failed, so a crash never causes a second send. Below 25 free TEST USDC at the funder nothing is sent. Test on the box: `node tooling/beta/beta-host.mjs invited-test --checkout ~/.intafaced/beta/checkout --watch`.
 
 ## When it is not up
 
-- **`blocked`: no TEST screening file.** Edge refuses every call until a sanctions screening list is set, and no agent
-  invents one. The owner's approved TEST fixture lives in the repository secrets `INTAFACED_SANCTIONS_REGIONS` and
-  `INTAFACED_SANCTIONS_LIST_SOURCE`; by his decision (`tooling/ci/ci-review/REVIEW.md`, entry of 2026-11-22) an agent
-  dispatches `beta-screening-seal.yml`, which seals them to the box's key `tooling/beta/seal.pub.pem`, downloads the
-  artifact and decrypts it, unseen, into `~/.intafaced/beta/state/screening.local.json` (mode 600,
-  `{"regions": "...", "source": "..."}`, the same file `docs/LOCAL-TEST-STACK.md` names). The next round starts the
-  stack.
-- **`down`:** the reason names the step; the round's log is `~/.intafaced/beta/round.log`. The next round tries again.
-- **`refused`:** the TEST funds check found a route off the machine; the stack stays stopped until a change on main
-  removes it.
+- **`blocked`: no TEST screening file.** Edge refuses every call until a sanctions screening list is set, and no agent invents one. The owner's approved TEST fixture is in the repository secrets `INTAFACED_SANCTIONS_REGIONS` and `INTAFACED_SANCTIONS_LIST_SOURCE`; by his decision (`tooling/ci/ci-review/REVIEW.md`, entry of 2026-11-22) an agent dispatches `beta-screening-seal.yml`, which seals them to the box's key `tooling/beta/seal.pub.pem`; download the artifact and decrypt it, unseen, into `~/.intafaced/beta/state/screening.local.json` (mode 600, `{"regions": "...", "source": "..."}`). The next round starts the stack.
+- **The owner's vendor keys** (`TURNKEY_ORGANIZATION_ID`, `TURNKEY_API_PUBLIC_KEY`, `TURNKEY_API_PRIVATE_KEY`, `OPENSANCTIONS_API_KEY`; his decision is cited in the workflow's header) reach the box the same way: make an RSA-4096 key on the box (`~/.intafaced/beta/seal/seal.key`, mode 600), commit its public half as `tooling/beta/seal.pub.pem`, dispatch `beta-screening-seal.yml`, decrypt `key.enc` with that key and `vendors.enc` with the result, under `umask 077`, into `~/.intafaced/beta/state/vendors.local.json`; then delete the key and the download. Show only that each name is set, never a value. No service reads them until a start asks: `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey` for svc-identity and svc-protocol, `LOCAL_STACK_PAY_SCREENER=opensanctions` for svc-pay.
+- **Wallet provider** (`BETA_WALLET_PROVIDER` in `beta-host.mjs`, #11092) is `test` until testers are invited; while it is, the TEST mailbox refuses every new invitee (403) and `status` says so. To open invites: his paid plan first, then `BETA_WALLET_PROVIDER = 'turnkey'` in one PR, then one passing walk before the first invite. With the TEST list, the screening vendor's switch stays off.
+- **`down`:** the reason names the step; log `~/.intafaced/beta/round.log`; the next round retries. **`refused`:** the TEST funds check found a route off the machine; stays stopped until a change on main removes it.
+- **Cloudflare error (502 or 1033):** `systemctl --user status intafaced-beta-tunnel.service intafaced-beta-front.service`; `journalctl --user -u intafaced-beta-tunnel`.
 
-- **The link shows a Cloudflare error (502 or 1033):** `systemctl --user status intafaced-beta-tunnel.service
-intafaced-beta-front.service`; the tunnel's log names its connections (`journalctl --user -u intafaced-beta-tunnel`).
-
-Install once on the box, from the beta checkout: `node ~/.intafaced/beta/checkout/tooling/beta/beta-host.mjs install`.
-Stop: `systemctl --user stop intafaced-beta.service`, then `node tooling/beta/beta-host.mjs stop`.
-Close the public door alone: `systemctl --user disable --now intafaced-beta-tunnel.service`.
+The beta's units run at CPU and IO weight 1000, with `MemoryLow=2G` and `OOMScoreAdjust=-500` (#11062, #12444), kept by `syncPriority`; `OOMScoreAdjust` applies at the supervisor's next restart. Check: `systemctl --user show intafaced-beta.service intafaced-beta-front.service intafaced-beta-tunnel.service -p CPUWeight -p IOWeight -p MemoryLow -p OOMScoreAdjust`. Close the public door alone: `systemctl --user disable --now intafaced-beta-tunnel.service`.

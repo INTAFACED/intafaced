@@ -6,18 +6,11 @@ import { useBankRecord } from '../components';
 import type { cardSchema } from '../contracts';
 import { Panel, ResourceView } from '../bank-settings/parts';
 import { cardFeedCopy } from '../card-feed-copy';
-
-/**
- * A card's recurring payments and merchant refunds (J-bank-14 #6; BK-cpay-02). A recurring payment is one the card
- * issuer marked as a merchant charging the card on file, grouped by merchant (svc-bank `cards.recurring`). A refund is
- * the merchant giving a payment back; on a partner-held card the card partner moves it, and INTAFACED's ledger posts
- * nothing (`cards.authorizations` `refund`). Whether a refunded payment's cashback is taken back is an open owner
- * question, so this says so and changes nothing.
- */
+import { localeDate } from '@intafaced/i18n/display';
 
 type CardRecord = z.infer<typeof cardSchema>;
 
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const dateOf = (iso: string) => localeDate(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric' });
 
 export function CardRecurringPanel({ card }: { card: CardRecord }) {
   const { t } = cardFeedCopy.useCopy();
@@ -70,7 +63,6 @@ export function CardRefundsPanel({ card }: { card: CardRecord }) {
                 {refunded.map(({ row, refund }) => {
                   const facts = {
                     amount: displayAmount(refund.amount),
-                    // A pay-from payment (J-bank-29 #7): the partner credits the asset it held from, and the refund is in that asset.
                     asset: row.payFrom?.assetId ?? card.assetId,
                     ref: row.authorizationRef,
                     date: dateOf(refund.at),

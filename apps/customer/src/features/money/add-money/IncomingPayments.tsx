@@ -4,13 +4,6 @@ import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { incomingCopy } from '../incoming-copy';
 import { BANK_ACTIVITY_LIST } from '@intafaced/contracts/bank-activity-procedures';
 
-/**
- * Incoming payments (J-bank-02 #7): what came into the account, read from the ledger through `bank.activity.list`
- * (money in only), with when it arrived and when it could be used, and the rules for timing, availability, returns and
- * refusals in plain words. A ledger line is already in the available balance, so each one says so; nothing here is a
- * pending estimate. Every amount is the service's own string.
- */
-
 const INCOMING_KINDS = ['deposit', 'welcome_funds', 'transfer_in'] as const;
 
 function What({ line }: { line: IncomingLine }) {
@@ -22,7 +15,6 @@ function What({ line }: { line: IncomingLine }) {
   return <>{t('kind_deposit')}</>;
 }
 
-/** `more` is true when the bank has older lines than this page: then an empty page is not "nothing ever came in". */
 export function IncomingRows({ lines, more = false }: { lines: readonly IncomingLine[]; more?: boolean }) {
   const { t } = incomingCopy.useCopy();
   const older = more && (
@@ -43,8 +35,8 @@ export function IncomingRows({ lines, more = false }: { lines: readonly Incoming
   return (
     <div className="lt-rows">
       {lines.map((line) => (
-        <div className="lt-row lt-row-between" key={line.id} data-testid="incoming-line">
-          <div className="lt-stack-tight">
+        <div className="lt-row lt-row-between lt-row-nowrap" key={line.id} data-testid="incoming-line">
+          <div className="lt-stack-tight lt-grow">
             <strong>
               <What line={line} />
             </strong>

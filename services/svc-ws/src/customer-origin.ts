@@ -1,13 +1,3 @@
-/**
- * Customer-page origin check for credentialed upgrades (`/private/stream`,
- * `/drop-copy/stream`).
- *
- * The public `/stream` stays open: it carries no credential. A browser always
- * sends Origin. A missing Origin is a non-browser client and is allowed.
- * An Origin that equals the upgrade's Host (port included) is the same-origin
- * customer app. Anything else must be on `EDGE_ALLOWED_ORIGINS`, the same list
- * svc-edge uses. A foreign Origin is refused before the token is read.
- */
 import type { IncomingMessage } from 'node:http';
 
 const DEV_ORIGINS = ['http://localhost:3100', 'http://127.0.0.1:3100'] as const;
@@ -60,10 +50,6 @@ function originMatchesRequestHost(origin: string, hostHeader: string): boolean {
   }
 }
 
-/**
- * `allowlist === undefined` leaves the check off (existing unit tests).
- * An empty list still refuses a foreign Origin.
- */
 export function foreignUpgradeOrigin(req: IncomingMessage, allowlist: readonly string[] | undefined): boolean {
   if (allowlist === undefined) return false;
   const origin = headerOne(req.headers.origin);

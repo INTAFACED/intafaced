@@ -17,26 +17,12 @@ import {
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLedgerClient } from '../ledger-client.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
 import { CommerceService } from './commerce-service.js';
 import { sleep as delay } from '@intafaced/contracts/sleep';
-
-/**
- * market.commerce Stage C3 — listing subscriptions.
- *
- * Period from the listing (no default month). One period posts existing
- * marketPurchase. Cancel stops new access without a reverse recipe. Past-due
- * is a named refuse, not a fake paid state. Catalogue is honest.
- *
- * Recurring subscribe stays Q-market refuse — this file does not invent an
- * automatic charge product.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `market.*` SQL stays on `market`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
+import { marketLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -50,15 +36,10 @@ const BUYER = '22222222-2222-4222-8222-222222222222';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const PERIOD = 3_600;
 
-/**
- * The excluding `max(access_until)` read. Pausing after this query, before the
- * caller writes, is the window where two renewals otherwise store one end.
- */
 function isExcludedAccessMax(text: string): boolean {
   return /max\s*\(\s*access_until\s*\)/i.test(text) && /<>/.test(text);
 }
 
-/** Forward postgres.js, and hold the connection across a pause after the excluded max read. */
 function pauseAfterExcludedAccessMax(inner: Sql, afterRead: () => Promise<void>): Sql {
   const wrap = (source: Sql): Sql => {
     const proxy = new Proxy(source as object, {
@@ -93,10 +74,6 @@ function pauseAfterExcludedAccessMax(inner: Sql, afterRead: () => Promise<void>)
   return wrap(inner);
 }
 
-/**
- * A session blocked on the two-int advisory lock whose keys are hashtext(listing)
- * and hashtext(buyer). objsubid 2 is that pair, not a single bigint key.
- */
 async function listingBuyerLockWaiting(db: Sql, listingId: string, buyerId: string): Promise<boolean> {
   const [row] = await db<Array<{ waiters: number }>>`
     SELECT count(*)::int AS waiters
@@ -228,7 +205,7 @@ describe('Stage C3 listing subscriptions', () => {
     vendors = new VendorService(sql, stakes);
     ledger = new MemoryLedger();
     clock = new Date('2026-08-16T00:00:00.000Z');
-    commerce = new CommerceService(sql, vendors, ledger, {
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), {
       commissionBps: 500,
       now: () => new Date(clock.getTime()),
     });
@@ -256,30 +233,31 @@ describe('Stage C3 listing subscriptions', () => {
     let committed: LedgerTx | undefined;
     let mode: 'lost' | 'funds' | 'ok' = 'lost';
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-      const wire = JSON.parse(String(init?.body)) as {
-        idempotencyKey: string;
-        module: string;
-        reason: string;
-        meta: Record<string, unknown>;
-        entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'credit' | 'debit'; amount: string }>;
-      };
-      const request: PostRequest = { ...wire, entries: wire.entries.map((entry) => ({ ...entry, amount: amt(entry.amount) })) };
+      const request: PostRequest = postRecipeRequest(JSON.parse(String(init?.body))).request;
       requests.push(request);
       if (mode === 'funds')
         return new Response(JSON.stringify({ code: 'ledger.insufficient_funds', message: 'later attempt refused' }), { status: 400 });
       committed = await ledger.post(request);
       if (mode === 'lost') throw new Error('ACK lost after actual ledger commit');
-      return new Response(JSON.stringify({ txId: committed.id, hash: committed.hash, postedAt: committed.postedAt.toISOString() }), {
-        status: 200,
-      });
+      const { idempotencyKey, module, reason } = request;
+      return new Response(
+        JSON.stringify({
+          txId: committed.id,
+          hash: committed.hash,
+          postedAt: committed.postedAt.toISOString(),
+          idempotencyKey,
+          module,
+          reason,
+          entries: [],
+        }),
+        { status: 200 },
+      );
     });
     try {
       const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
       const active = new CommerceService(sql, vendors, http, { commissionBps: 500, now: () => clock });
       await expect(active.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toThrow('ACK lost');
       expect(committed?.idempotencyKey).toBe(`market.purchase:${purchaseId}`);
-      // The shared client retries a lost response (a network error) twice before it gives up: three identical posts of
-      // the one key, which the ledger answers with the one booking.
       expect(requests).toHaveLength(3);
       const closed = new CommerceService(sql, vendors, http, { commissionBps: null, now: () => clock });
       await expect(closed.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toMatchObject({
@@ -290,7 +268,6 @@ describe('Stage C3 listing subscriptions', () => {
       await expect(active.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toMatchObject({
         code: 'market.insufficient_funds',
       });
-      // A ledger refusal is an answer, not a flake: sent once.
       expect(requests).toHaveLength(4);
       const [pending] =
         await sql`SELECT status, ledger_tx_id, rejection_code, access_until, price::text, commission_bps, period_seconds FROM market.purchases WHERE id = ${purchaseId}`;
@@ -380,7 +357,7 @@ describe('Stage C3 listing subscriptions', () => {
       await commerce.archiveListing({ userId: VENDOR_USER, listingId: listing.id });
       await sql`UPDATE market.listings SET period_seconds = ${PERIOD * 2}, price = 999 WHERE id = ${listing.id}`;
       await sql`UPDATE market.vendors SET status = 'suspended' WHERE user_id = ${VENDOR_USER}`;
-      const closed = new CommerceService(sql, vendors, ledger, { commissionBps: null, now: () => clock });
+      const closed = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null, now: () => clock });
       const resumed = await closed.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId });
       expect(resumed).toMatchObject({
         status: 'settled',
@@ -435,7 +412,7 @@ describe('Stage C3 listing subscriptions', () => {
       price: '10',
       periodSeconds: PERIOD,
     });
-    const blank = new CommerceService(sql, vendors, ledger, { commissionBps: null, now: () => clock });
+    const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null, now: () => clock });
     await expect(blank.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId: randomUUID() })).rejects.toMatchObject({
       code: 'market.commission_not_configured',
     });
@@ -478,7 +455,6 @@ describe('Stage C3 listing subscriptions', () => {
 
     const cancelled = await commerce.cancelSubscription({ buyerId: BUYER, listingId: listing.id });
     expect(cancelled.cancelledAt).toBeTruthy();
-    // Paid window still grants access — cancel is not a silent refund.
     await expect(commerce.subscriptionAccess({ buyerId: BUYER, listingId: listing.id })).resolves.toMatchObject({
       granted: true,
     });
@@ -508,50 +484,29 @@ describe('Stage C3 listing subscriptions', () => {
       }),
     );
 
-    // Same factory index.ts passes into CommerceService. Its getTxByKey throws.
     const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
-    await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(
-      'getTxByKey is not exposed over the internal ledger API',
-    );
 
     const posts: string[] = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (!url.endsWith('/trpc/post')) {
+      if (!url.endsWith('/trpc/postRecipe')) {
         return new Response('no door', { status: 404 });
       }
-      const wire = JSON.parse(String(init?.body ?? '{}')) as {
-        idempotencyKey: string;
-        module: string;
-        reason: string;
-        meta?: Record<string, unknown>;
-        correlationId?: string;
-        entries: Array<{
-          account: PostRequest['entries'][number]['account'];
-          direction: 'debit' | 'credit';
-          amount: string;
-        }>;
-      };
-      posts.push(wire.idempotencyKey);
-      const tx = await book.post({
-        idempotencyKey: wire.idempotencyKey,
-        module: wire.module,
-        reason: wire.reason,
-        meta: wire.meta ?? {},
-        correlationId: wire.correlationId,
-        entries: wire.entries.map((entry) => ({
-          account: entry.account,
-          direction: entry.direction,
-          amount: amt(entry.amount),
-        })),
-      });
-      return new Response(JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString() }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      const request = postRecipeRequest(JSON.parse(String(init?.body ?? '{}'))).request;
+      posts.push(request.idempotencyKey);
+      const tx = await book.post(request);
+      const { idempotencyKey, module, reason } = request;
+      return new Response(
+        JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString(), idempotencyKey, module, reason, entries: [] }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     });
 
     try {
+      await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(/\/trpc\/txByKey failed \(404\)/);
       const open = new CommerceService(sql, vendors, http, {
         commissionBps: 500,
         now: () => new Date(clock.getTime()),
@@ -698,10 +653,6 @@ describe('Stage C3 listing subscriptions', () => {
       periodSeconds: PERIOD,
     });
 
-    // Both purchases stay in flight. After each excluded max read, the first
-    // one waits until the other has either read the same window or blocked on
-    // the (listing, buyer) lock. Two sequential purchases cannot reach that
-    // wait, and a missing lock lets both reads finish before either write.
     let active = 0;
     let purchasesOverlapped = false;
     let firstWaiting = false;
@@ -732,7 +683,7 @@ describe('Stage C3 listing subscriptions', () => {
       throw new Error('overlapping renewals neither shared the max(access_until) read nor waited on the (listing, buyer) lock');
     };
 
-    const racing = new CommerceService(pauseAfterExcludedAccessMax(sql, afterRead), vendors, ledger, {
+    const racing = new CommerceService(pauseAfterExcludedAccessMax(sql, afterRead), vendors, marketLedgerOver(ledger), {
       commissionBps: 500,
       now: () => new Date(clock.getTime()),
     });

@@ -1,8 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * The support contact channels as svc-support returns them (`contactChannels`), and the form's pure rules. Hand-written strict
- * readers: a shape that is not exactly this makes the whole read invalid, so the desk never prints a guess.
- */
 
 export const CONTACT_SETTINGS = ['email', 'phone', 'chatHours'] as const;
 export type ContactSetting = (typeof CONTACT_SETTINGS)[number];
@@ -44,17 +40,12 @@ export function readContactChannels(raw: unknown): ContactChannels | null {
   return { email, phone, chatHours, revision, updatedAt };
 }
 
-/** The form starts from what is stored; a channel that is not set starts empty. */
 export function draftsFrom(current: ContactChannels): ContactDrafts {
   return { email: current.email ?? '', phone: current.phone ?? '', chatHours: current.chatHours ?? '' };
 }
 
 export type ContactChanges = Partial<Record<ContactSetting, string | null>>;
 
-/**
- * What the form changes: a field left alone is left out, a field emptied that was set is cleared (`null`), and a field that
- * differs is set. `null` when nothing differs, so a save with no change is never sent.
- */
 export function contactChanges(current: ContactChannels, drafts: ContactDrafts): ContactChanges | null {
   const out: ContactChanges = {};
   for (const setting of CONTACT_SETTINGS) {
@@ -80,23 +71,42 @@ export function contactGate(current: ContactChannels, drafts: ContactDrafts, rea
   return { ok: true };
 }
 
-/** The request the BFF takes from the page. The revision is the one the page read. */
 export interface ContactSetRequest {
   readonly changes: ContactChanges;
   readonly expectedRevision: number;
   readonly reason: string;
+  readonly approvalId?: string;
+  readonly operationId?: string;
 }
+
+const optionalId = (value: unknown): string | undefined | null => {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' || trimmed.length > 128 ? null : trimmed;
+};
 
 export function readContactSetRequest(raw: Record<string, unknown>): ContactSetRequest | null {
   const { changes, expectedRevision, reason } = raw;
   if (!isRecord(changes) || typeof expectedRevision !== 'number' || !Number.isInteger(expectedRevision) || expectedRevision < 0)
     return null;
   if (typeof reason !== 'string' || reason.trim() === '' || reason.trim().length > REASON_MAX) return null;
+  const approvalId = optionalId(raw.approvalId);
+  const operationId = optionalId(raw.operationId);
+  if (approvalId === null || operationId === null) return null;
   const out: ContactChanges = {};
   for (const [key, value] of Object.entries(changes)) {
     if (!(CONTACT_SETTINGS as readonly string[]).includes(key)) return null;
     if (!(value === null || typeof value === 'string')) return null;
     out[key as ContactSetting] = value;
   }
-  return Object.keys(out).length === 0 ? null : { changes: out, expectedRevision, reason: reason.trim() };
+  return Object.keys(out).length === 0
+    ? null
+    : {
+        changes: out,
+        expectedRevision,
+        reason: reason.trim(),
+        ...(approvalId !== undefined ? { approvalId } : {}),
+        ...(operationId !== undefined ? { operationId } : {}),
+      };
 }

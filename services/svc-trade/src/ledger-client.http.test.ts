@@ -1,16 +1,14 @@
-/**
- * The HTTP ledger client must implement every LedgerClient read that money paths
- * call. Convert settle calls `getTxByKey` before each post (#4678); the HTTP
- * client threw "not exposed over the internal ledger API", the router turned
- * that into INTERNAL_SERVER_ERROR, and every `convert.accept` returned 500 on a
- * running stack while the MemoryLedger tests stayed green.
- *
- * Here the client talks to a fetch stub that answers like svc-ledger's S2S door,
- * backed by the in-memory reference ledger.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryLedger, parseAmount, recipes, userAvailable, formatAmount, type PostRequest } from '@intafaced/ledger-client';
-import { classifyHoldPostError } from './spot/hold-outcome.js';
+import {
+  MemoryLedger,
+  parseAmount,
+  recipes,
+  userAvailable,
+  formatAmount,
+  type PostRequest,
+  provesPostNotCommitted,
+} from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './convert/quote.js';
 import { planConvertSettle, postConvertSettle } from './convert/settle.js';
 import { convertSettleIdsFor } from './convert/ids.js';
@@ -58,17 +56,12 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
           : { found: false },
       );
     }
-    if (path === '/trpc/post') {
-      const request = body as Omit<PostRequest, 'entries'> & {
-        entries: Array<{ account: never; direction: 'debit' | 'credit'; amount: string }>;
-      };
+    const posted = async (request: PostRequest, named: boolean) => {
       try {
-        const tx = await ledger.post({
-          ...request,
-          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
-        });
+        const tx = await ledger.post(request);
         return json({
           txId: tx.id,
+          ...(named ? { idempotencyKey: tx.idempotencyKey, module: tx.module, reason: tx.reason } : {}),
           hash: tx.hash,
           postedAt: tx.postedAt.toISOString(),
           entries: tx.entries.map((e) => ({
@@ -84,6 +77,21 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
       } catch (err) {
         return json({ message: (err as Error).message, code: (err as { code?: string }).code }, 400);
       }
+    };
+    if (path === '/trpc/post') {
+      const request = body as Omit<PostRequest, 'entries'> & {
+        entries: Array<{ account: never; direction: 'debit' | 'credit'; amount: string }>;
+      };
+      return posted(
+        {
+          ...request,
+          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
+        },
+        false,
+      );
+    }
+    if (path === '/trpc/postRecipe') {
+      return posted(postRecipeRequest(body as PostRecipeCall).request, true);
     }
     return json({ message: `no route ${path}` }, 404);
   });
@@ -155,9 +163,10 @@ describe('createLedgerClient receipts', () => {
     const ledger = new MemoryLedger();
     vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
     const client = createLedgerClient('http://ledger.test', SECRET);
-    const tx = await client.post(
-      recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'rcpt' }),
-    );
+    const tx = await client.postRecipe({
+      recipe: 'deposit',
+      input: { userId: USER, assetId: 'USDT', amount: '10', rail: 'test', railRef: 'rcpt' },
+    });
     expect(tx.entries.length).toBeGreaterThanOrEqual(2);
     expect(tx.entries.some((e) => e.assetId === 'USDT' && formatAmount(e.amount) === '10')).toBe(true);
   });
@@ -169,7 +178,7 @@ describe('createLedgerClient receipts', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET);
     await expect(
-      client.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1'), rail: 'test', railRef: 'bad-ack' })),
+      client.postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'bad-ack' } }),
     ).rejects.toThrow(/outcome unknown/);
   });
 
@@ -198,18 +207,17 @@ describe('createLedgerClient timeout', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET);
     const postErr = await client
-      .post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1'), rail: 'test', railRef: 'timeout' }))
+      .postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'timeout' } })
       .then(() => {
         throw new Error('post resolved');
       })
       .catch((err: unknown) => err);
     expect(postErr).toBeInstanceOf(DOMException);
     expect((postErr as DOMException).name).toBe('TimeoutError');
-    expect(classifyHoldPostError(postErr)).toBe('unknown');
+    expect(provesPostNotCommitted(postErr)).toBe(false);
 
     await expect(client.balance(userAvailable(USER, 'USDT'))).rejects.toMatchObject({ name: 'TimeoutError' });
     await expect(client.getTxByKey('order.hold:timeout')).rejects.toMatchObject({ name: 'TimeoutError' });
-    // Three calls, each tried once and retried twice on a timeout (a retried post is safe: the ledger dedups by key).
     expect(signals).toHaveLength(9);
     expect(signals.every((signal) => signal.aborted === false)).toBe(true);
   });

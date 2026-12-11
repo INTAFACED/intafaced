@@ -4,7 +4,7 @@ import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import type { Resource } from '../../../shared/resource';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useMiningRewards } from '../MiningRooms';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';
@@ -15,10 +15,6 @@ import { MiningSections } from './MiningStatusRoom';
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 
-/**
- * `/mining/rewards` on the record-list template: paid credits, open windows, pool fee and window size terms. Uses the
- * same reads and words as `../MiningRooms.tsx`.
- */
 export function MiningRewardsRoom({ paper }: { paper: boolean }) {
   const { terms, pending, payouts, extra, hasMore, busy, moreFailed, onMore } = useMiningRewards();
   const { Copy, t } = miningDepthCopy.useCopy();
@@ -32,7 +28,6 @@ export function MiningRewardsRoom({ paper }: { paper: boolean }) {
   const pendingData = pending.resource.status === 'ready' ? pending.resource.data : null;
   const rows = payouts.resource.status === 'ready' ? [...payouts.resource.data.payouts, ...extra] : null;
   const credited = rows ? amounts(sumByAsset(rows)) : null;
-  // A payout whose amount can't be read is left out of the total, and the total says so. It is never counted as zero.
   const missing = rows?.some((row) => row.amount === null) ?? false;
   const estimated = pendingData
     ? amounts(sumByAsset(pendingData.windows.map((row) => ({ assetId: row.assetId, amount: row.estimate?.estimatedGross ?? null }))))

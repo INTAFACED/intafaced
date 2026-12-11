@@ -3,11 +3,6 @@ import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/cont
 import { MemoryCommandLog } from '../preferences/account.js';
 import { MemoryNoticeStore, NoticeBoard, type NoticeApprovalConsumer } from './board.js';
 
-/**
- * Fee change notices (SP-fees-vip-04, J-cex-spot-10 #10): a `fee_change` notice names the one time a new trading fee
- * schedule version takes effect, is on the public board before that time, and changes no rate itself.
- */
-
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const APPROVER = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -33,7 +28,6 @@ class Approvals implements NoticeApprovalConsumer {
   }
 }
 
-/** A board on `store`, at the time `clock` reads. */
 const board = (store = new MemoryNoticeStore(), clock: () => Date = () => NOW) =>
   new NoticeBoard(
     store,

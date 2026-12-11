@@ -3,11 +3,6 @@ import * as bank from './bank-ops/route';
 import * as p2p from './p2p-ops/route';
 import * as more from './more-ops/route';
 
-/**
- * The operator reads merged on main (BANKOPS, P2POPS, MININGBE, MARKETBE, QUANTBE), read through the desk BFFs with what each
- * service's own output schema says it returns. A read whose service answer drifts must show as a failed part, never a table.
- */
-
 const gate = vi.hoisted(() => ({ session: vi.fn<() => Promise<unknown>>() }));
 vi.mock('@/lib/admin-bff-gate', () => ({ adminBffSession: gate.session }));
 
@@ -255,11 +250,9 @@ describe('bank desk: the BANKOPS reads', () => {
     }
     expect(calls.filter((c) => c.procedure === 'ops.loanBook')).toHaveLength(1);
     expect(calls.filter((c) => c.procedure === 'ops.cardProgramme')).toHaveLength(1);
-    // The pool with no readable ledger shows its reason and a blank, never a zero.
     const pools = json.reads['bank.pool-totals'].part.data.rows;
     expect(pools[1].cells.find((c: { key: string }) => c.key === 'amountHeld').value).toBeNull();
     expect(pools[1].cells.find((c: { key: string }) => c.key === 'amountReason').value).toBe('ledger_unavailable');
-    // Two totals in two assets are both kept.
     const book = json.reads['bank.loan-book'].part.data.cells;
     expect(book.find((c: { key: string }) => c.key === 'outstandingPrincipal').value).toEqual(['1000 USDC', '0.5 BTC']);
     expect(book.find((c: { key: string }) => c.key === 'oldestPending.id').value).toBeNull();
@@ -282,7 +275,8 @@ describe('bank desk: the BANKOPS reads', () => {
     );
     const json = await (await bank.GET(get('/api/bank-ops'))).json();
     expect(json.reads['bank.loan-book'].part).toMatchObject({ kind: 'failed', message: expect.stringContaining('shape') });
-    expect(json.reads['bank.loans-unpriced'].part).toMatchObject({ kind: 'ok' });
+    expect(json.reads['bank.loans-unpriced'].part).toMatchObject({ kind: 'failed', message: expect.stringContaining('shape') });
+    expect(json.reads['bank.pool-totals'].part).toMatchObject({ kind: 'ok' });
   });
 });
 
@@ -333,13 +327,11 @@ describe('more desk: mining, market sales and quant strategies', () => {
     }
     const shares = calls.find((c) => c.procedure === 'ops.shares')!;
     expect(shares.url).toContain('/api/mining/trpc/ops.shares?input=%7B%7D');
-    // Sales: one call answers the table and the refused and pending counts.
     const sales = calls.filter((c) => c.procedure === 'ops.sales');
     expect(sales).toHaveLength(1);
     const input = sales[0]!.input as { from: string; to: string; limit: number };
     expect(input.limit).toBe(50);
     expect(Date.parse(input.to) - Date.parse(input.from)).toBe(30 * 86_400_000);
-    // A mining window with no reward or fee keeps them blank rather than zero.
     const window = json.reads['mining.windows'].part.data.rows[0].cells;
     expect(window.find((c: { key: string }) => c.key === 'reward').value).toBeNull();
     expect(window.find((c: { key: string }) => c.key === 'feeBps').value).toBeNull();

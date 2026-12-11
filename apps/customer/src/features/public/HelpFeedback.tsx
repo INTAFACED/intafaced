@@ -11,16 +11,10 @@ type Vote = { helpful: boolean; ticketId?: string; earlier?: true };
 type State =
   | { step: 'ask' }
   | { step: 'comment'; comment: string; asRequest: boolean; missing: boolean }
-  | { step: 'sending' }
+  | { step: 'sending'; back: State }
   | { step: 'done'; vote: Vote; askedRequest: boolean }
   | { step: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }>; back: State };
 
-/**
- * "Did this answer help?" under a published answer (SP-kb-03, J-support-public-01 #8). Signed out it offers sign-in back
- * to this answer. Signed in, "Yes" is one vote; "No" takes an optional comment and can send it as a support request whose
- * first message names the answer. One vote per account per version: a second vote is answered with the first, and said so.
- * The owner's vote rate binds every vote; over it, or with it blank, the service refuses and nothing is kept.
- */
 export function HelpFeedback({ articleId, version }: { articleId: string; version: number }) {
   const { t } = copy.useCopy();
   const { api, userId, session } = useSession();
@@ -43,8 +37,7 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
   async function send(helpful: boolean, comment = '', asRequest = false, back: State = { step: 'ask' }) {
     if (sending.current) return;
     sending.current = true;
-    setState({ step: 'sending' });
-    // One business key per account and version: a retry or a second tap replays the first answer instead of counting again.
+    setState({ step: 'sending', back });
     const clientRequestId = `kb-vote:${articleId}:${version}`;
     try {
       const result = await sendArticleFeedback(api, {
@@ -56,14 +49,14 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
         ...(asRequest ? { openRequest: true } : {}),
       });
       if (!result.ok) return setState({ step: 'failed', failure: result, back });
-      // The service answers a vote that meets an earlier one with that first vote. A replayed key carries no flag, so a
-      // different answer, or a request that did not open, is read as the first vote standing too.
       const earlier = Boolean(result.data.earlier) || result.data.helpful !== helpful || (asRequest && !result.data.ticketId);
       setState({ step: 'done', vote: { ...result.data, ...(earlier ? { earlier: true } : {}) }, askedRequest: asRequest });
     } finally {
       sending.current = false;
     }
   }
+  const busy = state.step === 'sending';
+  const form = state.step === 'comment' ? state : busy && state.back.step === 'comment' ? state.back : null;
   return (
     <section className="lt-stack" aria-label={t('question')} data-testid="help-feedback">
       <h2>{t('question')}</h2>
@@ -77,36 +70,36 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
           </Button>
         </div>
       )}
-      {state.step === 'comment' && (
+      {form && (
         <form
           className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            const comment = state.comment.trim();
-            if (state.asRequest && !comment) return setState({ ...state, missing: true });
-            void send(false, comment, state.asRequest, state);
+            const comment = form.comment.trim();
+            if (form.asRequest && !comment) return setState({ ...form, missing: true });
+            void send(false, comment, form.asRequest, form);
           }}
         >
           <TextAreaField
             label={t('commentLabel')}
             name="help-feedback-comment"
-            value={state.comment}
+            value={form.comment}
             maxLength={2000}
             rows={3}
-            aria-invalid={state.missing}
-            error={state.missing ? t('requestNeedsComment') : undefined}
-            onChange={(comment) => setState({ ...state, comment, missing: false })}
+            aria-invalid={form.missing}
+            error={form.missing ? t('requestNeedsComment') : undefined}
+            onChange={(comment) => !busy && setState({ ...form, comment, missing: false })}
           />
           <CheckField
             label={t('sendAsRequest')}
-            checked={state.asRequest}
-            onChange={(checked) => setState({ ...state, asRequest: checked, missing: false })}
+            checked={form.asRequest}
+            onChange={(checked) => !busy && setState({ ...form, asRequest: checked, missing: false })}
           />
           <div className="lt-actions">
-            <Button type="submit" tone="primary">
+            <Button type="submit" tone="primary" disabled={busy}>
               {t('send')}
             </Button>
-            <Button type="button" tone="quiet" onClick={() => setState({ step: 'ask' })}>
+            <Button type="button" tone="quiet" disabled={busy} onClick={() => setState({ step: 'ask' })}>
               {t('back')}
             </Button>
           </div>

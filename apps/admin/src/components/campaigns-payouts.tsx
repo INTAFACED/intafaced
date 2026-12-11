@@ -15,16 +15,6 @@ import type { RuleAnswer } from '@/lib/campaigns-ops/builder-browser';
 import { payoutsChange, payoutsRead } from '@/lib/campaigns-ops/payouts-browser';
 import './desk.css';
 
-/**
- * CAMPAIGN PAYOUT BOARD (J-campaigns-19; CM-payouts-ledger-02, CM-airdrop-campaigns-01).
- *
- * Every reward intent by where it stands on its way to the customer's own connected wallet: owed, pending funding,
- * sending, paid, failed, or another named state, with its business key, the ledger transactions that owed and booked it,
- * and the chain transaction that carried it. With an airdrop's plan: each account at the snapshot, counted, excluded for a
- * negative equity, or named and held out when its equity could not be read. Running the distribution again resumes it;
- * svc-campaigns owes each share once under its key, so nobody is paid twice. Every row is svc-campaigns' own, read on this visit.
- */
-
 type Refusal = Extract<RuleAnswer<never>, { ok: false }>;
 
 export type PayoutsInitial = {
@@ -235,7 +225,6 @@ function PlanView({ campaignId, initial }: { campaignId: string; initial: RuleAn
     const next = await payoutsChange<DistributionRun>({ op: 'run', campaignId, reason });
     if (next.ok) setRun(next.data);
     else setRefusal(next);
-    // Read the plan again either way: a run that may have arrived shows in the plan, never repeated on its own.
     setAnswer(await payoutsRead<DistributionPlan>(`?plan=${encodeURIComponent(campaignId)}`));
     setBusy(false);
   }, [campaignId, reason]);
@@ -312,10 +301,17 @@ function PlanView({ campaignId, initial }: { campaignId: string; initial: RuleAn
         Takes the snapshot when it is due, or resumes a run that stopped part way. Each share is owed once under its key and paid to the
         account’s connected wallet; running it again pays nobody twice.
       </p>
-      <label className="adm-field">
-        Reason
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} />
-      </label>
+      <div className="adm-field">
+        <label htmlFor="cp-run-reason">Reason</label>
+        <textarea
+          id="cp-run-reason"
+          className="adm-textarea"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          rows={2}
+          maxLength={500}
+        />
+      </div>
       <p>
         <button className="adm-btn" type="button" disabled={busy || reason.trim().length < 3} onClick={runIt}>
           Run the distribution
@@ -385,10 +381,18 @@ export function CampaignsPayouts({ initial }: { initial: PayoutsInitial }) {
       </div>
       <form method="get" action={BOARD_URL}>
         {initial.campaign && <input type="hidden" name="campaign" value={initial.campaign} />}
-        <label className="adm-field">
-          Airdrop campaign id
-          <input name="plan" value={planId} onChange={(e) => setPlanId(e.target.value)} required maxLength={128} />
-        </label>{' '}
+        <div className="adm-field">
+          <label htmlFor="cp-plan">Airdrop campaign id</label>
+          <input
+            id="cp-plan"
+            className="adm-input"
+            name="plan"
+            value={planId}
+            onChange={(e) => setPlanId(e.target.value)}
+            required
+            maxLength={128}
+          />
+        </div>{' '}
         <button className="adm-btn" type="submit" disabled={planId.trim().length === 0}>
           Open plan
         </button>

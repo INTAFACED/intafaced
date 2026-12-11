@@ -2,16 +2,12 @@ import type { Principal } from '@intafaced/auth';
 import { AuthError, hasScope, requireMfa, requireScope } from '@intafaced/auth';
 import type { Sql } from 'postgres';
 import {
-  merchantAnalyticsDeclinesInputSchema,
-  merchantAnalyticsDeclinesSchema,
   merchantBusinessProfileReviewInputSchema,
   merchantBusinessProfileReviewResultSchema,
-  merchantBusinessProfileSubmitInputSchema,
-  merchantBusinessProfileSubmitResultSchema,
   merchantPortalMerchantInputSchema,
 } from '@intafaced/contracts/merchant-portal';
 import { merchantRoomAccessSchema } from '@intafaced/contracts/merchant-room-access';
-import { anyScopeProcedure, router, scopedProcedure, TRPCError, type OwnerPayGrantRecheck } from '@intafaced/contracts/trpc';
+import { router, scopedProcedure, TRPCError, type OwnerPayGrantRecheck } from '@intafaced/contracts/trpc';
 import { consumePayApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { merchantProfileReviewFields } from '../approval-bindings.js';
 import { createMerchantCustomerEmails } from '../customer-emails/router.js';
@@ -41,34 +37,22 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
-import { PAY_MERCHANT_ANALYTICS_FEES, PAY_MERCHANT_ANALYTICS_VOLUME } from '@intafaced/contracts/pay-merchant-analytics-procedures';
+import {
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+} from '@intafaced/contracts/pay-merchant-analytics-procedures';
 
-/**
- * Merchant portal procedures.
- *
- * `merchant.myAccess` lists memberships of the signed principal only. It does
- * not take a merchant id, and it does not invent a membership from a merchant
- * row the caller does not own or actively belong to.
- *
- * Profile writes are owner or admin, and only from an interactive session.
- * A PayFac parent that can read a child cannot write that child's profile.
- * While KYB is `none` or `rejected`, one interactive owner or admin applies
- * sensitive identity fields directly. While KYB is `pending`, a request that
- * names any sensitive identity field is refused entirely. After approval, `businessProfile.review` (`admin:compliance`)
- * applies them, the same operator class as `merchant.decideKyb`. Review checks
- * that the request is `pending_review` and that the presented change hash
- * matches, before it consumes the founder approval.
- */
 export function merchantPortalExtensions(deps: {
   sql: Sql;
   pay: Pick<PayService, 'getMerchant' | 'getMerchantByUserId'>;
   trees: MerchantAreaFence | null;
   team: MerchantTeamRead;
   approvals?: ActionApprovalConsumer;
-  /** The published merchant terms (`terms.ts`). Absent or null: none published. */
   terms?: MerchantTermsConfig | null;
 }) {
   const approvals = deps.approvals ?? unwiredApprovalConsumer();
@@ -83,27 +67,17 @@ export function merchantPortalExtensions(deps: {
     }
   };
   const read = ownMerchantRead();
-  /**
-   * Profile writes take `pay:write` or `pay:onboard`, and say which one the session still holds, so the
-   * service can let the owner of a business that is not verified yet fill in its details (J-merchant-02 #1)
-   * and an admin of a verified one change them (`ProfileWriter`).
-   */
-  const profileWrite = anyScopeProcedure(['pay:write', 'pay:onboard'], { module: 'pay' });
-  /** The scope the session still holds is read in the handler, not by a `.use()` on the guard: it refuses nothing. */
   const writer = async (ctx: {
     principal: Principal | null | undefined;
     ownerPayGrant?: OwnerPayGrantRecheck | undefined;
   }): Promise<ProfileWriter> => {
     let scope: ProfileWriter['scope'] = 'pay:onboard';
     if (ctx.principal && hasScope(ctx.principal.scopes, 'pay:write')) {
-      // A second live lookup: anyScopeProcedure does not say which scope it accepted.
       try {
         requireScope(ctx.principal, 'pay:write');
         await ctx.ownerPayGrant?.assertStillGranted(ctx.principal, 'pay:write');
         scope = 'pay:write';
       } catch (err) {
-        // A withdrawn grant or a missing second factor: anyScopeProcedure accepted the session on `pay:onboard`,
-        // so the narrower rules apply. Anything else (the lookup failing) is not a decision about the grant.
         if (!(err instanceof AuthError) && !(err instanceof TRPCError && err.message === 'pay.owner_grant_withdrawn')) throw err;
       }
     }
@@ -141,10 +115,11 @@ export function merchantPortalExtensions(deps: {
         ({ ctx, input }) => wrapPortal(async () => profile.history(ctx.principal?.userId, input)),
         payRefusal,
       ),
-      submit: profileWrite
-        .input(merchantBusinessProfileSubmitInputSchema)
-        .output(merchantBusinessProfileSubmitResultSchema)
-        .mutation(({ ctx, input }) => wrapPortal(async () => profile.submit(await writer(ctx), input))),
+      submit: mountRecord(
+        PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+        ({ ctx, input }) => wrapPortal(async () => profile.submit(await writer(ctx), input)),
+        payRefusal,
+      ),
       confirm: mountRecord(
         PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
         ({ ctx, input }) => wrapPortal(async () => profile.decide(await writer(ctx), input)),
@@ -155,11 +130,6 @@ export function merchantPortalExtensions(deps: {
         ({ ctx, input }) => wrapPortal(async () => profile.setSecondApproval(await writer(ctx), input)),
         payRefusal,
       ),
-      /**
-       * Compliance decide. `admin:compliance`, MFA, and an identity approval,
-       * matching `merchant.decideKyb`. A merchant session cannot apply a
-       * sensitive identity change through confirm.
-       */
       review: compliance
         .input(merchantBusinessProfileReviewInputSchema)
         .output(merchantBusinessProfileReviewResultSchema)
@@ -200,10 +170,6 @@ export function merchantPortalExtensions(deps: {
       ),
     }),
     category: router({
-      /**
-       * RC-merchant-08: the business category table as the business reads it, and its own choice. The owner, and a
-       * team member who can read the profile.
-       */
       get: mountRecord(
         PAY_MERCHANT_CATEGORY_GET,
         ({ ctx, input }) =>
@@ -219,7 +185,6 @@ export function merchantPortalExtensions(deps: {
           }),
         payRefusal,
       ),
-      /** The owner picks the category, from an interactive session, before the business is verified. */
       choose: mountRecord(
         PAY_MERCHANT_CATEGORY_CHOOSE,
         ({ ctx, input }) =>
@@ -232,7 +197,6 @@ export function merchantPortalExtensions(deps: {
       ),
     }),
     terms: router({
-      /** The owner accepts the published terms, on `pay:write` or before verification on `pay:onboard`. Interactive only. */
       accept: mountRecord(
         PAY_MERCHANT_TERMS_ACCEPT,
         ({ ctx, input }) =>
@@ -262,7 +226,6 @@ export function merchantPortalExtensions(deps: {
           ),
         ),
     }),
-    // Not merged as its own `merchant` key: `createPayRouter` already owns that key and spreads this object.
     customerEmails: createMerchantCustomerEmails({ sql: deps.sql }),
   };
   return {
@@ -278,15 +241,15 @@ export function merchantPortalExtensions(deps: {
         ({ ctx, input }) => wrapPortal(async () => analytics.fees(ctx.principal?.userId, input)),
         payRefusal,
       ),
-      declines: read
-        .input(merchantAnalyticsDeclinesInputSchema)
-        .output(merchantAnalyticsDeclinesSchema)
-        .query(({ ctx, input }) => wrapPortal(async () => analytics.declines(ctx.principal?.userId, input))),
+      declines: mountRecord(
+        PAY_MERCHANT_ANALYTICS_DECLINES,
+        ({ ctx, input }) => wrapPortal(async () => analytics.declines(ctx.principal?.userId, input)),
+        payRefusal,
+      ),
     }),
   };
 }
 
-/** Standalone mount for tests. The live app folds these into `createPayRouter` so `merchant.*` is one router. */
 export function createMerchantPortalRouter(deps: Parameters<typeof merchantPortalExtensions>[0]) {
   const ext = merchantPortalExtensions(deps);
   return router({ merchant: router(ext.merchant), merchantAnalytics: ext.merchantAnalytics });

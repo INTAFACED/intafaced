@@ -1,10 +1,12 @@
 import Fastify from 'fastify';
+import { TRPCError } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { NO_INPUT, REFUSAL_HTTP_STATUS, type ProcedureSample } from '@intafaced/contracts/procedure';
 import { SUPPORT_DESK_SETTINGS_PROCEDURES } from '@intafaced/contracts/support-desk-settings-procedures';
+import { ActionApprovalConsumeError } from './action-approval-consume.js';
 import type { AttachmentSettingsBook } from './attachment-settings.js';
 import type { ContactBook } from './contact-channels.js';
 import type { HelpCentreBook } from './help-centre.js';
@@ -12,18 +14,10 @@ import { KbAuthoringError, type KbAuthoring } from './kb-authoring.js';
 import type { KbLibraryBook } from './kb-library.js';
 import { createSupportRouter } from './router.js';
 import { SupportError, type SupportService } from './support-service.js';
+import { founderApproves } from './survey-approval.fixture.js';
 import { userCopy } from './user-copy.js';
 import type { ReadGrants } from './read-grants.js';
 import type { VerificationChecks } from './verification-checks.js';
-
-/**
- * The mounted side of each desk settings record, through svc-support's whole router. Its path is on the router with the
- * record's own input and output parsers; each sample, sent through the production adapter by a desk operator, reaches its
- * verdict (a refused sample is answered 400, an accepted one 200); and every refusal the record lists, thrown as the
- * typed error svc-support makes it from, leaves with the status it names, under the strict check that fails on a refusal
- * the record does not list. The record's zod schema and its JSON export run the same samples in `@intafaced/contracts`
- * (`procedure-registry.test.ts`).
- */
 
 const SECRET = 'a-support-desk-settings-samples-edge-secret';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
@@ -76,7 +70,6 @@ const file = {
 };
 const check = { ticketId: TICKET, kind: 'client_order_id', matched: true, checkedBy: OPERATOR, checkedAt: AT };
 
-/** What each part's method answers when it answers, by `<part>.<method>`: what makes a valid reply of its record. */
 const replies: Record<string, unknown> = {
   'support.listKbVisible': [],
   'support.listStaff': [{ userId: OPERATOR, role: 'lead' }],
@@ -130,7 +123,6 @@ const replies: Record<string, unknown> = {
   'checks.list': { required: 2, matched: 1, attemptsAllowed: 5, attemptsUsed: 1, checks: [check] },
   'reads.read': { kind: 'balance', readAt: AT, grantExpiresAt: AT, balances: { USDT: { free: '1.5', used: '0', total: '1.5' } } },
 };
-/** The part and method each record's handler reaches last; the refusal planted there is what the handler meets. */
 const METHOD: Record<DeskRecord['path'], string> = {
   kbLibrary: 'support.listKbVisible',
   kbTemplates: 'authoring.listTemplates',
@@ -155,12 +147,15 @@ const METHOD: Record<DeskRecord['path'], string> = {
   helpCentreTranslations: 'helpCentre.listTranslations',
 };
 
-/** The typed error svc-support makes each refusal from: help article moves from `KbAuthoringError`, the rest a `SupportError`. */
 function typedError(code: string): Error {
-  return code.startsWith('support.kb_') ? new KbAuthoringError(code) : new SupportError(`refused: ${code}`, code);
+  if (code.startsWith('support.kb_')) return new KbAuthoringError(code);
+  if (code === 'action_approval.missing' || code === 'action_approval.consume_failed' || code === 'action_approval.identity_unwired') {
+    const err = new ActionApprovalConsumeError(code, code);
+    return new TRPCError({ code: 'PRECONDITION_FAILED', message: code, cause: err });
+  }
+  return new SupportError(`refused: ${code}`, code);
 }
 
-/** The one refusal a part throws next, by `<part>.<method>`; none means it answers. */
 const next = new Map<string, Error>();
 const answer = (key: string) => {
   const planted = next.get(key);
@@ -179,7 +174,7 @@ const supportRouter = createSupportRouter(
   part<ContactBook>('contact'),
   part<AttachmentSettingsBook>('attachments'),
   u,
-  u,
+  founderApproves(),
   part<HelpCentreBook>('helpCentre'),
   part<KbLibraryBook>('library'),
   u,
@@ -265,8 +260,7 @@ describe("svc-support's desk settings routes are mounted from their records", ()
     next.set(METHOD[record.path], typedError(code));
     try {
       const res = await send(record, accepted.input);
-      // A help article refusal is sent as its code; every other in its words (`userCopy`), which name it or not.
-      const words = code.startsWith('support.kb_') ? code : userCopy(code);
+      const words = code.startsWith('support.kb_') || code.startsWith('action_approval.') ? code : userCopy(code);
       expect((JSON.parse(res.body) as { error: { message: string } }).error.message).toBe(words);
       expect(res.statusCode, res.body).toBe(REFUSAL_HTTP_STATUS[status]);
     } finally {

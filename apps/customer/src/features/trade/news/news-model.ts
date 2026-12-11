@@ -1,6 +1,5 @@
 import { compare, dec } from '../../../data/decimal';
 
-/** The shape of one stored news item. The store holds no items on this build, so every list is empty. */
 export interface NewsItem {
   id: string;
   title: string;
@@ -11,7 +10,6 @@ export interface NewsItem {
   publishedAt: string;
 }
 export type Priority = 'low' | 'medium' | 'high';
-/** The shape of one stored calendar event. Values are decimal strings as published; a blank is `null`, never a guess. */
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -30,7 +28,6 @@ export interface NewsFilter {
 }
 export const allNews: NewsFilter = { category: '', language: '', symbol: '' };
 
-/** A symbol typed into the filter: letters, digits and the usual separators, upper-cased. Anything else filters on nothing. */
 export const cleanSymbol = (raw: string): string =>
   raw
     .trim()
@@ -63,14 +60,12 @@ export function filterEvents(events: readonly CalendarEvent[], filter: CalendarF
   );
 }
 
-/** Events with a release time go on the timeline, oldest first; events without one are counted apart and never placed. */
 export function splitTimeline(events: readonly CalendarEvent[]): { timeline: CalendarEvent[]; noReleaseTime: number } {
   const timed = events.filter((event) => event.releaseAt !== null && Number.isFinite(Date.parse(event.releaseAt)));
   timed.sort((a, b) => Date.parse(a.releaseAt!) - Date.parse(b.releaseAt!) || a.id.localeCompare(b.id));
   return { timeline: timed, noReleaseTime: events.length - timed.length };
 }
 
-/** Actual against forecast. Colour needs both published as exact numbers; otherwise it is `none`, never a guess. */
 export function surprise(event: Pick<CalendarEvent, 'actual' | 'forecast'>): 'above' | 'below' | 'inline' | 'none' {
   const actual = dec(event.actual);
   const forecast = dec(event.forecast);

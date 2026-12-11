@@ -2,7 +2,7 @@
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useMiningShares } from '../MiningRooms';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';
@@ -11,10 +11,6 @@ import { moreRoomRoutesCopy } from '../more-room-routes-copy';
 import { EmptyNote, KitRead, ScrollTable, Section } from '../volt-parts';
 import { MiningSections } from './MiningStatusRoom';
 
-/**
- * `/mining/shares` on the record-list template: accepted and refused shares by counted window, with exact total weight
- * and the pool's share counting rule. Uses the same read and words as `../MiningRooms.tsx`.
- */
 export function MiningSharesRoom({ paper }: { paper: boolean }) {
   const read = useMiningShares();
   const { Copy, t } = miningDepthCopy.useCopy();

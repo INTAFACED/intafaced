@@ -1,7 +1,3 @@
-//! The helpers the `ported_c_*` tests share: a real door over a real engine (`MatchingDoor::decide`), as
-//! `tests/door_auth.rs` builds it, with the TypeScript router tests' `registerRoutes(app, engine, SECRET, { bodyBind:
-//! 'require' })`, their `submitBody` and their `engine.book(MARKET).toState()` reads.
-
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -27,13 +23,10 @@ pub const SECRET: &str = "matching-ported-c-router-secret-32chars";
 pub const MARKET: &str = "BTC-USDT";
 pub const ORDERS: &str = "/markets/BTC-USDT/orders";
 
-/// The door's clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// `registerRoutes(app, new MatchingEngine({ journal: new MemoryJournal(), bus, snapshotEvery: 0 }), SECRET, { bodyBind:
-/// 'require' })`.
 pub fn mount() -> MatchingDoor {
     let engine = MatchingEngine::new(EngineParts {
         journal: Box::new(MemoryJournal::new()),
@@ -87,7 +80,6 @@ impl Answer {
         }
     }
 
-    /// `res.json().rejected?.code`.
     pub fn rejected_code(&self) -> Option<String> {
         match self.get("rejected") {
             Json::Null => None,
@@ -99,7 +91,6 @@ impl Answer {
         list(self.get(key))
     }
 
-    /// The answer was 200; prints the body when it was not.
     pub fn ok(&self) -> &Answer {
         assert_eq!(self.status, 200, "{}", self.body.compact());
         self
@@ -125,12 +116,10 @@ pub fn list(j: &Json) -> &[Json] {
     }
 }
 
-/// `serviceAuthHeadersForBody(service, SECRET, body)`: v2, the body bound by its digest.
 pub fn signed(service: &str, body: &str) -> Vec<(String, String)> {
     legacy_headers(service, SECRET, body, system_seconds()).unwrap()
 }
 
-/// One request through the whole door: its caller check, its input checks, then the engine.
 pub fn send(
     door: &MatchingDoor,
     method: &str,
@@ -158,13 +147,11 @@ pub fn send(
     }
 }
 
-/// `post(app, url, body)` as svc-trade signs it.
 pub fn post(door: &MatchingDoor, url: &str, body: &Json) -> Answer {
     let payload = body.compact();
     send(door, "POST", url, &payload, &signed("svc-trade", &payload))
 }
 
-/// `patch(app, orderId, body)` as svc-trade signs it.
 pub fn patch(door: &MatchingDoor, order_id: &str, body: &Json) -> Answer {
     let payload = body.compact();
     send(
@@ -176,7 +163,6 @@ pub fn patch(door: &MatchingDoor, order_id: &str, body: &Json) -> Answer {
     )
 }
 
-/// A signed svc-trade GET (the empty body bound by its digest).
 pub fn get(door: &MatchingDoor, url: &str, service: &str) -> Answer {
     send(door, "GET", url, "", &signed(service, ""))
 }
@@ -185,7 +171,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` for an OPEN market allowing `allowed`.
 pub fn proof(action: &str, allowed: &[&str]) -> Json {
     let observed = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -221,18 +206,14 @@ pub fn proof(action: &str, allowed: &[&str]) -> Json {
     ])
 }
 
-/// The proof every `submitBody` carries: `PLACE`, the market allowing `PLACE` and `PLACE_POST_ONLY`.
 pub fn place() -> Json {
     proof("PLACE", &["PLACE", "PLACE_POST_ONLY"])
 }
 
-/// A request body as `{ ...submitBody(), ...over }` builds it: a field set again keeps its place, a new one is added
-/// last, and `unset` is the TypeScript's `field: undefined` (`JSON.stringify` leaves it out).
 #[derive(Clone)]
 pub struct Body(Vec<(String, Json)>);
 
 impl Body {
-    /// `submitBody()`: a GTC limit buy of 1 at 100 by `desk`, with a `PLACE` proof.
     pub fn order() -> Body {
         Body(Vec::new())
             .s("orderId", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
@@ -286,7 +267,6 @@ pub fn state(door: &MatchingDoor) -> Json {
     )
 }
 
-/// The order ids on one side, level by level (`side.map((l) => l.orders.map((o) => o.orderId))`).
 pub fn side_ids(state: &Json, side: &str) -> Vec<Vec<String>> {
     list(at(state, side))
         .iter()
@@ -299,7 +279,6 @@ pub fn side_ids(state: &Json, side: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Every live order id, bids then asks.
 pub fn live_ids(door: &MatchingDoor) -> Vec<String> {
     let s = state(door);
     let mut ids: Vec<String> = side_ids(&s, "bids").into_iter().flatten().collect();
@@ -307,7 +286,6 @@ pub fn live_ids(door: &MatchingDoor) -> Vec<String> {
     ids
 }
 
-/// `toState()[side][0].orders[0]`.
 pub fn first_order(door: &MatchingDoor, side: &str) -> Json {
     let s = state(door);
     let level = list(at(&s, side))
@@ -319,16 +297,15 @@ pub fn first_order(door: &MatchingDoor, side: &str) -> Json {
         .clone()
 }
 
-/// `toState()[side].length`.
 pub fn levels(door: &MatchingDoor, side: &str) -> usize {
     list(at(&state(door), side)).len()
 }
 
-/// The journal's record kinds: what the engine was asked to do.
 pub fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()

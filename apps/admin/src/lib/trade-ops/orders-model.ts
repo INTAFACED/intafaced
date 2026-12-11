@@ -9,29 +9,25 @@ import type { AdminOrderRow } from './reads';
 
 export const PAGE_SIZES = [50, 100, 200, 500] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
-export const DEFAULT_PAGE_SIZE: PageSize = 200;
+const DEFAULT_PAGE_SIZE: PageSize = 200;
 
-/** The page size from a URL value. Anything not in the list falls back to the default, and the result is always sent explicitly. */
 export function parsePageSize(raw: string | string[] | undefined): PageSize {
   const v = Array.isArray(raw) ? raw[0] : raw;
   const n = v !== undefined && /^\d+$/.test(v) ? Number(v) : NaN;
   return (PAGE_SIZES as readonly number[]).includes(n) ? (n as PageSize) : DEFAULT_PAGE_SIZE;
 }
 
-/** First 8 characters of an id, for the table. The full id is always in the copy button and the detail page. */
 export const shortId = (id: string): string => (id.length > 8 ? id.slice(0, 8) : id);
 
 const isZero = (d: string): boolean => /^-?0+(\.0+)?$/.test(d);
 
-export type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
+type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
 export interface StatusWord {
-  /** Filter key. */
   readonly key: 'open' | 'partial' | 'held' | 'filled' | 'canceled' | 'expired' | 'rejected';
   readonly label: string;
   readonly tone: StatusTone;
 }
 
-/** The word an operator reads. Held always wins: funds are reserved and the outcome is not known. */
 export function statusWord(o: AdminOrderRow): StatusWord {
   if (o.held) return { key: 'held', label: 'Held for recovery', tone: 'warn' };
   switch (o.status) {
@@ -62,12 +58,12 @@ export const STATUS_FILTERS: readonly { value: string; label: string }[] = [
 ];
 
 export interface OrderFilters {
-  readonly market: string; // 'all' or a symbol
-  readonly side: string; // 'all' | 'buy' | 'sell'
-  readonly origin: string; // 'all' | 'seeded' | 'customer'
-  readonly status: string; // 'all' or a StatusWord key
-  readonly userId: string; // substring, case-insensitive
-  readonly idSearch: string; // substring, case-insensitive (order id or client order id)
+  readonly market: string;
+  readonly side: string;
+  readonly origin: string;
+  readonly status: string;
+  readonly userId: string;
+  readonly idSearch: string;
 }
 
 export const NO_FILTERS: OrderFilters = { market: 'all', side: 'all', origin: 'all', status: 'all', userId: '', idSearch: '' };
@@ -98,7 +94,6 @@ export interface OrdersSummary {
   readonly held: number;
 }
 
-/** Counts only. Notional is deliberately NOT summed: mixed quote currencies and unknown prices would make a false total. */
 export function summarize(rows: readonly AdminOrderRow[]): OrdersSummary {
   let open = 0;
   let seeded = 0;
@@ -111,7 +106,6 @@ export function summarize(rows: readonly AdminOrderRow[]): OrdersSummary {
   return { shown: rows.length, open, seeded, held };
 }
 
-/** Said when the service returned exactly as many rows as we asked for: there may be more that we cannot see. */
 export function truncationNotice(returned: number, limit: number): string | null {
   return returned >= limit ? `Showing the newest ${limit} open orders; there may be more. Raise the page size to look further.` : null;
 }
@@ -122,7 +116,6 @@ export interface HoldExplanation {
   readonly meaning: string;
 }
 
-/** What a held order means, by its recovery reason. Unknown reasons are shown as given, never guessed. */
 export function explainHold(reason: string | null): HoldExplanation {
   const meaning =
     'Funds for this order are reserved. The outcome at the matching engine is not known. The reconcile sweep in svc-trade decides it; an operator cannot force it from here.';
@@ -154,9 +147,7 @@ export function explainHold(reason: string | null): HoldExplanation {
   }
 }
 
-// ── CSV (client side, only the selected rows) ───────────────────────────────
-
-export const CSV_COLUMNS = [
+const CSV_COLUMNS = [
   'id',
   'account',
   'market',
@@ -172,8 +163,7 @@ export const CSV_COLUMNS = [
   'created',
 ] as const;
 
-/** One CSV cell. A cell that a spreadsheet could read as a formula (= + - @ tab or CR first) gets a leading apostrophe. */
-export function csvCell(value: string | null): string {
+function csvCell(value: string | null): string {
   let s = value ?? '';
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -205,13 +195,11 @@ export function ordersToCsv(rows: readonly AdminOrderRow[]): string {
   return `${lines.join('\r\n')}\r\n`;
 }
 
-/** Lookup box on the list page: an order id is any non-empty token without spaces or slashes. */
 export function cleanOrderId(raw: string): string | null {
   const t = raw.trim();
   return t.length > 0 && t.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(t) ? t : null;
 }
 
-/** Find an order in the open projection. Closed orders are not in it and operators cannot look them up (blocker). */
 export function findOrder(rows: readonly AdminOrderRow[], id: string): AdminOrderRow | null {
   return rows.find((o) => o.id === id) ?? null;
 }

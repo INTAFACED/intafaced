@@ -293,7 +293,17 @@ test(`${J} #5 with the TEST email stand-in set, an alert fires: one email labell
     expect(mail.text).toMatch(/at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\./);
 
     // A second firing of the same alert sends none: asked to fire again once it has fired, it refuses, and the sweeps after it
-    // pass it by.
+    // pass it by. The firing may be the sweep's, which writes the email and the trigger before it marks the alert fired
+    // (AlertService.applyEvaluation), so "once it has fired" is read from the alert itself before asking again.
+    await expect
+      .poll(
+        async () => {
+          const res = await me.get(`/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 20 }))}`);
+          return res.body?.result?.data?.items?.find((a) => a.id === alertId)?.status;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('fired');
     const again = await Promise.all([evaluate(), evaluate()]);
     for (const outcome of again) expect(outcome).toMatchObject({ kind: 'refuse', code: 'alert.not_active' });
     const firedSweep = await lastSweepAt();

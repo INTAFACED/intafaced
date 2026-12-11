@@ -7,8 +7,6 @@ vi.mock('../../shared/preferences', async (original) => {
 import { IncomingRows, IncomingRules } from './IncomingPayments';
 import { incomingPageSchema, type IncomingLine } from './contracts';
 
-/** BK-acct-02 incoming half (J-bank-02 #7): money that came in, with timing, availability, returns and refusals in plain words. */
-
 const line = (patch: Partial<IncomingLine> = {}): IncomingLine => ({
   id: 'line-1',
   kind: 'welcome_funds',
@@ -38,6 +36,14 @@ describe('incoming payments', () => {
     expect(html).toContain('12.5');
     expect(html.match(/Available to use since then\./g)).toHaveLength(3);
     expect(html).toMatch(/Arrived .+\./);
+  });
+
+  it('keeps every amount at the end of its own row, however long (#12876)', () => {
+    const html = renderToStaticMarkup(<IncomingRows lines={[line(), line({ id: 'line-2', kind: 'deposit', amount: '4000' })]} />);
+    const rows = html.match(/<div class="[^"]*"[^>]*data-testid="incoming-line">/g) ?? [];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain('lt-row-nowrap');
+    expect(html.match(/class="lt-stack-tight lt-grow"/g)).toHaveLength(2);
   });
 
   it('says plainly when nothing came in, and the four rules', () => {

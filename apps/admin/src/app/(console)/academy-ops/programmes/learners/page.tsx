@@ -6,10 +6,6 @@ import { EnrolmentNav } from '@/components/academy-enrolment-desk';
 import { findLearner, loadLearners } from '@/lib/academy/learners-server';
 import { ACADEMY_LEARNER_TAG_PATTERN } from '@intafaced/contracts/academy-learner-desk';
 
-/**
- * Learners (J-academy-14): find one learner by their whole email or handle and open their page, or read the learners
- * report, filtered by a tag. The search is identity's exact lookup, audited there; nothing is kept here.
- */
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; tag?: string }> }) {
   requireModulePage('academy-ops');
   const operator = await requireFounderPage();
@@ -32,10 +28,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <h2 id="h-learners">Learners</h2>
       <EnrolmentNav />
       <form className="dk-row" role="search" aria-label="Find a learner" method="get">
-        <label>
-          Whole email or handle
-          <input name="q" defaultValue={term} aria-label="Learner email or handle" />
-        </label>
+        <div className="adm-field">
+          <label htmlFor="learners-q">Whole email or handle</label>
+          <input id="learners-q" className="adm-input" name="q" defaultValue={term} aria-label="Learner email or handle" />
+        </div>
         <button type="submit" className="adm-btn">
           Find learner
         </button>
@@ -43,9 +39,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       {searchMessage && <Failed title={searchMessage.title} message={searchMessage.message} code={searchMessage.code} />}
       <h3>{tag ? `Learners tagged ${tag}` : 'Every learner'}</h3>
       <form className="dk-row" aria-label="Filter by tag" method="get">
-        <label>
-          Tag
-          <select name="tag" defaultValue={tag ?? ''} aria-label="Filter by tag">
+        <div className="adm-field">
+          <label htmlFor="learners-tag">Tag</label>
+          <select id="learners-tag" className="adm-select" name="tag" defaultValue={tag ?? ''} aria-label="Filter by tag">
             <option value="">Every learner</option>
             {view.tags.kind === 'ok' &&
               view.tags.data.map((t) => (
@@ -54,7 +50,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                 </option>
               ))}
           </select>
-        </label>
+        </div>
         <button type="submit" className="adm-btn">
           Show
         </button>

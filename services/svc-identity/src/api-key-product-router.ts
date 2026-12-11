@@ -13,6 +13,7 @@ import {
 } from './auth/api-key-fresh-factor.js';
 import { bindApiKeyProductScope, requestProductAls } from './auth/auth-service-product.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyWithProductScope } from './auth/mint-api-key-product.js';
 import { unbindApiKeyProductScope } from './auth/unbind-api-key-product.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
@@ -82,11 +83,6 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.product_scopes ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint / named-product exchange (not nested under
- * apiKeys) so mergeRouters cannot replace apiKeys.exchange. identity:write
- * except the public named-product exchange. Empty list stays unset.
- */
 export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyProductScope: scopedProcedure('identity:write')
@@ -154,6 +150,7 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyWithProductScope(scope, scope.tx, {
               userId: ctx.principal.userId,
@@ -170,10 +167,6 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
           toProductTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named product → short-lived access JWT.
-     * Bound keys must name a listed product. Empty list stays open.
-     */
     exchangeApiKeyForProduct: publicProcedure
       .input(
         z.object({

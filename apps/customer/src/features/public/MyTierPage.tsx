@@ -1,5 +1,6 @@
 // volt-room: /fees/my-tier
 import { useMemo, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { FirstState, ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { BadgePercent } from 'lucide-react';
 import { useDataEnv, useSource } from '../../data/hooks';
@@ -9,17 +10,12 @@ import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
 import { useSession } from '../session';
 import { feeTierFetcher, snapshotTime, type FeeTier, type FeeTierBenefits } from './fee-tier';
+import { publicFeesFetcher, scheduleCharges, type PublicFeeSchedule } from './fees';
 import { feeTierCopy } from './fee-tier-copy';
 import { VipApply } from './VipApply';
 import { VenueTier } from './VenueFees';
 import { isHiddenPath } from '../../app/feature-registry';
 
-/**
- * /fees/my-tier: the person's own fee tier (SP-fees-vip-03, J-cex-spot-10 #5-#6). The tier their next order keeps,
- * the volume counted toward the next snapshot and what it reaches, the next threshold, when the next snapshot runs,
- * what is counted and what is not, and the snapshot rows with the figures each used. A rule the owner left blank says
- * so; nothing is a sample.
- */
 export function MyTierPage() {
   const { session } = useSession();
   const location = useLocation();
@@ -50,12 +46,26 @@ export function MyTierPage() {
 function SignedInTier() {
   const env = useDataEnv();
   const source = useMemo(() => env.poller.source<FeeTier | null>('my-fee-tier', feeTierFetcher(env.api), { intervalMs: 15_000 }), [env]);
-  return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} />;
+  const schedule = useMemo(
+    () => env.poller.source<PublicFeeSchedule | null>('public-fees', publicFeesFetcher(env.api), { intervalMs: 60_000 }),
+    [env],
+  );
+  const published = useSource(schedule);
+  const ownBook = !(published.status === 'ready' && published.data && !scheduleCharges(published.data));
+  return <MyTierView load={useSource(source)} apply={<VipApply />} venue={<VenueTier />} ownBook={ownBook} />;
 }
 
-/** `apply` is the VIP application: shown whatever the tier read answers, so a pending application stays in view. */
-/** `venue` is the venue's own tier for the connected wallet (J-cex-spot-10 #6), beside our programme's. */
-export function MyTierView({ load, apply, venue }: { load: Loadable<FeeTier | null>; apply?: ReactNode; venue?: ReactNode }) {
+export function MyTierView({
+  load,
+  apply,
+  venue,
+  ownBook = true,
+}: {
+  load: Loadable<FeeTier | null>;
+  apply?: ReactNode;
+  venue?: ReactNode;
+  ownBook?: boolean;
+}) {
   const copy = feeTierCopy.useCopy();
   return (
     <div data-room="my-tier">
@@ -69,9 +79,9 @@ export function MyTierView({ load, apply, venue }: { load: Loadable<FeeTier | nu
             {load.status === 'error' ? (
               <p role="alert">
                 {copy.t('failed')}{' '}
-                <button type="button" className="lt-link" onClick={load.retry}>
+                <Button tone="quiet" onClick={load.retry}>
                   {copy.t('retry')}
-                </button>
+                </Button>
               </p>
             ) : null}
             {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
@@ -82,7 +92,14 @@ export function MyTierView({ load, apply, venue }: { load: Loadable<FeeTier | nu
               </section>
             ) : null}
             {venue}
-            {load.status === 'ready' && load.data ? <Tier tier={load.data} /> : null}
+            {load.status === 'ready' && load.data && ownBook ? <Tier tier={load.data} /> : null}
+            {!ownBook ? (
+              <section role="status" data-tier-page="own-book-off" aria-labelledby="tier-own-book-off">
+                <h2 id="tier-own-book-off">{copy.t('ownBookOffTitle')}</h2>
+                <p>{copy.t('ownBookOffBody')}</p>
+              </section>
+            ) : null}
+            {load.status === 'ready' && load.data && !ownBook ? <Programme tier={load.data} /> : null}
             {apply}
           </>
         }
@@ -104,7 +121,6 @@ function Tier({ tier }: { tier: FeeTier }) {
   const copy = feeTierCopy.useCopy();
   const name = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
   const { program, volume } = tier;
-  // A new trader on a programme with no tiers published yet: what this page will track, and where to start.
   const first = program === null && !tier.lastSnapshot && !tier.trial;
   return (
     <>
@@ -224,12 +240,36 @@ function Tier({ tier }: { tier: FeeTier }) {
   );
 }
 
+function Programme({ tier }: { tier: FeeTier }) {
+  const copy = feeTierCopy.useCopy();
+  const name = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
+  const { program } = tier;
+  return (
+    <>
+      <section aria-labelledby="tier-programme-title" data-tier-page="programme">
+        <h2 id="tier-programme-title" data-tier={tier.tier}>
+          {copy.t('programmeTitle', { tier: name(tier.tier) })}
+        </h2>
+        <p>
+          {tier.trial ? (
+            <span data-tier-page="trial">{copy.t('programmeFromTrial', { time: snapshotTime(tier.trial.endsAt) })}</span>
+          ) : (
+            copy.t('programmeNoTrial')
+          )}
+        </p>
+      </section>
+      <Benefits
+        benefits={program?.benefits ?? null}
+        tiers={program ? ['regular', ...program.thresholds.map((threshold) => threshold.tierId)] : []}
+        yours={tier.tier}
+        name={name}
+      />
+    </>
+  );
+}
+
 const NOT_SET = { prioritySupport: null, vipPortal: null, ambassador: null, subAccountCap: null, withdrawalLimit24h: null } as const;
 
-/**
- * The owner's benefits table: one row per tier of the programme, lowest first, the person's own marked. A cell the owner
- * left blank, or a tier with no row, says "not set".
- */
 function Benefits({
   benefits,
   tiers,

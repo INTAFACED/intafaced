@@ -16,9 +16,6 @@ import {
   setLocationConsentInputSchema,
 } from './identity-safety.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `account.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED = defineProcedure({
@@ -48,7 +45,6 @@ export const IDENTITY_ACCOUNT_COMPROMISED_MINE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Ends every session and key, freezes the account and opens one case; again while it is open, the same case. */
 export const IDENTITY_ACCOUNT_COMPROMISED_START = defineProcedure({
   ...base,
   name: 'identity.account.compromised.start',
@@ -100,7 +96,7 @@ export const IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS = defineProcedure({
   access: { caller: 'signedIn' },
   refusals: {},
   input: setExtraControlsInputSchema,
-  checks: { allowance_amount_holds: { at: 'input.allowance.amount', says: 'more than zero' } },
+  checks: { allowance_amount_holds: { at: ['input|0.allowance.amount', 'input|1.allowance.amount'], says: 'more than zero' } },
   output: safetyChangeOutputSchema,
   outputChecks: { allowance_amount_holds: { at: 'output.extraControls.allowance.amount', says: 'more than zero' } },
   samples: [

@@ -53,9 +53,6 @@ const MEMBER: &str = "00000000-0000-4000-8000-000000000002";
 const RECIPIENT: &str =
     r#"{"name":"TEST Supplier Inc","accountNumber":"000123456789","routingNumber":"021000021"}"#;
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: a ledger that holds nothing and counts every post, the directory, the freeze, the receiver.
-
 #[derive(Clone, Default)]
 struct NoBook {
     posts: Arc<AtomicUsize>,
@@ -111,14 +108,12 @@ impl Freeze for Open {
     }
 }
 
-/// One post the receiver took: its headers (lowercased names) and body.
 #[derive(Debug, Clone)]
 struct Post {
     headers: BTreeMap<String, String>,
     raw: String,
 }
 
-/// The webhook receiver: answers every post with `status` and keeps it.
 struct Hook {
     url: String,
     status: Arc<AtomicU16>,
@@ -177,9 +172,6 @@ fn hook() -> Hook {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
 struct Bank {
     door: BankDoor,
     ledger: NoBook,
@@ -229,8 +221,6 @@ fn bank(db: &TestDb) -> Bank {
     Bank { door, ledger }
 }
 
-/// The person signed in with a second factor (`trade:withdraw`), or, `key`, an API key: never more than bank:read and
-/// bank:write.
 fn person(user: &str, key: bool) -> Vec<(String, String)> {
     let mut scopes = vec![Json::str("bank:read"), Json::str("bank:write")];
     if !key {
@@ -266,7 +256,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -279,7 +268,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`).
     fn code(&self) -> String {
         match (
             self.0,
@@ -347,12 +335,10 @@ fn uuid() -> String {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
-/// The partner's moves under one key.
 fn moves_under(b: &Bank, user: &str, key: &str) -> usize {
     let partner = b.door.partner().partner.as_ref().unwrap();
     partner
@@ -368,7 +354,6 @@ fn posts(b: &Bank) -> usize {
     b.ledger.posts.load(Ordering::SeqCst)
 }
 
-/// `bank.bankApi.drain()`.
 fn drain(b: &Bank) {
     b.door
         .bank_api_deps(b.door.now(), |d| bank_api::drain(d, bank_api::DRAIN_BATCH))
@@ -382,8 +367,6 @@ struct Started {
     locked: String,
 }
 
-/// The owner's EUR money at the TEST partner: TEST 100 in the main balance, a savings pot, a pot shared with the
-/// member, a locked pot.
 fn start(b: &Bank) -> Started {
     call(b, OWNER, "testPartner.set", r#"{"custody":"off"}"#).ok();
     call(b, MEMBER, "testPartner.set", r#"{"custody":"off"}"#).ok();
@@ -484,8 +467,6 @@ fn accounts_of(b: &Bank, user: &str, kind: &str) -> Vec<Json> {
     )
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-
 #[test]
 fn lists_accounts_with_the_partner_figures_and_a_typed_filter_joint_only_for_the_joint_filter_spend_today_as_decimal_strings()
  {
@@ -516,7 +497,6 @@ fn lists_accounts_with_the_partner_figures_and_a_typed_filter_joint_only_for_the
     assert_eq!(text(locked, "locked"), "true");
     assert_ne!(text(locked, "lockedUntil"), "null");
 
-    // TEST 12.5 leaves the main balance as a payment: spend-today on the partner's record.
     call(&b, OWNER, "testPartner.set", r#"{"bankRail":"test"}"#).ok();
     pay(
         &b,
@@ -542,7 +522,6 @@ fn lists_accounts_with_the_partner_figures_and_a_typed_filter_joint_only_for_the
     for a in &all {
         assert!(matches!(a.get("spendToday"), Some(Json::String(_))));
     }
-    // The member sees the pot shared with them as a joint account, the owner's.
     let theirs = accounts_of(&b, MEMBER, "joint");
     assert_eq!(theirs.len(), 1);
     assert_eq!(
@@ -584,14 +563,12 @@ fn a_locked_pot_refuses_a_move_a_move_on_a_quote_is_one_partner_move_per_dedupe_
     let pot = savings.iter().find(|a| text(a, "id") == s.savings).unwrap();
     assert_eq!(text(pot, "balance"), "25");
 
-    // The same dedupe id on another quote is a different instruction.
     let q2 = text(&quote(&b, OWNER, &main, &s.savings, "5").ok(), "quoteId");
     assert_eq!(
         make_move(&b, OWNER, &q2, "jb24-move-1").code(),
         "bank.idempotency_conflict"
     );
 
-    // A lost answer: the row stays pending, and the retry under the same id makes the move once.
     call(&b, OWNER, "testPartner.set", r#"{"nextReply":"lost"}"#).ok();
     assert_eq!(
         make_move(&b, OWNER, &q2, "jb24-move-2").code(),
@@ -606,7 +583,6 @@ fn a_locked_pot_refuses_a_move_a_move_on_a_quote_is_one_partner_move_per_dedupe_
         1
     );
 
-    // An expired quote and an unknown fee are refused by name, with nothing moved.
     db.client()
         .execute(
             "UPDATE bank.api_move_quotes SET valid_until = now() - interval '1 second' WHERE quote_id = $1",
@@ -624,7 +600,6 @@ fn a_locked_pot_refuses_a_move_a_move_on_a_quote_is_one_partner_move_per_dedupe_
         make_move(&b, OWNER, &text(&q3, "quoteId"), "jb24-move-4").code(),
         "bank.partner_fee_unknown"
     );
-    // Only a shared pot's owner takes money out of it.
     let joint = accounts_of(&b, MEMBER, "joint").remove(0);
     assert_eq!(
         quote(&b, MEMBER, &text(&joint, "id"), &main, "1").code(),
@@ -640,8 +615,6 @@ fn concurrent_first_calls_with_one_dedupe_id_are_one_move_row_and_one_partner_mo
     let b = bank(&db);
     let s = start(&b);
     let main = text(&s.main, "id");
-    // Each call carries the same dedupe id, so the row's partner_key (its second unique key) is the same too. A loser
-    // of the insert race must read the row that won, never fail on partner_key.
     for round in 0..25 {
         let qid = text(&quote(&b, OWNER, &main, &s.savings, "1").ok(), "quoteId");
         let dedupe = format!("jb24-move-race-{round}");
@@ -684,8 +657,6 @@ fn a_payment_with_no_rail_is_refused_rail_bank_with_its_intent_row_kept_with_the
     let b = bank(&db);
     let s = start(&b);
     let main = text(&s.main, "id");
-    // An API key never sends money off the platform: a payment out takes the person's own session after its second
-    // factor.
     let by_key = call_as(
         &b,
         OWNER,
@@ -757,8 +728,6 @@ fn concurrent_first_calls_with_one_idempotency_key_are_one_payment_row_and_every
     let b = bank(&db);
     let s = start(&b);
     let main = text(&s.main, "id");
-    // Each call carries the same key, so the row's partner_key (its second unique key) is the same too. A loser of the
-    // insert race must read the row that won, never fail on partner_key.
     for round in 0..25 {
         let key = format!("jb24-pay-race-{round}");
         let codes: Vec<String> = std::thread::scope(|scope| {
@@ -928,7 +897,6 @@ fn each_reported_state_change_is_one_signed_delivery_with_the_previous_and_curre
         "completed"
     );
 
-    // An endpoint that does not take a delivery: the attempt is kept with its answer.
     receiver.status.store(500, Ordering::SeqCst);
     let second = text(
         &pay(&b, OWNER, "jb24-hook-2", &main, "instant", "1").ok(),
@@ -950,4 +918,62 @@ fn each_reported_state_change_is_one_signed_delivery_with_the_previous_and_curre
         ["pending", "failed", "1", "500"]
     );
     assert_eq!(posts(&b), 0);
+}
+
+#[test]
+fn webhook_recovery_respects_the_default_pass_cap() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let receiver = hook();
+    let main = text(&start(&b).main, "id");
+    call(
+        &b,
+        OWNER,
+        "bankApi.createWebhook",
+        &format!(r#"{{"endpointId":"{}","url":"{}"}}"#, uuid(), receiver.url),
+    )
+    .ok();
+    call(&b, OWNER, "testPartner.set", r#"{"bankRail":"test"}"#).ok();
+
+    for n in 0..51 {
+        pay(&b, OWNER, &format!("webhook-cap-{n}"), &main, "ach", "1").ok();
+    }
+    let first = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(first.len(), 50);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 50);
+    let second = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 51);
+}
+
+#[test]
+fn lost_payment_reply_survives_a_rail_pause() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let main = text(&start(&b).main, "id");
+    let switches = |body: &str| call(&b, OWNER, "testPartner.set", body).ok();
+    let key = "lost-payment-rail-pause";
+    let attempt = || pay(&b, OWNER, key, &main, "ach", "10");
+
+    switches(r#"{"bankRail":"test","nextReply":"lost"}"#);
+    assert_eq!(attempt().code(), "bank.partner_reply_lost");
+    let partner_key = bank_api::pay_key(OWNER, key);
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+
+    switches(r#"{"bankRail":"none"}"#);
+    let _ = attempt();
+    switches(r#"{"bankRail":"test"}"#);
+
+    assert_eq!(text(&attempt().ok(), "state"), "pending");
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+    assert_eq!(
+        text(&accounts_of(&b, OWNER, "standard")[0], "balance"),
+        "90"
+    );
 }

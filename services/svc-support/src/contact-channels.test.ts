@@ -5,6 +5,7 @@ import { MemoryContactBook, contactFingerprint } from './contact-channels.js';
 import { MemoryStaffBook } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-contact-channels-test-secret-long-enough',
@@ -26,9 +27,9 @@ async function ctx(userId: string | null, scopes: string[]): Promise<Context> {
 async function desk() {
   const contact = new MemoryContactBook();
   const support = new SupportService(undefined, undefined, undefined, new MemoryStaffBook());
-  const router = createSupportRouter(support, undefined, undefined, support, contact);
+  const router = createSupportRouter(support, undefined, undefined, support, contact, undefined, undefined, founderApproves());
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
-    router.createCaller(await ctx(userId, scopes));
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
   await lead.staffAppoint({ userId: AGENT, role: 'agent', idempotencyKey: 'appoint-agent-1' });
@@ -88,10 +89,8 @@ describe('contact channels', () => {
   it('a change from a stale revision is refused, and a lost reply replayed is the first answer', async () => {
     const { contact, lead } = await desk();
     const first = await lead.setContactChannels({ ...set, expectedRevision: 0, email: 'help@example.test' });
-    // The reply was lost and the operator sends the same change again from the revision they read.
     expect(await lead.setContactChannels({ ...set, expectedRevision: 0, email: 'help@example.test' })).toEqual(first);
     expect(contact.log).toHaveLength(1);
-    // A different change from the same stale revision must not overwrite.
     await expect(lead.setContactChannels({ ...set, expectedRevision: 0, email: 'other@example.test' })).rejects.toMatchObject({
       code: 'CONFLICT',
       message: 'support.contact_revision_stale',

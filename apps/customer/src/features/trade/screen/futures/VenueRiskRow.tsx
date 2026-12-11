@@ -1,0 +1,59 @@
+import type { Ref } from 'react';
+import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
+import type { RunAction } from '../../venue/VenueKit';
+import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
+import { RiskStrip } from './RiskStrip';
+import type { NetAt, WhyUnknown } from './risk-strip';
+import { closeWorstPrice } from './close-prices';
+
+export interface VenueRiskRowProps {
+  status: VenueUp;
+  perps: VenueMarket[];
+  market: VenueMarket;
+  owner: string | null;
+  positions: VenuePosition[] | null;
+  orders: VenueOrder[];
+  netAt: NetAt;
+  whyUnknown: WhyUnknown;
+  run: RunAction;
+  heldKey: (venueClientOrderId: string) => string | undefined;
+  onSettled: () => void;
+  flattenHold?: Ref<FlattenHoldHandle>;
+}
+
+export function VenueRiskRow({
+  status,
+  perps,
+  market,
+  owner,
+  positions,
+  orders,
+  netAt,
+  whyUnknown,
+  run,
+  heldKey,
+  onSettled,
+  flattenHold,
+}: VenueRiskRowProps) {
+  return (
+    <div className="xd-risk-row">
+      <RiskStrip positions={positions ?? []} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
+      {owner ? (
+        <FlattenHold
+          positions={positions}
+          orders={orders}
+          markets={perps}
+          owner={owner}
+          run={run}
+          closeSlippageBps={status.closeSlippageBps ?? null}
+          closeWorst={closeWorstPrice}
+          cancelsPerAction={status.cancelsPerAction ?? null}
+          heldKey={heldKey}
+          venueName={status.venue.displayName}
+          onSettled={onSettled}
+          handle={flattenHold}
+        />
+      ) : null}
+    </div>
+  );
+}

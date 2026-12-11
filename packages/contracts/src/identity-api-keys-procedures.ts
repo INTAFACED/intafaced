@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `apiKeys.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_API_KEYS_REVOKE = defineProcedure({
@@ -33,9 +30,7 @@ export const IDENTITY_API_KEYS_CREATE = defineProcedure({
     name: z.string().min(1).max(64),
     scopes: z.array(z.string()).min(1),
     domainWhitelist: z.array(z.string()).optional(),
-    /** pay.public-api step 4 — sandbox keys route to the sandbox rail. */
     mode: z.enum(['live', 'sandbox']).optional(),
-    /** A TOTP code, passkey assertion or proof id verified in the last five minutes. */
     factorProof: optionalFactorProof,
   }),
   output: z.object({
@@ -51,7 +46,6 @@ export const IDENTITY_API_KEYS_CREATE = defineProcedure({
   ],
 });
 
-/** Limit required — omit never dumps API keys. */
 export const IDENTITY_API_KEYS_LIST = defineProcedure({
   ...base,
   name: 'identity.apiKeys.list',

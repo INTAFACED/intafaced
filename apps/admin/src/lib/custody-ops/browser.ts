@@ -1,4 +1,3 @@
-/** Browser hop for the custody approvals desk. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
 import { TASK_STATUSES, type CustodyTask, type CustodyTaskDetail, type Decision } from './model';
@@ -30,10 +29,6 @@ function refusalOf(raw: unknown): RefusalView {
   return UNKNOWN;
 }
 
-/**
- * The BFF has already checked every task against the contract schema; this keeps the fields a decision depends on honest, and
- * anything else is "outcome unknown". The browser does not load the schemas (the contracts root is not browser code).
- */
 function readTask(raw: unknown): CustodyTask | null {
   if (!isRecord(raw)) return null;
   const ok =
@@ -61,8 +56,7 @@ function readDetail(raw: unknown): CustodyTaskDetail | null {
   return rows ? (raw as unknown as CustodyTaskDetail) : null;
 }
 
-/** Strict: anything that is not exactly a known answer is "outcome unknown", never a success. */
-export function readDecisionReply(raw: unknown): DecisionReply {
+function readDecisionReply(raw: unknown): DecisionReply {
   if (isRecord(raw) && raw.ok === false) return { ok: false, refusal: refusalOf(raw) };
   if (isRecord(raw) && raw.ok === true && (raw.action === 'approve' || raw.action === 'reject' || raw.action === 'cancel')) {
     const task = readTask(raw.task);
@@ -71,7 +65,7 @@ export function readDecisionReply(raw: unknown): DecisionReply {
   return { ok: false, refusal: UNKNOWN };
 }
 
-export function readTaskReply(raw: unknown): TaskReply {
+function readTaskReply(raw: unknown): TaskReply {
   if (isRecord(raw) && raw.ok === false) return { ok: false, refusal: refusalOf(raw) };
   if (isRecord(raw) && raw.ok === true) {
     const task = readDetail(raw.task);

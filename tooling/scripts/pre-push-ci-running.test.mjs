@@ -25,7 +25,6 @@ test('a notice per replaced head with checks unfinished; none for a new branch, 
   );
 });
 
-// The script as the hook runs it, with a planted gh on PATH.
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'pre-push-ci-running.mjs');
 const run = (gh) => {
   const bin = mkdtempSync(join(tmpdir(), 'gh-'));

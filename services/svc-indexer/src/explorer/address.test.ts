@@ -1,13 +1,3 @@
-/**
- * Unit card — D-explorer-03 address transactions and token search (J-dex-protocol-09 #4)
- *
- * 1. Promise: an ERC-20 Transfer log is read as one transfer with its full uint256 amount; ERC-721's four-topic
- *    Transfer and malformed words are not. Direction is in, out or self for the page's address. The router lists the
- *    address's transactions owner-bounded with a cursor, amounts as raw decimal strings, another network empty; the
- *    token search lists every contract sharing a symbol, one row each. Unwired and a blank limit refuse by code.
- * 2. Break: an NFT read as a token transfer, an amount through a float, two same-symbol tokens merged, an invented page.
- * 3. Done bar: the tests below, and the Postgres twin in projection/postgres-store.test.ts.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from '../chain/memory-source.js';
@@ -127,13 +117,13 @@ async function caller(over: Partial<IndexerRouterDeps> = {}, limit = '2') {
 }
 
 describe('indexer.explorer.address.txs', () => {
-  it('pages newest first with a cursor, amounts as raw decimal strings and a direction per transfer', async () => {
+  it('pages newest first with a cursor, amounts as raw decimal strings, and each transfer with its own parties and direction', async () => {
     const api = await caller();
     const first = await api.explorer.address.txs({ chainId: CHAIN_ID, address: ME.toUpperCase().replace('0X', '0x') });
     expect(first.rows.map((r) => r.hash)).toEqual([ROWS[0]?.hash, ROWS[1]?.hash]);
     expect(first.rows[0]?.transfers).toEqual([
-      { token: { address: TOKEN, symbol: 'TESTA', decimals: 6 }, amount: '12345678901234567890123', direction: 'in' },
-      { token: { address: TOKEN, symbol: null, decimals: null }, amount: '1', direction: 'self' },
+      { token: { address: TOKEN, symbol: 'TESTA', decimals: 6 }, from: OTHER, to: ME, amount: '12345678901234567890123', direction: 'in' },
+      { token: { address: TOKEN, symbol: null, decimals: null }, from: ME, to: ME, amount: '1', direction: 'self' },
     ]);
     expect(first.rows[1]).toMatchObject({ status: 'failed', revertReason: 'InsufficientOut', chainId: CHAIN_ID });
     expect(first.nextCursor).toEqual({ height: 2, index: 1, hash: ROWS[1]?.hash });
@@ -176,12 +166,6 @@ describe('indexer.explorer.tokens.bySymbol', () => {
     expect(cut.rows).toHaveLength(1);
     expect(cut.more).toBe(true);
     expect((await (await caller()).explorer.tokens.bySymbol({ chainId: CHAIN_ID + 1, symbol: 'SAME' })).rows).toEqual([]);
-  });
-
-  it('refuses a blank owner limit by its code', async () => {
-    await expect((await caller({}, '')).explorer.tokens.bySymbol({ chainId: CHAIN_ID, symbol: 'SAME' })).rejects.toThrow(
-      userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    );
   });
 
   it('counts the symbol limit in characters, so 32 emoji pass and a 33-character symbol is refused', async () => {

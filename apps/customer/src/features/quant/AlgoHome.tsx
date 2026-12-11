@@ -8,7 +8,6 @@ import { QuantRooms } from './QuantRooms';
 import './algo.css';
 import { QUANT_QUICK_START } from '@intafaced/contracts/quant-quick-start-procedures';
 
-/** The Algo dev home: every room, the quick start ticked from the account's own stored rows, and its saved strategies. */
 export function AlgoHome({ paper = false }: { paper?: boolean }) {
   const { userId } = useSession();
   const { t } = algoCopy.useCopy();

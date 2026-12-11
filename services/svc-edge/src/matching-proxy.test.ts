@@ -493,7 +493,6 @@ describe('matching health read without the signing secret (J-cex-spot-20 #1)', (
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ venueHalted: false, restingOrders: 1, journalRecords: 2 });
-    // A control write is still refused by name: the health client never stands in for the signed one.
     const halt = await app.inject({
       method: 'POST',
       url: '/admin/trade-ops/matching/markets/BTC-USDT/halt',

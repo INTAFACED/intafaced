@@ -1,20 +1,5 @@
-/**
- * Unit card — IDENTITY_MAX_SUB_ACCOUNTS refuse-closed
- *
- * 1. Promise: blank / unset is unpublished (undefined). Owner-explicit 25
- *    parses as 25. Garbage / 0 / over-max refuse boot. env.ts has no .default(25).
- * 2. Break: z.coerce.number().default(25) makes blank look published.
- * 3. Done bar: production env.ts loadEnv (not a forked slice) + source pin.
- * 4. Class M
- * 5. Paths: env.ts via loadEnv at import (same as boot)
- * 6. RED: unset parses as 25, or .default(25) returns
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SECRET = 's'.repeat(32);
 
 const BASE_ENV = {
@@ -42,12 +27,6 @@ afterEach(() => {
 });
 
 describe('IDENTITY_MAX_SUB_ACCOUNTS refuse-closed', () => {
-  it('env.ts does not git-default 25', () => {
-    const envTs = readFileSync(join(HERE, 'env.ts'), 'utf8');
-    expect(envTs).not.toMatch(/IDENTITY_MAX_SUB_ACCOUNTS:[\s\S]{0,400}\.default\(25\)/);
-    expect(envTs).not.toMatch(/DEFAULT_MAX_SUB_ACCOUNTS/);
-  });
-
   it('unset is unpublished (not 25)', async () => {
     const parsed = await loadWith({});
     expect(parsed.IDENTITY_MAX_SUB_ACCOUNTS).toBeUndefined();

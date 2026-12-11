@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -26,7 +26,6 @@ const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
 };
 type Row = OrderPage['trades'][number];
 
-/** The order list read from the service: its own tab counts, keyset pages newest first, and the readable status it derives. */
 export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const [filter, setFilter] = useState<OrderFilter>('all');
   const tab = filter === 'all' ? undefined : TAB[filter];
@@ -43,7 +42,6 @@ export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: str
           </Button>
         }
       >
-        {/* A reload or another tab shows loading first, so each answer mounts its own pages afresh. */}
         <PayState resource={first.resource} retry={first.reload}>
           {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} />}
         </PayState>
@@ -98,7 +96,6 @@ function OrderPages({
   return (
     <>
       <OrderFilterTabs value={filter} counts={counts} onChange={onFilter} note={t('countsNote')} />
-      {/* Unread counts per page, so loading an older page reads only the orders it added. */}
       {pages.map((page, index) => (
         <PageUnread key={index} pay={pay} rows={page} onCounts={setUnread} />
       ))}
@@ -131,8 +128,7 @@ function PageUnread({
   rows: Row[];
   onCounts: (merge: (current: Record<string, UnreadCount>) => Record<string, UnreadCount>) => void;
 }) {
-  const counts = useUnreadCounts(pay, rows);
-  useEffect(() => onCounts((current) => ({ ...current, ...counts })), [counts, onCounts]);
+  useUnreadCounts(pay, rows, (tradeId, count) => onCounts((current) => ({ ...current, [tradeId]: count })));
   return null;
 }
 
@@ -195,7 +191,6 @@ function OrderRows({ userId, rows, unread }: { userId: string | null; rows: Row[
 const DAY_MS = 86_400_000;
 const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 
-/** The words for a typed export or receipt refusal, with the cap or reset time the service named; null for any other. */
 export function historyRefusal(
   result: Extract<ApiResult<unknown>, { ok: false }>,
   t: ReturnType<typeof orderHistoryCopy.useCopy>['t'],
@@ -218,7 +213,6 @@ export function historyRefusal(
   return null;
 }
 
-/** Export a date range as the service's CSV. The service caps the range and the rows; its file is saved as it came. */
 function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   const { t } = orderHistoryCopy.useCopy();
   const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));
@@ -228,7 +222,6 @@ function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   const run = async () => {
     setBusy(true);
     setResult(null);
-    // Whole UTC days: the range starts at the first day's midnight and takes in all of the last day.
     const range = { from: `${from}T00:00:00.000Z`, to: `${to}T23:59:59.999Z` };
     const answer = await pay.exportOrders(range);
     setBusy(false);
@@ -240,7 +233,7 @@ function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   return (
     <PaySection title={t('exportTitle')} description={t('exportBody')}>
       <form
-        className="lt-actions"
+        className="lt-field-row p2p-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           void run();

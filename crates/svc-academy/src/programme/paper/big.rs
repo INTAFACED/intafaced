@@ -1,19 +1,13 @@
-//! A signed integer of any width, for the drill valuation's sums (`simulated-result.ts` adds and multiplies bigint
-//! amounts with no width limit). A published price and size each fit `numeric(38,18)`, but their products and the sums
-//! of up to 256 of them do not fit an i128, and the TypeScript reports them exactly; so does this.
-
 use std::cmp::Ordering;
 
 use service_kit::money::Amount;
 
-/// Sign and magnitude; the magnitude is little-endian 32-bit limbs with no high zero limb (zero is empty).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Big {
     negative: bool,
     mag: Vec<u32>,
 }
 
-/// `10n ** 18n`.
 const SCALE: u64 = 1_000_000_000_000_000_000;
 
 fn trim(mut v: Vec<u32>) -> Vec<u32> {
@@ -43,7 +37,6 @@ fn mag_add(a: &[u32], b: &[u32]) -> Vec<u32> {
     trim(out)
 }
 
-/// `a - b` for `a >= b`.
 fn mag_sub(a: &[u32], b: &[u32]) -> Vec<u32> {
     let mut out = Vec::with_capacity(a.len());
     let mut borrow = 0i64;
@@ -76,7 +69,6 @@ fn mag_mul(a: &[u32], b: &[u32]) -> Vec<u32> {
             *slot = low(t);
             carry = t >> 32;
         }
-        // The product of an m- and an n-word number fits m + n words, so the carry always lands.
         for slot in out.iter_mut().skip(i + b.len()) {
             if carry == 0 {
                 break;
@@ -111,7 +103,6 @@ fn shl1(a: &mut Vec<u32>, bit_in: bool) {
     }
 }
 
-/// `(a / d, a % d)` on magnitudes, `d` nonzero: binary long division.
 fn mag_divmod(a: &[u32], d: &[u32]) -> (Vec<u32>, Vec<u32>) {
     let n = bit_len(a);
     let mut q = vec![0u32; a.len()];
@@ -165,10 +156,6 @@ impl Big {
         self.mag.is_empty()
     }
 
-    pub fn is_negative(&self) -> bool {
-        self.negative
-    }
-
     pub fn is_positive(&self) -> bool {
         !self.negative && !self.mag.is_empty()
     }
@@ -198,8 +185,6 @@ impl Big {
         )
     }
 
-    /// `divideScaled(numerator, denominator, 'half-up')`: the quotient rounded half away from zero; `None` for a zero
-    /// denominator (`MoneyError('Division by zero')`).
     pub fn divide_half_up(&self, d: &Big) -> Option<Big> {
         if d.is_zero() {
             return None;
@@ -219,14 +204,12 @@ impl Big {
         Big::from_amount(Amount::ONE)
     }
 
-    /// `mul(a, b, 'half-up')`: two scaled amounts multiplied.
     pub fn mul_scaled(&self, other: &Big) -> Big {
         self.mul(other)
             .divide_half_up(&Big::scale())
             .unwrap_or_else(Big::zero)
     }
 
-    /// `div(a, b, 'half-up')`: two scaled amounts divided; `None` when `b` is zero.
     pub fn div_scaled(&self, other: &Big) -> Option<Big> {
         self.mul(&Big::scale()).divide_half_up(other)
     }
@@ -259,7 +242,6 @@ impl Big {
         out
     }
 
-    /// `formatAmount`: the shortest decimal string, no trailing zeros, `-` for a negative.
     pub fn format_amount(&self) -> String {
         let (whole, frac) = mag_divmod(&self.mag, &mag_of_u128(u128::from(SCALE)));
         let sign = if self.negative { "-" } else { "" };

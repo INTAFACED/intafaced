@@ -15,22 +15,6 @@ import { effectiveState } from './campaigns.js';
 import type { CompetitionFillSource } from './competitions.js';
 import type { ParticipantSource } from './participants.js';
 
-/**
- * Lucky draws (CM-promotions-events-02, J-campaigns-12). A `draw` campaign gives each entrant chances for their activity:
- * its chances per fill for each fill the venue reports of an order they placed through INTAFACED after joining (our
- * builder fee above zero), counted once per fill, up to the cap for their user type (the verification level svc-identity
- * reports). Its prize table is paid from the campaign's budget.
- *
- * - The seed: 32 random bytes made here before the draw takes its first chance, and kept only in
- *   `campaigns.draw_seeds`. Everyone sees its commitment, SHA-256 of the seed. No door reads the seed itself.
- * - The entry list: each entrant as SHA-256 of their account id with their chances, in join order; its hash is shown as
- *   it stands, so after a draw anyone can check the list it was drawn from.
- * - The winners (`drawWinners`): a documented function of the seed and the entry list, so anyone can recompute them.
- * - Running and settling a draw wait for the owner's decision on chance-based rewards (OWNER 87). Until it is recorded,
- *   `run` and `settle` refuse `owner.decision` naming the question, write an audit row of the attempt and nothing else:
- *   no winner, no reward intent, nothing paid. No decision is recorded anywhere in this version, so nothing here draws.
- */
-
 type Sql = postgres.Sql;
 
 type DrawRow = {
@@ -53,25 +37,17 @@ const CLOSED_STATES: readonly CampaignState[] = ['ended', 'closed', 'archived'];
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-/** One line of the entry list: the entrant's id hashed, never shown in the clear, and their chances. */
 export interface DrawEntry {
   readonly entrant: string;
   readonly chances: number;
 }
 
-/** The entry list's hash: each entry as `<entrant>:<chances>`, in join order, one per line. */
 export function entryHashOf(entries: readonly DrawEntry[]): string {
   return sha256(entries.map((e) => `${e.entrant}:${e.chances}`).join('\n'));
 }
 
-/** An account id as the entry list names it. */
 export const entrantOf = (accountId: string) => sha256(`draw-entrant:${accountId.toLowerCase()}`);
 
-/**
- * The winners of a draw: for place r = 1, 2, ..., h = SHA-256(seed ":" entryHash ":" r), read as a number, picks chance
- * h mod (the chances still in the draw), counted along the entry list in order; the entrant holding it wins place r and
- * leaves the draw with all their chances. Fewer entrants with chances than places leaves the later places unwon.
- */
 export function drawWinners(seed: string, entries: readonly DrawEntry[], places: number): { rank: number; entrant: string }[] {
   const hash = entryHashOf(entries);
   const left = entries.filter((e) => e.chances > 0).map((e) => ({ ...e }));
@@ -90,10 +66,6 @@ export function drawWinners(seed: string, entries: readonly DrawEntry[], places:
   return out;
 }
 
-/**
- * Checks a draw anyone can recompute: the seed matches its commitment, the entry list matches the published entry hash,
- * and the winners drawn from them are the stored ones. A changed entry list fails at its hash.
- */
 export function verifyDraw(input: {
   seed: string;
   commitment: string;
@@ -144,7 +116,6 @@ export class DrawService {
     return row;
   }
 
-  /** The terms a live draw must have (the activation gate made sure); a row without them refuses. */
   private terms(row: DrawRow): Terms {
     const d = row.draw;
     const caps = DRAW_USER_TYPES.map((userType) => ({ userType, cap: d?.caps.find((c) => c.userType === userType)?.cap ?? null }));
@@ -154,7 +125,6 @@ export class DrawService {
     return { chancesPerFill: d.chancesPerFill, caps: caps as Terms['caps'], prizes: d.prizes };
   }
 
-  /** The seed's commitment, made once: the first touch of a draw makes its seed, before any chance is counted. */
   private async commitment(campaignId: string): Promise<string> {
     const seed = randomBytes(32).toString('hex');
     await this.sql`
@@ -165,7 +135,6 @@ export class DrawService {
     return kept!.commitment;
   }
 
-  /** Every entrant, in join order, with the chances and fills counted. */
   private entrants(campaignId: string): Promise<EntrantRow[]> {
     return this.sql<EntrantRow[]>`
       SELECT p.account_id, p.created_at AS joined_at, COALESCE(sum(c.chances), 0)::int AS chances, count(c.fill_id)::int AS fills
@@ -176,11 +145,6 @@ export class DrawService {
       ORDER BY p.created_at ASC, p.account_id ASC`;
   }
 
-  /**
-   * Reads one entrant's fills from the venue and counts each new one once, up to the cap for their user type as svc-identity
-   * reports it now. Fills from the later of the draw's start and the join, before now, count. A failed read is named,
-   * never counted as no activity.
-   */
   private async readEntrant(row: DrawRow, terms: Terms, entrant: Pick<EntrantRow, 'account_id' | 'joined_at'>): Promise<void> {
     await this.sql`
       INSERT INTO campaigns.draw_reads (campaign_id, account_id) VALUES (${row.id}, ${entrant.account_id})
@@ -208,7 +172,6 @@ export class DrawService {
       })
       .sort((a, b) => a.filledAt.localeCompare(b.filledAt) || a.fillId.localeCompare(b.fillId));
     await transaction(this.sql, async (tx) => {
-      // One count per entrant at a time, so two reads together never pass the cap.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`campaigns:draw-chances:${row.id}:${entrant.account_id}`}))`;
       const [held] = await tx<{ n: number }[]>`
         SELECT COALESCE(sum(chances), 0)::int AS n FROM campaigns.draw_chances
@@ -229,10 +192,10 @@ export class DrawService {
     });
   }
 
-  /** One pass over every open draw: each entrant's fills are read and counted. One draw failing never stops the others. */
   async tick(): Promise<void> {
     const rows = await this.sql<{ id: string }[]>`
-      SELECT id FROM campaigns.campaigns WHERE type = 'draw' AND state IN ('active', 'paused') ORDER BY id LIMIT 100`;
+      SELECT id FROM campaigns.campaigns WHERE type = 'draw' AND state IN ('scheduled', 'active', 'paused')
+        AND (state <> 'scheduled' OR starts_at <= ${this.now()}) ORDER BY id LIMIT 100`;
     for (const { id } of rows) {
       try {
         const row = await this.row(id);
@@ -246,11 +209,6 @@ export class DrawService {
     }
   }
 
-  /**
-   * Running or settling a draw (`ops.draw.run`, `ops.draw.settle`): refused `owner.decision` while the owner's decision on
-   * chance-based rewards is open, which in this version it always is. The attempt is audited with the operator and their
-   * reason; nothing else is written: no seed revealed, no winner, no reward intent.
-   */
   async refuseRun(input: { campaignId: string; actor: string; reason: string; action: 'run' | 'settle' }): Promise<never> {
     const row = await this.row(input.campaignId);
     await this.sql`
@@ -260,7 +218,6 @@ export class DrawService {
     throw new CampaignsError('owner.decision', DRAW_OWNER_QUESTION);
   }
 
-  /** The draw as the caller sees it. While it is open, the caller's own fills are read first, so a trade they just made shows. */
   async board(input: { campaignId: string; accountId: string }): Promise<DrawBoard> {
     const row = await this.row(input.campaignId);
     const terms = this.terms(row);

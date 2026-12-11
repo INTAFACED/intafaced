@@ -21,23 +21,16 @@ use crate::reconcile::{
 };
 use crate::status::{self, RECONCILE_ACTOR, RECONCILE_UNPROVEN_REASON};
 
-/// `ledgerReconciliationFailed`'s subject and version in the event catalogue.
 pub const DRIFT_SUBJECT: &str = "intafaced.ledger.reconciliation.failed";
-/// `ledgerReconciliationRunFailed`'s.
 pub const RUN_FAILED_SUBJECT: &str = "intafaced.ledger.reconciliation_run.failed";
 const EVENT_VERSION: i64 = 1;
-/// `DEFAULT_RECONCILE_MAX_CONSECUTIVE_INCOMPLETE`.
 pub const DEFAULT_MAX_CONSECUTIVE_INCOMPLETE: i64 = 3;
 
-/// The ledger's side of a run: its switch, its book, and where it tells the rest of the system.
 pub struct Reconciler<'a> {
     pub store: &'a Store,
     pub relay: FreezeRelay<'a>,
-    /// The switch this ledger's own posts enforce; the proof checks customer balances against the same one.
     pub custody: CustodyLayer,
-    /// `LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS`.
     pub statement_timeout_ms: i64,
-    /// The wall clock in milliseconds.
     pub now_ms: fn() -> i64,
     /// The operator controls' outside side, for the tick's due-controls run; none runs no controls.
     pub controls: Option<&'a dyn crate::controls::sources::Sources>,
@@ -47,7 +40,6 @@ fn coded(message: impl Into<String>, code: &str) -> StoreError {
     StoreError::new(message, Some(code))
 }
 
-/// `/^\d+(\.\d{1,18})?$/`, with the sign `signedAmountSchema` allows.
 fn decimal(s: &str, signed: bool) -> bool {
     let body = if signed {
         s.strip_prefix('-').unwrap_or(s)
@@ -62,7 +54,6 @@ fn decimal(s: &str, signed: bool) -> bool {
     digits(whole) && frac.is_none_or(|f| digits(f) && f.len() <= 18)
 }
 
-/// zod's `z.string().guid()`.
 fn guid(s: &str) -> bool {
     let parts: Vec<&str> = s.split('-').collect();
     parts.len() == 5
@@ -99,7 +90,6 @@ impl Reconciler<'_> {
             .map_err(|e| StoreError::new(e, None))
     }
 
-    /// `LedgerService.freeze(reason, actor)`: the switch, then every unpublished freeze intent.
     pub fn freeze(&self, reason: &str, actor: &str) -> Result<(), StoreError> {
         freeze::switch(self.store, &self.relay, Command::Freeze { reason, actor }).map(|_| ())
     }
@@ -148,11 +138,10 @@ impl Reconciler<'_> {
         let Some(d) = report.balances.drift.first() else {
             return Ok(());
         };
-        // The catalogue's check of the payload (`validatePayload`).
         let valid = guid(&d.account_id)
             && (1..=16).contains(&d.asset_id.chars().count())
-            && decimal(&d.cached, false)
-            && decimal(&d.replayed, false)
+            && decimal(&d.cached, true)
+            && decimal(&d.replayed, true)
             && decimal(&d.difference, true);
         if !valid {
             return Err(StoreError::new(
@@ -175,8 +164,6 @@ impl Reconciler<'_> {
         )
     }
 
-    /// `runScheduledReconciliation(sql, ledger, options)`: the run, then a finished mismatch's freeze. A freeze that did
-    /// not land is `ledger.reconcile_freeze_failed`, the one error the tick still tries to halt on.
     pub fn run_scheduled(&self, options: &SnapshotOptions<'_>) -> Result<SnapshotRun, StoreError> {
         let run =
             reconcile::run_snapshot(self.store, options).map_err(|e| StoreError::new(e, None))?;
@@ -191,25 +178,19 @@ impl Reconciler<'_> {
         Ok(run)
     }
 
-    /// The scheduled run with this ledger's own settings.
     pub fn run_scheduled_default(&self) -> Result<SnapshotRun, StoreError> {
         self.run_scheduled(&self.options())
     }
 }
 
-/// `ReconcileIncompleteAlert`: what an incomplete run announces. No money figures: the proof did not finish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteAlert {
     pub error_code: String,
-    /// A run's phase, or `tick` when the runner itself threw.
     pub phase: &'static str,
     pub consecutive_incomplete: i64,
     pub run_id: Option<String>,
 }
 
-/// What the tick needs from the ledger. Each `Option` method answers `None` where the ledger does not have it (the
-/// TypeScript's optional members): without `status` a failed freeze is never taken as a standing halt, without
-/// `last_verified` staleness is not reported, without `consecutive_incomplete` only this process counts.
 pub trait TickLedger {
     fn freeze(&self, reason: &str, actor: &str) -> Result<(), StoreError>;
     fn posting_enabled(&self) -> Option<Result<bool, StoreError>> {
@@ -243,7 +224,6 @@ impl TickLedger for Reconciler<'_> {
         Some(reconcile::read_last_verified(self.store))
     }
 
-    /// `alertReconciliationIncomplete`: `ledgerReconciliationRunFailed`, keyed by the run.
     fn alert_incomplete(&self, alert: &IncompleteAlert) -> Option<Result<(), StoreError>> {
         let key = format!(
             "ledger.reconcile.incomplete:{}:{}:{}:{}",
@@ -291,11 +271,9 @@ impl TickLedger for Reconciler<'_> {
     }
 }
 
-/// `ReconcileTickState`: one per process, for the life of the timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TickState {
     pub consecutive_incomplete: i64,
-    /// Ticks still to skip before the next attempt. Backoff lives across ticks, never inside one.
     pub skip_ticks: i64,
     pub booted_at_ms: i64,
 }
@@ -310,11 +288,8 @@ impl TickState {
     }
 }
 
-/// `ReconcileTickOptions`.
 pub struct TickOptions {
-    /// Report staleness past this many hours since the last ok run; none: no threshold.
     pub max_stale_hours: Option<i64>,
-    /// Freeze as `reconcile_unproven` once this many incomplete runs landed in a row.
     pub max_consecutive_incomplete: i64,
     pub now_ms: fn() -> i64,
 }
@@ -329,7 +304,6 @@ const ALERT_FAILED_LOG: &str =
 const STREAK_UNREADABLE_LOG: &str =
     "LEDGER RECONCILIATION STREAK UNREADABLE — using the in-memory incomplete count";
 
-/// `backoffTicks(n)`: after the n-th incomplete run in a row skip 0, 1, 3, 7, then 8 ticks.
 pub fn backoff_ticks(consecutive_incomplete: i64) -> i64 {
     if consecutive_incomplete <= 1 {
         return 0;
@@ -412,11 +386,9 @@ fn note_incomplete(
     };
     if streak >= max_consecutive_incomplete {
         if let Err(e) = freeze_as_reconciliation(ledger, RECONCILE_UNPROVEN_REASON) {
-            // Never back off away from a halt that did not land: the next tick retries.
             state.skip_ticks = 0;
             return Err(e);
         }
-        // Backoff stays on the in-memory count; the alert carries the larger streak.
         state.skip_ticks = backoff_ticks(state.consecutive_incomplete);
         let mut f = fields(state.skip_ticks);
         f.push(("frozenReason", Json::str(RECONCILE_UNPROVEN_REASON)));
@@ -428,8 +400,6 @@ fn note_incomplete(
     Ok(())
 }
 
-/// `runScheduledReconciliationTick(run, ledger, log, options)`. An error is a freeze that was due and did not land;
-/// the caller logs it and the next tick tries again.
 pub fn tick(
     run: &dyn Fn() -> Result<SnapshotRun, StoreError>,
     ledger: &dyn TickLedger,
@@ -452,7 +422,6 @@ pub fn tick(
     } else {
         match run() {
             Err(e) if e.code.as_deref() == Some(RECONCILE_FREEZE_FAILED) => {
-                // A mismatch was found and its freeze did not land: the one throw that still tries to halt posting.
                 freeze_as_reconciliation(ledger, RECONCILE_MISMATCH_REASON)?;
                 log.log("fatal", vec![("err", err_json(&e))], FROZEN_LOG);
             }
@@ -469,15 +438,17 @@ pub fn tick(
                 options.max_consecutive_incomplete,
             )?,
             Ok(SnapshotRun::Ok { .. }) => state.consecutive_incomplete = 0,
-            // Already frozen by the run. The page is this line.
-            Ok(SnapshotRun::Mismatch { report, .. }) => log.log(
-                "fatal",
-                vec![
-                    ("report", report.json()),
-                    ("snapshotted", Json::Bool(false)),
-                ],
-                FROZEN_LOG,
-            ),
+            Ok(SnapshotRun::Mismatch { report, .. }) => {
+                state.consecutive_incomplete = 0;
+                log.log(
+                    "fatal",
+                    vec![
+                        ("report", report.json()),
+                        ("snapshotted", Json::Bool(false)),
+                    ],
+                    FROZEN_LOG,
+                );
+            }
             Ok(SnapshotRun::Incomplete {
                 phase,
                 error_code,
@@ -502,7 +473,6 @@ pub fn tick(
     report_when_stale(ledger, log, state, options);
     match ledger.run_due_controls() {
         None => {}
-        // One control that failed leaves its period unrun; the next tick retries it.
         Some(Ok(failed)) => {
             for f in failed {
                 eprintln!("{}", f.line());
@@ -521,7 +491,6 @@ fn phase_name(p: Phase) -> &'static str {
     p.as_str()
 }
 
-/// `reportWhenStale`: on every tick, backed-off ones included, so backoff can never hide stale evidence.
 fn report_when_stale(
     ledger: &dyn TickLedger,
     log: &Logger,
@@ -552,7 +521,6 @@ fn report_when_stale(
     let Some(max) = options.max_stale_hours else {
         return;
     };
-    // Never verified: from the first recorded attempt, else from this process's boot.
     let since = last
         .at_ms
         .or(last.first_attempt_ms)
@@ -594,5 +562,53 @@ mod tests {
         assert!(!decimal("1.0000000000000000001", true));
         assert!(guid("55555555-5555-4555-8555-555555555555"));
         assert!(!guid("55555555-5555-4555-8555-55555555555"));
+    }
+
+    #[test]
+    fn a_treasury_drift_below_zero_still_pages() {
+        let store = Store::Down("unused".to_owned());
+        let bus = crate::freeze::MemoryBus::default();
+        let reconciler = Reconciler {
+            store: &store,
+            relay: FreezeRelay {
+                bus: &bus,
+                producer: "svc-ledger".to_owned(),
+                now_ms: || 1_700_000_000_000,
+            },
+            custody: CustodyLayer::Off,
+            statement_timeout_ms: reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
+            now_ms: || 1_700_000_000_000,
+            controls: None,
+        };
+        let report = Report {
+            ok: false,
+            ran_at_ms: 1_700_000_000_000,
+            balances: crate::reconcile::Balances {
+                ok: false,
+                drift: vec![crate::reconcile::Drift {
+                    account_id: "55555555-5555-4555-8555-555555555555".to_owned(),
+                    asset_id: "USDT".to_owned(),
+                    cached: "-9".to_owned(),
+                    replayed: "-10".to_owned(),
+                    difference: "1".to_owned(),
+                }],
+                accounts_checked: 2,
+            },
+            chain: crate::reconcile::Chain::Ok { length: 1 },
+            totals: vec![("USDT".to_owned(), "1".to_owned())],
+            unbalanced_assets: vec!["USDT".to_owned()],
+            result: crate::reconcile::ProofWord::Mismatch,
+            customer_balances: None,
+            incomplete_checks: Vec::new(),
+            corrupt_amount_fields: Vec::new(),
+        };
+        let published = reconciler.publish_drift(&report);
+        assert!(
+            published.is_ok(),
+            "{:?}",
+            published.err().map(|e| e.message)
+        );
+        let pages = bus.emitted(DRIFT_SUBJECT);
+        assert_eq!(pages.len(), 1);
     }
 }

@@ -4,11 +4,6 @@ import { supportMailto, useSupportContact } from '../more';
 import { usePartnerSettings } from './partner-settings';
 import { pagesCopy } from './public-pages-copy';
 
-/**
- * /partner on the reading template: where a partnership enquiry goes. The form is on the invitation site at the founders'
- * join address; this page points at it, or at the support email, or says neither is set. Programme terms show only when the
- * founders publish them.
- */
 export function PartnerPage() {
   const copy = pagesCopy.useCopy();
   const settings = usePartnerSettings();

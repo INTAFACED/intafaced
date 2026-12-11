@@ -3,19 +3,11 @@ import type { EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import { houseFees, userAvailable } from '../accounts.js';
 
-/**
- * A posted fill fee is not deleted. The correction is a second balanced entry
- * under a new idempotency key. It moves the excess fee from house trade fees
- * back to the user who was charged. It does not edit `trade.fill`.
- */
 export interface TradeFillFeeCorrectionInput {
   fillId: string;
-  /** Caller-supplied id. The key is not `trade.fill:<fillId>`. */
   correctionId: string;
-  /** User who was charged the fee that is being given back. */
   userId: string;
   assetId: string;
-  /** Excess already inside the posted fill. Positive. */
   difference: Amount;
 }
 
@@ -56,10 +48,6 @@ export function tradeFillFeeCorrection(input: TradeFillFeeCorrectionInput): Post
   };
 }
 
-/**
- * An operator cannot change the price or quantity of a posted fill in place.
- * A fee correction is a different post and a new key. This call posts nothing.
- */
 export function refusePostedFillPriceEdit(_input: { fillId: string; price?: Amount; qty?: Amount }): never {
   throw new InvalidEntryError('A posted fill price or quantity cannot be changed in place');
 }

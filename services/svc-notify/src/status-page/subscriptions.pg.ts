@@ -1,8 +1,14 @@
-/** Postgres store for status subscriptions (SP-status-04), on the tables of 0028_notify_status_subscriptions.sql. */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { StatusSubscriberState } from '@intafaced/contracts';
-import type { Delivery, DeliveryStatus, Subscriber, SubscriberSummary, SubscriptionStore } from './subscriptions.js';
+import {
+  attemptsSpent,
+  type Delivery,
+  type DeliveryStatus,
+  type Subscriber,
+  type SubscriberSummary,
+  type SubscriptionStore,
+} from './subscriptions.js';
 
 type SubscriberRow = {
   id: string;
@@ -100,20 +106,17 @@ export class SqlSubscriptionStore implements SubscriptionStore {
 
   async countAndRecordRequest(email: string, since: Date, at: Date): Promise<number> {
     return this.sql.begin(async (tx) => {
-      // One address at a time, so two requests at once cannot both read the count below the limit.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`status-subscribe:${email}`}))`;
       const [counted] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM notify.status_subscribe_requests WHERE email = ${email} AND requested_at >= ${since}
       `;
       await tx`INSERT INTO notify.status_subscribe_requests (email, requested_at) VALUES (${email}, ${at})`;
-      // Rows older than the window count for nothing.
       await tx`DELETE FROM notify.status_subscribe_requests WHERE email = ${email} AND requested_at < ${since}`;
       return counted!.n;
     }) as Promise<number>;
   }
 
   async useChallenge(tokenHash: string, at: Date, expiredBefore: Date): Promise<boolean> {
-    // A challenge older than the link lifetime already fails its signature check, so its spent row can go.
     await this.sql`DELETE FROM notify.status_challenges_used WHERE used_at < ${expiredBefore}`;
     const rows = await this.sql`
       INSERT INTO notify.status_challenges_used (token_hash, used_at) VALUES (${tokenHash}, ${at}) ON CONFLICT DO NOTHING RETURNING token_hash
@@ -143,7 +146,7 @@ export class SqlSubscriptionStore implements SubscriptionStore {
   async settleDelivery(key: string, status: DeliveryStatus, refusalCode: string | null, at: Date, lease?: Date): Promise<void> {
     await this.sql`
       UPDATE notify.status_deliveries
-      SET status = ${status}, refusal_code = ${refusalCode}, attempts = attempts + 1, updated_at = ${at}, claimed_until = NULL
+      SET status = ${status}, refusal_code = ${refusalCode}, attempts = attempts + ${attemptsSpent(status)}, updated_at = ${at}, claimed_until = NULL
       WHERE key = ${key} AND status NOT IN ('accepted', 'refused')
         AND ${lease === undefined ? this.sql`TRUE` : this.sql`claimed_until = ${lease}`}
     `;

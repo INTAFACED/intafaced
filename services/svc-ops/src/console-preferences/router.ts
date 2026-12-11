@@ -39,14 +39,12 @@ function storeOf(deps: PreferencesDeps): PreferenceStore {
 const refusal = (code: 'BAD_REQUEST' | 'CONFLICT', err: OpsError) =>
   new TRPCError({ code, message: `${err.code} — ${err.message}`, cause: err });
 
-/** The four levels for one founder, and for each preference the most specific level that sets it. */
 function view(userId: string, org: StoredLevel, mine: StoredLevel, asOf: string): Preferences {
   return {
     personId: userId,
     levels: {
       server: { values: { ...SERVER_PREFERENCES } },
       organisation: org,
-      // The staff directory names no team for a founder, so this level holds nothing and cannot be set.
       team: { values: UNSET_PREFERENCES, blocker: PREFERENCES_TEAM_UNASSIGNED },
       person: mine,
     },
@@ -55,13 +53,6 @@ function view(userId: string, org: StoredLevel, mine: StoredLevel, asOf: string)
   };
 }
 
-/**
- * `preferences.get` (`admin:read`): the caller's console preferences at every level, and the ones in force.
- * `preferences.set` (`admin:write`): replace the organisation's values, or the caller's own (never another founder's), from
- * the revision the caller read. The team level refuses `ops.preferences_team_unassigned`; a value the console does not take
- * refuses `ops.preference_invalid`; a level saved since it was read refuses `ops.preferences_stale`.
- * No money moves; preferences change how the console looks and opens, never what it may do.
- */
 export function createPreferencesRouter(deps: PreferencesDeps) {
   return router({
     get: mountRecord(

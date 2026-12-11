@@ -1,9 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-/**
- * Whether `region` is narrower than what it holds (`content`), kept up to date as either resizes: the one browser
- * listener a wide figure needs to offer its own scroll. The region starts scrolled to its start each time `key` changes.
- */
 export function useOverflows(region: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>, key: unknown): boolean {
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {

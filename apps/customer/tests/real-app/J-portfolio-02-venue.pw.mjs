@@ -494,154 +494,172 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
   test.setTimeout(420_000);
   const s = state();
   const owner = privateKeyToAccount(s.walletKey).address.toLowerCase();
-
-  // TEST 0.05 BTC arrives in the person's own venue account from outside, by the TEST venue's deposit control (keyed by
-  // a chain-transfer-shaped reference, so a replay credits nothing): no trade, so no cost is known.
-  const ref = `84532:0x${randomBytes(32).toString('hex')}:0`;
-  expect(await testDeposit(owner, 'BTC', ARRIVED, ref)).toBe(true);
-  expect(toUnits((await venueBalance(owner, 'BTC')).total)).toBe(toUnits(ARRIVED));
-  // The venue's own record of it: one credit from outside, 0.05 BTC.
-  const arrivals = (await venueRecord(owner, '/arrivals')).value;
-  expect(arrivals).toEqual([expect.objectContaining({ arrivalId: ref, kind: 'deposit', asset: 'BTC', amount: ARRIVED })]);
-
-  // Another TEST trader rests a buy of 0.02 BTC one tick over the venue's best bid, so the sale below meets it at once.
-  const { body: markets } = await testVenue('/markets', {});
-  const market = markets.value.find((m) => m.symbol === SYMBOL);
-  expect(market, JSON.stringify(markets).slice(0, 300)).toBeTruthy();
-  const tick = toUnits(market.tickSize);
-  // The venue's own best bid and ask, read straight from the TEST venue.
-  const best = await testVenue('/best-prices', { symbol: SYMBOL });
-  expect(best.status, JSON.stringify(best.body)).toBe(200);
-  expect(best.body.value.bid && best.body.value.ask, `the TEST venue has a two-sided book on ${SYMBOL}`).toBeTruthy();
-  const bid = toUnits(best.body.value.bid);
-  const ask = toUnits(best.body.value.ask);
-  const price = bid + tick < ask ? bid + tick : bid;
-  const buyer = `${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}-${owner.slice(2, 10)}`;
-  await testVenue('/test/deposit', {
-    account: await venueAccount(otherTraderKey(buyer).address),
-    asset: 'USDC',
-    amount: '10000',
-    depositRef: `seed:${buyer}:USDC`,
-  });
-  const rested = await otherTraderRun(buyer, {
-    kind: 'place_order',
-    symbol: SYMBOL,
-    side: 'buy',
-    type: 'limit',
-    amount: SOLD,
-    price: fromUnits(price),
-    timeInForce: 'GTC',
-    reduceOnly: false,
-    clientOrderKey: `order:${buyer}:pf2-bid`,
-    builderFee: null,
-  });
-  expect(rested.definite && rested.accepted, JSON.stringify(rested)).toBe(true);
-
-  // The person sells 0.02 of those coins on the venue desk, a limit sell at that bid, signed in their own wallet.
-  const since = new Date(Date.now() - 1_000).toISOString();
-  const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
-  expect(wallet.address.toLowerCase()).toBe(owner);
-  await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(1).fill(fromUnits(price));
-  const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
-  await page.getByRole('textbox', { name: 'Amount', exact: true }).nth(1).fill(SOLD);
-  expect((await preview).status()).toBe(200);
-  await page.getByRole('button', { name: 'Sell BTC', exact: true }).click();
-  const sheet = reviewSheet(page);
-  await expect(sheet).toBeVisible();
-  // A sell carries our builder fee: the wallet approves it first, then Confirm sell signs the order.
-  const approve = sheet.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true });
-  if (await approve.isVisible()) {
-    await approve.click();
-    await continueInWallet(page);
-    await expect(sheet.getByRole('button', { name: 'Confirm sell', exact: true })).toBeEnabled({ timeout: 20_000 });
-  }
-  await confirm(page, 'sell');
-  await continueInWallet(page);
-  const sells = async () => (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === SYMBOL && f.side === 'sell');
-  await expect.poll(async () => fromUnits((await sells()).reduce((sum, f) => sum + toUnits(f.amount), 0n)), { timeout: 30_000 }).toBe(SOLD);
-  // The venue's own record: 0.03 BTC left, and what the sale paid.
-  await expect.poll(async () => fromUnits(toUnits((await venueBalance(owner, 'BTC')).total)), { timeout: 15_000 }).toBe(LEFT);
-  const proceeds = (await sells()).reduce((sum, f) => sum + proceedsOf(f), 0n);
-  expect(proceeds).toBeGreaterThan(0n);
-
-  // Profit and loss: the sale drew on the coins that arrived, whose cost is unknown, so its result is unknown and the
-  // whole 0.02 is named as sold with no cost (Missing cost, PF-cost-basis-04).
-  const main = await pnl(page);
-  const sale = main.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first();
-  await expect(sale).toBeVisible({ timeout: 30_000 });
-  await expect(sale.locator('td').nth(0)).toHaveText(SOLD);
-  await expect(sale.locator('td').nth(1)).toHaveText(usd(proceeds));
-  await expect(sale.locator('td').nth(2)).toHaveText('Not known');
-  await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
-  await expect(sale.locator('[data-col="result"] [data-effect="unknown-share"]')).toHaveCount(1);
-  // Never a made-up cost: the realised total is blank while one sale's result is unknown.
-  await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
-  await expect(main.getByRole('list', { name: 'Why some figures are not known', exact: true })).toBeVisible();
-  // The 0.03 BTC still held has no recorded cost either: unknown, never zero.
-  const btc = main.locator('tr[data-asset="BTC"]');
-  await expect(btc).toHaveCount(1);
-  await expect(btc.locator('td').first()).toHaveText(LEFT);
-  await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
-
-  // Unless the person enters it: a TEST price of 50000 per BTC for the coins that arrived. The sale then has a cost (0.02
-  // at 50000 = $1,000.00) and a result (what the sale paid less that), both labelled customer-entered; the 0.03 still
-  // held costs $1,500.00; and the realised total is no longer blank: it is that one result.
-  const costSold = (toUnits(SOLD) * toUnits(ENTERED)) / ONE;
-  const result = proceeds - costSold;
-  const missingCard = main.getByRole('region', { name: 'Missing cost', exact: true });
-  await missingCard.getByRole('button', { name: 'Enter a cost', exact: true }).click();
-  const form = missingCard.getByRole('form', { name: 'Enter a cost for this lot', exact: true });
-  await form.getByLabel('Price you paid per BTC, in USD', { exact: true }).fill(ENTERED);
-  await form.getByLabel('Where this price comes from', { exact: true }).fill('TEST receipt');
-  await form.getByRole('button', { name: 'Save price', exact: true }).click();
-  await expect(page.getByTestId('basis-notice')).toHaveText('Price saved. The figures use it, marked customer-entered.');
-  await expect(sale.locator('td').nth(1)).toHaveText(usd(proceeds));
-  await expect(sale.locator('td').nth(2)).toHaveText(usd(costSold));
-  await expect(sale.locator('[data-col="result"]')).toContainText(usd(result, true));
-  await expect(sale.locator('[data-col="result"] [data-label="customer-entered"]')).toHaveText('Customer-entered');
-  await expect(btc.locator('[data-col="cost"]')).toHaveText(usd((toUnits(LEFT) * toUnits(ENTERED)) / ONE));
-  await expect(main.locator('[data-figure="realised"]')).toHaveText(usd(result, true));
-
-  // Taking the price back, on the lot it was entered for, makes the cost unknown again and the total blank again.
-  const btcBook = await pnl(page, '?asset=BTC');
-  const pricedLot = btcBook
-    .getByRole('region', { name: 'Lots', exact: true })
-    .locator('tbody tr')
-    .filter({ has: page.locator('[data-label="customer-entered"]') });
-  await expect(pricedLot).toHaveCount(1);
-  await pricedLot.getByRole('button', { name: 'Remove my price', exact: true }).click();
-  await expect(page.getByTestId('basis-notice')).toHaveText('Price removed. That lot’s cost is unknown again.');
-  await expect(pricedLot).toHaveCount(0);
-  await pnl(page);
-  await expect(sale.locator('td').nth(2)).toHaveText('Not known');
-  await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
-  await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
-  await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
-
-  // With balances hidden (the eye, the account's own choice) the quantity inside that sentence is masked too, as every
-  // figure on the page is. The eye is pressed on Home, where a venue account's wallet stays connected (as
-  // J-home-ia-01-venue does); on Money with the venue door on it was redrawn under the click (run 43613224113).
-  const eye = async (name) => {
-    await page.goto('/');
-    const button = page.getByRole('button', { name }).first();
-    await expect(button).toBeVisible({ timeout: 30_000 });
-    const written = page.waitForResponse((res) => res.url().includes('preferences.set') && res.request().method() === 'POST', {
-      timeout: 30_000,
-    });
-    await button.click({ timeout: 30_000 });
-    expect((await written).status()).toBe(200);
-  };
-  await eye('Hide balances');
+  // This step proves arrived-coin cost basis on a venue that reports `/arrivals` (strict real-venue mode refuses
+  // arrivals `not_offered` by default); enable arrivals for this step only and restore in finally.
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
   try {
-    const hidden = await pnl(page);
-    await expect(hidden.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first().locator('[data-effect="unknown-share"]')).toHaveText(
-      'Unknown share: •••• BTC sold with no cost',
-    );
-  } finally {
-    await eye('Show balances');
-  }
+    // TEST 0.05 BTC arrives in the person's own venue account from outside, by the TEST venue's deposit control (keyed by
+    // a chain-transfer-shaped reference, so a replay credits nothing): no trade, so no cost is known.
+    const ref = `84532:0x${randomBytes(32).toString('hex')}:0`;
+    expect(await testDeposit(owner, 'BTC', ARRIVED, ref)).toBe(true);
+    expect(toUnits((await venueBalance(owner, 'BTC')).total)).toBe(toUnits(ARRIVED));
+    // The venue's own record of it: one credit from outside, 0.05 BTC.
+    const arrivals = (await venueRecord(owner, '/arrivals')).value;
+    expect(arrivals).toEqual([expect.objectContaining({ arrivalId: ref, kind: 'deposit', asset: 'BTC', amount: ARRIVED })]);
 
-  // The venue's own record is untouched by any of it: the price is the person's note in the indicator, nothing moved.
-  expect(fromUnits(toUnits((await venueBalance(owner, 'BTC')).total))).toBe(LEFT);
+    // Another TEST trader rests a buy of 0.02 BTC one tick over the venue's best bid, so the sale below meets it at once.
+    const { body: markets } = await testVenue('/markets', {});
+    const market = markets.value.find((m) => m.symbol === SYMBOL);
+    expect(market, JSON.stringify(markets).slice(0, 300)).toBeTruthy();
+    const tick = toUnits(market.tickSize);
+    // The venue's own best bid and ask, read straight from the TEST venue.
+    const best = await testVenue('/best-prices', { symbol: SYMBOL });
+    expect(best.status, JSON.stringify(best.body)).toBe(200);
+    expect(best.body.value.bid && best.body.value.ask, `the TEST venue has a two-sided book on ${SYMBOL}`).toBeTruthy();
+    const bid = toUnits(best.body.value.bid);
+    const ask = toUnits(best.body.value.ask);
+    const price = bid + tick < ask ? bid + tick : bid;
+    const buyer = `${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}-${owner.slice(2, 10)}`;
+    await testVenue('/test/deposit', {
+      account: await venueAccount(otherTraderKey(buyer).address),
+      asset: 'USDC',
+      amount: '10000',
+      depositRef: `seed:${buyer}:USDC`,
+    });
+    const rested = await otherTraderRun(buyer, {
+      kind: 'place_order',
+      symbol: SYMBOL,
+      side: 'buy',
+      type: 'limit',
+      amount: SOLD,
+      price: fromUnits(price),
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:${buyer}:pf2-bid`,
+      builderFee: null,
+    });
+    expect(rested.definite && rested.accepted, JSON.stringify(rested)).toBe(true);
+
+    // The person sells 0.02 of those coins on the venue desk, a limit sell at that bid, signed in their own wallet.
+    const since = new Date(Date.now() - 1_000).toISOString();
+    const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
+    expect(wallet.address.toLowerCase()).toBe(owner);
+    await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
+    // The ticket shows one side at a time: Sell first.
+    await page
+      .getByTestId('dk-order')
+      .getByRole('group', { name: 'Buy or sell', exact: true })
+      .getByRole('button', { name: 'Sell', exact: true })
+      .click();
+    await page
+      .locator('form[data-testid="dk-form"][data-side="sell"]')
+      .getByRole('textbox', { name: 'Price', exact: true })
+      .fill(fromUnits(price));
+    const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
+    await page.locator('form[data-testid="dk-form"][data-side="sell"]').getByRole('textbox', { name: 'Amount', exact: true }).fill(SOLD);
+    expect((await preview).status()).toBe(200);
+    await page.locator('form[data-testid="dk-form"][data-side="sell"]').getByRole('button', { name: 'Sell BTC', exact: true }).click();
+    const sheet = reviewSheet(page);
+    await expect(sheet).toBeVisible();
+    // A sell carries our builder fee: the wallet approves it first, then Confirm sell signs the order.
+    const approve = sheet.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true });
+    if (await approve.isVisible()) {
+      await approve.click();
+      await continueInWallet(page);
+      await expect(sheet.getByRole('button', { name: 'Confirm sell', exact: true })).toBeEnabled({ timeout: 20_000 });
+    }
+    await confirm(page, 'sell');
+    await continueInWallet(page);
+    const sells = async () => (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === SYMBOL && f.side === 'sell');
+    await expect
+      .poll(async () => fromUnits((await sells()).reduce((sum, f) => sum + toUnits(f.amount), 0n)), { timeout: 30_000 })
+      .toBe(SOLD);
+    // The venue's own record: 0.03 BTC left, and what the sale paid.
+    await expect.poll(async () => fromUnits(toUnits((await venueBalance(owner, 'BTC')).total)), { timeout: 15_000 }).toBe(LEFT);
+    const proceeds = (await sells()).reduce((sum, f) => sum + proceedsOf(f), 0n);
+    expect(proceeds).toBeGreaterThan(0n);
+
+    // Profit and loss: the sale drew on the coins that arrived, whose cost is unknown, so its result is unknown and the
+    // whole 0.02 is named as sold with no cost (Missing cost, PF-cost-basis-04).
+    const main = await pnl(page);
+    const sale = main.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first();
+    await expect(sale).toBeVisible({ timeout: 30_000 });
+    await expect(sale.locator('td').nth(0)).toHaveText(SOLD);
+    await expect(sale.locator('td').nth(1)).toHaveText(usd(proceeds));
+    await expect(sale.locator('td').nth(2)).toHaveText('Not known');
+    await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
+    await expect(sale.locator('[data-col="result"] [data-effect="unknown-share"]')).toHaveCount(1);
+    // Never a made-up cost: the realised total is blank while one sale's result is unknown.
+    await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
+    await expect(main.getByRole('list', { name: 'Why some figures are not known', exact: true })).toBeVisible();
+    // The 0.03 BTC still held has no recorded cost either: unknown, never zero.
+    const btc = main.locator('tr[data-asset="BTC"]');
+    await expect(btc).toHaveCount(1);
+    await expect(btc.locator('td').first()).toHaveText(LEFT);
+    await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
+
+    // Unless the person enters it: a TEST price of 50000 per BTC for the coins that arrived. The sale then has a cost (0.02
+    // at 50000 = $1,000.00) and a result (what the sale paid less that), both labelled customer-entered; the 0.03 still
+    // held costs $1,500.00; and the realised total is no longer blank: it is that one result.
+    const costSold = (toUnits(SOLD) * toUnits(ENTERED)) / ONE;
+    const result = proceeds - costSold;
+    const missingCard = main.getByRole('region', { name: 'Missing cost', exact: true });
+    await missingCard.getByRole('button', { name: 'Enter a cost', exact: true }).click();
+    const form = missingCard.getByRole('form', { name: 'Enter a cost for this lot', exact: true });
+    await form.getByLabel('Price you paid per BTC, in USD', { exact: true }).fill(ENTERED);
+    await form.getByLabel('Where this price comes from', { exact: true }).fill('TEST receipt');
+    await form.getByRole('button', { name: 'Save price', exact: true }).click();
+    await expect(page.getByTestId('basis-notice')).toHaveText('Price saved. The figures use it, marked customer-entered.');
+    await expect(sale.locator('td').nth(1)).toHaveText(usd(proceeds));
+    await expect(sale.locator('td').nth(2)).toHaveText(usd(costSold));
+    await expect(sale.locator('[data-col="result"]')).toContainText(usd(result, true));
+    await expect(sale.locator('[data-col="result"] [data-label="customer-entered"]')).toHaveText('Customer-entered');
+    await expect(btc.locator('[data-col="cost"]')).toHaveText(usd((toUnits(LEFT) * toUnits(ENTERED)) / ONE));
+    await expect(main.locator('[data-figure="realised"]')).toHaveText(usd(result, true));
+
+    // Taking the price back, on the lot it was entered for, makes the cost unknown again and the total blank again.
+    const btcBook = await pnl(page, '?asset=BTC');
+    const pricedLot = btcBook
+      .getByRole('region', { name: 'Lots', exact: true })
+      .locator('tbody tr')
+      .filter({ has: page.locator('[data-label="customer-entered"]') });
+    await expect(pricedLot).toHaveCount(1);
+    await pricedLot.getByRole('button', { name: 'Remove my price', exact: true }).click();
+    await expect(page.getByTestId('basis-notice')).toHaveText('Price removed. That lot’s cost is unknown again.');
+    await expect(pricedLot).toHaveCount(0);
+    await pnl(page);
+    await expect(sale.locator('td').nth(2)).toHaveText('Not known');
+    await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
+    await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
+    await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
+
+    // With balances hidden (the eye, the account's own choice) the quantity inside that sentence is masked too, as every
+    // figure on the page is. The eye is pressed on Home, where a venue account's wallet stays connected (as
+    // J-home-ia-01-venue does); on Money with the venue door on it was redrawn under the click (run 43613224113).
+    const eye = async (name) => {
+      await page.goto('/');
+      const button = page.getByRole('button', { name }).first();
+      await expect(button).toBeVisible({ timeout: 30_000 });
+      const written = page.waitForResponse((res) => res.url().includes('preferences.set') && res.request().method() === 'POST', {
+        timeout: 30_000,
+      });
+      await button.click({ timeout: 30_000 });
+      expect((await written).status()).toBe(200);
+    };
+    await eye('Hide balances');
+    try {
+      const hidden = await pnl(page);
+      await expect(hidden.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first().locator('[data-effect="unknown-share"]')).toHaveText(
+        'Unknown share: •••• BTC sold with no cost',
+      );
+    } finally {
+      await eye('Show balances');
+    }
+
+    // The venue's own record is untouched by any of it: the price is the person's note in the indicator, nothing moved.
+    expect(fromUnits(toUnits((await venueBalance(owner, 'BTC')).total))).toBe(LEFT);
+  } finally {
+    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
+  }
 });

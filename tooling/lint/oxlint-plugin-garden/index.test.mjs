@@ -1,6 +1,3 @@
-// The garden rules on planted files: each fires on its weed, names its fix, and stays quiet on the clean form.
-// Runs with every other tooling test (tooling/scripts/tooling-tests.mjs). The root config is read as it is, so a rule
-// switched off or a broken plugin shows here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +11,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const CONFIG = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
 
-/** Lint planted files with the root config (its plugin path made absolute); returns oxlint's unix-format lines. */
 function lint(files) {
   const dir = mkdtempSync(join(tmpdir(), 'garden-'));
   try {
@@ -63,8 +59,14 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
   assert.ok(has(out, 'reasonless.ts', 'garden(require-suppression-reason)'), out.join('\n'));
   assert.ok(has(out, 'src/wait.test.ts', 'garden(no-real-clock-wait-in-tests)'), out.join('\n'));
   assert.ok(
-    out.some((l) => l.includes('no-real-clock-wait-in-tests') && l.includes('useFakeTimers') && l.includes('agePast')),
-    'the wait message names the fix: a fake clock in a unit test, the TEST age door in a journey',
+    out.some(
+      (l) =>
+        l.includes('no-real-clock-wait-in-tests') &&
+        l.includes('useFakeTimers') &&
+        l.includes('agePast') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;'),
+    ),
+    'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
   );
   assert.ok(has(out, 'page.pw.mjs', 'garden(no-wait-for-timeout)'), out.join('\n'));
   assert.ok(
@@ -72,12 +74,13 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-wait-for-timeout') &&
         l.includes(
-          'agePast (the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank have the door today',
+          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
         ) &&
         l.includes('locator, response or event') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
     ),
-    'the waitForTimeout message names the TEST age door, the event, and how to keep a wait that proves nothing happens',
+    'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
   );
   assert.ok(has(out, 'any.ts', 'no-explicit-any'), out.join('\n'));
 });
@@ -110,9 +113,6 @@ test(
   },
 );
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The rules that replaced source-reading unit tests, and the two money rules. Each case below is the deleted test's own
-// planted case, so the rule is shown to catch what the test caught.
 import {
   CLAIM_WORDS,
   cataloguePromises,
@@ -129,27 +129,27 @@ const skip = { skip: !existsSync(OXLINT) && 'no node_modules' };
 
 test('no-promise-copy: the Trade lane bans its promise words on code lines, not in comments', skip, () => {
   const out = lint({
-    'apps/customer/src/screens/trade/x/copy.ts': "export const a = { title: 'Coming soon' };\n",
+    'apps/customer/src/features/trade/screen/x/copy.ts': "export const a = { title: 'Coming soon' };\n",
     'apps/admin/src/lib/trade-ops/y.ts': "export const b = 'Check back later';\n",
     'apps/customer/src/features/trade/z.tsx': "// this lands soon\nexport const c = 'Trade now';\n",
-    'apps/customer/src/screens/trade/x/copy.test.ts': "export const d = 'not yet';\n",
+    'apps/customer/src/features/trade/screen/x/copy.test.ts': "export const d = 'not yet';\n",
   });
-  assert.ok(has(out, 'apps/customer/src/screens/trade/x/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/features/trade/screen/x/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(has(out, 'apps/admin/src/lib/trade-ops/y.ts', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/trade/z.tsx', 'garden(no-promise-copy)'), out.join('\n'));
-  assert.ok(!has(out, 'apps/customer/src/screens/trade/x/copy.test.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(!has(out, 'apps/customer/src/features/trade/screen/x/copy.test.ts', 'garden(no-promise-copy)'), out.join('\n'));
 });
 
 test('no-promise-copy: the Trade lane lets the factual empty-directory line pass and nothing beside it', skip, () => {
   const out = lint({
-    'apps/customer/src/screens/trade/copybots/copy.ts':
+    'apps/customer/src/features/trade/screen/copybots/copy.ts':
       "export const m = {\n  'No leaders are listed yet': 'No leaders are listed yet',\n};\nexport const e = 'No leaders are listed yet';\n",
-    'apps/customer/src/screens/trade/copybots/soon.ts': "export const s = 'No leaders are listed yet — coming soon';\n",
-    'apps/customer/src/screens/trade/copybots/other.ts': "export const o = 'Not available yet';\n",
+    'apps/customer/src/features/trade/screen/copybots/soon.ts': "export const s = 'No leaders are listed yet — coming soon';\n",
+    'apps/customer/src/features/trade/screen/copybots/other.ts': "export const o = 'Not available yet';\n",
   });
-  assert.ok(!has(out, 'apps/customer/src/screens/trade/copybots/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
-  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/soon.ts', 'garden(no-promise-copy)'), out.join('\n'));
-  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/other.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(!has(out, 'apps/customer/src/features/trade/screen/copybots/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/features/trade/screen/copybots/soon.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/features/trade/screen/copybots/other.ts', 'garden(no-promise-copy)'), out.join('\n'));
 });
 
 test('no-promise-copy: the Trade fact is cut out exactly, so every other promise word still fails at its own column', () => {
@@ -226,10 +226,8 @@ test('no-unsealed-claim: the words and cases the deleted marketing-language gate
 });
 
 test('no-unsealed-claim: the words and the seal are the law module’s, and both judge every line alike', async () => {
-  // The law module, imported (tsx runs its source, so no build is needed).
   const law = await tsImport('../../../packages/config/src/marketing-language.ts', import.meta.url);
   assert.deepEqual(CLAIM_WORDS, [...law.MARKETING_BAN_WORDS]);
-  // The rule's message names this seal: it is the law's marker, and the marker silences both.
   assert.equal(law.OWNER_SEAL_MARKER, 'OWNER-SEAL(§8.9)');
   assert.deepEqual(unsealedClaims(`Guaranteed yield ${law.OWNER_SEAL_MARKER}`), []);
   assert.deepEqual(unsealedClaims('Guaranteed yield', `// ${law.OWNER_SEAL_MARKER}`), []);
@@ -279,10 +277,11 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
     "  addressBlocked: 'Une adresse ne peut être affichée qu’une fois la conservation connectée. D’ici là, rien.',",
   ])
     assert.notEqual(cataloguePromises(bad).length, 0, bad);
-  // The allowed phrase is cut out of the line, so a second promise beside it still fails.
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
+  assert.deepEqual(cataloguePromises("  notYet: 'Not yet',"), [], 'the beta closing question’s answer');
+  assert.notEqual(cataloguePromises("  notYet: 'Not yet available',").length, 0, 'only that answer, not a promise after it');
 });
 
 test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders do not', skip, () => {
@@ -333,23 +332,19 @@ test('no-hand-schema: each hand declaration fails on its own, beside a contracts
   const f = 'apps/customer/src/features/x/api.ts';
   const reads = `export const read = (api) => api.query('x', 'y', undefined, s);\n`;
   const lines = (text) => lint({ [f]: text }).filter((l) => l.includes('garden(no-hand-schema)'));
-  // The deleted test's case: one hand schema in a file that calls the API, reported on its line, naming the fix.
   const one = lines(`import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`);
   assert.equal(one.length, 1, one.join('\n'));
   assert.ok(one[0].startsWith(`${f}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
-  // The first escape: an unrelated contracts import used to excuse the whole file.
   const beside = lines(
     `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
       `export const rank = rankStateSchema.pick({ rank: true });\nconst s = z.object({ a: z.string() });\n${reads}`,
   );
   assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
   assert.ok(beside[0].startsWith(`${f}:4:`), beside[0]);
-  // The second escape: a `hand-declared-ok:` comment used to excuse the whole file.
   const excused = lines(
     `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
   );
   assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
-  // Each outermost declaration counts once; one nested inside another is part of it.
   const many = lines(
     `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
       `const t = z.array(z.object({ c: z.string() }));\nconst u = z.discriminatedUnion('k', [z.object({ k: z.literal('a') })]);\n${reads}`,
@@ -359,7 +354,6 @@ test('no-hand-schema: each hand declaration fails on its own, beside a contracts
     ['2', '3', '4'],
     many.join('\n'),
   );
-  // Narrowing a contracts schema declares nothing.
   assert.deepEqual(
     lines(`import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`),
     [],
@@ -413,7 +407,6 @@ test('no-screen-literal: the deleted test’s cases', skip, () => {
   assert.deepEqual(lit(`const A = () => <p>Send money now</p>;\n`, 'apps/customer/src/screens/x/Room.test.tsx'), []);
   assert.deepEqual(lit(`const A = () => <p>Send money now</p>;\n`, 'apps/customer/src/features/x/Room.tsx'), []);
   assert.deepEqual(lit(`export const a = 'Send money now';\n`, 'apps/customer/src/screens/x/model.ts'), []);
-  // Through the linter, on the line the words are on even after a multi-line comment.
   const out = lint({ [file]: `/*\n a note\n*/\nexport const A = () => <p>Send money now</p>;\n` });
   assert.ok(
     out.some((l) => l.startsWith(`${file}:4:`) && l.includes('garden(no-screen-literal)')),
@@ -428,6 +421,9 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
     'apps/customer/src/features/protocol/copy.ts':
       "const en = {\n  // oxlint-disable-next-line garden/own-gap-wording -- known line, its owner rewords it\n  chip: 'This chain is not connected here',\n};\nexport default en;\n",
     'apps/customer/src/features/cards/copy.ts': "const en = {\n  a: 'The issuer is not connected',\n};\nexport default en;\n",
+    'apps/customer/src/features/notifications/screen/alerts-copy.ts':
+      "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
+    'apps/customer/src/screens/notifications/alerts-copy.ts': "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
   });
   assert.ok(
     out.some((l) => l.startsWith('apps/customer/src/features/public/x-copy.ts:2:') && l.includes('garden(own-gap-wording)')),
@@ -435,11 +431,12 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
   );
   assert.ok(!has(out, 'apps/customer/src/features/protocol/copy.ts', 'garden(own-gap-wording)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/cards/copy.ts', 'garden(own-gap-wording)'), 'outside the shell folders');
+  assert.ok(has(out, 'apps/customer/src/features/notifications/screen/alerts-copy.ts', 'garden(own-gap-wording)'), out.join('\n'));
+  assert.ok(!has(out, 'apps/customer/src/screens/notifications/alerts-copy.ts', 'garden(own-gap-wording)'), 'the old home');
 });
 
 test('no-number-money: a money field accepted as a number and converted fires; a refusal does not', skip, () => {
   const out = lint({
-    // The shape the CI review failed three heads in a row on (services/svc-trade/src/signals/signal-desk.ts).
     'services/svc-x/src/desk.ts':
       "export function read(body: any) {\n  const amount = typeof body.amount === 'number' ? String(body.amount) : body.amount;\n  return amount;\n}\n",
     'services/svc-x/src/if.ts':
@@ -460,13 +457,10 @@ test('no-number-money: a money field accepted as a number and converted fires; a
   assert.ok(!has(out, 'services/svc-x/src/desk.test.ts', 'garden(no-number-money)'), 'tests are not judged');
 });
 
-// What apps/customer/src/{data,screens/trade/desk,screens/trade/options}/money-paths.test.ts judge, held at the moment of
-// writing, and the customer app beyond.
 test('no-number-money: the customer app never makes money a float, and chartValue() is the one way onto a chart', skip, () => {
   const C = 'apps/customer/src/';
   const out = lint({
-    // #8644's two cases: the chart's float sent as an order's amount, and a money value made a float in shared/.
-    [`${C}screens/trade/desk/Ticket.tsx`]:
+    [`${C}features/trade/screen/desk/Ticket.tsx`]:
       "import { chartValue } from '../../../shared/chart-value';\nexport const intent = (a: string) => ({ kind: 'place_order', amount: String(chartValue(a)) });\n",
     [`${C}shared/send.ts`]: 'export function amountToSend(amount: string): number {\n  return Number(amount);\n}\n',
     [`${C}features/x/body.ts`]: 'export const body = (a: string) => JSON.stringify({ amount: chartValue(a) });\n',
@@ -505,21 +499,19 @@ test('no-number-money: the customer app never makes money a float, and chartValu
     [`${C}features/x/rates.ts`]:
       'export const a = (feeBps: string) => Number(feeBps);\nexport const b = (m: { open: boolean }) => Number(m.open);\nexport const c = (ids: string[]) => ids.map(Number);\nexport const d = (ids: string[]) => ids.map((id) => Number(id));\nexport const e = (page: string) => parseInt(page, 10);\n',
     [`${C}data/poll.spec.ts`]: 'export const ms = (s: string) => Number(s);\n',
-    // The folders the scanner tests judged: every float conversion, whatever it is called.
     [`${C}data/poll.ts`]: 'export const ms = (s: string) => Number(s);\n',
     [`${C}data/deep/fixed.ts`]: 'export const f = (n: number) => n.toFixed(2);\n',
-    [`${C}screens/trade/desk/Book.tsx`]: 'export const n = (s: string) => +s;\n',
-    [`${C}screens/trade/options/Chain.tsx`]:
+    [`${C}features/trade/screen/desk/Book.tsx`]: 'export const n = (s: string) => +s;\n',
+    [`${C}features/trade/screen/options/Chain.tsx`]:
       'export const n = (s: string) => new Number(s);\nexport const chartValue = (v: string) => Number(v);\n',
-    // Quiet: the exit itself, chart math on its result, names that are not money, the scanners' own exemptions, prose.
     [`${C}shared/chart-value.ts`]: 'export function chartValue(value: string): number {\n  return Number(value);\n}\n',
-    [`${C}screens/trade/chart/depth.ts`]:
+    [`${C}features/trade/screen/chart/depth.ts`]:
       "import { chartValue } from '../../../shared/chart-value';\nexport const d = (h: { y(p: number): number }, price: string) => {\n  const y = h.y(chartValue(price));\n  return `M ${y.toFixed(1)}`;\n};\n",
     [`${C}features/x/plain.ts`]:
       'export const m = (minutes: string) => Number(minutes.trim()) * 60;\nexport const ok = (ms: number) => Number.isFinite(ms);\n',
     [`${C}data/sparkline.ts`]: 'export const y = (s: string) => Number(s);\n',
     [`${C}data/__fixtures__/book.ts`]: 'export const y = (s: string) => Number(s);\n',
-    [`${C}screens/trade/desk/chart/axis.ts`]: 'export const y = (s: string) => Number(s);\n',
+    [`${C}features/trade/screen/desk/chart/axis.ts`]: 'export const y = (s: string) => Number(s);\n',
     [`${C}data/prose.ts`]:
       "// never parseFloat(x) or Number(x)\nexport const s = 'Number(x) .toFixed(2)';\nexport const t = (a: number, b: number) => a + b;\n",
     [`${C}data/poll.test.ts`]: 'export const ms = (amount: string) => Number(amount);\n',
@@ -531,9 +523,11 @@ test('no-number-money: the customer app never makes money a float, and chartValu
       n,
       `${file}\n${out.join('\n')}`,
     );
-  fires(`${C}screens/trade/desk/Ticket.tsx`);
+  fires(`${C}features/trade/screen/desk/Ticket.tsx`);
   assert.ok(
-    out.some((l) => l.startsWith(`${C}screens/trade/desk/Ticket.tsx:`) && l.includes('send or show the decimal string it was made from')),
+    out.some(
+      (l) => l.startsWith(`${C}features/trade/screen/desk/Ticket.tsx:`) && l.includes('send or show the decimal string it was made from'),
+    ),
     'the chart case names the fix',
   );
   fires(`${C}shared/send.ts`);
@@ -557,15 +551,15 @@ test('no-number-money: the customer app never makes money a float, and chartValu
   fires(`${C}data/poll.spec.ts`);
   fires(`${C}data/poll.ts`);
   fires(`${C}data/deep/fixed.ts`);
-  fires(`${C}screens/trade/desk/Book.tsx`);
-  fires(`${C}screens/trade/options/Chain.tsx`, 2);
+  fires(`${C}features/trade/screen/desk/Book.tsx`);
+  fires(`${C}features/trade/screen/options/Chain.tsx`, 2);
   for (const quiet of [
     'shared/chart-value.ts',
-    'screens/trade/chart/depth.ts',
+    'features/trade/screen/chart/depth.ts',
     'features/x/plain.ts',
     'data/sparkline.ts',
     'data/__fixtures__/book.ts',
-    'screens/trade/desk/chart/axis.ts',
+    'features/trade/screen/desk/chart/axis.ts',
     'data/prose.ts',
     'data/poll.test.ts',
   ])
@@ -575,7 +569,6 @@ test('no-number-money: the customer app never makes money a float, and chartValu
 
 test('no-random-request-key: a random key fires directly, in a template and through a const; a held key does not', skip, () => {
   const out = lint({
-    // The shape the CI review failed (apps/customer/src/screens/trade/copybots/WebhooksRoom.tsx).
     'apps/customer/src/screens/x/Hooks.tsx':
       'export const create = (api, symbol) => api.mutate({ clientRequestId: `wh-${symbol}-${crypto.randomUUID()}` });\n',
     'services/svc-x/src/a.ts':
@@ -597,7 +590,6 @@ test('no-random-request-key: a random key fires directly, in a template and thro
   assert.ok(!has(out, 'services/svc-x/src/c.ts', 'garden(no-random-request-key)'), out.join('\n'));
 });
 
-// The regex duplicate ratchet's own self-test cases (tooling/ci/boundary-scan.mjs), on the rules that replaced it.
 import { duplicateHits } from './duplicate-rules.js';
 
 test('the duplicate kinds count what the regex ratchet counted, and a hand-written compose slice', () => {
@@ -611,7 +603,6 @@ test('the duplicate kinds count what the regex ratchet counted, and a hand-writt
   assert.deepEqual(n('apps/customer/src/a.ts', 'const SCALE = 10n ** 18n;'), {}, 'apps were never counted');
   assert.deepEqual(n('services/svc-x/src/a.test.ts', 'await fetch(url);'), {}, 'nor tests');
   assert.deepEqual(n('services/svc-x/src/a.ts', '// 10n ** 18n in a comment\nconst a = 1;'), {});
-  // The copied compose slices the shared reader replaced (project-state#2761), tests and apps included.
   const slices = [
     'const m = source.match(/^  svc-bank:\\n(?:.*\\n)*?(?=^  [a-z]|\\Z)/m);',
     'const m = compose.match(/^  admin:\\n(?:.*\\n)*?(?=^  [a-z#]|\\Z)/m);',
@@ -655,7 +646,7 @@ test(
     const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
     const out = lint({
       'apps/customer/src/features/money/Room.tsx': effect,
-      'apps/customer/src/screens/home/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
       'apps/customer/src/app/Shell.tsx':
         "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
       'apps/customer/src/shared/resource.ts': effect,
@@ -667,7 +658,7 @@ test(
     });
     for (const f of [
       'apps/customer/src/features/money/Room.tsx',
-      'apps/customer/src/screens/home/index.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
       'apps/customer/src/app/Shell.tsx',
       'apps/admin/src/components/desk.tsx',
     ])

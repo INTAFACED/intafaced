@@ -19,7 +19,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, accountField, missingStrategy, type QuantCore } from './core.js';
 
-/** `quant.approval.*`; all but `policy.get` are mounted from their records (`@intafaced/contracts/quant-approval-procedures`). */
 export function approvalRoutes(core: QuantCore) {
   const { strategies, now, approvals, approvalHashOf, approvalStrategy, approvalStateOf, accountOf } = core;
   return router({
@@ -56,7 +55,6 @@ export function approvalRoutes(core: QuantCore) {
       ),
     }),
 
-    /** One strategy's approvals and whether its newest version may go live now. The owner or a teammate reads it. */
     get: mountRecord(
       QUANT_APPROVAL_GET,
       async ({ input, ctx }) => {
@@ -69,11 +67,6 @@ export function approvalRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * The owner asks for an independent review of one version, bound to its hash now, under
-     * `quant.approval:<strategy>:v<n>:<hash8>:request`: the same ask again is the same request. With no policy set it
-     * refuses `quant.approval_policy_unset`.
-     */
     request: mountRecord(
       QUANT_APPROVAL_REQUEST,
       async ({ input, ctx }) => {
@@ -103,12 +96,6 @@ export function approvalRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * A teammate decides one request, once. The requester, or the owner on their own strategy, refuses
-     * `quant.approval_self_review`; a request whose version or risk settings changed since refuses
-     * `quant.approval_hash_stale`; a decided request answers its decision again when the same reviewer sends the
-     * same decision, and refuses `quant.approval_decided` otherwise.
-     */
     decide: mountRecord(
       QUANT_APPROVAL_DECIDE,
       async ({ input, ctx }) => {
@@ -117,7 +104,8 @@ export function approvalRoutes(core: QuantCore) {
           const { found, member } = await approvalStrategy(callerId, input.strategyId);
           const row = await approvals.get(input.approvalId);
           if (!row || row.strategyId !== found.id) throw new QuantError(QUANT_APPROVAL_NOT_FOUND, 'approval request not found');
-          if (callerId === row.requester || callerId === found.accountId) {
+          const callerPerson = ctx.principal?.userId ?? callerId;
+          if (callerId === row.requester || callerPerson === row.requester || callerId === found.accountId) {
             throw new QuantError(
               QUANT_APPROVAL_SELF_REVIEW,
               'a different member must review this version; you cannot approve your own request',

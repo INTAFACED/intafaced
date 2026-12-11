@@ -9,11 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parseAdContentRules, type AdContentRules } from './ad-content-rules.js';
-
-/**
- * P-ads-merchant-05 / J-p2p-03 #5: an ad's terms are screened against compliance's content rules at post and at edit,
- * refused with the rule class and nothing saved; an unpublished list screens nothing, a broken one refuses every post.
- */
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -65,7 +61,12 @@ describe('svc-p2p ad content rules at post and edit (P-ads-merchant-05)', () => 
   }, 30_000);
 
   const service = (adContentRules: AdContentRules = RULES) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, adContentRules, sellBalanceAtPost: true });
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+      instruments,
+      feeBps: 0,
+      adContentRules,
+      sellBalanceAtPost: true,
+    });
 
   let n = 0;
   const ad = (terms: string, key = `content-${++n}`) => ({
@@ -110,7 +111,6 @@ describe('svc-p2p ad content rules at post and edit (P-ads-merchant-05)', () => 
     ).rejects.toMatchObject({ code: 'p2p.content_rule_violation' });
     const [row] = await sql<{ terms: string }[]>`SELECT terms FROM p2p.offers WHERE id = ${posted.id}`;
     expect(row!.terms).toBe('see https://example.test');
-    // An edit of the price alone, or one that resends the same terms, does not re-judge terms posted before the list.
     await expect(
       p2p.updateOffer({ offerId: posted.id, makerId: MAKER, idempotencyKey: 'edit-price', price: parseAmount('0.94') }),
     ).resolves.toMatchObject({ price: parseAmount('0.94') });
@@ -123,7 +123,6 @@ describe('svc-p2p ad content rules at post and edit (P-ads-merchant-05)', () => 
         terms: 'see https://example.test',
       }),
     ).resolves.toMatchObject({ price: parseAmount('0.95') });
-    // A broken list still lets a maker clear the terms.
     await expect(
       service(parseAdContentRules('{"messenger":[]}')).updateOffer({
         offerId: posted.id,

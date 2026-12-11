@@ -10,16 +10,11 @@ import { useWallet } from './WalletProvider';
 export type BookFailure = Exclude<SessionResult, { ok: true }> | { ok: false; kind: 'no_wallet' };
 export type BookOutcome<T> = { ok: true; data: T } | BookFailure;
 
-/**
- * Runs one address book call with this wallet's session, opening one (one signature, after the sign sheet) when there is none. A session the
- * service no longer accepts is forgotten and opened again once.
- */
 export function useAddressBook() {
   const wallet = useWallet();
   const transport = useApi();
   const api: AddressBookApi = useMemo(() => createAddressBookApi(transport), [transport]);
   const address = wallet.status === 'connected' && wallet.connected ? wallet.address : null;
-  // `wallet.sign` is a new function on most renders; read it through a ref so a call never re-runs the page's reads.
   const sign = useRef(wallet.sign);
   sign.current = wallet.sign;
 
@@ -60,7 +55,6 @@ const BOOK_CODES = new Set([
 ] as const);
 type BookCode = typeof BOOK_CODES extends Set<infer C> ? C : never;
 
-/** Plain words for a failed address book call. A service's own prose is never shown; an unknown refusal says nothing changed. */
 export function bookMessage(t: T, failure: BookFailure): string {
   if (failure.kind === 'no_wallet') return t('needsWallet');
   if (failure.kind === 'rejected') return t('bookRejected');

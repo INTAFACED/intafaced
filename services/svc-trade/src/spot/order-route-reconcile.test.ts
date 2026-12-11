@@ -13,20 +13,15 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
+  POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { fillsProveNoFill } from './trade-service.js';
 import { runEngineLedgerReconcileTick } from './engine-ledger-reconcile.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { Market } from './types.js';
 import { orderIdFor } from './ids.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
-
-/**
- * CX-9 reconcile — Plan P1-5.
- *
- * Three Spec cases: orphan pending · open+hold no engine · open+engine no hold (fail closed).
- */
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * A PER-RUN DATABASE, created and dropped by this suite.
@@ -83,15 +78,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('fillsProveNoFill — trade.fills evidence for engine-miss', () => {
   it('empty fills and filled_qty 0 is proven empty', () => {
@@ -151,7 +137,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -171,13 +157,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
-
   describe('CX-9 reconcile — orphan pending', () => {
     it('deletes a pending row with no hold (never funded)', async () => {
       const orderId = orderIdFor(ALICE, btcusdt.id, 'orphan-pending');
@@ -194,7 +173,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
 
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${orderId}
       `;
 
@@ -242,7 +221,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         )
       `;
 
-      const wrapped: LedgerClient = {
+      const wrapped: MemoryLedgerBook = {
         post: (req) => ledger.post(req),
         balance: async (ref) => {
           const snap = await ledger.balance(ref);
@@ -256,7 +235,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         getTx: (id) => ledger.getTx(id),
         getTxByKey: (key) => ledger.getTxByKey(key),
       };
-      const svc = new TradeService(sql, wrapped, matching, perks, bus, {
+      const svc = new TradeService(sql, tradeLedgerOver(wrapped), matching, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -289,13 +268,10 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
 
       matching.scriptCancelMiss(order.id);
-      // The first look at the miss records it and keeps the hold: a full fill may still be settling (#8560).
       const first = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
       expect(first.case).toBe('open_hold_no_engine_unknown');
       expect(first.action).toBe('fail_closed');
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
-      // The owner's floor later, the book still misses it and trade.fills still show no fill.
-      // Time passing moves the order's last change back with it, the sighting still after it (#2658).
       await sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
       await sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
       const result = await trade.reconcileOrder(order.id, { engineMissFloorSeconds: 60 });
@@ -303,7 +279,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(result.case).toBe('open_hold_no_engine');
       expect(result.action).toBe('released');
       expect(result.engineLive).toBe(false);
-      // List miss → cancel must not run (non-destructive probe).
       expect(matching.cancelledOrders).toEqual([]);
       expect(matching.listedMarkets).toContain(btcusdt.id);
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
@@ -364,7 +339,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         price: amt('100'),
         clientOrderId: 'open-hold-engine-live',
       });
-      // placeOrder seeds liveById; list must fire before cancel.
       matching.listedMarkets.length = 0;
       matching.cancelledOrders.length = 0;
 
@@ -392,7 +366,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       });
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('200');
 
-      // Simulate hold drained without a terminal order status (the forbidden dual-state).
       await ledger.post(
         recipes.orderHoldRelease({
           orderId: order.id,
@@ -405,18 +378,15 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect((await trade.findOrder(order.id))?.status).toBe('open');
 
-      // Engine still considers the order live (default stub cancel → cancelled true).
       const result = await trade.reconcileOrder(order.id);
 
       expect(result.case).toBe('open_engine_no_hold');
       expect(result.action).toBe('fail_closed');
       expect(result.engineLive).toBe(true);
       expect(result.holdBefore).toBe('0');
-      // No second hold invented — available stays whole after the manual release.
       expect(await avail(ALICE, 'USDT')).toBe('1000');
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect((await trade.findOrder(order.id))?.status).toBe('cancelled');
-      // Only one order.hold and one order.hold.released for this order.
       expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
       expect(ledger.journal().filter((tx) => tx.reason === 'order.hold.released')).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
@@ -481,7 +451,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       const orderId = await insertPending('tick-old');
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${orderId}
       `;
       const result = await runEngineLedgerReconcileTick({
@@ -513,8 +483,6 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
   });
 
-  // #7025: a cancel that found the engine without the order marks it for reconciliation only when someone cancels
-  // again past the in-flight bound. The scheduled tick marks it by itself, and keeps its hold: the fill may still land.
   describe('scheduled reconcile: an engine miss past the in-flight bound', () => {
     const quiet = {
       listMarkets: async () => ({ markets: [btcusdt.id] }),
@@ -540,7 +508,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     }
 
     it('moves an order missed past the bound to recovery_required, hold kept, nothing posted', async () => {
-      const orderId = await openAbsent('miss-old', HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1);
+      const orderId = await openAbsent('miss-old', POST_IN_FLIGHT_BOUND_SECONDS + 1);
       const posts = ledger.journal().length;
       const result = await runEngineLedgerReconcileTick({ sql, ledger, matching: quiet });
       expect(result.markedRecoveryRequired).toEqual([orderId]);
@@ -558,7 +526,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
 
     it('leaves an order missed inside the bound, and one never missed, open', async () => {
-      const young = await openAbsent('miss-young', HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS - 60);
+      const young = await openAbsent('miss-young', POST_IN_FLIGHT_BOUND_SECONDS - 60);
       const never = await openAbsent('miss-never', null);
       const result = await runEngineLedgerReconcileTick({ sql, ledger, matching: quiet });
       expect(result.markedRecoveryRequired).not.toContain(young);

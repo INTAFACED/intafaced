@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/** Words for the payment methods the hosted checkout offers (J-merchant-04 step 7). Plain English: what is true now. */
 const en = {
   title: 'Payment methods',
   purpose:
@@ -56,5 +55,4 @@ const en = {
 } as const;
 
 export const methodsCopy = defineCopy('pay.portal.checkoutMethods', en);
-/** The wording as written, for the copy lint. */
 export const methodsMessages: Record<string, string> = en;

@@ -1,17 +1,3 @@
-//! Part `feed` of the activity slice (`activity/`): `activity.list`, `get`, `taxEffects`, `note.set`, `dispute.open`
-//! and `savedFilters.list`, `save`, `remove` (`activity.router.ts`), and [`collect`] for the statements.
-//!
-//! - `service`: the merged feed over svc-ledger's history (`activity-service.ts`).
-//! - `cursor`: the signed composite cursor (`activity-cursor.ts`).
-//! - `kind`: the kind of each line and the tax-effect map (`activity-kind.ts`, `tax-effects.ts`).
-//! - `partner`: the history when the partner bank holds the money (`partner-activity.ts`).
-//! - `records`: notes, disputes, transfer messages, addresses, and the feed's reads of svc-bank's own tables.
-//! - `saved`: saved filters (`saved-filters.ts`).
-//! - `pay`: svc-pay's withdrawal addresses (`pay-withdrawal-addresses-client.ts`).
-//!
-//! Every handler answers through `activityFailure` (`failure`), not the main router's guard: a `BankError` is its own
-//! sentence and code, and anything it does not name is "Something went wrong".
-
 pub mod cursor;
 pub mod kind;
 pub mod partner;
@@ -32,12 +18,9 @@ use records::StoreFeed;
 pub use service::{CollectQuery, FeedError, Item};
 use service::{Feed, PartnerBook, PayAddresses, Query};
 
-/// What the door holds for this part, built once at start-up: the tax-effect map and svc-pay's withdrawal addresses.
 #[derive(Default)]
 pub struct Wiring {
-    /// `taxEffects`: the owner's map, the TEST one on a test stack, or none (refused by name).
     pub tax_effects: Option<kind::TaxEffects>,
-    /// `payWithdrawals`. None: only the bank's own off-ramps carry an address.
     pub pay: Option<Box<dyn PayAddresses>>,
 }
 
@@ -47,7 +30,6 @@ impl Wiring {
     }
 }
 
-/// This part's wiring from the environment: `taxEffectsFor` (refused at boot outside dev or test) and svc-pay's client.
 pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
     let tax_effects = kind::tax_effects_for(
         b.env.str("BANK_TAX_EFFECTS").unwrap_or("off"),
@@ -59,13 +41,12 @@ pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
         tax_effects,
         pay: Some(Box::new(pay::PayHttp::new(
             b.env.str("PAY_URL"),
-            b.env.str("INTERNAL_SERVICE_SECRET"),
+            (b.signer)("svc-pay"),
             (b.fetch)(),
         ))),
     })
 }
 
-/// The partner's record through the door's custody (`custody.bankFor`).
 struct DoorPartner<'a>(Custody<'a>);
 
 impl PartnerBook for DoorPartner<'_> {
@@ -80,10 +61,14 @@ impl PartnerBook for DoorPartner<'_> {
             .map(|held| held.moves(user_id, q))
             .unwrap_or_default())
     }
+
+    fn down(&self, user_id: &str) -> bool {
+        self.0
+            .bank_for(user_id)
+            .is_some_and(|held| held.down(user_id))
+    }
 }
 
-/// The feed as `compose.ts` builds it: the ledger's pages, the cursor secret, the records, the send facts, the
-/// custody and svc-pay.
 fn with_feed<T>(d: &Deps<'_>, f: impl FnOnce(&Feed<'_>) -> T) -> T {
     let store = StoreFeed(d.store());
     let partner = DoorPartner(d.door.partner().custody(d.store()));
@@ -100,15 +85,12 @@ fn with_feed<T>(d: &Deps<'_>, f: impl FnOnce(&Feed<'_>) -> T) -> T {
     f(&feed)
 }
 
-/// `ActivityService.collect`: every matching line in the range, newest first, for a statement (it stops after
-/// `q.limit` matches; pass limit + 1 to see an overflow).
 pub fn collect(d: &Deps<'_>, user_id: &str, q: CollectQuery) -> Result<Vec<Item>, FeedError> {
     with_feed(d, |feed| feed.collect(user_id, &q))
 }
 
 const SOMETHING_WRONG: &str = "Something went wrong. Please try again.";
 
-/// `activityFailure`.
 pub fn failure(e: FeedError) -> TrpcError {
     let coded = |trpc: &'static str, message: &str, code: &str| {
         TrpcError::caused(trpc, format!("{message} ({code})"), code)
@@ -157,7 +139,6 @@ pub fn failure(e: FeedError) -> TrpcError {
             "SERVICE_UNAVAILABLE",
             "Activity is not available right now. Try again in a minute.",
         ),
-        // `throwBankProcedure`: the sentence and its code, whatever the customer copy says.
         FeedError::Bank(b) => coded(b.row.trpc_code(), &b.message, b.row.code),
         FeedError::Other(s) => match s.code {
             Some(code) => TrpcError::caused("INTERNAL_SERVER_ERROR", SOMETHING_WRONG, code),
@@ -181,7 +162,6 @@ fn int(v: &Value, key: &str) -> Option<i64> {
     v.get(key).as_number().map(|n| n as i64)
 }
 
-/// `activityListInput` as the schema returned it.
 fn query_of(v: &Value) -> Query {
     Query {
         limit: int(v, "limit"),
@@ -220,8 +200,6 @@ fn page_json(p: service::Page) -> Json {
     ])
 }
 
-/// `transfers.list` (`router/transfers.router.ts`): the feed narrowed to transfers and space moves, every line
-/// `completed`, with the fields that router writes. Its failures are the feed's (`activityFailure`).
 pub fn transfers_list(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, TrpcError> {
     let mut q = query_of(&ctx.input);
     q.kind = Some(
@@ -286,7 +264,6 @@ fn opt_str(s: Option<String>) -> Json {
     s.map_or(Json::Null, Json::String)
 }
 
-/// The id of one line, refusing `order:` (`bank.activity_line_required`, thrown inside the guard) before any read.
 fn one_line(id: &str) -> Result<(), FeedError> {
     if id.starts_with("order:") {
         return Err(FeedError::Thrown("BAD_REQUEST"));
@@ -410,7 +387,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, FeedError>> {
     })
 }
 
-/// This part's answer to one of its calls.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
     handle(d, ctx).map(|r| r.map_err(failure))
 }

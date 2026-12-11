@@ -1,14 +1,3 @@
-/**
- * TRK-trade.forex hours/refuse public doors.
- *
- * Done bar: weekend / closed / unrecognised schedule → typed refuse on mounted
- * Fastify private REST + convert.quote tRPC, with NO funded hold and no invented
- * FX mid. Break class: helper-only assertMarketOpen that never crosses a door.
- *
- * Leverage: registerPrivateRest + createTradeRouter + existing assertMarketOpen
- * / requireTradingSchedule (Phase A — extend svc-trade hours; no second book,
- * no production fiat pair list, no invented mids).
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -132,10 +121,6 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-/**
- * Same pre-hold stack as TradeService.placeOrderInner: tradable → rails → hours.
- * `fundHold` is the ledger orderHold stand-in — must stay at zero on refuse.
- */
 function hoursGatedPlaceOrder(opts: {
   marketBySymbol: (symbol: string) => Promise<Market | null>;
   now: () => Date;

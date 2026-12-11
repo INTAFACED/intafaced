@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
@@ -9,12 +9,8 @@ import { PayDetails, PayFailure } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { Offer, P2PPostingEligibility, PostOfferInput } from '../schemas';
 import { postCopy } from './p2p-post-copy';
-import type { OfferFormValues } from './p2p-model';
+import { REQUIRED_LEVELS, requirementProblems, requirementsInput, type OfferFormValues } from './p2p-model';
 
-/**
- * P-ads-merchant-01: what a sell ad may offer, from the same ledger read svc-p2p checks at post. Nothing is held when
- * the ad is posted; each order holds its coins in escrow when it is taken.
- */
 export function SellAvailability({ pay, asset }: { pay: PersonalPayApi; asset: string }) {
   const { t } = postCopy.useCopy();
   const balance = useResource((signal) => pay.sellBalance(asset, signal), `pay:p2p-sell-balance:${asset}`);
@@ -33,10 +29,6 @@ export function SellAvailability({ pay, asset }: { pay: PersonalPayApi; asset: s
   );
 }
 
-/**
- * P-ads-merchant-02: the per-order band for this person's verification level. A buy ad's orders must fit it (every
- * take of a buy ad meets the maker's level); a sell ad's buyers each meet their own level when they take.
- */
 export function LevelLimits({ pay, side }: { pay: PersonalPayApi; side: 'buy' | 'sell' }) {
   const { t } = postCopy.useCopy();
   const limits = useResource((signal) => pay.levelLimits(signal), 'pay:p2p-level-limits');
@@ -64,7 +56,6 @@ export function LevelLimits({ pay, side }: { pay: PersonalPayApi; side: 'buy' | 
   );
 }
 
-/** The operator's state of the table is said as it is; only a read that failed for another reason offers a retry. */
 function LevelLimitsFailure({ code, retry }: { code: string | undefined; retry: () => void }) {
   const { t } = postCopy.useCopy();
   const settled =
@@ -88,10 +79,6 @@ function LevelLimitsFailure({ code, retry }: { code: string | undefined; retry: 
 
 const LEVEL_LABEL = { none: 'levelNone', basic: 'levelBasic', full: 'levelFull', institutional: 'levelInstitutional' } as const;
 
-/**
- * P-ads-merchant-12: what posting an ad in the chosen fiat needs, read from svc-p2p's checklist, which judges the same
- * checks a post is refused on. Each check shows the person's value and the target.
- */
 export function PostingChecklist({ pay, fiatCurrency }: { pay: PersonalPayApi; fiatCurrency: string }) {
   const { t } = postCopy.useCopy();
   return (
@@ -126,8 +113,7 @@ function PostingChecks({ pay, fiatCurrency }: { pay: PersonalPayApi; fiatCurrenc
         <ul className="lt-points">
           {checks.map((check) => (
             <li key={check.id} data-check={check.id} data-state={check.state}>
-              <strong>{t(CHECK_LABEL[check.id])}</strong> · {t(STATE_LABEL[check.state])}.{' '}
-              {t('checkValues', { current: checkValue(t, check, check.current), required: checkValue(t, check, check.required) })}
+              <strong>{t(CHECK_LABEL[check.id])}</strong> · {t(STATE_LABEL[check.state])}. {checkSentence(t, check)}
             </li>
           ))}
         </ul>
@@ -141,18 +127,27 @@ const CHECK_LABEL = {
   kyc_tier: 'checkKycTier',
   completed_orders: 'checkCompletedOrders',
   completion_rate: 'checkCompletionRate',
+  online_ads: 'checkOnlineAds',
+  jurisdiction: 'checkJurisdiction',
 } as const;
 const STATE_LABEL = { met: 'checkMet', not_met: 'checkNotMet', unknown: 'checkUnknown' } as const;
 
-/** A check's value in words: the level by name, the rate as a percent. */
-function checkValue(t: ReturnType<typeof postCopy.useCopy>['t'], check: Check, value: string | null): string {
+type PostT = ReturnType<typeof postCopy.useCopy>['t'];
+
+function checkValue(t: PostT, id: Check['id'], value: string | null): string {
   if (value === null) return t('checkNoValue');
-  if (check.id === 'kyc_tier' && value in LEVEL_LABEL) return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL]);
-  if (check.id === 'completion_rate') return `${value}%`;
+  if (id === 'kyc_tier' && value in LEVEL_LABEL) return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL]);
+  if (id === 'completion_rate') return `${value}%`;
   return value;
 }
 
-/** The advertiser terms, read in full and accepted for the exact version svc-p2p published. */
+function checkSentence(t: PostT, check: Check): string {
+  if (check.id === 'jurisdiction')
+    return t(check.state === 'met' ? 'checkRegionMet' : 'checkRegionNotMet', { region: check.current ?? t('checkNoValue') });
+  const values = { current: checkValue(t, check.id, check.current), required: checkValue(t, check.id, check.required) };
+  return t(check.id === 'online_ads' ? 'checkQuotaValues' : 'checkValues', values);
+}
+
 export function AdvertiserTermsSheet({
   pay,
   version,
@@ -204,7 +199,6 @@ export function AdvertiserTermsSheet({
   );
 }
 
-/** The form's values as `offers.create` takes them: trimmed, the coin in capitals, blank optional fields left out. */
 export function postInput(values: OfferFormValues): PostOfferInput {
   const terms = values.terms.trim();
   return {
@@ -219,12 +213,83 @@ export function postInput(values: OfferFormValues): PostOfferInput {
     methods: values.methods,
     ...(terms === '' ? {} : { terms }),
     ...(values.side === 'sell' && values.acceptsNonInstant ? { acceptsNonInstant: true } : {}),
+    ...(requirementsInput(values) === undefined ? {} : { takerRequirements: requirementsInput(values) }),
+    ...(values.autoReply.trim() === '' ? {} : { autoReply: values.autoReply.trim() }),
   };
+}
+
+const REQ_LEVEL_LABEL = { basic: 'reqLevelBasic', full: 'reqLevelFull', institutional: 'reqLevelInstitutional' } as const;
+
+export function RequirementFields({
+  values,
+  onChange,
+}: {
+  values: OfferFormValues;
+  onChange: (key: 'reqLevel' | 'reqOrders' | 'reqRate' | 'autoReply', value: string) => void;
+}) {
+  const { t } = postCopy.useCopy();
+  const problems = requirementProblems(values);
+  return (
+    <>
+      <TextArea
+        label={t('fieldAutoReply')}
+        value={values.autoReply}
+        maxLength={600}
+        onChange={(value) => onChange('autoReply', value)}
+        aria-invalid={Boolean(problems.autoReply)}
+        hint={t('fieldAutoReplyHint')}
+      />
+      <fieldset className="lt-stack-tight" data-testid="offer-requirements">
+        <legend className="lt-label">{t('fieldRequirements')}</legend>
+        <small className="lt-muted">{t('fieldRequirementsHint')}</small>
+        <Select
+          label={t('fieldReqLevel')}
+          value={values.reqLevel}
+          onChange={(value) => onChange('reqLevel', value)}
+          options={[
+            { value: '', label: t('fieldReqLevelAny') },
+            ...REQUIRED_LEVELS.map((level) => ({ value: level, label: t(REQ_LEVEL_LABEL[level]) })),
+          ]}
+        />
+        <div className="lt-field-row">
+          <Field
+            label={t('fieldReqOrders')}
+            value={values.reqOrders}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={9}
+            aria-invalid={Boolean(problems.reqOrders)}
+            error={problems.reqOrders ? t('fieldReqInvalid') : undefined}
+            onChange={(event) => onChange('reqOrders', event.target.value)}
+          />
+          <Field
+            label={t('fieldReqRate')}
+            value={values.reqRate}
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={6}
+            aria-invalid={Boolean(problems.reqRate)}
+            error={problems.reqRate ? t('fieldReqRateInvalid') : undefined}
+            onChange={(event) => onChange('reqRate', event.target.value)}
+          />
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
+function requirementsSummary(t: PostT, input: PostOfferInput): string | null {
+  const req = input.takerRequirements;
+  if (!req) return null;
+  return [
+    ...(req.minKycTier ? [t('summaryReqLevel', { level: t(REQ_LEVEL_LABEL[req.minKycTier]) })] : []),
+    ...(req.minCompletedOrders ? [t('summaryReqOrders', { n: req.minCompletedOrders })] : []),
+    ...(req.minCompletionRatePct ? [t('summaryReqRate', { rate: req.minCompletionRatePct })] : []),
+  ].join('; ');
 }
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A post refusal the room says in its own words, or null for the shared failure notice. */
 function refusalKey(failure: Failure | null) {
   switch (failure?.code) {
     case 'p2p.config_unset':
@@ -255,7 +320,6 @@ function refusalKey(failure: Failure | null) {
       return 'refusedLevelCurrency' as const;
     case 'p2p.verification_level_unwired':
       return 'refusedLevelUnwired' as const;
-    // The form's key already named a different ad: a reply was lost after it posted.
     case 'p2p.idempotency_conflict':
     case 'p2p.idempotency_in_progress':
       return 'refusedPostedAlready' as const;
@@ -264,10 +328,6 @@ function refusalKey(failure: Failure | null) {
   }
 }
 
-/**
- * Every field of the reviewed ad, the frozen-terms note and the advertiser terms state, then Post. A refusal is shown
- * here in the room's words; `p2p.terms_not_accepted` and `p2p.terms_version_stale` open the terms instead.
- */
 export function OfferSummary({
   input,
   methodLabels,
@@ -290,6 +350,9 @@ export function OfferSummary({
   const band =
     failure?.code === 'p2p.verification_order_max' || failure?.code === 'p2p.verification_order_min' ? failure.p2pLimit : undefined;
   const ruleClass = failure?.code === 'p2p.content_rule_violation' ? failure.p2pLimit?.ruleClass : undefined;
+  const unmet = failure?.code === 'p2p.posting_threshold_not_met' ? failure.p2pLimit : undefined;
+  const unsetFiat = failure?.code === 'p2p.config_unset' ? failure.p2pLimit?.currency : undefined;
+  const methodsCap = failure?.code === 'p2p.methods_over_cap' ? failure.p2pLimit?.cap : undefined;
   const refused = refusalKey(failure);
   return (
     <section className="lt-stack" data-testid="offer-summary" aria-label={t('summaryTitle')}>
@@ -311,6 +374,8 @@ export function OfferSummary({
           ],
           [t('summaryMethods'), <span lang="und">{methodLabels.join(', ')}</span>],
           [t('summaryTerms'), input.terms ? <span lang="und">{input.terms}</span> : t('summaryNoTerms')],
+          [t('summaryAutoReply'), input.autoReply ? <span lang="und">{input.autoReply}</span> : t('summaryNoAutoReply')],
+          [t('summaryRequirements'), requirementsSummary(t, input) ?? t('summaryNoRequirements')],
         ]}
       />
       {input.acceptsNonInstant ? <p className="lt-muted">{t('summaryNonInstant')}</p> : null}
@@ -327,6 +392,23 @@ export function OfferSummary({
       ) : ruleClass ? (
         <p data-testid="failure" className="lt-refusal" role="alert">
           {t('refusedContentClass', { rule: ruleClass.replaceAll('_', ' ') })}
+        </p>
+      ) : unmet?.check && unmet.check in CHECK_LABEL && unmet.required ? (
+        <p data-testid="failure" className="lt-refusal" role="alert">
+          {t('refusedThresholdCheck', {
+            check: t(CHECK_LABEL[unmet.check as Check['id']]),
+            fiat: input.fiatCurrency,
+            current: checkValue(t, unmet.check as Check['id'], unmet.current ?? null),
+            required: checkValue(t, unmet.check as Check['id'], unmet.required),
+          })}
+        </p>
+      ) : methodsCap ? (
+        <p data-testid="failure" className="lt-refusal" role="alert">
+          {t('refusedMethodsCap', { cap: methodsCap })}
+        </p>
+      ) : unsetFiat ? (
+        <p data-testid="failure" className="lt-refusal" role="alert">
+          {t('refusedConfigFiat', { fiat: unsetFiat })}
         </p>
       ) : refused ? (
         <p data-testid="failure" className="lt-refusal" role="alert">
@@ -347,7 +429,6 @@ export function OfferSummary({
   );
 }
 
-/** The posted ad: its id and status as svc-p2p answered, and the ways on. */
 export function OfferReceipt({ offer, onAnother }: { offer: Offer; onAnother: () => void }) {
   const { t } = postCopy.useCopy();
   const status = offer.status === 'active' ? t('statusActive') : offer.status === 'paused' ? t('statusPaused') : t('statusClosed');

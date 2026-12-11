@@ -1,6 +1,3 @@
-/**
- * COPYLEADERS acceptance. Postgres via TEST_DATABASE_URL. Does not start Docker.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +31,7 @@ const LEADER_D = '00000000-0000-4000-8000-0000000000c4';
 const LEADER_E = '00000000-0000-4000-8000-0000000000c5';
 const FIXTURE_PNL = '987654321.123';
 const SECRET_REASON = 'OPERATOR-REASON-DO-NOT-LEAK';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const publishedFee: CopyFeeShareLaw = {
   published: true,
@@ -69,7 +66,6 @@ describe('copy leader directory and events', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the other copy SQL suites.
     await truncateTradeExceptOrderEvents(db!.sql);
   });
 

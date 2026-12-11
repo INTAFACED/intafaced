@@ -1,12 +1,3 @@
-//! AC-rooms-02 (J-academy-18): reports, the moderation queue, and deleting posts with a reason
-//! (`curriculum/moderation.ts`).
-//!
-//! One report per account per post. The queue lists reported entries still showing, oldest report first. A moderator
-//! (`admin:write` and `discussion.moderate` on the course) deletes with a reason: a state move, never a row delete.
-//! Each action is an append-only event keyed on the business, and its author's notice waits in the outbox
-//! (`notified_at IS NULL`) until the bus took it; every later action and every boot sends what is still waiting.
-//! No money moves.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -21,10 +12,8 @@ use crate::db::with_client;
 use crate::errors::Refusal;
 use crate::ports::Bus;
 
-/// The subject of `academyDiscussionPostDeleted` (version 1).
 pub const SUBJECT: &str = "intafaced.academy.discussion_post.deleted";
 
-/// What the author is told: one notice per moderation event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     pub event_id: String,
@@ -34,7 +23,6 @@ pub struct Notice {
     pub reason: String,
 }
 
-/// Who is moderating.
 #[derive(Debug, Clone, Copy)]
 pub struct Moderator<'a> {
     pub user_id: &'a str,
@@ -71,7 +59,6 @@ fn require_reason(reason: &str) -> Result<String, Refusal> {
 
 const SHOWING_PARENT: &str = "(p.parent_id IS NULL OR EXISTS (SELECT 1 FROM academy.discussion_posts t WHERE t.id = p.parent_id AND t.removed_at IS NULL))";
 
-/// A learner enrolled in the published course reports a post or reply that is still showing.
 pub fn report(
     pool: &Db<'_>,
     user_id: &str,
@@ -135,7 +122,6 @@ fn report_on(
     ]))
 }
 
-/// Reported entries still showing, oldest report first, and the moderation events newest first.
 pub fn queue(
     pool: &Db<'_>,
     course_id: Option<&str>,
@@ -246,15 +232,12 @@ fn require_write(caller: Moderator<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Where the outbox drains to after an action: the bus, the producer's name, and where a failure is told.
 pub struct Outbox<'a> {
     pub bus: &'a dyn Bus,
     pub producer: &'a str,
     pub log: &'a dyn Fn(&str, &str),
 }
 
-/// Delete one post (its replies leave learner reads with it) or one reply, with a reason. A repeat answers with the
-/// first event.
 pub fn delete_post(
     pool: &Db<'_>,
     outbox: &Outbox<'_>,
@@ -324,7 +307,6 @@ pub fn delete_post(
     Ok(Json::obj([("event", event)]))
 }
 
-/// Delete every post and reply of one author in one course that is still showing; their posts elsewhere stay.
 pub fn bulk_delete(
     pool: &Db<'_>,
     outbox: &Outbox<'_>,
@@ -396,7 +378,6 @@ pub fn bulk_delete(
     Ok(Json::obj([("event", event)]))
 }
 
-/// JavaScript's `String.length`: UTF-16 code units.
 fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -410,7 +391,6 @@ fn is_guid(s: &str) -> bool {
         })
 }
 
-/// `validatePayload` for `academyDiscussionPostDeleted`: the catalog's schema, checked before anything is sent.
 fn validate(n: &Notice) -> Result<(), String> {
     let mut issues = Vec::new();
     if !is_guid(&n.event_id) {
@@ -440,7 +420,6 @@ fn validate(n: &Notice) -> Result<(), String> {
     }
 }
 
-/// The envelope `buildEnvelope` makes, in its key order.
 pub fn envelope(n: &Notice, producer: &str, envelope_id: String, occurred_at: Instant) -> Json {
     Json::obj([
         ("id", Json::str(envelope_id)),
@@ -462,8 +441,6 @@ pub fn envelope(n: &Notice, producer: &str, envelope_id: String, occurred_at: In
     ])
 }
 
-/// `academy.moderation:<eventId>`: the bus deduplicates a notice sent twice (a crash between the publish and the
-/// `notified_at` write) on this key.
 pub fn idempotency_key(event_id: &str) -> String {
     format!("academy.moderation:{event_id}")
 }
@@ -477,8 +454,6 @@ fn publish(outbox: &Outbox<'_>, n: &Notice) -> Result<(), String> {
         .publish(SUBJECT, &idempotency_key(&n.event_id), &env)
 }
 
-/// Send every author notice still waiting, oldest first. A failure leaves it waiting for the next action or boot. With
-/// no bus (`notices` null) nothing is read and nothing is sent.
 pub fn send_waiting(pool: &Db<'_>, outbox: &Outbox<'_>) -> Result<usize, Refusal> {
     if !outbox.bus.usable() {
         return Ok(0);
@@ -486,7 +461,6 @@ pub fn send_waiting(pool: &Db<'_>, outbox: &Outbox<'_>) -> Result<usize, Refusal
     with_client(pool.get()?, |db| send_waiting_on(db, outbox))
 }
 
-/// `send_waiting` on a connection already held.
 pub fn send_waiting_on<C: GenericClient>(
     db: &mut C,
     outbox: &Outbox<'_>,

@@ -1,12 +1,3 @@
-//! What the process says about itself: `GET /health` (`health.ts`), `GET /ready` (inline in `index.ts`), and the
-//! latency of each order operation since the engine started (`operation-latency.ts`), which `/health` carries for the
-//! founder console's venue health.
-//!
-//! The scrape at `/metrics` keeps every reply under one `_local` module label, so it cannot say how long a submit took
-//! apart from a depth read. This keeps a small histogram per operation, on the scrape's bucket bounds. An operation
-//! with no reply timed yet has no latency: its count is 0 and both percentiles are null, which the console shows as
-//! `matching_metrics_unread`, never as 0 ms.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -16,7 +7,6 @@ use service_kit::time::Instant;
 
 use crate::engine::MatchingEngine;
 
-/// `OPERATIONS`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Operation {
     Submit,
@@ -36,7 +26,6 @@ impl Operation {
     }
 }
 
-/// `operationOf`: the operation a route pattern serves (the pattern, never the URL, so a market id is never a label).
 pub fn operation_of(method: &str, pattern: Option<&str>) -> Option<Operation> {
     match (method.to_ascii_uppercase().as_str(), pattern?) {
         ("POST", "/markets/:marketId/orders") => Some(Operation::Submit),
@@ -46,9 +35,7 @@ pub fn operation_of(method: &str, pattern: Option<&str>) -> Option<Operation> {
     }
 }
 
-/// `BOUNDS_MS`: the scrape's buckets in whole milliseconds; one more, open-ended, after them.
 pub fn bounds_ms() -> [u64; 11] {
-    // `Math.round(s * 1000)` of the kit's `DURATION_BUCKETS`, written out; `tests/status.rs` holds them equal.
     [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000]
 }
 
@@ -71,7 +58,6 @@ impl Histogram {
     }
 }
 
-/// `OperationLatency`.
 #[derive(Debug, Clone)]
 pub struct OperationLatency {
     started_at: i64,
@@ -79,7 +65,6 @@ pub struct OperationLatency {
     submit_markets: BTreeMap<String, Histogram>,
 }
 
-/// `OperationReading`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub count: u64,
@@ -109,7 +94,6 @@ impl Reading {
 }
 
 impl OperationLatency {
-    /// Timing since `started_at`, in milliseconds since the epoch.
     pub fn new(started_at: i64) -> OperationLatency {
         OperationLatency {
             started_at,
@@ -121,8 +105,6 @@ impl OperationLatency {
         }
     }
 
-    /// One reply of `op` that took `elapsed`; `market_id` counts a submit for that market too (only an id the engine
-    /// has, never a raw URL value).
     pub fn observe(
         &mut self,
         op: Operation,
@@ -146,8 +128,6 @@ impl OperationLatency {
         }
     }
 
-    /// `read(now, markets)`: each operation, and submit latency for every market given (sorted), one with nothing timed
-    /// reading count 0 and no percentile.
     pub fn read(&self, now: i64, markets: &[String]) -> Json {
         let elapsed = (now - self.started_at).max(1);
         let reading = |h: &Histogram| read_histogram(h, elapsed);
@@ -178,13 +158,11 @@ impl OperationLatency {
         ])
     }
 
-    /// One operation's reading at `now`, for a test.
     pub fn reading(&self, op: Operation, now: i64) -> Reading {
         let h = self.ops.get(&op).cloned().unwrap_or_default();
         read_histogram(&h, (now - self.started_at).max(1))
     }
 
-    /// One market's submit reading at `now`, for a test.
     pub fn market_reading(&self, market_id: &str, now: i64) -> Reading {
         let h = self
             .submit_markets
@@ -206,7 +184,6 @@ fn read_histogram(h: &Histogram, elapsed_ms: i64) -> Reading {
     }
 }
 
-/// `(count / minutes).toFixed(2)`, in integers: hundredths of `count × 60000 / elapsed`, a tie rounding up.
 fn per_minute(count: u64, elapsed_ms: i64) -> String {
     if count == 0 {
         return "0".to_owned();
@@ -217,8 +194,6 @@ fn per_minute(count: u64, elapsed_ms: i64) -> String {
     format!("{}.{:02}", hundredths / 100, hundredths % 100)
 }
 
-/// `percentileBound`: the upper bound of the bucket holding the p-th percentile reply; null past the last finite bound
-/// (the console says "over 10000 ms", not a number nobody measured), and null with no reply timed.
 fn percentile_bound(buckets: &[u64; BUCKETS], count: u64, p: u64) -> Option<u64> {
     if count == 0 {
         return None;
@@ -234,7 +209,6 @@ fn percentile_bound(buckets: &[u64; BUCKETS], count: u64, p: u64) -> Option<u64>
     None
 }
 
-/// `matchingHealthBody`: the engine's state, read live, with the latency when the process keeps it.
 pub fn health_body(
     service: &str,
     engine: &MatchingEngine,
@@ -273,14 +247,33 @@ pub fn health_body(
             ),
         ),
     ];
+    if let (failed @ 1.., last_error) = engine.failed_cuts() {
+        fields.push((
+            "snapshotCut".to_owned(),
+            Json::obj([
+                (
+                    "failed",
+                    Json::int(i64::try_from(failed).unwrap_or(i64::MAX)),
+                ),
+                ("lastError", last_error.map_or(Json::Null, Json::str)),
+            ]),
+        ));
+    }
     if let Some(l) = latency {
         fields.push(("metrics".to_owned(), l.read(now, &markets)));
     }
     Json::Object(fields)
 }
 
-/// `GET /ready`: stricter than liveness. A disabled engine is alive (it still serves depth and health) but must not
-/// receive orders, so it answers 503; so does a book whose hold check closed admission.
+pub fn busy_health_body(service: &str, venue_halted: bool) -> Json {
+    Json::obj([
+        ("ok", Json::Bool(true)),
+        ("service", Json::str(service)),
+        ("venueHalted", Json::Bool(venue_halted)),
+        ("engineBusy", Json::Bool(true)),
+    ])
+}
+
 pub fn ready(engine: &MatchingEngine) -> Response {
     let not_ready = |reason: &str| Response {
         status: 503,

@@ -1,16 +1,9 @@
 #!/usr/bin/env node
-/**
- * Stage the React customer site for the existing sideload/WebView wrapper.
- * Verify the explicit deployed HTTPS origin before replacing any assets.
- *
- *   pnpm --filter mobile native:stage
- *   node ./scripts/build-wrap.mjs --check
- */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import nativeOrigin from './native-origin.cjs';
+import { customerOrigin } from './native-origin.cjs';
 
 const BUNDLE_ID = 'app.intafaced.mobile';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -84,7 +77,7 @@ if (CHECK_ONLY) {
 let origin;
 if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') fail('TLS certificate verification must remain enabled for native staging');
 try {
-  origin = nativeOrigin.customerOrigin(process.env.MOBILE_CUSTOMER_ORIGIN);
+  origin = customerOrigin(process.env.MOBILE_CUSTOMER_ORIGIN);
 } catch (error) {
   fail(error.message);
 }
@@ -111,7 +104,6 @@ if (!isCustomerDeployment(descriptor)) fail('only the React customer dist may be
 const index = readFileSync(join(dist, 'index.html'));
 if (!/src="\/assets\/[^"\s]+\.js"/.test(index.toString())) fail('customer dist is not a production browser build');
 
-// Stage beside the target so failed verification/copy retains the last state.
 const staging = WWW + '.stage-' + process.pid;
 try {
   mkdirSync(dirname(WWW), { recursive: true });

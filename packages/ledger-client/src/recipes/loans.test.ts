@@ -5,22 +5,6 @@ import { houseFees, insuranceFund, loanCollateralAccount, loanReserve, marketMak
 import { InvalidEntryError } from '../types.js';
 import { recipes } from './index.js';
 
-/**
- * LOAN RECIPES — package-level, no svc-bank.
- *
- * The rewrite that replaced three unusable stubs documented four bugs that
- * still balance the books if they regress:
- *
- *   1. Shared collateral pot across loans (purpose-keyed now).
- *   2. No principal draw — half a loan is not a loan.
- *   3. Liquidation booking the whole seizure as house fees.
- *   4. One liquidation key per loan forever (blocks partial ladder).
- *
- * svc-bank has integration coverage. This file pins the recipe *shape* and
- * conservation laws at the package boundary so a future stub cannot land
- * silently under a green bank suite that never re-imports the pure functions.
- */
-
 const BORROWER = '11111111-1111-4111-8111-111111111111';
 const LOAN = 'loan-pkg-1';
 
@@ -42,7 +26,6 @@ async function deposit(asset: string, amount: string, tag: string): Promise<void
   );
 }
 
-/** Move borrower USDT into house bank fees, then into the loan reserve. */
 async function fundReserveFromBorrower(amount: string, tag: string): Promise<void> {
   await deposit('USDT', amount, `rsv-${tag}`);
   await ledger.post(
@@ -84,7 +67,6 @@ describe('loan recipes — the four bugs the rewrite exists to keep dead', () =>
     expect(formatAmount((await ledger.balance(loanCollateralAccount(BORROWER, 'BTC', 'loan-b'))).amount)).toBe('1');
     expect(formatAmount((await ledger.balance(userAvailable(BORROWER, 'BTC'))).amount)).toBe('0');
 
-    // Releasing A must not unsecure B.
     await ledger.post(
       recipes.loanCollateralRelease({
         loanId: 'loan-a',
@@ -135,7 +117,6 @@ describe('loan recipes — the four bugs the rewrite exists to keep dead', () =>
     );
     await ledger.post(recipes.loanDraw({ loanId: LOAN, userId: BORROWER, debtAssetId: 'USDT', principal: amt('5000') }));
 
-    // proceeds 5500 = principal 5000 + interest 100 + penalty 200 + surplus 200
     await ledger.post(
       recipes.loanLiquidate({
         loanId: LOAN,
@@ -157,10 +138,8 @@ describe('loan recipes — the four bugs the rewrite exists to keep dead', () =>
       }),
     );
 
-    // House only gets interest + penalty = 300, never the whole 5500 or the BTC.
     expect(formatAmount((await ledger.balance(houseFees('bank', 'USDT'))).amount)).toBe('300');
     expect(formatAmount((await ledger.balance(loanReserve('USDT'))).amount)).toBe('5000');
-    // draw 5000 + surplus 200
     expect(formatAmount((await ledger.balance(userAvailable(BORROWER, 'USDT'))).amount)).toBe('5200');
     expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('1');
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -329,7 +308,6 @@ describe('loan recipe refusals — balanced lies are still refused', () => {
   });
 
   it('bad debt draws insurance → reserve; empty fund fails at the book', async () => {
-    // Top-up insurance from house trade fees.
     await deposit('USDT', '100', 'ins');
     await ledger.post(
       recipes.feeCharge({
@@ -352,7 +330,6 @@ describe('loan recipe refusals — balanced lies are still refused', () => {
 
   it('repay splits principal to reserve and interest to house', async () => {
     await deposit('BTC', '1', 'btc-repay');
-    // 1000 for reserve + 50 for interest payment after draw
     await fundReserveFromBorrower('1000', 'repay-rsv');
     await deposit('USDT', '50', 'interest-cash');
 
@@ -366,7 +343,6 @@ describe('loan recipe refusals — balanced lies are still refused', () => {
       }),
     );
     await ledger.post(recipes.loanDraw({ loanId: LOAN, userId: BORROWER, debtAssetId: 'USDT', principal: amt('1000') }));
-    // available = 50 (interest cash) + 1000 (draw) = 1050
     await ledger.post(
       recipes.loanRepay({
         loanId: LOAN,

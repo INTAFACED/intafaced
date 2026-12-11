@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { held, useResource, type Resource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Tag } from '@intafaced/ui/lit';
@@ -21,12 +21,8 @@ import {
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, TxTable, txStatusWords } from './pages';
 import { classifyQuery, pathFor, type ExplorerQuery } from './search';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * Chain home (D-explorer-07): the explorer search, the latest blocks and transactions on the network the indexer reads,
- * and the INTACHAIN line. Every list comes from the indexer; with no indexer answer the table keeps its columns and says
- * why it is empty. INTACHAIN is never shown as running: the line names its blocker.
- */
 export function ChainHome({ chain }: { chain: ChainRef }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
@@ -55,7 +51,7 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
     `explorer:blocks:${chainId ?? 'none'}`,
   );
   const headers = [t('hdrBlock'), t('hdrTime'), t('hdrTxs'), t('hdrGas')];
-  const when = (date: Date) => date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, locale);
   const { resource } = blocks;
   let body: ReactNode;
   let asOf: string | null = null;
@@ -95,7 +91,6 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
     body = resource.data.rows.map((row) => (
       <tr key={`${row.height}:${row.hash}`}>
         <th scope="row">
-          {/* A height opens the canonical block, so a reorged row shows its height and hash without a link to another block. */}
           {row.orphaned ? (
             <>
               {row.height} <Tag>{t('blockOrphaned', { reason: row.orphaned.reason })}</Tag>{' '}
@@ -121,7 +116,6 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
   );
 }
 
-/** The network this explorer reads first, then every other one it knows and each one the indexer searched. */
 function searchedNetworks(chainId: number | null, elsewhere: readonly number[], t: ExplorerTranslate): { chainId: number; name: string }[] {
   const ids: number[] = [];
   for (const id of [chainId, ...Object.keys(KNOWN_NETWORKS).map(Number), ...elsewhere]) if (id !== null && !ids.includes(id)) ids.push(id);
@@ -140,18 +134,15 @@ type NetworkAnswer =
 
 type ElsewhereAnswer = ExplorerTxNetworks['networks'][number];
 
-/** Why another network's node gave no answer, in words; any other code reads as a refusal, never as the raw code. */
 function elsewhereReason(code: string, t: ExplorerTranslate): string {
   if (code === 'indexer.chain_id_mismatch') return t('reasonWrongChain');
   if (code === 'indexer.chain_unreachable') return t('reasonNodeNoAnswer');
   return t('reasonNodeRefused');
 }
 
-/** One other network's answer, read live by the indexer from that network's node. */
 function elsewhereAnswer(network: { chainId: number; name: string }, answer: ElsewhereAnswer, t: ExplorerTranslate): NetworkAnswer {
   if (answer.state === 'not_found') return { ...network, state: 'not_found' };
   if (answer.state === 'not_checked') return { ...network, state: 'not_checked', reason: elsewhereReason(answer.code, t) };
-  // A mined transaction whose receipt the node does not serve yet has no outcome to show, never a guessed one.
   const status = answer.pending
     ? t('txPending')
     : answer.status === 'success'
@@ -162,45 +153,32 @@ function elsewhereAnswer(network: { chainId: number; name: string }, answer: Els
   return { ...network, state: 'found_elsewhere', status, height: answer.blockHeight };
 }
 
-/**
- * One search box for addresses, transactions and blocks. An address or a block opens its page; a transaction hash is looked
- * up on every network this explorer knows, and each network says Found, Not found or why it was not checked. Any other
- * text is a token symbol: every contract on the network that says it has that symbol is listed, one result each.
- */
+function answerOf<T>(resource: Resource<T>): ApiResult<T> | null {
+  if (resource.status === 'ready') return { ok: true, data: resource.data };
+  return resource.status === 'failed' ? resource.failure : null;
+}
+
 function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; t: ExplorerTranslate }) {
   const chainId = chain.status === 'ready' ? chain.chainId : null;
   const [text, setText] = useState('');
-  // Each search is its own attempt, so searching the same hash again asks the indexer again.
   const [searched, setSearched] = useState<{ hash: string; attempt: number } | null>(null);
-  const [lookup, setLookup] = useState<{ hash: string; attempt: number; chainId: number; result: ApiResult<ExplorerTx> } | null>(null);
-  const [elsewhere, setElsewhere] = useState<{ hash: string; attempt: number; result: ApiResult<ExplorerTxNetworks> } | null>(null);
-  // Never reset, so an answer for an earlier search can never be read as the answer for a later one.
   const attempts = useRef(0);
   const listId = useId();
   const query = classifyQuery(text);
 
-  // The configured network is asked once the room knows which one it is, so a search sent while it loads is still answered.
-  useEffect(() => {
-    if (searched === null || chainId === null) return;
-    const controller = new AbortController();
-    void api.tx(chainId, searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setLookup({ hash: searched.hash, attempt: searched.attempt, chainId, result });
-    });
-    return () => controller.abort();
-  }, [api, searched, chainId]);
+  const lookup = answerOf(
+    useResource(
+      (signal) => (searched !== null && chainId !== null ? api.tx(chainId, searched.hash, signal) : held<ExplorerTx>()),
+      `explorer:tx:${searched?.attempt ?? ''}:${searched?.hash ?? ''}:${chainId ?? ''}`,
+    ).resource,
+  );
 
-  // The other networks the indexer searches do not wait for the configured one: each answers from its own node.
-  useEffect(() => {
-    if (searched === null) return;
-    const controller = new AbortController();
-    void api.txNetworks(searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setElsewhere({ hash: searched.hash, attempt: searched.attempt, result });
-    });
-    return () => controller.abort();
-  }, [api, searched]);
-
-  const current =
-    elsewhere && searched && elsewhere.hash === searched.hash && elsewhere.attempt === searched.attempt ? elsewhere.result : null;
+  const current = answerOf(
+    useResource(
+      (signal) => (searched !== null ? api.txNetworks(searched.hash, signal) : held<ExplorerTxNetworks>()),
+      `explorer:tx-networks:${searched?.attempt ?? ''}:${searched?.hash ?? ''}`,
+    ).resource,
+  );
   const elsewhereIds = current?.ok ? current.data.networks.map((answer) => answer.chainId) : [];
 
   const answers: NetworkAnswer[] | null =
@@ -216,9 +194,8 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
             if (chainId === null) return { ...network, state: 'not_checked', reason: t('reasonChainUnknown') };
             return { ...network, state: 'not_checked', reason: t('reasonOtherNetwork', { network: networkLabel(chainId).name }) };
           }
-          if (!lookup || lookup.hash !== searched.hash || lookup.attempt !== searched.attempt || lookup.chainId !== chainId)
-            return { ...network, state: 'checking' };
-          const { result } = lookup;
+          if (!lookup) return { ...network, state: 'checking' };
+          const result = lookup;
           if (result.ok) return { ...network, state: 'found', tx: result.data };
           if (isNotFound(result.code)) return { ...network, state: 'not_found' };
           return { ...network, state: 'not_checked', reason: refusalWords(result, t) };
@@ -286,14 +263,8 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
   );
 }
 
-/** Longest symbol the indexer keeps (svc-indexer `token-meta.ts`); a longer text cannot be one. */
 const SYMBOL_MAX_CHARS = 32;
 
-/**
- * Text read as a token symbol (D-explorer-03): every token contract the indexer has seen with that symbol, ignoring case,
- * one option each and never merged, each opening its contract's address page. The answer is the indexer's, never a list
- * kept here.
- */
 function TokenResults({
   id,
   api,
@@ -308,7 +279,6 @@ function TokenResults({
   t: ExplorerTranslate;
 }) {
   const chainId = chain.status === 'ready' ? chain.chainId : null;
-  // One read per pause in typing, not per key.
   const settled = useDebouncedValue(symbol);
   const fits = Array.from(settled).length <= SYMBOL_MAX_CHARS;
   const tokens = useResource(
@@ -354,7 +324,6 @@ function TokenResults({
   );
 }
 
-/** The one result a query of an address, a transaction hash or a block height has. */
 function SearchResults({ id, query, onPick, t }: { id: string; query: ExplorerQuery; onPick: () => void; t: ExplorerTranslate }) {
   if (query.kind === 'empty' || query.kind === 'text') return null;
   const label = query.kind === 'address' ? t('resultAddress') : query.kind === 'tx' ? t('resultTx') : t('resultBlock');

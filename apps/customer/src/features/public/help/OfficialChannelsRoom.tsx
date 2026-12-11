@@ -40,11 +40,6 @@ const GUIDES = [
   ['kb-security-email-compromise', 'emailCompromise'],
 ] as const;
 
-/**
- * `/help/official-channels` (I-signin-sessions-26, J-identity-13 #1), on the reading template: the owner's published list
- * of our domains, senders and channels, a check that says whether a typed address is on it exactly (in the browser, no
- * call), and the scam guides. With no list published it says so and the check takes nothing; the guides stay.
- */
 export function OfficialChannelsRoom() {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();

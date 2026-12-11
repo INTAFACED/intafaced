@@ -16,29 +16,32 @@ import { publishedNotices } from './notices.mjs';
 // - { proof }: the reason is proof state only (no journey proves the room yet); the room renders and needs no blocker line.
 // - { silent }: the room names no blocker where the person sees it. The test fails by name until the room says it.
 // - { noRoute }: the row has no route of its own (a switch or a section).
+// - { at, waitsFor }: the room at `at` shows the shell's note for the row, "Waits for: " and the row's own `waitsFor`.
 // - { at, shows, feed }: a public feed that other journeys write to on the shared stack. The row reads what the service
 //   publishes first: with nothing published the room shows `shows`, its empty statement, exactly; with notices published
 //   it shows each one's own card and not the empty statement.
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  'supported-assets': { proof: 'its reason is that the asset registry is unproven on main' },
-  'repeat-buy': { silent: 'the room does not say that scheduled transfers are switched off' },
+  'repeat-buy': { at: '/portfolio/BTC/repeat-buy', waitsFor: true },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
-  'bank-loan-apply': { silent: 'the room says no loan is offered but not that the fee table and rate tiers are unset' },
+  'bank-loan-apply': { at: '/bank/loans/apply', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-loan-detail': {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
-  'bank-statements': { silent: 'the past-balance refusal shows only after Download is pressed' },
+  'bank-statements': { at: '/bank/statements', waitsFor: true },
+  'bank-salary': { at: '/bank/salary', waitsFor: true },
+  'bank-account': { at: '/bank/account', waitsFor: true },
+  'bank-limits': { at: '/bank/limits', waitsFor: true },
+  'bank-card-order': { at: '/bank/cards/new', waitsFor: true },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
-  'bank-earn': { at: '/bank/earn', shows: 'No earn rates are configured' },
-  'bank-loans': { at: '/bank/loans', shows: 'Borrowing requires a configured open product' },
+  'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
   'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
-  'bank-business': { at: '/bank/business', shows: 'Registered company accounts need business verification' },
+  'bank-business': { at: '/bank/business', waitsFor: true },
   'bank-credit-previews': { at: '/bank/loans/overdraft', shows: 'needs a licence we do not hold' },
   'margin-futures-options': { at: '/trade/options', shows: 'The rule for which asset settles an option is not published.' },
   copy: {
@@ -47,7 +50,7 @@ const SWEEP = {
   },
   'execution-quote': { proof: 'its reason is that it is not a first-release customer path' },
   'simulated-markets': { noRoute: true },
-  'request-bills-global': { at: '/pay/bills', shows: 'No biller network or bill-payment service is connected' },
+  'request-bills-global': { at: '/pay/bills', waitsFor: true },
   'pay-request-detail': { at: '/pay/request/TEST-not-a-record', shows: 'The request service is not connected' },
   'pay-scheduled-preferences': { at: '/pay/scheduled', shows: 'No service stores a payment for a later date' },
   'pay-contacts': { at: '/pay/contacts', shows: 'Saved contacts, groups and pools are not stored by any service.' },
@@ -57,13 +60,22 @@ const SWEEP = {
   'pay-terms': { at: '/pay/send/limits', shows: 'No limits are published, so none is shown.' },
   'pay-scan': { at: '/pay/scan', shows: 'A payment code or link from this app opens Send' },
   'pay-bill-detail': { at: '/pay/bills/invoices/TEST-not-a-record', shows: 'there is no biller network behind INTAFACED' },
-  'oauth-apps': { at: '/developers/apps', shows: 'The owner has not published the lifetime that signing in with apps needs' },
-  'developer-portal': { at: '/developers', shows: 'No separate access tiers are published.' },
+  'oauth-apps': {
+    proof:
+      'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',
+  },
   'trade-news-calendar': { at: '/trade/news', shows: 'News needs a news data feed.' },
-  p2p: { silent: 'the room does not name the missing instrument encryption provider' },
+  p2p: { at: '/uc/ad', waitsFor: true },
+  // The Web3 frame draws no shell note; Chain home's INTACHAIN line names the blocker in every state.
+  'chain-protocol': { at: '/chain', shows: 'INTACHAIN: not launched. Blocked: no INTACHAIN chain service or validator set is running' },
+  // NOTIFY_SECURITY_PAGE_ON is off on the TEST stack until the owner approves the page's public text.
+  'security-page': { at: '/security', shows: 'This page is not published' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
+  quant: { proof: 'its reason is that it is not a first-release customer path' },
+  // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
+  mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
   'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },
@@ -79,7 +91,7 @@ const routes = (feature) =>
       path
         .replace(/:asset\b/g, 'BTC')
         // A well-formed id that names no record: rooms that route only a uuid show their honest not-found state.
-        .replace(/:agentId\b/g, '00000000-0000-4000-8000-000000000000')
+        .replace(/:(agentId|runId)\b/g, '00000000-0000-4000-8000-000000000000')
         .replace(/:campaignId\b/g, 'cmp_TEST-not-a-record')
         .replace(/:[A-Za-z]+/g, 'TEST-not-a-record'),
     );
@@ -149,6 +161,13 @@ for (const feature of blocked) {
       return;
     }
     if (new URL(page.url()).pathname !== entry.at) await page.goto(entry.at);
+    if (entry.waitsFor) {
+      expect(feature.waitsFor, `${feature.id} has customer words for its note`).toBeTruthy();
+      await expect(page.locator(`[data-room-blocker="${feature.id}"]`), `${feature.id} at ${entry.at}`).toHaveText(
+        `Waits for: ${feature.waitsFor}`,
+      );
+      return;
+    }
     await expect(page.getByText(entry.shows, { exact: false }).first(), `${feature.id} at ${entry.at}`).toBeVisible();
   });
 }

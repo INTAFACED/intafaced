@@ -16,42 +16,17 @@ import {
   type VoucherValidation,
 } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignsError, codeHashOf, maskedCode } from './codes.js';
-import { ELIGIBILITY_REFUSAL, effectiveState, type CampaignService } from './campaigns.js';
+import { ELIGIBILITY_REFUSAL, effectiveState, eligibilityOf, type CampaignService } from './campaigns.js';
 import type { ParticipantSource } from './participants.js';
+import type { CampaignParticipant } from '@intafaced/contracts';
 import type { PayoutSaga } from './payouts.js';
 import { LIMIT_WORDS, drawnOf, limitRefusalOf } from './tasks.js';
-
-/**
- * A customer's vouchers (J-campaigns-08, CM-vouchers-coupons-01): check a code, claim it for the caller's own account,
- * redeem part or all of what is left, and let it expire.
- *
- * - Every check and claim counts against the owner's attempt limits, per account and per source address over the owner's
- *   window (VC-3). Any blank refuses `campaigns.attempt_limit_unset`; over a limit, `campaigns.attempt_limit_reached`.
- *   The attempt is counted before the code is looked at, so a refused guess counts like any other.
- * - One answer for any code the caller may not claim: no such code, already claimed (by anyone, the caller included),
- *   past its claim-by, or its campaign not live all refuse `campaigns.voucher_invalid` with the same words, so a guess
- *   learns nothing about whether a code exists or who holds it (ENGINE EL-6). Only the caller's own eligibility under
- *   the campaign's rules is named, as a join names it.
- * - A claim is one conditional UPDATE from `published`: of two claims at once, one wins and the other gets the generic
- *   refusal. Checking a code changes nothing.
- * - The face value is a limit, not a balance, and what a voucher used is never stored: it is the sum of its redemption
- *   intents that hold or spent value (not failed, forfeited or withheld), as a campaign's budget is. The n-th
- *   redemption is a reward intent under `voucher:<voucher>:<account>:<n>` (the spec's key with the use number after
- *   it; the ledger key is `reward:` and that), written under a lock on the voucher once that sum and the campaign's budget leave room for it, and then
- *   paid by the reward saga (`rewardPay`) like any reward. The same redemption again returns the first; a voucher never
- *   pays more than its face value (`campaigns.voucher_exceeds_remaining`). Its state (claimed, partly used, used) is
- *   read from the same sum.
- * - A claimed voucher whose use-by has passed refuses every redemption (`campaigns.voucher_expired`) and is marked
- *   `expired` once, by a conditional UPDATE, by the sweep; a read shows it expired from its use-by on. What was redeemed
- *   stays redeemed: expiry moves no value.
- */
 
 type Sql = postgres.Sql;
 
 type VoucherCampaignRow = {
   id: string;
   campaign_id: string;
-  /** Null for a code made in a batch or imported: only its hash and last four characters are stored. */
   code: string | null;
   code_last4: string;
   state: MyVoucher['state'];
@@ -96,23 +71,17 @@ const DECIMAL = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 const decimalOf = (raw: string) => formatAmount(parseAmount(raw));
 const periodOf = (voucherId: string, sequence: number) => `voucher:${voucherId}:${sequence}`;
 const periodPrefix = (voucherId: string) => `voucher:${voucherId}:`;
-/** The n-th redemption's business key (CM-vouchers-coupons-01); the ledger key is `reward:` and this. */
 export const voucherRewardKeyOf = (voucherId: string, accountId: string, sequence: number) =>
   `voucher:${voucherId}:${accountId}:${sequence}`;
 
-/** Owner limits on code checks and claims (CM-eligibility-rules-04); null while any of them is blank. */
 export type AttemptLimits = { perAccount: number; perAddress: number; windowSeconds: number };
 
-/**
- * What a voucher used: a cash voucher's redemption intents that hold or spent value, as the campaign budget counts them;
- * a fee-saver's orders it was taken on (its face is its orders).
- */
 const USED = (sql: Queryable) => sql`
   (CASE WHEN v.kind = 'fee_saver' THEN (SELECT count(*) FROM campaigns.fee_saver_uses u WHERE u.voucher_id = v.id)::numeric
   ELSE COALESCE((SELECT sum(i.amount) FROM campaigns.reward_intents i
     WHERE i.campaign_id = v.campaign_id AND i.account_id = v.claimed_by
       AND left(i.period, length('voucher:' || v.id || ':')) = 'voucher:' || v.id || ':'
-      AND i.state NOT IN ('failed', 'forfeited', 'withheld', 'cancelled')), 0) END)::text`;
+      AND i.state NOT IN ('failed', 'forfeited', 'withheld')), 0) END)::text`;
 
 const SELECT_VOUCHER = (sql: Queryable) => sql`
   SELECT v.id, v.campaign_id, v.code, v.code_last4, v.state, v.face_asset, v.face_amount::text AS face_amount, v.kind, v.fee_discount_bps,
@@ -122,21 +91,19 @@ const SELECT_VOUCHER = (sql: Queryable) => sql`
 
 export interface VoucherServiceOptions {
   sql: Sql;
-  /** svc-identity's participant read: a redemption is paid to an active account only. */
   participants: ParticipantSource;
-  /** The campaign's participation rules, read the way a join reads them. */
   campaigns: Pick<CampaignService, 'eligibility'>;
-  /** Null while the ledger is not connected: every redemption refuses `campaigns.reward_saga_unwired`. */
   saga: PayoutSaga | null;
-  /** The owner's attempt limits, read per call; null refuses every check and claim `campaigns.attempt_limit_unset`. */
   attemptLimits: () => AttemptLimits | null;
-  /**
-   * Notes the caller's connected wallet on their open USDC rewards (TaskService.recordPayTo), from the headers their own
-   * request forwarded, so a cash voucher in USDC is paid to that wallet (launch money model; J-campaigns-08 #5). Absent:
-   * a USDC redemption is owed and waits for a connected wallet.
-   */
   payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
   now?: () => Date;
+}
+
+function refuseLeftOutWhateverStatus(rules: ParticipationRules, who: CampaignParticipant): void {
+  const answer = eligibilityOf(rules, { ...who, status: 'active' });
+  if (answer === 'eligible') return;
+  const [code, message] = ELIGIBILITY_REFUSAL[answer];
+  throw new CampaignsError(code, message);
 }
 
 export class VoucherService {
@@ -158,7 +125,6 @@ export class VoucherService {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** What a code would give the caller, once every claim check passes. Nothing is written. */
   async validate(input: { code: string; accountId: string; source: string | null }): Promise<VoucherValidation> {
     await this.attempt(input.accountId, input.source);
     const v = await this.claimable(input.code, input.accountId);
@@ -176,7 +142,6 @@ export class VoucherService {
     };
   }
 
-  /** Claims a code for the caller's own account. Of two claims at once, one wins; the other is the generic refusal. */
   async claim(input: { code: string; accountId: string; source: string | null }): Promise<MyVoucher> {
     await this.attempt(input.accountId, input.source);
     const v = await this.claimable(input.code, input.accountId);
@@ -198,13 +163,6 @@ export class VoucherService {
     return (await this.own(v.id, input.accountId))!;
   }
 
-  /**
-   * The n-th redemption of the caller's voucher. Its intent is written under a lock on the voucher and then on its
-   * campaign, then the saga posts it with no transaction open. The same voucher and sequence again returns the first
-   * answer (`created: false`); a different amount under it refuses `campaigns.voucher_sequence_invalid`. A paused,
-   * archived or otherwise stopped campaign pays nothing (`campaign.not_active`); an ended one honours a claimed voucher
-   * until its use-by. The caller is checked against the campaign's rules again, as at the claim.
-   */
   async redeem(input: {
     voucherId: string;
     amount: string;
@@ -219,22 +177,18 @@ export class VoucherService {
     }
     const units = parseAmount(raw);
     const period = periodOf(input.voucherId, input.sequence);
-    // Identity is read before any write, and nothing it answers is stored.
     const who = await this.participants.read(input.accountId);
     if (!who) throw new CampaignsError('campaigns.participant_unread', 'Your account could not be checked for this redemption');
-    // An account that is not active gets its redemption withheld before any ledger call (svc-identity owns the freeze).
     const withheld = who.status !== 'active' ? `account.${who.status}` : null;
     const [rules] = await this.sql<{ participation: ParticipationRules | null }[]>`
       SELECT c.participation FROM campaigns.vouchers v JOIN campaigns.campaigns c ON c.id = v.campaign_id
       WHERE v.id = ${input.voucherId} AND v.claimed_by = ${input.accountId}`;
-    if (rules?.participation) await this.refuseIneligible(rules.participation, input.accountId);
+    if (rules?.participation) refuseLeftOutWhateverStatus(rules.participation, who);
     const outcome = await transaction(this.sql, async (tx) => {
       const [v] = await tx<VoucherCampaignRow[]>`
         SELECT v.id, v.campaign_id, v.state, v.face_asset, v.face_amount::text AS face_amount, v.kind, v.use_by, v.claimed_by
         FROM campaigns.vouchers v WHERE v.id = ${input.voucherId} FOR UPDATE`;
       if (!v || v.claimed_by !== input.accountId) throw new CampaignsError('campaigns.voucher_invalid', INVALID);
-      // A fee-saver pays nothing out: it is taken on an order, when svc-trade prices our builder fee. A fee rebate pays
-      // only what its fills accrue (fee-rebates.ts), never an amount the holder names.
       if (v.kind !== 'cash') {
         throw new CampaignsError(
           'campaigns.voucher_not_cash',
@@ -243,7 +197,6 @@ export class VoucherService {
             : 'This coupon lowers our builder fee on your orders; it is not redeemed for cash',
         );
       }
-      // Read under the voucher's lock: every redemption of it takes that lock first, so the sum cannot move under us.
       const [usage] = await tx<{ used_amount: string }[]>`
         SELECT ${USED(tx)} AS used_amount FROM campaigns.vouchers v WHERE v.id = ${v.id}`;
       v.used_amount = usage!.used_amount;
@@ -256,7 +209,6 @@ export class VoucherService {
         }
         return { key, created: false, withheld: false };
       }
-      // An operator deactivated it (J-campaigns-17 #5): it pays nothing more, whatever is left on it.
       if (v.state === 'deactivated') {
         throw new CampaignsError('campaigns.voucher_deactivated', 'This voucher was deactivated, so it cannot be used');
       }
@@ -278,7 +230,6 @@ export class VoucherService {
           `Only ${formatAmount(left)} ${v.face_asset} is left on this voucher`,
         );
       }
-      // The campaign is locked after the voucher, as every redemption takes them, so its budget cannot move under us.
       const [campaign] = await tx<
         {
           state: string;
@@ -301,10 +252,8 @@ export class VoucherService {
       if (campaign!.budget_asset !== v.face_asset) {
         throw new CampaignsError('campaigns.budget_asset_mismatch', 'The budget and the voucher are in different assets');
       }
-      // The campaign's limits, as for any reward; a withheld redemption holds nothing, so it is not limited.
       const over = withheld ? null : await limitRefusalOf(tx, v.campaign_id, input.accountId, campaign!.limits);
       if (over) throw new CampaignsError(over, LIMIT_WORDS[over]);
-      // The budget, as a task reward reads it: the limit less every intent that holds or spent part of it.
       if (!withheld && (await drawnOf(tx, v.campaign_id)) + units > parseAmount(campaign!.budget_limit)) {
         throw new CampaignsError('campaigns.budget_exhausted', 'This campaign’s budget has no room for this redemption');
       }
@@ -316,7 +265,6 @@ export class VoucherService {
       await tx`
         INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason)
         VALUES (${key}, ${withheld ? 'withheld' : 'qualified'}, ${withheld})`;
-      // A withheld redemption uses nothing of the voucher: it is not in the sum.
       if (!withheld) {
         await tx`
           UPDATE campaigns.vouchers SET state = ${units === left ? 'used' : 'partially_used'}, updated_at = now()
@@ -328,8 +276,6 @@ export class VoucherService {
           ${tx.json({ voucher: v.id, rewardKey: key, sequence: input.sequence, amount })})`;
       return { key, created: true, withheld: withheld !== null };
     });
-    // A USDC redemption is paid to the caller's connected wallet: it is given that wallet before it is owed, so the payer
-    // can send it once the ledger records it owed. A redemption seen again keeps the wallet it was given.
     if (this.payTo && input.forwarded) await this.payTo(input.accountId, input.forwarded);
     if (outcome.created && !outcome.withheld) await this.saga.attempt(outcome.key);
     const voucher = (await this.own(input.voucherId, input.accountId))!;
@@ -337,14 +283,6 @@ export class VoucherService {
     return { redemption, voucher, created: outcome.created };
   }
 
-  /**
-   * A fee-saver coupon on one venue order (J-campaigns-09 #2 #3, CM-vouchers-coupons-02), asked by svc-trade by the
-   * order's own business key. The coupon is the caller's claimed fee-saver with an order left, before its use-by, whose
-   * campaign is active (or ended: a claimed coupon is honoured until its use-by, as a cash voucher is), the largest
-   * discount first, then the soonest use-by. `quote` names it and writes nothing. `take` takes one use of it for this order
-   * under a lock on the account: the same order key again returns the use it took, never a second, and the last use left
-   * goes to one order only. `read` returns the use this order took, or null. Nothing here moves value (ENGINE VC-9).
-   */
   async feeSaver(input: FeeSaverAskInput): Promise<FeeSaverAnswer> {
     return transaction(this.sql, async (tx) => {
       if (input.mode === 'take') await tx`SELECT pg_advisory_xact_lock(hashtext(${`fee-saver:${input.accountId}`}))`;
@@ -384,7 +322,6 @@ export class VoucherService {
           },
         };
       }
-      // Under the account's lock every take of this account's coupons is one at a time, so the count cannot move under us.
       const sequence = Number(parseAmount(best.used_amount) / parseAmount('1')) + 1;
       await tx`
         INSERT INTO campaigns.fee_saver_uses (voucher_id, account_id, order_key, sequence, discount_bps, created_at)
@@ -403,14 +340,7 @@ export class VoucherService {
     });
   }
 
-  /**
-   * The caller's vouchers, newest claim first, each with its redemptions. A read changes no voucher (it only notes the
-   * caller's connected wallet on their open USDC redemptions that have none): one past its use-by with something left
-   * reads expired before the sweep marks it, and `expiredAt` is set once the sweep has.
-   */
   async mine(input: { accountId: string; forwarded?: Record<string, string> }): Promise<MyVouchers> {
-    // The person's own read: an open USDC redemption with no wallet yet (a fee rebate's accrual, made by a pass with no
-    // request of theirs) is given their connected wallet here, so the payer can pay it once its delay has passed.
     if (this.payTo && input.forwarded) await this.payTo(input.accountId, input.forwarded).catch(() => false);
     const rows = await this.sql<VoucherCampaignRow[]>`
       ${SELECT_VOUCHER(this.sql)}
@@ -425,10 +355,6 @@ export class VoucherService {
     };
   }
 
-  /**
-   * Marks every claimed voucher with something left whose use-by has passed `expired`, once each (a conditional UPDATE;
-   * a second pass finds nothing), with its audit row. A voucher used in full stays used. Moves no value. `accountId` limits it to one account's vouchers.
-   */
   async expire(input: { accountId?: string; limit?: number } = {}): Promise<number> {
     return transaction(this.sql, async (tx) => {
       const gone = await tx<{ id: string; campaign_id: string; claimed_by: string }[]>`
@@ -450,10 +376,6 @@ export class VoucherService {
     });
   }
 
-  /**
-   * Deletes attempt rows older than the owner's window: nothing counts them any more, and they hold no value. With the
-   * limits blank nothing is counted, so nothing is pruned. Returns how many went.
-   */
   async pruneAttempts(limit = 5000): Promise<number> {
     const limits = this.attemptLimits();
     if (!limits) return 0;
@@ -464,11 +386,6 @@ export class VoucherService {
     return gone.count;
   }
 
-  /**
-   * Counts one check or claim against the owner's limits, per account and per source address in the window, under a lock
-   * on the account so two at once never both take the last one. No address (a call that did not come through the edge)
-   * counts against the account limit only.
-   */
   private async attempt(accountId: string, source: string | null): Promise<void> {
     const limits = this.attemptLimits();
     if (!limits) {
@@ -489,9 +406,7 @@ export class VoucherService {
     });
   }
 
-  /** Every claim check, in order; anything about a code the caller may not claim is the one generic refusal. */
   private async claimable(raw: string, accountId: string): Promise<VoucherCampaignRow> {
-    // Looked up by its hash: a code made in a batch or imported has no plain text to match (J-campaigns-17).
     const rows = await this.sql<VoucherCampaignRow[]>`${SELECT_VOUCHER(this.sql)} WHERE v.code_hash = ${codeHashOf(raw)} LIMIT 2`;
     const now = this.now();
     const [v] = rows;
@@ -506,7 +421,6 @@ export class VoucherService {
     return v;
   }
 
-  /** The caller under the campaign's rules, refused as a join refuses: about the caller only. */
   private async refuseIneligible(rules: ParticipationRules, accountId: string): Promise<void> {
     const answer = await this.campaigns.eligibility(rules, accountId);
     if (answer === 'eligible') return;
@@ -523,7 +437,6 @@ export class VoucherService {
     return toMine(row, (await this.redemptionsOf([row], accountId)).get(row.id) ?? [], this.now(), uses, accruals);
   }
 
-  /** Each fee rebate's accruals, oldest first, each paid at the earliest when it accrued plus the coupon's delay. */
   private async feeRebateAccrualsOf(rows: readonly VoucherCampaignRow[]): Promise<Map<string, FeeRebateAccrual[]>> {
     const out = new Map<string, FeeRebateAccrual[]>();
     const ids = rows.filter((r) => r.kind === 'fee_rebate').map((r) => r.id);
@@ -550,7 +463,6 @@ export class VoucherService {
     return out;
   }
 
-  /** Each fee-saver's orders it was taken on, oldest first. */
   private async feeSaverUsesOf(rows: readonly VoucherCampaignRow[]): Promise<Map<string, FeeSaverUse[]>> {
     const out = new Map<string, FeeSaverUse[]>();
     const ids = rows.filter((r) => r.kind === 'fee_saver').map((r) => r.id);
@@ -635,8 +547,6 @@ function toMine(
     code: v.code ?? maskedCode(v.code_last4),
     campaignId: v.campaign_id,
     campaignName: v.campaign_name,
-    // Read from the sum, so a redemption the ledger refused gives its part back to the voucher.
-    // A deactivated voucher reads deactivated, whatever it used (J-campaigns-17 #5).
     state:
       v.state === 'deactivated' ? 'deactivated' : expired ? 'expired' : used === 0n ? 'claimed' : used >= face ? 'used' : 'partially_used',
     face: { asset: v.face_asset, amount: formatAmount(face) },

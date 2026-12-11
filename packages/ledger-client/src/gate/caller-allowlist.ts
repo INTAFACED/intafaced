@@ -24,18 +24,15 @@ import type { RecipeName } from '../index.js';
 
 export interface RecipeGrant {
   readonly module: string;
-  /** File that calls `recipes.<name>(`. */
   readonly cite: string;
 }
 
 type Grants = Partial<Record<RecipeName, RecipeGrant>>;
 
-/** File that calls `recipes.<name>(` (or, in a Rust service, names `"<name>"` to its `post_recipe(` client). */
 const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 
 export const LEDGER_POST_ALLOWLIST = {
   'svc-academy': {
-    // A paid course bought from the buyer's own wallet, and its staff refund (J-academy-07): both legs are our own.
     academyPurchase: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
     academyPurchaseRefund: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
   },
@@ -142,7 +139,6 @@ export const LEDGER_POST_ALLOWLIST = {
   'svc-trade': {
     builderFeeEarn: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-poster.ts'),
     builderFeeReceive: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-collect.ts'),
-    // The lead's share of our builder fee on a copied venue fill: set aside from a collected claim, then owed (own accounts only).
     feeShareBudgetFund: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     feeShareOwe: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     ownFundsMove: g('treasury', 'services/svc-trade/src/builder-fee/own-funds-sweep.ts'),
@@ -152,14 +148,14 @@ export const LEDGER_POST_ALLOWLIST = {
     feeCharge: g('trade', 'services/svc-trade/src/spot/fee-ifc.ts'),
     futuresFundingPay: g('trade', 'services/svc-trade/src/futures/funding-settlement.ts'),
     futuresInsuranceTopup: g('trade', 'services/svc-trade/src/admin/insurance-topup.ts'),
-    futuresMarginAdd: g('trade', 'services/svc-trade/src/futures/position-service.ts'),
-    futuresMarginLock: g('trade', 'services/svc-trade/src/futures/position-service.ts'),
-    futuresMarginRelease: g('trade', 'services/svc-trade/src/futures/liquidation-planner.ts'),
-    futuresOrderMarginApply: g('trade', 'services/svc-trade/src/futures/matched-orders.ts'),
-    futuresOrderMarginHold: g('trade', 'services/svc-trade/src/futures/matched-orders.ts'),
-    futuresOrderMarginRelease: g('trade', 'services/svc-trade/src/futures/matched-orders.ts'),
-    futuresRealizeLoss: g('trade', 'services/svc-trade/src/futures/liquidation-planner.ts'),
-    futuresRealizeProfit: g('trade', 'services/svc-trade/src/futures/close-planner.ts'),
+    futuresMarginAdd: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
+    futuresMarginLock: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
+    futuresMarginRelease: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
+    futuresOrderMarginApply: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
+    futuresOrderMarginHold: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
+    futuresOrderMarginRelease: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
+    futuresRealizeLoss: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
+    futuresRealizeProfit: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
     marketMakerMakerFill: g('trade', 'services/svc-trade/src/otc/settle.ts'),
     marketMakerOrderHold: g('trade', 'services/svc-trade/src/otc/settle.ts'),
     marketMakerOrderHoldRelease: g('trade', 'services/svc-trade/src/mm/seed-market.ts'),

@@ -1,3 +1,4 @@
+import { TradeError } from '../spot/types.js';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { OrderSide } from '../spot/types.js';
@@ -6,30 +7,18 @@ import { parseAlgoPlaceGrant } from './durable-principal.js';
 import { prepareAlgoParentWrite, readTradeAlgoJobsEnabled } from './jobs-gate.js';
 import type { AlgoChildRef, AlgoMiss, AlgoScheduleStretchReason, AlgoStatus, TwapParent } from './types.js';
 
-/**
- * Durable TWAP parent schedule store (D-S-04 residual after #1002).
- *
- * In-memory Map on TwapEngine loses schedules on process restart. This store
- * keeps the impoverished parent + plan slices so tick can resume. Never stores
- * filledQty / avgPrice / progressPct — those are not parent fields.
- */
-
 export interface TwapParentRecord {
   readonly parent: TwapParent;
   readonly plan: readonly Amount[];
-  /** Presented at createTwap. Absent on pre-migration rows → place still halts. */
   readonly grant?: AlgoPlaceGrant | null;
 }
 
 export interface TwapParentStore {
   save(record: TwapParentRecord, onlyIfMissing?: boolean): Promise<void>;
+  saveAmend(record: TwapParentRecord): Promise<void>;
   load(id: string): Promise<TwapParentRecord | null>;
   listForUser(userId: string): Promise<TwapParent[]>;
   listActive(): Promise<TwapParentRecord[]>;
-  /**
-   * First accepted mark. A second call for the same parent does nothing
-   * and returns false. The price is not a field of TwapParent.
-   */
   recordArrivalMark(id: string, price: Amount, at: Date): Promise<boolean>;
   loadArrivalMark(id: string): Promise<{ price: Amount; at: Date } | null>;
 }
@@ -135,6 +124,13 @@ export class SqlTwapParentStore implements TwapParentStore {
     if (decision === 'write') await this.upsert(record);
   }
 
+  async saveAmend(record: TwapParentRecord): Promise<void> {
+    if (!(await this.load(record.parent.id))) {
+      throw new TradeError(`algo ${record.parent.id} not found`, 'trade.algo_not_found');
+    }
+    await this.upsert(record);
+  }
+
   private async remove(id: string): Promise<void> {
     await this.sql`DELETE FROM algo_parents WHERE id = ${id}`;
   }
@@ -212,6 +208,10 @@ export class SqlTwapParentStore implements TwapParentStore {
         misses = EXCLUDED.misses,
         grant_claims = COALESCE(EXCLUDED.grant_claims, algo_parents.grant_claims),
         participation_bps = EXCLUDED.participation_bps,
+        total_qty = EXCLUDED.total_qty,
+        slices_planned = EXCLUDED.slices_planned,
+        trigger_price = EXCLUDED.trigger_price,
+        trigger_above = EXCLUDED.trigger_above,
         lot_size = COALESCE(EXCLUDED.lot_size, algo_parents.lot_size),
         triggered_at = COALESCE(algo_parents.triggered_at, EXCLUDED.triggered_at),
         updated_at = now()
@@ -268,8 +268,6 @@ function rowToRecord(row: Record<string, unknown>): TwapParentRecord {
   const durationMs = Number(row.duration_ms);
   const sliceIntervalMs = Number(row.slice_interval_ms);
   const nextSliceIndex = Number(row.next_slice_index);
-  // Pre-migration rows: derive nextDueAt the old (broken) way only as a hydrate
-  // fallback — engine re-spaces on the next place/miss/resume/outage event.
   const nextDueAt = row.next_due_at ? new Date(String(row.next_due_at)) : new Date(startedAt.getTime() + nextSliceIndex * sliceIntervalMs);
   const projectedEndsAt = row.projected_ends_at ? new Date(String(row.projected_ends_at)) : new Date(startedAt.getTime() + durationMs);
 
@@ -312,10 +310,8 @@ function rowToRecord(row: Record<string, unknown>): TwapParentRecord {
   return { parent, plan: planFromJson(row.plan_slices), grant: parseAlgoPlaceGrant(row.grant_claims) };
 }
 
-/** In-memory store for unit tests (process-local). */
 export class MemoryTwapParentStore implements TwapParentStore {
   private readonly byId = new Map<string, TwapParentRecord>();
-  /** First accepted mark. Not copied onto the parent object. */
   private readonly arrival = new Map<string, { price: Amount; at: Date }>();
 
   constructor(private readonly readJobs: () => boolean = readTradeAlgoJobsEnabled) {}
@@ -336,6 +332,11 @@ export class MemoryTwapParentStore implements TwapParentStore {
       },
     });
     if (decision === 'write') this.put(record);
+  }
+
+  async saveAmend(record: TwapParentRecord): Promise<void> {
+    if (!this.byId.has(record.parent.id)) throw new TradeError(`algo ${record.parent.id} not found`, 'trade.algo_not_found');
+    this.put(record);
   }
 
   private put(record: TwapParentRecord): void {

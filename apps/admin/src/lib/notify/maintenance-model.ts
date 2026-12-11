@@ -1,22 +1,14 @@
-/**
- * The maintenance desk (SP-status-03): scheduled maintenance windows on svc-notify's notice board as the founders see
- * them (drafts too), with the state svc-notify derives, the operators' moves and the reminders. Pure and browser safe.
- *
- * A window is published like any notice: the author asks identity for an approval bound to the exact draft (reminder
- * offsets included), a different founder approves it, and the founder who asked publishes it.
- */
 import type { Part } from '@/lib/part';
 import type { PublishApproval } from './incidents-model';
 import { isRecord } from '@intafaced/contracts/guards';
 
-export const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceState = (typeof MAINTENANCE_STATES)[number];
 export const MAINTENANCE_TARGETS = ['verifying', 'completed', 'cancelled', 'in_progress'] as const;
 export type MaintenanceTarget = (typeof MAINTENANCE_TARGETS)[number];
 
-/** svc-notify's storage bounds for reminders: at most 10, each 1 minute to 30 days before the start. */
-export const REMINDERS_MAX = 10;
-export const REMINDER_MINUTES_MAX = 43_200;
+const REMINDERS_MAX = 10;
+const REMINDER_MINUTES_MAX = 43_200;
 
 export interface MaintenanceWindow {
   readonly notice: {
@@ -88,7 +80,6 @@ function readNotice(n: unknown): MaintenanceWindow['notice'] | null {
   };
 }
 
-/** svc-notify's windows, read whole or not at all. */
 export function readWindows(raw: unknown): MaintenanceWindow[] | null {
   if (!Array.isArray(raw)) return null;
   const out: MaintenanceWindow[] = [];
@@ -127,7 +118,6 @@ export function readWindows(raw: unknown): MaintenanceWindow[] | null {
   return out;
 }
 
-/** "30, 10" as reminder offsets in minutes; blank is none. Null when a part is not a whole number in range. */
 export function parseOffsets(text: string): number[] | null {
   const parts = text
     .split(/[,\s]+/)
@@ -153,7 +143,6 @@ export interface MaintenanceDraftInput {
   readonly reminderOffsets: readonly number[];
 }
 
-/** Checked before it leaves the browser; svc-notify checks it again. */
 export function checkMaintenanceDraft(input: MaintenanceDraftInput): { ok: true } | { ok: false; why: string } {
   if (input.title.trim() === '' || input.title.trim().length > 200) return { ok: false, why: 'The title is 1 to 200 characters.' };
   if (input.body.trim() === '' || input.body.trim().length > 8000) return { ok: false, why: 'The message is 1 to 8000 characters.' };

@@ -26,14 +26,12 @@ import { leaveTo } from '../../../../app/location';
 
 type Payment = z.infer<typeof paymentSchema>;
 
-/** `/pay/refunds/new` on the flow template: the owner alone issues refunds. */
 export function RefundNewRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return (
     <FlowRoom need="owner">{({ merchantId }) => <RefundNew portal={portal} merchantId={merchantId} authority={authority} />}</FlowRoom>
   );
 }
 
-/** `/pay/refunds/new`: choose the payment, see what can still go back, then refund it. `?payment=` starts at step two. */
 function RefundNew({ portal, merchantId, authority }: { portal: PortalApi; merchantId: string; authority: PayBusinessAuthority | null }) {
   const { t } = mc.useCopy();
   const [paymentId, setPaymentId] = useUrlParam('payment', '');
@@ -95,9 +93,7 @@ function PickPayment({ portal, merchantId, onPick }: { portal: PortalApi; mercha
           {found.resource.data.items.filter(refundable).map((p) => (
             <li key={p.id} className="lt-row lt-row-between">
               <div className="lt-stack-tight">
-                <strong>
-                  {p.customerRef?.trim() || p.description?.trim() || t('paymentName', { when: shortDay(p.createdAt, locale) })}
-                </strong>
+                <strong>{p.customerRef?.trim() || t('paymentName', { when: shortDay(p.createdAt, locale) })}</strong>
                 <MoneyText value={p.capturedAmount} asset={p.assetId} test={test} />
                 <small className="lt-muted">
                   {t('rnRefundable')}{' '}
@@ -146,7 +142,7 @@ function RefundStep({
                     [
                       t('mnColPayment'),
                       <a className="lt-link" href={`/pay/payments/${encodeURIComponent(p.id)}`}>
-                        {p.customerRef?.trim() || p.description?.trim() || t('rnOpenPayment')}
+                        {p.customerRef?.trim() || t('rnOpenPayment')}
                       </a>,
                     ],
                     [t('rnCaptured'), <MoneyText value={p.capturedAmount} asset={p.assetId} test={test} />],

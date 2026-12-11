@@ -3,8 +3,6 @@ import { QUANT_PAPER_FEE_UNSET } from '../errors.js';
 import { createPaperBook } from './book.js';
 import { runIsolate } from './isolate.js';
 
-// J-algo-dev-05 #1 #2 #4 #5 #6: the paper book's orders obey their types, sizing and pre-trade checks.
-// Every figure is a TEST simulation input; the fee is a labelled TEST 10 bps.
 const limits = { maxOps: 5_000, maxSource: 8_000, run: { wallClockMs: 5_000, memoryBytes: 1_000_000, outputBytes: 1_000_000 } };
 const run = (source: string, cash = '1000', feeBps: string | null = '10') =>
   runIsolate('javascript', source, createPaperBook({ startingCash: cash, venueVaultSet: false, feeBps }), limits, true);
@@ -25,9 +23,7 @@ console.log(z.reason);`);
     expect(Number(filled?.market)).toBeLessThanOrEqual(49990);
     expect(kinds(ran, 'o2')).toEqual(['rejected']);
     expect(ran.events.find((e) => e.order === 'o2')).toMatchObject({ qty: '0', reason: 'quantity invalid' });
-    // The strategy saw the resting order as accepted and the zero order as rejected, with its reason.
     expect(ran.logs).toEqual(['accepted', 'rejected', 'quantity invalid']);
-    // The fill moved cash by notional plus fee: 0.01 x 49985 = 499.85, fee 10 bps = 0.49985.
     expect(ran.cash).toBe('499.65015');
     expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
   });
@@ -92,6 +88,38 @@ console.log(again.status);`,
     expect(ran.logs).toEqual(['filled']);
   });
 
+  it('a resting limit buy counts as an entry: with pyramiding one, a second resting buy while flat is rejected with "limit hit" (#10371)', () => {
+    const ran = run(
+      `oms.setPyramiding(1);
+oms.limitBuy("BTC-USD", "0.01", "49995", "gtc");
+const second = oms.limitBuy("BTC-USD", "0.01", "49995", "gtc");
+const market = oms.buy("BTC-USD", "0.01");
+console.log(second.reason);
+console.log(market.reason);`,
+      '10000',
+    );
+    expect(ran.fills.filter((f) => f.side === 'buy')).toHaveLength(1);
+    expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
+    expect(ran.events.filter((e) => e.kind === 'rejected')).toEqual([
+      expect.objectContaining({ order: 'o2', reason: 'limit hit' }),
+      expect.objectContaining({ order: 'o3', reason: 'limit hit' }),
+    ]);
+    expect(ran.logs).toEqual(['limit hit', 'limit hit']);
+  });
+
+  it('a cancelled resting buy frees its entry again', () => {
+    const ran = run(
+      `oms.setPyramiding(1);
+const a = oms.limitBuy("BTC-USD", "0.01", "40000", "gtc");
+oms.cancel(a.id);
+const b = oms.buy("BTC-USD", "0.01");
+console.log(b.status);`,
+      '10000',
+    );
+    expect(ran.logs).toEqual(['filled']);
+    expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
+  });
+
   it('refuses a pyramiding that is not a whole number of 1 or more', () => {
     expect(() => run(`oms.setPyramiding("0");`)).toThrow('quant.param_out_of_range');
     expect(() => run(`oms.setPyramiding("1.5");`)).toThrow('quant.param_out_of_range');
@@ -124,7 +152,6 @@ describe('pre-trade checks (AL-orders-03)', () => {
   });
 
   it('a buy of exactly the cash less its fee passes; one unit of fee more is rejected', () => {
-    // 0.01998 x 50000 = 999 and its fee 0.999: 999.999 against 1000 passes.
     expect(run(`oms.buy("BTC-USD", "0.01998");`).fills).toHaveLength(1);
     expect(run(`oms.buy("BTC-USD", "0.02");`).events[0]).toMatchObject({ kind: 'rejected', reason: 'insufficient cash' });
   });

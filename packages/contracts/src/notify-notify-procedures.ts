@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
+import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
   alertEvaluationOutput,
@@ -39,17 +40,8 @@ import {
   notificationOutput,
 } from './notify-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-notify `notify.*`, one record per call: svc-notify mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 
-/**
- * Owner channel settings (I-order-01). Whether each out-of-app channel has
- * credentials (never the credentials), the owner's on/off switch and the
- * adapter name. A channel with no credentials stays `unconfigured`: a switch
- * cannot make it send.
- */
 export const NOTIFY_CHANNEL_SETTINGS = defineProcedure({
   ...base,
   name: 'notify.notify.channelSettings',
@@ -62,7 +54,6 @@ export const NOTIFY_CHANNEL_SETTINGS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Identity message templates: the newest version of each key and the fields it may use. */
 export const NOTIFY_TEMPLATES = defineProcedure({
   ...base,
   name: 'notify.notify.templates',
@@ -75,10 +66,6 @@ export const NOTIFY_TEMPLATES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * The founders' notice desk: drafts and published notices, newest written first, with the incident fields and the
- * author. Drafts never leave this door; the signed-out reads list published rows only.
- */
 export const NOTIFY_OPERATOR_NOTICES = defineProcedure({
   ...base,
   name: 'notify.notify.operatorNotices',
@@ -129,14 +116,8 @@ export const NOTIFY_DRAFT_NOTICE = defineProcedure({
       .max(MAINTENANCE_REMINDERS_MAX)
       .nullable()
       .optional(),
-    /** One id from the founders' category list (statusPage.configure noticeCategories). */
     category: z.string().regex(NOTICE_CATEGORY_ID).nullable().optional(),
-    /** Announcements only: a member audience instead of everyone. */
     audience: z.enum(NOTICE_AUDIENCES).nullable().optional(),
-    /**
-     * The operator's own title and body in other languages the app offers, keyed by language code. Never machine
-     * text; approved with the source text (notices/translations.ts).
-     */
     translations: z
       .record(z.string().min(2).max(8), z.object({ title: z.string().min(1).max(200), body: z.string().min(1).max(8000) }))
       .nullable()
@@ -150,7 +131,6 @@ export const NOTIFY_DRAFT_NOTICE = defineProcedure({
   ],
 });
 
-/** What identity's approval for one draft's publish has to carry: action, target, version and payload hash. */
 export const NOTIFY_NOTICE_PROPOSAL = defineProcedure({
   ...base,
   name: 'notify.notify.noticeProposal',
@@ -189,10 +169,6 @@ export const NOTIFY_PUBLISH_NOTICE = defineProcedure({
   ],
 });
 
-/**
- * Who a notice can be for: `everyone` (the public board) and each member audience, with whether its membership can
- * be read here. `p2p-merchants` is unavailable while P2P_URL is unset.
- */
 export const NOTIFY_NOTICE_AUDIENCES = defineProcedure({
   ...base,
   name: 'notify.notify.noticeAudiences',
@@ -205,12 +181,6 @@ export const NOTIFY_NOTICE_AUDIENCES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Recipients by state (active, unconfirmed, quarantined), addresses masked.
- * `thresholdCode` is `notify.quarantine_threshold_unset` until the owner sets
- * the count: nothing is quarantined meanwhile and the page says so. Page size
- * is owner-published like the deliveries list: omit refuses.
- */
 export const NOTIFY_OPERATOR_RECIPIENTS = defineProcedure({
   ...base,
   name: 'notify.notify.operatorRecipients',
@@ -245,7 +215,6 @@ export const NOTIFY_OPERATOR_RECIPIENTS = defineProcedure({
   ],
 });
 
-/** Lift a quarantine. Reason required; `reasonId` makes a replay a no-op; audited. */
 export const NOTIFY_OPERATOR_RELEASE_RECIPIENT = defineProcedure({
   ...base,
   name: 'notify.notify.operatorReleaseRecipient',
@@ -266,13 +235,6 @@ export const NOTIFY_OPERATOR_RELEASE_RECIPIENT = defineProcedure({
   ],
 });
 
-/**
- * Operator delivery-outcomes view (`ops.notifications` residual).
- *
- * Cross-user newest-first. `admin:read` only — never `notify:read`, which
- * is self-scoped. `accepted` ≠ end-device delivered (mountain honesty).
- * Bound limit (max 200). Omit is not 50. Canonical door: `notify.ops.deliveries`.
- */
 export const NOTIFY_OPERATOR_DELIVERIES = defineProcedure({
   ...base,
   name: 'notify.notify.operatorDeliveries',
@@ -288,7 +250,6 @@ export const NOTIFY_OPERATOR_DELIVERIES = defineProcedure({
   ],
 });
 
-/** Published notices only. Signed-out callers can read this. Drafts are absent. */
 export const NOTIFY_NOTICES = defineProcedure({
   ...base,
   name: 'notify.notify.notices',
@@ -299,7 +260,6 @@ export const NOTIFY_NOTICES = defineProcedure({
   input: z.object({
     kind: z.enum(NOTICE_KINDS).optional(),
     limit: z.number().int().min(1),
-    /** The id of the last notice of the page before: answers the page after it. */
     after: z.string().guid().optional(),
   }),
   output: z.array(noticeWireOutput),
@@ -309,7 +269,6 @@ export const NOTIFY_NOTICES = defineProcedure({
   ],
 });
 
-/** Out-of-app mute prefs. Critical severity never respects mute (dispatch law). */
 export const NOTIFY_MUTE_PREFS = defineProcedure({
   ...base,
   name: 'notify.notify.mutePrefs',
@@ -347,11 +306,6 @@ export const NOTIFY_SET_MUTE = defineProcedure({
   ],
 });
 
-/**
- * Open funding incidents and maintenance for one asset on one network, for
- * the deposit and withdraw banners. Signed-out. Another network of the same
- * asset is not included. Each incident carries its newest entry and phase.
- */
 export const NOTIFY_FUNDING_NOTICES = defineProcedure({
   ...base,
   name: 'notify.notify.fundingNotices',
@@ -387,7 +341,6 @@ export const NOTIFY_NOTICE = defineProcedure({
   ],
 });
 
-/** Open published incidents and maintenance windows. Signed-out. */
 export const NOTIFY_NOTICE_STATUS = defineProcedure({
   ...base,
   name: 'notify.notify.noticeStatus',
@@ -403,21 +356,6 @@ export const NOTIFY_NOTICE_STATUS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * v22.alerts — sourced-mark watchlists (price, funding, liquidation
- * proximity, whale flow).
- *
- * The user surface is create / list / cancel / evaluate. Sweep still
- * runs (`AlertService.evaluateDueAlerts` in `index.ts`). `evaluateAlert`
- * is the public door that must refuse dark/missing marks by name.
- *
- * `evaluation` rides with the list rather than sitting behind its own
- * procedure: a client cannot render somebody's watchlist without also
- * receiving the fact that no watch on it can currently cross.
- *
- * Whale create stores; evaluate refuses `alerts.whale_mark_dark` without
- * a flow mark (a live price is not a volume). Intelligence stays unpublished.
- */
 export const NOTIFY_ALERTS = defineProcedure({
   ...base,
   name: 'notify.notify.alerts',
@@ -427,11 +365,6 @@ export const NOTIFY_ALERTS = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional here so omit reaches the named refuse
-       * (`notify.alerts_list_limit_unset`) instead of a Zod "Required".
-       * Blank is not 20; pass 20 explicitly when that is the page you want.
-       */
       limit: z.number().int().min(1).max(100).optional(),
     })
     .optional(),
@@ -452,13 +385,15 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   input: z.union([
     z.object({
       kind: z.literal('price').optional(),
+      market: alertMarketSchema,
+      direction: z.enum(['above', 'below']),
+      targetPrice: z.string().max(64).optional(),
+      ...alertExtras,
+    }),
+    z.object({
+      kind: z.literal('price').optional(),
       marketId: z.string().min(1).max(64),
       direction: z.enum(['above', 'below']),
-      /**
-       * Decimal string. Optional so a blank price reaches
-       * `notify.price_unset` instead of a Zod "Required".
-       * Blank is not a number.
-       */
       targetPrice: z.string().max(64).optional(),
       ...alertExtras,
     }),
@@ -466,7 +401,6 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
       kind: z.enum(SOURCED_ALERT_KINDS).optional(),
       marketId: z.string().min(1).max(64),
       direction: z.enum(['above', 'below']),
-      /** Decimal string — never a JSON number. */
       targetPrice: z.string().min(1).max(64),
       ...alertExtras,
     }),
@@ -483,6 +417,8 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   output: z.object({ alert: priceAlertOutput, evaluation: alertEvaluationOutput }),
   samples: [
     { verdict: 'accept', input: { marketId: 'USDC', direction: 'above' } },
+    { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'above', targetPrice: '100000' } },
+    { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'xyz:GOLD-PERP' }, direction: 'above', targetPrice: '5000' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
@@ -502,10 +438,6 @@ export const NOTIFY_CANCEL_ALERT = defineProcedure({
   ],
 });
 
-/**
- * Condition eval against the sourced mark. Dark / missing MarkSource
- * refuses `alert.price_unavailable` and never returns fired as live.
- */
 export const NOTIFY_EVALUATE_ALERT = defineProcedure({
   ...base,
   name: 'notify.notify.evaluateAlert',
@@ -546,10 +478,6 @@ export const NOTIFY_EVALUATE_ALERT = defineProcedure({
   ],
 });
 
-/**
- * The category-by-channel grid. `security` and the inbox are locked on.
- * `notConnected` names the delivery vendor a switched-off channel is missing.
- */
 export const NOTIFY_CATEGORY_PREFS = defineProcedure({
   ...base,
   name: 'notify.notify.categoryPrefs',
@@ -562,7 +490,6 @@ export const NOTIFY_CATEGORY_PREFS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** A write to a locked cell stores nothing and answers `locked: true`. */
 export const NOTIFY_SET_CATEGORY_PREF = defineProcedure({
   ...base,
   name: 'notify.notify.setCategoryPref',
@@ -583,10 +510,6 @@ export const NOTIFY_SET_CATEGORY_PREF = defineProcedure({
   ],
 });
 
-/**
- * Change an alert that is active or stopped. Only what is sent changes; `null` clears a name, message or expiry. Checked as a
- * create is: a blank owner setting refuses, a value outside a set one is a bad request. Nothing is written on a refusal.
- */
 export const NOTIFY_UPDATE_ALERT = defineProcedure({
   ...base,
   name: 'notify.notify.updateAlert',
@@ -612,7 +535,6 @@ export const NOTIFY_UPDATE_ALERT = defineProcedure({
   ],
 });
 
-/** Pause (`active: false`) an active alert or resume a stopped one. Repeating it is harmless: the alert is returned as it is. */
 export const NOTIFY_SET_ALERT_ACTIVE = defineProcedure({
   ...base,
   name: 'notify.notify.setAlertActive',
@@ -628,7 +550,6 @@ export const NOTIFY_SET_ALERT_ACTIVE = defineProcedure({
   ],
 });
 
-/** Delete an alert whatever its state. Deleting one that is already gone answers `deleted: false`. */
 export const NOTIFY_DELETE_ALERT = defineProcedure({
   ...base,
   name: 'notify.notify.deleteAlert',
@@ -644,10 +565,6 @@ export const NOTIFY_DELETE_ALERT = defineProcedure({
   ],
 });
 
-/**
- * The owner's alert webhook policy as the alerts page publishes it (J-charts-desk-10 #4): the ports a webhook may use and the
- * resend schedule. Either blank is `null`, and the page says what that means: no webhook can be saved, or nothing is resent.
- */
 export const NOTIFY_ALERT_WEBHOOK_POLICY = defineProcedure({
   ...base,
   name: 'notify.notify.alertWebhookPolicy',
@@ -664,10 +581,6 @@ export const NOTIFY_ALERT_WEBHOOK_POLICY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * The person's trigger log: each time an alert fired and the mark that fired it, newest first. The owner sets how long
- * rows are kept; blank refuses `notify.alert_trigger_log_retention_unset` rather than answering an empty list.
- */
 export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
   ...base,
   name: 'notify.notify.alertTriggers',
@@ -681,7 +594,6 @@ export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
     items: z.array(
       z.object({
         alertId: z.string().guid(),
-        /** Which trigger of the alert this is, from 1. */
         seq: z.number().int(),
         marketId: z.string(),
         condition: z.enum(['crossing', 'crossing_up', 'crossing_down', 'greater_than', 'less_than']),
@@ -689,9 +601,7 @@ export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
         markPrice: z.string(),
         firedAt: z.string(),
         notificationId: z.string().nullable(),
-        /** What happened on each channel for this firing, from the fan-out's own rows. In-app is one of them. */
         deliveries: z.array(deliveryOutput),
-        /** The webhook's record for this firing, or null when the alert had none. */
         webhook: z
           .object({
             status: z.enum(['pending', 'delivered', 'failed']),
@@ -708,7 +618,6 @@ export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
   ],
 });
 
-/** How many price alerts the person holds open and the cap the owner set. `max: null` is a blank setting: creates refuse. */
 export const NOTIFY_ALERT_QUOTA = defineProcedure({
   ...base,
   name: 'notify.notify.alertQuota',
@@ -721,18 +630,12 @@ export const NOTIFY_ALERT_QUOTA = defineProcedure({
     kind: z.literal('price'),
     used: z.number().int().min(0),
     max: z.number().int().min(1).nullable(),
-    /** The burst auto-stop rule, or null while the owner has not set it (the rule is off). */
     burst: z.object({ windowMinutes: z.number().int().min(1), maxTriggers: z.number().int().min(1) }).nullable(),
-    /** Most conditions one alert may hold, the main one included (`NOTIFY_ALERT_MAX_CONDITIONS`). Null while the owner has not set it. */
     maxConditions: z.number().int().min(1).nullable(),
   }),
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * A watchlist alert: the same price rule on each market named, one alert per market, all or none. Held to the price-alert
- * quota as a whole (a batch that would pass it creates nothing), and checked like a single create in every other way.
- */
 export const NOTIFY_CREATE_ALERTS = defineProcedure({
   ...base,
   name: 'notify.notify.createAlerts',
@@ -743,7 +646,6 @@ export const NOTIFY_CREATE_ALERTS = defineProcedure({
   input: z.object({
     marketIds: z.array(z.string().min(1).max(64)).min(1).max(100),
     direction: z.enum(['above', 'below']),
-    /** Decimal string. Optional so a blank price reaches `notify.price_unset` instead of a Zod "Required". */
     targetPrice: z.string().max(64).optional(),
     ...alertExtras,
   }),
@@ -754,7 +656,6 @@ export const NOTIFY_CREATE_ALERTS = defineProcedure({
   ],
 });
 
-/** The person's watchlist alerts, newest first, each with the markets it covers and why its last sweep added nothing. */
 export const NOTIFY_WATCHLIST_ALERTS = defineProcedure({
   ...base,
   name: 'notify.notify.watchlistAlerts',
@@ -767,12 +668,6 @@ export const NOTIFY_WATCHLIST_ALERTS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * A watchlist alert (J-charts-desk-09 #7): one price rule on every market of one of the person's watchlists, read from
- * identity. One price alert per market is stored with the rule, all or none, under the price-alert quota; each sweep then
- * adds an alert for a market added to the list since. Refuses `identity.watchlists_unavailable` when identity gives no
- * answer and `alert.watchlist_not_found` for a list the person does not have: never an empty list standing in for either.
- */
 export const NOTIFY_CREATE_WATCHLIST_ALERT = defineProcedure({
   ...base,
   name: 'notify.notify.createWatchlistAlert',
@@ -783,7 +678,6 @@ export const NOTIFY_CREATE_WATCHLIST_ALERT = defineProcedure({
   input: z.object({
     listId: z.string().min(1).max(40),
     condition: z.enum(ALERT_CONDITIONS),
-    /** Decimal string. Optional so a blank price reaches `notify.price_unset` instead of a Zod "Required". */
     targetPrice: z.string().max(64).optional(),
   }),
   output: z.object({ rule: watchRuleOutput, alerts: z.array(priceAlertOutput).min(1) }),
@@ -793,7 +687,6 @@ export const NOTIFY_CREATE_WATCHLIST_ALERT = defineProcedure({
   ],
 });
 
-/** Stop following a list. The alerts it made stay, each managed on its own. Stopping twice is harmless. */
 export const NOTIFY_STOP_WATCHLIST_ALERT = defineProcedure({
   ...base,
   name: 'notify.notify.stopWatchlistAlert',
@@ -809,11 +702,6 @@ export const NOTIFY_STOP_WATCHLIST_ALERT = defineProcedure({
   ],
 });
 
-/**
- * Machine-readable status. Signed-out. A component nothing measures reads
- * `unknown`. History is incident minutes per day with no uptime percentage.
- * `days` above the feed maximum is clamped to it.
- */
 export const NOTIFY_STATUS_FEED = defineProcedure({
   ...base,
   name: 'notify.notify.statusFeed',
@@ -829,10 +717,6 @@ export const NOTIFY_STATUS_FEED = defineProcedure({
   ],
 });
 
-/**
- * Published changelog entries, newest first, optionally one area or breaking
- * entries only. Signed-out. An entry with no release date reads `releaseOn: null`.
- */
 export const NOTIFY_CHANGELOG = defineProcedure({
   ...base,
   name: 'notify.notify.changelog',
@@ -844,7 +728,6 @@ export const NOTIFY_CHANGELOG = defineProcedure({
     area: changelogArea.optional(),
     breaking: z.boolean().optional(),
     limit: z.number().int().min(1),
-    /** The reader's chosen language: each entry comes in it when the operator wrote it, and names its language. */
     language: noticeLanguage.optional(),
   }),
   output: z.array(localizedNoticeOutput),
@@ -854,11 +737,6 @@ export const NOTIFY_CHANGELOG = defineProcedure({
   ],
 });
 
-/**
- * Advance notice. Breaking entries whose release date has not passed, soonest
- * first (an entry with no date is never listed), and every endpoint a published
- * entry retires. Signed-out.
- */
 export const NOTIFY_UPCOMING_CHANGES = defineProcedure({
   ...base,
   name: 'notify.notify.upcomingChanges',
@@ -887,11 +765,6 @@ export const NOTIFY_LIST = defineProcedure({
   input: z
     .object({
       cursor: z.string().guid().optional(),
-      /**
-       * Page size. Optional here so omit reaches the named refuse
-       * (`notify.list_limit_unset`) instead of a Zod "Required".
-       * Blank is not 20; pass 20 explicitly when that is the page you want.
-       */
       limit: z.number().int().min(1).max(100).optional(),
       unreadOnly: z.boolean().optional(),
     })

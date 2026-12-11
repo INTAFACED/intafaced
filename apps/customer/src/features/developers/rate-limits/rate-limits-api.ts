@@ -1,8 +1,3 @@
-/**
- * The rate-limits page's reads and its one write (DV-limits-01 to 03, J-developer-06): the owner's tiers from
- * svc-identity, the per-route cost table from the edge, the caller's own limit requests, and a new request. Shapes are
- * the contracts' (`@intafaced/contracts/api-rate-limits`); a reply that does not match is refused, never shown.
- */
 import {
   rateCostsOutputSchema,
   type LimitRequest,
@@ -30,8 +25,7 @@ export const readMyLimitRequests = (api: ApiClient, signal: AbortSignal): Promis
 export const sendLimitRequest = (api: ApiClient, input: LimitRequestCreateInput): Promise<ApiResult<LimitRequest>> =>
   api.call(IDENTITY_API_LIMIT_REQUESTS_CREATE, input);
 
-/** The typed refusals the form names in its own words; anything else goes to the shared failure panel. */
-export const LIMIT_FORM_REFUSALS = [
+const LIMIT_FORM_REFUSALS = [
   'identity.rate_limits_unset',
   'identity.key_not_found',
   'identity.key_not_live',
@@ -46,5 +40,4 @@ export function limitFormRefusal(result: Extract<ApiResult<unknown>, { ok: false
   return (LIMIT_FORM_REFUSALS as readonly string[]).includes(result.code ?? '') ? (result.code as LimitFormRefusal) : null;
 }
 
-/** A fresh id for one press of Send: a retry of the same press reuses it, a new press makes a new one. */
 export const newSubmissionId = (): string => `limit-request:${crypto.randomUUID()}`;

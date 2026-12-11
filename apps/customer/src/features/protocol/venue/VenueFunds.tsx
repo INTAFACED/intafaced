@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import type { ProtocolVenueBuild, ProtocolVenueSide } from '@intafaced/contracts/protocol-venue-funds';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
@@ -12,18 +12,10 @@ type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Api = ReturnType<typeof createProtocolApi>;
 type Kind = 'deposit' | 'withdraw';
 
-/** How long the panel follows the last step before it says "Waiting for the network" and stops. */
 const MINED_TIMEOUT_MS = 120_000;
 
-/** A service refusal reads "protocol.<code>: <sentence>"; the person sees the sentence. */
 const sentence = (message: string) => message.replace(/^protocol\.[a-z_.]+:\s*/, '');
 
-/**
- * Move between the wallet and the trading venue (D-bridge-chain-04, J-dex-protocol-05 #9). The balances are the venue
- * contract's own, read from the chain; the panel builds the unsigned deposit (with its exact token approval when needed)
- * or withdrawal, shows it with its amounts and network, and sends nothing until the person continues in their wallet.
- * A withdrawal above the free amount is refused by svc-protocol, naming the free amount, before any call is built.
- */
 export function VenueFunds({ api, t }: { api: Api; t: Translate }) {
   const wallet = useWallet();
   const account = wallet.status === 'connected' ? wallet.address : null;
@@ -38,7 +30,7 @@ export function VenueFunds({ api, t }: { api: Api; t: Translate }) {
 
 type Built =
   { status: 'idle' } | { status: 'building' } | { status: 'ready'; call: ProtocolVenueBuild } | { status: 'refused'; message: string };
-type Sent = { status: 'idle' } | { status: 'sending' } | { status: 'done'; line: string };
+type Sent = { status: 'idle' } | { status: 'sending' } | { status: 'done'; line: string; spent: boolean };
 
 function Connected({ api, t, account }: { api: Api; t: Translate; account: string }) {
   const wallet = useWallet();
@@ -49,6 +41,7 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   const [amount, setAmount] = useState('');
   const [built, setBuilt] = useState<Built>({ status: 'idle' });
   const [sent, setSent] = useState<Sent>({ status: 'idle' });
+  const callInWallet = useRef<ProtocolVenueBuild | null>(null);
   const group = useId();
 
   if (balances.resource.status === 'loading') return <Loading label={t('checking', { source: t('fundsBalances') })} />;
@@ -59,6 +52,8 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   const networkName = (chainId: number) =>
     (networks.resource.status === 'ready' ? networks.resource.data.networks.find((n) => n.chainId === chainId)?.name : null) ??
     t('fundsNetworkUnknown', { chainId: String(chainId) });
+
+  const spent = sent.status === 'done' && sent.spent;
 
   const change = (next: () => void) => {
     next();
@@ -78,6 +73,8 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   }
 
   async function send(call: ProtocolVenueBuild) {
+    if (callInWallet.current === call) return;
+    callInWallet.current = call;
     setSent({ status: 'sending' });
     const sequence: Sequence = {
       title: t('fundsStepsTitle'),
@@ -88,17 +85,21 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
       ],
     };
     const result = await wallet.sendSequence(sequence);
-    const earlier = result.status !== 'sent' && result.sent.length > 0 ? ` ${t('fundsEarlier', { hashes: result.sent.join(', ') })}` : '';
-    if (result.status === 'rejected') return setSent({ status: 'done', line: `${t('fundsRejected')}${earlier}` });
-    if (result.status === 'failed') return setSent({ status: 'done', line: `${t('fundsFailed', { reason: result.message })}${earlier}` });
+    if (result.status !== 'sent') {
+      const spent = result.sent.length > 0;
+      if (!spent) callInWallet.current = null;
+      const earlier = spent ? ` ${t('fundsEarlier', { hashes: result.sent.join(', ') })}` : '';
+      const line = result.status === 'rejected' ? t('fundsRejected') : t('fundsFailed', { reason: result.message });
+      return setSent({ status: 'done', line: `${line}${earlier}`, spent });
+    }
     const hash = result.hashes[result.hashes.length - 1]!;
-    setSent({ status: 'done', line: t('fundsSent', { hash }) });
+    setSent({ status: 'done', line: t('fundsSent', { hash }), spent: true });
     const mined = await waitMined((h) => wallet.read('eth_getTransactionReceipt', [h]), hash, MINED_TIMEOUT_MS);
     if (mined.status === 'success') {
-      setSent({ status: 'done', line: t('fundsMined', { hash }) });
+      setSent({ status: 'done', line: t('fundsMined', { hash }), spent: true });
       balances.reload();
     } else if (mined.status === 'reverted')
-      setSent({ status: 'done', line: `${t('fundsFailed', { reason: hash })} ${t('fundsRecovery')}` });
+      setSent({ status: 'done', line: `${t('fundsFailed', { reason: hash })} ${t('fundsRecovery')}`, spent: true });
   }
 
   return (
@@ -181,10 +182,11 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
               </li>
             ))}
           </ol>
-          <Button tone="primary" onClick={() => void send(built.call)} disabled={sent.status === 'sending'}>
+          <Button tone="primary" onClick={() => void send(built.call)} disabled={sent.status === 'sending' || spent}>
             {sent.status === 'sending' ? t('fundsSending') : t('fundsSend')}
           </Button>
           {sent.status === 'done' && <p role="status">{sent.line}</p>}
+          {spent && <p className="lt-hint">{t('fundsSpent')}</p>}
         </section>
       )}
     </>

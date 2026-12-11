@@ -1,10 +1,12 @@
 // volt-room: /uc/assets
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
-import { balanceEntriesHref } from '../../screens/money/balance-entries-model';
+import { balanceEntriesHref } from './screen/balance-entries-model';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
+import { useVenueMode } from '../trade';
+import { VenueDepositPanel } from '../protocol';
 import { supportedAssetsCopy } from './supported-assets-copy';
 import {
   useSupportedAssets,
@@ -25,16 +27,31 @@ const STATE_KEY = { active: 'stateActive', halted: 'stateHalted', retired: 'stat
   string
 >;
 
-/**
- * The supported asset and network list (W-balances-05, J-wallet-01 #5): svc-ledger's registry as svc-bank hands it on, the
- * rows Deposit and Withdraw read. Every state is listed; a retired asset keeps its row and a link to its history.
- */
 export function SupportedAssets() {
   const { resource, reload } = useSupportedAssets();
-  return <SupportedAssetsView resource={resource} reload={reload} />;
+  const venue = useVenueMode();
+  const sourceRecords = venue.mode === 'checking' ? 'checking' : venue.mode === 'on' && venue.status.available;
+  return (
+    <SupportedAssetsView
+      resource={resource}
+      reload={reload}
+      sourceRecords={sourceRecords}
+      venueDeposits={venue.mode === 'on' && venue.status.available ? <VenueDepositPanel /> : null}
+    />
+  );
 }
 
-export function SupportedAssetsView({ resource, reload }: { resource: Resource<SupportedAssetsData>; reload: () => void }) {
+export function SupportedAssetsView({
+  resource,
+  reload,
+  sourceRecords = false,
+  venueDeposits = null,
+}: {
+  resource: Resource<SupportedAssetsData>;
+  reload: () => void;
+  sourceRecords?: boolean | 'checking';
+  venueDeposits?: ReactNode;
+}) {
   const { t } = supportedAssetsCopy.useCopy();
   const heading = useId();
   return (
@@ -53,24 +70,27 @@ export function SupportedAssetsView({ resource, reload }: { resource: Resource<S
         </div>
       }
       list={
-        <section aria-labelledby={heading}>
-          <h3 id={heading}>{t('title')}</h3>
-          {resource.status === 'loading' ? (
-            <LoadingLine />
-          ) : resource.status === 'failed' ? (
-            <FailureBox result={resource.failure} retry={reload} />
-          ) : resource.data.assets.length === 0 ? (
-            <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
-          ) : (
-            <AssetTable assets={resource.data.assets} />
-          )}
-        </section>
+        <>
+          {venueDeposits}
+          <section aria-labelledby={heading}>
+            <h3 id={heading}>{t('title')}</h3>
+            {resource.status === 'loading' || sourceRecords === 'checking' ? (
+              <LoadingLine />
+            ) : resource.status === 'failed' ? (
+              <FailureBox result={resource.failure} retry={reload} />
+            ) : resource.data.assets.length === 0 ? (
+              <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
+            ) : (
+              <AssetTable assets={resource.data.assets} sourceRecords={sourceRecords} />
+            )}
+          </section>
+        </>
       }
     />
   );
 }
 
-function AssetTable({ assets }: { assets: readonly SupportedAsset[] }) {
+function AssetTable({ assets, sourceRecords }: { assets: readonly SupportedAsset[]; sourceRecords: boolean }) {
   const { t } = supportedAssetsCopy.useCopy();
   return (
     <>
@@ -123,7 +143,10 @@ function AssetTable({ assets }: { assets: readonly SupportedAsset[] }) {
                 )}
               </td>
               <td data-col="history" data-label={t('colHistory')}>
-                <a className="lt-link" href={balanceEntriesHref(asset.assetId)}>
+                <a
+                  className="lt-link"
+                  href={sourceRecords ? `${balanceEntriesHref(asset.assetId)}?source=all` : balanceEntriesHref(asset.assetId)}
+                >
                   {t('history', { asset: asset.assetId })}
                 </a>
               </td>

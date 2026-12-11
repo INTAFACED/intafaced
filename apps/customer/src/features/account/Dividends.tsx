@@ -9,14 +9,8 @@ import { Coins } from 'lucide-react';
 import { dividendsCopy as copy } from './dividends-copy';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { CAMPAIGNS_DISTRIBUTION_MINE } from '@intafaced/contracts/campaigns-distribution-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The dividend records room, /uc/paydividends (CM-airdrop-campaigns-01, J-campaigns-13 #1 #2 #3). Airdrops: each one the
- * account joined, read from svc-campaigns: the snapshot time, how the account stood at it, its share, and the chain
- * transaction that paid it once paid. Dividends: refused while the owner decision is open, so the room names the
- * question and lists none. Nothing shown is a figure that was not read from the service; no records is an honest empty
- * table. `?kind=dividend` opens the dividends.
- */
 export function Dividends() {
   const api = useApi();
   const [kind, setKind] = useState<DistributionKind>(() =>
@@ -39,14 +33,17 @@ export function DividendsView({
 }) {
   const { t, Copy, languageFor, renderedLocale } = copy.useCopy();
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   const headers = [t('colDate'), t('colAsset'), t('colAmount'), t('colSource'), t('colPayment')];
@@ -128,7 +125,6 @@ export function DividendsView({
                       <tr data-testid="dividends-empty" data-kind={kind} data-empty="">
                         <td colSpan={headers.length}>
                           {kind === 'airdrop' && records.status === 'ready' ? (
-                            // A new account's first state: what this list holds and where airdrops come from.
                             <FirstState
                               icon={<Coins size={24} />}
                               title={t('emptyTitle')}

@@ -4,18 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../shared/preferences', async (original) => {
   const real = await original<typeof import('../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { TotalFigure, TotalUnitNote } from '../screens/home/TotalFigure';
-import { fromServer, toHomePortfolio, type ServerSummary } from '../screens/money/portfolio-source';
+import { TotalFigure, TotalUnitNote } from '../features/home/screen/TotalFigure';
+import { fromServer, toHomePortfolio, type ServerSummary } from '../features/money/screen/portfolio-source';
 
-// HM-dashboard-01, ORD-007: Home reads money and never writes or keeps it. The custody scan walks Protocol Plane services
-// only, so this file is what fails when the customer app reaches for a ledger write recipe or turns a money string into a
-// float on Home.
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function sources(dir: string): string[] {
@@ -37,7 +33,7 @@ describe('the customer app reads money only', () => {
   });
 
   it('never turns a figure on Home into a float', () => {
-    const offenders = sources(path.join(SRC, 'screens/home'))
+    const offenders = sources(path.join(SRC, 'features/home/screen'))
       .filter((file) => !/\.(test|pw|config)\.|\.config\.|harness|fixtures/.test(path.basename(file)))
       .flatMap((file) =>
         readFileSync(file, 'utf8')
@@ -73,7 +69,6 @@ const summary = (extra: Partial<ServerSummary> = {}): ServerSummary => ({
 });
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
-/** What a screen reader (and a person) is told the figure is: the hero number's spoken label. */
 const spoken = (html: string) => /aria-label="([^"]+)"/.exec(html)?.[1] ?? null;
 
 describe('Home total in the display unit (HM-dashboard-01)', () => {
@@ -86,11 +81,9 @@ describe('Home total in the display unit (HM-dashboard-01)', () => {
 
   it('shows the bank’s own BTC total when the unit is BTC, and the dollar figure in the note', () => {
     const data = toHomePortfolio(fromServer(summary({ btc: { total: '12.345678901234567891', priceUsd: '100000', reason: null } })));
-    // Rounded once, half up, to 8 places from the server's string: never the dollar total divided on this device.
     expect(spoken(renderToString(<TotalFigure data={data} displayCurrency="BTC" hidden={false} pro />))).toBe('₿12.34567890');
     const note = text(renderToString(<TotalUnitNote data={data} displayCurrency="BTC" hidden={false} className="n" />));
     expect(note).toBe('Shown in BTC at the current BTC price. In dollars: $1234567.89');
-    // Hidden balances keep the dollar figure out of the note too.
     expect(text(renderToString(<TotalUnitNote data={data} displayCurrency="BTC" hidden className="n" />))).toBe(
       'Shown in BTC at the current BTC price.',
     );

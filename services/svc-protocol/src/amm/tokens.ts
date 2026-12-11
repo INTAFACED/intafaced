@@ -30,7 +30,7 @@ import {
  * `protocol.tokens_read_too_large` rather than answer from a part of the history.
  */
 export const MAX_LOGS = 20_000;
-export const MAX_HOLDERS = 1_000;
+const MAX_HOLDERS = 1_000;
 /** Prices and figures here are on-chain 18-place fixed point; viem owns the unit conversion. */
 const PLACES = 18;
 const SCALE = parseUnits('1', PLACES);
@@ -108,15 +108,15 @@ const lower = (a: string) => a.toLowerCase();
 const same = (a: string, b: string) => lower(a) === lower(b);
 
 /** A 1e18-scaled bigint as a decimal string, trailing zeros trimmed. */
-export function formatScaled(value: bigint): string {
+function formatScaled(value: bigint): string {
   return formatUnits(value, PLACES);
 }
 /** Base units with `decimals` places as a 1e18-scaled bigint (exact up to 18 places; more are cut toward zero). */
-export function toScaled(amount: bigint, decimals: number): bigint {
+function toScaled(amount: bigint, decimals: number): bigint {
   return decimals <= 18 ? amount * 10n ** BigInt(18 - decimals) : amount / 10n ** BigInt(decimals - 18);
 }
 /** Price of `base` in `quote` (1e18-scaled) from two reserves; null when either side is empty. */
-export function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
+function reservePrice(baseReserve: bigint, baseDecimals: number, quoteReserve: bigint, quoteDecimals: number): bigint | null {
   if (baseReserve <= 0n || quoteReserve <= 0n) return null;
   return (quoteReserve * 10n ** BigInt(18 + baseDecimals)) / (baseReserve * 10n ** BigInt(quoteDecimals));
 }
@@ -133,7 +133,7 @@ const AS_LATIN = 'abcdehhijklmopqstyxabehiknoptyxw';
 const CONFUSABLE = new Map([...LOOKALIKE_LETTERS].map((ch, i) => [ch, AS_LATIN[i]!]));
 
 /** Name or symbol as a reader sees it: NFKC, invisible characters and spaces dropped, case folded, lookalike letters read as Latin. */
-export function normaliseName(text: string): string {
+function normaliseName(text: string): string {
   return [
     ...text
       .normalize('NFKC')

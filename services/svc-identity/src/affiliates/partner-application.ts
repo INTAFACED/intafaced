@@ -1,23 +1,6 @@
-/**
- * Partner applications (CM-referral-05, J-campaigns-07 #1-#4).
- *
- * A person with enough qualified invitees applies to become an affiliate partner. A qualified invitee is a person this
- * account introduced directly (a referral edge) whose identity verification was approved at any level. How many are
- * enough is an owner setting with NO DEFAULT (`IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES`): blank refuses the eligibility
- * read and the application with `partner.eligibility_unset`, and no record is written.
- *
- * An operator other than the applicant approves or rejects, always with a reason. A rejection names a reason category
- * and the date the person may apply again: the decision time plus the owner's `IDENTITY_PARTNER_REAPPLY_DAYS` (NO
- * DEFAULT; blank refuses a rejection with `partner.reapply_unset`, leaving the application open). An approved partner
- * reads their own sub-tree, to the programme depth (`programme-depth.ts`).
- *
- * One open or approved application per person (unique index), so two presses file one application. A repeated decision
- * after a lost reply returns the decided row. Partner status moves no money: commission legs are accrued and paid by
- * the existing accrual and payout paths, which the programme depth bounds.
- */
-
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import { AffiliateProgrammeDepthUnsetError } from './programme-depth.js';
 import { PARTNER_REJECT_CATEGORIES } from '@intafaced/contracts/identity-call-schemas';
 
@@ -68,7 +51,6 @@ export type PartnerEligibility = {
 
 export type PartnerSubTreeMember = {
   readonly handle: string;
-  /** 1 for a person I introduced, 2 for a person they introduced, and so on. */
   readonly level: number;
   readonly joinedAt: Date;
 };
@@ -76,7 +58,6 @@ export type PartnerSubTreeMember = {
 export type PartnerSubTree = {
   readonly depth: number;
   readonly members: readonly PartnerSubTreeMember[];
-  /** People further down than the programme depth: counted, never named. */
   readonly beyondDepth: number;
 };
 
@@ -111,7 +92,6 @@ const toApplication = (r: Row): PartnerApplication => ({
 const MAX_COUNT = 100_000;
 const MAX_REAPPLY_DAYS = 3650;
 
-/** `IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES`, parsed at start. Blank → undefined; malformed stops the service. */
 export function parsePartnerMinQualified(raw: string | undefined): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -121,7 +101,6 @@ export function parsePartnerMinQualified(raw: string | undefined): number | unde
   return Number(value);
 }
 
-/** `IDENTITY_PARTNER_REAPPLY_DAYS`, parsed at start. Blank → undefined; malformed stops the service. */
 export function parsePartnerReapplyDays(raw: string | undefined): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -158,12 +137,12 @@ export class PartnerApplicationService {
     return n;
   }
 
-  /** People this account introduced directly whose verification was approved at any level. */
   private async qualifiedCount(sql: Sql, userId: string): Promise<number> {
     const [row] = await sql<Array<{ n: number }>>`
       SELECT count(DISTINCT e.user_id)::int AS n
       FROM referral_edges e
       JOIN kyc_records k ON k.user_id = e.user_id AND k.status = 'approved' AND k.tier <> 'none'
+        AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
       WHERE e.referrer_id = ${userId}
     `;
     return row?.n ?? 0;
@@ -182,7 +161,6 @@ export class PartnerApplicationService {
     return rows[0] ?? null;
   }
 
-  /** Files one application. An open or approved one comes back as it is; pressing twice files one. */
   async apply(userId: string, now: Date = new Date()): Promise<PartnerApplication> {
     const requiredCount = this.required();
     const latest = await this.latestRow(this.sql, userId);
@@ -204,7 +182,6 @@ export class PartnerApplicationService {
       RETURNING *
     `;
     if (inserted[0]) return toApplication(inserted[0]);
-    // Another press won the unique index: return its application.
     const winner = await this.latestRow(this.sql, userId);
     if (!winner) throw new PartnerError('No application was filed', 'partner.not_found');
     return toApplication(winner);
@@ -215,7 +192,6 @@ export class PartnerApplicationService {
     return row ? toApplication(row) : null;
   }
 
-  /** Applications waiting for an operator, oldest first. */
   async queue(limit: number): Promise<PartnerApplication[]> {
     const rows = await this.sql<Row[]>`
       SELECT * FROM partner_applications WHERE state = 'submitted' ORDER BY created_at LIMIT ${limit}
@@ -223,10 +199,6 @@ export class PartnerApplicationService {
     return rows.map(toApplication);
   }
 
-  /**
-   * An operator decides, with a reason. The applicant can never decide their own. A rejection needs a category and the
-   * owner's reapply wait. A repeat of the same decision returns the decided row; a different one is refused.
-   */
   async decide(
     operatorId: string,
     applicationId: string,
@@ -270,22 +242,16 @@ export class PartnerApplicationService {
       `;
     }
     if (rows[0]) return toApplication(rows[0]);
-    // Another operator decided between the read and the write.
     const [after] = await this.sql<Row[]>`SELECT * FROM partner_applications WHERE id = ${applicationId}`;
     if (after?.state === target) return toApplication(after);
     throw new PartnerError('This application is already decided', 'partner.not_open');
   }
 
-  /**
-   * An approved partner's own downline, level by level to the programme depth. Only people below this account appear;
-   * anyone deeper is counted, never named. Blank depth refuses.
-   */
   async subTree(userId: string): Promise<PartnerSubTree> {
     const depth = this.options.programmeDepth;
     if (depth === undefined) throw new AffiliateProgrammeDepthUnsetError();
     const latest = await this.latestRow(this.sql, userId);
     if (latest?.state !== 'approved') throw new PartnerError('Only an approved partner has a partner portal', 'partner.not_partner');
-    // Walk down from this account only; the cap stops a corrupt graph from looping.
     const rows = await this.sql<Array<{ handle: string; level: number; joined_at: Date }>>`
       WITH RECURSIVE down(user_id, level, attributed_at) AS (
         SELECT e.user_id, 1, e.attributed_at FROM referral_edges e WHERE e.referrer_id = ${userId}

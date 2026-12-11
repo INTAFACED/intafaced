@@ -1,18 +1,15 @@
 import { useId } from 'react';
 import { Field } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import type { RailRequirements } from './contracts';
 import { railSendCopy } from './rail-send-copy';
 
-/** One rail's recipient form as svc-bank publishes it (`bank.railSends.requirements`), shared by sending and the book. */
-
 export type Rail = RailRequirements['rails'][number];
-// The keys a rail, field or choice name maps to: words with no placeholder.
 export type Key = Exclude<
   Parameters<ReturnType<typeof railSendCopy.useCopy>['t']>[0],
   'noPartner' | 'reference' | 'coolingActive' | 'bookMore'
 >;
 
-/** The filled fields of a rail's form; a choice field starts on its first choice, as its select shows. */
 export function filled(rail: Rail | null, values: Record<string, string>): Record<string, string> {
   if (!rail) return {};
   return Object.fromEntries(
@@ -37,20 +34,14 @@ export function RailForm({
     <>
       {rail.fields.map((field) =>
         field.choices ? (
-          <label className="lt-field" htmlFor={`${id}-${field.name}`} key={field.name}>
-            <span>{t(`field_${field.name}` as Key)}</span>
-            <select
-              id={`${id}-${field.name}`}
-              value={values[field.name] ?? field.choices[0] ?? ''}
-              onChange={(event) => onChange(field.name, event.target.value)}
-            >
-              {field.choices.map((choice) => (
-                <option key={choice} value={choice}>
-                  {t(`choice_${choice}` as Key)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            key={field.name}
+            id={`${id}-${field.name}`}
+            label={t(`field_${field.name}` as Key)}
+            value={values[field.name] ?? field.choices[0] ?? ''}
+            onChange={(next) => onChange(field.name, next)}
+            options={field.choices.map((choice) => ({ value: choice, label: t(`choice_${choice}` as Key) }))}
+          />
         ) : (
           <Field
             key={field.name}

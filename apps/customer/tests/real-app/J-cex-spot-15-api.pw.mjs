@@ -6,12 +6,28 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { EDGE, ORIGIN, api, journeyState, restartService, STACK_PORTS } from './stack.mjs';
+import { EDGE, ORIGIN, api, journeyState, restartService, STACK_PORTS, times, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { codeOf, keyHolder, makeKey, withKey } from './developer.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { openVenueDesk, sameDecimal, shownBalance, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
+import { ledgerView } from './venue-door.mjs';
+import { ownSpotMarket } from './own-market.mjs';
+import { clearOfDayTurn, DAY, dayTurnWait, minuteStart, utcDay } from './clock.mjs';
+import {
+  openVenueDesk,
+  openVenuePage,
+  sameDecimal,
+  shownBalance,
+  testDeposit,
+  testVenue,
+  otherTraderKey,
+  otherTraderRun,
+  venueBalance,
+  venueInfo,
+  venueForThisFile,
+  venueRecord,
+} from './venue.mjs';
 
 // J-cex-spot-15, the steps a developer's bot takes through our API on the venue (docs/roadmap/journeys.json): one test
 // per step, titled "J-cex-spot-15 #<n>". The journey's start is made once, as TEST setup: a verified TEST account with
@@ -29,6 +45,19 @@ const BUY = { amount: '0.001', price: '59000' };
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+// #9 proves deposit arrival attribution on the private balances stream; balance-watch builds its seen-arrivals cursor
+// from the account's first reading on this file's fresh venue, so keep arrivals offered for this file's venue only.
+let restoreArrivalsNotOffered = false;
+test.beforeAll(async () => {
+  const sw = (await testVenue('/test/switches', {})).body;
+  if (sw.arrivalsNotOffered) {
+    expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+    restoreArrivalsNotOffered = true;
+  }
+});
+test.afterAll(async () => {
+  if (restoreArrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
+});
 
 function state() {
   const s = run.read();
@@ -81,6 +110,15 @@ const lookUp = (s, clientOrderKey) =>
   withKey(s.key, {
     path: `/api/v1/venue/orders/by-client-id?owner=${s.owner}&clientOrderKey=${encodeURIComponent(clientOrderKey)}`,
   });
+
+/** The order page's heading (side, market, status) and one of its labelled facts. */
+const orderHeading = (page) => page.getByTestId('venue-order-heading');
+const orderFact = (page, label) =>
+  page
+    .getByTestId('venue-order-facts')
+    .getByTestId('venue-order-row')
+    .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
+    .locator('dd');
 
 /**
  * TEST setup, not a journey step (the journey's Starts): a verified passkey account, one live Trade key made through
@@ -184,8 +222,11 @@ test(`${J} #4 reads which order types the API accepts: the same list the ticket 
   await stepPicture();
 });
 
-test(`${J} #5 places an order with a client id through our API, looks it up by client id, cancels by client id: the venue order, then its state, then its cancel; a repeat returns the first outcome; the API signs with the user's agent permission only`, async () => {
-  test.setTimeout(180_000);
+test(`${J} #5 places an order with a client id through our API, looks it up by client id, cancels by client id: the venue order, then its state, then its cancel; a repeat returns the first outcome; the API signs with the user's agent permission only`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
   const s = state();
   // The agent permission is on the venue's own record of the account: the bot's key, named, approved by the wallet.
   const agents = (await venueRecord(s.owner, '/agents')).value;
@@ -212,6 +253,11 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
   expect(found.body.value).toMatchObject({ venueOrderId, venueClientOrderId: cloid, status: 'open', symbol: SYMBOL, side: 'buy' });
   expect(Number(found.body.value.amount)).toBe(Number(BUY.amount));
   expect(Number(found.body.value.price)).toBe(Number(BUY.price));
+  // The same order as the person sees it in the app: its own page, under the bot's venue client order id, open.
+  await openVenuePage(page, s.who, `/trade/orders/${cloid}`, s.walletKey);
+  await expect(orderHeading(page)).toContainText(`Buy ${SYMBOL}`);
+  await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Open');
+  await expect(orderFact(page, 'Venue client order ID')).toHaveText(cloid);
 
   // ── A repeat of the same client id returns the first outcome, and the venue still has one order ────────────────
   const again = await send(s, buy(clientId));
@@ -228,10 +274,26 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
   expect(cancelled.sent.status, JSON.stringify(cancelled.sent.body)).toBe(200);
   expect(cancelled.sent.body.outcome).toMatchObject({ definite: true, accepted: true });
   expect(cancelled.signature.signedBy).toBe(s.agentAddress);
-  const after = await lookUp(s, clientId);
-  expect(after.status, JSON.stringify(after.body)).toBe(200);
-  expect(after.body.value).toMatchObject({ venueOrderId, status: 'canceled' });
-  expect((await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(0);
+  await expect
+    .poll(
+      async () => {
+        const after = await lookUp(s, clientId);
+        expect(after.status, JSON.stringify(after.body)).toBe(200);
+        return after.body.value;
+      },
+      { timeout: 15_000 },
+    )
+    .toMatchObject({ venueOrderId, status: 'canceled' });
+  await expect
+    .poll(async () => (await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid), {
+      timeout: 15_000,
+    })
+    .toHaveLength(0);
+  // Its page now reads the venue's cancel: Cancelled, nothing filled.
+  await page.reload();
+  await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 30_000 });
+  await expect(orderFact(page, 'Venue client order ID')).toHaveText(cloid);
+  await expect(page.getByText('Nothing has filled.', { exact: true })).toBeVisible();
   // A repeat of the cancel returns the first cancel's outcome; nothing more is sent.
   const cancelAgain = await send(s, cancel);
   expect(cancelAgain.prepared.body).toMatchObject({ reused: true, signed: true });
@@ -259,6 +321,126 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
   expect(withdraw.prepared.body.intafacedCode).toBe('scope.interactive_only');
   expect(withdraw.sent).toBeNull();
   expect((await venueRecord(s.owner, '/balances')).value.find((b) => b.asset === 'USDC')).toEqual(usdcBefore);
+  // The step ends on the bot's order as the person sees it: the venue's cancel of it.
+  await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Cancelled');
+  await stepPicture();
+});
+
+/** The demo trade: a TEST buy of this many TEST coins at this TEST price, against one other TEST trader's resting sell. */
+const DEMO = { amount: '0.1', price: '100' };
+const DEMO_MAKER = 'cs15-demo-maker';
+
+test(`${J} #8 trades in the demo environment: TEST assets only, labelled; no ledger entry for real money`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s = state();
+  // ── The demo environment, as the bot reads it with its key: the stack's TEST venue, labelled TEST, nothing in our ledger ──
+  const venue = await venueInfo();
+  const demo = await withKey(s.key, { path: '/api/v1/venue/demo' });
+  expect(demo.status, JSON.stringify(demo.body)).toBe(200);
+  expect(demo.body).toEqual({
+    environment: 'demo',
+    venueId: venue.id,
+    displayName: venue.displayName,
+    proofLevel: expect.any(String),
+    label: 'TEST',
+    ledger: 'none',
+  });
+  expect(demo.body.proofLevel).not.toBe('live');
+
+  // TEST setup: a TEST market of this step's own (no other file trades it), and one other TEST trader resting a sell on it.
+  const market = await ownSpotMarket(J, 'CSD', 'A');
+  const makerOwner = otherTraderKey(DEMO_MAKER).address.toLowerCase();
+  expect(await testDeposit(makerOwner, market.base, '1', depositRef())).toBe(true);
+  const resting = await otherTraderRun(DEMO_MAKER, {
+    kind: 'place_order',
+    symbol: market.symbol,
+    side: 'sell',
+    type: 'limit',
+    amount: DEMO.amount,
+    price: DEMO.price,
+    timeInForce: 'GTC',
+    reduceOnly: false,
+    builderFee: null,
+    clientOrderKey: `order:${makerOwner}:cs15-demo-${RUN}-${test.info().retry}-${Date.now().toString(36)}`,
+  });
+  expect(resting.outcome ?? resting, JSON.stringify(resting).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+  const ledgerBefore = await ledgerView(s.who);
+  const baseBefore = await venueBalance(s.owner, market.base);
+  const usdcBefore = await venueBalance(s.owner, 'USDC');
+
+  // ── The bot's buy in the demo, immediate-or-cancel at the resting price, signed by the agent key ──
+  const clientId = `demo:${RUN}:${test.info().retry}:${Date.now().toString(36)}`;
+  const intent = {
+    kind: 'place_order',
+    symbol: market.symbol,
+    side: 'buy',
+    type: 'limit',
+    amount: DEMO.amount,
+    price: DEMO.price,
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    builderFee: null,
+    clientOrderKey: clientId,
+  };
+  // The venue door reads its market list again at most once every 5 s (svc-trade user-venue-door.ts, MARKET_MISS_REREAD_MS),
+  // so a market added just now can be refused `unknown_market` until that re-read: the same prepare (it sends nothing) until
+  // the door lists it.
+  let prepared;
+  await expect(async () => {
+    prepared = await withKey(s.key, {
+      method: 'POST',
+      path: '/api/v1/venue/prepare',
+      body: { owner: s.owner, signer: { role: 'agent', address: s.agentAddress }, intent, venueId: demo.body.venueId },
+    });
+    expect(prepared.body?.intafacedCode, JSON.stringify(prepared.body)).not.toBe('trade.venue.unknown_market');
+  }).toPass({ timeout: 20_000, intervals: [2_000] });
+  expect(prepared.status, JSON.stringify(prepared.body)).toBe(200);
+  // Every answer names the environment it was made in: the demo, TEST.
+  expect(prepared.body).toMatchObject({ environment: 'demo', test: true });
+  expect(prepared.body.prepared.venueId).toBe(demo.body.venueId);
+  const signature = await signWith(s.agent, prepared.body.prepared);
+  const sent = await withKey(s.key, {
+    method: 'POST',
+    path: '/api/v1/venue/submit',
+    body: { actionKey: prepared.body.actionKey, signature },
+  });
+  expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+  expect(sent.body).toMatchObject({ environment: 'demo', test: true, outcome: { definite: true, accepted: true } });
+  const cloid = prepared.body.prepared.venueClientOrderId;
+  const found = await lookUp(s, clientId);
+  expect(found.body.value).toMatchObject({ venueClientOrderId: cloid, status: 'filled', symbol: market.symbol, side: 'buy' });
+
+  // ── TEST assets only: the trade moved the account's TEST balances on the TEST venue by exactly its fills ──
+  const fills = (await venueRecord(s.owner, '/fills', { since: '2020-01-01T00:00:00.000Z' })).value.filter(
+    (f) => f.venueClientOrderId === cloid,
+  );
+  expect(fills.length).toBeGreaterThan(0);
+  const sum = (pick) => fills.reduce((n, f) => n + pick(f), 0n);
+  const fee = (asset) => sum((f) => (f.feeAsset === asset ? toUnits(f.venueFee) + toUnits(f.builderFee) : 0n));
+  expect(sum((f) => toUnits(f.amount))).toBe(toUnits(DEMO.amount));
+  const baseAfter = await venueBalance(s.owner, market.base);
+  const usdcAfter = await venueBalance(s.owner, 'USDC');
+  expect(toUnits(baseAfter.total) - toUnits(baseBefore.total)).toBe(toUnits(DEMO.amount) - fee(market.base));
+  expect(toUnits(usdcBefore.total) - toUnits(usdcAfter.total)).toBe(sum((f) => times(f.price, f.amount)) + fee('USDC'));
+  // The bot reads the same TEST balances through our API on the demo venue: the venue's own figures.
+  const read = await withKey(s.key, { path: `/api/v1/venue/balances?owner=${s.owner}&venueId=${demo.body.venueId}` });
+  expect(read.status, JSON.stringify(read.body)).toBe(200);
+  expect(read.body.value.find((b) => b.asset === market.base).total).toBe(baseAfter.total);
+  expect(read.body.value.find((b) => b.asset === 'USDC').total).toBe(usdcAfter.total);
+
+  // ── No ledger entry for real money: the person's balances in our ledger are as they were before the demo trade ──
+  expect(await ledgerView(s.who)).toEqual(ledgerBefore);
+
+  // ── The step ends on the demo trade as the person sees it: its order page, filled, labelled TEST ──
+  await openVenuePage(page, s.who, `/trade/orders/${cloid}`, s.walletKey);
+  await expect(orderHeading(page)).toContainText(`Buy ${market.symbol}`);
+  await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 30_000 });
+  await expect(orderHeading(page).getByTestId('venue-test')).toHaveText('TEST');
+  await expect(page.getByTestId('venue-order-fill')).toHaveCount(fills.length);
+  await stepPicture();
 });
 
 /** A chain-transfer-shaped TEST deposit reference of its own (`<chainId>:<txHash>:<logIndex>`). */
@@ -482,73 +664,106 @@ test(`${J} #7 goes over the per-user budget: edge.rate_limited with the reset ti
 });
 
 // ── #10: historical tick, book and trade data downloads with checksum ──────────────────────────────────────────────────
+// On the launch desk our own book is off: the files are the venue's public prints and book on a market we list, as
+// INTAFACED read them. #10's market is a fresh TEST spot market on the TEST venue, so its files hold only what this step
+// puts there: an outside TEST buyer first rests a bid of REST.qty at REST.price, a seller rests 1 at PRINT, and the buyer
+// crosses it, so the one print is a buy of 1 at PRINT. Every book capture after the bid holds the bid, and the ask until
+// it traded; an empty book is never captured.
 const HISTORY_BOOK_SWITCH = 'LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL';
-const HISTORY_MARKET = 'BTC/USDT';
+const VENUE_PROVENANCE = "the venue's public prints and book, as INTAFACED read them";
+const PRINT = '42';
+const REST = { price: '40', qty: '0.5' };
+
+/** #10's market: a fresh TEST venue market with one print of 1 at PRINT and one resting bid. `{ symbol }`. */
+async function printedMarket() {
+  const { symbol, base } = await ownSpotMarket(J, 'HS', 'T');
+  const { chainId } = await venueInfo();
+  const ref = () => `${chainId}:0x${randomBytes(32).toString('hex')}:0`;
+  const [seller, buyer] = ['seller', 'buyer'].map((role) => `j-cex-spot-15-10-${role}-${base}`);
+  expect(await testDeposit(otherTraderKey(seller).address, base, '1', ref())).toBe(true);
+  expect(await testDeposit(otherTraderKey(buyer).address, 'USDC', '100', ref())).toBe(true);
+  const order = (name, side, amount, price, tag) =>
+    otherTraderRun(name, {
+      kind: 'place_order',
+      symbol,
+      side,
+      type: 'limit',
+      amount,
+      price,
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:${otherTraderKey(name).address.toLowerCase()}:${name}:${tag}`,
+    });
+  await order(buyer, 'buy', REST.qty, REST.price, 'rest');
+  await order(seller, 'sell', '1', PRINT, 'print');
+  await order(buyer, 'buy', '1', PRINT, 'print');
+  return { symbol };
+}
+
+const same = (a, b) => toUnits(String(a)) === toUnits(String(b));
 
 test(`${J} #10 downloads historical tick, book and trade data: a file for a published window with its checksum`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
+  // Every file this step reads is for one UTC day, the print's: start only when the day has the whole step left, or a
+  // print just before 00:00Z lands in the day before the one read after it, and book captures spill into the next.
+  // The timeout asks a second more of the day than the wait does, so a wait computed a moment later is never longer.
+  const oneDay = 300_000;
+  test.setTimeout(oneDay + dayTurnWait(Date.now(), oneDay + 1_000));
+  await clearOfDayTurn(page, oneDay);
   const s = state();
 
-  // ── Documented schemas for trades, candles and book snapshots ───────────────────────────────────────────────────────
+  // ── Documented schemas: the venue's prints and book, never an account or order of anyone's ──────────────────────────
   const schemasRes = await page.request.get('/api/v1/history/schemas');
   expect(schemasRes.status(), await schemasRes.text()).toBe(200);
   const schemasBody = await schemasRes.json();
-  expect(schemasBody.provenance).toBe("this venue's own matching sequence");
+  expect(schemasBody.provenance).toBe(VENUE_PROVENANCE);
   expect(schemasBody.schemas.map((entry) => entry.kind)).toEqual(['trades', 'candles', 'book_snapshots']);
   for (const entry of schemasBody.schemas) {
-    expect(entry).toMatchObject({ format: 'ndjson', compression: 'gzip', checksumAlgorithm: 'sha256' });
+    expect(entry).toMatchObject({ format: 'ndjson', compression: 'gzip', checksumAlgorithm: 'sha256', provenance: VENUE_PROVENANCE });
     expect(entry.fields.some((f) => /user|account|orderId/i.test(f.name))).toBe(false);
   }
 
-  // ── Published manifests: wait for trades, candles and book_snapshots on BTC/USDT from the book world ────────────────
+  // ── Published files for this market's UTC day: trades, candles and book snapshots ───────────────────────────────────
+  const today = utcDay(Date.now());
+  const { symbol } = await printedMarket();
+  const list = `/api/v1/history/datasets?symbol=${encodeURIComponent(symbol)}`;
   let published = null;
   await expect
     .poll(
       async () => {
-        const res = await page.request.get(`/api/v1/history/datasets?symbol=${encodeURIComponent(HISTORY_MARKET)}`);
+        const res = await page.request.get(list);
         if (res.status() !== 200) return [];
-        const body = await res.json();
-        published = body;
-        return [...new Set(body.datasets.map((d) => d.kind))].sort();
+        published = await res.json();
+        return [...new Set(published.datasets.map((d) => d.kind))].sort();
       },
-      { timeout: 60_000, intervals: [1_000, 2_000], message: 'trades, candles and book_snapshots datasets materialize' },
+      { timeout: 90_000, intervals: [1_000, 2_000], message: 'trades, candles and book_snapshots files for the market are published' },
     )
     .toEqual(['book_snapshots', 'candles', 'trades']);
-
   expect(published.bookSnapshotsStatus).toBe('configured');
   expect(published.bookIntervalMs).toBeGreaterThan(0);
 
-  // The bot's API key reads the exact same dataset list through the edge's metered trade door.
-  const viaKey = await withKey(s.key, { path: `/api/v1/history/datasets?symbol=${encodeURIComponent(HISTORY_MARKET)}` });
+  // The bot's API key reads the exact same file list through Edge's metered trade door.
+  const viaKey = await withKey(s.key, { path: list });
   expect(viaKey.status, JSON.stringify(viaKey.body)).toBe(200);
   expect(viaKey.body.datasets.map((d) => d.id)).toEqual(published.datasets.map((d) => d.id));
 
-  // ── Download each kind through edge and verify SHA-256 checksum + gunzipped NDJSON contents ─────────────────────────
-  const byKind = Object.fromEntries(
-    ['trades', 'candles', 'book_snapshots'].map((kind) => [kind, published.datasets.find((d) => d.kind === kind)]),
-  );
-  for (const kind of ['trades', 'candles', 'book_snapshots']) {
-    const manifest = byKind[kind];
-    expect(manifest, `${kind} manifest exists`).toBeTruthy();
-    expect(manifest.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(manifest.windowStart).toBe(`${manifest.day}T00:00:00.000Z`);
+  /** One file, downloaded: its bytes match its manifest's length and SHA-256; its rows, gunzipped. */
+  async function download(manifest) {
+    expect(manifest.day).toBe(today);
+    expect(manifest.windowStart).toBe(`${today}T00:00:00.000Z`);
+    expect(manifest.windowEnd).toBe(new Date(Date.parse(manifest.windowStart) + DAY).toISOString());
     expect(manifest.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(manifest.rowCount).toBeGreaterThan(0);
-    expect(manifest.provenance).toBe("this venue's own matching sequence");
-
+    expect(manifest.provenance).toBe(VENUE_PROVENANCE);
     const dl = await page.request.get(manifest.downloadPath);
-    expect(dl.status(), `download ${kind}`).toBe(200);
+    expect(dl.status(), `download ${manifest.kind}`).toBe(200);
     expect(dl.headers()['content-type']).toContain('application/gzip');
     expect(dl.headers()['x-content-sha256']).toBe(manifest.sha256);
     expect(dl.headers()['content-disposition']).toContain('.ndjson.gz');
-
     const bytes = await dl.body();
     expect(bytes.byteLength).toBe(manifest.byteLength);
-    expect(createHash('sha256').update(bytes).digest('hex'), `${kind} SHA-256 matches manifest`).toBe(manifest.sha256);
-
+    expect(createHash('sha256').update(bytes).digest('hex'), `${manifest.kind} SHA-256 matches its manifest`).toBe(manifest.sha256);
     const rows = gunzipSync(bytes)
       .toString('utf8')
       .trim()
@@ -556,35 +771,58 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
       .map((line) => JSON.parse(line));
     expect(rows).toHaveLength(manifest.rowCount);
     for (const row of rows) {
-      expect(row.symbol).toBe(HISTORY_MARKET);
+      expect(row.symbol).toBe(symbol);
       expect(row.schemaVersion).toBe(manifest.schemaVersion);
-      expect(row).not.toHaveProperty('userId');
-      expect(row).not.toHaveProperty('orderId');
-      expect(row).not.toHaveProperty('accountId');
+      for (const field of ['userId', 'orderId', 'accountId', 'owner']) expect(row).not.toHaveProperty(field);
     }
-    if (kind === 'trades') {
-      expect(rows[0].id).toBe(String(rows[0].sequence));
-      expect(['buy', 'sell']).toContain(rows[0].side);
-      expect(typeof rows[0].price).toBe('string');
-      expect(typeof rows[0].qty).toBe('string');
-    } else if (kind === 'book_snapshots') {
-      expect(Array.isArray(rows[0].bids)).toBe(true);
-      expect(Array.isArray(rows[0].asks)).toBe(true);
-    }
+    return rows;
+  }
+  const byKind = Object.fromEntries(published.datasets.map((d) => [d.kind, d]));
+
+  // Trades: the one print, as the venue printed it, read with nothing missed.
+  const trades = await download(byKind.trades);
+  expect(trades).toHaveLength(1);
+  expect(trades[0]).toMatchObject({ side: 'buy' });
+  expect(same(trades[0].price, PRINT) && same(trades[0].qty, '1') && same(trades[0].quoteAmount, PRINT), JSON.stringify(trades[0])).toBe(
+    true,
+  );
+  expect(trades[0].id).toBeTruthy();
+  expect(byKind.trades).toMatchObject({ completenessPct: '100.00', gaps: [] });
+  // Candles: one 1m candle, open, high, low and close all the print's price, volume 1.
+  const candles = await download(byKind.candles);
+  expect(candles).toHaveLength(1);
+  for (const field of ['open', 'high', 'low', 'close']) expect(same(candles[0][field], PRINT), `${field} ${candles[0][field]}`).toBe(true);
+  expect(same(candles[0].volume, '1')).toBe(true);
+  expect(minuteStart(candles[0].openTimeMs)).toBe(candles[0].openTimeMs);
+  expect(Date.parse(candles[0].openTime)).toBe(candles[0].openTimeMs);
+  // Book snapshots: each capture is the market's book at that time, so it holds the bid this step rested and, before
+  // the print, the seller's ask; no other level.
+  const books = await download(byKind.book_snapshots);
+  expect(books.length).toBeGreaterThan(0);
+  for (const row of books) {
+    expect(
+      row.bids.map(([p, q]) => same(p, REST.price) && same(q, REST.qty)),
+      JSON.stringify(row),
+    ).toEqual([true]);
+    expect(
+      row.asks.map(([p, q]) => same(p, PRINT) && same(q, '1')),
+      JSON.stringify(row),
+    ).toEqual(row.asks.length === 0 ? [] : [true]);
+    expect(Number.isNaN(Date.parse(row.capturedAt))).toBe(false);
   }
 
-  // ── Unknown dataset id refuses with 404 trade.history_dataset_not_found ─────────────────────────────────────────────
+  // ── Unknown file id refuses with 404 trade.history_dataset_not_found ────────────────────────────────────────────────
   const missing = await page.request.get('/api/v1/history/datasets/99999999-9999-4999-8999-999999999999/download');
   expect(missing.status()).toBe(404);
   expect((await missing.json()).intafacedCode).toBe('trade.history_dataset_not_found');
 
-  // ── Blank book interval refuses trade.history_book_interval_unset ───────────────────────────────────────────────────
+  // ── A blank book interval refuses trade.history_book_interval_unset ─────────────────────────────────────────────────
   await restartService('trade', { [HISTORY_BOOK_SWITCH]: 'off' });
   try {
     const refusedBook = await page.request.get('/api/v1/history/datasets?kind=book_snapshots');
     expect(refusedBook.status(), await refusedBook.text()).toBe(400);
     expect((await refusedBook.json()).intafacedCode).toBe('trade.history_book_interval_unset');
-    const unfiltered = await page.request.get(`/api/v1/history/datasets?symbol=${encodeURIComponent(HISTORY_MARKET)}`);
+    const unfiltered = await page.request.get(list);
     expect(unfiltered.status()).toBe(200);
     expect(await unfiltered.json()).toMatchObject({
       bookSnapshotsStatus: 'unset',
@@ -594,16 +832,16 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
     await restartService('trade', { [HISTORY_BOOK_SWITCH]: null });
   }
 
-  // ── Customer Data downloads room under Markets shows the published windows, checksums and download links ────────────
-  // Sign in so All services (/more) is available, then click Data downloads as a trader does rather than deep-linking.
+  // ── Data downloads under Developers shows this market's published windows, checksums and download links ─────────────
   await signIn(page, s.who);
-  await page.goto('/more');
-  await page.getByRole('main').getByRole('link', { name: 'Data downloads', exact: true }).click();
-  await expect(page).toHaveURL(/\/trade\/markets\/downloads$/);
+  await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
+  await expect(page).toHaveURL(/\/developers\/downloads$/);
   await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();
-  for (const kind of ['trades', 'candles']) {
+  // Each row shows the checksum of the very bytes downloaded above: an open window keeps the file first published.
+  for (const kind of ['trades', 'candles', 'book_snapshots']) {
     const manifest = byKind[kind];
     const row = table.locator(`tbody tr[data-dataset-id="${manifest.id}"]`);
     await expect(row).toHaveCount(1);
@@ -611,12 +849,6 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
     await expect(row.getByTestId(`checksum-${manifest.id}`)).toHaveText(manifest.sha256);
     await expect(row.getByTestId(`download-${manifest.id}`)).toHaveAttribute('href', manifest.downloadPath);
   }
-  const bookManifest = byKind.book_snapshots;
-  const bookRow = table.locator(`tbody tr[data-dataset-id="${bookManifest.id}"]`);
-  await expect(bookRow).toHaveCount(1);
-  await expect(bookRow).toHaveAttribute('data-sha256', /^[0-9a-f]{64}$/);
-  const shownBookSha = await bookRow.getAttribute('data-sha256');
-  await expect(bookRow.getByTestId(`checksum-${bookManifest.id}`)).toHaveText(shownBookSha ?? '');
-  await expect(bookRow.getByTestId(`download-${bookManifest.id}`)).toHaveAttribute('href', bookManifest.downloadPath);
+  await expect(page.getByRole('main')).toContainText(VENUE_PROVENANCE);
   await stepPicture();
 });

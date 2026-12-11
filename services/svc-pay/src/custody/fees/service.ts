@@ -14,14 +14,7 @@ import {
   type RefuelView,
 } from './schemas.js';
 
-/**
- * Network fees, managed nonce and gas policy (W-custody-ops-10). Settings only: the latest row per network is the
- * setting and a network with none is unconfigured. A fee cap is never defaulted, so a send that needs one refuses until
- * a founder sets it. The fee estimate comes from a port this process may not have; without it the estimate refuses and
- * never invents a figure. Nothing is sent or refuelled from here: that runs behind the crypto rail.
- */
 export interface FeeEstimate {
-  /** What the three tiers are measured in, as the estimator names it. */
   readonly unit: string;
   readonly low: string;
   readonly medium: string;
@@ -35,7 +28,6 @@ export interface FeeEstimator {
 
 export interface CustodyFeesServiceDeps {
   readonly sql: Sql;
-  /** Omitted: the estimate refuses with `custody_fees.estimator_unwired`. */
   readonly estimator?: FeeEstimator;
 }
 
@@ -96,9 +88,6 @@ export class CustodyFeesService {
     if (!row) throw new CustodyFeesError('custody_fees.network_unknown', `network "${networkId}" is not in the registry`);
   }
 
-  // ── fee settings ───────────────────────────────────────────────────────────
-
-  /** Record the fee level, cap and nonce switch for a network. Appended; the latest row is the setting. */
   async setFees(actor: string, input: FeeSetInput): Promise<FeeSettingView> {
     await this.assertNetwork(this.deps.sql, input.networkId);
     await this.deps.sql`
@@ -117,7 +106,6 @@ export class CustodyFeesService {
     return feeView(row!);
   }
 
-  /** Every registered network with its current setting, or an unconfigured row. */
   async listFees(limit: number, after?: string): Promise<FeeSettingView[]> {
     const rows = await this.deps.sql<FeeRow[]>`
       SELECT n.network_id, e.fee_level, e.fee_cap::text AS fee_cap, e.fee_unit, e.managed_nonce, e.reason, e.set_by, e.set_at
@@ -137,8 +125,6 @@ export class CustodyFeesService {
     return rows.map(feeView);
   }
 
-  // ── estimate and the send check ────────────────────────────────────────────
-
   private async rawEstimate(networkId: string): Promise<FeeEstimate> {
     await this.assertNetwork(this.deps.sql, networkId);
     if (!this.deps.estimator) {
@@ -156,7 +142,6 @@ export class CustodyFeesService {
     return parseAmount(fee) <= parseAmount(setting.feeCap);
   }
 
-  /** The current fee tiers for a network, each marked inside or outside the cap. */
   async estimate(networkId: string): Promise<FeeEstimateView> {
     const est = await this.rawEstimate(networkId);
     const setting = await this.getFees(networkId);
@@ -173,10 +158,6 @@ export class CustodyFeesService {
     };
   }
 
-  /**
-   * The check a send makes before it signs: the fee at the chosen level (the network's own level when none is named)
-   * must be inside the cap. No cap, an estimate in another unit, or a fee above the cap all refuse; none is guessed.
-   */
   async assertSendFee(networkId: string, level?: FeeLevel): Promise<FeeCheckView> {
     const setting = await this.getFees(networkId);
     if (!setting.configured || setting.feeCap === null || setting.feeLevel === null || setting.managedNonce === null) {
@@ -196,8 +177,6 @@ export class CustodyFeesService {
     }
     return { networkId, level: chosen, fee, cap: setting.feeCap, unit: est.unit, managedNonce: setting.managedNonce };
   }
-
-  // ── gas policy and refuels ─────────────────────────────────────────────────
 
   async setGasPolicy(actor: string, input: GasSetInput): Promise<GasPolicyView> {
     await this.assertNetwork(this.deps.sql, input.networkId);
@@ -219,7 +198,6 @@ export class CustodyFeesService {
     return gasView(row!);
   }
 
-  /** Write down a refuel that happened elsewhere. Idempotent on `refuelRef`; the same reference with other terms conflicts. */
   async recordRefuel(actor: string, input: RefuelRecordInput): Promise<RefuelView> {
     await this.assertNetwork(this.deps.sql, input.networkId);
     await this.deps.sql`

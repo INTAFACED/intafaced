@@ -1,0 +1,248 @@
+/* The watchlist panel beside the chart. Colours and type come from the shared tokens; nothing here is a money value. */
+/* A quote's gain and loss: the desk's roles, swapped by the red-for-up preference (account/View.tsx sets data-up-color). */
+:root {
+  --wl-up: var(--lit-up);
+  --wl-down: var(--lit-down);
+}
+:root[data-up-color='red'] {
+  --wl-up: var(--lit-down);
+  --wl-down: var(--lit-up);
+}
+.wl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--if-space-2-5);
+  min-width: 0;
+  padding: var(--if-space-3);
+  background: var(--lit-page);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
+  font-family: var(--lit-font-ui);
+  color: var(--lit-text-1);
+}
+.wl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--if-space-2);
+}
+.wl-head h2 {
+  margin: 0;
+  font-size: var(--lit-type-heading-size);
+}
+.wl-head-actions,
+.wl-add,
+.wl-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--if-space-1-5);
+}
+.wl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--if-space-1);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.wl-field select,
+.wl-field input,
+.wl-add input,
+.wl-inline input {
+  min-width: 0;
+  padding: 5px var(--if-space-2);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
+  font: inherit;
+}
+.wl-search input {
+  width: 220px;
+}
+.wl-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px var(--if-space-2-5);
+  background: transparent;
+  color: var(--lit-text-1);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
+  font: inherit;
+  font-size: var(--lit-type-micro-size);
+  cursor: pointer;
+}
+.wl-btn:hover:not(:disabled) {
+  background: var(--lit-solid-bg-raised);
+}
+.wl-btn:disabled,
+.wl-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+.wl-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.wl-file:disabled {
+  cursor: default;
+}
+.wl-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--if-space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+}
+.wl-note {
+  margin: 0;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.wl-notice {
+  margin: 0;
+  padding: var(--if-space-1-5) var(--if-space-2);
+  border-radius: var(--lit-radius-control);
+  border: 1px solid var(--lit-line-strong);
+  font-size: var(--lit-type-micro-size);
+}
+.wl-notice[data-tone='warn'] {
+  color: var(--wl-down);
+}
+.wl-body {
+  overflow-x: auto;
+}
+.wl-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--lit-type-micro-size);
+  font-variant-numeric: tabular-nums;
+}
+.wl-table th,
+.wl-table td {
+  padding: 5px var(--if-space-1-5);
+  border-block-end: 1px solid var(--lit-line-strong);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wl-table thead th {
+  position: relative;
+  color: var(--lit-text-2);
+  font-weight: 500;
+}
+.wl-table th[scope='row'],
+.wl-table thead th:first-child {
+  text-align: left;
+}
+.wl-sort {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.wl-grip {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 1;
+}
+.wl-grip:hover {
+  background: var(--lit-line-strong);
+}
+.wl-section th {
+  text-align: left;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+}
+.wl-collapse {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wl-count {
+  margin-left: var(--if-space-2);
+  color: var(--lit-text-2);
+  font-weight: 400;
+}
+.wl-symbol {
+  color: var(--lit-text-1);
+  text-decoration: none;
+  font-weight: 600;
+}
+.wl-symbol:hover {
+  text-decoration: underline;
+}
+.wl-table tr[draggable='true'] {
+  cursor: grab;
+}
+.wl-quote[data-tick='up'] {
+  color: var(--wl-up);
+  transition: color var(--if-t-fast, 120ms) var(--if-ease, ease);
+}
+.wl-quote[data-tick='down'] {
+  color: var(--wl-down);
+  transition: color var(--if-t-fast, 120ms) var(--if-ease, ease);
+}
+.wl-nodata {
+  color: var(--lit-text-2);
+  font-style: italic;
+}
+.wl-actions {
+  white-space: nowrap;
+}
+.wl-actions .wl-btn {
+  margin-left: var(--if-space-1);
+  padding: var(--if-space-0-5) var(--if-space-1-5);
+}
+.wl-empty td {
+  text-align: left;
+  color: var(--lit-text-2);
+}
+.wl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.wl-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--if-space-1) var(--if-space-4);
+  margin: 0 0 var(--if-space-3);
+}
+.wl-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--if-space-2);
+  font-size: var(--lit-type-label-size);
+}
+.wl-stat dt {
+  color: var(--lit-text-2);
+}
+.wl-stat dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.wl-sub {
+  margin: var(--if-space-2) 0 var(--if-space-1);
+  font-size: var(--lit-type-label-size);
+}

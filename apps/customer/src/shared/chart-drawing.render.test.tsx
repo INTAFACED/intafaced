@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useRef } from 'react';
+import { act, useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useAttributeChanges, usePointerFollow, useSeriesPrimitive, useTouchAction } from './chart-drawing';
@@ -84,7 +84,6 @@ describe('useTouchAction and useAttributeChanges', () => {
     expect(element.style.touchAction).toBe('pan-y');
     element.setAttribute('data-other', '1');
     element.setAttribute('data-mark', '1');
-    // A mutation record is delivered as a microtask.
     await act(async () => {
       await Promise.resolve();
     });
@@ -192,6 +191,10 @@ describe('chart stage', () => {
     const log: string[] = [];
     const hosts: Array<string | null> = [];
     const chart = fakeChart(log);
+    function Part() {
+      useEffect(() => () => void log.push('part-lets-go'), []);
+      return null;
+    }
     function Probe({ kind, bars, focus }: { kind: string; bars: Array<{ t: number }>; focus: { index: number; nonce: number } | null }) {
       const el = useRef<HTMLDivElement>(element);
       const stage = useChartStage<string, StageChart<FakeSeries>, FakeSeries, string>(el, {
@@ -210,8 +213,8 @@ describe('chart stage', () => {
         plan: (before) => (before ? { kind: 'update', from: before.length - 1 } : { kind: 'reset' }),
         points: () => ({ points: bars.map((b) => b.t), report: null }),
       });
-      useCentredBar(stage.chart, focus);
-      return null;
+      useCentredBar(stage.chart, focus, (index) => index);
+      return <Part />;
     }
     const bars = [{ t: 1 }, { t: 2 }];
     act(() => root.render(<Probe kind="candles" bars={bars} focus={null} />));
@@ -220,7 +223,7 @@ describe('chart stage', () => {
     });
     act(() => root.render(<Probe kind="candles" bars={[...bars, { t: 3 }]} focus={null} />));
     act(() => root.render(<Probe kind="line" bars={[...bars, { t: 3 }]} focus={{ index: 50, nonce: 1 }} />));
-    act(() => root.unmount());
+    await act(async () => root.unmount());
     root = createRoot(container);
     expect(hosts).toEqual([null, 'host:s1', 'host:s2', null]);
     expect(log).toEqual([
@@ -233,12 +236,12 @@ describe('chart stage', () => {
       'update:s1',
       'remove:s1',
       'add:s2',
-      // A new series in the same commit: its bars are set before the view is centred, and the new host updates them once more.
       'set:s2:3',
       'range:30-70',
       'update:s2',
       'unsub-move',
       'unsub-range',
+      'part-lets-go',
       'remove-chart',
     ]);
   });

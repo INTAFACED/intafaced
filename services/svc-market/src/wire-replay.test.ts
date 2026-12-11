@@ -25,45 +25,12 @@ import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement }
 import { createLedgerClient } from './ledger-client.js';
 import { MARKET_OPS_SCOPE, VendorService } from './vendor-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
-
-/**
- * The wire replay for svc-market: every call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-market's tRPC router answered (main 2026-11-19, as it is, bugs included) to a
- * matrix of requests: every procedure of the router `index.ts` mounts, each call's own inputs and six generic ones, and
- * several callers, in two set-ups on a freshly migrated database. `blank` is every owner value blank and every outside
- * service unreachable, as `index.ts` builds the router from an empty environment. `set` is every owner value set, with
- * a seeded approved vendor, two listings, a funded buyer, a held purchase window, provider criteria and a track record.
- * Requests go through the production Fastify adapter with the edge context `index.ts` builds. A later move of these
- * calls must answer each one byte for byte the same; a wrong door, a changed refusal code, a widened input or a
- * reshaped envelope shows here as a difference.
- *
- * Each call's own inputs go to every caller. The six generic inputs (absent, null, a wrong type, `{}`, the valid input
- * plus a key, the valid input with every field null) go to the three callers that reach input checking in different
- * ways (nobody, a signed customer, a signed operator), which keeps the recording a size a reviewer can read.
- *
- * Ids and times the database makes are new on every run, so each is recorded by its place: a uuid the replay did not
- * choose becomes `<uuid-N>` in order of first appearance across the run (the same id keeps its number everywhere), an
- * ISO time becomes `<time>`, and a cursor built from them becomes `<cursor>`. tRPC's stack becomes `<stack>`. The
- * screening list is fixed here, so the recording does not change with the machine's environment.
- *
- * `/health` and `/ready` are plain Fastify routes written inline in `index.ts`, which connects to a database and
- * listens when imported; they are not in this recording.
- *
- * The recording is one file for the callers and, per set-up, files cut at call boundaries, so each new file stays under
- * the size one review part reads whole. `WIRE_REPLAY_WRITE=1` rewrites the golden files. Only for a change that is meant to change the wire, named in its PR.
- */
+import { marketLedgerOver } from './ledger-client.js';
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
 const SECRET = 'a-market-wire-replay-edge-secret-long-enough';
-/** A port nothing listens on: an outside service that is not there. */
 const NOWHERE = 'http://127.0.0.1:1';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -75,7 +42,6 @@ const MISSING = '77777777-7777-4777-8777-777777777777';
 const PROPOSAL = '88888888-8888-4888-8888-888888888888';
 const FIXED_IDS = new Set([USER, VENDOR_USER, OPERATOR, CONFIRM, PURCHASE, MISSING, PROPOSAL]);
 
-/** The screening list and its fail-closed switches, fixed for the run: KP is screened out, every other region is not. */
 const SCREENING_ENV: Record<string, string | undefined> = {
   APP_ENV: 'test',
   [SANCTIONS_REGIONS_ENV]: 'KP',
@@ -105,14 +71,12 @@ afterAll(async () => {
   await db?.drop();
 }, 30_000);
 
-/** Every vendor holds six slots on the Operator tier. */
 class FixedEntitlement implements SlotEntitlementSource {
   async entitlementOf(): Promise<VendorEntitlement> {
     return { tierName: 'Operator', vendorSlots: 6 };
   }
 }
 
-/** What the set-up seeded, for the calls' own inputs. */
 interface Seed {
   vendorId: string;
   oneTimeListing: string;
@@ -121,7 +85,6 @@ interface Seed {
 
 type Built = { router: ReturnType<typeof createMarketRouter>; seed: Seed };
 
-/** Every owner value blank and every outside service unreachable, as `index.ts` builds the router from an empty environment. */
 async function blank(sql: TestDatabase['sql']): Promise<Built> {
   vi.stubEnv(MARKET_LISTING_PIN_ENV, undefined);
   const vendors = new VendorService(sql, createStakeSource(NOWHERE, 'replay-internal-secret'));
@@ -147,12 +110,11 @@ async function blank(sql: TestDatabase['sql']): Promise<Built> {
   return { router, seed: { vendorId: MISSING, oneTimeListing: MISSING, subscriptionListing: MISSING } };
 }
 
-/** Every owner value set, an approved vendor with two listings, a funded buyer and a held-purchase window. */
 async function set(sql: TestDatabase['sql']): Promise<Built> {
   vi.stubEnv(MARKET_LISTING_PIN_ENV, 'BTC-USD');
   const vendors = new VendorService(sql, new FixedEntitlement());
   const ledger = new MemoryLedger();
-  const commerce = new CommerceService(sql, vendors, ledger, {
+  const commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), {
     commissionBps: 500,
     hold: { on: true, refundWindowSeconds: 3_600, releaseSweepSeconds: 60, refundPolicy: 'seller_full' },
   });
@@ -212,7 +174,6 @@ async function serve(router: Built['router']) {
 
 type Call = { path: string; kind: 'query' | 'mutation'; own: Array<[string, unknown]> };
 
-/** Each call with its own inputs: the valid one first, then the ones that reach its own refusals. In the order they run. */
 function calls(seed: Seed): Call[] {
   const listing = seed.oneTimeListing;
   const sub = seed.subscriptionListing;
@@ -487,9 +448,9 @@ function calls(seed: Seed): Call[] {
       path: 'myEarnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['no-window', undefined],
-        ['bad-from', { from: 'yesterday', to: '2027-01-01T00:00:00.000Z' }],
+        ['bad-from', { from: 'yesterday', to: '2100-01-01T00:00:00.000Z' }],
       ],
     },
     {
@@ -504,7 +465,14 @@ function calls(seed: Seed): Call[] {
       path: 'ops.sales',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 10 }],
+        [
+          'valid',
+          {
+            from: new Date(Date.now() - 180 * 86_400_000).toISOString(),
+            to: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+            limit: 10,
+          },
+        ],
         ['no-limit', {}],
         ['bad-cursor', { limit: 10, cursor: 'nope' }],
       ],
@@ -613,7 +581,7 @@ function calls(seed: Seed): Call[] {
       path: 'signals.earnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['bad-window', { from: '2027-01-01T00:00:00.000Z', to: '2026-01-01T00:00:00.000Z' }],
       ],
     },
@@ -628,7 +596,6 @@ function calls(seed: Seed): Call[] {
   ];
 }
 
-/** The generic inputs: nothing; null; a wrong type; an empty object; the valid input plus a key; the valid input with every field null. */
 function generic(call: Call): Array<[string, unknown]> {
   const valid = call.own[0]![1];
   const isObject = valid !== null && typeof valid === 'object' && !Array.isArray(valid);
@@ -654,10 +621,6 @@ interface Caller {
 }
 
 const CUSTOMER: Scope[] = ['market:read', 'market:write'];
-/**
- * Nobody; a verified customer in a served region, in an unserved one and in a screened one; an unverified customer; the
- * seeded vendor; an operator with MFA; and an operator's principal with no signature.
- */
 const CALLERS: readonly Caller[] = [
   { name: 'anon', user: USER, scopes: [], tier: 'none', mfa: false, region: 'DE', how: 'none' },
   { name: 'signed', user: USER, scopes: CUSTOMER, tier: 'basic', mfa: false, region: 'DE', how: 'signed' },
@@ -668,7 +631,6 @@ const CALLERS: readonly Caller[] = [
   { name: 'ops', user: OPERATOR, scopes: [MARKET_OPS_SCOPE as Scope], tier: 'none', mfa: true, region: 'DE', how: 'signed' },
   { name: 'forged', user: OPERATOR, scopes: [MARKET_OPS_SCOPE as Scope], tier: 'none', mfa: true, region: 'DE', how: 'forged' },
 ];
-/** The callers the generic inputs go to. */
 const GENERIC_CALLERS = new Set(['anon', 'signed', 'ops']);
 
 function headers(caller: Caller): Record<string, string> {
@@ -693,7 +655,6 @@ function headers(caller: Caller): Record<string, string> {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
 
-/** Ids and times the database made, recorded by their place; the numbering carries over the whole run. */
 function stable(body: string, ids: Map<string, string>): string {
   return body
     .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
@@ -723,10 +684,8 @@ interface Golden {
   readonly answers: Record<string, { status: number; body: string }>;
 }
 
-/** Most bytes one recording file holds, so each new file stays under the size one review part reads whole. */
 const PART_BYTES = 300_000;
 
-/** One set-up's answers in run order, cut into files at call boundaries, each at most `PART_BYTES` where a call fits. */
 function parts(setup: string, answers: Golden['answers']): Array<Golden['answers']> {
   const out: Array<Golden['answers']> = [];
   let part: Golden['answers'] = {};

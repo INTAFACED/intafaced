@@ -1,10 +1,3 @@
-//! `curriculum/programmes.db.test.ts` (AC-programmes-01) against a real Postgres, and the parts of
-//! `curriculum/programmes.test.ts` this slice owns (the catalog, and the spine video's metadata left null).
-//!
-//! The learner's enrolments and completions are the learner slice's calls (`enrolCourse`, `markCurriculumComplete`,
-//! `undoCurriculumComplete`); the rows those calls leave are written here as they leave them (`cert_enrollments`,
-//! `cert_item_completions`, and an undo's delete of the completion). The certificate a completion issues in the
-//! TypeScript is then issued by the programme read, once, with the same business key.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,7 +26,6 @@ fn t0() -> i64 {
     at(T0)
 }
 
-/// `save(academy, over)`: the fields replaced from `over` (JSON object text without braces).
 fn save(st: &Store, max: Option<i64>, over: &[(&str, &str)], at_ms: i64) -> Result<Json, Refusal> {
     let mut fields: Vec<(String, String)> = [
         ("slug", r#""trader-path""#),
@@ -68,7 +60,6 @@ fn enrol(db: &TestDb, user: &str, path: &str) {
         .unwrap();
 }
 
-/// `finish(academy, course)`: enrolled, then every item of the path complete.
 fn finish(db: &TestDb, path: &str, user: &str) {
     enrol(db, user, path);
     for row in spine::list(Some(path), None) {
@@ -118,7 +109,6 @@ fn replaces_the_courses_over_the_revision_read_and_refuses_a_stale_revision_or_a
         &second,
         r#"{"courseSlugs":["builder","markets"],"revision":2}"#,
     );
-    // The reply was lost and staff send the same save again over revision 1: it answers the stored programme.
     same(&save(&st, Some(4), &two, t0()).unwrap(), &second);
     assert_eq!(
         code(save(
@@ -152,7 +142,6 @@ fn refuses_a_save_with_courses_while_the_owner_limit_is_blank_past_the_limit_and
         code(save(&st, None, &[], t0())),
         "academy.programme_limit_unset"
     );
-    // A programme with no course needs no limit: it is shown with its empty state.
     matches(
         &save(
             &st,
@@ -191,7 +180,6 @@ fn counts_completed_enrolled_and_not_enrolled_as_the_learner_goes_and_issues_the
         counts(&read(&st, USER)),
         r#"{"completed":0,"enrolled":1,"notEnrolled":2}"#
     );
-    // The learner slice's completion of a whole path ends its enrolment's count as enrolled: completed wins.
     for row in spine::list(Some("markets"), None) {
         db.client()
             .execute(
@@ -226,23 +214,56 @@ fn counts_completed_enrolled_and_not_enrolled_as_the_learner_goes_and_issues_the
         done.get("certificate").unwrap(),
         &format!(r#"{{"state":"earned","certId":"{CERT}","status":"valid"}}"#),
     );
-    // Issued once; every later read answers the same grant.
     same(&read(&st, USER), &done);
     assert_eq!(
         db.texts(&format!("SELECT cert_id || '|' || idempotency_key FROM academy.cert_grants WHERE user_id = '{USER}'")),
         [format!("{CERT}|cert:{USER}:{CERT}")]
     );
-    // Another learner's counts are their own.
     assert_eq!(
         counts(&read(&st, OTHER)),
         r#"{"completed":0,"enrolled":0,"notEnrolled":3}"#
     );
-    // The public check (certVerify, the certs slice's) finds the grant by its public id.
     let public_id = s(&done, "certificate.publicId");
     assert_eq!(
         db.texts(&format!("SELECT cert_id || '|' || status FROM academy.cert_grants WHERE public_id::text = '{public_id}'")),
         [format!("{CERT}|valid")]
     );
+}
+
+#[test]
+fn reads_racing_to_issue_the_programme_certificate_all_answer_the_one_grant() {
+    let Some((db, st)) = store() else { return };
+    save(&st, Some(4), &[], t0()).unwrap();
+    const READS: usize = 8;
+    for round in 0..25_u32 {
+        let user = format!("{round:08x}-0000-4000-8000-000000000907");
+        for path in ["markets", "builder", "sovereign"] {
+            finish(&db, path, &user);
+        }
+        let gate = std::sync::Barrier::new(READS);
+        let answers: Vec<Result<Json, String>> = std::thread::scope(|scope| {
+            let reads: Vec<_> = (0..READS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let own = Store::Pool(db.pool());
+                        gate.wait();
+                        programmes::programme(&own, &user, "trader-path", t0())
+                            .map_err(|e| format!("{e:?}"))
+                    })
+                })
+                .collect();
+            reads.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let held = db.texts(&format!(
+            "SELECT public_id::text FROM academy.cert_grants WHERE user_id = '{user}' AND cert_id = '{CERT}'"
+        ));
+        assert_eq!(held.len(), 1, "round {round}: one grant row");
+        for a in answers {
+            let done = a.unwrap_or_else(|e| panic!("round {round}: {e}"));
+            assert_eq!(s(&done, "certificate.state"), "earned", "round {round}");
+            assert_eq!(s(&done, "certificate.publicId"), held[0], "round {round}");
+        }
+    }
 }
 
 #[test]
@@ -252,7 +273,6 @@ fn issues_on_the_next_read_when_the_completion_could_not_and_an_undo_after_the_i
     for course in ["markets", "builder", "sovereign"] {
         finish(&db, course, USER);
     }
-    // The programme was made after the learner finished: no completion issued it, the read does.
     save(&st, Some(4), &[], t0()).unwrap();
     let first = read(&st, USER);
     assert_eq!(s(&first, "certificate.state"), "earned");
@@ -329,7 +349,6 @@ fn lists_only_the_programmes_the_learner_started_or_holds_a_certificate_for_howe
         "[]",
     );
     finish(&db, "foundations", USER);
-    // The oldest programme is past a one-row page of everything, and still the learner's own.
     assert_eq!(
         s(
             &programmes::programmes(&st, USER, 1, false, t0()).unwrap(),
@@ -349,8 +368,6 @@ fn lists_only_the_programmes_the_learner_started_or_holds_a_certificate_for_howe
     );
     assert_eq!(authoring_kit::len(&mine, ""), 2);
 }
-
-// ── curriculum/programmes.test.ts ───────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn ships_an_empty_prerequisite_list_on_every_path() {
@@ -391,54 +408,6 @@ fn leaves_video_metadata_null_until_the_owner_sets_it() {
     assert_eq!(entry.captions_url, None);
 }
 
-// ── the certificate a read issues: failure branches ─────────────────────────────────────────────────────────────────
-
-#[test]
-fn reads_at_once_issue_one_certificate() {
-    let Some((db, st)) = store() else { return };
-    for course in ["markets", "builder", "sovereign"] {
-        finish(&db, course, USER);
-    }
-    save(&st, Some(4), &[], t0()).unwrap();
-    let url = db.url.clone();
-    let reads: Vec<_> = (0..4)
-        .map(|_| {
-            let url = url.clone();
-            std::thread::spawn(move || {
-                let st = Store::Pool(service_kit::pg::Pool::new(&url, 2));
-                programmes::programme(&st, USER, "trader-path", t0())
-                    .map(|j| s(&j, "certificate.publicId"))
-            })
-        })
-        .collect();
-    // The TypeScript's insert arbitrates on (user_id, cert_id) only, so a read that loses the race on the other unique
-    // key (idempotency_key) refuses with 23505, as the same statement does there. Every read that answers names the
-    // one grant, and the next read answers it too.
-    let mut ids: Vec<String> = Vec::new();
-    for h in reads {
-        match h.join().unwrap() {
-            Ok(id) => ids.push(id),
-            Err(Refusal::Internal { code, .. }) => assert_eq!(code.as_deref(), Some("23505")),
-            Err(other) => panic!("{other:?}"),
-        }
-    }
-    assert!(ids.iter().all(|i| *i == ids[0]), "{ids:?}");
-    assert_eq!(
-        db.texts(&format!(
-            "SELECT cert_id FROM academy.cert_grants WHERE user_id = '{USER}'"
-        )),
-        [CERT]
-    );
-    let after = s(&read(&st, USER), "certificate.publicId");
-    assert!(ids.is_empty() || ids[0] == after);
-    assert_eq!(
-        db.texts(&format!(
-            "SELECT public_id::text FROM academy.cert_grants WHERE user_id = '{USER}'"
-        )),
-        [after]
-    );
-}
-
 #[test]
 fn a_store_that_fails_mid_read_issues_nothing_and_the_next_read_issues_once() {
     let Some((db, st)) = store() else { return };
@@ -446,7 +415,6 @@ fn a_store_that_fails_mid_read_issues_nothing_and_the_next_read_issues_once() {
         finish(&db, course, USER);
     }
     save(&st, Some(4), &[], t0()).unwrap();
-    // The grant insert fails (a trigger stands in for the database refusing at that point): nothing is issued.
     db.client()
         .batch_execute(
             "CREATE FUNCTION academy.test_refuse_grant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'TEST grant refused'; END $$; \

@@ -1,33 +1,28 @@
 // volt-room: /support/chat
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SUPPORT_CHAT_AVAILABILITY } from '@intafaced/contracts/support-chat-availability-procedures';
+import { SUPPORT_CHAT_CLOSE } from '@intafaced/contracts/support-chat-close-procedures';
+import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from '@intafaced/contracts/support-chat-continue-by-email-procedures';
+import { SUPPORT_CHAT_OPEN } from '@intafaced/contracts/support-chat-open-procedures';
+import { SUPPORT_CHAT_POLL } from '@intafaced/contracts/support-chat-poll-procedures';
+import { SUPPORT_CHAT_SEND } from '@intafaced/contracts/support-chat-send-procedures';
 import type { SupportChatAvailability, SupportChatMessage, SupportChatSession } from '@intafaced/contracts/support-chat';
 import { useDataEnv } from '../../data/hooks';
-import { readContract, writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate, TextField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { chatCopy } from './support-chat-copy';
-import {
-  chatAvailability,
-  chatClose,
-  chatContinueByEmail,
-  chatOpen,
-  chatPoll,
-  chatRefusalCode,
-  chatSend,
-  keepChat,
-  mergeMessages,
-  newChatKey,
-  readKeptChat,
-  type KeptChat,
-} from './support-chat';
+import { chatRefusalCode, keepChat, mergeMessages, newChatKey, readKeptChat, type KeptChat } from './support-chat';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type ChatT = ReturnType<typeof chatCopy.useCopy>['t'];
 
-/** The plain sentence for a chat refusal; the code is shown as it is. */
 function ChatRefusal({ refusal, t }: { refusal: Refusal; t: ChatT }) {
   const code = chatRefusalCode(refusal.message, refusal.code);
   const unset = /^support\.(chat_rate_limit|chat_identity_ttl|guest_address_key|guest_retention)_unset$/.test(code ?? '');
@@ -70,16 +65,10 @@ function Hours({ hours, t }: { hours: string | null; t: ChatT }) {
   );
 }
 
-/**
- * /support/chat (SP-chat-01): chat with a person, signed in or as a guest. With nobody on the desk it offers the request
- * form and the support hours instead. New messages are read every `pollMs`, which the page says. A closed chat is a request
- * holding the whole conversation, and the page links it.
- */
 export function SupportChatRoom() {
   const { t } = chatCopy.useCopy();
   const { api } = useDataEnv();
   const { session: signedIn } = useSession();
-  const [availability, setAvailability] = useState<SupportChatAvailability | 'loading' | 'unread'>('loading');
   const [kept, setKept] = useState<KeptChat | null>(() => readKeptChat());
   const [chat, setChat] = useState<SupportChatSession | null>(null);
   const [messages, setMessages] = useState<SupportChatMessage[]>([]);
@@ -88,45 +77,33 @@ export function SupportChatRoom() {
   const [busy, setBusy] = useState<'start' | 'send' | 'end' | 'email' | null>(null);
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [draft, setDraft] = useState('');
-  // A message keeps its key until it is stored, so sending again after a lost answer never stores it twice.
   const pending = useRef<{ body: string; key: string } | null>(null);
-  // The same holds for opening: one key per form content, kept until the chat is open.
   const opening = useRef<{ content: string; key: string } | null>(null);
-  // The cursor is read by the timer without restarting it.
   const lastSeq = useRef(0);
-  useEffect(() => {
-    lastSeq.current = messages.at(-1)?.seq ?? 0;
-  }, [messages]);
+  lastSeq.current = messages.at(-1)?.seq ?? 0;
 
-  const loadAvailability = useCallback(
-    (signal?: AbortSignal) =>
-      readContract(api, chatAvailability, undefined, { signal })
-        .then((answer) => {
-          if (!signal?.aborted) setAvailability(answer.ok ? answer.data : 'unread');
-        })
-        .catch(() => {
-          if (!signal?.aborted) setAvailability('unread');
-        }),
-    [api],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadAvailability(controller.signal);
-    return () => controller.abort();
-  }, [loadAvailability]);
+  const availabilityRead = useResource((signal) => api.call(SUPPORT_CHAT_AVAILABILITY, undefined, { signal }), 'support-chat-availability');
+  const availabilityAnswer = useKept(availabilityRead.resource.status === 'loading' ? null : availabilityRead.resource);
+  const availability: SupportChatAvailability | 'loading' | 'unread' =
+    availabilityAnswer === null ? 'loading' : availabilityAnswer.status === 'ready' ? availabilityAnswer.data : 'unread';
+  const loadAvailability = availabilityRead.reload;
 
-  // An open chat is read again from its last message every pollMs, until it is closed.
   const pollMs = availability !== 'loading' && availability !== 'unread' ? availability.pollMs : null;
-  useEffect(() => {
-    if (!kept || pollMs === null || chat?.status === 'closed') return;
-    let stopped = false;
-    const read = async () => {
-      const answer = await writeContract(api, chatPoll, {
-        sessionId: kept.sessionId,
-        accessToken: kept.accessToken,
-        after: lastSeq.current,
-      });
-      if (stopped) return;
+  const shown = useMounted(true);
+  const pollKey = kept && pollMs !== null && chat?.status !== 'closed' ? `support-chat:${kept.sessionId}:${pollMs}` : null;
+  const polled = useRef({ kept, pollKey });
+  polled.current = { kept, pollKey };
+  useBackoffPoll(
+    pollKey,
+    async (signal) => {
+      const asked = polled.current;
+      if (!asked.kept) return;
+      const answer = await api.call(
+        SUPPORT_CHAT_POLL,
+        { sessionId: asked.kept.sessionId, accessToken: asked.kept.accessToken, after: lastSeq.current },
+        { signal },
+      );
+      if (!shown.current || polled.current.kept !== asked.kept || polled.current.pollKey !== asked.pollKey) return;
       if (answer.ok) {
         setChat(answer.data.session);
         if (answer.data.messages.length) setMessages((held) => mergeMessages(held, answer.data.messages));
@@ -134,14 +111,9 @@ export function SupportChatRoom() {
         keepChat(null);
         setKept(null);
       }
-    };
-    void read();
-    const timer = setInterval(() => void read(), pollMs);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [api, kept, pollMs, chat?.status]);
+    },
+    () => pollMs ?? 0,
+  );
 
   const start = async (event: FormEvent) => {
     event.preventDefault();
@@ -155,7 +127,7 @@ export function SupportChatRoom() {
     const content = JSON.stringify([form.message.trim(), prechat]);
     if (!opening.current || opening.current.content !== content) opening.current = { content, key: newChatKey() };
     const clientKey = opening.current.key;
-    const answer = await writeContract(api, chatOpen, {
+    const answer = await api.call(SUPPORT_CHAT_OPEN, {
       clientKey,
       message: form.message.trim(),
       ...(Object.keys(prechat).length ? { prechat } : {}),
@@ -181,7 +153,7 @@ export function SupportChatRoom() {
     if (!pending.current || pending.current.body !== body) pending.current = { body, key: newChatKey() };
     setBusy('send');
     setRefusal(null);
-    const answer = await writeContract(api, chatSend, {
+    const answer = await api.call(SUPPORT_CHAT_SEND, {
       sessionId: kept.sessionId,
       accessToken: kept.accessToken,
       clientMessageId: pending.current.key,
@@ -198,7 +170,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('end');
     setRefusal(null);
-    const answer = await writeContract(api, chatClose, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CLOSE, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data);
@@ -208,7 +180,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('email');
     setRefusal(null);
-    const answer = await writeContract(api, chatContinueByEmail, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CONTINUE_BY_EMAIL, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data.session);
@@ -237,7 +209,6 @@ export function SupportChatRoom() {
     </>
   );
 
-  // The room on its reading template: the title and the line under it, and the chat as the article.
   const frame = (body: ReactNode) => (
     <ReadingTemplate title={t('pageTitle')} description={t('pageDescription')} state={{ kind: 'ready' }} body={body} />
   );

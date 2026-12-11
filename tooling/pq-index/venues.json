@@ -1,0 +1,103 @@
+{
+  "$comment": "The venues the post-quantum exposure index scans (tooling/pq-index/METHOD.md). The owner sets this list. Each host is scanned on port 443. `passkeyOptionsUrl` is a public URL that answers a WebAuthn registration options JSON, or null when none is public. `facts` holds what only a venue's public docs say: each fact is null (shown as not read) or carries `source` (a URL) and `date` (YYYY-MM-DD, the day it was read).",
+  "venues": [
+    {
+      "id": "binance",
+      "name": "Binance",
+      "hosts": { "web": ["www.binance.com"], "api": ["api.binance.com"], "ws": ["stream.binance.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "coinbase",
+      "name": "Coinbase",
+      "hosts": { "web": ["www.coinbase.com"], "api": ["api.coinbase.com"], "ws": ["advanced-trade-ws.coinbase.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "kraken",
+      "name": "Kraken",
+      "hosts": { "web": ["www.kraken.com"], "api": ["api.kraken.com"], "ws": ["ws.kraken.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "okx",
+      "name": "OKX",
+      "hosts": { "web": ["www.okx.com"], "api": [], "ws": ["ws.okx.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "bybit",
+      "name": "Bybit",
+      "hosts": { "web": ["www.bybit.com"], "api": ["api.bybit.com"], "ws": ["stream.bybit.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "bitstamp",
+      "name": "Bitstamp",
+      "hosts": { "web": ["www.bitstamp.net"], "api": [], "ws": ["ws.bitstamp.net"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "hosts": { "web": ["www.gemini.com"], "api": ["api.gemini.com"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "bitfinex",
+      "name": "Bitfinex",
+      "hosts": { "web": ["www.bitfinex.com"], "api": ["api-pub.bitfinex.com"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "kucoin",
+      "name": "KuCoin",
+      "hosts": { "web": ["www.kucoin.com"], "api": ["api.kucoin.com"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "cryptocom",
+      "name": "Crypto.com",
+      "hosts": { "web": ["crypto.com"], "api": ["api.crypto.com"], "ws": ["stream.crypto.com"] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "deribit",
+      "name": "Deribit",
+      "hosts": { "web": ["www.deribit.com"], "api": [], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "hyperliquid",
+      "name": "Hyperliquid",
+      "hosts": { "web": ["app.hyperliquid.xyz"], "api": ["api.hyperliquid.xyz"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "dydx",
+      "name": "dYdX",
+      "hosts": { "web": ["dydx.trade"], "api": ["indexer.dydx.trade"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    },
+    {
+      "id": "gateio",
+      "name": "Gate",
+      "hosts": { "web": ["www.gate.io"], "api": ["api.gateio.ws"], "ws": [] },
+      "passkeyOptionsUrl": null,
+      "facts": { "accountSignature": null, "roadmap": null }
+    }
+  ]
+}

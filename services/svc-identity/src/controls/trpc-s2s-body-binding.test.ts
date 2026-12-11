@@ -1,21 +1,3 @@
-/**
- * HIGH — tRPC S2S calls must be bound to the body they carry.
- *
- * The tRPC Fastify plugin replaces the JSON content parser inside its own scope
- * (`parseAs: 'string'`), so `retainRawBody`'s parser never runs for /trpc/*. The
- * `onRequest` marker did run, and `rawBodyOf` answered "retained, EMPTY". Two
- * consequences, in `accept-both` AND `require`:
- *
- *   1. an honest v2 tRPC POST was verified against the empty digest (401);
- *   2. an EMPTY-body v2 signature captured from any bodyless GET (svc-trade,
- *      support, agents and academy send them constantly) verified against an
- *      attacker-chosen body, so `rank.awardXp` minted arbitrary XP for any user
- *      for the 300 s skew window.
- *
- * Everything below goes over real HTTP (`inject`) through the real Fastify
- * instance with `retainRawBody` installed on the root, the real tRPC plugin, the
- * real identity context factory and the real `rank.awardXp` procedure.
- */
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -62,7 +44,6 @@ async function mount(bodyBindMode?: ServiceBodyBindMode) {
     },
   } as RankService;
   const identity = createIdentityRouter({} as AuthService, rank, { registrationOpen: true });
-  // A query twin: the GET path with the input in the URL and an empty body.
   const peek = router({ peek: serviceProcedure.input(z.object({ n: z.number() })).query(({ input }) => ({ n: input.n })) });
   const factory = createIdentityRequestContext({
     secret: EDGE,
@@ -81,7 +62,6 @@ async function mount(bodyBindMode?: ServiceBodyBindMode) {
     prefix: '/peek',
     trpcOptions: { router: peek, createContext: ({ req }: { req: FastifyRequest }) => factory(req) },
   });
-  // A root route guarded exactly as the /internal routes are: raw bytes, verifier.
   for (const mode of ['accept-both', 'require'] as const) {
     server.post(`/raw-${mode}`, async (req, reply) => {
       const verdict = verifyServiceHeaders(req.headers, INTERNAL, { rawBody: rawBodyOf(req), mode });
@@ -110,7 +90,6 @@ describe('tRPC serviceProcedure body binding (real HTTP, real plugin)', () => {
 
   it('REFUSES an empty-body signature replayed against an attacker-chosen body', async () => {
     const { server, awards } = await mount();
-    // Captured from any bodyless GET svc-trade/support/agents/academy make.
     const captured = serviceAuthHeadersForBody('svc-trade', INTERNAL, '');
     const res = await server.inject({ method: 'POST', url: '/trpc/rank.awardXp', headers: { ...json, ...captured }, payload: award });
     expect(res.statusCode).toBe(401);
@@ -152,7 +131,6 @@ describe('tRPC serviceProcedure body binding (real HTTP, real plugin)', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(awards).toHaveLength(1);
-    // Signing the compact form of the same JSON does not authorise the spaced one.
     const compact = JSON.stringify(JSON.parse(spaced));
     const swapped = await server.inject({
       method: 'POST',

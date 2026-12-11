@@ -13,11 +13,15 @@ import {
   RERUN_STATUS,
   SEAL,
   annotationLine,
+  collect,
+  logLines,
   orphanLines,
   runIdOf,
   staleLines,
   summarize,
 } from './why-red.mjs';
+import { inheritedLines, mainsNotices, mainsOwn } from './journey-seal.mjs';
+import { makeGh } from '../scripts/gate-gh.mjs';
 
 const check = (cond, msg) => assert.ok(cond, msg);
 const sha = 'a'.repeat(40);
@@ -27,7 +31,6 @@ const red = (id, name) => ({ id, name, status: 'completed', conclusion: 'failure
 const review = fail(`No success status "Independent review" on ${sha}.`, { title: REVIEW_MISSING });
 const last = (r) => r[r.length - 1];
 const base = { sha, annotations: {}, failedSteps: {}, statuses: [] };
-// A seal red only because the review of this head is missing.
 const onlyReview = {
   ...base,
   checks: [ok(1, 'Format'), red(2, SEAL)],
@@ -93,7 +96,6 @@ test('summarize: GREEN, RUNNING, REVIEW and RESEAL', () => {
 });
 
 test('summarize: RED whenever anything else is red', () => {
-  // Never "nothing to fix" while anything else is red, or while the seal is red for another reason.
   const testsRed = {
     ...onlyReview,
     checks: [...onlyReview.checks, red(3, 'Tests (changed)')],
@@ -220,7 +222,6 @@ test('orphanLines: an old run re-run with no push is an ORPHAN', () => {
 });
 
 test('summarize: JUDGE DOWN only when every red is the spent API budget', () => {
-  // A check stopped on the spent API budget (api-budget.mjs) is a judge down, never a red to push for.
   {
     const spent = fail("gate-file-guard: judge down: GitHub's hourly API budget is spent: nothing to fix", {
       title: 'judge down: GitHub API budget',
@@ -275,16 +276,12 @@ test('summarize: JUDGE DOWN only when every red is the spent API budget', () => 
   }
 });
 
-// Journey steps from the run's merged report. The fixtures are the recorded reports of #8802 and #8804, trimmed to their
-// failed steps: J-portfolio-01 #5 failed on heads ad61e99 and 3ec80e0 at two different lines before 7e1193a fixed it by
-// changing line 558 of J-portfolio-01-venue.pw.mjs, the line the head 3ec80e0 report names.
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/why-red-${name}.json`, import.meta.url));
 const report = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
 const HEAD = '3ec80e0d3052d00f8eb37196969caa79b8155c7c';
 const PREV = 'ad61e9949e1261b2a97e9d8b25ec1c5287994351';
 const GREEN_HEAD = '9'.repeat(40);
 
-/** A gh that answers from the fixtures alone: no network. `runs` maps a head to its journeys runs; `reports` a run id to a fixture. */
 function fakeGh({ commits, runs, reports }) {
   const asked = [];
   const gh = (args) => {
@@ -369,26 +366,281 @@ test('journeyLines: a first red is a hypothesis with no premise line; a run with
   assert.match(journeyLines({ failures: null })[0], /kept no journeys report/);
 });
 
-test('summarize prints the journey lines under the red journeys check, within the promised size', () => {
-  // #8804's four failed steps and #8802's one: five, one past the four printed.
-  const failures = [...journeyFailures(report('8804-074169d')), ...journeyFailures(report('8802-3ec80e0'))];
-  const j = { failures, prev: { sha: PREV, conclusion: 'failure', failures: [] }, green: null, read: 10 };
-  const out = summarize({
-    ...base,
-    checks: [ok(1, 'Format'), red(7, JOURNEYS)],
-    annotations: { 7: [fail('Process completed with exit code 1.')] },
-    failedSteps: { 7: ['Verdict'] },
-    journeys: { 7: j },
+const MAIN_HEAD = 'e'.repeat(40);
+const mainsLatest = {
+  run: { id: 60, head_sha: MAIN_HEAD },
+  red: new Map([
+    ['J-wallet-05#3', 'failing, not in the baseline'],
+    ['J-bank-13#1', 'failing, not in the baseline'],
+  ]),
+  problems: [],
+};
+const mainsIssues = ['J-wallet-05', 'J-bank-13'].map((j, i) => ({
+  number: 9 + i,
+  state: 'open',
+  title: `Journey broken on main: ${j}`,
+  labels: [{ name: 'regression' }],
+}));
+const wallet = { step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: false };
+const bankMoney = { step: 'J-bank-13#1', why: 'failing, not in the baseline', money: true };
+const asAnnotations = (printed) =>
+  printed.map((l) => {
+    const m = /^::notice title=(.*?)::(.*)$/.exec(l);
+    const un = (s) => s.replace(/%0A/g, '\n').replace(/%0D/g, '\r').replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%25/g, '%');
+    return { annotation_level: 'notice', path: '.github', title: un(m[1]), message: un(m[2]) };
   });
-  const at = out.findIndex((l) => l.startsWith(`RED      ${JOURNEYS}`));
-  assert.match(out[at + 2], /^STEP     J-p2p-21 #2/);
-  assert.equal(out.filter((l) => l.startsWith('STEP')).length, 4, 'at most four steps');
-  check(out.includes('         ... 1 more steps failed'), 'the rest counted');
+const sealNotices = ({ blocking, touches }) => {
+  const own = mainsOwn({ blocking, latest: mainsLatest, issues: mainsIssues, touches });
+  return asAnnotations(mainsNotices(inheritedLines({ notes: [], passed: own.passed }).map((l) => `touched journeys: ${l}`)));
+};
+const untouched = { journeys: new Set(), paths: new Set(['tooling/factory/x.mjs']), shared: false };
+const failed = (step) => {
+  const [j, n] = step.split('#');
+  return { title: `${j} #${n} does the thing`, file: `apps/customer/tests/real-app/${j}.pw.mjs`, line: 10, source: 'x', said: 'y' };
+};
+const mainsRun = ({ notices, steps, pull = { draft: false, armed: true } }) =>
+  summarize({
+    ...base,
+    checks: [ok(1, SEAL), red(7, JOURNEYS)],
+    annotations: { 1: notices, 7: [fail('Process completed with exit code 1.')] },
+    failedSteps: { 7: ['Verdict'] },
+    journeys: { 7: { failures: steps.map(failed), prev: null, green: null, read: 0 } },
+    pull,
+  });
+
+test("project-state#4141 planted: a step the seal's rule counts as main's prints MAIN'S, and an armed PR needs nothing", () => {
+  const notices = sealNotices({ blocking: [wallet], touches: untouched });
+  assert.equal(notices.length, 1, "the seal leaves one notice for the one red it passes over as main's");
+  const out = mainsRun({ notices, steps: ['J-wallet-05#3'] });
+  const line = out.find((l) => l.startsWith("MAIN'S   "));
+  assert.match(line, /^MAIN'S   J-wallet-05#3: red on main too \(#9\), not yours: don't fix it here; /);
+  assert.match(line, /fresh head once main loses it/);
+  assert.match(last(out), /^MAIN'S: /, 'every red step is main\'s: the verdict says so, not "fix what the lines above name"');
+  check(!out.some((l) => l.startsWith('RED: ')));
   check(
     out.every((l) => l.length <= 200),
     'every line within WIDTH',
   );
-  const size = out.join('\n').length;
-  check(size < 3000, `the whole answer stays a few thousand characters, not the 30-40K a log read cost (${size})`);
-  assert.match(last(out), /^RED: /);
+});
+
+test("project-state#4141 planted: a draft or unarmed PR is told to merge main after main's fix lands", () => {
+  const notices = sealNotices({ blocking: [wallet], touches: untouched });
+  for (const pull of [
+    { draft: true, armed: true },
+    { draft: false, armed: false },
+  ]) {
+    const line = mainsRun({ notices, steps: ['J-wallet-05#3'], pull }).find((l) => l.startsWith("MAIN'S   "));
+    assert.match(line, /not yours: don't fix it here; merge main after its fix lands$/, JSON.stringify(pull));
+  }
+});
+
+test("project-state#4141 planted: a step the PR touches never prints MAIN'S; a money step main has red does (project-state decision PR #4578)", () => {
+  const touched = { journeys: new Set(['J-wallet-05']), paths: new Set(['services/svc-wallet/src/x.ts']), shared: false };
+  const tests = { journeys: new Set(), paths: new Set(['apps/customer/tests/real-app/J-x-01.pw.mjs']), shared: false };
+  for (const [why, blocking, touches] of [
+    ['the PR touches its journey', [wallet], touched],
+    ['the PR touches a test file', [wallet], tests],
+    ["the PR touches a money step's test file", [bankMoney], tests],
+  ]) {
+    const notices = sealNotices({ blocking, touches });
+    assert.equal(notices.length, 0, `${why}: the seal leaves no main's notice`);
+    const out = mainsRun({ notices, steps: blocking.map((x) => x.step) });
+    check(!out.some((l) => l.startsWith("MAIN'S")), `${why}: no MAIN'S line`);
+    assert.match(last(out), /^RED: /, why);
+  }
+  const money = sealNotices({ blocking: [bankMoney], touches: untouched });
+  assert.equal(money.length, 1, "a money step main has red: the seal leaves a main's notice");
+  const moneyOut = mainsRun({ notices: money, steps: ['J-bank-13#1'] });
+  assert.equal(moneyOut.filter((l) => l.startsWith("MAIN'S   J-bank-13#1")).length, 1);
+  assert.match(last(moneyOut), /^MAIN'S: /);
+  const mixed = mainsRun({
+    notices: sealNotices({ blocking: [wallet], touches: untouched }),
+    steps: ['J-wallet-05#3', 'J-bank-13#1'],
+  });
+  assert.equal(mixed.filter((l) => l.startsWith("MAIN'S   ")).length, 1);
+  assert.match(last(mixed), /^RED: /);
+});
+
+test("collect reads the seal job's own check run, not the seal App's copy of its verdict, across pages", () => {
+  const job = { ...red(11, SEAL), app: { slug: 'github-actions' }, details_url: 'https://github.com/o/r/actions/runs/7/job/11' };
+  const mirror = { ...red(12, SEAL), app: { slug: 'intafaced-merge-seal' }, started_at: '2099-01-01T00:00:00Z' };
+  const pages = { 1: [mirror], 2: [job], 3: [] };
+  const gh = (args) => {
+    const path = args[1];
+    const page = /check-runs\?per_page=100&page=(\d+)/.exec(path)?.[1];
+    if (page) return { status: 0, stdout: JSON.stringify({ total_count: 2, check_runs: pages[page] }), stderr: '' };
+    if (/\/status\?/.test(path)) return { status: 0, stdout: '{"statuses":[]}', stderr: '' };
+    if (/check-runs\/11\/annotations/.test(path)) return { status: 0, stdout: JSON.stringify([fail('a step failed')]), stderr: '' };
+    if (path.endsWith('/actions/runs/7')) return { status: 0, stdout: '{"id":7}', stderr: '' };
+    if (args.join(' ') === 'api --allow-escape-sequences repos/o/r/actions/jobs/11/logs')
+      return { status: 0, stdout: '##[group]Run x\n##[endgroup]\nboom\n##[error]Process completed with exit code 1.\n', stderr: '' };
+    throw new Error(`unexpected gh call: ${args.join(' ')}`);
+  };
+  const c = collect(gh, 'o/r', sha);
+  assert.deepEqual(
+    c.checks.map((x) => x.id),
+    [11],
+  );
+  assert.equal(c.appSeal.id, 12, "the App's newest seal is kept apart");
+  assert.equal(c.annotations[11].length, 1);
+});
+
+test('a green head whose seal App check is not green says so, never GREEN', () => {
+  const app = (over) => ({ id: 30, name: SEAL, status: 'completed', conclusion: 'success', details_url: 'https://x/runs/7', ...over });
+  const checks = [ok(1, 'CI jobs'), ok(2, SEAL)];
+  assert.equal(last(summarize({ ...base, checks, appSeal: app() })), 'GREEN: every check passed on this head.');
+  assert.equal(last(summarize({ ...base, checks })), 'GREEN: every check passed on this head.', 'no App check yet: as before');
+  for (const [over, said] of [
+    [{ conclusion: 'failure' }, 'failure'],
+    [{ status: 'in_progress', conclusion: null }, 'in_progress'],
+  ]) {
+    const line = last(summarize({ ...base, checks, appSeal: app(over) }));
+    assert.match(line, /^APP SEAL: /);
+    assert.match(line, new RegExp(`is ${said};`));
+  }
+});
+
+const stamp = (lines) => lines.map((l) => `2026-12-06T02:20:51.0000000Z ${l}`).join('\n');
+const ESC = String.fromCharCode(27);
+
+test('logLines: a unittest failure inside a grouped runner names the test, the traceback line and the assertion', () => {
+  const log = stamp([
+    '##[group]Run bash machine/test-all.sh',
+    'bash machine/test-all.sh',
+    '##[endgroup]',
+    '##[group]machine/a-test.py',
+    'ok   a refused move sends no run',
+    'PASS  start: an expiring token is refused before anything changes',
+    ...Array.from({ length: 40 }, (_, i) => `held: line ${i}`),
+    '======================================================================',
+    'FAIL: test_one_line (__main__.Night.test_one_line)',
+    'Traceback (most recent call last):',
+    '  File "/home/runner/work/x/x/machine/a-test.py", line 1921, in test_one_line',
+    'AssertionError: 3 != 1 : two lines too many',
+    'FAILED (failures=1)',
+    '##[endgroup]',
+    'FAIL machine/a-test.py (2 s, exit 1)',
+    'PASS machine/b-test.py (1 s)',
+    '93 of 94 tests passed',
+    '##[error]machine/a-test.py failed',
+    '##[error]Process completed with exit code 1.',
+    '##[group]Run actions/upload-artifact@v4',
+  ]);
+  const got = logLines(log);
+  for (const want of [
+    'FAIL: test_one_line',
+    'File "/home/runner/work/x/x/machine/a-test.py", line 1921',
+    'AssertionError: 3 != 1',
+    '93 of 94 tests passed',
+  ])
+    check(
+      got.some((l) => l.includes(want)),
+      `names ${want}: ${JSON.stringify(got)}`,
+    );
+  check(!got.some((l) => /^(ok|PASS) /.test(l)), 'a passing test whose title says "refused" is not a failing line');
+  check(!got.some((l) => l.includes('bash machine/test-all.sh')), "the step's own command echo is not its output");
+  check(got.length <= 8, 'at most eight lines');
+});
+
+test('logLines: a step whose output only says the result names it, repeated lines once, colour codes off', () => {
+  const log = stamp([
+    '##[group]Run set -euo pipefail',
+    'echo "fail*) exit 1"',
+    '##[endgroup]',
+    ...Array(10).fill('run 47723940725 on this head is still running: waiting for its result'),
+    `${ESC}[31mthe tree is unchanged: the tests failed on this head in run 47723940725${ESC}[0m`,
+    '##[error]Process completed with exit code 1.',
+  ]);
+  assert.deepEqual(logLines(log), [
+    'run 47723940725 on this head is still running: waiting for its result',
+    'the tree is unchanged: the tests failed on this head in run 47723940725',
+  ]);
+  assert.deepEqual(logLines(stamp(['all good'])), [], 'a log with no failed step has no lines');
+});
+
+test("logLines: the journeys verdict's red step is named, not its empty sections", () => {
+  const log = stamp([
+    '##[group]Run node tooling/ci/journey-verdict.mjs --report r.json',
+    '##[endgroup]',
+    "### Verdict on this run's own report, against the proven list",
+    'Failing steps, and proven steps missing: 1; red: **1**.',
+    '- J-cex-spot-01#1 (money): proven on main, failing in this run; failing, not in the baseline',
+    '### Tests with no step title that failed or were skipped in this run: 0',
+    'None.',
+    '### Steps that passed only on their retry: 0',
+    'None.',
+    '##[error]Process completed with exit code 1.',
+  ]);
+  const got = logLines(log);
+  check(
+    got.some((l) => l.startsWith('- J-cex-spot-01#1 (money)')),
+    JSON.stringify(got),
+  );
+  check(!got.some((l) => l.endsWith(': 0')), 'a section that counts none is not a failing line');
+});
+
+test('summarize prints the log lines under a red job, with or without annotations', () => {
+  const lines = summarize({
+    ...base,
+    checks: [red(5, 'light-check'), red(6, 'hooks')],
+    failedSteps: { 5: ['Same head'] },
+    annotations: { 6: [fail('machine/a-test.py failed')] },
+    logs: { 5: ['the tests failed on this head in run 1'], 6: ['AssertionError: 3 != 1'] },
+  });
+  check(lines.includes('         no error lines; failed step: Same head (job 5), its log says:'), lines.join('\n'));
+  check(lines.includes('           the tests failed on this head in run 1'), 'the step line');
+  check(
+    lines.includes('         its log says (job 6):') && lines.includes('           AssertionError: 3 != 1'),
+    'under its annotation too',
+  );
+  check(!lines.some((l) => l.includes('search the log')), 'never sends the builder to the raw log');
+});
+
+test('summarize: a repository with no merge seal is GREEN once its checks are', () => {
+  const checks = [ok(1, 'hooks'), ok(2, 'rules')];
+  assert.equal(last(summarize({ ...base, checks, sealed: false })), 'GREEN: every check passed on this head.');
+  assert.match(last(summarize({ ...base, checks })), /^RUNNING: the "CI merge seal"/, 'intafaced still waits for its seal');
+});
+
+test('a spent budget part-way: the lines read before it are printed, then the reset, and nothing is retried', () => {
+  const calls = [];
+  const spawn = (bin, args) => {
+    calls.push(args.join(' '));
+    const path = args.find((a) => a.startsWith('repos/') || a === 'rate_limit');
+    const json = (v) => ({ status: 0, stdout: JSON.stringify(v), stderr: '' });
+    if (path === 'rate_limit') return json({ resources: { core: { reset: Date.UTC(2026, 11, 7, 3, 20) / 1000 } } });
+    if (/check-runs\?/.test(path)) return json({ total_count: 2, check_runs: [red(21, 'Tests'), red(22, 'Doctrine gates')] });
+    if (/\/status\?/.test(path)) return json({ statuses: [] });
+    if (/check-runs\/21\/annotations/.test(path))
+      return json([fail('AssertionError: expected 2 to be 3', { path: 'packages/x/a.test.ts', start_line: 12 })]);
+    return { status: 1, stdout: '', stderr: 'gh: API rate limit exceeded for installation ID 1. (HTTP 403)' };
+  };
+  const lines = summarize(collect(makeGh({ spawn }), 'o/r', sha));
+  check(
+    lines.includes('         packages/x/a.test.ts:12 AssertionError: expected 2 to be 3'),
+    `names the failing line read: ${lines.join('\n')}`,
+  );
+  assert.match(last(lines), /^REFUSED  GitHub's hourly API budget is spent until 03:20 UTC, so this read stopped part-way/);
+  assert.equal(calls.filter((c) => c.includes('check-runs/22/annotations')).length, 1, 'the refused read is never retried');
+  const first = summarize(
+    collect(makeGh({ spawn: (b, a) => (a.includes('rate_limit') ? spawn(b, a) : spawn(b, ['api', 'repos/none'])) }), 'o/r', '6064'),
+  );
+  assert.equal(first.length, 1);
+  assert.match(first[0], /^REFUSED  .* until 03:20 UTC/);
+});
+
+test("summarize lists the journeys verdict's red step first, ahead of the report's other failures", () => {
+  const step = (title) => ({ title, file: 'apps/customer/tests/real-app/x.pw.mjs', line: 1, source: 'x', said: 'Timeout' });
+  const failures = [1, 2, 3, 4, 5].map((n) => step(`J-a-01 #${n} unbuilt`)).concat(step('J-b-01 #8 money step'));
+  const lines = summarize({
+    ...base,
+    checks: [red(7, JOURNEYS)],
+    failedSteps: { 7: ['Verdict'] },
+    journeys: { 7: { failures } },
+    logs: { 7: ['Failing steps, and proven steps missing: 6; red: **1**.', '- J-b-01#8 (money): proven on main, failing in this run'] },
+  });
+  assert.equal(
+    lines.find((l) => l.startsWith('STEP')),
+    'STEP     J-b-01 #8 money step',
+  );
 });

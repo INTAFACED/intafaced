@@ -1,14 +1,12 @@
-/**
- * journeys-revert-probe.mjs: the binary search, the report reading, the parallel decision and the leave-out check, on
- * fixtures. tooling-tests.mjs runs it with every other tooling test.
- */
 import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   MAX_LEGS,
   SEARCH,
   decideCulprit,
   firstBad,
   leavesOut,
+  mergeReports,
   planPoints,
   probeVerdict,
   stepsFail,
@@ -42,8 +40,6 @@ test('the report reading: fails, runs and the probe verdict', () => {
   eq(stepsFail(rep('unexpected'), ['J-a-01#3']), false, 'another step does not count');
   eq(stepsRan(rep('skipped'), ['J-a-01#2']), false, 'a skipped step did not run');
   eq(stepsRan(rep('expected'), ['J-a-01#2']), true, 'a step that ran');
-  // A commit that holds the journey file without the failing step: not there yet reads as a pass, so the merge that
-  // brought the step is the culprit; a report that loaded nothing says nothing.
   const other = { suites: [{ specs: [{ title: 'J-a-01 #1 x', tests: [{ status: 'expected' }] }] }] };
   eq(
     [probeVerdict(rep('unexpected'), ['J-a-01#2']), probeVerdict(rep('expected'), ['J-a-01#2']), probeVerdict(other, ['J-a-01#2'])],
@@ -105,6 +101,21 @@ test('a commit leaves tests out only when its own journeys run runs the leave-ou
     [true, false, false, false],
     'a commit leaves out only when its own run plans it',
   );
-  // Planted: the paths list naming the planner's files is not the planner running.
   eq(leavesOut("paths:\n  - 'tooling/scripts/journey-leave-out*.mjs'\n"), false, 'a paths entry is not the planner');
+});
+
+test('a probe split by custody switch gives a verdict only when every group ran (mergeReports)', () => {
+  const steps = ['J-p2p-21#1', 'J-bank-01#7'];
+  const group = (title, status) => ({ suites: [{ specs: [{ title, tests: [{ status }] }] }], errors: [] });
+  const off = group('J-p2p-21 #1 the ad', 'unexpected');
+  const on = group('J-bank-01 #7 the card', 'expected');
+  assert.equal(probeVerdict(mergeReports([off, on]), steps), 'bad');
+  assert.equal(probeVerdict(mergeReports([group('J-p2p-21 #1 the ad', 'expected'), on]), steps), 'good');
+  assert.equal(mergeReports([null, on]), null);
+  assert.equal(probeVerdict(mergeReports([null, on]), steps), 'error');
+  const broke = { suites: [], errors: [{ message: 'SyntaxError in J-p2p-21.pw.mjs' }] };
+  assert.equal(probeVerdict(mergeReports([broke, on]), steps), 'error');
+  assert.equal(probeVerdict(mergeReports([{ suites: [], errors: [] }, on]), steps), 'error', 'a group that listed no test');
+  assert.equal(mergeReports([off]), off);
+  assert.equal(mergeReports([]), null);
 });

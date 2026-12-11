@@ -7,14 +7,14 @@
  * route breaking is invisible from the outside: nothing errors, everything is
  * merely refused.
  *
- * ── WHY THIS LIVES IN ITS OWN MODULE ────────────────────────────────────────
+ * ── WHY THIS LIVES IN ITS OWN MODULE
  *
  * It used to be inline in `index.ts`, which connects Postgres and NATS and calls
  * `app.listen()` at module scope. That file cannot be imported by a test, so the
  * route had no test and shipped returning HTTP 500 on every single call. Moving
  * the handler here is what makes `internal-stake.test.ts` possible.
  *
- * ── THE TWO WAYS MONEY BREAKS ON THIS BOUNDARY ──────────────────────────────
+ * ── THE TWO WAYS MONEY BREAKS ON THIS BOUNDARY
  *
  * `Amount` is a scaled bigint (`packages/ledger-client/src/money.ts`), and there
  * are exactly two ways to get it wrong on the way out:
@@ -53,32 +53,24 @@ import type { AccessTier } from './economics/staking.js';
 export interface StakeAccess {
   readonly staked: Amount;
   readonly tier: AccessTier;
-  readonly feeDiscountBps: number;
+  readonly feeDiscountBps: number | null;
 }
 
-/** Wire shape. Every money field is a decimal string — an `Amount` here is a typecheck failure. */
 export interface StakeAccessBody {
   readonly staked: AmountString;
   readonly tier: Omit<AccessTier, 'minStake'> & { readonly minStake: AmountString };
-  readonly feeDiscountBps: number;
+  readonly feeDiscountBps: number | null;
 }
 
 export interface InternalStakeDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly accessOf: (userId: string) => Promise<StakeAccess>;
-  /** Defaults to `accept-both` — do not flip compose from here. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests need this. Production `index.ts` already called
-   * `retainRawBody` — a second install throws and the process never listens.
-   */
   readonly installRawBody?: boolean;
 }
 
-/** The wire projection, separate from the route so the test can assert it directly. */
-export function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
+function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
   return {
     staked: formatAmount(access.staked),
     tier: { ...access.tier, minStake: formatAmount(access.tier.minStake) },

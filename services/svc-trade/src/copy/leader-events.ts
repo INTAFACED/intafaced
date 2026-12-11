@@ -1,14 +1,7 @@
-/**
- * Leader events a follower may read (TRD-0681).
- *
- * Append-only. The operator reason is not a field here. Detail is the
- * published listing fact only: no account id, no other followers, no fills.
- */
-
 import { CopyError } from './errors.js';
 import type { CopyLeaderListingState } from './leader-listing.js';
 
-export const COPY_LEADER_EVENT_KINDS = [
+const COPY_LEADER_EVENT_KINDS = [
   'listing_edited',
   'strategy_version_changed',
   'suspended',
@@ -48,7 +41,6 @@ export type StoredLeaderEvent = {
   readonly detail: LeaderEventDetail;
 };
 
-/** First time a leader becomes listed is the publish, not an event. Later state moves are. */
 export function eventKindForStateChange(from: CopyLeaderListingState, to: CopyLeaderListingState): CopyLeaderEventKind | null {
   if (from === to) return null;
   if (to === 'suspended') return 'suspended';

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -23,7 +20,6 @@ const SECRET = 'a-execution-oms-hmac-rest-test-edge-secret';
 const SERVICE_SECRET = 'a'.repeat(32);
 const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
-const DIR = dirname(fileURLToPath(import.meta.url));
 
 const LEFTOVER_HTTP = [
   '/execution/oms/drain',
@@ -49,19 +45,6 @@ const LEFTOVER_HTTP = [
   '/execution/oms/plan',
 ] as const;
 
-const HTTP_MILL_FILES = [
-  'oms-kill-http.ts',
-  'oms-iceberg-http.ts',
-  'oms-peg-http.ts',
-  'oms-oco-http.ts',
-  'oms-buying-power-http.ts',
-  'oms-mmp-http.ts',
-  'oms-care-http.ts',
-  'oms-tca-http.ts',
-  'oms-paper-http.ts',
-  'oms-multivenue-http.ts',
-] as const;
-
 function principal(): Principal {
   return {
     sub: OP,
@@ -75,7 +58,11 @@ function principal(): Principal {
 }
 
 function signed() {
-  const raw = encodePrincipal(principal());
+  return signedAs(principal());
+}
+
+function signedAs(p: Principal) {
+  const raw = encodePrincipal(p);
   return edgeContext({
     headers: {
       'x-intafaced-principal': raw,
@@ -120,41 +107,46 @@ async function leftoverApp() {
   return f;
 }
 
+function field(node: unknown, key: string): unknown {
+  return node !== null && (typeof node === 'object' || typeof node === 'function') ? Reflect.get(node, key) : undefined;
+}
+
 describe('leftover OMS writes require HMAC as svc-execution', () => {
-  it('oms tRPC block has no leftover admin:write — #3967 rest mill', () => {
-    const src = readFileSync(join(DIR, 'router.ts'), 'utf8');
-    const oms = src.slice(src.indexOf('oms: router({'), src.indexOf('policy: publicProcedure'));
-    expect(oms).not.toMatch(/scopedProcedure\('admin:write'/);
-    expect(oms).toMatch(/omsWriteProcedure/);
-    // Founder halt is execution.ops, not an OMS write. Session admin:write stays inside that block.
-    const opsStart = src.indexOf('ops: router({');
-    const opsEnd = src.indexOf('oms: router({');
-    const outsideOps = src.slice(0, opsStart) + src.slice(opsEnd);
-    expect(src.slice(opsStart, opsEnd)).toMatch(/scopedProcedure\('admin:write'/);
-    expect(outsideOps).not.toMatch(/scopedProcedure\('admin:write'/);
-    expect(src).toMatch(/tenant: router\([\s\S]*omsWriteProcedure/);
-    expect(src).toMatch(/arb: router\([\s\S]*omsWriteProcedure/);
-    expect(src).toMatch(/mm: router\([\s\S]*omsWriteProcedure/);
-  });
+  it('oms tRPC block has no leftover admin:write — #3967 rest mill', async () => {
+    const router = createExecutionRouter(new SealedHouseTenantRegistry());
+    const caller: object = router.createCaller(signed());
+    const mutations = Object.entries(router._def.procedures)
+      .filter(([, procedure]) => field(field(procedure, '_def'), 'type') === 'mutation')
+      .map(([path]) => path);
+    const outcome = async (path: string, as: object = caller): Promise<string> => {
+      const call = path.split('.').reduce<unknown>((node, key) => field(node, key), as) as (input: unknown) => Promise<unknown>;
+      try {
+        await call({});
+        return 'ok';
+      } catch (err) {
+        return (err as { code?: string }).code ?? 'thrown';
+      }
+    };
 
-  it('leftover HTTP mill files HMAC and drop session admin:write', () => {
-    for (const name of HTTP_MILL_FILES) {
-      const src = readFileSync(join(DIR, name), 'utf8');
-      expect(src, name).toMatch(/authorizeOmsWriteRequest/);
-      expect(src, name).not.toMatch(/hasAdminWrite/);
-      expect(src, name).not.toMatch(/admin:write/);
+    const outsideOps = mutations.filter((path) => !path.startsWith('execution.ops.'));
+    for (const prefix of ['execution.oms.', 'execution.tenant.', 'execution.arb.', 'execution.mm.']) {
+      expect(
+        outsideOps.some((path) => path.startsWith(prefix)),
+        prefix,
+      ).toBe(true);
     }
-  });
+    for (const path of outsideOps) expect(await outcome(path), path).toBe('UNAUTHORIZED');
 
-  it('session-only admin:write cannot start / slice / drain', async () => {
-    const caller = createExecutionRouter(new SealedHouseTenantRegistry()).createCaller(signed());
-    await expect(caller.execution.oms.start({ parentClientOrderId: 'p1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    await expect(caller.execution.oms.slice({ parentClientOrderId: 'p1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    await expect(caller.execution.oms.drain({ parentClientOrderId: 'p1' })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    const scoped = (scopes: string[]): object => router.createCaller(signedAs({ ...principal(), scopes }));
+    const writeOnly = scoped(['admin:write']);
+    const noScope = scoped([]);
+    for (const path of Object.keys(router._def.procedures).filter((p) => !p.startsWith('execution.ops.'))) {
+      expect(await outcome(path, writeOnly), path).toBe(await outcome(path, noScope));
+    }
+
+    const ops = mutations.filter((path) => path.startsWith('execution.ops.'));
+    expect(ops.length).toBeGreaterThan(0);
+    for (const path of ops) expect(['UNAUTHORIZED', 'FORBIDDEN'], path).not.toContain(await outcome(path));
   });
 
   it('svc-trade HMAC is FORBIDDEN on leftover tRPC start', async () => {

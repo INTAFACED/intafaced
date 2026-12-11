@@ -14,12 +14,8 @@ import { CompletionRatesByPeriod } from '../personal/completion-rates-view';
 import { ContactActions } from '../personal/ContactActions';
 import { MethodsLoad } from '../personal/methods-parts';
 import { p2pDepth } from '../personal/p2p-depth-copy';
+import { numberFormatter } from '@intafaced/i18n/display';
 
-/**
- * `/checkuser` on the monitor template (J-p2p-12): one member's P2P record as the service computed it from trades, their
- * offers, and follow and block. The P2P rooms stay above it, with the room the person came from marked as current; an
- * address with no member id says how to open one.
- */
 export function CounterpartyRoom({
   pay,
   counterparty,
@@ -69,7 +65,6 @@ export function CounterpartyRoom({
   );
 }
 
-/** "@handle" when identity gave one, otherwise "Member". Never the account id, in full or short. */
 export function CounterpartyName({ resource }: { resource: ReturnType<typeof useResource<Reputation>>['resource'] }) {
   const { t } = counterpartyCopy.useCopy();
   if (resource.status === 'loading') return null;
@@ -89,17 +84,11 @@ export function CounterpartyName({ resource }: { resource: ReturnType<typeof use
   );
 }
 
-/**
- * Completion rate and average release. With no trades there is no rate, and with no completed trades there is nothing
- * to average, so each shows a dash and says why, instead of a zero that reads as a bad record.
- */
 export function CounterpartyMetrics({ data }: { data: Reputation }) {
   const { Copy, requestedLocale } = counterpartyCopy.useCopy();
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
-  const percent = new Intl.NumberFormat(requestedLocale, { style: 'percent', maximumFractionDigits: 2 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
+  const percent = numberFormatter({ style: 'percent', maximumFractionDigits: 2 }, requestedLocale);
   const noTrades = data.tradesTotal === 0;
-  // Trades are counted when escrowed but completed or cancelled only when they finish, so until one finishes the rate is
-  // 0% of nothing: a dash, not a bad record.
   const noFinished = data.completed + data.cancelled === 0;
   const noReleases = data.completed === 0;
   return (
@@ -163,13 +152,12 @@ export function CounterpartyMetrics({ data }: { data: Reputation }) {
 
 const badgeKeys = { 'first-trade': 'first', reliable: 'reliable', 'fast-release': 'fast', spotless: 'spotless' } as const;
 
-/** One member's reported P2P record, read from svc-p2p's reputation, with a way back to where the person came from. */
 function P2PCounterparty({ pay, userId, returnTo }: { pay: PersonalPayApi; userId: string; returnTo: string | null }) {
   const { Copy, t, requestedLocale, languageFor, directionFor } = counterpartyCopy.useCopy();
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
   const destination = p2pReturn(returnTo);
   const current = useCurrentNavigation();
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const back = { offer: 'backOffer', order: 'backOrder', offers: 'backOffers', orders: 'backOrders' } as const;
   return (
     <div className="lt-stack" data-testid="counterparty-page" lang={languageFor('record')} dir={directionFor('record')}>

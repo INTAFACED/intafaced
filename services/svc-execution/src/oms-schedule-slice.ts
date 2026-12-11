@@ -1,14 +1,3 @@
-/**
- * Take the next child slice of a live TWAP/VWAP/POV parent when the
- * injected clock hits the retained schedule (sliceIntervalMs / slicesPlanned).
- *
- * Clock is caller-injected like pass-timeout — this door never starts a
- * host timer and never invents VWAP volume or POV participation. Qty,
- * venue, symbol, side, limit, and parentCap stay on the request;
- * oms-slice + the parent remaining/price caps do the submit. Missing
- * schedule, clock, remaining, parentCap, or EMS store refuses. A slice
- * is scheduled only when the child is listed after record. Never invents ticks.
- */
 import { parseAmount, ZERO } from '@intafaced/ledger-client';
 import type { AlgoPauseStore } from './oms-pause.js';
 import type { EmsOrderStore } from './oms-ems-store.js';
@@ -17,14 +6,14 @@ import { sliceLiveAlgoParent, type OmsSliceOk, type OmsSliceRefuse } from './oms
 import type { ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 import type { OmsSubmitFn } from './oms-trade-submit.js';
 
-export type OmsScheduleSliceOk = OmsSliceOk & {
+type OmsScheduleSliceOk = OmsSliceOk & {
   readonly scheduled: true;
   readonly sliceIndex: number;
   readonly dueAt: string;
   readonly slicesPlanned: number;
 };
 
-export type OmsScheduleSliceRefuse = {
+type OmsScheduleSliceRefuse = {
   readonly ok: false;
   readonly reason: OmsSliceRefuse['reason'] | 'missing_schedule' | 'missing_clock' | 'not_due';
   readonly detail: string;
@@ -189,8 +178,6 @@ export async function scheduleSliceLiveAlgoParent(input: {
   if (!evidence) {
     return refuse('child_not_retained', `child ${sliced.child.clientOrderId} has no retained evidence after submit`);
   }
-  // The slice owns its immutable intent and observed outcome. Scheduling only
-  // records the injected clock; rebuilding an ACK would discard that evidence.
   if (evidence.recordedAtMs !== now.getTime()) emsStore.record({ ...evidence, recordedAtMs: now.getTime() });
   const retained = emsStore.list({ parentClientOrderId });
   const kept = retained.some((child) => child.clientOrderId === sliced.child.clientOrderId);

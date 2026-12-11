@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { approvalId, code, requestId, status } from './identity-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-identity `totpManage.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
 export const IDENTITY_TOTP_MANAGE_STATUS = defineProcedure({
@@ -60,6 +57,34 @@ export const IDENTITY_TOTP_MANAGE_RENAME = defineProcedure({
   output: status,
   samples: [
     { verdict: 'accept', input: { label: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM = defineProcedure({
+  ...base,
+  name: 'identity.totpManage.replaceConfirm',
+  kind: 'mutation',
+  path: 'totpManage.replaceConfirm',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z
+    .object({
+      secret: z.string().min(16).max(128),
+      newCode: z.string().regex(/^\d{6}$/),
+      currentCode: code,
+      clientRequestId: requestId,
+      stepUpApprovalId: approvalId,
+    })
+    .strict(),
+  output: z.object({
+    replaced: z.literal(true),
+    recoveryCodeSpent: z.boolean(),
+    recoveryCodes: z.array(z.string()),
+    sessionsEnded: z.number().int().min(0),
+  }),
+  samples: [
+    { verdict: 'accept', input: { secret: 'placeholderxxxxx', newCode: '000000', currentCode: 'sample', clientRequestId: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

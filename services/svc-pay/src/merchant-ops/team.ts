@@ -15,30 +15,6 @@ import {
   type TeamEmailInviteLimit,
 } from './team-email.js';
 
-/**
- * Merchant team: members, roles, invitations, and the append-only trail of who
- * changed whom. The owner is `pay.merchants.user_id` and is listed first.
- *
- * RULES (each names the mistake it prevents)
- *   - Only an interactive session changes the team: no API key, MFA passed, not
- *     a sub-account. A leaked key or a password-only session must not be able to
- *     hand out roles (finance carries payout.approve).
- *   - Only the owner grants, changes or removes `admin`. Otherwise one admin
- *     could remove the others and lock the owner's delegates out.
- *   - Nobody changes their own role (self-promotion).
- *   - The owner is never a row, so "cannot remove the last admin" holds by
- *     construction: the owner is always there.
- *   - An invitation only becomes access when the invited person accepts it.
- *     A confirmed mailbox claim only binds the account onto the invite and
- *     leaves it invited.
- *   - Someone who owns a merchant, or is on another team, cannot JOIN (one
- *     active team per account). That is checked when they accept, never when
- *     they are invited, so an invite reveals nothing about an outside account.
- *   - An email invite stores `email:<address>` and does not look the address
- *     up. The reply is the same whether or not an account already exists.
- *     After a claim, the list still shows that token until accept.
- */
-
 export interface TeamMemberView {
   readonly memberId: string | null;
   readonly userId: string;
@@ -204,7 +180,6 @@ export class TeamService {
     );
   }
 
-  /** Pending invitations addressed to the calling account. Reveals the merchant id only. */
   async myInvitations(userId: string) {
     const rows = await this.sql<Array<{ id: string; merchant_id: string; role: TeamRole; created_at: Date }>>`
       SELECT id, merchant_id, role, created_at FROM pay.merchant_team_members
@@ -223,11 +198,7 @@ export class TeamService {
     if (emailRaw) return this.inviteByEmail(caller, emailRaw, input.role, input.label);
     if (isReservedTeamUserId(userId)) throw new MerchantOpsError('pay.team_user_id_reserved', 'bad_request');
     return this.sql.begin(async (tx) => {
-      // One writer per merchant at a time, so two admins cannot race an invite and a role change.
       await tx`SELECT id FROM pay.merchants WHERE id = ${caller.merchantId} FOR UPDATE`;
-      // Whether the invited account owns a merchant or sits on ANOTHER team is not
-      // checked here: answering differently would tell one merchant something about
-      // an account outside it. acceptInvite enforces one-team-per-account instead.
       const unavailable = new MerchantOpsError('pay.team_member_unavailable', 'conflict');
       const existing = await tx<Array<{ id: string; status: string }>>`
         SELECT id, status FROM pay.merchant_team_members WHERE merchant_id = ${caller.merchantId} AND user_id = ${userId} FOR UPDATE`;
@@ -255,11 +226,6 @@ export class TeamService {
     });
   }
 
-  /**
-   * Invite by mailbox. Never reads an account table, so two addresses — one
-   * registered, one not — take the same path and return the same shape.
-   * The rate window is counted on new invite events only.
-   */
   private async inviteByEmail(caller: MerchantCaller, rawEmail: string, role: TeamRole, label?: string): Promise<TeamMemberView> {
     const email = normaliseTeamInviteEmail(rawEmail);
     if (!email) throw new MerchantOpsError('pay.team_email_invalid', 'bad_request');
@@ -288,7 +254,6 @@ export class TeamService {
            WHERE id = ${tokenRow.id}`;
         return this.memberView(tx, caller.merchantId, tokenRow.id);
       }
-      // Already bound and still invited: refresh the role, keep the account id internal.
       if (bound) {
         await tx`
           UPDATE pay.merchant_team_members
@@ -380,7 +345,6 @@ export class TeamService {
     });
   }
 
-  /** A member leaves their own team. No `team.manage` needed: it is their own access. */
   async leave(caller: MerchantCaller): Promise<{ left: true }> {
     if (!caller.interactive) throw new MerchantOpsError('pay.team_interactive_only', 'forbidden');
     if (caller.role === 'owner') throw new MerchantOpsError('pay.team_owner_cannot_leave', 'forbidden');
@@ -395,7 +359,6 @@ export class TeamService {
     return { left: true };
   }
 
-  /** The invited account accepts. This is the only way an invitation becomes access. */
   async acceptInvite(userId: string, memberId: string): Promise<TeamMemberView> {
     return this.sql.begin(async (tx) => {
       const rows = await tx<
@@ -407,8 +370,6 @@ export class TeamService {
       const owns = await tx`SELECT 1 FROM pay.merchants WHERE user_id = ${userId} LIMIT 1`;
       const busy = await tx`SELECT 1 FROM pay.merchant_team_members WHERE user_id = ${userId} AND status = 'active' LIMIT 1`;
       if (owns[0] || busy[0]) throw new MerchantOpsError('pay.team_member_unavailable', 'conflict');
-      // Joining a suspended or closed business would withdraw the person's own onboarding grant until they leave.
-      // FOR SHARE orders this check against a suspension committing at the same time.
       const business = await tx<
         Array<{ status: string }>
       >`SELECT status::text AS status FROM pay.merchants WHERE id = ${row.merchant_id} FOR SHARE`;
@@ -422,7 +383,6 @@ export class TeamService {
              SET status = 'active', activated_at = now(), label = ${label}, updated_at = now()
            WHERE id = ${row.id}`;
       } catch (error) {
-        // Two invitations accepted at once: the one-active-team index decides, and the loser gets the same answer as above.
         if ((error as { code?: string }).code === '23505') throw new MerchantOpsError('pay.team_member_unavailable', 'conflict');
         throw error;
       }
@@ -457,7 +417,6 @@ export class TeamService {
   }
 
   private async lockMember(tx: TransactionSql, merchantId: string, memberId: string) {
-    // Merchant-scoped lookup: another merchant's member id is simply not found.
     const rows = await tx<
       Array<{ id: string; user_id: string; role: TeamRole; status: 'active' | 'invited' | 'removed'; label: string | null }>
     >`

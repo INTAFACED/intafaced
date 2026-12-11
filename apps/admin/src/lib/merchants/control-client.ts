@@ -3,8 +3,6 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from './registry-client';
 import type { ControlChange, TierView } from './control-model';
 
-/** Browser hop to `/api/merchants/controls`. The CSRF nonce is fetched per call; no token is ever stored. */
-
 export type ControlReply =
   | {
       readonly ok: true;
@@ -16,8 +14,8 @@ export type ControlReply =
 
 const UNREACHABLE: RefusalView = {
   title: 'Could not reach the console',
-  body: 'The request did not get through, so nothing was changed.',
-  next: 'Check your connection and try again. Submitting again is safe: the same request reference is used.',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again. Submitting again is safe: the same request reference is used.',
   code: null,
   requestId: null,
 };
@@ -27,7 +25,6 @@ export type ControlRequest =
   | { action: 'submit'; requestId: string; merchantId: string; change: ControlChange; reason: string; expectedVersion: string }
   | {
       action: 'confirm' | 'decline';
-      /** The request the second founder was shown, whole: the console hashes it and the service refuses a confirm for anything else. */
       requestId: string;
       merchantId: string;
       expectedVersion: string;
@@ -82,7 +79,6 @@ export async function postControl(request: ControlRequest, signal?: AbortSignal)
   }
 }
 
-/** A fresh request reference for one change. Resubmitting with the same one is safe: the service returns the same outcome. */
 export function newRequestId(): string {
   return globalThis.crypto.randomUUID();
 }

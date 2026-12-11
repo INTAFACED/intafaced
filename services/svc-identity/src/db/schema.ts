@@ -1,7 +1,9 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -15,23 +17,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import { citext, createdAt, tstz, updatedAt } from '@intafaced/db';
 
-/** Postgres bytea ↔ Buffer (KYC document ciphertext / nonce). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
     return 'bytea';
   },
 });
 
-/**
- * IDENTITY (§4.1).
- *
- * "One account, one verification, one rank — the key that opens every room."
- *
- * The rank graph is the important part. Every module emits XP; this service is
- * the ONLY writer to rank_state; every module reads the perks table. That is
- * what makes an Academy certification raise a P2P limit without either module
- * knowing the other exists.
- */
 export const identity = pgSchema('identity');
 
 export const userStatusEnum = identity.enum('user_status', ['active', 'frozen', 'closed']);
@@ -44,43 +35,23 @@ export const users = identity.table(
     id: uuid('id').primaryKey().defaultRandom(),
     handle: citext('handle').notNull(),
     email: citext('email').notNull(),
-    /** Null until the current address is confirmed. Cleared when the email changes. */
     emailVerifiedAt: tstz('email_verified_at'),
-    /** argon2id. Never a fast hash — §9. */
     passwordHash: text('password_hash').notNull(),
-    /**
-     * TOTP shared secret, base32. Null until enrolled.
-     * PII-adjacent: never logged, never returned by any API.
-     */
     totpSecret: text('totp_secret'),
     totpEnrolledAt: tstz('totp_enrolled_at'),
-    /**
-     * Last TOTP counter that successfully authenticated (login / step-up / enrol confirm).
-     * Null until first use. Replay of the same step is refused so a captured code
-     * cannot be reused inside the ±1-step validity window.
-     */
     totpLastStep: bigint('totp_last_step', { mode: 'bigint' }),
-    /** SHA-256 hashes of single-use recovery codes; plaintext never stored. */
     recoveryCodeHashes: jsonb('recovery_code_hashes').notNull().default([]),
 
-    /** WebAuthn credentials — array of {credentialId, publicKey, counter, ...}. */
     webauthnCreds: jsonb('webauthn_creds').notNull().default([]),
-    /** The owner asked for a passkey after the password at sign-in (I-signin-sessions-10). Read only while a passkey exists. */
     passkeySecondStep: boolean('passkey_second_step').notNull().default(false),
-    /** The owner signs in by a mailed code to the proved address (I-account-lifecycle-07). On unless they turned it off. */
     emailCodeSignin: boolean('email_code_signin').notNull().default(true),
     status: userStatusEnum('status').notNull().default('active'),
     identityControlVersion: bigint('identity_control_version', { mode: 'bigint' }).notNull().default(0n),
-    /** Staff close reason code (0068). Null while open, and for a closure the customer finalised. */
     closedReason: text('closed_reason'),
-    /** Closed while staff-frozen (0068): a reopen returns it frozen. */
     closedFromFrozen: boolean('closed_from_frozen').notNull().default(false),
-    /** A staff close with a grace date (J-identity-14 #1): until then the account withdraws but does not trade. */
     closeGraceUntil: timestamp('close_grace_until', { withTimezone: true }),
-    /** Staff archive of a closed account (J-ops-console-04 #10): set once with its reason code, never cleared. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     archiveReason: text('archive_reason'),
-    /** The person's own idle sign-out in seconds (J-identity-06 #4); null leaves the owner's SESSION_IDLE_SECONDS alone. */
     idleSignoutSeconds: integer('idle_signout_seconds'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -94,17 +65,28 @@ export const profiles = identity.table('profiles', {
     .references(() => users.id, { onDelete: 'cascade' }),
   displayName: text('display_name'),
   avatarUrl: text('avatar_url'),
-  /** trader | merchant | creator | student — a user can be several at once. */
   modes: text('modes').array().notNull().default([]),
   locale: text('locale').notNull().default('en'),
-  /** ISO-3166 alpha-2. Drives JURISDICTION_MATRIX lookups. Customers do not set it. */
   region: text('region'),
-  /** Compare-and-set token for profile.update. Existing rows start at 0. */
   version: integer('version').notNull().default(0),
-  /** Set by svc-blueprint in Phase 4. Null until then. */
   blueprintId: uuid('blueprint_id'),
+  blueprintEventAt: tstz('blueprint_event_at'),
   updatedAt: updatedAt(),
 });
+
+export const blueprintLifecycle = identity.table(
+  'blueprint_lifecycle',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blueprintId: uuid('blueprint_id').notNull(),
+    createdAt: tstz('created_at'),
+    deletedAt: tstz('deleted_at'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blueprintId] }), index('blueprint_lifecycle_user_idx').on(t.userId)],
+);
 
 export const kycRecords = identity.table(
   'kyc_records',
@@ -114,26 +96,9 @@ export const kycRecords = identity.table(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tier: kycTierEnum('tier').notNull(),
-    /**
-     * Opaque reference at the verification provider.
-     *
-     * §10 PII isolation: "KYC docs in separate encrypted store; services get
-     * status flags, never documents." This column holds a pointer, never a
-     * document, a name, or a date of birth.
-     */
     providerRef: text('provider_ref'),
     jurisdiction: text('jurisdiction').notNull(),
     status: kycStatusEnum('status').notNull().default('pending'),
-    /**
-     * WHICH OPERATOR granted the tier.
-     *
-     * Approving a record grants access to every custodial module in the OS, so
-     * "who did this" has to be answerable from the row itself rather than from a
-     * log somebody has to still have. Deliberately not a foreign key to `users`:
-     * an approval can arrive from an admin console service identity that is not
-     * a platform account, and a constraint saying otherwise would be wrong the
-     * first time that happens.
-     */
     reviewedBy: text('reviewed_by'),
     reviewedAt: tstz('reviewed_at'),
     expiresAt: tstz('expires_at'),
@@ -141,15 +106,14 @@ export const kycRecords = identity.table(
   },
   (t) => [
     index('kyc_user_idx').on(t.userId, t.status),
-    /** The operator queue: every record waiting on a human, oldest first. */
     index('kyc_pending_idx').on(t.status, t.createdAt),
+    check(
+      'kyc_reviewed_by_ck',
+      sql`${t.status} = 'pending' OR (${t.reviewedAt} IS NOT NULL AND ${t.reviewedBy} IS NOT NULL AND btrim(${t.reviewedBy}) <> '')`,
+    ),
   ],
 );
 
-/**
- * §10 encrypted document store — bytes never land on kyc_records.
- * Opaque id may be stored as kyc_records.provider_ref by operator tooling.
- */
 export const kycDocuments = identity.table(
   'kyc_documents',
   {
@@ -162,21 +126,12 @@ export const kycDocuments = identity.table(
     ciphertext: bytea('ciphertext').notNull(),
     nonce: bytea('nonce').notNull(),
     keyId: text('key_id').notNull().default('v1'),
-    /**
-     * Operator (or tooling principal) who put the ciphertext.
-     * Text not FK — same reason as kyc_records.reviewed_by: admin console
-     * identities may not be platform users. Never holds document bytes.
-     */
     storedBy: text('stored_by'),
     createdAt: createdAt(),
   },
   (t) => [index('kyc_documents_user_idx').on(t.userId, t.createdAt)],
 );
 
-/**
- * WebAuthn ceremony challenges — durable multi-pod store.
- * take() is single-use (DELETE). userId null when authentication target unknown.
- */
 export const webauthnChallenges = identity.table(
   'webauthn_challenges',
   {
@@ -189,10 +144,6 @@ export const webauthnChallenges = identity.table(
   (t) => [index('webauthn_challenges_expires_idx').on(t.expiresAt)],
 );
 
-/**
- * Pending TOTP enrolment — durable multi-pod store (migration 0012).
- * secret_hash only (never base32 secret). takeIfSecretHash is single-use.
- */
 export const totpPendingEnrolments = identity.table(
   'totp_pending_enrolments',
   {
@@ -207,12 +158,6 @@ export const totpPendingEnrolments = identity.table(
   (t) => [index('totp_pending_enrolments_expires_idx').on(t.expiresAt)],
 );
 
-/**
- * The rank graph. svc-identity is the only writer.
- *
- * `xp` is a bigint count, not money — it never touches the ledger and is
- * deliberately not a decimal.
- */
 export const rankState = identity.table('rank_state', {
   userId: uuid('user_id')
     .primaryKey()
@@ -234,23 +179,12 @@ export const xpEvents = identity.table(
     action: text('action').notNull(),
     xpDelta: bigint('xp_delta', { mode: 'bigint' }).notNull(),
     meta: jsonb('meta').notNull().default({}),
-    /**
-     * Dedupe key. An award is a fact about something that happened once — a
-     * certification, a completed P2P trade — so replaying the event must not
-     * pay it twice (§10: consumers idempotent).
-     */
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('xp_events_idempotency_idx').on(t.idempotencyKey), index('xp_events_user_idx').on(t.userId, t.id)],
 );
 
-/**
- * The machine-readable perk table other services query (§4.1).
- *
- * Deliberately data, not code: re-tuning what rank 7 is worth must never
- * require touching svc-trade.
- */
 export const rankThresholds = identity.table('rank_thresholds', {
   rank: integer('rank').primaryKey(),
   xpRequired: bigint('xp_required', { mode: 'bigint' }).notNull(),
@@ -265,31 +199,18 @@ export const sessions = identity.table(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** SHA-256 of the opaque refresh token. The token itself is never stored. */
     refreshHash: text('refresh_hash').notNull(),
     device: text('device'),
     ip: text('ip'),
-    /** One sign-in on one device: every row a refresh token rotates into shares it. */
     familyId: uuid('family_id').notNull().defaultRandom(),
     userAgent: text('user_agent'),
-    /** Empty until a trusted geo source feeds it. */
     country: text('country'),
-    /** True once this session has passed a second factor. */
     mfa: boolean('mfa').notNull().default(false),
     expiresAt: tstz('expires_at').notNull(),
     revoked: boolean('revoked').notNull().default(false),
-    /**
-     * Set when a rotated token is reused — the signal that a refresh token was
-     * stolen. Reuse detection is the entire point of rotating them.
-     */
     reuseDetectedAt: tstz('reuse_detected_at'),
-    /**
-     * Set when this refresh token is rotated. A second presentation inside the
-     * grace window reads `successorId` instead of burning the family.
-     */
     rotatedAt: tstz('rotated_at'),
     successorId: uuid('successor_id'),
-    /** AES-256-GCM (`enc:v1`) of the successor refresh token. Not the raw token. */
     successorRefresh: text('successor_refresh'),
     createdAt: createdAt(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
@@ -297,10 +218,6 @@ export const sessions = identity.table(
   (t) => [uniqueIndex('sessions_refresh_idx').on(t.refreshHash), index('sessions_user_idx').on(t.userId, t.revoked)],
 );
 
-/**
- * One row per signed-out recovery request, known address or not. `subjectHash` is an HMAC of the
- * address; the address itself is never stored here.
- */
 export const authFlows = identity.table(
   'auth_flows',
   {
@@ -308,7 +225,6 @@ export const authFlows = identity.table(
     kind: text('kind').notNull(),
     subjectHash: text('subject_hash').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
-    /** SHA-256 hex of the mailed code. Null for a flow that carries no code. */
     codeHash: text('code_hash'),
     status: text('status').notNull(),
     attempts: integer('attempts').notNull().default(0),
@@ -319,12 +235,10 @@ export const authFlows = identity.table(
   (t) => [index('auth_flows_subject_idx').on(t.subjectHash, t.kind, t.createdAt), index('auth_flows_user_open_idx').on(t.userId)],
 );
 
-/** The mail the relay sends. `code` and `handle` are cleared when the relay claims the row. */
 export const mailOutbox = identity.table(
   'mail_outbox',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** Null only for a mail another service asked for (`POST /internal/mail`), which has its key and account instead. */
     flowId: uuid('flow_id').references(() => authFlows.id, { onDelete: 'cascade' }),
     purpose: text('purpose').notNull(),
     recipient: text('recipient').notNull(),
@@ -338,21 +252,15 @@ export const mailOutbox = identity.table(
     dedupeKey: text('dedupe_key'),
     bodyHash: text('body_hash'),
     detail: text('detail'),
-    /** Sends that threw. Only a security notice (password changed, second-step reset) is tried again, until this reaches `MAIL_RETRY_CAP`. */
     failedSends: integer('failed_sends').notNull().default(0),
-    /** A retried notice waits until this time; null for every first try. */
     nextAttemptAt: tstz('next_attempt_at'),
   },
   (t) => [
     index('mail_outbox_pending_idx').on(t.createdAt),
-    // Partial in the migration (WHERE dedupe_key IS NOT NULL); owner check: a flow, or a key, account and body hash.
     uniqueIndex('mail_outbox_dedupe_key_uq').on(t.dedupeKey),
   ],
 );
 
-/**
- * One-time signed-out password reset proofs. The code itself is never stored.
- */
 export const passwordResetProofs = identity.table(
   'password_reset_proofs',
   {
@@ -360,7 +268,6 @@ export const passwordResetProofs = identity.table(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** SHA-256 hex of the mailed code. */
     codeHash: text('code_hash').notNull(),
     expiresAt: tstz('expires_at').notNull(),
     consumedAt: tstz('consumed_at'),
@@ -369,10 +276,6 @@ export const passwordResetProofs = identity.table(
   (t) => [uniqueIndex('password_reset_proofs_code_hash_idx').on(t.codeHash), index('password_reset_proofs_user_open_idx').on(t.userId)],
 );
 
-/**
- * One-time email confirmation proofs. The token itself is never stored.
- * `email_hash` binds the proof to the address it was issued for.
- */
 export const emailConfirmationProofs = identity.table(
   'email_confirmation_proofs',
   {
@@ -385,9 +288,7 @@ export const emailConfirmationProofs = identity.table(
     expiresAt: tstz('expires_at').notNull(),
     consumedAt: tstz('consumed_at'),
     createdAt: createdAt(),
-    /** The six-digit code beside the link, as an HMAC under the flow key. Null on proofs made before the code. */
     pinHash: text('pin_hash'),
-    /** Wrong codes typed for this proof. At the owner's limit the proof is spent. */
     pinAttempts: integer('pin_attempts').notNull().default(0),
   },
   (t) => [
@@ -408,7 +309,17 @@ export const emailConfirmationAttempts = identity.table(
   (t) => [index('email_confirmation_attempts_user_created_idx').on(t.userId, t.createdAt)],
 );
 
-/** Requested, confirmed, or refused. No token, code, or link column. */
+export const mailSourceAttempts = identity.table(
+  'mail_source_attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    door: text('door').notNull(),
+    sourceHash: text('source_hash').notNull(),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('mail_source_attempts_door_source_created_idx').on(t.door, t.sourceHash, t.createdAt)],
+);
+
 export const emailConfirmationAudit = identity.table(
   'email_confirmation_audit',
   {
@@ -431,64 +342,30 @@ export const apiKeys = identity.table(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
-    /** SHA-256 of the key. Shown once at creation, never retrievable. */
     keyHash: text('key_hash').notNull(),
-    /** Leading chars, for the UI to show which key is which. */
     keyPrefix: text('key_prefix').notNull(),
     scopes: text('scopes').array().notNull(),
     domainWhitelist: text('domain_whitelist').array().notNull().default([]),
     ipAllowlist: text('ip_allowlist').array().notNull().default([]),
-    /**
-     * Bound sub-account. Null = legacy unbound (exchange still user-wide).
-     * Mint/bind requires this id; auth that names another account refuses.
-     */
     accountId: uuid('account_id'),
-    /**
-     * Product/module list (M05-R06). Empty = unset (full grantor intersection,
-     * no default product). Non-empty: exchange/use outside the list refuses.
-     */
     productScopes: text('product_scopes').array().notNull().default([]),
-    /**
-     * `live` | `sandbox` — pay.public-api step 4 (ADR 2026-08-07 §2.5).
-     * Minted into the short access token as `key_env`. Default live.
-     */
     mode: text('mode').notNull().default('live'),
-    /** Opt-in inbound HMAC. Default false: unsigned calls stay accepted. */
     requireSignature: boolean('require_signature').notNull().default(false),
-    /** When true, an empty IP allowlist refuses. Default false keeps empty = open. */
     requireNonEmptyIpAllowlist: boolean('require_non_empty_ip_allowlist').notNull().default(false),
-    /** HMAC key. Shown once when signature is turned on. Never listed. */
     requestSigningSecret: text('request_signing_secret'),
     lastUsedAt: tstz('last_used_at'),
     expiresAt: tstz('expires_at'),
     revoked: boolean('revoked').notNull().default(false),
-    /** When and why the key was revoked (owner, account_freeze, operator, account_closed, support, system); null while live. */
     revokedAt: tstz('revoked_at'),
     revokedCause: text('revoked_cause'),
-    /** The person's own words when they revoked it; never an operator's note. */
     revokeReason: text('revoke_reason'),
-    /** The key's own refill per minute once a reviewer granted a higher limit (J-developer-06 #6); null: on its tier. */
     rateRefillPerMinuteGranted: integer('rate_refill_per_minute_granted'),
-    /** The key this one replaced in a rotation (J-developer-07 #1); a key is replaced at most once. */
     rotatedFrom: uuid('rotated_from'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('api_keys_hash_idx').on(t.keyHash), index('api_keys_user_idx').on(t.userId, t.revoked)],
 );
 
-/**
- * Sub-accounts — strategies, teams, funds (§4.1).
- *
- * Ledger-visible: the ledger's `subaccount` owner type keys on this id, so a
- * sub-account has genuinely separate balances rather than a UI filter.
- *
- * Soft-disable via `revoked` only — never hard-delete. Destroying the row
- * would orphan ledger accounts keyed on this id. Revoke does not move value
- * (identity holds no balances; see bank.spaces.archive for the same rule).
- *
- * `frozen` is the Bybit sub-uid flag: 0 active, 1 paused. Same id both ways.
- * It is not revoke.
- */
 export const subAccounts = identity.table(
   'sub_accounts',
   {
@@ -499,11 +376,8 @@ export const subAccounts = identity.table(
     label: text('label').notNull(),
     purpose: text('purpose'),
     revoked: boolean('revoked').notNull().default(false),
-    /** 0 active, 1 paused. Same id. Not revoke. */
     frozen: integer('frozen').notNull().default(0),
-    /** standard | managed | derivatives | spot. Set at create, never changes. */
     kind: text('kind').notNull().default('standard'),
-    /** 5 to 20 letters or digits, unique per main account, never changes. Null on rows made before it existed. */
     nickname: text('nickname'),
     createdAt: createdAt(),
   },
@@ -533,13 +407,6 @@ export const waitlistEntries = identity.table(
   ],
 );
 
-/**
- * Organizations + membership (M01).
- *
- * Named membership boundary only. No balance, no KYC shortcut.
- * Roles: admin / trader / auditor / risk-manager.
- * Membership in one org cannot act as another. Admin grant is four-eyes.
- */
 export const organizations = identity.table(
   'organizations',
   {
@@ -571,14 +438,11 @@ export const actionApprovals = identity.table(
     expiresAt: tstz('expires_at').notNull(),
     approvedAt: tstz('approved_at'),
     consumedAt: tstz('consumed_at'),
-    /** `four_eyes` (default) or `same_person` money-out step-up (migration 0028). */
     kind: text('kind').notNull().default('four_eyes'),
-    /** Session a same_person approval is bound to; null for four_eyes. */
     sessionId: text('session_id'),
     consumedByService: text('consumed_by_service'),
     consumedByPrincipal: text('consumed_by_principal'),
     consumedRequestId: text('consumed_request_id'),
-    /** Policy-governed rows only (OPS-change-control-01 CR-1); null keeps the fixed one-approver rule. */
     approvalsRequired: integer('approvals_required'),
     approvalsGiven: integer('approvals_given').notNull().default(0),
     policyHash: text('policy_hash'),
@@ -589,7 +453,6 @@ export const actionApprovals = identity.table(
   ],
 );
 
-/** One approval of a policy-governed request, at most one per person (OPS-change-control-01 CR-1). */
 export const actionApprovalVotes = identity.table(
   'action_approval_votes',
   {
@@ -617,7 +480,25 @@ export const organizationMembers = identity.table(
   (t) => [uniqueIndex('organization_members_pk').on(t.orgId, t.userId), index('organization_members_user_idx').on(t.userId)],
 );
 
-/** Which product tier an account is on (J-ops-console-04 #11); the tiers themselves are the IDENTITY_ACCOUNT_TIERS owner setting. */
+export const organizationMemberInvites = identity.table(
+  'organization_member_invites',
+  {
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id),
+    secondApproverId: uuid('second_approver_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('organization_member_invites_pk').on(t.orgId, t.userId), index('organization_member_invites_user_idx').on(t.userId)],
+);
+
 export const accountTierAssignments = identity.table('account_tier_assignments', {
   userId: uuid('user_id')
     .primaryKey()
@@ -627,10 +508,6 @@ export const accountTierAssignments = identity.table('account_tier_assignments',
   updatedAt: tstz('updated_at').notNull().defaultNow(),
 });
 
-/**
- * A closure request. The SQL migration owns the one-open partial unique index.
- * Closing does not remove this row, the user, or any ledger history.
- */
 export const accountClosures = identity.table('account_closures', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id')
@@ -644,10 +521,6 @@ export const accountClosures = identity.table('account_closures', {
   clientRequestId: text('client_request_id').notNull(),
 });
 
-/**
- * A customer's staff-edited personal details (J-ops-console-04 #9), one encrypted JSON document under the KYC document
- * key. Protected details change only through `customerDetailReviews`; the migration owns the one-open index.
- */
 export const customerDetails = identity.table('customer_details', {
   userId: uuid('user_id')
     .primaryKey()
@@ -679,7 +552,6 @@ export const customerDetailReviews = identity.table('customer_detail_reviews', {
   decisionNote: text('decision_note'),
 });
 
-/** Append-only: every edit or decision attempt, with field names but no values. */
 export const customerDetailEvents = identity.table('customer_detail_events', {
   auditId: uuid('audit_id').primaryKey(),
   requestId: uuid('request_id').notNull(),
@@ -718,7 +590,6 @@ export const accountLimitOverrides = identity.table(
   (t) => [primaryKey({ columns: [t.userId, t.rail, t.assetId] })],
 );
 
-/** Append-only: every set or clear attempt on a customer's limit overrides. */
 export const accountLimitEvents = identity.table('account_limit_events', {
   auditId: uuid('audit_id').primaryKey(),
   requestId: uuid('request_id').notNull(),
@@ -739,6 +610,7 @@ export const schema = {
   customerDetailReviews,
   customerDetailEvents,
   profiles,
+  blueprintLifecycle,
   kycRecords,
   rankState,
   xpEvents,
@@ -755,6 +627,7 @@ export const schema = {
   waitlistEntries,
   organizations,
   organizationMembers,
+  organizationMemberInvites,
   actionApprovals,
   actionApprovalVotes,
 };

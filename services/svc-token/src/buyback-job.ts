@@ -1,25 +1,9 @@
-/**
- * §4.3 buyback job — size spend from revenue, IOC market-buy on the internal
- * book, then the existing burn split.
- *
- * `runBuybackWindow` takes `{ runId, revenueWindow }` only. Amounts are
- * `ledger.balance(houseFees(module, quoteAssetId))` × `buybackBudget`, then
- * the fill from `placeIocMarketBuy` (internal HMAC place — never USER REST
- * `/api/v1/orders`). Caller-typed `tokensBought` / `revenueTotal` are refused:
- * inventing a fill is how recordBuyback used to settle a DB-only buy
- * (`token.buyback_tokens_unmoved`).
- *
- * Unset / off (`BUYBACK_JOB_ENABLED=false`) is `token.buyback_job_unset`.
- * Empty book / zero fill is `token.buyback_book_empty` — a real empty
- * reading, not an invented mid.
- */
 import { formatAmount, houseFees, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import { buybackBudget, type BuybackParams } from './economics/buyback.js';
 import { TokenError } from './token-service.js';
 import { YIELD_SOURCE_MODULES } from './yield-job.js';
 
 export interface BuybackPlaceFill {
-  /** Base qty the book actually filled. 0 = empty book / no take. */
   readonly filledQty: Amount;
 }
 
@@ -40,15 +24,9 @@ export interface BuybackRunResult {
 export interface BuybackJobDeps {
   readonly buybackJobEnabled: boolean;
   readonly assetId: string;
-  /** Quote asset whose houseFees size the spend. Blank when enabled → unset. */
   readonly quoteAssetId: string;
-  readonly ledger: LedgerClient;
+  readonly ledger: Pick<LedgerClient, 'balance'>;
   readonly buybackParams: () => Promise<BuybackParams>;
-  /**
-   * IOC market-buy on the internal book. Fill qty is the only tokensBought
-   * the job may settle. Must be called — a job that skips this and types a
-   * fill is the operator-input hole.
-   */
   readonly placeIocMarketBuy: (input: { quoteBudget: Amount; clientOrderId: string }) => Promise<BuybackPlaceFill>;
   readonly settleBuyback: (input: BuybackSettleInput) => Promise<{ runId: string; burned: Amount; toRewards: Amount }>;
 }
@@ -58,12 +36,6 @@ export interface BuybackWindowInput {
   readonly revenueWindow: { from: Date; to: Date };
 }
 
-/**
- * True only when every setting the job refuses on is present (enabled, a
- * quote asset, a listing symbol, the internal place secret) and the trade
- * place it buys through is published. Says whether the job could run — not
- * that it ran, that the rate is set or that the book has asks.
- */
 export function buybackJobSet(settings: {
   readonly enabled: boolean;
   readonly quoteAssetId: string | undefined;

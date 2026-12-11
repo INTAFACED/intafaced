@@ -1,12 +1,10 @@
 import { defineCopy } from '../../shared/i18n';
 
 const en = {
-  // paths
   pathFoundations: 'Foundations',
   pathMarkets: 'Markets',
   pathBuilder: 'Builder',
   pathSovereign: 'Sovereign',
-  // catalogue
   catalogueTitle: 'Learning paths',
   catalogueIntro: 'Pick a path to see its lessons in order. Each bar counts the lessons Academy has recorded as completed on your account.',
   trackingSource: 'Progress is read from the lesson completions Academy records on your account.',
@@ -25,7 +23,6 @@ const en = {
   statusRecorded: 'Recorded',
   statusPending: 'Required, not completed',
   statusOpen: 'Not completed',
-  // resume
   resumeTitle: 'Continue where you left off',
   resumeUnfinished: 'You opened this lesson last on this device.',
   resumeAfterLast: 'This is the next lesson after the one you finished last.',
@@ -33,7 +30,6 @@ const en = {
   resumeStart: 'Start with the first lesson.',
   continueLesson: 'Continue lesson',
   startLesson: 'Start lesson',
-  // reader
   breadcrumb: 'Lesson location',
   crumbAcademy: 'Academy',
   lessonPosition: 'Lesson {position} of {total} in this path',
@@ -151,7 +147,6 @@ const en = {
   refGoalInvalid: 'That goal cannot be saved or reminded: choose 1 to 100 items a week, with the reminder on to send it.',
   refAttemptLimit: 'You have used every attempt this assessment allows.',
   refAttemptCooldown: 'The wait this assessment requires between attempts has not passed. Try again later.',
-  // certificates
   shelfTitle: 'Your certificates',
   shelfEmpty: 'No certificates are published yet.',
   shelfSummary: '{earned} of {total} published certificates earned',
@@ -191,7 +186,6 @@ const en = {
   coursesTitle: 'Course certificates',
   programmeCertsTitle: 'Programme certificates',
   programmesNone: 'Academy has published no learning programmes, so there is no programme certificate to earn.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Course programmes',
   programmeListIntro:
     'A programme is a set of courses in a recommended order. You can start any of its courses, and finishing all of them earns the programme certificate.',
@@ -407,7 +401,6 @@ const en = {
   refPostNotFound: 'There is no post at this address in a course you are enrolled in.',
   refPermissionDenied: 'Only the person who asked the question can mark its accepted answer.',
   refTopicNotFound: 'This course has no topic at this address.',
-  // course discussion (AC-rooms-01)
   discussionCoursesTitle: 'Course discussions',
   discussionCoursesIntro: 'Each course you are enrolled in has a discussion where you ask questions and talk with your classmates.',
   discussionCoursesNone: 'You are enrolled in no course with a discussion. Enrol in a course to join its discussion.',
@@ -460,7 +453,6 @@ const en = {
   discussionReported: 'Reported. A moderator reads every report; reporting does not promise the post is taken down.',
   discussionReportedBefore: 'You reported this post already. Your first report stands.',
   discussionImageAlt: 'Image attached to this post',
-  // message the course team (AC-rooms-04)
   teamContactTitle: 'Message the course team',
   teamContactIntro: 'Questions about this course go to its course team. Your message and their answers are kept in your Academy messages.',
   teamContactSupport: 'A problem with your account or a payment is a support request, not a course question.',
@@ -593,7 +585,6 @@ const en = {
   verifyRevoked: 'Revoked',
   verifyValidNote: 'Academy has this certificate on record and it has not been revoked.',
   verifyRevokedNote: 'Academy has this certificate on record, and it has been revoked. It is no longer valid.',
-  // videos
   videoIntro: 'Recorded lessons, grouped by path. Playback is signed for you and expires.',
   videoOther: 'Other',
   playVideo: 'Play',
@@ -630,7 +621,6 @@ const en = {
   videoKeys: 'Keys: Space or K plays and pauses, the arrow keys skip 5 seconds, F is full screen, C turns captions on or off, M mutes.',
   videoLoadFailed: 'The video file did not load.',
   videoGate: 'Some recordings are for certain account tiers or stakes. If you cannot watch one, the reason shows above.',
-  // rooms
   roomNotesLabel: 'Joining and hosting',
   roomSessions: '{live} live now, {scheduled} scheduled',
   roomFree: 'Anyone signed in can join a live session here, up to {capacity} seats.',
@@ -639,7 +629,6 @@ const en = {
   roomNoLive: 'Join opens when the host starts a session.',
   roomYouHost: 'You host this room, so scheduling, starting, ending, inviting and editing the scene are yours to do below.',
   roomHostOnly: 'Scheduling, starting, ending, inviting and editing the scene are host actions. Only the host sees those controls.',
-  // programmes
   programmesTitle: 'Learning programmes',
   programmesIntro: 'Each learning path is a programme you can enrol in. Your enrolments are read from Academy each time this page opens.',
   enrolmentsTitle: 'My enrolments',
@@ -881,7 +870,6 @@ const es: Record<keyof typeof en, string> = {
   coursesTitle: 'Certificados de cursos',
   programmeCertsTitle: 'Certificados de programas',
   programmesNone: 'Academy no ha publicado programas de aprendizaje, así que no hay certificado de programa que obtener.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Programas de cursos',
   programmeListIntro:
     'Un programa es un conjunto de cursos en un orden recomendado. Puedes empezar cualquiera de sus cursos y, al terminarlos todos, obtienes el certificado del programa.',
@@ -1579,7 +1567,6 @@ const fr: Record<keyof typeof en, string> = {
   coursesTitle: 'Certificats de cours',
   programmeCertsTitle: 'Certificats de programme',
   programmesNone: 'Academy n’a publié aucun programme d’apprentissage : il n’y a donc pas de certificat de programme à obtenir.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Programmes de cours',
   programmeListIntro:
     'Un programme est un ensemble de cours dans un ordre recommandé. Vous pouvez commencer n’importe lequel de ses cours, et les terminer tous vous donne le certificat du programme.',

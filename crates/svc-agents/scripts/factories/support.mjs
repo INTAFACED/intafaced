@@ -1,12 +1,3 @@
-// The support desk's parity cases (`record-factories.mjs`): every `support.*` call under blank, partial and published
-// laws, every refusal reachable without a session, and the metered run's free outcomes before any session. A case's
-// `port` is one reply of svc-support (or svc-identity), served to the real HTTP desk port by a fake fetch (`{ status,
-// body }`, or `{ throws: true }`; `identity: false` builds the port without `IDENTITY_URL`).
-//
-// It also keeps `src/factories/support_schemas.json`: the three wire shapes the desk port reads (`supportKbArticleSchema`,
-// `supportTicketSchema`, `accountStateSchema`), as the tree of zod parts the kit's zod engine runs. The recorder writes
-// it; `--check` fails while it is stale.
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,8 +6,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const SVC = fileURLToPath(new URL('../../../../services/svc-agents/src/', import.meta.url));
 const fromService = createRequire(`${SVC}index.ts`);
 const contracts = await import(pathToFileURL(fromService.resolve('@intafaced/contracts')).href);
-
-// ── The wire shapes, as the kit's zod engine reads them ─────────────────────────────────────────────────────────────
 
 const ids = new Map();
 const nodes = [];
@@ -110,8 +99,6 @@ if (process.argv.includes('--check')) {
   writeFileSync(SCHEMAS, text);
 }
 
-// ── The laws ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const KB = 'support.kb.search';
 const TICKET = 'support.ticket.read';
 const ACCOUNT = 'identity.account.read';
@@ -158,8 +145,6 @@ const TICKET_INPUT = { ticketId: TICKET_ID, ownerUserId: USER, status: 'open', c
 
 const ok = (body) => ({ status: 200, body });
 const trpc = (data) => ok({ result: { data } });
-
-// ── The cases ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const draft = (name, input) => ({ name: `draftComment: ${name}`, path: 'support.draftComment', input });
 const grounded = (name, input) => ({ name: `grounded: ${name}`, path: 'support.grounded', input });

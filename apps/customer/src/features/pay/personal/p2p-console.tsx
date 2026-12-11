@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Radio, Select } from '@intafaced/ui/lit';
+import { Dialog, TextField } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -8,20 +8,14 @@ import type { PersonalPayApi } from '../pay-api';
 import type { BulkOutcome, Offer, Presence, PresenceWindow, TodoItem } from '../schemas';
 import { PayFailure, PayState, PayTime } from '../volt/parts';
 import { consoleCopy } from './p2p-console-copy';
-
-/**
- * P-ads-merchant-08 (J-p2p-05 #4): the merchant console. Presence (online, offline or a weekly schedule in the person's
- * own time zone) decides whether their ads are on the board; the to-do list shows the open orders that wait on someone,
- * soonest deadline first; a bulk action pauses, resumes or removes several ads, each answering for itself.
- */
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
-/** The most ads one bulk action takes (svc-p2p's own limit). */
 const MAX_BULK = 100;
 const dayKey = (day: number) => `day${day}` as `day${(typeof DAYS)[number]}`;
 const ownZone = () => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }
@@ -91,37 +85,34 @@ function PresenceForm({ pay, current, onSaved }: { pay: PersonalPayApi; current:
           <Copy k="presenceHint" />
         </legend>
         {(['online', 'offline', 'scheduled'] as const).map((value) => (
-          <label key={value}>
-            <input type="radio" name="presence-mode" value={value} checked={mode === value} onChange={() => setMode(value)} />{' '}
+          <Radio key={value} name="presence-mode" value={value} checked={mode === value} onSelect={() => setMode(value)}>
             <Copy k={value === 'online' ? 'presenceOnline' : value === 'offline' ? 'presenceOffline' : 'presenceScheduled'} />
-          </label>
+          </Radio>
         ))}
       </fieldset>
       {mode === 'scheduled' ? (
         <div className="lt-stack" data-testid="presence-schedule">
-          <label>
-            <Copy k="presenceZone" /> <input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-          </label>
+          <TextField label={<Copy k="presenceZone" />} value={timezone} onChange={setTimezone} />
           {windows.map((row, index) => (
             <div className="lt-actions" key={index} data-testid="presence-window">
-              <label>
-                <Copy k="presenceDay" />{' '}
-                <select value={row.day} onChange={(event) => change(index, { day: Number(event.target.value) })}>
-                  {DAYS.map((day) => (
-                    <option key={day} value={day}>
-                      {t(dayKey(day))}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <Copy k="presenceFrom" />{' '}
-                <input type="time" value={row.start} onChange={(event) => change(index, { start: event.target.value })} />
-              </label>
-              <label>
-                <Copy k="presenceTo" />{' '}
-                <input value={row.end} pattern="\d{2}:\d{2}" onChange={(event) => change(index, { end: event.target.value })} />
-              </label>
+              <Select
+                label={<Copy k="presenceDay" />}
+                value={String(row.day)}
+                onChange={(value) => change(index, { day: Number(value) })}
+                options={DAYS.map((day) => ({ value: String(day), label: t(dayKey(day)) }))}
+              />
+              <TextField
+                label={<Copy k="presenceFrom" />}
+                type="time"
+                value={row.start}
+                onChange={(value) => change(index, { start: value })}
+              />
+              <TextField
+                label={<Copy k="presenceTo" />}
+                value={row.end}
+                pattern="\d{2}:\d{2}"
+                onChange={(value) => change(index, { end: value })}
+              />
               <Button tone="quiet" disabled={windows.length === 1} onClick={() => setWindows((rows) => rows.filter((_, i) => i !== index))}>
                 <Copy k="presenceRemoveWindow" />
               </Button>
@@ -231,8 +222,6 @@ export function BulkAds({
   const paused = useResource((signal) => pay.pausedOffers(signal), `pay:bulk-paused:${userId}:${revision}`);
   const [picked, setPicked] = useState<string[]>([]);
   const [asking, setAsking] = useState<BulkOutcome['action'] | null>(null);
-  // The request's key names this action on these ads, asked at this moment: a retry from the same confirmation after a
-  // lost reply sends it again and is answered once; cancelling and asking again is a new request with a new key.
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
@@ -271,14 +260,14 @@ export function BulkAds({
                 <Copy k="bulkPick" />
               </legend>
               {ads.map((ad) => (
-                <label key={ad.id} data-testid="bulk-ad" data-offer-id={ad.id}>
-                  <input
-                    type="checkbox"
+                <div key={ad.id} data-testid="bulk-ad" data-offer-id={ad.id}>
+                  <Checkbox
                     checked={picked.includes(ad.id)}
-                    onChange={(event) => setPicked((ids) => (event.target.checked ? [...ids, ad.id] : ids.filter((id) => id !== ad.id)))}
-                  />{' '}
-                  {side(ad)} · {ad.status}
-                </label>
+                    onCheckedChange={(checked) => setPicked((ids) => (checked ? [...ids, ad.id] : ids.filter((id) => id !== ad.id)))}
+                  >
+                    {side(ad)} · {ad.status}
+                  </Checkbox>
+                </div>
               ))}
             </fieldset>
           )

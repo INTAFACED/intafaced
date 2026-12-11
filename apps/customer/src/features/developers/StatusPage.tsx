@@ -8,7 +8,6 @@ import { ReadFailed, ReadLoading } from './ReadState';
 
 const when = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/** /developers/status: the machine-readable status feed, as a page. */
 export function StatusPage() {
   const { t } = liveCopy.useCopy();
   const { api } = useSession();
@@ -38,7 +37,7 @@ export function StatusPage() {
   );
 }
 
-export function StatusView({ feed }: { feed: StatusFeed }) {
+function StatusView({ feed }: { feed: StatusFeed }) {
   const { t } = liveCopy.useCopy();
   const historyDays = feed.history.days.filter((entry) => entry.components.some((c) => c.incidentMinutes > 0));
   return (

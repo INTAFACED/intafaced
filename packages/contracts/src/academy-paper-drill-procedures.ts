@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-academy `paperDrill.*`, one record per call: svc-academy mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-academy', module: 'academy', transport: 'trpc' } as const;
 
-/** Trade's paper flag only. Extra live/realMoney keys must refuse, not strip. */
 export const paperMarketFlagIn = z
   .object({
     marketId: z.string().min(1),
@@ -15,22 +11,8 @@ export const paperMarketFlagIn = z
   })
   .strict();
 
-/** The only venue a sealed result may claim. There is no second one. */
 export const SIMULATED_VENUE = 'paper' as const;
 
-/**
- * The seal, as a SCHEMA — every field a literal.
- *
- * This is the labelling rule enforced by the type system rather than by
- * remembering. A handler that returns a paper payload without `simulated: true`
- * does not compile, and one that somehow gets past that is rejected by the
- * output parser at runtime. The alternative — a `simulated?: boolean` a caller
- * is trusted to set — is the version that ships unlabelled on the day someone
- * adds a field in a hurry.
- *
- * `realMoney: false` is the D26-P1-C4 harden — paper flag never readable as
- * real money even if a client only checks one bit.
- */
 export const simulatedSealOut = {
   simulated: z.literal(true),
   venue: z.literal(SIMULATED_VENUE),
@@ -91,5 +73,88 @@ export const ACADEMY_PAPER_DRILL = defineProcedure({
   samples: [
     { verdict: 'accept', input: { slug: 'placeholder' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+const paperFillIn = z
+  .object({
+    fillId: z.string().min(1).max(128),
+    marketId: z.string().min(1),
+    side: z.enum(['buy', 'sell']),
+    price: z.string().min(1),
+    size: z.string().min(1),
+  })
+  .strict();
+
+const paperValuationOut = z.object({
+  ...simulatedSealOut,
+  fillCount: z.number().int(),
+  boughtSize: z.string(),
+  soldSize: z.string(),
+  openSize: z.string(),
+  averageBuyPrice: z.string().nullable(),
+  averageSellPrice: z.string().nullable(),
+  realisedPnl: z.string(),
+  unrealisedPnl: z.string().nullable(),
+  totalPnl: z.string().nullable(),
+  markUnavailable: z.boolean(),
+});
+
+export const paperDrillResultOut = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    ...simulatedSealOut,
+    result: z.object({
+      workbookSlug: z.string(),
+      marketId: z.string(),
+      symbol: z.string(),
+      status: z.enum(['active', 'complete', 'refused']),
+      stepCount: z.number().int(),
+      completedCount: z.number().int(),
+      remainingStepIds: z.array(z.string()),
+      ratio: z.string(),
+      complete: z.boolean(),
+      valuation: paperValuationOut,
+    }),
+  }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(['not_paper', 'no_market', 'unknown_step', 'bad_fill']),
+    message: z.string(),
+  }),
+]);
+
+export const ACADEMY_PAPER_DRILL_RESULT = defineProcedure({
+  ...base,
+  name: 'academy.paperDrillResult',
+  kind: 'query',
+  path: 'paperDrillResult',
+  access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
+  refusals: {
+    'academy.curriculum_not_found': 'NOT_FOUND',
+    'academy.paper_flag_mismatch': 'FORBIDDEN',
+    'academy.paper_flag_unverified': 'PRECONDITION_FAILED',
+    'academy.paper_market_unlisted': 'FORBIDDEN',
+    'academy.paper_trading_disabled': 'FORBIDDEN',
+  },
+  input: z
+    .object({
+      slug: z.string().min(1),
+      market: paperMarketFlagIn.nullable().default(null),
+      completedStepIds: z.array(z.string().min(1)).max(64).default([]),
+      fills: z.array(paperFillIn).max(256).default([]),
+      markPrice: z.string().min(1).nullable().default(null),
+    })
+    .strict(),
+  output: paperDrillResultOut,
+  samples: [
+    { verdict: 'accept', input: { slug: 'placeholder' } },
+    {
+      verdict: 'refuse',
+      input: {
+        slug: 'placeholder',
+        fills: [{ fillId: 'f', marketId: 'm', side: 'buy', price: '1', size: '1', recordedAt: '2026-01-01T00:00:00.000Z' }],
+      },
+    },
   ],
 });

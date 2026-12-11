@@ -1,9 +1,3 @@
-/**
- * Payment reads: lists, attempts, facts, one payment, its history and the merchant balances.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { merchantClearing, merchantProceeds, type Amount } from '@intafaced/ledger-client';
 import { encodeListCursor } from '../list-page.js';
 import { attemptFromRailAuthorize, type PaymentAttemptView } from '../payments/attempts.js';
@@ -22,22 +16,6 @@ import type {
 } from '../payment-service.js';
 import { PayError, assertPaymentHistoryLimit, assertPaymentListLimit, confirmationDepth, listFilters } from './internal.js';
 
-/**
- * Merchant payment list — durable status projection for the acquiring surface.
- * Status is whatever `payments.status` currently projects from `payment_events`.
- *
- * Pages are keyset-ordered by `(created_at, id)` descending. Search matches the
- * payment id, the rail reference, the customer reference, or the merchant
- * reference (`metadata.reference` on the created event). It does not match a
- * name, an email, or any other metadata key. The fee snapshot and failure
- * are the stored rows, or null.
- *
- * `summary` counts every row of the filter, not this page. `linkId` keeps
- * payments whose checkout session names that link. The seek uses
- * `checkout_sessions_link_status_idx` (`link_id`, `status`). A link that is
- * missing or belongs to another merchant matches no session of this merchant,
- * so the page is empty. That is not an error.
- */
 export async function listPayments(
   svc: PayServiceInternal,
   input: {
@@ -52,13 +30,7 @@ export async function listPayments(
     linkId?: string;
     amountMin?: string;
     amountMax?: string;
-    /**
-     * Sandbox keys pass `sandbox` so the page and its cursor are chosen from
-     * sandbox rails only. Filtering after the page would let `nextCursor`
-     * name a live payment the caller must not see.
-     */
     railMode?: 'sandbox';
-    /** False for a caller who reads the rail reference masked, so a search cannot confirm a guessed reference. */
     searchRailRef?: boolean;
   },
 ): Promise<PaymentPage> {
@@ -156,12 +128,6 @@ export async function listPayments(
   return { items, nextCursor, summary };
 }
 
-/**
- * Rail tries for one payment, oldest first. Each `rail.authorize` event is
- * one try. An event that is not a readable rail result is left out, not
- * invented. A payment that has not been sent to a rail has an empty list.
- * The caller has already checked ownership.
- */
 export async function listPaymentAttempts(svc: PayServiceInternal, paymentId: string): Promise<PaymentAttemptView[]> {
   const rows = await svc.sql<Array<{ id: string; payload: unknown; ts: Date }>>`
     SELECT id, payload, ts
@@ -177,11 +143,6 @@ export async function listPaymentAttempts(svc: PayServiceInternal, paymentId: st
   return attempts;
 }
 
-/**
- * While a crypto payment waits for its transfers to be final: the depth from its newest pending rail result, and when
- * that result was recorded (J-merchant-05 #4). Null when no pending result carried a count, or once the payment is no
- * longer `created`.
- */
 export async function paymentConfirmations(
   svc: PayServiceInternal,
   paymentId: string,
@@ -200,7 +161,6 @@ export async function paymentConfirmations(
   return depth && row ? { ...depth, asOf: row.ts.toISOString() } : null;
 }
 
-/** Stored snapshot and safe failure for one payment. Null when nothing was recorded. */
 export async function paymentFacts(
   svc: PayServiceInternal,
   paymentId: string,
@@ -242,7 +202,6 @@ export function assertListStatus(svc: PayServiceInternal, status: string | undef
   }
 }
 
-// ── Reads ──────────────────────────────────────────────────────────────────
 export async function getPayment(svc: PayServiceInternal, paymentId: string): Promise<PaymentView> {
   const rows = await svc.sql<PaymentRow[]>`
     SELECT id, merchant_id, profile_id, amount, currency, method, rail_adapter, rail_ref, status, created_at
@@ -253,7 +212,6 @@ export async function getPayment(svc: PayServiceInternal, paymentId: string): Pr
   return svc.view(svc.sql, row);
 }
 
-/** The append-only state history for one payment, oldest first (§6.1). Page size is owner-published — omit is not 50. */
 export async function history(svc: PayServiceInternal, paymentId: string, requestedLimit?: number): Promise<PaymentEventRecord[]> {
   const limit = assertPaymentHistoryLimit(requestedLimit);
   const rows = await svc.sql<
@@ -266,25 +224,10 @@ export async function history(svc: PayServiceInternal, paymentId: string, reques
   return rows.map((r) => ({ id: r.id, event: r.event, payload: r.payload, railEventId: r.rail_event_id, ts: r.ts }));
 }
 
-/**
- * What svc-pay currently owes a merchant but has not settled.
- *
- * Read from the LEDGER, not from these tables. Doctrine §0.6 means the
- * clearing account is the answer, and asking the ledger keeps the two
- * independent — which is the entire property a reconciliation job needs.
- */
 export async function clearingBalance(svc: PayServiceInternal, merchantId: string, assetId: string): Promise<Amount> {
   return (await svc.ledger.balance(merchantClearing(merchantId, assetId))).amount;
 }
 
-/**
- * Settled net this merchant can pay out: `merchantProceeds(merchantId)`.
- *
- * Not the owner's trading balance. That stays `userAvailable`. Windows
- * settled before this account existed credited the personal balance, and a
- * replay of that key does not move the money. Summing proceeds under-counts
- * that history; the shortfall is still on the personal account.
- */
 export async function merchantBalance(svc: PayServiceInternal, merchantId: string, assetId: string): Promise<Amount> {
   await svc.getMerchant(merchantId);
   return (await svc.ledger.balance(merchantProceeds(merchantId, assetId))).amount;

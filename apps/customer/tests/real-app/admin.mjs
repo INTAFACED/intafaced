@@ -9,12 +9,22 @@ import { EDGE, stackUrl } from './stack.mjs';
 // records the step it used, so the console never replays a code the gates or the world just spent.
 export const ADMIN = process.env.JOURNEY_ADMIN_URL ?? stackUrl('admin');
 
-/** Fails with what to do when the console is not running, instead of a timeout on a blank page. */
-export async function assertAdminUp() {
-  const res = await fetch(`${ADMIN}/login`).catch((error) => ({ ok: false, status: String(error.cause?.code ?? error.message) }));
+/**
+ * Fails with what to do when the console is not running, instead of a timeout on a blank page.
+ * Each probe opens its own connection and closes it (`connection: close`, body drained): a probe that reused the last
+ * probe's pooled socket could meet the console's 5 s keep-alive close and read ECONNRESET from a console that is up.
+ */
+export async function assertAdminUp(base = ADMIN) {
+  const res = await fetch(`${base}/login`, { headers: { connection: 'close' } }).then(
+    async (r) => {
+      await r.body?.cancel();
+      return r;
+    },
+    (error) => ({ ok: false, status: String(error.cause?.code ?? error.message) }),
+  );
   if (!res.ok)
     throw new Error(
-      `The founder console is not answering at ${ADMIN}/login (${res.status}). Start it against the stack's Edge: ` +
+      `The founder console is not answering at ${base}/login (${res.status}). Start it against the stack's Edge: ` +
         `APP_ENV=dev EDGE_URL=${EDGE} ADMIN_ORIGIN=${stackUrl('admin')} ADMIN_SESSION_SECRET=<32 random bytes, base64url> ` +
         'pnpm --filter @intafaced/admin dev (or set JOURNEY_ADMIN_URL).',
     );

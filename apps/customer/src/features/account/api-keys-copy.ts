@@ -64,7 +64,6 @@ const messages = {
   scopesLoading: 'Reading the permissions a key may hold',
   accessRead: 'reads',
   accessWrite: 'acts',
-  /** A permission in plain words, "<area>: <action>"; the raw scope follows it in small type, for the API reference. */
   scopeWords: '{area}: {action}',
   scopeArea_identity: 'Your profile and security',
   scopeArea_ledger: 'Your balances and history',
@@ -111,6 +110,9 @@ const messages = {
   ends: 'Expires on (optional)',
   endsHint: 'The key stops working at the end of this day, UTC.',
   confirmTitle: 'Confirm it is you',
+  needsPasskey:
+    'This account has no passkey yet. Only an account with a passkey can hold API keys, so add one on Security before you make a key.',
+  needsPasskeyLink: 'Add a passkey on Security',
   otp: '6-digit code from your authenticator app',
   submit: 'Create key',
   submitPasskey: 'Create with a passkey',
@@ -280,7 +282,6 @@ const messages = {
   'changeRefused.identity.delegated_refused': 'Sign in on this device. An API key or a sub-account cannot change keys.',
 } as const;
 
-/** Spanish and French for the key list's revoke, the key detail and its end date (DV-keys-03). */
 const written = {
   es: {
     permissionsTableLink: 'Ver qué puntos finales alcanza cada permiso',
@@ -431,7 +432,6 @@ const written = {
 
 export const apiKeysCopy = defineCopy('account.api-keys', messages, written);
 export type ApiKeysCopyKey = keyof typeof messages;
-/** A sentence with no placeholder, which a refusal or a notice can name on its own. */
 export type ApiKeysPlainKey = {
   [K in ApiKeysCopyKey]: (typeof messages)[K] extends `${string}{${string}` ? never : K;
 }[ApiKeysCopyKey];
@@ -440,10 +440,6 @@ type ScopeWordKey = Extract<ApiKeysPlainKey, `scopeArea_${string}` | `scopeActio
 const isScopeWordKey = (key: string): key is ScopeWordKey =>
   (key.startsWith('scopeArea_') || key.startsWith('scopeAction_')) && Object.prototype.hasOwnProperty.call(messages, key);
 
-/**
- * A permission named in plain words ("Trading: make changes") in place of its raw scope (`trade:write`), so a first-time
- * trader can choose a key's permissions. A scope this app has no words for yet is shown as it is, never hidden.
- */
 export function scopeWords(t: (typeof apiKeysCopy)['t'], scope: string): string {
   const [area, action, ...rest] = scope.split(':');
   const areaKey = `scopeArea_${area}`,

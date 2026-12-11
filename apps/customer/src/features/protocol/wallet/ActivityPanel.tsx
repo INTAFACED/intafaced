@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatUnits } from 'viem';
 import type { ProtocolReplacement } from '@intafaced/contracts/protocol-wallet-tx';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Tag } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
@@ -15,20 +14,19 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
 import { readSent, recordSent, type SentRecord } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
-import { toHexValue } from './transfer';
+import { tokenAmount, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Status = 'pending' | 'confirmed' | 'failed' | 'replaced' | 'dropped' | 'unread';
 export interface ActivityRow {
   hash: string;
-  /** Unix seconds: the block's time, or when this browser sent it while it is not in a block yet. */
   time: number;
   what: string;
   status: Status;
   replacedBy: string | null;
-  /** Sent by this wallet (so only it could replace it). */
   mine: boolean;
   spam: boolean;
 }
@@ -37,31 +35,24 @@ type Lookup = { hash: string; status: 'pending' | 'success' | 'failed' | 'droppe
 
 const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 
-/**
- * Spam (D-portfolio-wallet-03): a transaction someone else sent that only brought this wallet tokens no pool on this
- * network lists, the usual unasked airdrop. The token-listing flags of D-launch-listing-02 are not built yet; this is
- * the rule until they are. It is a view filter: the row is hidden, never deleted, and "Show spam" brings it back.
- */
 export function isSpam(row: IndexedRow, me: string, listed: ReadonlySet<string> | null): boolean {
-  // Without the pool list nothing is called spam: an unread list never hides a real transfer.
   if (listed === null || same(row.from, me) || row.transfers.length === 0) return false;
   return row.transfers.every((transfer) => transfer.direction === 'in' && !listed.has(transfer.token.address.toLowerCase()));
 }
 
-/** The rows Activity shows, newest first: the indexer's, then this browser's sends it has not read yet. */
 export function activityRows(
   indexed: readonly IndexedRow[],
   sent: readonly SentRecord[],
   lookups: readonly Lookup[],
   me: string,
   listed: ReadonlySet<string> | null,
-  words: { sent: string; received: string; call: string },
+  words: { sent: string; received: string; call: string; rawUnits: (amount: string) => string },
 ): ActivityRow[] {
   const byHash = new Map(lookups.map((lookup) => [lookup.hash.toLowerCase(), lookup]));
   const rows: ActivityRow[] = indexed.map((row) => {
     const local = sent.find((record) => same(record.hash, row.hash));
     const transfers = row.transfers.map((transfer) => {
-      const amount = transfer.token.decimals === null ? transfer.amount : formatUnits(BigInt(transfer.amount), transfer.token.decimals);
+      const amount = tokenAmount(transfer.amount, transfer.token.decimals, words.rawUnits);
       const token = transfer.token.symbol ?? shortAddress(transfer.token.address);
       return `${transfer.direction === 'in' ? words.received : words.sent} ${amount} ${token}`;
     });
@@ -78,7 +69,6 @@ export function activityRows(
   for (const record of sent) {
     if (rows.some((row) => same(row.hash, record.hash))) continue;
     const lookup = byHash.get(record.hash.toLowerCase());
-    // Only sends this read asked the network about are listed; older ones are on later pages of the indexer's list.
     if (!lookup) continue;
     const replacement = sent.find((other) => same(other.replaces, record.hash));
     const replacementSeen =
@@ -89,14 +79,11 @@ export function activityRows(
     let replacedBy: string | null = null;
     if (lookup.status === 'success') status = 'confirmed';
     else if (lookup.status === 'failed') status = 'failed';
-    // A same-nonce replacement in a block means this one can never be mined, whatever a pending read still says (the
-    // indexer keeps a hash it saw pending as pending until its drop window passes).
     else if (lookup.status === 'replaced' || replacementSeen) {
       status = 'replaced';
       replacedBy = lookup?.replacingHash ?? replacement?.hash ?? null;
     } else if (lookup.status === 'pending') status = 'pending';
     else if (lookup.status === 'dropped') status = 'dropped';
-    // The network did not answer for it on this read: said plainly, never guessed as dropped or done.
     else status = 'unread';
     rows.push({
       hash: record.hash,
@@ -111,9 +98,7 @@ export function activityRows(
   return rows.sort((a, b) => b.time - a.time);
 }
 
-/** A CSV of exactly the rows given, header first. Every field is quoted. */
 export function activityCsv(rows: readonly ActivityRow[], statusWords: (row: ActivityRow) => string): string {
-  // A cell a spreadsheet would run as a formula (a token's symbol is chosen by whoever made it) starts with ' instead.
   const quote = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
   const lines = [['Transaction', 'Time (UTC)', 'What', 'Status'].map(quote).join(',')];
   for (const row of rows) lines.push([row.hash, new Date(row.time * 1000).toISOString(), row.what, statusWords(row)].map(quote).join(','));
@@ -123,12 +108,6 @@ export function activityCsv(rows: readonly ActivityRow[], statusWords: (row: Act
 type Sheet = { mode: 'speedUp' | 'cancel'; row: ActivityRow };
 type Built = { status: 'loading' } | { status: 'ready'; plan: ProtocolReplacement } | { status: 'refused'; message: string };
 
-/**
- * /wallet/activity (D-portfolio-wallet-03, RC-dex-protocol-01): this wallet's transactions from our indexer, with the
- * ones this browser sent that are not in a block yet. Failed and spam rows are hidden until their toggles show them; the
- * count and the export follow exactly what is shown. A pending transaction this wallet sent can be sped up or canceled
- * with a same-nonce replacement; a mined one is final.
- */
 export function ActivityPanel() {
   const { language } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);
@@ -176,6 +155,7 @@ export function ActivityPanel() {
         sent: t('activitySent'),
         received: t('activityReceived'),
         call: t('activityCall'),
+        rawUnits: (amount) => t('rawUnitsOf', { amount }),
       })
     : [];
   const visible = rows.filter((row) => (showFailed || row.status !== 'failed') && (showSpam || !row.spam));
@@ -191,7 +171,7 @@ export function ActivityPanel() {
             : row.status === 'dropped'
               ? t('activityDropped')
               : t('activityUnread');
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
 
   const exportRows = () => {
     const blob = new Blob([activityCsv(visible, statusWords)], { type: 'text/csv' });
@@ -221,7 +201,6 @@ export function ActivityPanel() {
     setBuilt(plan.ok ? { status: 'ready', plan: plan.data } : { status: 'refused', message: refusalText(plan.code, plan.message) });
   };
 
-  /** The nonce the network shows for a hash just sent, read through our indexer; null when it does not answer in time. */
   const sentNonce = async (hash: string): Promise<number | null> => {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const answer = await explorer.tx(APP_CHAIN_ID, hash);
@@ -246,8 +225,6 @@ export function ActivityPanel() {
     if (result.status === 'sent') {
       const original = readSent(APP_CHAIN_ID, me).find((record) => same(record.hash, replaces));
       const label = plan.mode === 'cancel' ? t('sheetCancel') : (original?.label ?? t('activityCall'));
-      // Some wallets ignore a requested nonce. Only a transaction the network shows at the planned nonce replaces the
-      // first one; anything else is recorded as a send of its own and the person is told both may happen.
       const nonce = await sentNonce(result.hash);
       if (nonce === plan.nonce) {
         recordSent(APP_CHAIN_ID, me, { hash: result.hash, sentAt: Date.now(), kind: plan.mode, replaces, label });
@@ -263,7 +240,6 @@ export function ActivityPanel() {
     } else if (result.status === 'failed') setNotice({ role: 'alert', text: t('sheetRefused_other', { message: result.message }) });
   };
 
-  /** Continue: the plan is built again from the chain, so a transaction mined while the sheet was open is refused as final. */
   const confirm = async () => {
     if (!sheet || !me) return;
     const current = sheet;
@@ -301,8 +277,12 @@ export function ActivityPanel() {
       <Panel title={tw('section_activity')}>
         {wallet.status !== 'connected' && <p className="lt-hint">{tw('needsWallet')}</p>}
         <div className="lt-actions" data-activity-filters>
-          <Checkbox label={t('activityShowFailed')} checked={showFailed} onChange={(event) => setShowFailed(event.target.checked)} />
-          <Checkbox label={t('activityShowSpam')} checked={showSpam} onChange={(event) => setShowSpam(event.target.checked)} />
+          <Checkbox checked={showFailed} onCheckedChange={(checked) => setShowFailed(checked)}>
+            {t('activityShowFailed')}
+          </Checkbox>
+          <Checkbox checked={showSpam} onCheckedChange={(checked) => setShowSpam(checked)}>
+            {t('activityShowSpam')}
+          </Checkbox>
           <span data-testid="activity-count" aria-live="polite">
             {t('activityShown', { count: String(visible.length) })}
           </span>

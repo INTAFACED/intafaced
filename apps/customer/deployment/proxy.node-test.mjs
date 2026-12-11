@@ -46,7 +46,6 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
     req.on('end', () => {
       res.setHeader('content-type', 'application/json');
       res.setHeader('set-cookie', 'session=opaque; HttpOnly; SameSite=Lax; Path=/');
-      // The edge's own cache life on every answer but a bare one, so the test sees which ones the origin keeps.
       if (!req.url.includes('bare=1')) res.setHeader('cache-control', 'public, max-age=120');
       res.end(
         JSON.stringify({
@@ -86,9 +85,9 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
     await stop(portReservation);
     installSnippets(join(temp, 'snippets'));
     const source = readFileSync(join(customer, 'nginx.conf'), 'utf8')
-      .replace('listen 80;', `listen 127.0.0.1:${port};`)
-      .replace('listen [::]:80;', '')
-      .replace('/usr/share/nginx/html', join(customer, 'dist'))
+      .replaceAll('listen 80;', `listen 127.0.0.1:${port};`)
+      .replaceAll('listen [::]:80;', '')
+      .replaceAll('/usr/share/nginx/html', join(customer, 'dist'))
       .replaceAll('/etc/nginx/snippets/', `${join(temp, 'snippets')}/`)
       .replaceAll('svc-edge:4000', `127.0.0.1:${apiPort}`)
       .replaceAll('svc-ws:4014', `127.0.0.1:${wsPort}`);
@@ -120,7 +119,6 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
       assert.equal(response.headers.get('cache-control'), 'no-store', path);
       assertSecurityHeaders(response, path);
     }
-    // The developer docs' files sit in a /developers/ folder; the folder never answers the /developers rooms themselves.
     for (const path of ['/developers', '/developers/', '/developers/reference', '/developers/errors/auth']) {
       const response = await fetch(origin + path, { redirect: 'manual' });
       assert.equal(response.status, 200, path);
@@ -139,6 +137,23 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
       assertSecurityHeaders(file, path);
     }
     assert.equal((await fetch(origin + '/developers/no-such-page.md')).status, 404);
+    const onSigningHost = (path) =>
+      new Promise((resolve, reject) => {
+        request(origin + path, { headers: { host: `sign.localhost:${port}` } }, (res) => {
+          let body = '';
+          res.on('data', (chunk) => (body += chunk)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+        })
+          .on('error', reject)
+          .end();
+      });
+    const signing = await onSigningHost('/');
+    assert.equal(signing.status, 200);
+    assert.equal(signing.body, readFileSync(join(customer, 'dist/sign.html'), 'utf8'));
+    assert.match(signing.headers['content-security-policy'], /connect-src 'none'/);
+    assert.equal((await onSigningHost(/src="(\/assets\/[^"\s]+\.js)"/.exec(signing.body)[1])).status, 200);
+    for (const path of ['/index.html', '/uc/safe', '/api/bank/transfers', '/ws/stream'])
+      assert.equal((await onSigningHost(path)).status, 404, path);
+    assert.equal((await fetch(origin + '/sign.html')).status, 404);
     assert.equal((await fetch(origin + '/api')).status, 404);
     assert.equal((await fetch(origin + '/ws')).status, 404);
     const asset = /src="(\/assets\/[^"\s]+\.js)"/.exec(index)[1];
@@ -173,7 +188,6 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
       body: '{"reference":"public-contract-test"}',
     });
     assert.equal(edge.headers.get('cache-control'), 'no-store');
-    // The status badge alone keeps the edge's cache life, once; with none from the edge it is no-store.
     const badge = await fetch(origin + '/api/notify/status/badge.svg?component=trading');
     assert.equal(badge.headers.get('cache-control'), 'public, max-age=120');
     assert.equal(badge.headers.get('strict-transport-security'), 'max-age=86400');
@@ -182,7 +196,6 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
     for (const path of ['/api/notify/trpc/statusPage.badge', '/api/notify/status/badge.svgx', '/api/notify/status/badge.svg/']) {
       assert.equal((await fetch(origin + path)).headers.get('cache-control'), 'no-store', path);
     }
-    // /api/ answers belong to svc-edge (its own documents set their framing headers), so nginx adds only HSTS there.
     assert.equal(edge.headers.get('strict-transport-security'), 'max-age=86400');
     assert.equal(edge.headers.get('x-frame-options'), null);
     assert.equal(edge.headers.get('content-security-policy'), null);

@@ -1,13 +1,3 @@
-/**
- * The lead API (J-copy-bots-otc-07, CB-copy-21 and CB-copy-pro-share-14): an approved lead trades through a key that
- * carries `copy:lead`.
- *
- * - `POST /internal/copy/lead-check` answers svc-identity, before it mints a `copy:lead` key, whether the account is an
- *   approved lead: a listing in the `listed` state. Only svc-identity may ask; a failed read is 503, never "not a lead".
- * - `leadOrderGate` runs before a lead order takes the ordinary order path: the caller must still be a listed lead and
- *   the symbol one of the instruments on its listing. Everything after (tier, region, holds, the engine) is the
- *   ordinary `POST /api/v1/orders` path, so a lead order behaves exactly as one placed on the web.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
@@ -15,10 +5,9 @@ import { hasScope, type Principal } from '@intafaced/auth';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** What the lead API needs of a leader's listing. Null: the account has no listing. */
 export type LeadListingRead = (userId: string) => Promise<{ readonly state: string; readonly assets: readonly string[] } | null>;
 
-export const LEAD_CHECK_PATH = '/internal/copy/lead-check';
+const LEAD_CHECK_PATH = '/internal/copy/lead-check';
 
 function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }): string | null {
   if (typeof secret !== 'string' || secret.length === 0) return null;
@@ -29,8 +18,7 @@ function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: Service
   }
 }
 
-/** Whether the account is an approved lead now: its listing is in the `listed` state. */
-export async function isApprovedLead(read: LeadListingRead, userId: string): Promise<boolean> {
+async function isApprovedLead(read: LeadListingRead, userId: string): Promise<boolean> {
   return (await read(userId))?.state === 'listed';
 }
 
@@ -56,7 +44,6 @@ export function registerLeadCheck(
   });
 }
 
-/** A lead order's own refusal, or null when the order may take the ordinary path. */
 export type LeadOrderRefusal = { readonly status: number; readonly body: Record<string, string> };
 
 export function leadOrderGate(read: LeadListingRead) {
@@ -88,23 +75,19 @@ export function leadOrderGate(read: LeadListingRead) {
 
 export type LeadOrderGate = ReturnType<typeof leadOrderGate>;
 
-/** Edge's `scopeRefuseBody('trade', 'copy:lead')`: the body a key without the lead scope gets on the trade door. */
-export const LEAD_SCOPE_REFUSAL = {
+const LEAD_SCOPE_REFUSAL = {
   code: 'PermissionDenied',
   message: 'Scope "copy:lead" is required',
   intafacedCode: 'scope.denied',
   docs: '/developers/permissions',
 } as const;
 
-/** Sends a lead refusal, or answers false so the ordinary order handler runs. */
 export async function refuseLeadOrder(
   gate: LeadOrderGate | undefined,
   principal: Principal,
   body: unknown,
   reply: FastifyReply,
 ): Promise<boolean> {
-  // The handler's own scope check, whatever the caller: a key, a sub-account token or a session that does not hold
-  // `copy:lead` is refused here as Edge refuses a missing scope (route inventory's key gate asks keys the same).
   if (!hasScope(principal.scopes, 'copy:lead')) {
     await reply.code(403).send(LEAD_SCOPE_REFUSAL);
     return true;

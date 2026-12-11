@@ -1,14 +1,5 @@
-/**
- * Every /api/v1 route svc-trade registers, read from the text of its registrations: the method, the path (a literal, a
- * `*_PATH` constant, a `${CONST}/...` template, or each path of a `for (const path of [...])` loop) and the declaration
- * route-inventory.ts holds it to. Comments are dropped first, so a usage example in a comment is not a route.
- *
- * Two checks read it: the published-routes gate (tooling/ci/published-routes.mjs), which .githooks/pre-push runs, and
- * the customer app's developers-reference.test.ts. Each walks svc-trade's sources itself and hands them here.
- */
 export type DeclaredRoute = { method: string; path: string; access: string; scopes: string[]; file: string };
 
-/** Of the .ts files the walkers find, the ones to read: all but tests and test harnesses. */
 export const isRouteSource = (file: string) => !file.endsWith('.test.ts') && !file.endsWith('.test-harness.ts');
 
 export function tradeDeclarations(files: readonly { file: string; text: string }[]): DeclaredRoute[] {
@@ -46,6 +37,5 @@ export function tradeDeclarations(files: readonly { file: string; text: string }
   return declared;
 }
 
-/** One line of the published route list (apps/customer/src/features/developers/served-routes.generated.ts). */
 export const declarationKey = (route: { method: string; path: string; access: string; scopes: readonly string[] }) =>
   `${route.method} ${route.path} ${route.access} ${route.scopes.join('+')}`;

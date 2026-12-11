@@ -6,12 +6,7 @@ import type { Sql } from 'postgres';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { TokenService } from './token-service.js';
-
-/**
- * The migration used to insert a supply, an emission amount, a buyback split,
- * and a fee ladder, then ON CONFLICT DO NOTHING froze them. Those figures were
- * never decided. A blank column refuses the action that needs it.
- */
+import { tokenLedgerOver } from './ledger-client.js';
 
 const migrationSql = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle', '0000_token_init.sql'), 'utf8');
 
@@ -28,7 +23,7 @@ function blankParamsSql(row: Record<string, unknown>): Sql {
 }
 
 function service(row: Record<string, unknown>) {
-  return new TokenService(blankParamsSql(row), new MemoryLedger(), new MemoryEventBus('svc-token'), {
+  return new TokenService(blankParamsSql(row), tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     loadParamsFromDb: true,
     feeScheduleTtlMs: 0,
@@ -77,6 +72,14 @@ describe('undecided token schedule stays blank', () => {
       code: 'token.params_unset',
       config: 'token_params.fee_discount_schedule',
     });
+  });
+
+  it('still reads the stake when the fee schedule is blank, with no discount', async () => {
+    const token = service(BLANK_ROW);
+    const access = await token.stakeAccessOf(USER);
+    expect(access.staked).toBe(0n);
+    expect(access.tier.name).toBe('Base');
+    expect(access.feeDiscountBps).toBeNull();
   });
 
   it('refuses mintEpoch when the supply is blank', async () => {

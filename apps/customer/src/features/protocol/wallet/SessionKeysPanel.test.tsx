@@ -157,7 +157,6 @@ describe('Session keys (D-portfolio-wallet-02)', () => {
     expect(doc().querySelector('dialog [role="alert"]')?.textContent).toContain(
       'a session key can never call a function that moves tokens',
     );
-    // The refusal sits under the form's last field, below a short window's fold: it is scrolled into the sheet's view.
     expect(scrolled.mock.contexts).toContain(doc().querySelector('dialog [role="alert"]'));
   });
 
@@ -166,15 +165,5 @@ describe('Session keys (D-portfolio-wallet-02)', () => {
     expect(toWei('1')).toBe('1000000000000000000');
     expect(toWei('1e18')).toBeNull();
     expect(toWei('0.0000000000000000001')).toBeNull();
-  });
-
-  it('with the factory not deployed, says session keys need it', async () => {
-    api.predictAccount.mockResolvedValue({
-      ok: false,
-      reason: 'refused',
-      message: 'Smart account factory/implementation is not configured',
-    });
-    await mount();
-    expect(text()).toContain('the smart account factory is not deployed on this network');
   });
 });

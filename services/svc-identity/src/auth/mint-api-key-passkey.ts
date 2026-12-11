@@ -1,10 +1,9 @@
-/**
- * Mint an API key only after a verified passkey.
- * Empty creds → auth.passkey_missing. Creds without lastVerifiedAt →
- * auth.passkey_verify_unavailable. No invented challenge. AuthService mints the secret.
- */
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import type { AuthService } from './auth-service.js';
+
+const WebauthnCredsRow = z.object({ webauthn_creds: z.unknown().optional() });
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 
 export class MintApiKeyPasskeyError extends Error {
@@ -27,8 +26,7 @@ function nonEmptyString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Identity body only. Never invent a clock. Reads lastVerifiedAt on any enrolled cred. */
-export function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
+function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   const creds = asCreds(raw);
   for (const cred of creds) {
     if (!cred || typeof cred !== 'object') continue;
@@ -39,10 +37,6 @@ export function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Enrolled + identity-verified passkey may mint. Never invent enrolled/verified.
- * Never start a WebAuthn ceremony. Never invent a challenge.
- */
 export function requireVerifiedPasskey(raw: unknown): void {
   const creds = asCreds(raw);
   if (creds.length === 0) {
@@ -65,27 +59,65 @@ export async function mintApiKeyAfterPasskey(
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
+    executor?: Queryable;
   },
 ): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox' }> {
-  const rows = await sql<Array<{ webauthn_creds: unknown }>>`
-    SELECT webauthn_creds FROM users WHERE id = ${input.userId} LIMIT 1
-  `;
-  const user = rows[0];
-  if (!user) throw new MintApiKeyPasskeyError('User not found', 'auth.not_found');
-  requireVerifiedPasskey(user.webauthn_creds);
-  return minter.createApiKey(input);
-}
-
-/** Mint refuses without enrolled+verified passkey without rewriting auth-service.ts. */
-export function installPasskeyMintRefuse(auth: AuthService, sql: Sql): void {
-  const orig = auth.createApiKey.bind(auth);
-  auth.createApiKey = async (input) => {
-    const rows = await sql<Array<{ webauthn_creds: unknown }>>`
-      SELECT webauthn_creds FROM users WHERE id = ${input.userId} LIMIT 1
-    `;
+  const check = async (q: Queryable, lock: boolean) => {
+    const rows = WebauthnCredsRow.array().parse(
+      lock
+        ? await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} FOR UPDATE`
+        : await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} LIMIT 1`,
+    );
     const user = rows[0];
     if (!user) throw new MintApiKeyPasskeyError('User not found', 'auth.not_found');
     requireVerifiedPasskey(user.webauthn_creds);
+  };
+  if (input.executor) {
+    await check(input.executor, true);
+    return minter.createApiKey(input);
+  }
+  if (typeof sql.begin === 'function') {
+    return transaction(
+      sql,
+      async (tx) => {
+        await check(tx, true);
+        return minter.createApiKey({ ...input, executor: tx });
+      },
+      { isolation: 'read committed' },
+    );
+  }
+  await check(sql, false);
+  return minter.createApiKey(input);
+}
+
+export function installPasskeyMintRefuse(auth: AuthService, sql: Sql): void {
+  const orig = auth.createApiKey.bind(auth);
+  auth.createApiKey = async (input) => {
+    const check = async (q: Queryable, lock: boolean) => {
+      const rows = WebauthnCredsRow.array().parse(
+        lock
+          ? await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} FOR UPDATE`
+          : await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} LIMIT 1`,
+      );
+      const user = rows[0];
+      if (!user) throw new MintApiKeyPasskeyError('User not found', 'auth.not_found');
+      requireVerifiedPasskey(user.webauthn_creds);
+    };
+    if (input.executor) {
+      await check(input.executor, true);
+      return orig(input);
+    }
+    if (typeof sql.begin === 'function') {
+      return transaction(
+        sql,
+        async (tx) => {
+          await check(tx, true);
+          return orig({ ...input, executor: tx });
+        },
+        { isolation: 'read committed' },
+      );
+    }
+    await check(sql, false);
     return orig(input);
   };
 }

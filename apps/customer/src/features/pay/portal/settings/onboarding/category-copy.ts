@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../../shared/i18n';
 
-/**
- * Words only the business category section uses (the Compliance page): the categories INTAFACED takes, what each class
- * allows, and the business's own choice. Plain English: what happened, why, what to do next.
- */
 const en = {
   title: 'Business category',
   body: 'What your business sells decides which payments it can take. Choose the category that fits it best.',
@@ -37,7 +33,6 @@ const en = {
   rule_prohibited: 'INTAFACED doesn’t take this kind of business: every payment and checkout is refused.',
   allCategories: 'Every category',
 
-  // ---- plain words for refusals
   rUnset: 'INTAFACED has published no business categories, so none can be chosen.',
   rChanged: 'INTAFACED changed the categories while you were choosing. Look again and choose.',
   rNotFound: 'That category no longer exists. Look again and choose.',
@@ -48,5 +43,4 @@ const en = {
 } as const;
 
 export const categoryCopy = defineCopy('pay.portal.settings.category', en);
-/** The wording as written, for the copy lint. */
 export const categoryMessages: Record<string, string> = en;

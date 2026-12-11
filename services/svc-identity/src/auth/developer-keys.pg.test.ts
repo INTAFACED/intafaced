@@ -1,8 +1,3 @@
-/**
- * The developer room's key create (`developerKeys.create`, DV-keys-01, J-developer-03) against Postgres: the second
- * factor, the typed refusals, the shown-once secret, the request id as the business key, the name rule and the key
- * cap, including two creates racing for the last place.
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -65,7 +60,6 @@ if (!available) {
   await rank.seedTiers();
 
   let caps: ReadonlyMap<KycTier, number> | null = parseApiKeyCapByTier('none=3');
-  /** TEST rate tiers with a per-user budget: a key of either environment has a budget. */
   const TEST_RATES = parseRatePolicy(
     JSON.stringify({
       tiers: [
@@ -148,7 +142,6 @@ if (!available) {
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
-  /** A create-bound proof row from a factor confirmed just now. */
   async function proof(session: { userId: string; sessionId: string }) {
     const proofId = randomUUID();
     const now = new Date();
@@ -218,7 +211,6 @@ if (!available) {
       const c = await caller(s);
       const asked = ask(s.userId, 'bot-1');
       const first = await c.developerKeys.create({ ...asked, factorProof: await proof(s) });
-      // No second factor: a repeat reveals only what the list shows.
       const again = await c.developerKeys.create(asked);
       expect(again).toEqual({ record: first.record, key: null, signingSecret: null, replayed: true });
       await expect(c.developerKeys.create({ ...asked, scopes: ['trade:read', 'trade:write'] })).rejects.toMatchObject({
@@ -283,9 +275,7 @@ if (!available) {
       expect(row!.require_signature).toBe(true);
       expect(row!.request_signing_secret).toBeTruthy();
       expect(row!.request_signing_secret).not.toContain(made.signingSecret!);
-      // A repeat never shows the secret again.
       expect((await c.developerKeys.create(asked)).signingSecret).toBeNull();
-      // A read-only key does not sign by default and gets no secret.
       const reader = await c.developerKeys.create({ ...ask(s.userId, 'reader'), factorProof: await proof(s) });
       expect(reader.signingSecret).toBeNull();
       const [readRow] = await db.sql<Array<{ require_signature: boolean }>>`
@@ -319,7 +309,6 @@ if (!available) {
         factorProof: await proof(s),
       });
       expect(made.record.scopes).toEqual(expect.arrayContaining(['copy:lead']));
-      // A key without the lead scope never asks.
       leadAnswer = 'unavailable';
       const plain = await (
         await caller(s)
@@ -381,7 +370,6 @@ if (!available) {
           signs: false,
           secret: null,
         });
-      // Every key that signs holds a sealed secret it can be signed with.
       const unusable =
         await db.sql`SELECT id FROM api_keys WHERE user_id = ${s.userId} AND require_signature = true AND request_signing_secret IS NULL`;
       expect(unusable).toEqual([]);
@@ -406,20 +394,17 @@ if (!available) {
       const c = await caller(s);
       const enrolled = { credentialId: 'cred-1', publicKey: 'pk', counter: 0 };
       await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([enrolled])} WHERE id = ${s.userId}`;
-      // A code would be spent on a key the mint then refuses: refused first, the proof left unspent.
       const p = await proof(s);
       await expect(c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
         message: expect.stringContaining('[auth.passkey_verify_unavailable]'),
       });
       expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
-      // With no factor the person is asked for the step-up.
       await expect(c.developerKeys.create(ask(s.userId, 'bot-1'))).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
         message: expect.stringContaining('[auth.step_up_required]'),
       });
       expect(await keysOf(s.userId)).toHaveLength(0);
-      // Once the passkey has passed an assertion, a code-confirmed create goes through.
       await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([{ ...enrolled, lastVerifiedAt: new Date().toISOString() }])} WHERE id = ${s.userId}`;
       const made = await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: p });
       expect(made.key).toMatch(/^ifc_/);
@@ -464,7 +449,6 @@ if (!available) {
         });
       }
       expect(await keysOf(s.userId)).toHaveLength(0);
-      // Once a budget is set, the same request makes its one key.
       ratePolicy = TEST_RATES;
       expect((await c.developerKeys.create({ ...ask(s.userId, 'bot-1'), factorProof: await proof(s) })).key).toMatch(/^ifc_/);
       expect(await keysOf(s.userId)).toHaveLength(1);
@@ -502,8 +486,6 @@ if (!available) {
     });
 
     it('makes one key when the same request id arrives twice at once', async () => {
-      // Repeated, so the twin can land at each point of the other's path: before its replay read, between that read
-      // and the name and cap checks, and while it waits for the lock.
       for (let round = 0; round < 8; round += 1) {
         const s = await register();
         const c = await caller(s);

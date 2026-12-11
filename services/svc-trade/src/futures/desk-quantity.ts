@@ -1,22 +1,13 @@
-/**
- * Proportional futures close.
- *
- * The slice's realised P&L is the full-close P&L minus the P&L the remainder
- * would still show at the same mark, both rounded by `unrealizedPnl` (truncation
- * toward zero, the same division a full close already posts). Any later split of
- * the remainder uses the same rule, so the pieces sum to the one-shot close.
- *
- * Margin uses the same truncation: the remainder keeps `margin * remainQty / size`,
- * and the slice is what is left. The two shares sum to the margin that was there.
- */
-import { recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import type { Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
-export const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
-export const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
-export const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
-export const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
-export const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
+const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
+const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
+const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
+const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
+const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
 
 export type CloseQuantityCode =
   | typeof CLOSE_QUANTITY_INVALID
@@ -70,7 +61,6 @@ export interface ProportionalFigures {
   readonly initialSlice: Amount;
 }
 
-/** Conserving split. Remainder gets the truncated share; the slice gets the dust. */
 export function proportionalCloseFigures(input: {
   side: 'long' | 'short';
   size: Amount;
@@ -108,7 +98,8 @@ export type ProportionalClosePlan =
       readonly fromMargin: Amount;
       readonly fromInsurance: Amount;
       readonly residualRelease: Amount;
-      readonly recipes: PostRequest[];
+      readonly calls: PostRecipeCall[];
+      readonly profitId: string | null;
     }
   | { readonly close: false; readonly code: CloseQuantityCode; readonly reason: string };
 
@@ -132,8 +123,11 @@ export function planProportionalClose(input: {
   if (input.exitPrice <= 0n) {
     return { close: false, code: CLOSE_QUANTITY_INVALID, reason: 'exit price must be greater than zero' };
   }
-  const figures = proportionalCloseFigures(input);
-  if (figures.remainQty > 0n && figures.remainInitial <= 0n) {
+  if (input.margin < 0n || input.marginInitial < 0n) {
+    return { close: false, code: CLOSE_QUANTITY_INVALID, reason: 'position margin cannot be negative' };
+  }
+  const baseFigures = proportionalCloseFigures(input);
+  if (baseFigures.remainQty > 0n && baseFigures.remainInitial <= 0n) {
     return {
       close: false,
       code: CLOSE_QUANTITY_MARGIN_DUST,
@@ -141,33 +135,42 @@ export function planProportionalClose(input: {
     };
   }
 
-  const pnl = figures.realizedPnl;
-  const posts: PostRequest[] = [];
+  const pnl = baseFigures.realizedPnl;
+  const calls: PostRecipeCall[] = [];
+  let profitId: string | null = null;
   let profit = 0n;
   let loss = 0n;
   let fromMargin = 0n;
   let fromInsurance = 0n;
-  let residualRelease = figures.marginSlice;
+  let residualRelease = baseFigures.marginSlice;
+  let remainMargin = baseFigures.remainMargin;
 
   if (pnl > 0n) {
     profit = pnl;
-    posts.push(
-      recipes.futuresRealizeProfit({
+    profitId = `${input.closeId}:profit`;
+    calls.push(
+      futuresProfitCall({
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.marginAsset,
         amount: profit,
-        profitId: `${input.closeId}:profit`,
+        profitId,
       }),
     );
   } else if (pnl < 0n) {
     loss = -pnl;
-    fromMargin = loss >= figures.marginSlice ? figures.marginSlice : loss;
-    fromInsurance = loss > figures.marginSlice ? loss - figures.marginSlice : 0n;
-    residualRelease = figures.marginSlice - fromMargin;
+    if (loss <= baseFigures.marginSlice) {
+      fromMargin = loss;
+      residualRelease = baseFigures.marginSlice - loss;
+    } else {
+      fromMargin = loss < input.margin ? loss : input.margin;
+      fromInsurance = loss - fromMargin;
+      residualRelease = 0n;
+      remainMargin = input.margin - fromMargin;
+    }
     if (fromMargin > 0n || fromInsurance > 0n) {
-      posts.push(
-        recipes.futuresRealizeLoss({
+      calls.push(
+        futuresLossCall({
           positionId: input.positionId,
           userId: input.userId,
           assetId: input.marginAsset,
@@ -180,16 +183,25 @@ export function planProportionalClose(input: {
   }
 
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.marginAsset,
         amount: residualRelease,
-        sequence: input.releaseSequence,
+        releaseId: input.releaseSequence,
       }),
     );
   }
+
+  const figures: ProportionalFigures =
+    remainMargin === baseFigures.remainMargin
+      ? baseFigures
+      : {
+          ...baseFigures,
+          remainMargin,
+          marginSlice: input.margin - remainMargin,
+        };
 
   return {
     close: true,
@@ -202,6 +214,7 @@ export function planProportionalClose(input: {
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
+    profitId,
   };
 }

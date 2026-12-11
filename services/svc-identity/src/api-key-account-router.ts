@@ -7,6 +7,7 @@ import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction, type ApiKeyFactorGate } from './auth/api-key-fresh-factor.js';
 import { assertApiKeyAccount, assertPortfolioKeyRoom, bindApiKeyAccount, requestAccountAls } from './auth/bind-api-key-account.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyBoundToAccount } from './auth/mint-api-key-account.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { userCopy } from './user-copy.js';
@@ -74,16 +75,10 @@ function toAccountTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / bind / assert / exchange-for-account (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. identity:write except the
- * public named-account exchange. Empty account id refuses.
- */
 export function createApiKeyAccountRouter(
   sql: Sql,
   minter: AccountExchanger,
   gate: ApiKeyFactorGate,
-  /** The owner's `IDENTITY_PORTFOLIO_KEYS_MAX`: these doors bind keys to a sub-account too, so they keep its cap. */
   portfolioKeyCap: number | null,
 ) {
   return router({
@@ -122,6 +117,7 @@ export function createApiKeyAccountRouter(
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyBoundToAccount(scope, scope.tx, {
               userId: ctx.principal.userId,
@@ -149,10 +145,6 @@ export function createApiKeyAccountRouter(
           toAccountTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named account → short-lived access JWT.
-     * Bound keys must name the bound account. Empty account id refuses.
-     */
     exchangeApiKeyForAccount: publicProcedure
       .input(
         z.object({

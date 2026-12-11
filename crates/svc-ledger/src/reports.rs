@@ -1,16 +1,3 @@
-//! The `reports` slice: `statementPnl`, `reportExport`, `custody`, `financeClose` and `resilience`
-//! (`s2s-http.ts`, and `ledger/statement-pnl*.ts`, `report-export.ts`, `custody-adapters.ts`, `finance-close.ts`,
-//! `resilience-gate.ts`). None of them posts. Four are pure answers to their input; `statementPnl` reads the owner's
-//! balances when no lots are sent, and still refuses: posted cash is not lots, marks or NAV. Each answer is the
-//! TypeScript's, key for key: `tests/reports_parity.rs` holds them to what the TypeScript answered.
-//!
-//! The door parses each body with the door's recorded schema first (`schemas.json`), so every function here reads an
-//! input zod has already passed.
-//!
-//! Amounts are the kit's `i128` at 18 places, where the TypeScript's are unbounded bigints. Custody's one difference
-//! is worked exactly; a statement sum or product past `i128` (about 1.7e20 units) is refused as the ledger's fault,
-//! never wrapped or saturated into a wrong figure.
-
 use std::collections::BTreeSet;
 
 use service_kit::json::Json;
@@ -21,7 +8,6 @@ use service_kit::time::js_date;
 use crate::db::{Store, with_client};
 use crate::errors::Failure;
 
-/// The five doors, by their name in `LEDGER_DOOR_CALLERS`.
 pub const DOORS: [&str; 5] = [
     "statementPnl",
     "reportExport",
@@ -52,10 +38,8 @@ pub const DEGRADED_REFUSES_NEW_RISK: &str = "ledger.resilience.degraded_refuses_
 pub const SPLIT_BRAIN_MONEY: &str = "ledger.resilience.split_brain_money";
 pub const SLO_OWNER_UNSET: &str = "ledger.resilience.slo_owner_unset";
 
-/// The owner's balances, read as `LedgerService.balances` reads them, for the statement that is sent no lots.
 pub type ReadBalances<'a> = &'a dyn Fn(&str, &str) -> Result<(), Failure>;
 
-/// The answer of report door `door` to an input its schema passed, or the failure `httpError` answers.
 pub fn answer(
     door: &str,
     input: &Value,
@@ -72,8 +56,6 @@ pub fn answer(
     }
 }
 
-/// The owner's balances, read by the `balances` slice's own read (`crate::balances::balances`). The rows change
-/// nothing in the statement; a read that fails fails the call.
 pub fn read_balances(store: &Store, owner_type: &str, owner_id: &str) -> Result<(), Failure> {
     let pool = store.pool().map_err(|_| Failure::Fault)?;
     let mut read = Ok(());
@@ -85,9 +67,6 @@ pub fn read_balances(store: &Store, owner_type: &str, owner_id: &str) -> Result<
     read
 }
 
-// ── What the five share ────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `parseAmount`: a `MoneyError` is the ledger's fault.
 fn amount(text: &str) -> Result<Amount, Failure> {
     parse_amount(text).map_err(|_| Failure::Fault)
 }
@@ -100,7 +79,6 @@ fn sub(a: Amount, b: Amount) -> Result<Amount, Failure> {
     a.checked_sub(b).ok_or(Failure::Fault)
 }
 
-/// `mul(a, b, 'half-up')`; the kit saturates past `i128`, which is refused here rather than answered.
 fn times(a: Amount, b: Amount) -> Result<Amount, Failure> {
     let out = mul(a, b);
     if out == Amount::MAX || out == Amount::MIN {
@@ -113,12 +91,10 @@ fn field<'v>(input: &'v Value, key: &str) -> &'v Value {
     input.get(key)
 }
 
-/// The field as a string, when it is one.
 fn string<'v>(input: &'v Value, key: &str) -> Option<&'v str> {
     field(input, key).as_str()
 }
 
-/// `text(raw)`: the string trimmed, or none when it is absent, null or blank.
 fn trimmed(v: &Value) -> Option<&str> {
     v.as_str()
         .map(service_kit::money::js_trim)
@@ -129,12 +105,10 @@ fn text<'v>(input: &'v Value, key: &str) -> Option<&'v str> {
     trimmed(field(input, key))
 }
 
-/// `input.<key> === true`.
 fn is_true(input: &Value, key: &str) -> bool {
     *field(input, key) == Value::Bool(true)
 }
 
-/// `input.<key> !== undefined && input.<key> !== null`.
 fn is_set(input: &Value, key: &str) -> bool {
     !matches!(field(input, key), Value::Undefined | Value::Null)
 }
@@ -151,15 +125,10 @@ fn obj(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-/// `refuseInventedCostBasis`'s test: FIFO or lots made from history, or a cost basis handed in, are not lots.
 fn invents_cost_basis(fifo: bool, lots_from_history: bool, cost_basis: bool) -> bool {
     fifo || lots_from_history || cost_basis
 }
 
-// ── statementPnl ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// The keys `Object.prototype` gives every plain object: a lookup of one that the marks do not hold finds a
-/// function, not `undefined`, so the TypeScript counts the mark as there and its `parseAmount` then throws.
 const OBJECT_PROTOTYPE: [&str; 12] = [
     "constructor",
     "hasOwnProperty",
@@ -175,7 +144,6 @@ const OBJECT_PROTOTYPE: [&str; 12] = [
     "__proto__",
 ];
 
-/// `marks[assetId]`.
 enum Mark<'v> {
     Own(&'v str),
     Inherited,
@@ -220,14 +188,12 @@ fn statement_refused(input: &Value, codes: &[&str]) -> Json {
     )
 }
 
-/// What this book refuses for: no lots, no marks, no NAV inputs (sorted, as `composeStatementPnl` sorts).
 const BOOK_MISSING: [&str; 3] = [
     STATEMENT_LOTS_MISSING,
     STATEMENT_MARK_MISSING,
     STATEMENT_NAV_INPUTS_MISSING,
 ];
 
-/// `handleStatementPnlHappyOrRefuse`.
 fn statement_pnl(input: &Value, read_balances: ReadBalances<'_>) -> Result<Json, Failure> {
     if invents_cost_basis(
         is_true(input, "inventFifoFromHistory"),
@@ -238,7 +204,6 @@ fn statement_pnl(input: &Value, read_balances: ReadBalances<'_>) -> Result<Json,
     }
     let lots = field(input, "lots");
     if *lots == Value::Undefined {
-        // `handleStatementPnlFromBook`: the owner's posted balances are read, and are not lots, marks or NAV.
         read_balances(
             string(input, "ownerType").unwrap_or_default(),
             string(input, "ownerId").unwrap_or_default(),
@@ -248,7 +213,6 @@ fn statement_pnl(input: &Value, read_balances: ReadBalances<'_>) -> Result<Json,
     compose(input, lots)
 }
 
-/// `composeStatementPnl` over the lots, marks and NAV inputs sent.
 fn compose(input: &Value, lots: &Value) -> Result<Json, Failure> {
     let closed = list(lots, "closed").unwrap_or_default();
     let open = list(lots, "open").unwrap_or_default();
@@ -319,7 +283,6 @@ fn compose(input: &Value, lots: &Value) -> Result<Json, Failure> {
             string(lot, "assetId").unwrap_or_default(),
         ) {
             Mark::Own(p) => amount(p)?,
-            // `parseAmount` of a function or an object: a `MoneyError`.
             Mark::Inherited | Mark::Missing => return Err(Failure::Fault),
         };
         let value = times(qty, price)?;
@@ -338,8 +301,6 @@ fn compose(input: &Value, lots: &Value) -> Result<Json, Failure> {
         ],
     ))
 }
-
-// ── reportExport ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 fn required(kind: &str) -> &'static [&'static str] {
     match kind {
@@ -371,7 +332,6 @@ fn any_lot(input: &Value) -> bool {
     list(input, "lotIds").is_some_and(|ids| ids.iter().any(|id| trimmed(id).is_some()))
 }
 
-/// `refuseIncompleteReportExport`.
 fn report_export(input: &Value) -> Json {
     let kind = string(input, "kind").unwrap_or_default();
     let complete = is_true(input, "complete");
@@ -406,7 +366,6 @@ fn report_export(input: &Value) -> Json {
         .copied()
         .filter(|k| text(input, k).is_none())
         .collect();
-    // A regulator export is a ship: its ids refuse even when `complete` is not exactly true.
     let ids_required = complete || kind == "regulator";
     let claim = if complete {
         format!("complete {kind}")
@@ -442,8 +401,6 @@ fn report_export(input: &Value) -> Json {
     ])
 }
 
-// ── custody ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn custody_refused(
     kind: &str,
     reason: &str,
@@ -467,7 +424,6 @@ fn custody_refused(
     obj(out)
 }
 
-/// `refuseCustodyProduct`. `now_ms` is `Date.now()`.
 fn custody(input: &Value, now_ms: i64) -> Result<Json, Failure> {
     let kind = string(input, "kind").unwrap_or_default();
     if kind == "off_exchange" && !is_true(input, "ownerAuthorized") {
@@ -514,7 +470,6 @@ fn custody(input: &Value, now_ms: i64) -> Result<Json, Failure> {
         ]));
     }
 
-    // A break.
     let break_id = text(input, "breakId");
     let age_ms = string(input, "firstSeenAt")
         .filter(|s| !s.is_empty())
@@ -577,8 +532,6 @@ fn custody(input: &Value, now_ms: i64) -> Result<Json, Failure> {
     ]))
 }
 
-// ── financeClose ───────────────────────────────────────────────────────────────────────────────────────────────────
-
 const CLOSE_RECIPES: [&str; 2] = ["clientBalances", "corporateBalances"];
 
 fn finance_refused(
@@ -609,7 +562,6 @@ fn unnamed(client: Option<&str>, corporate: Option<&str>) -> Vec<&'static str> {
     missing
 }
 
-/// `refuseIncompleteFinance`.
 fn finance_close(input: &Value) -> Json {
     let kind = string(input, "kind").unwrap_or_default();
     let recipes: Vec<&str> = list(input, "recipes")
@@ -717,9 +669,6 @@ fn finance_close(input: &Value) -> Json {
     ])
 }
 
-// ── resilience ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `namedSet`'s size: the trimmed, non-blank, distinct values.
 fn named(input: &Value, key: &str) -> usize {
     list(input, key)
         .unwrap_or_default()
@@ -729,7 +678,6 @@ fn named(input: &Value, key: &str) -> usize {
         .len()
 }
 
-/// `refuseResilienceRisk`.
 fn resilience(input: &Value) -> Json {
     let kind = string(input, "kind").unwrap_or_default();
     let metrics = obj(vec![
@@ -773,7 +721,6 @@ fn resilience(input: &Value) -> Json {
     let accept = is_true(input, "acceptNewRisk");
     let degraded = matches!(status, Some("degraded" | "down"))
         || (kind == "risk" && status != Some("ok") && accept);
-    // The TypeScript's later check (`risk`, not `ok`, accepting) is this one's case again, so it is never reached.
     if degraded && *field(input, "acceptNewRisk") != Value::Bool(false) {
         return refused(
             if kind == "slo" { "risk" } else { kind },

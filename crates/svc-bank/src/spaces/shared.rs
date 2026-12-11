@@ -1,9 +1,3 @@
-//! Shared pots (`spaces/shared-pots.ts`, `SharedPotService`): the owner of a named pot invites another person, by
-//! handle or email, to see it (`viewer`) or add money to it (`contributor`), for the owner-set invite lifetime and up
-//! to the owner-set number of people (blank refuses `bank.joint_unset`). Membership decides who may read the pot and
-//! who may call a move; it is never a balance. The owner may link one of their cards to the pot so its holders can
-//! freeze it; every change is a line in the pot's log.
-
 use std::collections::BTreeMap;
 
 use postgres::{GenericClient, Row, Transaction};
@@ -16,14 +10,10 @@ use crate::db::Store;
 use crate::errors::Refusal;
 use crate::partner::refuse;
 
-/// The bank's two values: minutes an invite stays open, people one pot may be shared with.
 #[derive(Debug, Clone, Default)]
 pub struct Terms {
-    /// `BANK_SHARED_POT_INVITE_MINUTES`.
     pub invite_minutes: Option<String>,
-    /// `BANK_SHARED_POT_PEOPLE_CAP`.
     pub people_cap: Option<String>,
-    /// This deployment's card programme (`cardProgrammeOutput` of its issuer): id and whether it is simulated.
     pub card_programme: (String, bool),
 }
 
@@ -40,12 +30,10 @@ fn whole(raw: Option<&str>, digits: usize, max: i64) -> Option<i64> {
 }
 
 impl Terms {
-    /// `parseInviteMinutes`: 1 to 43200.
     pub fn invite_minutes(&self) -> Option<i64> {
         whole(self.invite_minutes.as_deref(), 5, 43_200)
     }
 
-    /// `parsePeopleCap`: 1 to 50.
     pub fn people_cap(&self) -> Option<i64> {
         whole(self.people_cap.as_deref(), 2, 50)
     }
@@ -61,7 +49,6 @@ impl Terms {
     }
 }
 
-/// The ports shared pots read through.
 pub struct Ports<'a> {
     pub directory: &'a dyn Directory,
     pub lookups: &'a Lookups,
@@ -75,7 +62,6 @@ const INVITE_COLS: &str = "id::text, space_id::text, inviter_user_id, invitee_us
      floor(extract(epoch from created_at) * 1000)::int8, floor(extract(epoch from expires_at) * 1000)::int8, \
      accepted_at IS NOT NULL, declined_at IS NOT NULL, cancelled_at IS NOT NULL, expires_at <= now()";
 
-/// One invite row.
 #[derive(Debug, Clone)]
 pub struct Invite {
     pub id: String,
@@ -108,7 +94,6 @@ impl Invite {
         }
     }
 
-    /// `inviteOut`, in the output schema's order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("inviteId".to_owned(), Json::str(self.id.clone())),
@@ -121,7 +106,6 @@ impl Invite {
     }
 }
 
-/// `personOut`.
 pub fn person(id: &str, names: &BTreeMap<String, String>) -> Json {
     Json::obj([
         ("userId", Json::str(id)),
@@ -143,7 +127,6 @@ fn directory_error(e: DirError) -> Refusal {
     }
 }
 
-/// `names`: handles for these ids, once each.
 fn names(ports: &Ports<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     let mut unique: Vec<String> = Vec::new();
     for id in ids {
@@ -167,7 +150,6 @@ fn invite_by_id(c: &mut impl GenericClient, id: &str) -> Result<Option<Invite>, 
     Ok(rows.first().map(Invite::from_row))
 }
 
-/// `roleOf`: the caller's role in a pot, or none.
 pub fn role_of(
     c: &mut impl GenericClient,
     space_id: &str,
@@ -204,7 +186,6 @@ fn log(
     Ok(())
 }
 
-/// `normaliseHandleQuery`: one handle, a leading @ dropped, 3 to 32 of `[a-zA-Z0-9_]`.
 pub(crate) fn handle_query(raw: &str) -> Option<String> {
     let t = service_kit::money::js_trim(raw);
     let bare = t.strip_prefix('@').unwrap_or(t);
@@ -228,14 +209,12 @@ pub(crate) fn email_query(raw: &str) -> Option<String> {
     if !plain(local) {
         return None;
     }
-    // The regex backtracks: some dot in the domain has a plain part before and after it.
     let ok = domain
         .char_indices()
         .any(|(i, c)| c == '.' && plain(&domain[..i]) && plain(&domain[i + 1..]));
     ok.then(|| t.to_owned())
 }
 
-/// What an invite is asked with.
 pub struct InviteAsk<'a> {
     pub invite_id: &'a str,
     pub owner: &'a str,
@@ -255,7 +234,6 @@ fn replay_invite(ports: &Ports<'_>, row: &Invite, ask: &InviteAsk<'_>) -> Result
     Ok(Json::Object(f))
 }
 
-/// `invite`: one active person, by handle or email, to one of the owner's live named pots; the same id again replays.
 pub fn invite(
     pool: &Store,
     ports: &Ports<'_>,
@@ -269,7 +247,6 @@ pub fn invite(
     in_tx(pool, |tx| {
         own_pot_for_update(tx, ask.space_id, ask.owner).map(|_| ())
     })?;
-    // `findInvitee`.
     if service_kit::money::js_trim(ask.handle).is_empty()
         == service_kit::money::js_trim(ask.email).is_empty()
     {
@@ -393,7 +370,6 @@ fn own_invite_for_update(
         .ok_or_else(|| refuse("bank.invite_not_found", "No invite of yours has this id"))
 }
 
-/// `accept`: the invitee joins with the invite's role; accepting again returns the same membership.
 pub fn accept(
     pool: &Store,
     terms: &Terms,
@@ -481,7 +457,6 @@ pub fn accept(
     })
 }
 
-/// `decline`: the invitee says no; declining again changes nothing.
 pub fn decline(pool: &Store, invite_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(pool, |tx| {
         let invite = own_invite_for_update(tx, invite_id, user_id)?;
@@ -516,7 +491,6 @@ pub fn decline(pool: &Store, invite_id: &str, user_id: &str) -> Result<Json, Ref
     })
 }
 
-/// `cancelInvite`: the owner withdraws an invite not yet answered; cancelling again changes nothing.
 pub fn cancel_invite(pool: &Store, invite_id: &str, owner: &str) -> Result<Json, Refusal> {
     in_tx(pool, |tx| {
         let Some(row) = invite_by_id(tx, invite_id)? else {
@@ -558,7 +532,6 @@ pub fn cancel_invite(pool: &Store, invite_id: &str, owner: &str) -> Result<Json,
     })
 }
 
-/// `leave`: a member stops sharing the pot; not a member changes nothing.
 pub fn leave(pool: &Store, space_id: &str, user_id: &str) -> Result<Json, Refusal> {
     in_tx(pool, |tx| {
         tx.execute(
@@ -580,7 +553,6 @@ pub fn leave(pool: &Store, space_id: &str, user_id: &str) -> Result<Json, Refusa
     })
 }
 
-/// `remove`: the owner stops sharing the pot with one member; not a member changes nothing.
 pub fn remove(pool: &Store, space_id: &str, owner: &str, member: &str) -> Result<Json, Refusal> {
     in_tx(pool, |tx| {
         own_pot_for_update(tx, space_id, owner)?;
@@ -606,7 +578,6 @@ pub fn remove(pool: &Store, space_id: &str, owner: &str, member: &str) -> Result
     })
 }
 
-/// A card as a pot's people see it (`cardOut`).
 fn card_json(card_id: &str, pan_tail: &str, status: &str, frozen_by: Option<&str>) -> Json {
     let by = frozen_by.filter(|b| matches!(*b, "owner" | "holder" | "operator"));
     Json::obj([
@@ -636,7 +607,6 @@ fn taken(this_pot: bool) -> Refusal {
     })
 }
 
-/// `linkCard`: the owner links one of their own cards, not closed, to one of their live pots. Moves no money.
 pub fn link_card(
     pool: &Store,
     terms: &Terms,
@@ -691,7 +661,6 @@ pub fn link_card(
             }
             return Err(taken(s == space_id));
         }
-        // The same card linked to two pots at once: the second meets the one-pot-per-card rule in the database.
         match tx.execute(
             "INSERT INTO bank.shared_pot_cards (space_id, card_id) VALUES ($1::text::uuid, $2::text::uuid)",
             &[&space_id, &card_id],
@@ -713,7 +682,6 @@ pub fn link_card(
     })
 }
 
-/// `unlinkCard`: the owner unlinks the pot's card; none linked changes nothing.
 pub fn unlink_card(pool: &Store, space_id: &str, owner: &str) -> Result<Json, Refusal> {
     in_tx(pool, |tx| {
         own_pot_for_update(tx, space_id, owner)?;
@@ -739,7 +707,6 @@ pub fn unlink_card(pool: &Store, space_id: &str, owner: &str) -> Result<Json, Re
     })
 }
 
-/// `cardToFreeze`: the card a holder of this pot may freeze; a viewer refuses `bank.space_forbidden`.
 pub fn card_to_freeze(
     pool: &Store,
     terms: &Terms,
@@ -799,8 +766,6 @@ fn member_of(r: &Row) -> Member {
 const MEMBER_COLS: &str =
     "m.space_id::text, m.user_id, m.role, floor(extract(epoch from m.joined_at) * 1000)::int8";
 
-/// `overview` with the router's shape: the terms, what the caller shares, what is shared with them (each pot's balance
-/// read now), and invites to them not yet answered, each list one page long.
 pub fn overview(
     pool: &Store,
     ports: &Ports<'_>,
@@ -1035,7 +1000,6 @@ pub fn overview(
     ]))
 }
 
-/// `activity`: the pot's log, newest first, for its owner and its members; anyone else is told it is not found.
 pub fn activity(
     pool: &Store,
     ports: &Ports<'_>,
@@ -1113,8 +1077,6 @@ pub fn activity(
     ))
 }
 
-/// `SharedPotService.assertMayTakeOut`: a member of a shared pot who is not its owner takes no money out of it
-/// (`bank.space_forbidden`).
 pub fn assert_may_take_out(
     c: &mut impl GenericClient,
     caller: &str,
@@ -1130,7 +1092,6 @@ pub fn assert_may_take_out(
     Ok(())
 }
 
-/// `SharedPotService.assertMayAddTo`: a viewer of someone else's shared pot adds no money to it (`bank.space_forbidden`).
 pub fn assert_may_add_to(
     c: &mut impl GenericClient,
     caller: &str,

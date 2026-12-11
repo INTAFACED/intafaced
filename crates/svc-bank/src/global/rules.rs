@@ -1,19 +1,8 @@
-//! What a global send is checked against before anything is quoted or posted, each as the TypeScript reads it:
-//!
-//! - the account and BIC shape (`personal-pay/account-format.ts`, `withdraw-destination.ts` `isIbanRef`, `isIfscRef`):
-//!   shape only, never proof the account or bank exists;
-//! - the owner's payee controls, proof-upload limits and exchange allowance (`personal-pay/payee-controls.ts`);
-//! - the owner's purpose, source-of-funds and reference table (`personal-pay/send-fields.ts`).
-//!
-//! Each owner value has no default: blank, not JSON or not in its zod shape reads as unset (`None`), and the send or
-//! upload that needs it refuses by name.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, is_js_whitespace, js_trim, parse_amount};
+use service_kit::money::{is_js_whitespace, js_trim, parse_amount};
 
-/// `raw.replace(/\s+/g, '').toUpperCase()`.
 pub fn compact_upper(raw: &str) -> String {
     raw.chars()
         .filter(|c| !is_js_whitespace(*c))
@@ -21,12 +10,10 @@ pub fn compact_upper(raw: &str) -> String {
         .to_uppercase()
 }
 
-/// `normalizeAccount`.
 pub fn normalize_account(account: &str) -> String {
     compact_upper(account)
 }
 
-/// `AccountKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountKind {
     Iban,
@@ -52,7 +39,6 @@ fn alnum(b: u8) -> bool {
     b.is_ascii_uppercase() || b.is_ascii_digit()
 }
 
-/// `isIbanRef`: the shape, 15 to 34 characters, and mod 97 of the rearranged digits is 1.
 pub fn is_iban(reference: &str) -> bool {
     let c = compact_upper(reference);
     let b = c.as_bytes();
@@ -79,7 +65,6 @@ pub fn is_iban(reference: &str) -> bool {
     remainder == 1
 }
 
-/// `isIfscRef`: four letters, a zero, six letters or digits.
 pub fn is_ifsc(reference: &str) -> bool {
     let c = compact_upper(reference);
     let b = c.as_bytes();
@@ -89,7 +74,6 @@ pub fn is_ifsc(reference: &str) -> bool {
         && b.iter().skip(5).all(|x| alnum(*x))
 }
 
-/// `classifyAccount`: the kind and the compact form, or none.
 pub fn classify_account(raw: &str) -> Option<(AccountKind, String)> {
     let compact = compact_upper(raw);
     if is_iban(&compact) {
@@ -105,7 +89,6 @@ pub fn classify_account(raw: &str) -> Option<(AccountKind, String)> {
     None
 }
 
-/// `classifyBic`: an 8 or 11 character ISO 9362 shape, compacted; none otherwise.
 pub fn classify_bic(raw: &str) -> Option<String> {
     let c = compact_upper(raw);
     let b = c.as_bytes();
@@ -115,10 +98,6 @@ pub fn classify_bic(raw: &str) -> Option<String> {
     ok.then_some(c)
 }
 
-// ── zod, as far as these shapes need it ────────────────────────────────────────────────────────────────────────────
-
-/// A JSON object's fields, refusing any key `allowed` does not name when `strict`, and a duplicate key's first value
-/// replaced by its last as `JSON.parse` keeps it (`json::parse` already does).
 fn object<'a>(v: &'a Json, allowed: &[&str], strict: bool) -> Option<&'a [(String, Json)]> {
     let Json::Object(fields) = v else { return None };
     if strict && fields.iter().any(|(k, _)| !allowed.contains(&k.as_str())) {
@@ -135,14 +114,12 @@ fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `z.string().trim().min(min).max(max)`: the trimmed string.
 fn trimmed(v: &Json, min: usize, max: usize) -> Option<String> {
     let Json::String(s) = v else { return None };
     let t = js_trim(s);
     (units(t) >= min && units(t) <= max).then(|| t.to_owned())
 }
 
-/// `z.number().int().min(min).max(max)`.
 fn int(v: &Json, min: f64, max: f64) -> Option<i64> {
     let Json::Number(n) = v else { return None };
     #[expect(
@@ -159,7 +136,6 @@ fn array(v: &Json) -> Option<&[Json]> {
     }
 }
 
-/// `/^\d+(\.\d{1,18})?$/`.
 pub fn is_decimal(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -169,7 +145,6 @@ pub fn is_decimal(s: &str) -> bool {
     digits(whole) && frac.is_none_or(|f| digits(f) && f.len() <= 18)
 }
 
-/// `parseJson`: none when blank or not JSON.
 fn parse_json(raw: Option<&str>) -> Option<Json> {
     let raw = raw?;
     if js_trim(raw).is_empty() {
@@ -178,15 +153,11 @@ fn parse_json(raw: Option<&str>) -> Option<Json> {
     json::parse(raw).ok()
 }
 
-// ── payee-controls.ts ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `PayeeControls`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayeeControls {
     pub blocked: BTreeSet<String>,
 }
 
-/// `parsePayeeControls`: `{ "blockedAccounts": [...] }`, or none.
 pub fn payee_controls(raw: Option<&str>) -> Option<PayeeControls> {
     let v = parse_json(raw)?;
     let f = object(&v, &["blockedAccounts"], true)?;
@@ -198,14 +169,12 @@ pub fn payee_controls(raw: Option<&str>) -> Option<PayeeControls> {
     Some(PayeeControls { blocked })
 }
 
-/// `ProofLimits`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProofLimits {
     pub allowed_types: Vec<String>,
     pub max_bytes: i64,
 }
 
-/// `/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i`.
 fn media_type(s: &str) -> bool {
     let part = |t: &str| {
         !t.is_empty()
@@ -215,7 +184,6 @@ fn media_type(s: &str) -> bool {
     s.split_once('/').is_some_and(|(a, b)| part(a) && part(b))
 }
 
-/// `parseProofLimits`: `{ "allowedTypes": [...], "maxBytes": n }`, the types lowercased, or none.
 pub fn proof_limits(raw: Option<&str>) -> Option<ProofLimits> {
     let v = parse_json(raw)?;
     let f = object(&v, &["allowedTypes", "maxBytes"], true)?;
@@ -238,18 +206,14 @@ pub fn proof_limits(raw: Option<&str>) -> Option<ProofLimits> {
     })
 }
 
-/// `ExchangeAllowance`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExchangeAllowance {
     pub accounts: BTreeSet<String>,
-    /// In the owner's order, as `[...set]` gives them.
     pub account_list: Vec<String>,
     pub window_days: i64,
-    /// By asset, uppercased; a repeated asset keeps its last limit, as a `Map` built from the list does.
     pub limits: BTreeMap<String, String>,
 }
 
-/// `parseExchangeAllowance`: `{ exchangeAccounts, windowDays, limits: [{ asset, maxAmount }] }`, or none.
 pub fn exchange_allowance(raw: Option<&str>) -> Option<ExchangeAllowance> {
     let v = parse_json(raw)?;
     let f = object(&v, &["exchangeAccounts", "windowDays", "limits"], true)?;
@@ -270,7 +234,6 @@ pub fn exchange_allowance(raw: Option<&str>) -> Option<ExchangeAllowance> {
         }
         limits.push((asset, max.clone()));
     }
-    // A limit the ledger cannot read as money makes the whole setting unreadable, never a throw at send time.
     if limits.iter().any(|(_, m)| parse_amount(m).is_err()) {
         return None;
     }
@@ -291,9 +254,6 @@ pub fn exchange_allowance(raw: Option<&str>) -> Option<ExchangeAllowance> {
     })
 }
 
-// ── send-fields.ts ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One reference rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReferenceRule {
     pub delivery_method: String,
@@ -301,7 +261,6 @@ pub struct ReferenceRule {
     pub max_length: i64,
 }
 
-/// `SendFieldRules`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendFieldRules {
     pub reference: Vec<ReferenceRule>,
@@ -309,7 +268,6 @@ pub struct SendFieldRules {
     pub source_of_funds: Vec<(String, String)>,
 }
 
-/// `parseSendFieldRules`: the owner's table, or none when blank, not JSON or not in shape.
 pub fn send_field_rules(raw: Option<&str>) -> Option<SendFieldRules> {
     let v = parse_json(raw)?;
     let f = object(&v, &["reference", "purposeRequired", "sourceOfFunds"], true)?;
@@ -350,7 +308,6 @@ pub fn send_field_rules(raw: Option<&str>) -> Option<SendFieldRules> {
         }
         source_of_funds.push((asset, threshold.clone()));
     }
-    // A threshold the ledger cannot hold is an unreadable table, not a crash on the first send.
     if source_of_funds
         .iter()
         .any(|(_, t)| parse_amount(t).is_err())
@@ -367,14 +324,12 @@ pub fn send_field_rules(raw: Option<&str>) -> Option<SendFieldRules> {
     })
 }
 
-/// `SendFieldRefusal`: the code, and the reference's limit for `bank.reference_too_long`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldRefusal {
     pub code: &'static str,
     pub max_length: Option<i64>,
 }
 
-/// `SendFieldContext`.
 pub struct FieldContext<'a> {
     pub asset_id: &'a str,
     pub amount: &'a str,
@@ -391,7 +346,6 @@ fn refusal(code: &'static str) -> Option<FieldRefusal> {
     })
 }
 
-/// `checkSendFields`: the first thing wrong with the three fields, or none when they meet the owner's table.
 pub fn check_send_fields(
     rules: Option<&SendFieldRules>,
     ctx: &FieldContext<'_>,
@@ -447,11 +401,6 @@ pub fn check_send_fields(
     None
 }
 
-/// `parseAmount` for a value already checked as a decimal.
-pub fn amount(s: &str) -> Option<Amount> {
-    parse_amount(s).ok()
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
@@ -459,7 +408,6 @@ mod tests {
 
     #[test]
     fn account_shapes_are_the_typescripts() {
-        // account-format.test.ts
         assert_eq!(
             classify_account("GB82 WEST 1234 5698 7654 32"),
             Some((AccountKind::Iban, "GB82WEST12345698765432".to_owned()))

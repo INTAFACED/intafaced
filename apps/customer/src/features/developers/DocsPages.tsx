@@ -164,7 +164,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
@@ -180,7 +180,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
                     {row.routes.length > 0 ? (
                       <ul>
@@ -219,7 +219,7 @@ export function OpenApiPage({ title }: { title: string }) {
             </a>
           </li>
           <li>
-            <a className="lt-link lt-link-alone" href="/developers/llms.txt">
+            <a className="lt-link lt-link-alone" href="/developers/llms.txt" target="_blank" rel="noreferrer">
               {t('llmsOpen')}
             </a>
           </li>
@@ -231,7 +231,6 @@ export function OpenApiPage({ title }: { title: string }) {
   );
 }
 
-/** The owner's window as identity publishes it: seconds, `null` while not set, or `failed` when it could not be read. */
 type PublishedWindow = number | null | 'failed';
 type ClockState =
   | { status: 'idle' }
@@ -239,8 +238,7 @@ type ClockState =
   | { status: 'failed' }
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
-/** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });
@@ -296,7 +294,6 @@ function ClockResult({ state, testId, t }: { state: ClockState; testId: string; 
 
 const VECTOR_FIELDS = ['method', 'path', 'timestamp', 'nonce', 'body', 'bodySha256', 'secret', 'canonical', 'signature'] as const;
 
-/** /developers/authentication (DV-auth-01): how a key is sent and a request signed, with the live window and test vector. */
 export function AuthenticationPage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
   const live = liveCopy.useCopy().t;
@@ -440,7 +437,6 @@ export function ConnectivityPage({ title }: { title: string }) {
   const { api } = useSession();
   const { read, reload } = useRead((signal) => readDeveloperHosts(api, signal), [api]);
   const view = hostsView(read);
-  // The parked options name their hardware blocker whatever the hosts read says; only the host rows wait for it.
   const options =
     view.kind === 'table'
       ? connectivityOptions(hostTable(view.read))
@@ -556,10 +552,6 @@ export function DataTermsPage({ title }: { title: string }) {
   );
 }
 
-/**
- * /developers/websocket (J-developer-09): the stream endpoints with their primary and failover hosts as svc-trade
- * publishes them, the protocol choice guide, and svc-ws's own keepalive interval and per-address policy, read live.
- */
 export function WebSocketPage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
   const { t: live } = liveCopy.useCopy();
@@ -686,7 +678,6 @@ export function WebSocketPage({ title }: { title: string }) {
   );
 }
 
-/** The cap and the ban as svc-ws publishes them; a blank ban time says no address is banned. */
 function PerIpRules({ perIp, t }: { perIp: PerIpPolicy; t: Copy }) {
   const banned = perIp.ban === 'set' && perIp.banSeconds !== null && perIp.stormsBeforeBan !== null;
   return (

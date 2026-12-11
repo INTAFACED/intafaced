@@ -5,10 +5,11 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, DataTable } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import type { BusinessPayApi } from './pay-api';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status } from './components';
-import { validatedMutation } from './BusinessPay';
+import { validatedRecordMutation } from './BusinessPay';
 import { CreateMandate } from './volt/CreateMandate';
 import * as s from './schemas';
 import {
@@ -20,7 +21,8 @@ import {
   PAY_SUBSCRIPTION_RESUME,
   PAY_SUBSCRIPTION_CANCEL,
 } from '@intafaced/contracts/pay-subscription-procedures';
-import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL } from '@intafaced/contracts/pay-mandate-procedures';
+import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_CREATE } from '@intafaced/contracts/pay-mandate-procedures';
+import { Stamp } from '../../shared/Stamp';
 
 export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoices: boolean }) {
   const merchantId = pay.authority!.merchantId;
@@ -124,7 +126,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
       <PaySection
         title={invoices ? payCopy.t('subscriptionInvoiceSources') : payCopy.t('subscriptions')}
         action={
-          <Button variant="secondary" onClick={refresh}>
+          <Button tone="secondary" onClick={refresh}>
             <PayCopy k="refreshBilling" />
           </Button>
         }
@@ -132,7 +134,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
         <PayState resource={subscriptions.resource} retry={subscriptions.reload} empty={payCopy.t('noSubscriptionsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('subscriptions')}
                 headers={[payCopy.t('customerSubscription'), payCopy.t('chargePath'), payCopy.t('nextRun'), payCopy.t('stateReason'), '']}
               >
@@ -143,14 +145,16 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <small className="lt-hint">{subscription.id}</small>
                     </td>
                     <td>{subscription.path}</td>
-                    <td>{subscription.nextRunAt}</td>
+                    <td>
+                      <Stamp at={subscription.nextRunAt} />
+                    </td>
                     <td>
                       <Status value={subscription.status} />
                       <small className="lt-hint">{subscription.stallReason ?? payCopy.t('noStallReasonReturned')}</small>
                     </td>
                     <td>
                       <Button
-                        variant="ghost"
+                        tone="quiet"
                         onClick={() => {
                           setSelected(subscription.id);
                           setProjectedEnd(undefined);
@@ -161,7 +165,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -182,7 +186,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
           <PayState resource={mandates.resource} retry={mandates.reload} empty={payCopy.t('noMandatesReturned')}>
             {(rows) => (
               <>
-                <DataTable
+                <Grid
                   label={payCopy.t('mandates')}
                   headers={[
                     payCopy.t('customer'),
@@ -205,7 +209,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       <td>
                         {cadenceWord(mandate.cadence)}
                         <small className="pay-cell-note">
-                          {mandate.startsAt} → {mandate.endsAt ?? payCopy.t('openEnded')}
+                          <Stamp at={mandate.startsAt} /> → {mandate.endsAt ? <Stamp at={mandate.endsAt} /> : payCopy.t('openEnded')}
                         </small>
                       </td>
                       <td>
@@ -234,7 +238,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       </td>
                     </tr>
                   ))}
-                </DataTable>
+                </Grid>
                 <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
               </>
             )}
@@ -244,7 +248,6 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
     </div>
   );
 }
-/** A billing cadence in words, never the service's raw value. An unknown one is shown as it came rather than guessed. */
 export function cadenceWord(cadence: string): string {
   return cadence === 'daily'
     ? payCopy.t('daily')
@@ -254,7 +257,6 @@ export function cadenceWord(cadence: string): string {
         ? payCopy.t('monthly')
         : cadence;
 }
-/** Has the person typed anything? The asset starts on the default, so only a different asset counts: an untouched form never warns. */
 export function mandateFormDirty(form: {
   customer: string;
   asset: string;
@@ -268,7 +270,6 @@ export function mandateFormDirty(form: {
   const { asset, ...typed } = form;
   return asset !== DEFAULT_ASSET || Object.values(typed).some(Boolean);
 }
-/** Sends the validated `mandate.create` mutation for `CreateMandate`, keeping the call site in this file. */
 export function submitCreateMandate(
   pay: BusinessPayApi,
   form: {
@@ -283,9 +284,9 @@ export function submitCreateMandate(
     reference: string;
   },
 ) {
-  return validatedMutation(
+  return validatedRecordMutation(
     pay,
-    'mandate.create',
+    PAY_MANDATE_CREATE,
     {
       merchantId: pay.authority!.merchantId,
       customerId: form.customer,
@@ -310,7 +311,6 @@ export function submitCreateMandate(
       railAdapter: z.string().max(64).optional(),
       railMandateRef: z.string().max(256).optional(),
     }),
-    s.mandateSchema,
     'pay:write',
     'mandate-create',
   );
@@ -347,7 +347,7 @@ function SubscriptionDetail({
     <PaySection
       title={payCopy.t('subscriptionAndInvoiceHistory')}
       action={
-        <Button variant="secondary" onClick={reload}>
+        <Button tone="secondary" onClick={reload}>
           <PayCopy k="refreshSubscription" />
         </Button>
       }
@@ -417,7 +417,7 @@ function SubscriptionDetail({
             <PayState resource={executions.resource} retry={executions.reload} empty={payCopy.t('noExecutionsRecordedForThisSubscription')}>
               {(rows) => (
                 <>
-                  <DataTable
+                  <Grid
                     label={payCopy.t('subscriptionInvoiceExecutions')}
                     headers={[
                       payCopy.t('periodAttempted'),
@@ -431,7 +431,9 @@ function SubscriptionDetail({
                       <tr key={execution.id}>
                         <td>
                           {execution.occurrence}
-                          <small className="lt-hint">{execution.attemptedAt}</small>
+                          <small className="lt-hint">
+                            <Stamp at={execution.attemptedAt} />
+                          </small>
                         </td>
                         <td className="lt-num">
                           {displayAmount(execution.amount)}
@@ -450,7 +452,7 @@ function SubscriptionDetail({
                         </td>
                       </tr>
                     ))}
-                  </DataTable>
+                  </Grid>
                   <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
                 </>
               )}

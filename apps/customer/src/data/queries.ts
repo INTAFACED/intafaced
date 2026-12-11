@@ -1,12 +1,3 @@
-/**
- * The hooks' logic without React: each function wires fetchers, the poller and
- * the pure derivations into a `Source<T>` that a screen reads as `Loadable<T>`.
- * `hooks.ts` is the thin React layer over these, so everything here is testable
- * with a fake client and fake timers.
- *
- * Polling cadence (UI-SPEC §4.2): tickers 10 s, balances 30 s, 24 h derivation
- * and sparklines 60 s. Candles for a chart 30 s. Callers may ask for faster.
- */
 import type { ApiClient } from '../shared/api';
 import { balancesFetcher, marketsFetcher, ohlcvFetcher, tickerFetcher, tickersFetcher } from './fetchers';
 import {
@@ -36,7 +27,6 @@ import type { Candle, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, Ti
 export interface DataEnv {
   poller: Poller;
   api: ApiClient;
-  /** Scopes private data (balances) so one user's numbers can never show for another. */
   userId: string | null;
   now?: () => number;
 }
@@ -45,7 +35,7 @@ export interface IntervalOption {
   intervalMs?: number;
 }
 
-export const INTERVALS = {
+const INTERVALS = {
   markets: 300_000,
   tickers: 10_000,
   ticker: 5_000,
@@ -56,14 +46,10 @@ export const INTERVALS = {
 
 const nowOf = (env: DataEnv) => (env.now ?? Date.now)();
 
-/** Derivation reads this many hourly candles per market (24 h plus the one holding the cut). */
 const DERIVATION_CANDLES = 25;
 const REFUSED_SIGNED_OUT: Loadable<never> = { status: 'refused', code: 'auth.required' };
 
-// ── Sources ─────────────────────────────────────────────────────────────────
-
-/** All spot markets, with `orderable` meaning "can be traded now". */
-export function allMarketsSource(env: DataEnv): Source<MarketRow[]> {
+function allMarketsSource(env: DataEnv): Source<MarketRow[]> {
   return env.poller.source('markets', marketsFetcher(env.api), { intervalMs: INTERVALS.markets });
 }
 
@@ -85,7 +71,6 @@ function hourlySource(env: DataEnv, symbol: string): Source<OhlcvRow[]> {
   });
 }
 
-/** 15 minute candles for the sparkline of a market whose server sparkline is too short to draw (critic M2). */
 function fineSource(env: DataEnv, symbol: string): Source<OhlcvRow[]> {
   const { timeframe, limit } = FINE_SPARKLINE;
   return env.poller.source(`ohlcv:${symbol}:${timeframe}:${limit}`, ohlcvFetcher(env.api, symbol, timeframe, limit), {
@@ -95,7 +80,6 @@ function fineSource(env: DataEnv, symbol: string): Source<OhlcvRow[]> {
 
 const orderableCount = (markets: readonly MarketRow[]) => markets.filter((m) => m.orderable).length;
 
-/** Symbols whose 24 h stats we must derive: derivation allowed (<= 20 orderable markets) and the server did not send them. */
 function symbolsToDerive(raw: Readonly<Record<string, RawTicker>>, markets: readonly MarketRow[]): string[] {
   if (orderableCount(markets) > DERIVATION_MARKET_CAP) return [];
   const open = new Set(markets.filter((m) => m.orderable).map((m) => m.symbol));
@@ -104,7 +88,6 @@ function symbolsToDerive(raw: Readonly<Record<string, RawTicker>>, markets: read
     .sort();
 }
 
-/** 24 h stats for a set of symbols from their hourly candles. A candle series that failed leaves that symbol without stats. */
 function statsFrom(snaps: ReadonlyArray<Loadable<OhlcvRow[]>>, symbols: readonly string[], nowMs: number) {
   const stats = new Map<string, ReturnType<typeof derive24h>>();
   symbols.forEach((symbol, i) => {
@@ -114,12 +97,6 @@ function statsFrom(snaps: ReadonlyArray<Loadable<OhlcvRow[]>>, symbols: readonly
   return stats;
 }
 
-/**
- * Every ticker as a `TickerRow`, with 24 h fields from the server when it sends
- * them and derived from hourly candles otherwise (<= 20 orderable markets).
- * Stays `loading` until the derivation calls have answered, so a percentage
- * never flashes from "—" to a number.
- */
 export function tickersSource(env: DataEnv, options: IntervalOption = {}): Source<Record<string, TickerRow>> {
   const raw = rawTickersSource(env, options.intervalMs ?? INTERVALS.tickers);
   return switchMap(
@@ -146,7 +123,6 @@ export function tickersSource(env: DataEnv, options: IntervalOption = {}): Sourc
   );
 }
 
-/** One market's ticker, polled faster than the list; derives its own 24 h stats whenever the server does not send them. */
 export function tickerSource(env: DataEnv, symbol: string, options: IntervalOption = {}): Source<TickerRow> {
   const raw = env.poller.source(`ticker:${symbol}`, tickerFetcher(env.api, symbol), { intervalMs: options.intervalMs ?? INTERVALS.ticker });
   return switchMap(
@@ -165,7 +141,6 @@ export function tickerSource(env: DataEnv, symbol: string, options: IntervalOpti
   );
 }
 
-/** 24 hourly closes per symbol: the server's own array when it sends one, else derived from candles (<= 20 orderable markets). */
 export function sparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, Decimal[]>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, Decimal[]>>({ status: 'empty' });
@@ -197,7 +172,7 @@ export function sparklinesSource(env: DataEnv, symbols: readonly string[]): Sour
                 fineSnap && fineSnap.status === 'ready'
                   ? closesOf(fineSnap.data, TIMEFRAME_MS[FINE_SPARKLINE.timeframe], FINE_SPARKLINE.limit, nowOf(env))
                   : null;
-              const points = sparklineFor(rawSnap.data[symbol], stats.get(symbol) ?? null, fine);
+              const points = sparklineFor(tickerOf(rawSnap.data, symbol), stats.get(symbol) ?? null, fine);
               if (points) out[symbol] = points;
             }
             return { status: 'ready', data: out, asOf: newestAsOf(all) };
@@ -205,6 +180,10 @@ export function sparklinesSource(env: DataEnv, symbols: readonly string[]): Sour
         },
       ),
   );
+}
+
+function tickerOf(raw: Readonly<Record<string, RawTicker>>, symbol: string): RawTicker | undefined {
+  return raw[symbol] ?? (symbol.includes('-') ? raw[symbol.replace('-', '/')] : undefined);
 }
 
 function needSparkline(raw: Readonly<Record<string, RawTicker>>, wanted: readonly string[], markets: readonly MarketRow[]): string[] {
@@ -215,7 +194,6 @@ function needSparkline(raw: Readonly<Record<string, RawTicker>>, wanted: readonl
     .sort();
 }
 
-/** Open markets whose server sparkline has points, but too few to draw a line that looks like a price (critic M2). */
 function needFineSparkline(raw: Readonly<Record<string, RawTicker>>, wanted: readonly string[], markets: readonly MarketRow[]): string[] {
   if (orderableCount(markets) > DERIVATION_MARKET_CAP) return [];
   const open = new Set(markets.filter((m) => m.orderable).map((m) => m.symbol));
@@ -227,7 +205,6 @@ function needFineSparkline(raw: Readonly<Record<string, RawTicker>>, wanted: rea
     .sort();
 }
 
-/** Biggest 24 h gainers and losers among open markets, one row per coin. */
 export function moversSource(env: DataEnv, limit: number): Source<Movers> {
   return combine([tickersSource(env), allMarketsSource(env)] as const, ([tickers, markets]) => {
     const blocked = blockingState([tickers, markets]);
@@ -243,7 +220,6 @@ export function moversSource(env: DataEnv, limit: number): Source<Movers> {
   });
 }
 
-/** Candles for a chart, one per interval: quiet intervals are forward-filled from the previous close. */
 export function candlesSource(
   env: DataEnv,
   symbol: string,
@@ -274,12 +250,6 @@ const heldNonPar = (balances: Readonly<Record<string, BalanceEntry>>) =>
     ([asset, entry]) => !PAR_ASSETS.has(asset.toUpperCase()) && classOf(asset) === 'crypto' && (dec(entry.total) ?? 0n) > 0n,
   );
 
-/**
- * Est. total value (UI-SPEC §1.2). Balances decide whether prices are needed at
- * all: a wallet of only USDT and USDC needs no market data. When prices are
- * needed and cannot load, the whole summary waits or fails; it never shows a
- * partial total that silently leaves a coin out.
- */
 export function portfolioSource(env: DataEnv): Source<PortfolioSummary> {
   const balances = balancesSource(env);
   return switchMap(

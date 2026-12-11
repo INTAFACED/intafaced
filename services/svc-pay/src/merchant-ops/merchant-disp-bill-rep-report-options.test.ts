@@ -41,7 +41,6 @@ describe('M-rep-01 zoned report periods', () => {
   it('starts the export on the requested day when local midnight is skipped (America/Santiago, 6 Sep 2026)', () => {
     const filters = zonedFilters({}, { fromDay: '2026-09-06', toDay: '2026-09-06', timeZone: 'America/Santiago' }, NOW);
     expect(filters).toEqual({ from: '2026-09-06T04:00:00.000Z', to: '2026-09-07T03:00:00.000Z' });
-    // The last instant of 5 Sep local stays out; the first of 6 Sep is in.
     expect(zonedMidnight('2026-09-06', 'America/Santiago').getTime()).toBe(Date.parse('2026-09-06T04:00:00Z'));
   });
 

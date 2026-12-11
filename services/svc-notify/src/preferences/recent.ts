@@ -1,12 +1,6 @@
-/**
- * One page of the caller's own finished deliveries.
- * `accepted` is `sent` (a transport took it). `abandoned` counts as `failed`.
- * `pending` is still in flight and is not on this page.
- */
-
 import type { DeliveryRecord, DeliveryStatus } from '../channel-store.js';
 
-export const RECENT_DELIVERIES_LIMIT_MAX = 50;
+const RECENT_DELIVERIES_LIMIT_MAX = 50;
 
 export type RecentOutcome = 'sent' | 'refused' | 'failed';
 
@@ -24,7 +18,7 @@ export function clampRecentDeliveriesLimit(limit: number): number {
   return Math.min(limit, RECENT_DELIVERIES_LIMIT_MAX);
 }
 
-export function recentOutcome(status: DeliveryStatus): RecentOutcome | null {
+function recentOutcome(status: DeliveryStatus): RecentOutcome | null {
   if (status === 'accepted') return 'sent';
   if (status === 'refused') return 'refused';
   if (status === 'failed' || status === 'abandoned') return 'failed';
@@ -33,7 +27,6 @@ export function recentOutcome(status: DeliveryStatus): RecentOutcome | null {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The previous page's last delivery id. The timestamp stays in the database. */
 export function encodeRecentCursor(row: { id: string }): string {
   return Buffer.from(row.id, 'utf8').toString('base64url');
 }

@@ -16,14 +16,10 @@ import { ControlService } from './service.js';
 import { ownerAccessPorts } from './access.js';
 import { RESERVE_NOT_ENFORCED } from './reserve.js';
 import { applyChange, FOUNDER_1, migrations, openAdmin, OWNER_A, resetControl, SECRET } from './control.testkit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' };
 
-/**
- * Rolling reserve is not booked. A non-null reserve cannot be saved, an existing
- * one cannot be paid out in full, a cleared one pays the same net as before, and
- * the founder read says the percentage is not enforced.
- */
 describe('rolling reserve fails closed until a ledger recipe exists', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -47,7 +43,7 @@ describe('rolling reserve fails closed until a ledger recipe exists', () => {
     chain = new MemoryChain();
     pay = new PayService(
       sql,
-      ledger,
+      payLedgerOver(ledger),
       new RailRegistry([
         new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }),
         new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
@@ -197,7 +193,7 @@ describe('rolling reserve fails closed until a ledger recipe exists', () => {
     let crashed = false;
     const crashing = new PayService(
       sql,
-      ledger,
+      payLedgerOver(ledger),
       new RailRegistry([
         new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }),
         new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),

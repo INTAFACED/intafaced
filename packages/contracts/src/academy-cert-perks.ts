@@ -1,24 +1,6 @@
 import { z } from 'zod';
 import { rankPerksSchema, type IdentityContract, type RankPerks } from './identity.js';
 
-/**
- * ACADEMY CERT → IDENTITY PERK LAW (TRK-academy.certs).
- *
- * Cross-service product law. Academy's honesty plane (`certs/perk-plane.ts`) is
- * sealed locally; this file is the shared contract identity may import later.
- *
- *   · A cert grant is an XP source, never a perk grant.
- *   · Perks are read only from svc-identity `rank.perks` (§4.1 SoT).
- *   · Neither service holds a certId → perk table (that would be a second book).
- *   · Invent perk money / IFC / fee / balance is refuse-closed.
- *   · An unpriced cert publishes nothing.
- *   · This file carries no amounts, rank thresholds, or a second perk book.
- *
- * Deliberately absent on `IdentityContract`: `certPerk`, `grantCertPerk`,
- * `applyCertMap`. The only write a cert may cause is `rank.awardXp`. The only
- * perk read is `rank.perks`.
- */
-
 export const CERT_PERK_REFUSE_CODE = 'academy.cert_perk_refuse_closed' as const;
 
 export const certPerkInventKindSchema = z.enum([
@@ -45,7 +27,6 @@ export const CERT_PERK_BANNED_PAYLOAD_KEYS = [
 ] as const;
 export type CertPerkBannedPayloadKey = (typeof CERT_PERK_BANNED_PAYLOAD_KEYS)[number];
 
-/** Identity doors a cert-shaped caller must never grow. */
 export const IDENTITY_FORBIDDEN_CERT_PERK_DOORS = ['certPerk', 'grantCertPerk', 'applyCertMap', 'certToPerk', 'certPerkMap'] as const;
 export type IdentityForbiddenCertPerkDoor = (typeof IDENTITY_FORBIDDEN_CERT_PERK_DOORS)[number];
 
@@ -67,7 +48,6 @@ export type CertPerkRefuse = z.infer<typeof certPerkInventRefuseSchema>;
 
 export const certPerkRealSchema = z.object({
   status: z.literal('real'),
-  /** Indirect only: XP → identity rank → rank_thresholds.perks. */
   path: z.literal('identity_rank'),
   sot: z.literal('svc-identity'),
   academyHoldsPerkMoney: z.literal(false),
@@ -106,7 +86,6 @@ export const CERT_PERK_LAW = {
 } as const;
 export type CertPerkLaw = typeof CERT_PERK_LAW;
 
-/** The only identity doors a cert may use. */
 export type CertPerkIdentityDoors = Pick<IdentityContract['rank'], 'awardXp' | 'perks'>;
 
 export type CertPerkIdentityRead =
@@ -153,10 +132,6 @@ export function isCertPerkInventRefuseClosed(decision: CertPerkRefuse): boolean 
   );
 }
 
-/**
- * Grant / progress payloads must not smuggle invent perk money fields.
- * Rank-only / XP-only fields are fine. No amounts are invented here.
- */
 export function assertNoCertPerkMoneyAttachment(payload: unknown): void {
   if (payload == null || typeof payload !== 'object') return;
   const o = payload as Record<string, unknown>;
@@ -191,10 +166,6 @@ export function refuseIdentityUnreadable(): Extract<CertPerkOutcome, { status: '
   };
 }
 
-/**
- * Pure consumer of an identity perk read (or a refuse reason).
- * Callers supply what `rank.perks` returned — this never invents a table.
- */
 export function certPerkFromIdentityRead(read: CertPerkIdentityRead): CertPerkOutcome {
   if (!read.ok) {
     return read.reason === 'unpriced' ? refuseUnpricedCertPerk() : refuseIdentityUnreadable();

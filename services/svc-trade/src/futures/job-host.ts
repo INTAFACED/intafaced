@@ -1,36 +1,28 @@
-/**
- * Futures job host skeleton (trade.futures residual).
- *
- * Wall-clock wrapper ONLY: runs injected tick callbacks on an interval.
- * Does NOT invent marks, rates, positions, or money. Callers pass fully
- * formed tick functions (e.g. () => runFundingTick(...)).
- *
- * Default: stopped. Ops enables intervals via env/config later.
- */
 export interface JobHandle {
-  /** Human name for logs. */
   name: string;
   stop(): void;
 }
 
 export interface JobHost {
-  /** Schedule a tick. intervalMs must be > 0. */
   every(name: string, intervalMs: number, tick: () => void | Promise<void>): JobHandle;
-  /** Stop all scheduled jobs. */
   stopAll(): void;
-  /** Currently running job names. */
   list(): string[];
 }
 
+import { isRateLimitError } from '../venue/venue-capabilities.js';
+
+const DEFAULT_MAX_RATE_LIMIT_BACKOFF_MS = 15 * 60_000;
+
 export function createJobHost(opts?: {
-  /** Inject setInterval/clearInterval for tests. */
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
-  /** Called on tick rejection (never swallows invent). */
+  now?: () => number;
+  maxRateLimitBackoffMs?: number;
   onError?: (name: string, err: unknown) => void;
 }): JobHost {
   const setI = opts?.setIntervalFn ?? setInterval;
   const clearI = opts?.clearIntervalFn ?? clearInterval;
+  const now = opts?.now ?? Date.now;
   const onError = opts?.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err));
   const timers = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -40,13 +32,30 @@ export function createJobHost(opts?: {
       if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new Error('intervalMs must be > 0');
       if (timers.has(name)) throw new Error(`job already scheduled: ${name}`);
 
+      const maxBackoffMs = opts?.maxRateLimitBackoffMs ?? Math.max(intervalMs * 16, DEFAULT_MAX_RATE_LIMIT_BACKOFF_MS);
       let running = false;
+      let rateLimitStreak = 0;
+      let backoffUntil = 0;
       const id = setI(() => {
-        if (running) return; // skip overlap — no invent backlog
+        if (running) return;
+        if (backoffUntil > now()) return;
         running = true;
         return Promise.resolve()
           .then(() => tick())
-          .catch((err) => onError(name, err))
+          .then(
+            () => {
+              rateLimitStreak = 0;
+              backoffUntil = 0;
+            },
+            (err) => {
+              if (isRateLimitError(err)) {
+                rateLimitStreak += 1;
+                const waitMs = Math.min(intervalMs * 2 ** rateLimitStreak, maxBackoffMs);
+                backoffUntil = now() + waitMs;
+              }
+              onError(name, err);
+            },
+          )
           .finally(() => {
             running = false;
           });

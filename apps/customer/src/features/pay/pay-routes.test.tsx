@@ -1,12 +1,11 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// TEST data only: nobody here is real. The two reads the access provider makes are answered from `answers`.
 const ME = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const answers: { myAccess: unknown; merchant: unknown } = { myAccess: null, merchant: null };
@@ -19,7 +18,9 @@ vi.mock('../../shared/resource', () => ({
 }));
 
 import { PayRoutes } from './PayRoutes';
-import { featureById, isFeatureLive } from '../../app/feature-registry';
+import betaScreens from '../../app/beta-screens.json';
+import { betaRoomList, betaShownHref } from '../../app/beta-volt';
+import { rooms } from '../../app/navigation';
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const owner = {
@@ -36,11 +37,6 @@ const owner = {
   pricingVisibility: 'full',
 };
 
-/**
- * The normal app renders `<PayRoutes path>` under a signed-in session and nothing else: no `PayBusinessProvider` is mounted
- * anywhere. These pin that a signed-in person reaches the business rooms that way, and that someone with no business account
- * gets the one calm state with a way to start setup.
- */
 describe('/pay rooms through the normal app (no PayBusinessProvider)', () => {
   it('shows "No business account yet" with Start setup to a signed-in person with no business', () => {
     answers.myAccess = ready({ memberships: [] });
@@ -72,9 +68,27 @@ describe('/pay rooms through the normal app (no PayBusinessProvider)', () => {
       expect(out, path).not.toMatch(/No verified business account|Page not found|restricted/i);
     }
   });
+});
 
-  it('is listed as live in the feature registry, since its rooms open without a separate business provider', () => {
-    expect(featureById('business-pay')?.status).toBe('live');
-    expect(isFeatureLive('business-pay')).toBe(true);
+describe('/pay/developer in the beta build', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws the developer keys room at /pay/developer, never a blank room, when the beta keeps the keys address off', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(betaShownHref('/pay/developer/keys')).toBe('/pay/developer');
+    answers.myAccess = ready({ memberships: [owner] });
+    answers.merchant = ready({
+      id: MERCHANT,
+      userId: ME,
+      mode: 'gateway',
+      status: 'active',
+      kybStatus: 'approved',
+      kybRef: null,
+      feeBps: null,
+    });
+    const out = renderToString(<PayRoutes path="/pay/developer" />);
+    expect(out).toContain('Business navigation');
+    expect(out).toContain('API keys');
+    expect(out).not.toMatch(/Page not found/);
   });
 });

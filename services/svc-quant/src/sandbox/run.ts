@@ -28,18 +28,11 @@ export type SandboxRunResult = SimulatedPerformanceStamp & {
   readonly pnl: string;
   readonly fills: PaperFill[];
   readonly positions: { symbol: string; qty: string }[];
-  /** Every order's events in the order they happened (AL-orders-01). */
   readonly events: OrderEvent[];
-  /** A reversal's legs, each checked on its own (AL-orders-02). */
   readonly legs: ReverseLeg[];
-  /** The TEST price path resting limits met after the script, per symbol: a fixture, never a feed. */
   readonly ticks: { label: 'TEST'; path: Record<string, string[]> };
   readonly venue: 'internal';
   readonly venueVault: 'unset' | 'set';
-  /**
-   * The limits this run met, the same for every language (AL-limits-02; J-algo-dev-16 #1): the plan's wall-clock, memory
-   * and output caps and the isolate's operation and source ceilings.
-   */
   readonly limits: {
     readonly wallClockMs: number | null;
     readonly memoryBytes: number | null;
@@ -54,7 +47,6 @@ export interface SandboxDeps {
   readonly venueVaultSet: boolean;
   readonly limits: IsolateLimits;
   readonly marks?: Readonly<Record<string, string>>;
-  /** QUANT_PAPER_FEE_BPS, the paper book's fee in basis points. Blank refuses every order `quant.paper_fee_unset`. */
   readonly paperFeeBps?: string | null;
 }
 

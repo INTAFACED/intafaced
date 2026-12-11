@@ -1,11 +1,3 @@
-//! The HTTP server answers every connection opened at once, while the others stay open (#9432).
-//!
-//! tiny_http gives each open connection a pool thread for as long as it stays open. Its pool used to read "an idle thread
-//! is waiting" from a count that a woken thread lowers only once it holds the lock again, so connections that arrived
-//! together were queued behind threads that were already taken, and each waited until some other connection closed. The
-//! edge keeps an idle connection for 4 s, so the console's parallel reads reached svc-academy one every 4 s and its 8 s
-//! bound gave up on the third ("svc-academy did not answer", J-academy-12 #6 and #1). Here no connection ever closes
-//! until every one has its answer, so a connection left in the queue is never answered and the test fails on it.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -37,16 +29,12 @@ impl Door for Plain {
     }
 }
 
-/// More connections at once than the pool keeps idle threads (4) or the server has workers (16).
 const AT_ONCE: usize = 100;
-/// Far below the 4 s a stalled connection waited for another to close.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 
 #[test]
 fn every_connection_opened_at_once_is_answered_while_the_others_stay_open() {
     for round in 0..5 {
-        // Every connection is made, and has asked, before the server takes the first: they wait in the listen queue
-        // and the server's accept thread hands them to its pool back to back, as when a page's parallel reads arrive.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let mut conns: Vec<TcpStream> = (0..AT_ONCE)
@@ -70,7 +58,6 @@ fn every_connection_opened_at_once_is_answered_while_the_others_stay_open() {
         std::thread::scope(|s| {
             s.spawn(|| serve(&server, &app, &log, &telemetry, &stop));
 
-            // No connection closes until every one has its answer.
             let deadline = Instant::now() + ANSWER_WITHIN;
             let mut unanswered = Vec::new();
             for (i, conn) in conns.iter_mut().enumerate() {

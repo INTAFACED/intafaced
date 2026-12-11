@@ -22,7 +22,6 @@ use crate::engine::MatchingEngine;
 use crate::engine::venue::{Switch, SwitchCmd};
 use crate::errors;
 
-/// What a founder brake's key was first used for (`fingerprint`): the action, the market and the approval's ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Fingerprint {
     action_type: &'static str,
@@ -31,7 +30,6 @@ struct Fingerprint {
     operation_id: String,
 }
 
-/// `founderIdem`: each idempotency key, trimmed, with the request it was first used for and the answer it got.
 #[derive(Debug, Default)]
 pub struct FounderKeys(Mutex<HashMap<String, (Fingerprint, Response)>>);
 
@@ -64,8 +62,6 @@ pub fn serve(
     Outcome::Answer(brake(cfg, keys, switch, action_type, user_id, body, engine))
 }
 
-/// `matchingInFlightRead(engine, asOf)`: the venue halt, the markets, the halted ones and the resting count. The
-/// Rust engine always holds all three, so no `*Code` names an unreadable one.
 fn in_flight(engine: &MatchingEngine, as_of: Instant) -> Json {
     let markets = engine.markets();
     let halted: Vec<Json> = markets
@@ -101,7 +97,6 @@ fn brake(
     engine: &mut MatchingEngine,
 ) -> Response {
     let text = |k: &str| body.get(k).as_str();
-    // The door's input check has let in only a key of 8 to 200 characters after a trim.
     let key = js_trim(text("idempotencyKey").unwrap_or_default()).to_owned();
     let per_market = switch.per_market();
     let market_id = if per_market {
@@ -111,7 +106,6 @@ fn brake(
     };
     let fingerprint = Fingerprint {
         action_type,
-        // `parsed.data.marketId ?? ''`: the venue brakes fingerprint a market the body names, and ignore it.
         market_id: text("marketId").unwrap_or_default().to_owned(),
         approval_id: text("approvalId").unwrap_or_default().to_owned(),
         operation_id: text("operationId").unwrap_or_default().to_owned(),

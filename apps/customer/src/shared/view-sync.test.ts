@@ -6,7 +6,6 @@ import { createViewSync } from './view-sync';
 
 type Sent = { value: UiViewValue; ifVersion: number; clientRequestId: string };
 
-/** The account side of the identity door: one record, compare-and-set on the version, a receipt per request id. */
 function accountServer(initial?: { version: number; value: UiViewValue }) {
   let version = initial?.version ?? 0;
   let value: UiViewValue | null = initial?.value ?? null;
@@ -50,6 +49,20 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
       afterWrite?.();
       return { ok: true as const, data: { namespace: input.namespace, version, value, outcome: 'stored' } };
     },
+    call(
+      this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+      record: { kind: string; module: string; path: string; output: unknown },
+      input?: unknown,
+      opts?: unknown,
+    ) {
+      return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+        record.module,
+        record.path,
+        input,
+        record.output,
+        opts,
+      ]);
+    },
   } as unknown as ApiClient;
   return {
     api,
@@ -58,7 +71,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
     offline,
     hooks,
     record: () => ({ version, value }),
-    /** Another device writes. */
     external(next: UiViewValue) {
       version += 1;
       value = next;
@@ -66,7 +78,6 @@ function accountServer(initial?: { version: number; value: UiViewValue }) {
   };
 }
 
-/** A device's own copy of the view, as the app keeps it. */
 function device(start: Partial<Preferences> = {}) {
   let copy = {
     layoutMode: 'pro',
@@ -245,9 +256,48 @@ describe('account view sync', () => {
     const view = sync(server, phone);
     server.hooks.onRead = () => phone.set({ layoutMode: 'simple', hideBalances: false });
     expect(await view.pull()).toBe('synced');
-    // The account holds hideBalances, so it wins; it holds no layoutMode, so the choice made during the read is kept and sent.
     expect(phone.get()).toMatchObject({ layoutMode: 'simple', hideBalances: true });
     expect(await view.push()).toBe('synced');
     expect(server.record().value).toEqual({ hideBalances: true, layoutMode: 'simple' });
+  });
+});
+
+describe('the desk’s display fields on the account view record', () => {
+  it('writes accessible colours and the two sounds into the record, sounds as one object, and a second device reads them back', async () => {
+    const server = accountServer({ version: 1, value: { theme: 'dark' } });
+    const laptop = device({ accessibleColours: false, soundLoading: false, soundTrading: false });
+    const view = sync(server, laptop);
+    expect(await view.pull()).toBe('synced');
+    laptop.set({ accessibleColours: true, soundTrading: true });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', accessibleColours: true, sounds: { trading: true } });
+    laptop.set({ soundLoading: true });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', accessibleColours: true, sounds: { trading: true, loading: true } });
+
+    const phone = device({ accessibleColours: false, soundLoading: false, soundTrading: false });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ accessibleColours: true, soundLoading: true, soundTrading: true });
+  });
+
+  it('leaves a sound the account never set as this device has it', async () => {
+    const server = accountServer({ version: 2, value: { sounds: { loading: true } } });
+    const phone = device({ soundLoading: false, soundTrading: true });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ soundLoading: true, soundTrading: true });
+  });
+
+  it('writes the desk’s single keys turned off into the record, and a second device reads them off', async () => {
+    const server = accountServer({ version: 1, value: { theme: 'dark' } });
+    const laptop = device({ deskKeys: true });
+    const view = sync(server, laptop);
+    expect(await view.pull()).toBe('synced');
+    laptop.set({ deskKeys: false });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', deskKeys: false });
+
+    const phone = device({ deskKeys: true });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ deskKeys: false });
   });
 });

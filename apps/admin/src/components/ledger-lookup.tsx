@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
+import { useHydrated } from '@/lib/use-hydrated';
 import { formatWhen } from '@/lib/as-of';
 import { LedgerReversal } from '@/components/ledger-reversal';
 import { lookupQuery, lookupRefusal, type LedgerLookupAnswer, type LedgerLookupQuery, type LedgerTransaction } from '@/lib/ledger-lookup';
@@ -13,22 +15,14 @@ type View =
   | { readonly kind: 'answer'; readonly answer: LedgerLookupAnswer; readonly readAt: string }
   | { readonly kind: 'refused'; readonly code: string | null; readonly status: number };
 
-/**
- * Look up one ledger transaction by its id, or trace a business key to the transaction it booked (J-ops-console-03).
- * The read runs as the signed-in founder, and svc-ledger records each lookup under them before it reads. A transaction
- * shows its place in the ledger's log, its reference, request and ledger times and its audit entry, and every posting
- * with where the value came from or went and the account's balance before and after it; the transaction id and the business key each lead to the
- * other lookup. `initial` (from `/ledger?txId=` or `?businessKey=`, the cross-desk search's link back) is looked up once on
- * opening, as a new recorded read.
- */
 export function LedgerLookup({ initial = null, userId = null }: { initial?: LedgerLookupQuery | null; userId?: string | null }) {
   const [mode, setMode] = useState<Mode>(initial && 'txId' in initial ? 'txId' : 'businessKey');
   const [typed, setTyped] = useState(initial ? ('txId' in initial ? initial.txId : initial.businessKey) : '');
   const [view, setView] = useState<View>({ kind: 'idle' });
   const query = lookupQuery(mode, typed);
   const opened = useRef(false);
+  const hydrated = useHydrated();
 
-  /** `quiet`: read again in place (after a reversal posted), keeping the transaction on screen until the answer comes. */
   const run = async (nextMode: Mode, value: string, quiet = false) => {
     const next = lookupQuery(nextMode, value);
     if (!next) return;
@@ -49,12 +43,11 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
     }
   };
 
-  useEffect(() => {
+  useResource(async () => {
     if (opened.current || !initial) return;
     opened.current = true;
     void run('txId' in initial ? 'txId' : 'businessKey', 'txId' in initial ? initial.txId : initial.businessKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
+  }, 'ledger-lookup:opening');
 
   const follow = (nextMode: Mode, value: string) => {
     setMode(nextMode);
@@ -76,32 +69,34 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
         Find one booked transaction by its id, or trace a business key (for example a deposit’s key) to the transaction it booked. Each
         lookup is recorded under your name before the ledger reads it.
       </p>
-      <form onSubmit={submit} className="adm-stack">
-        <label className="adm-field">
-          Look up by
-          <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-            <option value="businessKey">Business key</option>
-            <option value="txId">Transaction id</option>
-          </select>
-        </label>
-        <label className="adm-field">
-          {mode === 'txId' ? 'Transaction id' : 'Business key'}
-          <input
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={mode === 'txId' ? 36 : 512}
-          />
-        </label>
-        {typed.trim() !== '' && !query && (
-          <p className="adm-subtle" role="status">
-            {mode === 'txId' ? 'A transaction id is a UUID.' : 'A business key is 1 to 512 characters.'}
-          </p>
-        )}
-        <button type="submit" disabled={!query || view.kind === 'reading'}>
-          Look up
-        </button>
+      <form onSubmit={submit}>
+        <fieldset className="adm-stack dk-fieldset" disabled={!hydrated} data-testid="ledger-lookup-controls">
+          <label className="adm-field">
+            Look up by
+            <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+              <option value="businessKey">Business key</option>
+              <option value="txId">Transaction id</option>
+            </select>
+          </label>
+          <label className="adm-field">
+            {mode === 'txId' ? 'Transaction id' : 'Business key'}
+            <input
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              spellCheck={false}
+              autoComplete="off"
+              maxLength={mode === 'txId' ? 36 : 512}
+            />
+          </label>
+          {typed.trim() !== '' && !query && (
+            <p className="adm-subtle" role="status">
+              {mode === 'txId' ? 'A transaction id is a UUID.' : 'A business key is 1 to 512 characters.'}
+            </p>
+          )}
+          <button type="submit" disabled={!query || view.kind === 'reading'}>
+            Look up
+          </button>
+        </fieldset>
       </form>
       {view.kind === 'reading' && <p className="adm-subtle">Reading the ledger…</p>}
       {view.kind === 'refused' && (
@@ -134,7 +129,6 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
   );
 }
 
-/** One booked transaction and its postings. With `onFollow`, the id and the key each run the other lookup; without, they are text. */
 export function TransactionView({
   transaction,
   readAt,
@@ -144,7 +138,6 @@ export function TransactionView({
   transaction: LedgerTransaction;
   readAt: string;
   onFollow?: (mode: Mode, value: string) => void;
-  /** With it, the operator reversal control for this transaction (OPS-ledger-desk-02): the founder and what to do after a post. */
   reversal?: { readonly userId: string; readonly onChanged: () => void };
 }) {
   const openTx = onFollow ? (id: string) => onFollow('txId', id) : undefined;

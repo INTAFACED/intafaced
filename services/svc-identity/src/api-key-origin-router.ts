@@ -12,6 +12,7 @@ import {
 import { ApiKeyOriginError, bindApiKeyOriginAllowlist, normalizeOrigin } from './auth/auth-service-origin.js';
 import { unbindApiKeyOriginAllowlist } from './auth/unbind-api-key-origin.js';
 import { mintApiKeyWithOriginAllowlist } from './auth/mint-api-key-origin.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 
 async function currentList(sql: Queryable, userId: string, keyId: string): Promise<string[]> {
@@ -21,10 +22,6 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.domain_whitelist ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint (not nested under apiKeys) so mergeRouters cannot
- * replace apiKeys.exchange. identity:write. Invalid origins refuse.
- */
 export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyOriginAllowlist: scopedProcedure('identity:write')
@@ -109,6 +106,7 @@ export function createApiKeyOriginRouter(sql: Sql, minter: ApiKeyMinter, gate: A
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyWithOriginAllowlist(scope, scope.tx, {
               userId: ctx.principal.userId,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { authoredRefusal, type ApiResult } from './api';
 
 export type Resource<T> =
@@ -31,5 +31,10 @@ export function useResource<T>(
       });
     return () => controller.abort();
   }, [effectiveKey]);
-  return { resource: state.key === effectiveKey ? state.resource : { status: 'loading' }, reload: () => setRevision((value) => value + 1) };
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  return { resource: state.key === effectiveKey ? state.resource : { status: 'loading' }, reload };
+}
+
+export function held<T>(): Promise<ApiResult<T>> {
+  return new Promise<ApiResult<T>>(() => {});
 }

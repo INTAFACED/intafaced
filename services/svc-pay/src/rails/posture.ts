@@ -1,5 +1,6 @@
 import { MemoryBroadcastStore, type BroadcastStore } from './broadcast-store.js';
-import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import { MemoryDepositAddressStore, type DepositAddressStore } from './deposit-address-store.js';
+import { parseAmount, parseCustodyLayer, type Amount } from '@intafaced/ledger-client';
 import { MemoryChain, UnconfiguredChain, type CryptoChainPort, type MemoryChainPace } from './chain-port.js';
 import { parseEvmAssets } from './evm-assets.js';
 import { EvmLiveChain } from './evm-chain.js';
@@ -231,7 +232,7 @@ export function assertRailPosture(rails: RailRegistry, env: Record<string, strin
 /**
  * THIS RAIL IS NOT LIVE, AND HERE IS WHICH KIND OF NOT-LIVE IT IS.
  *
- * ── WHY THE CLASS KEEPS ITS NAME AND GAINS A `reason` ───────────────────────
+ * ── WHY THE CLASS KEEPS ITS NAME AND GAINS A `reason`
  *
  * `pay.rail_not_live` was always the accurate code; `SandboxRailRefusal` was the
  * accurate NAME only while `sandbox` was the only way to be not-live. Now that
@@ -318,8 +319,6 @@ export function assertRailMayMoveValue(adapter: RailAdapter, capability: RailCap
   if (adapter.mode === 'live') return;
   throw new SandboxRailRefusal(adapter.id, capability);
 }
-
-// ── THE PUBLIC INBOUND GATE ──────────────────────────────────────────────────
 
 export type PublicCheckoutUnavailableReason = 'sandbox' | 'absent' | 'none-configured' | 'unhealthy' | 'psp-unset';
 
@@ -560,10 +559,11 @@ export function defaultChainFor(
   broadcasts?: BroadcastStore,
   signer?: EvmSigner,
   deposits?: DepositAddressSource,
+  depositAddresses?: DepositAddressStore,
 ): CryptoChainPort {
   // Read first, so a TEST pace set beside a live chain, or in staging or prod, refuses to boot instead of being ignored.
   const pace = memoryChainPaceFromEnv(env);
-  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits);
+  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits, depositAddresses);
   if (live) {
     if (Object.keys(pace).length > 0)
       throw new Error(
@@ -699,11 +699,18 @@ function depositSourceFromEnv(env: Record<string, string | undefined>, appEnv: s
   return TestnetDepositAddresses.default();
 }
 
+/**
+ * The live chain from settings, or null with no node URL. With the custody layer off (the launch model; unset is off, as
+ * svc-ledger reads it) and no signer or deposit source chosen, the chain is watch-only: it watches a business's own
+ * wallet, every send refuses `pay.signer_unset` and every address of ours `pay.deposit_source_unset`. A signer or source
+ * that is chosen is checked as before, and with custody on a missing one refuses to boot.
+ */
 export function tryLiveChainFromEnv(
   env: Record<string, string | undefined> = process.env,
   broadcasts?: BroadcastStore,
   injectedSigner?: EvmSigner,
   injectedDeposits?: DepositAddressSource,
+  depositAddresses?: DepositAddressStore,
 ): EvmLiveChain | null {
   const rpcUrl = env.PAY_CRYPTO_RPC_URL?.trim();
   if (!rpcUrl) return null;
@@ -752,13 +759,15 @@ export function tryLiveChainFromEnv(
     );
   }
 
-  const signer = injectedSigner ?? signerFromEnv(env, appEnv);
-  const deposits = injectedDeposits ?? depositSourceFromEnv(env, appEnv);
+  const watchOnly = parseCustodyLayer(env.LEDGER_CUSTODY_LAYER) === 'off';
+  const signer = injectedSigner ?? (watchOnly && !env.PAY_CRYPTO_SIGNER?.trim() ? null : signerFromEnv(env, appEnv));
+  const deposits = injectedDeposits ?? (watchOnly && !env.PAY_CRYPTO_DEPOSIT_SOURCE?.trim() ? null : depositSourceFromEnv(env, appEnv));
 
   return new EvmLiveChain({
     rpcUrl,
     chainId,
     deposits,
+    depositAddresses: depositAddresses ?? new MemoryDepositAddressStore(),
     signer,
     assets: parseEvmAssets(assetsRaw!),
     broadcasts: broadcasts ?? new MemoryBroadcastStore(),

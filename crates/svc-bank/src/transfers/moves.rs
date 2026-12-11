@@ -5,8 +5,8 @@
 //! (`transfers/booked-transfer.ts`). The router's half: the destination gate (`router/shared.ts` `gateDestination`,
 //! `hideDestinationDetail`) and the caller's own figures on a refusal for too little money (`insufficient-funds.ts`).
 //!
-//! The money posts through svc-ledger's `bankTransfer` recipe (`post_recipe`), or, when the partner bank holds both
-//! people's money, as ONE partner move under the same business key. If this crashes after the post and before the
+//! The money posts through svc-ledger's `bankTransfer` recipe ([`post_customer`]), or, when the partner bank holds
+//! both people's money, as ONE partner move under the same business key. If this crashes after the post and before the
 //! answer, nobody's funds are stranded: the movement is booked under its key and a retry with the same id is answered
 //! with it.
 
@@ -23,15 +23,12 @@ use crate::partner::{Move, MoveRequest, refuse};
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{self, Space, archived, in_tx, lock_end, pg, with};
 
-/// `RECIPIENT_CANNOT_RECEIVE_MESSAGE`: one sentence for an unknown, frozen and closed recipient.
 pub const RECIPIENT_CANNOT_RECEIVE_MESSAGE: &str = "This recipient cannot receive payments";
 
-/// `bankTransferKey(space, transferId, occurrence)`: `bank.transfer.<space>:<id>:<occurrence>`.
 pub fn bank_transfer_key(key_space: &str, transfer_id: &str, occurrence: i64) -> String {
     format!("bank.transfer.{key_space}:{transfer_id}:{occurrence}")
 }
 
-/// `KEY_SPACE_KIND`: the transfer kind each key space goes with.
 fn kind_of(key_space: &str) -> &'static str {
     if key_space == "sched" {
         "scheduled"
@@ -57,7 +54,6 @@ pub fn assert_can_receive(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `assertCanSend`: the same read for the sending side, refused as `bank.sender_cannot_send`.
 pub fn assert_can_send(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     match assert_can_receive(d, user_id) {
         Err(Refusal::Bank(e)) if e.row.code == "bank.recipient_cannot_receive" => Err(refuse(
@@ -68,7 +64,6 @@ pub fn assert_can_send(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `resolveForDebit`: a space a money path takes value out of, refusing an archived or locked one.
 pub fn resolve_for_debit(
     c: &mut impl GenericClient,
     space_id: &str,
@@ -87,9 +82,6 @@ pub fn resolve_for_debit(
     Ok(s)
 }
 
-/// `resolveForCredit`: a space a money path credits, refusing an archived one and a recipient who cannot receive.
-/// Crediting the acting person's own space asks identity nothing. `already_booked` answers a retry whose instruction
-/// already posted while the recipient could receive: it is answered with the original, never refused.
 pub fn resolve_for_credit(
     d: &Deps<'_>,
     c: &mut impl GenericClient,
@@ -118,7 +110,6 @@ pub fn resolve_for_credit(
     }
 }
 
-/// `findPrimary`: the person's live main space in an asset, or none. Invents nothing.
 pub fn find_primary(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -140,7 +131,6 @@ pub fn find_primary(
     rows.first().map(Space::from_row).transpose()
 }
 
-/// `primaryForCredit`: the main space of a person being paid by id; made here, after identity says they may receive.
 pub fn primary_for_credit(
     d: &Deps<'_>,
     user_id: &str,
@@ -157,7 +147,6 @@ pub fn primary_for_credit(
     with(d.store, |c| space::ensure_primary(c, id, asset_id)).map(Some)
 }
 
-/// `TransferMessageInput`.
 pub struct Message<'a> {
     pub transfer_id: &'a str,
     pub key_space: &'a str,
@@ -173,9 +162,6 @@ fn message_conflict(text: &str) -> Refusal {
 
 const RETRY_DIFFERENT: &str = "A retry of this transfer used a different note or reference";
 
-/// `bindTransferMessage`: the note and reference bind to the transfer id before anything moves. A retry with other
-/// words, or words added to a transfer that already completed without them, refuses `bank.transfer_message_conflict`.
-/// `booked` says whether the transfer's key is already booked.
 pub fn bind_message(
     d: &Deps<'_>,
     m: &Message<'_>,
@@ -221,7 +207,6 @@ pub fn bind_message(
         Ok(())
     });
     match written {
-        // A racing first write of the same id: the row it wrote decides.
         Err(Refusal::Other(e)) if e.contains("23505") || e.contains("duplicate key") => {
             let rows = with(d.store, |c| {
                 c.query(
@@ -239,7 +224,6 @@ pub fn bind_message(
     }
 }
 
-/// `attachTransferMessageTx`: the transaction the words show on, once it is known.
 pub fn attach_message_tx(d: &Deps<'_>, transfer_id: &str, tx_id: &str) -> Result<(), Refusal> {
     with(d.store, |c| {
         c.execute(
@@ -251,7 +235,6 @@ pub fn attach_message_tx(d: &Deps<'_>, transfer_id: &str, tx_id: &str) -> Result
     })
 }
 
-/// `bookedTransferMatches`: the receipt is this movement, two legs, `amount` out of `from` and into `to`.
 pub fn booked_matches(
     d: &Deps<'_>,
     receipt: &LedgerTx,
@@ -287,7 +270,6 @@ pub fn booked_matches(
     Ok(leg("credit", &from_id, &from.asset_id) && leg("debit", &to_id, &to.asset_id))
 }
 
-/// `BookedTransferConflict`.
 pub fn booked_conflict(transfer_id: &str) -> Refusal {
     refuse(
         "bank.personal_transfer_conflict",
@@ -297,7 +279,6 @@ pub fn booked_conflict(transfer_id: &str) -> Refusal {
     )
 }
 
-/// `partnerCustodyMismatch`.
 pub fn custody_mismatch() -> Refusal {
     refuse(
         "bank.partner_custody_mismatch",
@@ -305,7 +286,6 @@ pub fn custody_mismatch() -> Refusal {
     )
 }
 
-/// `partnerPathNotBuilt`.
 pub fn partner_path_not_built() -> Refusal {
     refuse(
         "bank.partner_path_not_built",
@@ -317,9 +297,10 @@ pub fn partner_path_not_built() -> Refusal {
 /// words, its code as the cause.
 pub const LEDGER_INSUFFICIENT: &str = "ledger.insufficient_funds";
 
-/// A failed post as the TypeScript client throws it: too little money is the ledger's own typed refusal; any other is a
-/// `LedgerError`, which the guard answers as an opaque failure.
 pub fn post_refusal(f: &PostFailure) -> Refusal {
+    if f.code() == Some(super::NO_PARTNER_BANK) {
+        return refuse(super::NO_PARTNER_BANK, f.message());
+    }
     if f.insufficient() {
         return Refusal::Trpc(TrpcError::caused(
             "BAD_REQUEST",
@@ -335,8 +316,25 @@ pub fn is_ledger_insufficient(r: &Refusal) -> bool {
     matches!(r, Refusal::Trpc(e) if e.cause.as_deref() == Some(LEDGER_INSUFFICIENT))
 }
 
-/// `recipes.bankTransfer` on svc-ledger's recipe door: `amount` out of `from` and into `to` under
-/// `bank.transfer.<keySpace>:<transferId>:<occurrence>`.
+/// The slice's one door to svc-ledger's recipes: every recipe it posts moves a customer balance, so with the custodial
+/// layer off the post is refused `bank.no_partner_bank` on the only attempt, before svc-ledger is asked. A free
+/// function in a posting site, so `pnpm scan:custody` reads each recipe named at its calls.
+pub fn post_customer(
+    d: &Deps<'_>,
+    recipe: &str,
+    input: &service_kit::json::Json,
+    key: &str,
+) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
+    if d.partner.custody_layer != "on" {
+        return Err(crate::spaces::ports::PostFailure::Coded {
+            code: super::NO_PARTNER_BANK.to_owned(),
+            message: super::NO_PARTNER_BANK_MESSAGE.to_owned(),
+            attempts: 1,
+        });
+    }
+    d.ledger.post_recipe(recipe, input, key)
+}
+
 pub fn post_bank_transfer(
     d: &Deps<'_>,
     transfer_id: &str,
@@ -355,14 +353,14 @@ pub fn post_bank_transfer(
         ("kind", Json::str(kind_of(key_space))),
         ("keySpace", Json::str(key_space)),
     ]);
-    d.ledger.post_recipe(
+    post_customer(
+        d,
         "bankTransfer",
         &input,
         &bank_transfer_key(key_space, transfer_id, occurrence),
     )
 }
 
-/// What a move asks for.
 pub struct MoveAsk<'a> {
     pub transfer_id: &'a str,
     pub from_space_id: &'a str,
@@ -370,11 +368,9 @@ pub struct MoveAsk<'a> {
     pub amount: Amount,
     pub note: Option<&'a str>,
     pub reference: Option<&'a str>,
-    /// `own` (the default) or `p2p`: the two never share a key.
     pub key_space: &'a str,
 }
 
-/// How the move was made: on the ledger, or by the partner bank that holds the money.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(
     clippy::large_enum_variant,
@@ -385,7 +381,6 @@ pub enum Made {
     Partner(Move),
 }
 
-/// `TransferResult` / `PartnerTransferResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moved {
     pub transfer_id: String,
@@ -403,13 +398,10 @@ impl Moved {
     }
 }
 
-/// `transfer`: a move whose caller records the ledger transaction, so a partner-held side refuses by name.
 pub fn transfer(d: &Deps<'_>, ask: &MoveAsk<'_>) -> Result<Moved, Refusal> {
     move_between(d, ask, false)
 }
 
-/// A move that failed: the refusal, and svc-ledger's own failure when the post itself failed, so a caller can tell a
-/// refusal that proves nothing was booked from one that may yet land (`provesPostNotCommitted`).
 #[derive(Debug)]
 pub struct Failed {
     pub refusal: Refusal,
@@ -425,7 +417,6 @@ impl From<Refusal> for Box<Failed> {
     }
 }
 
-/// `moveBetweenSpaces` (`partner_allowed`) and `move`.
 pub fn move_between(
     d: &Deps<'_>,
     ask: &MoveAsk<'_>,
@@ -434,7 +425,6 @@ pub fn move_between(
     move_between_outcome(d, ask, partner_allowed).map_err(|f| f.refusal)
 }
 
-/// [`move_between`], keeping svc-ledger's failure when the post failed.
 pub fn move_between_outcome(
     d: &Deps<'_>,
     ask: &MoveAsk<'_>,
@@ -506,6 +496,7 @@ pub fn move_between_outcome(
             made: Made::Partner(moved),
         });
     }
+    super::custody_guard(d)?;
     bind_message(
         d,
         &Message {
@@ -535,7 +526,6 @@ pub fn move_between_outcome(
             post: Some(f),
         })
     })?;
-    // A ledger answering a reused key with the ORIGINAL transaction: never report this one booked unless it is this move.
     if !booked_matches(d, &tx, &from_account, &to_account, ask.amount)? {
         return Err(booked_conflict(ask.transfer_id).into());
     }
@@ -550,7 +540,6 @@ pub fn move_between_outcome(
     })
 }
 
-/// `transferToUser`: a send to another person's main space under the `p2p` key, on the ledger or as one partner move.
 pub fn transfer_to_user(
     d: &Deps<'_>,
     transfer_id: &str,
@@ -562,7 +551,6 @@ pub fn transfer_to_user(
         .map_err(|f| f.refusal)
 }
 
-/// [`transfer_to_user`], keeping svc-ledger's failure when the post failed.
 pub fn transfer_to_user_outcome(
     d: &Deps<'_>,
     transfer_id: &str,
@@ -599,14 +587,10 @@ pub fn transfer_to_user_outcome(
     )
 }
 
-/// `NO_SUCH_DESTINATION`, from its one construction site.
 pub fn no_such_destination() -> Refusal {
     Refusal::Trpc(TrpcError::plain("NOT_FOUND", "No such space"))
 }
 
-/// `gateDestination`: what the caller may be told about the destination. Their own space: everything (`true`). Anyone
-/// else's: one answer for missing, archived and of another asset; a viewer of that shared pot adds nothing; else the
-/// move proceeds and a later refusal is flattened by [`hide_destination_detail`] (`false`).
 pub fn gate_destination(
     d: &Deps<'_>,
     caller: &str,
@@ -629,7 +613,6 @@ pub fn gate_destination(
     })
 }
 
-/// `hideDestinationDetail`: a refusal that could only be about someone else's space reads as no such space.
 pub fn hide_destination_detail(r: Refusal) -> Refusal {
     match &r {
         Refusal::Bank(e)

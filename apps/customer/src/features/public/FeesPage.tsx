@@ -1,18 +1,14 @@
 // volt-room: /fees
 import { useMemo, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { VenueFees } from './VenueFees';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
 import type { Loadable } from '../../data/types';
-import { bpsAsPercent, publicFeesFetcher, rowFor, type PublicFeeRow, type PublicFeeSchedule } from './fees';
+import { bpsAsPercent, publicFeesFetcher, rowFor, scheduleCharges, type PublicFeeRow, type PublicFeeSchedule } from './fees';
 import { feesCopy } from './fees-copy';
 
-/**
- * /fees, on the reading template: the published spot fee schedule for anyone, signed in or not (SP-fees-vip-02, J-cex-spot-10 #2). One table per
- * pair group, one row per tier; a tier the owner left blank in a group reads "not set". The network fee for sending a
- * coin out is its own line, never folded into a trading rate.
- */
 export function FeesPage() {
   const env = useDataEnv();
   const source = useMemo(
@@ -24,15 +20,16 @@ export function FeesPage() {
 
 export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | null>; venue?: ReactNode }) {
   const copy = feesCopy.useCopy();
+  const charges = load.status === 'ready' && load.data ? scheduleCharges(load.data) : true;
   return (
     <div data-room="fees">
       <ReadingTemplate
         title={copy.t('title')}
-        description={copy.t('lead')}
+        description={copy.t(charges ? 'lead' : 'leadVenue')}
         state={{ kind: 'ready' }}
         meta={
           <>
-            {load.status === 'ready' && load.data ? <p>{copy.t('version', { version: load.data.version })}</p> : null}
+            {load.status === 'ready' && load.data && charges ? <p>{copy.t('version', { version: load.data.version })}</p> : null}
             <p>
               <a className="lt-link lt-link-alone" href="/fees/my-tier">
                 {copy.t('myTierLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
@@ -47,9 +44,9 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
             {load.status === 'error' ? (
               <p role="alert">
                 {copy.t('failed')}{' '}
-                <button type="button" className="lt-link" onClick={load.retry}>
+                <Button tone="quiet" onClick={load.retry}>
                   {copy.t('retry')}
-                </button>
+                </Button>
               </p>
             ) : null}
             {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
@@ -59,7 +56,13 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
                 <p>{copy.t('blankBody')}</p>
               </section>
             ) : null}
-            {load.status === 'ready' && load.data ? <Groups schedule={load.data} /> : null}
+            {load.status === 'ready' && load.data && charges ? <Groups schedule={load.data} /> : null}
+            {!charges ? (
+              <section role="status" data-fees="own-book-off" aria-labelledby="fees-own-book-off">
+                <h2 id="fees-own-book-off">{copy.t('ownBookOffTitle')}</h2>
+                <p>{copy.t('ownBookOffBody')}</p>
+              </section>
+            ) : null}
           </>
         }
         related={
@@ -71,13 +74,15 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
                 {copy.t('tradeLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
               </a>
             </section>
-            <section aria-labelledby="fees-network" data-fees="network">
-              <h2 id="fees-network">{copy.t('networkTitle')}</h2>
-              <p>
-                <strong>{copy.t('networkLine')}</strong>
-              </p>
-              <p>{copy.t('networkBody')}</p>
-            </section>
+            {charges ? (
+              <section aria-labelledby="fees-network" data-fees="network">
+                <h2 id="fees-network">{copy.t('networkTitle')}</h2>
+                <p>
+                  <strong>{copy.t('networkLine')}</strong>
+                </p>
+                <p>{copy.t('networkBody')}</p>
+              </section>
+            ) : null}
           </>
         }
       />

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +15,10 @@ import {
   rewardOwedAccount,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
@@ -24,14 +26,6 @@ import { CampaignService } from './campaigns.js';
 import { PAYOUT_UNAVAILABLE, PayoutSaga, ledgerRewardId } from './payouts.js';
 import { TaskService, rewardKeyOf } from './tasks.js';
 import { ageReward } from './test-age-door.js';
-
-/**
- * The launch reward path against real Postgres and the in-memory reference ledger (launch money model, OWNER 288;
- * J-campaigns-03 #2 #4 #5): a USDC reward is owed by INTAFACED from its campaign's budget, never credited to a customer
- * balance. The ledger here refuses every post that touches a customer account, as svc-ledger does with the custodial
- * layer off. Every money test ends with the invariant: what the owed intents say is exactly what the ledger owes, under
- * one Owe key each, the budgets set aside exactly that, and no customer account holds anything.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -102,12 +96,15 @@ async function joined(over: Partial<CampaignDefinitionInput> = {}, who = ME) {
   return c;
 }
 
-/** svc-ledger with the custodial layer off: a post that touches a customer account is refused; `frozen` refuses all. */
 function custodyOff(inner: MemoryLedger) {
   const mode = { frozen: false, loseNextReply: false, posts: [] as string[] };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
-      if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      if (mode.frozen) {
+        const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        stampPostAttempts(frozen, 1);
+        throw frozen;
+      }
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       const tx = await inner.post(request);
       mode.posts.push(request.idempotencyKey);
@@ -132,7 +129,7 @@ let saga: PayoutSaga;
 let clock: Date | null = null;
 
 function wireUp(ceiling: RewardCeiling | undefined) {
-  saga = new PayoutSaga({ sql: db!.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: ceiling });
+  saga = new PayoutSaga({ sql: db!.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: ceiling });
   tasks = new TaskService({
     sql: db!.sql,
     participants,
@@ -144,7 +141,6 @@ function wireUp(ceiling: RewardCeiling | undefined) {
   });
 }
 
-/** TEST USDC in the rewards engine, set up on the reference book directly: fees a TEST customer paid, swept in. */
 let seeds = 0;
 async function seedRewardsEngine(amount: string) {
   const ref = `seed-${(seeds += 1)}`;
@@ -155,7 +151,6 @@ async function seedRewardsEngine(amount: string) {
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(amount) }));
 }
 
-/** Every step done (task_progress.pg covers counting them from events; here only the claim and its money matter). */
 async function complete(campaignId: string, who = ME) {
   await db!.sql`
     INSERT INTO campaigns.task_completions (campaign_id, account_id, completed_at) VALUES (${campaignId}, ${who}, now())
@@ -170,7 +165,6 @@ async function reconcileLater() {
 const campaignOf = (key: string) => key.split(':')[1]!;
 const owedOnBook = async (key: string) => (await book.balance(rewardOwedAccount(ledgerRewardId(campaignOf(key), key)))).amount;
 
-/** The invariant: owed intents equal the ledger's owed pots, one Owe key each; budgets are spent to zero; no customer holds anything. */
 async function reconciles() {
   const rows = await db!.sql<{ reward_key: string; campaign_id: string; account_id: string; amount: string; state: string }[]>`
     SELECT reward_key, campaign_id, account_id, amount::text AS amount, state FROM campaigns.reward_intents`;
@@ -182,7 +176,6 @@ async function reconciles() {
     expect((await book.balance(campaignBudgetAccount(r.campaign_id))).amount, r.campaign_id).toBe(0n);
     expect((await book.balance(userAvailable(r.account_id, 'USDC'))).amount, r.account_id).toBe(0n);
   }
-  // A retry posts the same key and the ledger answers it with the first transaction: each Owe key booked once.
   const oweKeys = [...new Set(wire.mode.posts.filter((k) => k.startsWith('campaigns:owe:')))];
   for (const key of oweKeys) expect(await book.getTxByKey(key), key).not.toBeNull();
   expect(oweKeys.sort()).toEqual(
@@ -221,7 +214,6 @@ if (!db) {
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(claimed.reward).toMatchObject({ state: 'owed', reason: PAYOUT_UNAVAILABLE, ledgerTxId: null, form: 'paid' });
       expect(claimed.reward.owed?.txId).toBeTruthy();
-      // A second claim and later reconciler passes book nothing more.
       expect((await tasks.claim({ campaignId: c.id, accountId: ME })).created).toBe(false);
       await reconcileLater();
       await reconcileLater();
@@ -254,7 +246,6 @@ if (!db) {
       const attempts = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!.attempts;
       expect(attempts.filter((a) => a.outcome === 'released')).toHaveLength(1);
       expect(attempts.filter((a) => a.outcome === 'withheld')).toEqual([]);
-      // The hold-end check posts nothing: the reward was owed once, at its claim.
       expect(wire.mode.posts.length).toBe(posts);
       expect(await reconciles()).toBe(parseAmount('10'));
     });
@@ -267,7 +258,6 @@ if (!db) {
       expect(claimed.reward.state).toBe('owed');
       const posts = [...wire.mode.posts];
       const engine = (await book.balance(rewardsEngine('USDC'))).amount;
-      // Frozen during the hold.
       people.set(ME, { ...person(ME), status: 'frozen' });
       clock = new Date(Date.now() + 2 * HOUR);
       await tasks.releaseHolds();
@@ -279,11 +269,9 @@ if (!db) {
       ]);
       expect(reward.attempts.filter((a) => a.outcome === 'released')).toEqual([]);
       expect((await tasks.myRewards({ accountId: ME })).rewards[0]).toMatchObject({ status: 'owed', reason: 'account.frozen' });
-      // Nothing posted at the hold end, and nothing left our book: still owed, exactly once, to no customer balance.
       expect(wire.mode.posts).toEqual(posts);
       expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(engine);
       expect(await reconciles()).toBe(parseAmount('10'));
-      // Active again: released for payment once, on the next pass, and later passes add nothing.
       people.set(ME, person(ME));
       await tasks.releaseHolds();
       await tasks.releaseHolds();
@@ -357,7 +345,6 @@ if (!db) {
       await seedRewardsEngine('50');
       const c = await joined();
       await complete(c.id);
-      // The funding answers; the Owe books and its reply is lost.
       const realPost = wire.ledger.post;
       let calls = 0;
       wire.ledger.post = async (request) => {
@@ -395,7 +382,6 @@ if (!db) {
       expect(mine.rewards[0]).toMatchObject({ status: 'owed', state: 'owed' });
       const attempts = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!.attempts;
       expect(attempts.filter((a) => a.outcome === 'released')).toHaveLength(1);
-      // Aging moves no money: the reward was owed once, at its claim, and nothing more is posted.
       expect(wire.mode.posts.length).toBe(posts);
       expect(await reconciles()).toBe(parseAmount('10'));
     });

@@ -13,10 +13,9 @@ import {
   venueWithdrawalSchema,
   walletTypedData,
 } from './venue-api';
-import { closeMarketPrice, closeWorstPrice, totalToCommit } from '../../screens/trade/futures/VenueFuturesDesk';
+import { closeMarketPrice, closeWorstPrice, totalToCommit } from './screen/futures/VenueFuturesDesk';
 import { refuseReason } from '../protocol';
 
-// The TEST venue simulator's payload shape (packages/venue-sim/src/signing.ts): EIP712Domain left implicit.
 const SIM_TYPED = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
   types: {
@@ -64,7 +63,6 @@ describe('venue client', () => {
     expect(a).toBe('order:0x00000000000000000000000000000000000000aa:btc-usdc:abc1');
     expect(keys.order(OWNER, 'BTC-USDC', 'abc1')).toBe(a);
     expect(keys.cancel(a)).toBe(`cancel:${a}`);
-    // A withdrawal's step-up request id (`venue.withdraw:<key>`) must stay within identity's 128 characters.
     expect(`venue.withdraw:${keys.withdraw(OWNER, 'mhxyz1230')}`.length).toBeLessThanOrEqual(128);
     expect(a).toMatch(/^[a-z][a-z0-9-]*:.+$/);
   });
@@ -99,7 +97,7 @@ describe('venue client', () => {
     expect(sumKnown([{ known: true, value: '1.5' }, { known: false }])).toBeNull();
   });
 
-  it('totals a perpetual review from the venue figures, or not known', () => {
+  it('totals a perpetual review from the venue figures, never below what the venue locks, or not known', () => {
     const preview = venuePreviewSchema.parse({
       symbol: 'BTC-PERP',
       kind: 'perpetual',
@@ -116,9 +114,25 @@ describe('venue client', () => {
     });
     expect(totalToCommit(preview)).toBe('604');
     expect(totalToCommit({ ...preview, venueFee: { known: false } })).toBeNull();
+    const resting = venuePreviewSchema.parse({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC', amount: '1.9095' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '87.4' },
+      },
+    });
+    expect(totalToCommit(resting)).toBe('1.9095');
+    expect(totalToCommit({ ...resting, builderFee: { known: false } })).toBeNull();
   });
 
-  it('puts a close’s worst price on the tick, against the position', () => {
+  it('puts a close’s worst price the owner’s close tolerance from the mark, against the position, rounded toward the mark', () => {
     const position = {
       symbol: 'BTC-PERP',
       side: 'long' as const,
@@ -131,11 +145,31 @@ describe('venue client', () => {
       leverageBps: 100000,
       liquidationPrice: { known: false as const },
     };
-    expect(closeWorstPrice(position, '1')).toBe('57000');
-    expect(closeWorstPrice({ ...position, side: 'short' }, '1')).toBe('63000');
+    expect(closeWorstPrice(position, '1', 1000)).toBe('54000');
+    expect(closeWorstPrice({ ...position, side: 'short' }, '1', 1000)).toBe('66000');
+    expect(closeWorstPrice({ ...position, markPrice: '60000.7' }, '1', 1000)).toBe('54001');
+    expect(closeWorstPrice({ ...position, side: 'short', markPrice: '60000.7' }, '1', 1000)).toBe('66000');
+    expect(closeWorstPrice({ ...position, markPrice: '60000.7' }, '0', 1000)).toBe('54001');
   });
 
-  it('bounds a market close by the owner’s price protection from the venue’s best price, as svc-trade does', () => {
+  it('a close’s worst price is one the venue takes: 5 significant figures, toward the mark', () => {
+    const position = {
+      symbol: 'BTC-PERP',
+      side: 'long' as const,
+      size: '0.001',
+      entryPrice: '62400',
+      markPrice: '62424',
+      unrealisedPnl: '0',
+      marginMode: 'cross' as const,
+      margin: '6',
+      leverageBps: 100000,
+      liquidationPrice: { known: false as const },
+    };
+    expect(closeWorstPrice(position, '0.1', 500)).toBe('59303');
+    expect(closeWorstPrice({ ...position, side: 'short' }, '0.1', 500)).toBe('65545');
+  });
+
+  it('bounds a market close by the owner’s close tolerance from the venue’s best price, else from the mark', () => {
     const position = {
       symbol: 'BTC-PERP',
       side: 'long' as const,
@@ -149,15 +183,12 @@ describe('venue client', () => {
       liquidationPrice: { known: false as const },
     };
     const best = { symbol: 'BTC-PERP', bid: '60000', ask: '60010' };
-    const cap = { value: best, slippageCapBps: { known: true as const, value: '50' } };
-    // A long closes with a sell against the best bid: at least 60000 less 50 bps, down to the tick.
-    expect(closeMarketPrice(position, '1', cap)).toBe('59700');
-    // A short closes with a buy against the best ask: at most 60010 plus 50 bps, up to the tick.
-    expect(closeMarketPrice({ ...position, side: 'short' }, '1', cap)).toBe('60311');
-    // No cap, no best price on that side, or no read: the mark-based price goes, and svc-trade refuses it by name.
-    expect(closeMarketPrice(position, '1', { value: best, slippageCapBps: { known: false } })).toBe('57000');
-    expect(closeMarketPrice(position, '1', { ...cap, value: { ...best, bid: null } })).toBe('57000');
-    expect(closeMarketPrice(position, '1', null)).toBe('57000');
+    const read = { value: best };
+    expect(closeMarketPrice(position, '1', read, 1000)).toBe('54000');
+    expect(closeMarketPrice({ ...position, side: 'short' }, '1', read, 1000)).toBe('66011');
+    expect(closeMarketPrice(position, '1', { value: { ...best, bid: null } }, 1000)).toBe('54000');
+    expect(closeMarketPrice(position, '1', null, 1000)).toBe('54000');
+    expect(closeMarketPrice(position, '1', read, null)).toBe('60000');
   });
 
   it('reads the door’s answers: status off, a prepared action, and an answer that is not definite', () => {
@@ -195,7 +226,6 @@ describe('venue client', () => {
     ).toEqual({
       nonce: '1',
     });
-    // Money is a decimal string on the wire: a JSON number is refused.
     expect(() =>
       venuePreviewSchema.parse({
         symbol: 'x',

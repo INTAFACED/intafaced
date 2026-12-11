@@ -9,4 +9,3 @@ export {
   parseSepoliaDeployEnv,
   SEPOLIA_CHAIN_ID,
 } from '../src/deployments/sepolia-deploy-env.js';
-export type { SepoliaDeployEnv } from '../src/deployments/sepolia-deploy-env.js';

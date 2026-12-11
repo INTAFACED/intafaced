@@ -10,7 +10,6 @@ import {
   academySetItemCaptionsResultSchema,
 } from '@intafaced/contracts/academy-courses';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -20,13 +19,12 @@ import {
   founderRecordRead,
 } from '@/lib/desk';
 import type { MediaDeskReply, MediaView } from './media-model';
-import { ACADEMY_ADMIN_ITEM_MEDIA, ACADEMY_ADMIN_CONFIRM_MEDIA } from '@intafaced/contracts/academy-admin-records';
-
-/**
- * Course files as the signed-in founder. The browser sends a file's bytes straight to our own object store through the
- * signed address svc-academy issues; this hop carries only the declaration, the confirm and caption text. No money
- * moves and no learner record is written.
- */
+import {
+  ACADEMY_ADMIN_ITEM_MEDIA,
+  ACADEMY_ADMIN_CONFIRM_MEDIA,
+  ACADEMY_ADMIN_SET_ITEM_CAPTIONS,
+  ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT,
+} from '@intafaced/contracts/academy-admin-records';
 
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
@@ -88,7 +86,7 @@ export async function changeMedia(
     case 'captions': {
       const parsed = academySetItemCaptionsInputSchema.safeParse(input);
       if (!parsed.success) return { why: 'Which item, which language and label, SRT or WebVTT, and the file text?' };
-      const result = await founderCall(ctx, 'academy', 'admin.setItemCaptions', 'POST', parsed.data, readCaptions);
+      const result = await founderRecordRead(ctx, ACADEMY_ADMIN_SET_ITEM_CAPTIONS, parsed.data, readCaptions);
       return reply(result, (answer) =>
         answer.outcome === 'saved'
           ? { status: 200, reply: { ok: true, what: 'captions saved', itemMedia: answer.media } }
@@ -110,12 +108,6 @@ export async function changeMedia(
 
 const PUT_BASE_MS = 60_000;
 
-/**
- * One file's bytes, streamed from the founder's browser to the signed address svc-academy issues for the declaration,
- * then confirmed. The console's own pages may only call this origin, so the bytes pass through here and are never
- * buffered whole: the stream is cut at the declared size, and its SHA-256 must match the declared one before svc-academy
- * is asked to confirm. The upload address comes only from svc-academy, never from the browser.
- */
 export async function uploadMedia(
   ctx: FounderCallContext,
   declared: Record<string, unknown>,
@@ -123,8 +115,7 @@ export async function uploadMedia(
 ): Promise<{ status: number; reply: MediaDeskReply } | { why: string }> {
   const parsed = academyMediaIntentInputSchema.safeParse(declared);
   if (!parsed.success) return { why: 'Which item, which kind of file, and its name, type, size and fingerprint?' };
-  const intent = await founderCall(ctx, 'academy', 'admin.mediaUploadIntent', 'POST', parsed.data, readIntent);
-  // A refused declaration comes back here, before a byte of the file is read.
+  const intent = await founderRecordRead(ctx, ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT, parsed.data, readIntent);
   if (intent.kind !== 'ok' || !intent.data)
     return reply(intent, () => ({ status: 502, reply: { ok: false, ...explainRefusal(null, 502, true) } }));
   const { media, uploadUrl } = intent.data;
@@ -157,9 +148,7 @@ export async function uploadMedia(
         method: 'PUT',
         headers: { 'content-type': parsed.data.contentType, 'content-length': String(parsed.data.bytes) },
         body: counted,
-        // Node's fetch needs this to send a streamed body.
         duplex: 'half',
-        // A minute plus a second for each MiB declared, so a large video is not cut off and a stuck store still ends.
         signal: AbortSignal.timeout(PUT_BASE_MS + Math.ceil(parsed.data.bytes / 1_048_576) * 1000),
       } as RequestInit);
       if (!put.ok) return stopped(`Storage answered ${put.status} to the upload.`);

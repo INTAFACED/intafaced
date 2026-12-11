@@ -11,11 +11,7 @@ import { P2pService, P2pError } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
-
-/**
- * Acceptance for the P2P screens that were built with these controls off.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -36,8 +32,6 @@ describe('svc-p2p customer depth', () => {
   let instruments!: InstrumentService;
   let ledger!: MemoryLedger;
   let bus!: MemoryEventBus;
-  // P-ads-merchant-03: a floating ad posts only while a reference prices its pair. These board tests post one while a
-  // TEST feed answers, then stop the feed, which is how a listed floating ad comes to need a market feed.
   let referenceFeed: bigint | null = null;
   const TEST_REFERENCE = parseAmount('0.99');
   async function whileFed<T>(post: () => Promise<T>): Promise<T> {
@@ -60,11 +54,10 @@ describe('svc-p2p customer depth', () => {
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
     referenceFeed = null;
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? referenceFeed : null) },
-      // P-trade-orders-14: trades.export now refuses without owner caps; generous caps keep this test about export content.
       exportPolicy: { maxRangeDays: 36_500, maxRows: 10_000, exportDailyQuota: 100 },
       deadlines: {
         escrowSeconds: 120,
@@ -188,7 +181,6 @@ describe('svc-p2p customer depth', () => {
       SELECT terms_snapshot FROM p2p.p2p_trades WHERE id = ${trade.id}
     `;
     expect(snap[0]?.terms_snapshot).toBe('pay within 15 minutes');
-    // The order record carries the same copy, so the order page shows the terms it was placed under.
     expect(stored.termsSnapshot).toBe('pay within 15 minutes');
     await expect(p2p.updateOffer({ offerId: offer.id, makerId: TAKER, idempotencyKey: 'not-maker', terms: 'no' })).rejects.toMatchObject({
       code: 'p2p.not_a_party',
@@ -196,7 +188,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses an offer edit that lifts maxAmt past the standard ceiling', async () => {
-    const capped = new P2pService(sql, ledger, bus, {
+    const capped = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       offerLimits: {
         standardMaxAmount: parseAmount('100'),
@@ -255,7 +247,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a quote when the fee policy is unset', async () => {
-    const bare = new P2pService(sql, ledger, bus, { instruments });
+    const bare = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
     const offer = await sell();
     await expect(bare.quoteTake({ offerId: offer.id, takerId: TAKER, amount: parseAmount('100'), method: 'sepa' })).rejects.toMatchObject({
       code: 'p2p.fee_bps_unset',
@@ -342,13 +334,49 @@ describe('svc-p2p customer depth', () => {
     }
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen.length).toBe(4);
-    // No market feed is wired here: the floating ad says so with a null reference; fixed ads carry none.
     expect(references).toEqual([
       ['fixed', undefined],
       ['fixed', undefined],
       ['fixed', undefined],
       ['float', null],
     ]);
+  });
+
+  it('the board shows a floating ad at its resolved price, the reference times the multiplier, as an exact decimal (J-p2p-03 #3)', async () => {
+    const floating = await sell({ price: parseAmount('1.025'), priceType: 'float', idempotencyKey: 'resolved-float' });
+    vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
+    vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-depth');
+    vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
+    const secret = 'p2p-depth-edge-secret-long-enough-ok';
+    const edge = createEdgeContext({ secret, serviceName: 'svc-p2p' });
+    const raw = encodePrincipal({
+      sub: TAKER,
+      userId: TAKER,
+      sid: '55555555-5555-4555-8555-555555555556',
+      scopes: ['p2p:read'],
+      tier: 'basic',
+      mfa: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as Principal);
+    const board = createP2pRouter(p2p, instruments).createCaller(
+      edge({
+        headers: {
+          'x-intafaced-principal': raw,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, secret, 'DE'),
+          'x-intafaced-region': 'DE',
+        },
+        id: 'req-board-resolved',
+      }),
+    );
+    referenceFeed = TEST_REFERENCE;
+    try {
+      const [ad] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+      expect([ad?.referencePrice, ad?.resolvedPrice]).toEqual(['0.99', '1.01475']);
+    } finally {
+      referenceFeed = null;
+    }
+    const [unpriced] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+    expect([unpriced?.referencePrice, unpriced?.resolvedPrice]).toEqual([null, null]);
   });
 
   it('sorts fixed-price ads cheapest or dearest first, floating ads last, and pages each sort without a gap or a repeat', async () => {
@@ -375,12 +403,10 @@ describe('svc-p2p customer depth', () => {
     expect(await walk('price_desc')).toEqual([three, twoA, twoB, one, float]);
     expect((await p2p.listOfferBoard({ limit: 10, viewerId: TAKER })).offers.map((o) => o.id)).toEqual([one, twoA, twoB, three, float]);
 
-    // A cursor carries its sort: reading it under the other sort refuses rather than skipping rows.
     const first = await p2p.listOfferBoard({ limit: 2, sort: 'price_asc', viewerId: TAKER });
     await expect(p2p.listOfferBoard({ limit: 2, sort: 'price_desc', viewerId: TAKER, cursor: first.nextCursor! })).rejects.toMatchObject({
       code: 'p2p.offer_cursor_invalid',
     });
-    // The three-part cursor of the old board order is refused, never read as a position in the new one.
     const legacy = Buffer.from(`1\n${'0'.repeat(20)}\n${one}`, 'utf8').toString('base64url');
     await expect(p2p.listOfferBoard({ limit: 2, viewerId: TAKER, cursor: legacy })).rejects.toMatchObject({
       code: 'p2p.offer_cursor_invalid',
@@ -388,7 +414,6 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('filters by a fiat amount the ad can take whole, and leaves floating ads out', async () => {
-    // Fiat ranges: the price-2 ad takes 20 to 200, the price-1 ad 10 to 100.
     const two = (await sell({ price: parseAmount('2'), idempotencyKey: 'fiat-2' })).id;
     const one = (await sell({ price: parseAmount('1'), idempotencyKey: 'fiat-1' })).id;
     await sell({ price: parseAmount('1.01'), priceType: 'float', idempotencyKey: 'fiat-float' });
@@ -407,14 +432,11 @@ describe('svc-p2p customer depth', () => {
     await sell({ price: parseAmount('1.01'), priceType: 'float', idempotencyKey: 'ref-float' });
     await sell({ price: parseAmount('1'), idempotencyKey: 'ref-fixed' });
     expect(await p2p.referencePrice(ASSET, 'USD')).toBeNull();
-    // With no reference for the pair, a new floating ad refuses and a fixed one still posts (P-ads-merchant-03).
     const unfed = sell({ price: parseAmount('1.01'), priceType: 'float', idempotencyKey: 'ref-float-unfed' }, { fed: false });
     await expect(unfed).rejects.toMatchObject({ code: 'p2p.reference_price_unavailable' });
     await expect(unfed).rejects.toThrow('a fixed price still posts');
-    // Refused before anything is written: no ad and no claimed key, so the same key posts once a reference is back.
     expect(await sql`SELECT 1 FROM p2p.offers WHERE price_type = 'float'`).toHaveLength(1);
     expect(await sql`SELECT 1 FROM p2p.write_keys WHERE idempotency_key = 'ref-float-unfed'`).toHaveLength(0);
-    // A lost reply's retry of the floating ad posted while the feed answered still answers that ad.
     const listed = (await p2p.listOfferBoard({ limit: 10, viewerId: TAKER })).offers.find((o) => o.priceType === 'float');
     await expect(
       sell({ price: parseAmount('1.01'), priceType: 'float', idempotencyKey: 'ref-float' }, { fed: false }),
@@ -422,7 +444,7 @@ describe('svc-p2p customer depth', () => {
       id: listed?.id,
     });
     await expect(sell({ price: parseAmount('1'), idempotencyKey: 'ref-fixed-unfed' })).resolves.toMatchObject({ status: 'active' });
-    const fed = new P2pService(sql, ledger, bus, {
+    const fed = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? parseAmount('0.99') : null) },
@@ -432,7 +454,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a floating ad when the feed fails, and resumes a paused one only while a reference prices it', async () => {
-    const failing = new P2pService(sql, ledger, bus, {
+    const failing = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: {
@@ -464,7 +486,6 @@ describe('svc-p2p customer depth', () => {
     expect((await p2p.getOffer(float.id)).status).toBe('paused');
     await expect(p2p.resumeOffer(fixed.id, MAKER)).resolves.toMatchObject({ status: 'active' });
     await expect(whileFed(() => p2p.resumeOffer(float.id, MAKER))).resolves.toMatchObject({ status: 'active' });
-    // Resuming an ad that is already live reads no reference and answers it.
     await expect(p2p.resumeOffer(float.id, MAKER)).resolves.toMatchObject({ status: 'active' });
   });
 

@@ -1,8 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Status and changelog read the notices an operator published; nothing is invented, and a field the service has no value
-// for reads "not set" or "not measured" in plain words. The changelog's own words also read in Spanish and French
-// (J-cex-spot-15 #2); an entry's title and body come from the operator, in the reader's language when written.
 export const liveCopy = defineCopy(
   'developers-live',
   {
@@ -10,7 +7,6 @@ export const liveCopy = defineCopy(
     loadFailed: 'Could not load this page.',
     tryAgain: 'Try again',
     back: 'Developers',
-    // Status
     statusTitle: 'Service status',
     statusLead:
       'Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.',
@@ -43,7 +39,6 @@ export const liveCopy = defineCopy(
     historyLead: 'Minutes covered by published incidents. This is not an uptime figure: nothing measures uptime.',
     historyNone: 'No incident minutes in this period.',
     minutes: '{count} min',
-    // Changelog
     changelogTitle: 'Changelog',
     changelogLead: 'What changed in the developer interfaces, newest first.',
     upcomingLink: 'Upcoming breaking changes',
@@ -79,7 +74,6 @@ export const liveCopy = defineCopy(
     beforeTitle: 'Before',
     afterTitle: 'After',
     migrationTitle: 'How to move',
-    // Upcoming
     upcomingTitle: 'Upcoming breaking changes',
     upcomingLead:
       'Breaking changes whose date has not passed, soonest first. An entry with no date is not listed here; find it in the changelog.',

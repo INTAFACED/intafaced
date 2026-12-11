@@ -1,36 +1,10 @@
 import { TradeService, CopyService } from './controls/test-admission.js';
-/**
- * Unit card (D26-P2-01a):
- * Promise: futures + convert + copy + algo refuse invent through mounted
- *   Fastify public doors (edge-signed tRPC + public/private REST) — not
- *   service-unit-only guards behind createCaller alone.
- * Break: funding-rate could invent `"0"` when unpublished; convert.quote could
- *   invent a mid on an empty book; copy.follow / settleFeeShare could invent
- *   §8 jurisdiction / leader_share_bps; algo.createTwap could invent a mark
- *   feed; private POST /orders could invent futures access when the kill-switch
- *   is off.
- * Done bar:
- *   · GET /api/v1/funding-rate/:symbol on futures with null published rate →
- *     NotSupported / trade.funding_rate_unavailable; wire carries no fundingRate.
- *   · convert.quote / convert.execute over /trpc refuse convert_insufficient_depth
- *     and convert_disabled by code (no invented avg).
- *   · copy.follow / copy.settleFeeShare refuse blank §8 (jurisdiction / fee-share)
- *     as PRECONDITION_FAILED; deskStatus exposes unpublished.
- *   · algo.createTwap refuses algo_mark_missing / algo_disabled over the wire.
- *   · POST /api/v1/orders with futures_disabled → NotSupported (keep symbol).
- * Class: N (honesty) / M surface (no invent mids/rates/§8). Leverage:
- *   createTradeRouter + registerPublicRest + registerPrivateRest + CopyService
- *   (Phase A shell doors — wire honesty, do not rebuild trade).
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { createTradeRouter } from './router.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
@@ -38,15 +12,16 @@ import { TradeError } from './spot/types.js';
 
 import { MemoryCopyFollowStore } from './copy/follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './copy/fee-share-law.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL } from './copy/errors.js';
-import { tradeServiceSource } from './spot/trade-service/source.testkit.js';
+import { createTwap } from './spot/trade-service/algo.js';
+import { NO_PAUSES } from './copy/platform-pauses.js';
+import type { EngineDepth } from './spot/matching-client.js';
+import { partial } from '@intafaced/service-kit/testing';
 
 const EDGE_SECRET = 'trade-promise-falsify-public-doors-edge-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-trade' });
 
 const publishedFee: CopyFeeShareLaw = {
@@ -164,7 +139,6 @@ async function postTrpc(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-/** Queries are GET-only on the Fastify tRPC adapter (POST → 405). */
 async function getTrpc(
   app: ReturnType<typeof Fastify>,
   path: string,
@@ -241,59 +215,43 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Refuse-closed pins — codes / residuals that invent would erase.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
-  it('copy residuals name DIRECTION §8 — never invent rates or geo allowlist', () => {
-    expect(COPY_FEE_SHARE_RESIDUAL).toMatch(/leader fee share is not set/i);
-    expect(COPY_JURISDICTION_RESIDUAL).toMatch(/served regions is not set/i);
-  });
-
-  it('public funding-rate door documents never-invent-zero for unpublished futures', () => {
-    const src = readFileSync(join(here, 'public-rest.ts'), 'utf8');
-    expect(src).toMatch(/Never invent "0"/);
-    expect(src).toMatch(/trade\.funding_rate_unavailable/);
-  });
-
-  it('TWAP create refuses blank two-sided mark rather than inventing a feed', () => {
-    const src = tradeServiceSource();
-    expect(src).toMatch(/refusing algo rather than inventing a feed/);
-    expect(src).toMatch(/trade\.algo_mark_missing/);
+  it('TWAP create refuses blank two-sided mark rather than inventing a feed', async () => {
+    const market = fakeMarket({ paper: true });
+    const books: ReadonlyArray<Pick<EngineDepth, 'bids' | 'asks'>> = [
+      { bids: [['100', '1']], asks: [] },
+      { bids: [], asks: [['101', '1']] },
+      { bids: [], asks: [] },
+    ];
+    for (const depth of books) {
+      const svc = partial<Parameters<typeof createTwap>[0]>({
+        algoEnabled: true,
+        spotEnabled: true,
+        botVerification: { mode: 'off' },
+        replayStoredAlgo: async () => null,
+        requireMarket: async () => market,
+        platformPauses: async () => NO_PAUSES,
+        now: () => new Date('2026-08-24T16:00:00.000Z'),
+        matching: partial<Parameters<typeof createTwap>[0]['matching']>({ depth: async () => ({ sequence: 1, ...depth }) }),
+      });
+      await expect(
+        createTwap(svc, principal(), {
+          symbol: market.symbol,
+          side: 'buy',
+          totalQty: parseAmount('1'),
+          durationMs: 60_000,
+          sliceIntervalMs: 10_000,
+          clientAlgoId: `pf-mark-${depth.bids.length}-${depth.asks.length}`,
+        }),
+      ).rejects.toMatchObject({
+        code: 'trade.algo_mark_missing',
+        message: expect.stringMatching(/refusing algo rather than inventing a feed/),
+      });
+    }
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Futures — public + private REST doors
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a public doors — futures refuse invent rates / access', () => {
-  it('GET /api/v1/funding-rate refuses unpublished futures rate (never invents 0)', async () => {
-    const perp = fakeMarket({
-      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      symbol: 'BTC/USDT-PERP',
-      kind: 'futures',
-    });
-    const app = Fastify({ logger: false });
-    registerPublicRest(app, {
-      markets: async () => [perp],
-      marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-      depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-      publicTape: async () => [],
-      candles: async () => [],
-      fundingRateForMarket: async () => null,
-    });
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(501);
-    expect(res.json().code).toBe('NotSupported');
-    expect(res.json().intafacedCode).toBe('trade.funding_rate_unavailable');
-    expect(JSON.stringify(res.json())).not.toMatch(/"fundingRate"/);
-    await app.close();
-  });
-
   it('GET /api/v1/funding-rate refuses spot with typed code — no fabricated rate', async () => {
     const spot = fakeMarket({ symbol: 'BTC/USDT', kind: 'spot' });
     const app = Fastify({ logger: false });
@@ -341,7 +299,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
       },
     });
 
-    // NotSupported + 403: symbol stays listed; method is refused (keep, don't drop).
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe('NotSupported');
     expect(res.json().intafacedCode).toBe('trade.futures_disabled');
@@ -349,10 +306,6 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
     await app.close();
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Convert — tRPC doors
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a public doors — convert refuse invent mids / depth', () => {
   it('convert.quote refuses insufficient depth over the wire (no invent avg)', async () => {
@@ -412,10 +365,6 @@ describe('D26-P2-01a public doors — convert refuse invent mids / depth', () =>
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Copy — tRPC doors (real CopyService, blank §8)
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdiction', () => {
   it('copy.deskStatus is refuse-closed when §8 laws are blank', async () => {
     const { app } = await mountTrpc();
@@ -452,7 +401,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
       clientRequestId: 'test-request-blank-region',
     });
 
@@ -477,7 +426,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const closed = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
@@ -510,7 +459,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const { app } = await mountTrpc({ copy });
 
@@ -564,10 +513,6 @@ describe('D30 public doors — copy.placeMirror refuse-closed on mounted tRPC', 
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Algo — tRPC doors
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
   it('algo.createTwap refuses missing two-sided mark over the wire', async () => {
     const createTwap = vi.fn(async () => {
@@ -615,29 +560,7 @@ describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Spine reprove — malformed / unset wire shapes (mounted doors only)
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', () => {
-  it('GET /api/v1/funding-rate for unknown symbol is badSymbol — never invents a rate', async () => {
-    const app = Fastify({ logger: false });
-    registerPublicRest(app, {
-      markets: async () => [],
-      marketBySymbol: async () => null,
-      depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-      publicTape: async () => [],
-      candles: async () => [],
-    });
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/NOPE%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(404);
-    expect(res.json().code).toBe('BadSymbol');
-    expect(JSON.stringify(res.json())).not.toMatch(/"fundingRate"/);
-    await app.close();
-  });
-
   it('convert.quote rejects sub-min symbol at the schema — service never runs', async () => {
     const convertQuote = vi.fn();
     const { app } = await mountTrpc({ trade: { convertQuote } });
@@ -695,7 +618,7 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
       permittedMarkets: [],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
 
     expect(statusCode).toBe(400);

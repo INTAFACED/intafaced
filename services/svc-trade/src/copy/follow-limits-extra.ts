@@ -1,33 +1,17 @@
-/**
- * Follower limits the follow did not take yet (TRD-0676).
- *
- * Slippage uses COPYRESULT's divergence: follower limit price minus leader
- * fill price, in whole basis points, half away from zero. No tolerance and
- * no invented cap. A figure that cannot be computed refuses.
- *
- * Concurrency counts this follow's placed mirrors that are not terminal.
- * A missing or unreadable order state counts as open.
- *
- * Drawdown is peak result minus the current result. The peak moves only
- * when a new mirror is planned, in that same transaction. Existing
- * positions are not closed.
- */
-import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { ORDER_FINAL, isOrderStatus } from '../spot/order-status.js';
 import { CopyError } from './errors.js';
 import { mirrorDivergence } from './mirror-events.js';
 
-export const SLIPPAGE_BPS_MIN = 1;
-export const SLIPPAGE_BPS_MAX = 10_000;
-/** Postgres integer. A storage bound, not a default cap. */
-export const CONCURRENT_MAX = 2_147_483_647;
-
-export const TERMINAL_MIRROR_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'cancelled', 'rejected', 'expired']);
+const SLIPPAGE_BPS_MIN = 1;
+const SLIPPAGE_BPS_MAX = 10_000;
+const CONCURRENT_MAX = 2_147_483_647;
 
 export function mirrorOccupiesConcurrencySlot(status: string | null | undefined): boolean {
   if (status == null) return true;
   const trimmed = status.trim();
   if (!trimmed) return true;
-  return !TERMINAL_MIRROR_ORDER_STATUSES.has(trimmed);
+  return !(isOrderStatus(trimmed) && ORDER_FINAL[trimmed]);
 }
 
 function present(raw: string | number | null | undefined): string | undefined {
@@ -66,10 +50,6 @@ export function parseOptionalDrawdown(raw: string | null | undefined, owner: 'fo
   return amount;
 }
 
-/**
- * Copy places a spot limit. Any supplied leverage is a request this path
- * cannot perform. Blank means the caller did not ask for leverage.
- */
 export function assertLeverageUnsupported(raw: string | number | null | undefined): void {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
@@ -82,11 +62,6 @@ export function assertLeverageUnsupported(raw: string | number | null | undefine
   throw new CopyError('Copy places spot limit orders only — leverage is unsupported', 'trade.copy_leverage_unsupported');
 }
 
-/**
- * Refuse when |basis points| is above the cap. Equal to the cap passes.
- * A missing leader price, or a zero leader price (basis points unset), refuses
- * rather than treating the divergence as zero.
- */
 export function assertCopySlippage(input: {
   capBps: number | null | undefined;
   followerPrice: Amount;
@@ -109,7 +84,6 @@ export function assertCopySlippage(input: {
   }
 }
 
-/** `openCount` includes unreadable orders. The new mirror is allowed only when the count is below the cap. */
 export function assertCopyConcurrency(openCount: number, cap: number | null | undefined): void {
   if (cap === undefined || cap === null) return;
   if (!Number.isInteger(openCount) || openCount < 0) {
@@ -120,11 +94,6 @@ export function assertCopyConcurrency(openCount: number, cap: number | null | un
   }
 }
 
-/**
- * High-water mark. The first reading sets the peak to the current figure
- * (drawdown 0). A later reading stops when peak − current is at or above
- * the cap, and does not move the peak on that stop.
- */
 export function drawdownDecision(peak: Amount | null, current: Amount, cap: Amount): { readonly peak: Amount; readonly stop: boolean } {
   const next = peak === null || current > peak ? current : peak;
   const drop = sub(next, current);
@@ -132,8 +101,4 @@ export function drawdownDecision(peak: Amount | null, current: Amount, cap: Amou
     return { peak: peak ?? current, stop: true };
   }
   return { peak: next, stop: false };
-}
-
-export function formatPeak(peak: Amount | null | undefined): string | null {
-  return peak === undefined || peak === null ? null : formatAmount(peak);
 }

@@ -1,15 +1,3 @@
-//! The `team` slice (`README.md`): a business team's agent roles, pool, project limits, runs on the pool, held actions
-//! and usage (`team/routes.ts`, `team/store.ts`, `team/runs.ts`), answered as `teamRouter` answers them.
-//!
-//! - [`membership`]: svc-bank's team read (`team/membership.ts`), read again at every call and never stored.
-//! - [`store`]: roles, the pool and projects (`TeamStore`).
-//! - [`runs`]: runs of a member's own agent on the pool, held actions and usage (`TeamRuns`).
-//! - [`slice`]: the eleven calls, inside the team router's `guard`.
-//!
-//! A team run's hold against the member's allocation, the projects and the pool (`team/hold.ts`), the funds a team
-//! session is checked against (`team/funds.ts`) and the window owed by the business are the runtime's and the meter's
-//! (`runtime/holds.rs`, `runtime/funds.rs`, `metering/meter.rs`), ported with them.
-
 pub mod membership;
 pub mod runs;
 pub mod slice;
@@ -21,21 +9,17 @@ use crate::db::StoreError;
 use crate::runtime::RunError;
 use membership::TeamMembership;
 
-/// What the slice is built from, once, at start-up (`TeamRouterDeps` past the database and the runtime).
 #[derive(Default)]
 pub struct Team {
-    /// svc-bank's team read: absent (`BANK_URL` unset), every team call refuses `agents.membership_unavailable`.
     pub membership: Option<Box<dyn TeamMembership>>,
 }
 
 impl Team {
-    /// Nothing wired: no team read.
     pub fn unwired() -> Team {
         Team::default()
     }
 }
 
-/// `TeamErrorCode`, each with the answer `routes.ts`'s `STATUS` gives it (`BAD_REQUEST` when it names none).
 pub const TEAM_ERRORS: [(&str, &str); 24] = [
     ("agents.membership_unavailable", "SERVICE_UNAVAILABLE"),
     ("agents.team_not_member", "FORBIDDEN"),
@@ -63,14 +47,12 @@ pub const TEAM_ERRORS: [(&str, &str); 24] = [
     ("agents.capability_unavailable", "SERVICE_UNAVAILABLE"),
 ];
 
-/// `TeamError`: one of the team's typed refusals.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamError {
     pub code: &'static str,
     pub message: String,
 }
 
-/// A `TeamError` by its code; a code `team/errors.ts` does not declare is never made.
 pub fn team_error(code: &'static str, message: impl Into<String>) -> TeamError {
     debug_assert!(
         TEAM_ERRORS.iter().any(|(c, _)| *c == code),
@@ -82,15 +64,11 @@ pub fn team_error(code: &'static str, message: impl Into<String>) -> TeamError {
     }
 }
 
-/// What a team handler fails with, as `team/routes.ts`'s `guard` tells them apart.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TeamFail {
     Team(TeamError),
-    /// `OwnAgentRefusal`: its code.
     Own(&'static str),
-    /// A runtime failure: a guardrail's refusal, an `AgentError`, or the runtime's own fault.
     Run(RunError),
-    /// Anything else, which the guard throws on: tRPC's 500 with its words.
     Thrown(String),
 }
 
@@ -118,7 +96,6 @@ impl From<postgres::Error> for TeamFail {
     }
 }
 
-/// So a team body can run under `transaction_retrying`, which retries a serialization failure or a deadlock.
 #[derive(Debug)]
 pub enum TeamTx {
     Store(StoreError),
@@ -169,8 +146,6 @@ fn agent_status(code: &str) -> &'static str {
     }
 }
 
-/// `guard` (`team/routes.ts`): a refusal reaches the client as its code (`message`, and `data.cause.code`); anything
-/// else is the router's own failure.
 pub fn guard(fail: TeamFail) -> TrpcError {
     match fail {
         TeamFail::Team(e) => {
@@ -189,7 +164,7 @@ pub fn guard(fail: TeamFail) -> TrpcError {
         }
         TeamFail::Run(RunError::Trpc(t)) => t,
         TeamFail::Run(RunError::Store(s)) => TrpcError::plain("INTERNAL_SERVER_ERROR", s.message),
-        TeamFail::Run(RunError::Other(m)) | TeamFail::Thrown(m) => {
+        TeamFail::Run(RunError::DefiniteRefusal(m) | RunError::Other(m)) | TeamFail::Thrown(m) => {
             TrpcError::plain("INTERNAL_SERVER_ERROR", m)
         }
     }

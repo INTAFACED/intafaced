@@ -1,31 +1,3 @@
-//! Slice `bank-api` (`PORT.md`): the bank API a person's own program calls with an API key they approved
-//! with a second factor, or the person signed in (`developer-api/bank-api.ts`; J-bank-24, BK-bdev-01, BK-bdev-02).
-//!
-//! The money is the partner bank's, so:
-//! - an account's figure is the partner's, with its time; a figure it has not reported is "not known", never 0;
-//! - a move between the person's own accounts is made on the partner's quote, as ONE partner move under the business
-//!   key `bank.api.move:<user>:<dedupe id>`, written as an intent row first: a lost answer keeps the row, and a retry
-//!   under the same dedupe id asks again under the same key, on the same stored terms, so it is made once;
-//! - a payment out (instant or ACH) is the partner's, over its rail, under `pay:<user>:<idempotency key>`, written as an
-//!   intent row before the partner is asked; with no rail it is kept refused with `rail.bank`;
-//! - each change of a payment's state the partner reports is kept once per (payment, version) and delivered to each of
-//!   the person's webhook endpoints once, signed, carrying the previous and current state; a replayed report adds
-//!   nothing.
-//!
-//! The ledger posts nothing for any of it, and the API reaches nothing the app does not: a locked pot refuses
-//! `bank.space_locked`, only a shared pot's owner takes money out of it, and the posting freeze and partner stop guard every
-//! partner move (the guarded custody, `partner::custody`).
-//!
-//! - this module: the service (`BankApiService`); [`router`]: the calls (`router/bank-api.router.ts`) and the TEST
-//!   partner's `testPartner.settlePayment`; [`url_guard`] and [`pinned_post`]: the webhook URL guard and the one POST to
-//!   vetted addresses.
-//!
-//! Where the port is not the TypeScript's yet, and must be before the switch: a recorded state change asks the
-//! deliveries to be posted by the binary's webhook worker ([`Wiring::kick`], [`run_kicked`]) where the TypeScript posts
-//! them from the request's own process after answering; either way a crash before the post leaves the delivery due, and
-//! the recovery job posts it. Two drains at once wait for each other here, where the TypeScript's second caller shares
-//! the first one's result; leases keep each delivery posted once either way.
-
 pub mod pinned_post;
 pub mod router;
 pub mod url_guard;
@@ -55,9 +27,6 @@ use crate::transfers::moves::{custody_mismatch, resolve_for_debit};
 use pinned_post::{PinnedPost, PinnedTransport, Transport};
 use url_guard::{Resolver, assert_public_webhook_url, resolve_public_addresses, system_resolver};
 
-/// `API_ACCOUNT_TYPES`.
-pub const ACCOUNT_TYPES: [&str; 3] = ["standard", "savings", "joint"];
-/// The partner's answers that mean the payment was not made and never will be under this key (`DEFINITE_REFUSALS`).
 const DEFINITE_REFUSALS: [&str; 5] = [
     "rail.bank",
     "bank.partner_insufficient_funds",
@@ -65,36 +34,27 @@ const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.account_restricted",
     "bank.asset_mismatch",
 ];
-/// How many of the partner's moves are read for spend-today (`SPEND_PAGE`).
 const SPEND_PAGE: usize = 1_000;
-/// How long a claimed delivery is held before another worker may post it (`LEASE_MS`).
 const LEASE_MS: i64 = 60_000;
-/// How many deliveries one claim takes (`DRAIN_BATCH`).
 pub const DRAIN_BATCH: i64 = 20;
 const DAY_MS: i64 = 86_400_000;
 
-/// `MOVE_KEY`.
 pub fn move_key(user_id: &str, dedupe_id: &str) -> String {
     format!("bank.api.move:{user_id}:{dedupe_id}")
 }
 
-/// `PAY_KEY`.
 pub fn pay_key(user_id: &str, key: &str) -> String {
     format!("pay:{user_id}:{key}")
 }
 
-/// `EVENT_ID`.
 pub fn event_id(payment_id: &str, version: i32) -> String {
     format!("bank.transfer.state_changed:{payment_id}:{version}")
 }
 
-/// What the door holds for the slice (`BankApiOptions`), built once at start-up.
 pub struct Wiring {
-    /// dev/test only: a webhook endpoint on loopback, over http, is allowed (the URL guard's hatch).
     pub allow_local_http: bool,
     pub transport: Box<dyn Transport>,
     pub resolver: Box<Resolver>,
-    /// How long one delivery attempt may take.
     pub timeout_ms: u64,
     draining: Mutex<()>,
     kicked: Mutex<bool>,
@@ -102,7 +62,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// The service's: the real wire, the system's resolver (bounded), ten seconds an attempt.
     pub fn new(allow_local_http: bool) -> Wiring {
         Wiring::with(
             allow_local_http,
@@ -111,7 +70,6 @@ impl Wiring {
         )
     }
 
-    /// A wiring with its own transport and resolver (a test's).
     pub fn with(
         allow_local_http: bool,
         transport: Box<dyn Transport>,
@@ -128,12 +86,10 @@ impl Wiring {
         }
     }
 
-    /// Production posture: no loopback hatch.
     pub fn none() -> Wiring {
         Wiring::new(false)
     }
 
-    /// Asks the webhook worker to post what is due: a state change was just recorded.
     pub fn kick(&self) {
         if let Ok(mut k) = self.kicked.lock() {
             *k = true;
@@ -141,7 +97,6 @@ impl Wiring {
         }
     }
 
-    /// Waits up to `timeout` for a kick; true when one came (and clears it).
     pub fn wait_kick(&self, timeout: Duration) -> bool {
         let Ok(guard) = self.kicked.lock() else {
             return false;
@@ -153,16 +108,13 @@ impl Wiring {
     }
 }
 
-/// What a call, the recovery job or the worker hands the slice.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn Ledger,
     pub custody: &'a Custody<'a>,
-    /// The TEST partner itself, for its settle door only (`testPartner.settlePayment`).
     pub test_partner: Option<&'a TestPartner>,
     pub w: &'a Wiring,
     pub now: Instant,
-    /// The clock a webhook's timestamp and delivery time are read from.
     pub clock: fn() -> Instant,
 }
 
@@ -193,7 +145,6 @@ fn opt_str(v: Option<String>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// `partnerOf`: the guarded partner that holds the person's money, or `bank.no_partner_bank`.
 fn partner_of<'a>(d: &'a Deps<'a>, user_id: &str) -> Result<Held<'a>, Refusal> {
     d.custody.bank_for(user_id).ok_or_else(|| {
         bank_error(
@@ -203,9 +154,6 @@ fn partner_of<'a>(d: &'a Deps<'a>, user_id: &str) -> Result<Held<'a>, Refusal> {
     })
 }
 
-// ── Accounts (#2) ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `partnerFigure`: the one displayed figure of a partner balance (`heldFigure`): its amount, state and time.
 fn figure(b: &Balance, now: Instant) -> (Option<String>, &'static str, Option<Instant>) {
     match (b.amount, b.as_of) {
         (None, as_of) => (None, "unknown", as_of),
@@ -225,8 +173,6 @@ fn figure(b: &Balance, now: Instant) -> (Option<String>, &'static str, Option<In
     }
 }
 
-/// `spentToday`: what left `account` since today's UTC midnight on the partner's record, newest first, or none when
-/// the page read does not reach midnight.
 fn spent_today(
     moves: &[crate::partner::Move],
     account: &AccountRef,
@@ -238,7 +184,6 @@ fn spent_today(
         if m.moved_at.0 < start {
             return Some(format_amount(spent));
         }
-        // Money that left this account for anyone else's, or a payment out: not a move between the owner's own.
         if m.from == *account && m.to.user_id != account.user_id {
             spent = spent.saturating_add(m.amount);
         }
@@ -246,8 +191,6 @@ fn spent_today(
     (moves.len() < SPEND_PAGE).then(|| format_amount(spent))
 }
 
-/// `accounts`: the caller's accounts at the partner: each currency's main balance (`standard`), their own pots
-/// (`savings`), and every pot shared between people that they own or are a member of (`joint`), filtered by `type`.
 pub fn accounts(
     d: &Deps<'_>,
     user_id: &str,
@@ -368,9 +311,6 @@ pub fn accounts(
     Ok(Json::obj([("items", Json::Array(out))]))
 }
 
-// ── Moves on a quote (#3) ─────────────────────────────────────────────────────────────────────────────────────────
-
-/// The two accounts of a move, checked as the app's own transfer door checks them. Locked or archived refuses here.
 fn sides<'a>(
     d: &'a Deps<'a>,
     user_id: &str,
@@ -386,7 +326,6 @@ fn sides<'a>(
     let (from, to) = with(d.store, |c| {
         let from = resolve_for_debit(c, from_id, d.now)?;
         if from.user_id != user_id {
-            // A shared pot's member is told only the owner takes money out; anyone else's space is not found.
             assert_may_take_out(c, user_id, &from.id, &from.user_id)?;
             return Err(space::not_found(from_id));
         }
@@ -421,7 +360,6 @@ fn sides<'a>(
 const QUOTE_COLS: &str = "quote_id, user_id, from_space_id::text, to_space_id::text, asset_id, amount::text, \
      fee::text, receives::text, label";
 
-/// One kept quote (`QuoteRow`).
 struct QuoteRow {
     quote_id: String,
     from_space_id: String,
@@ -460,7 +398,6 @@ impl QuoteRow {
         })
     }
 
-    /// `quoteView`.
     fn view(&self) -> Result<Json, Refusal> {
         let opt = |v: &Option<String>| -> Result<Json, Refusal> {
             Ok(match v {
@@ -483,8 +420,6 @@ impl QuoteRow {
     }
 }
 
-/// `quote`: the partner's quote for moving `amount` from one of the caller's accounts to another, kept with its exact
-/// figures.
 pub fn quote(
     d: &Deps<'_>,
     user_id: &str,
@@ -551,7 +486,6 @@ fn quote_row(d: &Deps<'_>, user_id: &str, quote_id: &str) -> Result<QuoteRow, Re
     .ok_or_else(|| bank_error("bank.quote_not_found", "No quote by that id is yours."))
 }
 
-/// One move asked through the API (`MoveRow`).
 struct MoveRow {
     dedupe_id: String,
     quote_id: String,
@@ -609,9 +543,6 @@ fn move_row(
     rows.first().map(MoveRow::from_row).transpose()
 }
 
-/// `move`: makes the move on a quote, once per dedupe id. The intent row is written before the partner is asked; the same
-/// id with another quote refuses `bank.idempotency_conflict`; the same id again answers with the same move. A pending row (the
-/// partner's answer was lost) is asked again under the same key on the stored quote, whatever its valid-until.
 pub fn make_move(
     d: &Deps<'_>,
     user_id: &str,
@@ -650,8 +581,6 @@ pub fn make_move(
                     &[&user_id, &dedupe_id, &quote_id, &move_key(user_id, dedupe_id)],
                 )
                 .map_err(|e| pg(&e))?;
-                    // No conflict target: partner_key is MOVE_KEY of (user_id, dedupe_id), so both unique keys name the same
-                    // row, and a call that loses the insert race reads the row that won instead of failing on partner_key.
                     move_row(c, user_id, dedupe_id)
                 })?;
             let Some(won) = won.filter(|r| r.quote_id == quote_id) else {
@@ -663,8 +592,6 @@ pub fn make_move(
             won
         }
     };
-    // If this crashes after the partner moved and before the row is updated, the retry asks under the same key and the
-    // partner answers with the move it made: one move, never two.
     let amount = parse_amount(&quote.amount).map_err(Refusal::Other)?;
     let moved = partner.move_(
         &MoveRequest {
@@ -695,9 +622,6 @@ pub fn make_move(
     done.view(&quote)
 }
 
-// ── Payments (#4) ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A payment's recipient (`PartnerPaymentRecipient`): name, account number, routing number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipient {
     pub name: String,
@@ -715,7 +639,6 @@ impl Recipient {
     }
 }
 
-/// One payment out asked through the API (`PaymentRow`).
 #[derive(Debug, Clone)]
 pub struct PaymentRow {
     pub id: String,
@@ -772,7 +695,6 @@ impl PaymentRow {
     }
 }
 
-/// `paymentView`.
 fn payment_view(d: &Deps<'_>, row: &PaymentRow) -> Result<Json, Refusal> {
     Ok(Json::obj([
         ("id", Json::str(row.id.clone())),
@@ -796,7 +718,6 @@ fn payment_view(d: &Deps<'_>, row: &PaymentRow) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `refusedAgain`: a refused payment answers its refusal again, by its code.
 fn refused_again(row: &PaymentRow) -> Refusal {
     let code = row.refusal_code.as_deref().unwrap_or_default();
     if code == "rail.bank" {
@@ -816,7 +737,6 @@ fn refused_again(row: &PaymentRow) -> Refusal {
     )
 }
 
-/// What a payment out asks.
 pub struct PaymentAsk<'a> {
     pub idempotency_key: &'a str,
     pub from_account_id: &'a str,
@@ -825,9 +745,6 @@ pub struct PaymentAsk<'a> {
     pub amount: Amount,
 }
 
-/// `createPayment`: one payment out, once per idempotency key. The intent row is written before the partner is asked. With
-/// no rail the row is kept refused with `rail.bank`, and the same key answers the same refusal. A partner answer that may have
-/// been made (a lost reply, a pause) keeps the row `asked`, and the same key asks again under the same business key.
 pub fn create_payment(d: &Deps<'_>, user_id: &str, ask: &PaymentAsk<'_>) -> Result<Json, Refusal> {
     let partner = partner_of(d, user_id)?;
     let from = with(d.store, |c| {
@@ -858,8 +775,6 @@ pub fn create_payment(d: &Deps<'_>, user_id: &str, ask: &PaymentAsk<'_>) -> Resu
             ],
         )
         .map_err(|e| pg(&e))?;
-        // No conflict target: partner_key is PAY_KEY of (user_id, idempotency_key), so both unique keys name the same
-        // row, and a call that loses the insert race reads the row that won instead of failing on partner_key.
         payment_by_key(c, user_id, ask.idempotency_key)
     })?;
     if row.from_space_id != from.id
@@ -947,7 +862,6 @@ fn payment_row(d: &Deps<'_>, user_id: &str, payment_id: &str) -> Result<PaymentR
     .ok_or_else(|| bank_error("bank.payment_not_found", "No payment by that id is yours."))
 }
 
-/// `refresh`: the partner's current word on a payment it made, recorded once per version.
 fn refresh(d: &Deps<'_>, row: PaymentRow) -> Result<PaymentRow, Refusal> {
     if row.state == "asked" || row.state == "refused" {
         return Ok(row);
@@ -962,9 +876,6 @@ fn refresh(d: &Deps<'_>, row: PaymentRow) -> Result<PaymentRow, Refusal> {
     }
 }
 
-/// `reported`: records a payment state the partner reported: a version above the one kept updates the row and keeps the
-/// change as one event, with one delivery per live endpoint, in one transaction. The same version again (a replay)
-/// changes nothing. A recorded change asks the webhook worker to post its deliveries, after the commit.
 pub fn reported(d: &Deps<'_>, row: &PaymentRow, payment: &Payment) -> Result<PaymentRow, Refusal> {
     if payment.key != row.partner_key {
         return Err(custody_mismatch());
@@ -1032,20 +943,17 @@ pub fn reported(d: &Deps<'_>, row: &PaymentRow, payment: &Payment) -> Result<Pay
         }
         Ok((updated, !inserted.is_empty()))
     })?;
-    // Posted after the commit; a crash before it leaves the delivery due, and the recovery job posts it.
     if recorded {
         d.w.kick();
     }
     Ok(fresh)
 }
 
-/// `getPayment`.
 pub fn get_payment(d: &Deps<'_>, user_id: &str, payment_id: &str) -> Result<Json, Refusal> {
     let row = payment_row(d, user_id, payment_id)?;
     payment_view(d, &refresh(d, row)?)
 }
 
-/// `listPayments`.
 pub fn list_payments(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -1067,9 +975,6 @@ pub fn list_payments(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Re
     Ok(Json::obj([("items", Json::Array(items))]))
 }
 
-/// `settleTestPayment`: TEST stack only: the TEST partner reports the payment completed, and the report is recorded as a
-/// real partner's would be. Asked again, the partner reports the same version again, which records nothing:
-/// `recorded` says which. Answers `testPartner.settlePayment`'s output.
 pub fn settle_test_payment(d: &Deps<'_>, user_id: &str, payment_id: &str) -> Result<Json, Refusal> {
     let Some(partner) = d.test_partner else {
         return Err(bank_error(
@@ -1097,13 +1002,10 @@ pub fn settle_test_payment(d: &Deps<'_>, user_id: &str, payment_id: &str) -> Res
     ]))
 }
 
-// ── Webhooks (#5) ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn url_refusal(e: &url_guard::UrlRefusal) -> Refusal {
     bank_error(url_guard::URL_INVALID, e.message.clone())
 }
 
-/// `whsec_` and 32 random bytes in hex.
 fn new_secret() -> Result<String, Refusal> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| Refusal::Other(e.to_string()))?;
@@ -1127,8 +1029,6 @@ fn endpoint_view(id: String, url: String, created_at: i64, secret: Option<String
     ])
 }
 
-/// `createEndpoint`: adds an endpoint, once per `endpointId`; its signing secret is shown on the create that made it, and never
-/// again.
 pub fn create_endpoint(
     d: &Deps<'_>,
     user_id: &str,
@@ -1170,7 +1070,6 @@ pub fn create_endpoint(
     })
 }
 
-/// `listEndpoints`.
 pub fn list_endpoints(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     let items = with(d.store, |c| {
         Ok(c.query(
@@ -1189,7 +1088,6 @@ pub fn list_endpoints(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, R
     Ok(Json::obj([("items", Json::Array(items))]))
 }
 
-/// `deliveries`: the caller's deliveries, newest event first, each with its attempts and the endpoint's last answer.
 pub fn deliveries(
     d: &Deps<'_>,
     user_id: &str,
@@ -1237,7 +1135,6 @@ pub fn deliveries(
     Ok(Json::obj([("items", Json::Array(items))]))
 }
 
-/// One claimed delivery, with what its post carries.
 struct Claimed {
     event_id: String,
     endpoint_id: String,
@@ -1253,17 +1150,17 @@ struct Claimed {
     occurred_at: Instant,
 }
 
-/// `drain`: posts every delivery that is due, each claimed with a lease so two workers never post one at once, and a crash
-/// mid-post leaves the lease to expire and the delivery to be posted again. Every post carries the event id
-/// (`x-intafaced-event-id`, also its `idempotency-key`) so a receiver keeps it once. One attempt per delivery: an endpoint that
-/// does not take it is marked failed with its answer. Each outcome is `completed` or `open`.
 pub fn drain(d: &Deps<'_>, limit: i64) -> Result<Vec<String>, Refusal> {
     let _one =
         d.w.draining
             .lock()
             .map_err(|_| Refusal::Other("bank API drain lock poisoned".to_owned()))?;
     let mut results = Vec::new();
-    while i64::try_from(results.len()).unwrap_or(i64::MAX) < limit {
+    loop {
+        let room = limit.saturating_sub(i64::try_from(results.len()).unwrap_or(i64::MAX));
+        if room <= 0 {
+            break;
+        }
         let claimed = with(d.store, |c| {
             c.query(
                 &format!(
@@ -1280,7 +1177,7 @@ pub fn drain(d: &Deps<'_>, limit: i64) -> Result<Vec<String>, Refusal> {
                        e.version, w.url, w.secret, p.amount::text, p.asset_id, p.method, {}",
                     ms_col("e.occurred_at")
                 ),
-                &[&DRAIN_BATCH.min(limit), &LEASE_MS],
+                &[&DRAIN_BATCH.min(room), &LEASE_MS],
             )
             .map_err(|e| pg(&e))?
             .iter()
@@ -1313,7 +1210,6 @@ pub fn drain(d: &Deps<'_>, limit: i64) -> Result<Vec<String>, Refusal> {
     Ok(results)
 }
 
-/// The webhook's body (`transfer.state_changed`).
 fn body_of(c: &Claimed) -> Result<String, Refusal> {
     Ok(Json::obj([
         ("id", Json::str(c.event_id.clone())),
@@ -1330,7 +1226,6 @@ fn body_of(c: &Claimed) -> Result<String, Refusal> {
     .compact())
 }
 
-/// `HMAC-SHA256(secret, "<timestamp>.<body>")` in hex.
 pub fn signature(secret: &str, timestamp: &str, body: &str) -> String {
     #[expect(clippy::expect_used, reason = "HMAC takes a key of any length")]
     let mut mac =
@@ -1341,7 +1236,6 @@ pub fn signature(secret: &str, timestamp: &str, body: &str) -> String {
     hex(&mac.finalize().into_bytes())
 }
 
-/// One attempt at one delivery, and its outcome recorded: true when the endpoint took it (a 2xx).
 fn post(d: &Deps<'_>, c: &Claimed) -> Result<bool, Refusal> {
     let body = body_of(c)?;
     let timestamp = (d.clock)().0.div_euclid(1000).to_string();
@@ -1400,8 +1294,6 @@ fn post(d: &Deps<'_>, c: &Claimed) -> Result<bool, Refusal> {
     Ok(delivered)
 }
 
-/// The binary's webhook worker: posts what is due each time a recorded state change kicks it, until `stop` is set. A
-/// failed drain is the recovery job's to retry.
 pub fn run_kicked(door: &crate::door::BankDoor, stop: &AtomicBool) {
     while !stop.load(Ordering::SeqCst) {
         if door.bank_api().wait_kick(Duration::from_millis(200)) {
@@ -1425,6 +1317,7 @@ mod tests {
             moved_at: Instant(at),
             label: "TEST partner bank",
             payees: None,
+            sent_to: None,
         }
     }
 
@@ -1485,7 +1378,6 @@ mod tests {
 
     #[test]
     fn the_signature_is_hmac_sha256_of_the_timestamp_and_body_in_hex() {
-        // node -e "console.log(require('crypto').createHmac('sha256','whsec_k').update('1700000000.{}').digest('hex'))"
         assert_eq!(
             signature("whsec_k", "1700000000", "{}"),
             "8b20524faff2b12e1089e404a8cf60fbe577e5320e899ebff7329ebbcb9ada22"

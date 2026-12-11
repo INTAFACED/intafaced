@@ -1,10 +1,3 @@
-/**
- * Cancel remaining children of one parent algo.
- *
- * Parent only. Reuses drain's cancel path so residual is confirmed
- * filled plus remaining when every child is known. This door never
- * invents a canceled order and does not touch matching.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { drainInFlightAlgo, type OmsDrainChild, type OmsDrainResidual } from './oms-drain.js';
 import type { OmsCancelFn } from './oms-cancel.js';
@@ -18,7 +11,7 @@ export type OmsCancelRemainingInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsCancelRemainingOk = {
+type OmsCancelRemainingOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string };
   readonly children: readonly OmsDrainChild[];

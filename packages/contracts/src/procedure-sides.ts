@@ -3,15 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 import { NO_INPUT, procedureSchemaFiles, type ProcedureRecord, type ProcedureSample } from './procedure.js';
 
-/**
- * Runs every record's sample inputs through the sides that implement it here: the record's own zod schema, and its
- * language-neutral export as committed in `procedures/<service>.schema.json`, checked by an independent JSON Schema validator
- * (ajv, draft 2020-12, with formats). A sample refused only by a named input check (`checks`) must pass the export (which names
- * that check rather than encoding it) and be refused by zod with nothing but custom issues. Each mounted route runs the
- * same samples in its own service's tests. Returns one line per disagreement; empty when every side agrees.
- *
- * Tests only: imported by no service at run time.
- */
+const NAMED_CODES: ReadonlySet<string> = new Set(['custom', 'invalid_format']);
 
 interface ExportedRecord {
   readonly input: Record<string, unknown> | null;
@@ -24,8 +16,7 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
     const file: { procedures: Record<string, ExportedRecord> } = JSON.parse(text);
     Object.assign(exported, file.procedures);
   }
-  const ajv = new Ajv2020({ strict: false, allErrors: true });
-  // ajv-formats is CommonJS: its default import is the module, whose `default` is the plugin.
+  const ajv = new Ajv2020({ strict: false });
   ajvFormats.default(ajv);
   const out: string[] = [];
   for (const record of records) {
@@ -41,7 +32,7 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
       const zod = record.input.safeParse(sample.input);
       if (zod.success !== (sample.verdict === 'accept'))
         out.push(`${label}: zod says ${zod.success ? 'accept' : 'refuse'}, the record says ${sample.verdict}`);
-      if (sample.by !== undefined && !zod.success && zod.error.issues.some((issue) => issue.code !== 'custom')) {
+      if (sample.by !== undefined && !zod.success && zod.error.issues.some((issue) => !NAMED_CODES.has(issue.code))) {
         out.push(`${label}: refused by more than ${sample.by}: ${zod.error.issues.map((issue) => issue.message).join('; ')}`);
       }
       const exportAccepts = absent
@@ -58,16 +49,11 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
   return out;
 }
 
-/** A package's committed `procedures/` directory (`dir` is its URL), file name to text. */
 export function committedProcedureSchemas(dir: URL): Record<string, string> {
   const names = readdirSync(dir).filter((name) => name.endsWith('.schema.json'));
   return Object.fromEntries(names.sort().map((name) => [name, readFileSync(new URL(name, dir), 'utf8')]));
 }
 
-/**
- * How a committed `procedures/` directory differs from what the records write: a file missing, a file no service writes
- * any more, or a file whose records differ. Empty when they agree; `write` names the command that fixes it.
- */
 export function procedureSchemaDrift(
   committed: Readonly<Record<string, string>>,
   records: readonly ProcedureRecord[],

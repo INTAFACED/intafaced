@@ -1,4 +1,3 @@
-/** Browser hop for the incident desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { publishApprovalOf, type IncidentDeskReply, type IncidentDeskView } from './incidents-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -29,15 +28,10 @@ const unknown = (body: string): IncidentDeskReply => ({
   changed: 'unknown',
 });
 
-/** One change on the incident desk. */
 export const postIncidentChange = (body: Record<string, unknown>) => postNotifyChange('/api/notify-incidents', body);
 
-/**
- * One change through a notify desk's route. A dropped connection is an unknown outcome: the desk reads again, never
- * repeats the change with a new key.
- */
 export async function postNotifyChange(
-  path: '/api/notify-incidents' | '/api/notify-maintenance' | '/api/notify-notices',
+  path: '/api/notify-incidents' | '/api/notify-maintenance' | '/api/notify-notices' | '/api/notify-changelog',
   body: Record<string, unknown>,
 ): Promise<IncidentDeskReply> {
   let headers: Record<string, string>;

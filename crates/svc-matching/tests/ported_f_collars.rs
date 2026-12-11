@@ -66,7 +66,6 @@ fn order(id: &str, account: &str, side: Side) -> EngineOrder {
     )
 }
 
-/// `liveIds`: bids then asks of the market's existing book.
 fn live_ids(engine: &MatchingEngine) -> Vec<String> {
     let Some(book) = engine.existing_book(MARKET) else {
         return Vec::new();
@@ -124,14 +123,14 @@ fn journal_does_not_grow_a_fake_collar_record() {
     let kinds: Vec<String> = engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect();
     assert!(!kinds.iter().any(|k| FAKE_KINDS.contains(&k.as_str())));
 
-    // A cold start on the same journal: the one ask, nothing traded (`replay(...)` and `recovered`).
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     let mut recovered = engine_on(journal);
@@ -139,7 +138,6 @@ fn journal_does_not_grow_a_fake_collar_record() {
     assert_eq!(live_ids(&recovered), vec![ASK.to_owned()]);
     assert_eq!(last_trade_price(&recovered), Some(Json::Null));
 
-    // No file journal can hold one: the codec refuses each kind.
     for kind in FAKE_KINDS {
         let record = JournalCommand(Json::obj([
             ("kind", Json::str(kind)),

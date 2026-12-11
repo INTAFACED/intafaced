@@ -1,22 +1,3 @@
-//! J-academy-07 (AC-commerce-01, AC-access-grants-01): buying the certificate track of a paid course staff made, from
-//! the buyer's own wallet, and a staff refund (`purchases/course-purchases.ts`, statement for statement).
-//!
-//! INTAFACED holds none of the buyer's money (the launch money model). The buyer's wallet signs one token transfer of
-//! the price to INTAFACED's own receiving address. Academy reads the chain; once the payment has the confirmations the
-//! owner set, it records it once on the ledger (`academyPurchase`, keyed `academy:purchase:<course>:<learner>:<n>`) and
-//! only then writes the access grant.
-//!
-//! Order, every time:
-//!   1. The intent and its terms are stored first; the wallet is asked to sign only on the one answer that opened it.
-//!   2. The payment is found on the chain by its hash, or, when the hash was lost, by the wallet's transfer of exactly
-//!      the price to the receiver since the intent's block.
-//!   3. A confirmed payment is claimed for posting by one conditional UPDATE, posted with no transaction open, and the
-//!      answer written. A retry is the same key. The grant is written in the transaction that marks it posted.
-//!   4. A refund is stored first (its key, reason and who), then sent by the owner's refund signer under its key,
-//!      confirmed on the chain, posted once as the exact reverse (`academyPurchaseRefund`), and the grant revoked.
-//!
-//! Nothing here signs, holds a key, or posts a customer balance; the ledger is reached only through its recipe door.
-
 pub mod chain;
 pub mod clients;
 
@@ -31,12 +12,9 @@ use crate::ports::{
     Chain, Ledger, LinkedWallets, PaymentSettings, RefundSend, Refunds, TransferFact, TxFact,
 };
 
-/// `POST_BUDGET.deadlineMs` (25 s) rounded up, plus 5: no post is still waiting on the ledger after this long.
 pub const POST_DEADLINE_SECONDS: i64 = 30;
-/// How long the reconciler keeps searching a set-aside intent for a payment sent before it was set aside.
 const ABANDONED_SEARCH_DAYS: i64 = 7;
 
-/// `DEFINITE_POST_REFUSAL_CODES`: only these prove nothing was booked.
 const DEFINITE_POST_REFUSALS: [&str; 5] = [
     "ledger.insufficient_funds",
     "ledger.invalid_entry",
@@ -45,7 +23,6 @@ const DEFINITE_POST_REFUSALS: [&str; 5] = [
     "ledger.frozen",
 ];
 
-/// `canonicalPrice`: a stored numeric without its trailing zeros.
 pub fn canonical_price(price: &str) -> String {
     if price.contains('.') {
         let t = price.trim_end_matches('0');
@@ -63,7 +40,6 @@ pub fn refund_key_of(course: &str, user_id: &str, n: i32) -> String {
     format!("academy:refund:{course}:{user_id}:{n}")
 }
 
-/// What one post came to (`PostAnswer`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostAnswer {
     Posted(String),
@@ -71,7 +47,6 @@ pub enum PostAnswer {
     Unknown(String),
 }
 
-/// `answer(post)`: the ledger's receipt, a definite refusal, or not known yet.
 pub fn answer(result: Result<Json, Refusal>) -> PostAnswer {
     match result {
         Ok(receipt) => match receipt.get("txId") {
@@ -91,7 +66,6 @@ pub fn answer(result: Result<Json, Refusal>) -> PostAnswer {
     }
 }
 
-/// `PurchasePost`.
 pub struct PurchasePost<'a> {
     pub course: &'a str,
     pub user_id: &'a str,
@@ -102,7 +76,6 @@ pub struct PurchasePost<'a> {
     pub tx_hash: &'a str,
 }
 
-/// `purchaseLedger(ledger)`: the two posts, by recipe name and inputs only.
 fn post(ledger: &dyn Ledger, input: &PurchasePost<'_>, refund: bool) -> PostAnswer {
     let place = Json::obj([
         ("kind", Json::str("treasury-wallet")),
@@ -131,7 +104,6 @@ fn post(ledger: &dyn Ledger, input: &PurchasePost<'_>, refund: bool) -> PostAnsw
     answer(ledger.post_recipe(recipe, &key, &body))
 }
 
-/// `CourseRow`.
 #[derive(Debug, Clone)]
 pub struct CourseRow {
     pub id: String,
@@ -142,7 +114,6 @@ pub struct CourseRow {
     pub price_asset: Option<String>,
 }
 
-/// `PurchaseRow` (times in epoch milliseconds).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseRow {
     pub id: String,
@@ -177,7 +148,6 @@ pub struct PurchaseRow {
     pub refunded_at: Option<i64>,
 }
 
-/// The columns of `SELECT *` / `RETURNING *`, in the order [`row_of`] reads them.
 pub fn columns() -> String {
     format!(
         "id::text, course_id::text, course_slug, user_id::text, n, purchase_key, price::text, asset, chain_id, token, \
@@ -257,7 +227,6 @@ fn plain(message: String) -> Refusal {
     }
 }
 
-/// `holdsPurchase(db, courseId, userId)`: a recorded, unrefunded purchase, what the certificate track needs.
 pub fn holds_purchase(
     c: &mut impl GenericClient,
     course_id: &str,
@@ -272,7 +241,6 @@ pub fn holds_purchase(
     .is_some())
 }
 
-/// `CoursePurchaseDeps`.
 pub struct Deps<'a> {
     pub settings: Option<&'a PaymentSettings>,
     pub chain: Option<&'a dyn Chain>,
@@ -282,7 +250,6 @@ pub struct Deps<'a> {
 }
 
 impl<'a> Deps<'a> {
-    /// The deps as the service wires them from its ports.
     pub fn of(ports: &'a crate::ports::Ports) -> Deps<'a> {
         Deps {
             settings: ports.payment_settings.as_ref(),
@@ -300,7 +267,6 @@ pub struct CoursePurchases<'a> {
 }
 
 impl CoursePurchases<'_> {
-    /// Whether course payments are set up: every owner value, the chain node, the ledger and identity's wallets.
     pub fn payments_on(&self) -> bool {
         self.deps.settings.is_some()
             && self.deps.chain.is_some()
@@ -308,7 +274,6 @@ impl CoursePurchases<'_> {
             && self.deps.wallets.is_some()
     }
 
-    /// Whether a priced course can be sold (its price is in the payment token's asset).
     pub fn sells(&self, pricing: &str, price: Option<&str>, price_asset: Option<&str>) -> bool {
         self.payments_on()
             && pricing == "paid"
@@ -321,7 +286,6 @@ impl CoursePurchases<'_> {
         self.sells(&c.pricing, c.price.as_deref(), c.price_asset.as_deref())
     }
 
-    /// The course's price, how it can be paid, and the caller's latest purchase, read against the chain first.
     pub fn view(&self, user_id: &str, slug: &str) -> Result<Json, Refusal> {
         let course = sql::on_pool(self.pool, |c| published_course(c, slug))?;
         let latest = sql::on_pool(self.pool, |c| latest(c, &course.id, user_id))?;
@@ -332,7 +296,6 @@ impl CoursePurchases<'_> {
         self.view_of(&course, settled.as_ref(), None)
     }
 
-    /// Buy: store the intent (or find it) and answer with the one transaction to sign, only when this call opened it.
     pub fn buy(&self, user_id: &str, slug: &str, wallet: &str, now: i64) -> Result<Json, Refusal> {
         let wallet = wallet.to_lowercase();
         if !is_address(&wallet) {
@@ -401,7 +364,7 @@ impl CoursePurchases<'_> {
                         c,
                         &format!(
                             "UPDATE academy.course_purchases \
-                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, \
+                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, failure = NULL, \
                              price = $2::text::numeric, asset = $3, chain_id = $4, token = $5, \
                              token_decimals = $6, receiver = $7, updated_at = $8::text::timestamptz \
                          WHERE id = $9::text::uuid AND state = $10 RETURNING {}",
@@ -472,7 +435,6 @@ impl CoursePurchases<'_> {
         self.view_of(&course, Some(&opened), Some(request))
     }
 
-    /// The payer is the buyer's own wallet, one linked to their account at identity. Unread, nothing is opened.
     fn assert_own_wallet(&self, user_id: &str, wallet: &str) -> Result<(), Refusal> {
         let Some(wallets) = self.deps.wallets else {
             unreachable!("payments_on() holds wallets");
@@ -496,7 +458,6 @@ impl CoursePurchases<'_> {
         Ok(())
     }
 
-    /// The wallet sent the payment: its hash is stored on the intent, then read against the chain.
     pub fn submit_payment(
         &self,
         user_id: &str,
@@ -538,7 +499,6 @@ impl CoursePurchases<'_> {
         self.view(user_id, &row.course_slug)
     }
 
-    /// The wallet refused to sign: the intent is set aside. Read against the chain first.
     pub fn abandon(&self, user_id: &str, key: &str, now: i64) -> Result<Json, Refusal> {
         let row = self.reconcile_row(self.own(user_id, key)?)?;
         if row.state == "awaiting_signature" {
@@ -555,14 +515,12 @@ impl CoursePurchases<'_> {
         self.view(user_id, &row.course_slug)
     }
 
-    /// Staff: one purchase by its key, read against the chain and the ledger first.
     pub fn staff_read(&self, key: &str) -> Result<Json, Refusal> {
         let row = sql::on_pool(self.pool, |c| by_key(c, key))?.ok_or_else(purchase_not_found)?;
         let row = self.reconcile_row(row)?;
         self.staff_of(&row)
     }
 
-    /// Staff refund: stored first with its key, reason and who; then advanced by the reconciler, run once here.
     pub fn refund(
         &self,
         key: &str,
@@ -616,7 +574,6 @@ impl CoursePurchases<'_> {
         self.staff_read(key)
     }
 
-    /// Every open purchase, read against the chain and the ledger once; one row's error goes to `on_error`.
     pub fn reconcile(
         &self,
         limit: i64,
@@ -657,9 +614,6 @@ impl CoursePurchases<'_> {
         Ok(total)
     }
 
-    // ── The state machine ─────────────────────────────────────────────────────────────────────────────────────────
-
-    /// Moves one purchase as far as the chain and the ledger allow now, and answers with it as stored.
     pub fn reconcile_row(&self, start: PurchaseRow) -> Result<PurchaseRow, Refusal> {
         let mut row = start;
         if self.deps.chain.is_none() || self.deps.ledger.is_none() {
@@ -668,7 +622,6 @@ impl CoursePurchases<'_> {
         for _ in 0..6 {
             let next = match self.step(&row) {
                 Ok(n) => n,
-                // An unreadable node leaves the row where it is: unknown is not "no payment".
                 Err(e) if is_unread(&e) => return Ok(row),
                 Err(e) => return Err(e),
             };
@@ -712,17 +665,18 @@ impl CoursePurchases<'_> {
             .map_or(u64::MAX, |s| u64::try_from(s.confirmations).unwrap_or(0))
     }
 
-    /// The hash was lost: the wallet's own transfer of exactly the price to the receiver since the intent, not yet
-    /// counted, and not one another open intent of this wallet could equally have paid.
     fn find_lost_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
-        let transfers = self.chain()?.transfers(
-            &row.token,
-            &row.payer,
-            &row.receiver,
-            u64::try_from(row.from_block).unwrap_or(0),
-        )?;
+        let Ok(from_block) = u64::try_from(row.from_block) else {
+            return Ok(row.clone());
+        };
+        let transfers =
+            self.chain()?
+                .transfers(&row.token, &row.payer, &row.receiver, from_block)?;
         let amount = Self::amount_of(row)?;
-        for transfer in transfers.iter().filter(|t| t.amount == amount) {
+        for transfer in transfers
+            .iter()
+            .filter(|t| t.amount == amount && t.block_number >= from_block)
+        {
             let used = sql::on_pool(self.pool, |c| {
                 first(
                     c,
@@ -769,7 +723,6 @@ impl CoursePurchases<'_> {
                 )
             });
             let moved = match moved {
-                // Another purchase took this hash between the read and the write: it is not this payment.
                 Err(e) if sql::has_code(&e, "23505") => None,
                 other => other?,
             };
@@ -785,19 +738,26 @@ impl CoursePurchases<'_> {
         t.from == from.to_lowercase() && t.to == to.to_lowercase() && t.amount == amount
     }
 
-    /// The payment as the chain shows it: reverted or paying something else fails; enough confirmations confirm.
     fn confirm_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
         let hash = row.tx_hash.clone().unwrap_or_default();
         let fact = self.chain()?.transaction(&hash, &row.token)?;
         let failure = match &fact {
             TxFact::Unseen => return Ok(row.clone()),
             TxFact::Reverted { .. } => Some("payment_reverted"),
-            TxFact::Mined { transfers, .. } => {
+            TxFact::Mined {
+                block_number,
+                transfers,
+                ..
+            } => {
                 let amount = Self::amount_of(row)?;
-                if transfers
-                    .iter()
-                    .any(|t| Self::matches(t, &row.payer, &row.receiver, amount))
-                {
+                let matched = u64::try_from(row.from_block).is_ok_and(|from_block| {
+                    *block_number >= from_block
+                        && transfers.iter().any(|t| {
+                            t.block_number >= from_block
+                                && Self::matches(t, &row.payer, &row.receiver, amount)
+                        })
+                });
+                if matched {
                     None
                 } else {
                     Some("payment_mismatch")
@@ -850,8 +810,6 @@ impl CoursePurchases<'_> {
         }
     }
 
-    /// Claims the post: of two at once only one posts; a `posting` or `refused` claim older than the deadline is taken
-    /// again on the same key.
     fn claim_post(&self, row: &PurchaseRow, state: &str) -> Result<bool, Refusal> {
         let claimed = sql::on_pool(self.pool, |c| {
             first(
@@ -881,13 +839,13 @@ impl CoursePurchases<'_> {
                 c,
                 &format!(
                     "UPDATE academy.course_purchases SET post_state = $1, post_reason = $2, updated_at = now() \
-                     WHERE id = $3::text::uuid RETURNING {}",
+                     WHERE id = $3::text::uuid AND state = $4 RETURNING {}",
                     columns()
                 ),
-                &[&state, &reason, &row.id],
+                &[&state, &reason, &row.id, &row.state],
             )
         })?;
-        Ok(after.unwrap_or_else(|| row.clone()))
+        after.map_or_else(|| self.reread(row), Ok)
     }
 
     fn failed_answer(
@@ -934,7 +892,6 @@ impl CoursePurchases<'_> {
         })
     }
 
-    /// A refund: sent once under its key, confirmed on the chain, posted once, and the grant revoked with its reason.
     fn advance_refund(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
         let Some(refund_hash) = row.refund_tx_hash.clone() else {
             let Some(refunds) = self.deps.refunds else {
@@ -982,7 +939,6 @@ impl CoursePurchases<'_> {
                 }
                 Ok(h) => h,
             };
-            // A lost answer frees the claim: the next try asks the signer again under the same key.
             let Some(hash) = hash else {
                 release()?;
                 return Ok(row.clone());
@@ -1013,7 +969,6 @@ impl CoursePurchases<'_> {
             return Ok(row.clone());
         }
         let amount = Self::amount_of(row)?;
-        // The signer answered a transaction that does not send this refund: stop and show it, never send again.
         if !transfers
             .iter()
             .any(|t| Self::matches(t, &row.receiver, &row.payer, amount))
@@ -1055,14 +1010,11 @@ impl CoursePurchases<'_> {
         })
     }
 
-    // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
     fn reread(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
         Ok(sql::on_pool(self.pool, |c| by_key(c, &row.purchase_key))?
             .unwrap_or_else(|| row.clone()))
     }
 
-    /// The caller's own purchase; someone else's is the same not-found as a missing one.
     fn own(&self, user_id: &str, key: &str) -> Result<PurchaseRow, Refusal> {
         match sql::on_pool(self.pool, |c| by_key(c, key))? {
             Some(r) if r.user_id == user_id => Ok(r),
@@ -1202,7 +1154,6 @@ impl CoursePurchases<'_> {
     }
 }
 
-/// The access grant, written with the post: one record per course and learner, its event keyed by the purchase.
 fn grant(tx: &mut impl GenericClient, row: &PurchaseRow) -> Result<(), Refusal> {
     let g = first(
         tx,
@@ -1237,7 +1188,6 @@ fn next_event(tx: &mut impl GenericClient, grant_id: &str) -> Result<i32, Refusa
     cell(&r, 0)
 }
 
-/// The grant ends with the refund's reason and who refunded, and a certificate-track enrolment it opened closes.
 fn revoke(tx: &mut impl GenericClient, row: &PurchaseRow) -> Result<(), Refusal> {
     let g = first(
         tx,

@@ -1,4 +1,3 @@
-// The Volt recipe's codemod (volt-recipe.mjs): what it moves onto the kit, and what it leaves for judgement.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseSync } from 'oxc-parser';
@@ -29,9 +28,7 @@ test('moves the old Button, its variants and loading, and the three classes onto
   assert.match(text, /<a className="lt-link" href="\/x">/);
   assert.match(text, /<span className="lt-sr">/);
   assert.match(text, /<Button type="submit" tone="primary" aria-busy=\{busy \|\| undefined\} disabled=\{busy \|\| !ok\}>/);
-  // An arrow and a `>` inside an expression do not end the tag.
   assert.match(text, /<Button tone="quiet" onClick=\{\(\) => go\(a > b\)\}>Back/);
-  // The old Button's default variant was primary.
   assert.match(text, /<Button tone="primary" type="button">Add/);
 });
 
@@ -70,14 +67,10 @@ test('refuses a Button prop with no twin in the kit, and a loading the caller do
     '4: <Button> loading={busy} without a disabled that names it',
   ]);
   assert.match(text, /<Button size=\{32\} variant="primary">a/);
-  // One Button that cannot move keeps the old import, so no Button is left typed against the wrong kit.
   assert.match(text, /^import \{ Button \} from '@intafaced\/ui';$/m);
   assert.match(text, /<Button loading=\{busy\}>c/);
 });
 
-// The real failure (EarnPoolActions.tsx, 521 lines written as 832): a `//` comment inside a Button's attribute held an
-// apostrophe and backticks, the old scanner took them for a string and ran past the tag's end, and the next Button's
-// text was written twice.
 test('a quote or backtick in a comment or in JSX text never moves a tag end or duplicates code', () => {
   const source = [
     "import { Button } from '@intafaced/ui';",
@@ -110,7 +103,6 @@ test('a quote or backtick in a comment or in JSX text never moves a tag end or d
   assert.match(text, /<Button tone="secondary" onClick=\{back\}>/);
   assert.match(text, /<a className="lt-link" href="\/x">/);
   assert.match(text, /^import \{ Button \} from '@intafaced\/ui\/lit';$/m);
-  // A class written only inside a comment or a string is not a JSX attribute and is never touched.
   const quiet = 'export const s = \'className="field"\';\n// className="sr-only"\n';
   assert.equal(recipe(quiet).text, quiet);
 });
@@ -139,7 +131,6 @@ test("moves Badge onto the kit's Tag and a StatusTag that names its words onto S
   assert.equal(changed, 6);
   assert.match(text, /^import \{ Tag, Button, StatusChip \} from '@intafaced\/ui\/lit';$/m);
   assert.match(text, /<Tag tone="accent" data-testid="tag">Live<\/Tag>/);
-  // The old Badge's default tone was neutral.
   assert.match(text, /<Tag tone="neutral">Plain<\/Tag>/);
   assert.match(text, /<StatusChip status="done" label=\{t\("Filled"\)\} \/>/);
   assert.match(text, /<StatusChip status="pending" label=\{t\("Waiting"\)\}><\/StatusChip>/);
@@ -245,7 +236,6 @@ test('the second map: moves a class whose one rule is the kit class, and drops a
   assert.match(text, /<div className="lt-stack">x/);
   assert.match(text, /<span className="lt-sr">y/);
   assert.match(text, /<form className="lt-stack" onSubmit=\{send\}>z/);
-  // A className with nothing left goes with its one space; the test id beside it stays.
   assert.match(text, /<ul data-testid="rows">w/);
   assert.match(text, /<p className="lt-muted">v/);
 });
@@ -300,15 +290,12 @@ test('reads the classes a test selects by, and not a property access or a select
   );
   for (const name of ['pp-detail-head', 'st-row-formula', 'pe-row', 'other']) assert.ok(names.includes(name), name);
   for (const name of ['stack', 'actions']) assert.ok(!names.includes(name), name);
-  // Named with its kit twin in one :is(), the old class is free to move; named with anything else, it is held.
   assert.equal(new Set(names).has('form-stack'), true);
   assert.deepEqual(classesIn("dialog.locator(':is(.form-stack, .lt-stack) > button');"), []);
-  // Over the app's own tests: a class the journeys find by is held, on the real files.
   const found = classesTestsFind();
-  for (const name of ['pp-detail-head', 'dk-kv-row', 'p2p-order-identity']) assert.ok(found.has(name), name);
+  for (const name of ['pp-detail-head', 'st-fact', 'p2p-order-identity']) assert.ok(found.has(name), name);
 });
 
-/** The selector of every rule in the customer app's and the kit's stylesheets. */
 function selectors() {
   const out = [];
   for (const dir of ['../../apps/customer/src/', '../../packages/ui/src/']) {
@@ -321,7 +308,6 @@ function selectors() {
   return out;
 }
 const naming = (selector, name) => new RegExp(`\\.${name}(?![\\w-])`).test(selector);
-/** Whether the rule draws the class's own element and nothing else: its last part is the class alone (`.pp .pp-sr`). */
 const onItself = (selector, name) => selector.split(/[\s>+~]+/).pop() === `.${name}` && selector.split(`.${name}`).length === 2;
 
 test('no rule reaches another element through a class of the second map, and no stylesheet names a dropped class', () => {
@@ -332,7 +318,6 @@ test('no rule reaches another element through a class of the second map, and no 
   assert.deepEqual(reaching, []);
   const named = [...GONE].flatMap((name) => all.filter((s) => naming(s, name)).map((s) => `${name}: ${s}`));
   assert.deepEqual(named, []);
-  // No class is in two tables, so one name has one outcome.
   assert.deepEqual(
     [...GONE].filter((name) => Object.hasOwn(CLASSES, name)),
     [],
@@ -365,11 +350,9 @@ test('a whole string of utilities moves to its one kit class, and only whole', (
   );
   assert.match(text, /<p className="lt-hint">x/);
   assert.match(text, /<div className="lt-stack">y/);
-  // Not in WHOLE as written: left whole, never half-moved.
   assert.match(text, /<p className="text-sm text-fg-2">z/);
   assert.match(text, /<div className="flex flex-col gap-2 p-3">w/);
   assert.equal(left.length, 2);
-  // A utility a test finds an element by holds the whole string.
   const held = recipe('export const a = <div className="flex flex-col gap-2" />;\n', { found: new Set(['flex-col']) });
   assert.match(held.text, /flex flex-col gap-2/);
   assert.match(held.left[0], /a test finds an element by flex-col/);
@@ -393,10 +376,8 @@ test('the third map: a row, a field row, a list and a mono face move whole; a hi
   assert.match(text, /<div className="lt-field-row">b/);
   assert.match(text, /<ul className="lt-list">c/);
   assert.match(text, /<span className="lt-hint">d/);
-  // A paragraph keeps the margin the kit's lt-hint sets to 0: left whole.
   assert.match(text, /<p className="text-sm text-fg-2">e/);
   assert.deepEqual(left, ['5: className "text-sm text-fg-2" (text-sm has no recipe)']);
-  // A class whose twin is two kit classes takes both.
   assert.match(text, /<span className="lt-hint lt-nowrap">f/);
   assert.match(text, /<div className="lt-toolbar">g/);
   for (const kit of Object.values(WHOLE_UNSPACED)) assert.match(kit, /^lt-[a-z-]+$/);

@@ -14,14 +14,17 @@ import { P2PMine } from './p2p-board/Mine';
 import { AccessRoom } from './p2p-access/AccessRoom';
 import { OfferRoom } from './p2p-offer/OfferRoom';
 import { OrderDetail, OrderRoom } from './p2p-order/OrderRoom';
-// The other P2P rooms still draw the offer list's old look until they move to Volt.
-import './p2p-offer.css';
+import './pay-rooms.css';
 
 export { destinationRows, OrderActions, OrderPaymentDetails } from './p2p-order/OrderRoom';
 
 export function P2P({ path }: { path: string }) {
   const view = useP2PView();
-  return <P2PCurrent key={view.epoch} path={path} view={view} />;
+  return (
+    <div className="pay-p2p">
+      <P2PCurrent key={view.epoch} path={path} view={view} />
+    </div>
+  );
 }
 function P2PCurrent({ path, view }: { path: string; view: P2PView }) {
   const { api, userId } = view;
@@ -40,21 +43,14 @@ function P2PCurrent({ path, view }: { path: string; view: P2PView }) {
   const showAccess = current === '/p2p/access' || params.get('view') === 'access';
   const publish = current === '/uc/ad/create' || current === '/uc/ad/update' || current === '/p2p/offers/new';
   const counterparty = params.get('userId') ?? params.get('userid') ?? (current === '/checkuser' ? params.get('id') : null);
-  // A member's P2P record is on its monitor template, which draws its own title and the P2P rooms.
   if (current === '/checkuser') return <CounterpartyRoom pay={pay} counterparty={counterparty} returnTo={params.get('returnTo')} />;
-  // Payment methods is on its settings template, which draws its own title and the P2P rooms.
   if (showMethods && !tradeId && current !== '/chat' && !showOrders && !publish && !showAccess)
     return <MethodsRoom pay={pay} userId={userId} />;
-  // Trading access is on its flow template, which draws its own title and the P2P rooms.
   if (showAccess && !tradeId && current !== '/chat' && !showOrders && !publish) return <AccessRoom pay={pay} userId={userId} />;
-  // The person's orders (and any opened order outside /chat) are on the record-list template in Volt.
   if ((showOrders || Boolean(tradeId)) && current !== '/chat') return <OrderRoom pay={pay} tradeId={tradeId ?? null} userId={userId} />;
-  // Creating or editing an offer is on its flow template, which draws its own title and the P2P rooms.
   if (publish && !tradeId)
     return <OfferRoom pay={pay} userId={userId} mode={current === '/uc/ad/update' ? 'edit' : 'create'} offerId={params.get('offerId')} />;
-  // The person's own offers are on the overview template too, which draws its own title and the P2P rooms.
   if (showMine && !tradeId) return <P2PMine pay={pay} userId={userId} />;
-  // The offer board is on its overview template, which draws its own title and the P2P rooms.
   if (
     !tradeId &&
     current !== '/chat' &&
@@ -107,7 +103,6 @@ function P2PCurrent({ path, view }: { path: string; view: P2PView }) {
         <P2POffers pay={pay} userId={userId} mine />
       ) : (
         <div className="lt-stack">
-          {/* An open ad has the same checks beside its take form; the hub lists them all. */}
           {params.get('offerId') ? null : <P2PEligibilityPanel pay={pay} userId={userId} />}
           <P2POffers pay={pay} userId={userId} mine={false} />
         </div>

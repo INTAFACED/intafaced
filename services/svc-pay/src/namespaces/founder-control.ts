@@ -5,17 +5,13 @@ import {
   founderPendingChangeListInputSchema,
   founderPendingChangeListSchema,
 } from '@intafaced/contracts/founder-admin';
-import {
-  founderLimitRequestCloseInputSchema,
-  founderLimitRequestCloseResultSchema,
-  payoutApprovalSchema,
-} from '@intafaced/contracts/merchant-control';
+import { founderLimitRequestCloseInputSchema, founderLimitRequestCloseResultSchema } from '@intafaced/contracts/merchant-control';
 import { router } from '@intafaced/contracts/trpc';
 import type { ChangeOutcome } from '../control/changes.js';
 import { toContractApproval } from '../control/approvals.js';
 import { ControlError } from '../control/errors.js';
 import type { ControlService } from '../control/service.js';
-import { controlConfigureInputSchema, controlConfigureResultSchema, founderApprovalDecideInputSchema } from '../control/schemas.js';
+import { controlConfigureInputSchema, controlConfigureResultSchema } from '../control/schemas.js';
 import { guarded } from './control-errors.js';
 import { notBuilt } from './errors.js';
 import type { founderProcedure } from './founder-procedure.js';
@@ -29,6 +25,7 @@ import {
   PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
   PAY_FOUNDER_ADMIN_APPROVALS_LIST,
   PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
@@ -49,10 +46,6 @@ async function merchantResult(control: ControlService, outcome: ChangeOutcome) {
   };
 }
 
-/**
- * The contract's merchant-scoped change procedures (`founderAdmin.changes.*`) backed by the control room. One procedure
- * per path: with no control room each refuses as not built, so the path never has a second, stand-in procedure.
- */
 export function founderChangeProcedures(founder: Founder, control: ControlService | undefined) {
   return {
     submit: mountRecord(
@@ -78,7 +71,6 @@ export function founderChangeProcedures(founder: Founder, control: ControlServic
       ({ ctx, input }) => {
         if (!control) return notBuilt('founderAdmin.changes.confirm');
         return guarded(async () => {
-          // This procedure answers in the merchant shape; tier and pricing changes confirm under `control.configure`.
           if ((await control.changes.scopeOfRequest(input.requestId)) !== 'merchant') throw new ControlError('pay.change_not_found');
           return merchantResult(control, await control.changes.confirm(founderIdOf(ctx), input));
         });
@@ -92,7 +84,6 @@ export function founderChangeProcedures(founder: Founder, control: ControlServic
   };
 }
 
-/** `founderAdmin.approvals.*`: one procedure per path, refusing as not built with no control room. */
 export function founderApprovalProcedures(founder: Founder, control: ControlService | undefined) {
   return {
     list: mountRecord(
@@ -100,7 +91,6 @@ export function founderApprovalProcedures(founder: Founder, control: ControlServ
       ({ input }) => (control ? guarded(() => control.approvals.founderQueue(input)) : notBuilt('founderAdmin.approvals.list')),
       { refusalOf: payRefusal, founder },
     ),
-    /** Full destination of one queue row. A mutation so a reveal is never a cached GET: each call is one audit row. */
     destination: founder
       .input(founderApprovalDestinationInputSchema)
       .output(founderApprovalDestinationSchema)
@@ -112,7 +102,6 @@ export function founderApprovalProcedures(founder: Founder, control: ControlServ
   };
 }
 
-/** `founderAdmin.control.*`: tier definitions, pricing layers, usage, and the founder side of payout approvals. */
 export function createFounderControlRouter(founder: Founder, control: ControlService) {
   const configureResult = (o: ChangeOutcome) => ({
     requestId: o.requestId,
@@ -174,14 +163,12 @@ export function createFounderControlRouter(founder: Founder, control: ControlSer
         ),
     }),
     approvals: router({
-      decide: founder
-        .input(founderApprovalDecideInputSchema)
-        .output(payoutApprovalSchema)
-        .mutation(({ ctx, input }) =>
-          guarded(async () => toContractApproval(await control.approvals.founderDecide(founderIdOf(ctx), input))),
-        ),
+      decide: mountRecord(
+        PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
+        ({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.founderDecide(founderIdOf(ctx), input))),
+        { refusalOf: payRefusal, founder },
+      ),
     }),
-    /** Open limit-increase asks. Reading them does not change caps. Closing one does not either. */
     limitRequests: router({
       list: mountRecord(
         PAY_FOUNDER_ADMIN_CONTROL_LIMIT_REQUESTS_LIST,

@@ -5,18 +5,14 @@ import {
   kycDocumentTypesInputSchema,
   kycDocumentTypesSchema,
   kycProfileDraftSchema,
+  kycProfileGetInputSchema,
   kycProfileSchema,
   kycProfileStartInputSchema,
+  kycProfileSubmissionSchema,
   kycProfileSubmitInputSchema,
   kycProfileUploadInputSchema,
+  submissionBirthDateReal,
 } from './identity-kyc-profile.js';
-
-/**
- * svc-identity guided verification (`kyc.profile.*`, `kyc.documentTypes.read`), one record per call: the caller's own
- * draft, never another person's (no `userId` input). `kyc.profile.saveStep` is not a record yet: its `fields` input is
- * checked per step by the service, which answers `kyc.profile_invalid` naming the fields, and a portable schema of it
- * would refuse a malformed step before that answer.
- */
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'identity:read' } as const;
@@ -28,7 +24,6 @@ const DRAFT_HELD = {
   'kyc.profile_version': 'CONFLICT',
 } as const;
 
-/** The date of birth in a draft a reply carries is a real calendar date, as identity sealed it. */
 const BIRTH_SAYS = "the draft's date of birth, when entered, is a real calendar date from 1900 to today";
 const replyHolds =
   <T>(schema: z.ZodType<T>, rule: (reply: T) => boolean) =>
@@ -128,10 +123,36 @@ export const IDENTITY_KYC_PROFILE_SUBMIT = defineProcedure({
   ],
 });
 
+export const IDENTITY_KYC_PROFILE_GET = defineProcedure({
+  ...base,
+  name: 'identity.kyc.profile.get',
+  kind: 'mutation',
+  path: 'kyc.profile.get',
+  access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {
+    ...UNCONFIGURED,
+    'kyc.profile_not_found': 'NOT_FOUND',
+    'kyc.profile_reader_missing': 'FORBIDDEN',
+  },
+  input: kycProfileGetInputSchema,
+  output: kycProfileSubmissionSchema,
+  accept: {
+    birthDateReal: {
+      says: "the submitted profile's date of birth, when entered, is a real calendar date from 1900 to today",
+      holds: replyHolds(kycProfileSubmissionSchema, submissionBirthDateReal),
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { recordId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: { recordId: 'not-a-uuid' } },
+  ],
+});
+
 export const IDENTITY_KYC_PROFILE_PROCEDURES = [
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
   IDENTITY_KYC_PROFILE_READ,
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 ] as const;

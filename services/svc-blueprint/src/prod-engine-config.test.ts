@@ -21,13 +21,8 @@ const PROD_HTTP = {
 async function loadEnvModule(overrides: Record<string, string | undefined>): Promise<unknown> {
   vi.resetModules();
   vi.unstubAllEnvs();
+  for (const key of Object.keys(process.env)) vi.stubEnv(key, undefined);
   vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('BLUEPRINT_ENGINE_URL', undefined);
-  vi.stubEnv('BLUEPRINT_ENGINE_MODE', undefined);
-  vi.stubEnv('APP_ENV', undefined);
-  // CI points these at a local chain node for the whole job; with APP_ENV=prod the production-posture guard
-  // would refuse them before the engine check this file is about. They have nothing to do with it.
-  for (const key of ['PROTOCOL_RPC_URL', 'INDEXER_RPC_URL', 'INDEXER_REORG_RPC_URL']) vi.stubEnv(key, undefined);
   for (const [key, value] of Object.entries({ ...BASE_ENV, ...overrides })) {
     vi.stubEnv(key, value);
   }
@@ -176,6 +171,17 @@ describe('env load — prod refuses unpublished URL, not only an explicit mock',
 
   it('refuses APP_ENV=prod + http when ENGINE_URL is unset (unpublished, not localhost)', async () => {
     await expect(loadEnvModule({ APP_ENV: 'prod', BLUEPRINT_ENGINE_MODE: 'http' })).rejects.toThrow(/BLUEPRINT_ENGINE_URL/);
+  });
+
+  it('refuses for the engine, not the runner, when the CI branch name holds a placeholder word (#11312)', async () => {
+    const before = process.env.GITHUB_HEAD_REF;
+    process.env.GITHUB_HEAD_REF = 't3/bug-test-base-test-only-fix';
+    try {
+      await expect(loadEnvModule({ APP_ENV: 'prod', BLUEPRINT_ENGINE_MODE: 'http' })).rejects.toThrow(/BLUEPRINT_ENGINE_URL/);
+    } finally {
+      if (before === undefined) delete process.env.GITHUB_HEAD_REF;
+      else process.env.GITHUB_HEAD_REF = before;
+    }
   });
 
   it('still boots APP_ENV=dev + mock with unpublished URL', async () => {

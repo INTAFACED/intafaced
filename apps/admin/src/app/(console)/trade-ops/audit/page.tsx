@@ -15,12 +15,10 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import type { TradeAuditRow } from '@/lib/trade-ops/order-read';
 
 const AUDIT_KIND = /^[a-z][a-z0-9_.]{0,79}$/;
-/** At most this many pages of the trade audit are read for one filter; a longer trail says so. */
 const TRADE_AUDIT_PAGES = 10;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? '';
 
-/** Every row of the trade operator audit for this filter, oldest first, up to TRADE_AUDIT_PAGES pages. */
 async function tradeAudit(
   ctx: Parameters<typeof readTradeAudit>[0],
   filter: { kind?: string; accountId?: string },
@@ -39,7 +37,6 @@ async function tradeAudit(
 
 export const dynamic = 'force-dynamic';
 
-/** Audit: who changed what, when and why. Three real sources, each in its own panel, and the combined feed named as missing. */
 export default async function AuditPage({
   searchParams,
 }: {
@@ -87,15 +84,15 @@ export default async function AuditPage({
       </PageSection>
       <PageSection title="Trade operator audit">
         <form method="get" className="mb-3 flex flex-wrap items-end gap-3 text-sm">
-          <label className="flex flex-col gap-1">
-            <span className="text-fg-3">Kind (for example orders.get)</span>
-            <input name="kind" defaultValue={kind} className="border border-line bg-transparent px-2 py-1" autoComplete="off" />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-fg-3">Customer account (user id)</span>
-            <input name="account" defaultValue={accountTyped} className="border border-line bg-transparent px-2 py-1" autoComplete="off" />
-          </label>
-          <button type="submit" className="border border-line px-3 py-1">
+          <div className="adm-field">
+            <label htmlFor="au-kind">Kind (for example orders.get)</label>
+            <input id="au-kind" name="kind" defaultValue={kind} className="adm-input" autoComplete="off" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="au-account">Customer account (user id)</label>
+            <input id="au-account" name="account" defaultValue={accountTyped} className="adm-input" autoComplete="off" />
+          </div>
+          <button type="submit" className="adm-btn">
             Show rows
           </button>
         </form>

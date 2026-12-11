@@ -1,10 +1,11 @@
 // volt-room: /developers/sandbox/:sandboxId/keys/new
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { API_KEY_NAME_MAX } from '@intafaced/contracts/api-keys';
 import type { SandboxDetail, SandboxKeyCreateOutput } from '@intafaced/contracts/developer-sandboxes';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { leaveTo } from '../../../app/location';
+import { useMounted } from '../../../shared/outside';
 import { useSession } from '../../session';
 import { Failure } from './kit-parts';
 import { KEY_PRESETS, createSandboxKey, type KeyPreset } from './sandbox-api';
@@ -67,15 +68,8 @@ function KeyForm({ detail, t }: { detail: SandboxDetail; t: T }) {
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [replayed, setReplayed] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
-  // Keys answered as replays since the page loaded: the next request id counts them, so a new try is a new request.
   const [answered, setAnswered] = useState<SandboxDetail['keys']>([]);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   if (made) return <ShownOnce made={made} sandboxId={detail.sandbox.id} t={t} />;
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -130,7 +124,6 @@ function KeyForm({ detail, t }: { detail: SandboxDetail; t: T }) {
   );
 }
 
-/** /developers/sandbox/<id>/keys/new: a sandbox key, sandbox-safe permissions only, confirmed with a passkey, on the flow template. */
 export function NewSandboxKey({ id }: { id: string }) {
   const { t } = sandboxCopy.useCopy();
   const { userId } = useSession();

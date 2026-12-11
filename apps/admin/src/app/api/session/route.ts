@@ -7,12 +7,14 @@ import {
   assertAdminCsrf,
   authorizeAdminRequest,
   founderCookie,
-  founderEdgeCall,
+  founderEdgeRecordSend,
   founderSignedIn,
   openFounderSession,
+  founderEdgeRecordCall,
 } from '@/lib/founder-session';
 import { readAdminJson } from '@/lib/admin-json';
 import { signInChallengeProofSchema } from '@intafaced/contracts/identity-signin-challenge';
+import { IDENTITY_AUTH_LOGIN, IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +38,6 @@ export async function POST(request: Request) {
     const input = await readAdminJson(request);
     if (
       Object.keys(input).some((key) => !['identifier', 'password', 'totpCode', 'challenge'].includes(key)) ||
-      // A solved sign-in challenge (I-signin-sessions-30), solved in the founder's browser after auth.challenge_required.
       (input.challenge !== undefined && !signInChallengeProofSchema.safeParse(input.challenge).success) ||
       typeof input.identifier !== 'string' ||
       !input.identifier.trim() ||
@@ -48,12 +49,15 @@ export async function POST(request: Request) {
       !/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/.test(input.totpCode)
     )
       throw new AdminSessionError('admin.login_input', 400);
-    // Identity's new-device check knows this browser by its key; a browser it has not seen waits for approval
-    // (`/api/session/device`), and the key is kept so the approval lands on this same browser.
     device = adminDeviceKey(request.headers.get('cookie'));
-    const raw = await founderEdgeCall(config, 'identity', 'auth.login', 'POST', { ...input, deviceKey: device.key }, undefined, {
-      userAgent: request.headers.get('user-agent'),
-    });
+    const raw = await founderEdgeRecordSend(
+      config,
+      IDENTITY_AUTH_LOGIN,
+      { ...input, deviceKey: device.key },
+      {
+        userAgent: request.headers.get('user-agent'),
+      },
+    );
     return await founderSignedIn(raw, config, device.cookie);
   } catch (error) {
     const response = adminSessionErrorResponse(error);
@@ -70,7 +74,7 @@ export async function DELETE(request: Request) {
     assertAdminCsrf(request, session);
     let serverRevocation: 'confirmed' | 'unconfirmed' = 'confirmed';
     try {
-      await founderEdgeCall(config, 'identity', 'auth.logout', 'POST', { refreshToken: session.refreshToken });
+      await founderEdgeRecordCall(config, IDENTITY_AUTH_LOGOUT, { refreshToken: session.refreshToken });
     } catch {
       serverRevocation = 'unconfirmed';
     }

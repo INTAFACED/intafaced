@@ -1,15 +1,3 @@
-//! `loans/risk.ts`: loan risk, pure arithmetic, no I/O, no clock, no database.
-//!
-//! An LTV computed in floating point is a wrong liquidation price, so prices, values and ratios are scaled integers,
-//! ratios are integer basis points, and every division states its rounding. The rule is "round so the mistake lands on
-//! whoever chose the risk": RISK figures round against the platform's optimism (LTV up, debt value up, collateral value
-//! down); CHARGES to the borrower round down (interest, and the seizure needed to restore a target LTV).
-//!
-//! Products are formed in 256 bits by the kit's `mul_div`, so every quotient is the TypeScript bigint's whenever it fits
-//! an i128. Where the TypeScript throws a JavaScript error rather than a `RiskError` (bigint division by zero, `mulBps`
-//! on a negative rate, an invalid `Date`), this returns a `RiskError` whose code is that error's class name
-//! (`MoneyError`, `RangeError`) and whose message is the TypeScript's.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -18,19 +6,15 @@ use service_kit::money::{
 };
 use service_kit::time::Instant;
 
-/// 100% in basis points. LTV, thresholds and penalties are all integer bps.
 pub const BPS: i64 = 10_000;
 
-/// §8.1 specifies interest as a DAILY recipe. 365, matching `earn/interest.ts`.
 pub const DAYS_PER_YEAR: i64 = 365;
 
-/// `Number.MAX_SAFE_INTEGER`: the LTV of debt against no collateral.
 pub const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 const SCALE: Amount = Amount::whole(1);
 const DAY_MS: i64 = 86_400_000;
 
-/// `RiskError(message, code)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RiskError {
     pub message: String,
@@ -45,7 +29,6 @@ impl RiskError {
         }
     }
 
-    /// The ledger client's `MoneyError` where the TypeScript would throw one.
     pub(crate) fn money(message: impl Into<String>) -> RiskError {
         RiskError::new(message, "MoneyError")
     }
@@ -59,7 +42,6 @@ impl fmt::Display for RiskError {
 
 impl std::error::Error for RiskError {}
 
-/// The two roundings a valuation may take: collateral `Floor`, debt `Ceil`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Round {
     Floor,
@@ -75,10 +57,6 @@ impl Round {
     }
 }
 
-// ── Valuation ────────────────────────────────────────────────────────────────
-
-/// A mark for one asset, in the loan's quote asset. `as_of` is not optional: a price with no timestamp cannot be
-/// checked for staleness, and a stale price is the cheapest way to liquidate someone who is not in trouble.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub asset_id: String,
@@ -98,7 +76,6 @@ pub struct Holding {
     pub quantity: Amount,
 }
 
-/// `mulBps(amount, bps, rounding)`: refuses a negative rate as the ledger client does.
 pub(crate) fn mul_bps(amount: Amount, bps: i64, rounding: Rounding) -> Result<Amount, RiskError> {
     if bps < 0 {
         return Err(RiskError::money(format!(
@@ -113,7 +90,6 @@ pub(crate) fn mul_bps(amount: Amount, bps: i64, rounding: Rounding) -> Result<Am
     ))
 }
 
-/// `div(a, b, rounding)`: `a * SCALE / b`.
 pub(crate) fn div(a: Amount, b: Amount, rounding: Rounding) -> Result<Amount, RiskError> {
     if b == Amount::ZERO {
         return Err(RiskError::money("Division by zero"));
@@ -121,8 +97,6 @@ pub(crate) fn div(a: Amount, b: Amount, rounding: Rounding) -> Result<Amount, Ri
     Ok(mul_div(a, SCALE, b, rounding))
 }
 
-/// `valueAt`: value holdings at marks. `rounding` is required because the caller is always valuing either collateral
-/// (down) or debt (up). A missing mark is refused, never valued at zero: zero collateral reads as "liquidate".
 pub fn value_at<M: AsRef<Mark>>(
     holdings: &[Holding],
     marks: &BTreeMap<String, M>,
@@ -144,11 +118,6 @@ pub fn value_at<M: AsRef<Mark>>(
     Ok(total)
 }
 
-// ── Loan-to-value ────────────────────────────────────────────────────────────
-
-/// `ltvBps`: the debt as a fraction of the collateral, in integer bps, rounded UP so a loan on the boundary is treated
-/// as over it. Zero collateral against real debt is unsecured: `MAX_SAFE_INTEGER`, past every threshold. Deliberately
-/// not `div` then a whole-bps floor, which silently undoes the ceil.
 pub fn ltv_bps(debt_value: Amount, collateral_value: Amount) -> Result<i64, RiskError> {
     if debt_value < Amount::ZERO {
         return Err(RiskError::new(
@@ -179,13 +148,10 @@ pub fn ltv_bps(debt_value: Amount, collateral_value: Amount) -> Result<i64, Risk
         .min(MAX_SAFE_INTEGER))
 }
 
-/// `LoanExposure`. Collateral is locked per loan in the ledger (`loan:<id>`), so the portfolio LTV is a warning
-/// signal, never authority to seize: `plan_liquidation` only ever works on one loan's own pot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoanExposure {
     pub loan_id: String,
     pub debt_asset_id: String,
-    /// Principal plus capitalised interest, as at the mark.
     pub debt: Amount,
     pub collateral_asset_id: String,
     pub collateral: Amount,
@@ -199,7 +165,6 @@ pub struct LoanMark {
     pub ltv_bps: i64,
 }
 
-/// `PortfolioMark`: the aggregate and each loan's own figure, so the two are never confused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PortfolioMark {
     pub debt_value: Amount,
@@ -208,7 +173,6 @@ pub struct PortfolioMark {
     pub loans: Vec<LoanMark>,
 }
 
-/// `markPortfolio`: debt up, collateral down, per loan and in aggregate.
 pub fn mark_portfolio<M: AsRef<Mark>>(
     exposures: &[LoanExposure],
     marks: &BTreeMap<String, M>,
@@ -252,12 +216,6 @@ pub fn mark_portfolio<M: AsRef<Mark>>(
     })
 }
 
-// ── Interest ─────────────────────────────────────────────────────────────────
-
-/// `dailyLoanInterest`: one day's interest on the outstanding debt. COMPOUNDING, unlike earn: loan interest is not
-/// paid out, it capitalises, so an accrual run moves no money and writes one row (its idempotency is the (loan, day)
-/// uniqueness constraint). Rounds DOWN, in the borrower's favour. The TypeScript's non-integer rate cannot be passed
-/// here (`apr_bps` is whole).
 pub fn daily_loan_interest(
     debt: Amount,
     apr_bps: i64,
@@ -280,15 +238,11 @@ pub fn daily_loan_interest(
     div(annual, per_day, Rounding::Floor)
 }
 
-/// `accrualDay`: `YYYY-MM-DD` in UTC, the accrual day and half of the uniqueness key.
 pub fn accrual_day(at: Instant) -> String {
     let iso = at.iso();
     iso.get(..10).unwrap_or(&iso).to_owned()
 }
 
-/// `daysToAccrue`: every day from `after` (exclusive) to `until` (inclusive), in UTC. Derived from the last accrued
-/// day, not from today, so catching up and re-running are the same operation. Past `max_days` (400 in the
-/// TypeScript's default) it refuses `bank.accrual_backlog`: a year of unattended compounding is an incident.
 pub fn days_to_accrue(
     last_accrued: Option<&str>,
     opened_at: Instant,
@@ -302,7 +256,6 @@ pub fn days_to_accrue(
     let Some(start) = service_kit::time::js_date(&format!("{start_from}T00:00:00.000Z")) else {
         return Err(RiskError::new("Invalid time value", "RangeError"));
     };
-    // Past the day already accrued (or the open day: a loan drawn this afternoon has not been out for a day).
     let mut cursor = Instant(start.0.saturating_add(DAY_MS));
 
     while accrual_day(cursor) <= end {
@@ -322,29 +275,17 @@ pub fn days_to_accrue(
     Ok(days)
 }
 
-// ── The liquidation ladder ───────────────────────────────────────────────────
-
-/// `LiquidationPolicy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LiquidationPolicy {
-    /// Above this, the borrower is warned and the grace clock starts.
     pub margin_call_ltv_bps: i64,
-    /// Above this, and only after grace, collateral may be sold.
     pub liquidation_ltv_bps: i64,
-    /// Above this, grace is waived: the one place the design breaks "a margin call precedes liquidation", stated as a
-    /// number in policy so it shows in a diff. The loss stays with the position that created it.
     pub insolvency_ltv_bps: i64,
-    /// Where a liquidation stops. Not zero.
     pub target_ltv_bps: i64,
-    /// The borrower's cost of the event, on the proceeds of each tranche.
     pub penalty_bps: i64,
-    /// Ceiling on one rung, as a fraction of the loan's remaining collateral.
     pub max_tranche_bps: i64,
-    /// How long the borrower has to cure before a liquidation may start.
     pub grace_seconds: i64,
 }
 
-/// `DEFAULT_LIQUIDATION_POLICY`.
 pub const DEFAULT_LIQUIDATION_POLICY: LiquidationPolicy = LiquidationPolicy {
     margin_call_ltv_bps: 7_500,
     liquidation_ltv_bps: 8_500,
@@ -355,7 +296,6 @@ pub const DEFAULT_LIQUIDATION_POLICY: LiquidationPolicy = LiquidationPolicy {
     grace_seconds: 3_600,
 };
 
-/// `assertPolicyCoherent`.
 pub fn assert_policy_coherent(
     policy: &LiquidationPolicy,
     max_ltv_bps: i64,
@@ -373,7 +313,6 @@ pub fn assert_policy_coherent(
         ));
     }
     if policy.target_ltv_bps >= policy.margin_call_ltv_bps {
-        // A liquidation that leaves the loan still in margin call has bought the borrower nothing.
         return Err(RiskError::new(
             format!(
                 "Liquidation target ({}) must be below the margin-call threshold ({}), \
@@ -401,7 +340,6 @@ pub fn assert_policy_coherent(
     Ok(())
 }
 
-/// `LadderRung['action']`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LadderAction {
     None,
@@ -409,18 +347,6 @@ pub enum LadderAction {
     Liquidate,
 }
 
-impl LadderAction {
-    /// The TypeScript's string: `none`, `margin-call`, `liquidate`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            LadderAction::None => "none",
-            LadderAction::MarginCall => "margin-call",
-            LadderAction::Liquidate => "liquidate",
-        }
-    }
-}
-
-/// `LadderRung`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LadderRung {
     None {
@@ -431,13 +357,9 @@ pub enum LadderRung {
     },
     Liquidate {
         ltv_bps: i64,
-        /// Waived grace: the insolvency branch, recorded so the decision is auditable.
         grace_waived: bool,
-        /// Collateral units to sell on THIS rung.
         collateral_to_sell: Amount,
-        /// Debt-asset value that should realise, at the mark.
         expected_proceeds: Amount,
-        /// True when this rung exhausts the loan's collateral.
         closes_position: bool,
     },
 }
@@ -460,7 +382,6 @@ impl LadderRung {
     }
 }
 
-/// `LadderInput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LadderInput {
     pub debt: Amount,
@@ -468,24 +389,15 @@ pub struct LadderInput {
     pub collateral: Amount,
     pub collateral_mark: Mark,
     pub policy: LiquidationPolicy,
-    /// When the margin call started, or `None` if the loan is not in one.
     pub margin_called_at: Option<Instant>,
     pub now: Instant,
 }
 
-/// `planLiquidation`: what to do about one loan, right now. A ladder, not a close-out: selling a whole position into
-/// a thin book manufactures the bad debt the liquidation was meant to prevent, so sell only what restores
-/// `target_ltv_bps`, and never more than `max_tranche_bps` of the remaining collateral on one rung.
-///
-/// Selling `s` at `p` gives `(D − s·p) / ((C − s)·p) = t`, so the value to retire is `v = (D − t·C·p) / (1 − t)`,
-/// rounded DOWN: under-selling asks for another rung; over-selling has no posting that gives it back.
 pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
     let policy = &input.policy;
     let (debt, collateral) = (input.debt, input.collateral);
 
     if input.collateral_mark.price <= Amount::ZERO || input.debt_mark.price <= Amount::ZERO {
-        // A zero or negative mark is a broken feed, not a cheap asset. `prices.rs` refuses these at the source; this
-        // is the second door.
         return Err(RiskError::new(
             format!(
                 "Non-positive mark ({}={}, {}={}) — refusing to plan a liquidation against it",
@@ -509,8 +421,6 @@ pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
         return Ok(LadderRung::MarginCall { ltv_bps: ltv });
     }
 
-    // THE ORDERING GUARANTEE: past the liquidation threshold, a margin call must already be raised AND its grace
-    // expired, or the borrower's first notice of the loan would be its liquidation receipt.
     let grace_waived = ltv >= policy.insolvency_ltv_bps;
     if !grace_waived {
         let Some(called_at) = input.margin_called_at else {
@@ -525,8 +435,6 @@ pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
     }
 
     if collateral <= Amount::ZERO {
-        // Nothing left to sell: the shortfall is bad debt (`loanBadDebt`). The same `none` as a healthy loan but with
-        // an unsecured LTV; it is NOT a cure (`is_margin_call_cured`).
         return Ok(LadderRung::None { ltv_bps: ltv });
     }
 
@@ -544,8 +452,6 @@ pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
     } else {
         div(numerator, denominator, Rounding::Floor)?
     };
-    // A position already worth less than its debt asks for more than exists: cap at the whole pot and let the caller
-    // book the shortfall.
     if value_to_retire > collateral_value {
         value_to_retire = collateral_value;
     }
@@ -564,8 +470,6 @@ pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
     }
 
     if collateral_to_sell <= Amount::ZERO {
-        // A rung that sells nothing is not a rung (a dust position's cap floors to zero): a margin call, so it stays
-        // visible instead of looping on a liquidation that never moves.
         return Ok(LadderRung::MarginCall { ltv_bps: ltv });
     }
 
@@ -582,9 +486,6 @@ pub fn plan_liquidation(input: &LadderInput) -> Result<LadderRung, RiskError> {
     })
 }
 
-/// `isMarginCallCured`: whether a margin call may be CLEARED to healthy `active`. `plan_liquidation`'s `none` also
-/// means "collateral gone, residual debt remains"; treating that as a cure reports an unsecured position as healthy.
-/// The loan stays non-active until the residual is repaid.
 pub fn is_margin_call_cured(
     ladder_action: LadderAction,
     debt: Amount,
@@ -597,38 +498,30 @@ pub fn is_margin_call_cured(
     if margin_called_at.is_none() {
         return false;
     }
-    // Exhausted collateral with residual debt is NOT a cure.
     if debt > Amount::ZERO && collateral <= Amount::ZERO {
         return false;
     }
     true
 }
 
-/// `ProceedsSplit`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProceedsSplit {
     pub principal_repaid: Amount,
     pub interest_repaid: Amount,
     pub penalty: Amount,
     pub surplus_to_borrower: Amount,
-    /// Principal the proceeds could not cover. Bad debt if the position is closed.
     pub shortfall: Amount,
 }
 
-/// `splitProceeds`' input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProceedsInput {
     pub proceeds: Amount,
     pub interest_owed: Amount,
     pub principal_owed: Amount,
     pub penalty_bps: i64,
-    /// True when this tranche exhausts the collateral: the last chance to recover.
     pub closes_position: bool,
 }
 
-/// `splitProceeds`: the waterfall is penalty, interest, principal, then surplus to the borrower. Penalty first is
-/// deliberate (it is what makes liquidation dearer than deleveraging), but it is capped at what is left after the debt,
-/// so it is never taken out of the reserve's recovery. Surplus goes back to the borrower unconditionally.
 pub fn split_proceeds(input: &ProceedsInput) -> Result<ProceedsSplit, RiskError> {
     if input.proceeds <= Amount::ZERO {
         return Err(RiskError::new(
@@ -658,8 +551,6 @@ pub fn split_proceeds(input: &ProceedsInput) -> Result<ProceedsSplit, RiskError>
         interest_repaid,
         penalty,
         surplus_to_borrower: left,
-        // A shortfall on a tranche that leaves collateral behind is not a loss yet: only a closing tranche
-        // crystallises it.
         shortfall: if input.closes_position {
             shortfall
         } else {
@@ -668,8 +559,6 @@ pub fn split_proceeds(input: &ProceedsInput) -> Result<ProceedsSplit, RiskError>
     })
 }
 
-/// `describeLtv`: for error messages and audit rows, never for arithmetic. `(bps / 100).toFixed(2)`, written in
-/// integers (the same text for every LTV below 2^46 bps).
 pub fn describe_ltv(bps: i64) -> String {
     if bps == MAX_SAFE_INTEGER {
         return "unsecured".to_owned();
@@ -681,7 +570,6 @@ pub fn describe_ltv(bps: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    //! `loans.test.ts` §1 and §2 (the arithmetic and the ladder), `loan-reads.test.ts`' use of `dailyLoanInterest`.
     use super::*;
     use service_kit::money::format_amount;
 
@@ -851,13 +739,10 @@ mod tests {
         assert_eq!(rung, LadderRung::None { ltv_bps: 5_000 });
         let rung = plan_liquidation(&ladder("8000", amt("1"), None)).unwrap();
         assert_eq!(rung, LadderRung::MarginCall { ltv_bps: 8_000 });
-        // Never called: called, not liquidated, however bad the LTV.
         let rung = plan_liquidation(&ladder("9000", amt("1"), None)).unwrap();
         assert_eq!(rung.action(), LadderAction::MarginCall);
-        // Grace still running.
         let rung = plan_liquidation(&ladder("9000", amt("1"), Some(60_000))).unwrap();
         assert_eq!(rung.action(), LadderAction::MarginCall);
-        // Called and grace expired.
         let rung = plan_liquidation(&ladder("9000", amt("1"), Some(TWO_HOURS))).unwrap();
         let LadderRung::Liquidate {
             grace_waived,

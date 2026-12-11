@@ -1,10 +1,3 @@
-// The judge-down rule (project-state OWNER 289 point 11: "A judge that stops shows as 'judge down', with the one action
-// it needs, never as red PRs. No PR merges without its judge."), end to end offline: a planted bad key's answer goes
-// through the Review step's own shell (read from ci-review.yml), the job it leaves is built the way GitHub reports it,
-// and the seal's verdict reader and its wait read that job. Down never passes and the seal waits; a real FAIL still
-// blocks; a real PASS still passes.
-//
-//   node --test tooling/ci/judge-down.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -20,7 +13,6 @@ import {
   ciReviewVerdict,
   isJudgeDown,
   judgeDownNeed,
-  missingTitle,
   reviewJob,
 } from './review-marker.mjs';
 import { inputsGoing, isModelDown, readGoing, sealNow, CI_JOBS_NAME } from './journey-seal.mjs';
@@ -42,6 +34,7 @@ import {
 const WF = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
 const REVIEW = WF.slice(WF.indexOf('\n  review:\n'), WF.indexOf('\n  # The proof read, a check'));
 const HEAD = 'a'.repeat(40);
+const CI_DONE = { id: 1, head_sha: HEAD, event: 'pull_request', status: 'completed' };
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const stepOf = (name, text = REVIEW) => {
   const at = text.indexOf(`- name: ${name}\n`);
@@ -50,7 +43,6 @@ const stepOf = (name, text = REVIEW) => {
   return text.slice(at, next === -1 ? undefined : next);
 };
 
-// ---- judge-down.mjs run as its step runs it, with fetch answered from routes and each request logged ----
 const STUB_FETCH = `import { appendFileSync, readFileSync } from 'node:fs';
 const routes = JSON.parse(readFileSync(process.env.STUB_ROUTES, 'utf8'));
 globalThis.fetch = async (url, init = {}) => {
@@ -63,7 +55,6 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response(r.json === undefined ? '' : JSON.stringify(r.json), { status: r.status ?? 200 });
 };
 `;
-/** Runs `judge-down.mjs <args>` with `env` and fetch answered by `routes`: { status, stdout, requests }. */
 function judgeDown(args, env, routes) {
   const dir = mkdtempSync(join(tmpdir(), 'judge-down-'));
   try {
@@ -96,7 +87,6 @@ const JD_ENV = {
   PR_NUMBER: '7',
   VERDICT: 'failure',
 };
-/** Every command the Review job runs, as `judge-down.mjs <cmd> <source> <part>`. */
 const JD_COMMANDS = [
   ['down', 'CI review', 'status'],
   ['down', 'CI review', 'issue'],
@@ -108,7 +98,6 @@ const JD_COMMANDS = [
   ['merged', 'CI review', 'issue'],
 ];
 
-// The answers a planted bad key and a used-up account get from the reviewer CLI (the 429 is the real one of 10 Nov).
 const BAD_KEY = {
   type: 'result',
   subtype: 'success',
@@ -126,10 +115,6 @@ const WEEKLY = {
 };
 const MALFORMED = { type: 'result', subtype: 'error_max_structured_output_retries', is_error: true, result: 'no structured output' };
 
-/**
- * The Review step's whole `run:` block (a YAML literal block: the lines indented past `run: |`, de-indented), exactly
- * the script GitHub hands its default shell.
- */
 function reviewScript(text = REVIEW) {
   const step = stepOf('Review', text);
   const lines = step.slice(step.indexOf('        run: |\n') + '        run: |\n'.length).split('\n');
@@ -141,11 +126,6 @@ function reviewScript(text = REVIEW) {
   return `${body.join('\n').replace(/\n+$/, '')}\n`;
 }
 
-/**
- * The Review step run as GitHub runs it (`bash --noprofile --norc -eo pipefail`), with a stub reviewer CLI on its path
- * that prints `answer`, writes `err` to stderr and exits `code`; then the Verdict step's own command when its `if:`
- * holds. Returns the step's exit, its log, its outputs, and the review folder.
- */
 function replayReview(answer, code = 1, err = '') {
   const t = mkdtempSync(join(tmpdir(), 'judge-down-'));
   const dir = join(t, 'review');
@@ -154,7 +134,6 @@ function replayReview(answer, code = 1, err = '') {
   writeFileSync(join(dir, 'prompt.txt'), 'x');
   writeFileSync(join(dir, 'head.txt'), HEAD);
   writeFileSync(join(dir, 'tests', 'verdict.json'), JSON.stringify({ head: HEAD, verdict: 'PASS', lines: [], findings: [] }));
-  // The stub sits where the step calls the pinned reviewer CLI, under the name the step itself uses.
   const cli = /\$RUNNER_TEMP\/reviewer\/node_modules\/\.bin\/([\w-]+)/.exec(reviewScript())?.[1];
   assert.ok(cli, "the Review step's reviewer CLI path");
   const bin = join(t, 'reviewer/node_modules/.bin');
@@ -175,7 +154,6 @@ function replayReview(answer, code = 1, err = '') {
       .filter(Boolean)
       .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
   );
-  // The Verdict step: `if: steps.review.outputs.kind != 'down'` with GitHub's implicit success().
   let verdict = 'skipped';
   if (r.status === 0 && outputs.kind !== 'down')
     verdict =
@@ -183,10 +161,6 @@ function replayReview(answer, code = 1, err = '') {
   return { status: r.status, stdout: `${r.stdout}${r.stderr}`, outputs, verdict };
 }
 
-/**
- * The CI review job as GitHub's jobs API reports it after the Review step left `outputs`, following the workflow's own
- * `if:`s: on down the verdict steps and the seal re-run are skipped and Judge down runs; the job concludes success.
- */
 function jobAfter(outputs, verdict = 'success') {
   const down = outputs.kind === 'down';
   const steps = [
@@ -223,8 +197,6 @@ test('the workflow: on down the verdict steps are skipped, Judge down is the mar
   assert.match(marker, /\n {8}continue-on-error: true\n/);
   assert.ok(WF.indexOf(`- name: ${JUDGE_DOWN_STEP}\n`) > WF.indexOf('- name: Verdict\n'), 'the marker comes after the verdicts');
   assert.doesNotMatch(REVIEW, /statuses: write/);
-  // The step's own failure exits 0 (judge-down.mjs), so the marker can't turn into a failed step: every command, with
-  // GitHub refusing each call, ends 0 and says why in a warning.
   for (const cmd of JD_COMMANDS) {
     const r = judgeDown(cmd, JD_ENV, [
       { method: 'GET', path: '.', status: 403, json: { message: 'Forbidden' } },
@@ -300,7 +272,6 @@ test('replay, the whole Review step: a 400, a malformed answer, and a crash with
     assert.match(r.stdout, /^::error::/m);
     assert.equal(r.verdict, 'skipped');
   }
-  // No answer with an outage on stderr is down, and stderr is printed only as its error line, keys masked.
   const r = replayReview('', 1, `noise\nError: getaddrinfo ENOTFOUND api.example.com sk-ant-oat01-${'Z'.repeat(30)}\n`);
   assert.equal(r.status, 0);
   assert.equal(r.outputs.kind, 'down');
@@ -319,7 +290,6 @@ test("no shape of a down job reads as a pass: a failed marker, a missing marker,
   const noVerdicts = { ...down, steps: down.steps.filter((s) => !['Verdict', 'Test verdict'].includes(s.name)) };
   for (const job of [down, markerFailed, noMarker, noVerdicts])
     for (const check of [REVIEW_CHECK, JUDGE_CHECK]) assert.equal((await seal(job, check)).ok, false, JSON.stringify(job.steps));
-  // A marker beside a real verdict is not down: the verdict decides.
   assert.equal(
     isJudgeDown({
       ...jobAfter({}, 'failure'),
@@ -335,14 +305,16 @@ test('a real FAIL still blocks and a real PASS still passes', async () => {
   assert.equal((await seal(reviewJob(HEAD, 'failure'))).state, 'fail');
   assert.equal((await seal(jobAfter({ kind: '' }, 'success'))).state, 'pass');
   assert.equal((await seal(reviewJob(HEAD, 'success'))).state, 'pass');
-  // A FAIL on the head stands even when a later run on it went down.
   const runs = [run([reviewJob(HEAD, 'failure')], 1), run([jobAfter({ kind: 'down' })], 2)];
   const v = await ciReviewVerdict({ sha: HEAD, base: 'main', number: 7, runs, attempts: async (r) => r.jobs });
   assert.equal(v.state, 'fail');
 });
 
 test('the seal waits on a down judge, as for a review still running, only for a change that needs the review', () => {
-  const runsOf = { 'ci-review.yml': [{ id: 9, head_sha: HEAD, event: 'pull_request_target', status: 'completed', judgeDown: true }] };
+  const runsOf = {
+    'ci.yml': [CI_DONE],
+    'ci-review.yml': [{ id: 9, head_sha: HEAD, event: 'pull_request_target', status: 'completed', judgeDown: true }],
+  };
   const going = inputsGoing({ sha: HEAD, runsOf, needJourneys: false, needJudge: true });
   assert.deepEqual(going, ['the CI review run 9 (judge down: no verdict; it re-runs when the judge is back)']);
   assert.deepEqual(
@@ -367,6 +339,7 @@ test('readGoing holds a down judge only for a change it could stop: a gate file 
           { id: 9, head_sha: HEAD, event: 'pull_request_target', status: 'completed' },
         ],
       };
+    if (p.includes('/actions/workflows/ci.yml/runs')) return { workflow_runs: [CI_DONE] };
     if (p.includes('/actions/workflows/')) return { workflow_runs: [] };
     if (p.includes('/pulls/7/files')) return files.map((filename) => ({ filename, status: 'modified' }));
     if (p.endsWith('/actions/runs/9/jobs?filter=latest&per_page=30&page=1')) return { jobs: [jobAfter({ kind: 'down' })] };
@@ -386,11 +359,11 @@ test('catch-up: a pull request merged while the judge was down is read when it i
   const sha = (i) => String(i).padStart(40, '0');
   const pull = (n, i, extra) => ({ number: n, base: { ref: 'main' }, head: { sha: sha(i), repo: { full_name: repo } }, ...extra });
   const pulls = [
-    pull(1, 1, { state: 'closed', merged_at: '2026-11-11T16:00:00Z' }), // merged, its review down: read now
-    pull(2, 2, { state: 'closed', merged_at: '2026-11-11T16:05:00Z' }), // merged with a verdict
-    pull(3, 3, { state: 'closed', merged_at: '2026-11-11T16:10:00Z' }), // merged, its review errored (not down)
-    pull(4, 4, { state: 'closed', merged_at: null }), // closed unmerged
-    pull(5, 5, { state: 'open' }), // open, its review down: read now, as before
+    pull(1, 1, { state: 'closed', merged_at: '2026-11-11T16:00:00Z' }),
+    pull(2, 2, { state: 'closed', merged_at: '2026-11-11T16:05:00Z' }),
+    pull(3, 3, { state: 'closed', merged_at: '2026-11-11T16:10:00Z' }),
+    pull(4, 4, { state: 'closed', merged_at: null }),
+    pull(5, 5, { state: 'open' }),
   ];
   const runs = pulls.map((p, i) => ({
     id: 10 + i,
@@ -455,7 +428,6 @@ test('judgeDownNeed: a head whose CI review was down needs the judge, whatever i
 });
 
 test('the judge-down issue pages no one: it carries only its own label (CI review on 0cef53f9b, item 5)', () => {
-  // Every issue judge-down.mjs opens, with none open yet: the judge-down issue, the second-key issue and the after-merge fix.
   const opened = [];
   for (const cmd of [JD_COMMANDS[1], JD_COMMANDS[5], JD_COMMANDS[7]]) {
     const r = judgeDown(cmd, JD_ENV, [
@@ -530,8 +502,6 @@ test('the status says the one action in 140 characters, and a sign-in issue name
   assert.doesNotMatch(issueBody({ source: 'CI review', line: 'l', action: 'wait', signIn: false, runUrl: 'u', now }), /Sign in/);
 });
 
-// A title or body edit starts a CI review run whose job is skipped by its `if:`, with no steps (head e1d3ad61: run
-// 42803694870 skipped, 0 steps; run 42803607208 the real review). It must neither hide a down run nor be re-run for one.
 const SKIPPED = { name: 'CI review', head_sha: HEAD, status: 'completed', conclusion: 'skipped', steps: [] };
 
 test('a skipped `edited` run on top of a down run: the seal still waits on the down run', async () => {
@@ -542,6 +512,7 @@ test('a skipped `edited` run on top of a down run: the seal still waits on the d
   const jobs = { 9: [jobAfter({ kind: 'down' })], 10: [SKIPPED] };
   const get = async (p) => {
     if (p.includes('/actions/workflows/ci-review.yml/runs')) return { workflow_runs: runs.map((r) => ({ ...r })) };
+    if (p.includes('/actions/workflows/ci.yml/runs')) return { workflow_runs: [CI_DONE] };
     if (p.includes('/actions/workflows/')) return { workflow_runs: [] };
     if (p.includes('/pulls/7/files')) return [{ filename: 'AGENTS.md', status: 'modified' }];
     const m = /\/actions\/runs\/(\d+)\/jobs\?filter=latest&per_page=30&page=1$/.exec(p);
@@ -552,7 +523,6 @@ test('a skipped `edited` run on top of a down run: the seal still waits on the d
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls }), [
     'the CI review run 9 (judge down: no verdict; it re-runs when the judge is back)',
   ]);
-  // A real review after the down run (the judge back, a verdict) ends the wait, edit run or not.
   jobs[9] = [reviewJob(HEAD, 'success')];
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls }), []);
 });
@@ -571,18 +541,72 @@ test('catch-up: a skipped `edited` run on top of a down run re-runs the down run
     targets.map((t) => t.run.id),
     [9],
   );
-  // A verdict under the skipped run is a verdict: nothing to re-run.
   jobs[9] = [reviewJob(HEAD, 'failure')];
   assert.deepEqual((await catchUpTargets({ pulls, runs, repo, skipSha: 'x', jobsOf: async (r) => jobs[r.id] })).targets, []);
 });
 
-test('a sign-off the seal finds missing because the judge was down is titled judge down, never "Review sign-off missing"', () => {
-  assert.match(
-    missingTitle('the judge was down in run 42 attempt 1, so abc has no CI review verdict yet; the review re-runs when the judge is back'),
-    /^judge down: CI review/,
+test('catch-up: an open head whose review passed while only the proof read was down is re-run; a cleared or CI review status, or a merged head, is not (#10771)', async () => {
+  const repo = 'o/r';
+  const sha = (i) => String(i).padStart(40, '0');
+  const pull = (n, i, extra = { state: 'open' }) => ({
+    number: n,
+    base: { ref: 'main' },
+    head: { sha: sha(i), repo: { full_name: repo } },
+    ...extra,
+  });
+  const pulls = [
+    pull(1, 1),
+    pull(2, 2),
+    pull(3, 3),
+    pull(4, 4, { state: 'closed', merged_at: '2026-11-24T10:00:00Z' }),
+    pull(5, 5),
+  ];
+  const runs = pulls.map((p, i) => ({
+    id: 10 + i,
+    path: REVIEW_WORKFLOW,
+    event: 'pull_request_target',
+    head_sha: p.head.sha,
+    status: 'completed',
+    created_at: `2026-11-24T06:0${i}:00Z`,
+  }));
+  const jobs = {
+    10: reviewJob(sha(1), 'success'),
+    11: reviewJob(sha(2), 'success'),
+    12: reviewJob(sha(3), 'success'),
+    13: reviewJob(sha(4), 'success'),
+    14: jobAfter({ kind: 'down' }),
+  };
+  const proofDown = { context: 'judge', state: 'pending', description: describe('proof read', 'wait for the reset') };
+  const statuses = {
+    [sha(1)]: [{ context: 'proof v2 read', state: 'success' }, proofDown],
+    [sha(2)]: [{ context: 'judge', state: 'success', description: 'judge back: proof read' }, proofDown],
+    [sha(3)]: [],
+    [sha(4)]: [proofDown],
+  };
+  const judgeOf = async (s) => (statuses[s] ?? []).find((x) => x.context === 'judge') ?? null;
+  const { targets } = await catchUpTargets({ pulls, runs, repo, skipSha: 'x', jobsOf: async (r) => [jobs[r.id]], judgeOf });
+  assert.deepEqual(
+    targets.map((t) => [t.pull.number, t.run.id]),
+    [
+      [1, 10],
+      [5, 14],
+    ],
+    'the proof-read-down head and the review-down head, oldest first',
   );
-  assert.equal(missingTitle('no CI review on abc'), 'Review sign-off missing');
-  assert.equal(missingTitle(undefined), 'Review sign-off missing');
+
+  const r = judgeDown(JD_COMMANDS[4], JD_ENV, [
+    { path: '/pulls\\?state=open', json: [pulls[0]] },
+    { path: '/pulls\\?state=closed', json: [] },
+    { path: '/actions/workflows/ci-review.yml/runs', json: { workflow_runs: [runs[0]] } },
+    { path: '/actions/runs/10/jobs', json: { total_count: 1, jobs: [jobs[10]] } },
+    { path: `/commits/${sha(1)}/statuses`, json: statuses[sha(1)] },
+    { method: 'POST', path: '/actions/runs/10/rerun$', status: 201 },
+  ]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(
+    r.requests.some((q) => q.method === 'POST' && q.path.endsWith('/actions/runs/10/rerun')),
+    `the head left waiting on its proof read is re-run: ${r.stdout}`,
+  );
 });
 
 test('the catch-up re-runs are the Start the seal job’s, after the review job closed the issue or on a re-run that reviewed; the review job re-runs nothing', () => {
@@ -594,7 +618,6 @@ test('the catch-up re-runs are the Start the seal job’s, after the review job 
     start,
     /if: \$\{\{ !cancelled\(\) && \(needs\.review\.outputs\.judge-closed == 'true' \|\| \(github\.run_attempt != '1' && needs\.review\.outputs\.judge == 'back'\)\) \}\}[\s\S]*judge-down\.mjs back "CI review" catchup/,
   );
-  // 11 Nov: the one catch-up left heads past its cap; a re-run attempt that reviewed carries it on, a push never does.
   assert.match(
     WF,
     /judge: \$\{\{ steps\.review\.outputs\.kind == 'down' && 'down' \|\| \(steps\.review\.outputs\.called == 'true' && 'back' \|\| ''\) \}\}/,
@@ -617,7 +640,6 @@ test("the second-key issue names the first key's error, the time and the one act
 });
 
 test('11 Nov replayed: the catch-up drains every head without a verdict through its own re-runs, past the cap and the read cap', async () => {
-  // 60 open PRs (as at 00:11 UTC on 12 Nov): 44 heads with a verdict, 16 down heads with a skipped `edited` run on top.
   const repo = 'o/r';
   const sha = (i) => String(i).padStart(40, '0');
   const pulls = Array.from({ length: 60 }, (_, i) => ({
@@ -626,7 +648,7 @@ test('11 Nov replayed: the catch-up drains every head without a verdict through 
     base: { ref: 'main' },
     head: { sha: sha(i), repo: { full_name: repo } },
   }));
-  const down = new Set(Array.from({ length: 16 }, (_, i) => 44 + i)); // the newest heads, as #8003 and #8000 were
+  const down = new Set(Array.from({ length: 16 }, (_, i) => 44 + i));
   let runs = [];
   pulls.forEach((p, i) => {
     const at = `2026-11-11T${String(10 + Math.floor(i / 6)).padStart(2, '0')}:${String((i % 6) * 10).padStart(2, '0')}:00Z`;
@@ -659,7 +681,6 @@ test('11 Nov replayed: the catch-up drains every head without a verdict through 
     const { targets, left } = await catchUpTargets({ pulls, runs, jobsOf, repo, skipSha: 'x' });
     rounds.push([targets.length, left]);
     if (!targets.length) break;
-    // Each re-run reviews (the judge is back), and its own success carries the catch-up on.
     for (const t of targets) reviewed.add(t.run.id - 1000);
     runs = runs.map((r) => ({ ...r }));
   }
@@ -673,7 +694,10 @@ test('11 Nov replayed: the catch-up drains every head without a verdict through 
 });
 
 test('project-state#2962: a Model check that could not check holds the seal as a down judge, for every change', () => {
-  const runsOf = { 'model-check.yml': [{ id: 7, head_sha: HEAD, event: 'pull_request', status: 'completed', judgeDown: true }] };
+  const runsOf = {
+    'ci.yml': [CI_DONE],
+    'model-check.yml': [{ id: 7, head_sha: HEAD, event: 'pull_request', status: 'completed', judgeDown: true }],
+  };
   for (const needJudge of [false, true])
     assert.deepEqual(inputsGoing({ sha: HEAD, runsOf, needJourneys: false, needJudge }), [
       'the Model check run 7 (judge down: a model could not be checked, no verdict; re-run it once the cause in its log is gone)',
@@ -701,10 +725,133 @@ test('project-state#2962: readGoing reads the newest finished Model check run on
         jobs: [{ name: 'Model check', status: 'completed', conclusion: 'success', steps: [{ name: 'Judge down', conclusion: 'success' }] }],
       };
     if (p.includes('/jobs')) return { jobs: [] };
+    if (p.includes('/workflows/ci.yml/runs?')) return { workflow_runs: [CI_DONE] };
     if (p.includes('/runs?')) return { workflow_runs: [] };
     throw new Error(`unexpected ${p}`);
   };
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [] }), [
     'the Model check run 31 (judge down: a model could not be checked, no verdict; re-run it once the cause in its log is gone)',
   ]);
+});
+
+const ciRun = (id, attempt, status, startedAt) => ({
+  id,
+  run_attempt: attempt,
+  status,
+  run_started_at: startedAt,
+  created_at: '2026-12-04T10:00:00Z',
+  event: 'pull_request_target',
+  path: REVIEW_WORKFLOW,
+});
+
+const CATCH_UP_JOB = 'Start the seal';
+
+test('catch-up takers: only a later re-run attempt still going, newest first; never for the run that closed the issue', async () => {
+  const { catchUpTakers } = await import('./judge-down.mjs');
+  const runs = [
+    ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'),
+    ciRun(11, 2, 'in_progress', '2026-12-04T14:44:00Z'),
+    ciRun(12, 3, 'in_progress', '2026-12-04T14:45:00Z'),
+    ciRun(13, 1, 'in_progress', '2026-12-04T14:46:00Z'),
+    ciRun(14, 2, 'completed', '2026-12-04T14:47:00Z'),
+    ciRun(15, 2, 'queued', '2026-12-04T14:48:00Z'),
+    ciRun(9, 2, 'in_progress', '2026-12-04T14:42:00Z'),
+    { ...ciRun(16, 2, 'in_progress', '2026-12-04T14:49:00Z'), path: '.github/workflows/merge-seal.yml' },
+  ];
+  assert.deepEqual(
+    catchUpTakers(runs, { runId: 10 }).map((r) => r.id),
+    [12, 11],
+  );
+  assert.deepEqual(
+    catchUpTakers([ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), ciRun(17, 2, 'in_progress', '2026-12-04T14:43:00Z')], {
+      runId: 10,
+    }).map((r) => r.id),
+    [17],
+  );
+  assert.deepEqual(catchUpTakers(runs, { runId: 10, closedHere: true }), [], 'the run that closed the issue always scans');
+  assert.deepEqual(catchUpTakers(runs, { runId: 999 }), [], 'a run not in the list scans');
+  assert.deepEqual(catchUpTakers(runs, { runId: 12 }), [], 'the newest scans');
+  assert.deepEqual(catchUpTakers(null, { runId: 10 }), []);
+});
+
+test('catch-up ahead: a review that ran and a Start the seal job not yet started; anything else scans here', async () => {
+  const { catchUpAhead, CATCH_UP_JOB: job } = await import('./judge-down.mjs');
+  assert.equal(job, CATCH_UP_JOB, "ci-review.yml's seal-start job name");
+  const review = (conclusion) => ({ name: 'CI review', status: conclusion ? 'completed' : 'in_progress', conclusion });
+  const start = (status) => ({ name: CATCH_UP_JOB, status, conclusion: status === 'completed' ? 'success' : null });
+  assert.equal(catchUpAhead([review('success'), { name: 'Proof read', status: 'in_progress' }]), true, 'not listed yet: to come');
+  assert.equal(catchUpAhead([review(null)]), true, 'the review still running');
+  assert.equal(catchUpAhead([review('failure'), start('queued')]), true, 'a FAIL answered too, so its catch-up runs');
+  assert.equal(catchUpAhead([review('success'), start('in_progress')]), false, 'already scanning: it may read before this run');
+  assert.equal(catchUpAhead([review('success'), start('completed')]), false);
+  assert.equal(catchUpAhead([review('skipped')]), false, "an edit's run skips its catch-up");
+  assert.equal(catchUpAhead([{ name: 'Proof read', status: 'in_progress' }]), false, 'no review job listed');
+  assert.equal(catchUpAhead(null), false);
+});
+
+test('the catch-up step tells the script whether this run closed the issue', () => {
+  const step = WF.slice(WF.indexOf('- name: Judge back, catch up'));
+  assert.match(step, /CLOSED_HERE: \$\{\{ needs\.review\.outputs\.judge-closed \}\}/);
+  assert.match(step, /run: node tooling\/ci\/judge-down\.mjs back "CI review" catchup/);
+});
+
+function runCatchUp({ runs, jobs = {}, pulls = [], env = {} }) {
+  const dir = mkdtempSync(join(tmpdir(), 'catchup-'));
+  const asked = join(dir, 'asked.txt');
+  const plant = join(dir, 'plant.mjs');
+  writeFileSync(
+    plant,
+    `import { appendFileSync } from 'node:fs';
+const data = ${JSON.stringify({ runs, jobs, pulls })};
+globalThis.fetch = async (url, init = {}) => {
+  const path = String(url).replace('https://api.github.com', '');
+  appendFileSync(${JSON.stringify(asked)}, (init.method ?? 'GET') + ' ' + path + '\\n');
+  const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'x-ratelimit-remaining': '100' } });
+  if (path.includes('/actions/workflows/ci-review.yml/runs')) return json({ workflow_runs: data.runs });
+  const m = /\\/actions\\/runs\\/(\\d+)\\/jobs/.exec(path);
+  if (m) return json({ total_count: (data.jobs[m[1]] ?? []).length, jobs: data.jobs[m[1]] ?? [] });
+  if (path.includes('/pulls?')) return json(path.includes('state=open') ? data.pulls : []);
+  if (path.includes('/statuses')) return json([]);
+  return new Response('{}', { status: 404 });
+};
+`,
+  );
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(plant).href, 'tooling/ci/judge-down.mjs', 'back', 'CI review', 'catchup'],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GH_TOKEN: 't', REPO: 'o/r', HEAD_SHA: HEAD, GITHUB_RUN_ID: '10', ...env },
+      },
+    );
+    let paths = [];
+    try {
+      paths = readFileSync(asked, 'utf8').trim().split('\n').filter(Boolean);
+    } catch {}
+    return { out: `${r.stdout}${r.stderr}`, paths };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('catch-up, run whole: a re-run leaves its scan to a later one still to come, in two calls, and scans when none is', () => {
+  const runs = [ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), ciRun(11, 2, 'in_progress', '2026-12-04T14:44:00Z')];
+  const ahead = { 11: [{ name: 'CI review', status: 'completed', conclusion: 'success', steps: [{ name: 'Verdict' }] }] };
+  const left = runCatchUp({ runs, jobs: ahead });
+  assert.match(left.out, /No catch-up from this run: CI review run 11 .* its catch-up reads every head when it does/);
+  assert.deepEqual(left.paths, [
+    'GET /repos/o/r/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100',
+    'GET /repos/o/r/actions/runs/11/jobs?filter=latest&per_page=30&page=1',
+  ]);
+  const going = { 11: [...ahead[11], { name: CATCH_UP_JOB, status: 'in_progress' }] };
+  const scans = runCatchUp({ runs, jobs: going });
+  assert.match(scans.out, /No open PR head, and no PR merged while the judge was down, was left without a verdict/);
+  assert.ok(
+    scans.paths.some((p) => p.includes('/pulls?state=open')),
+    scans.paths.join('\n'),
+  );
+  const closer = runCatchUp({ runs, jobs: ahead, env: { CLOSED_HERE: 'true' } });
+  assert.match(closer.out, /No open PR head/);
+  assert.ok(!closer.paths.some((p) => p.includes('/actions/runs/11/jobs')), 'reads no taker');
 });

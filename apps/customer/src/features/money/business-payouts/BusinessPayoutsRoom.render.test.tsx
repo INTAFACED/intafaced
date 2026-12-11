@@ -8,7 +8,6 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-/** The bank as the page sees it: every read answers from `world`, and the runs read can be held back. */
 const world = vi.hoisted(() => ({
   runs: [] as unknown[],
   holdRuns: null as Promise<void> | null,
@@ -26,7 +25,15 @@ vi.mock('../../session', async (original) => {
           data: {
             account: { id: ACCOUNT, name: 'TEST Payroll', assetId: 'USDT', status: 'active' },
             owner: true,
-            me: { userId: 'owner', handle: 'owner', role: 'admin' },
+            me: {
+              userId: 'owner',
+              handle: 'owner',
+              role: 'admin',
+              customRole: null,
+              advisor: false,
+              departmentId: null,
+              permissions: ['view', 'export', 'propose', 'approve', 'manage_team', 'team_spend'],
+            },
             inviteMinutes: null,
             partner: { label: 'TEST partner bank', amount: '700', asOf: null },
           },
@@ -49,7 +56,6 @@ vi.mock('../../session', async (original) => {
       input?: unknown,
       opts?: unknown,
     ) {
-      // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
       return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
         record.module,
         record.path,
@@ -106,10 +112,13 @@ beforeEach(() => {
   document.body.append(host);
   world.mutations = [];
   world.holdRuns = null;
-  // The newest run on the list is a draft whose only line was refused: it has a Confirm of its own.
   world.runs = [run(EMPTY, { issues: [{ line: 1, code: 'asset_mismatch', detail: 'EUR', raw: 'TEST Cy' }] })];
-  world.answer = (procedure, body) =>
-    procedure === 'businessPayouts.importRun' ? { ...fresh, id: (body as { runId: string }).runId } : null;
+  world.answer = (procedure, body) => {
+    const id = (body as { runId: string }).runId;
+    if (procedure === 'businessPayouts.importRun') return { ...fresh, id };
+    if (procedure === 'businessPayouts.confirmRun') return { ...fresh, id, status: 'awaiting_approval', confirmedBy: 'owner' };
+    return null;
+  };
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -117,7 +126,6 @@ afterEach(() => {
   host.remove();
   document.body.innerHTML = '';
 });
-/** Lets every answered read and change reach the page: the fake bank answers at once, so a few microtask turns suffice. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
@@ -132,7 +140,6 @@ describe('bulk payments: the run just imported', () => {
     await settle();
     expect(host.querySelector('[data-testid="bulk-run"]')?.getAttribute('data-id')).toBe(EMPTY);
 
-    // The list's reload after the import is slow: it has not answered when the person presses Confirm.
     let release = () => undefined as void;
     world.holdRuns = new Promise<void>((resolve) => (release = resolve));
     const input = host.querySelector('input[type="file"]') as HTMLInputElement;

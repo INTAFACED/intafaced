@@ -18,12 +18,6 @@ import { describeDirect, newRequestKey } from '@/lib/ops-desk/direct-model';
 import type { ReadOutcome, Row } from '@/lib/ops-desk/types';
 import './desk.css';
 
-/**
- * The two-founder actions a desk row can carry. Each is the same flow as a module kill or a ledger freeze: a reason and
- * a typed phrase, a request packet for a DIFFERENT founder, their approval at identity, and a run that the owning
- * service checks and spends once. The row's status is read again afterwards; this page never changes it by itself.
- */
-
 const DECISION_COPY: Record<VendorDecision, { label: string; consequence: string; danger: boolean }> = {
   approved: {
     label: 'Approve',
@@ -142,10 +136,6 @@ const RESIDENCY_COPY: Record<ResidencyDecision, { label: string; consequence: st
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/**
- * Decide an open residency application. Only an application still waiting ("applied") offers a decision; the two-founder
- * request carries the application and the decision only, because that is all the service binds to the approval.
- */
 export function ResidencyActions({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const applicationId = rowText(row, 'id');
   const status = rowText(row, 'status') ?? '';
@@ -190,10 +180,6 @@ export function ResidencyActions({ row, userId, onChanged }: { row: Row; userId:
   );
 }
 
-/**
- * Appoint an ambassador. The person is not in any list yet, so the founder types their user id. The control is always on the
- * page; it asks for the id first, then runs the same two-founder flow as every other Academy control.
- */
 export function AppointAmbassadorAction({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const [target, setTarget] = useState('');
   const person = target.trim().toLowerCase();
@@ -235,11 +221,6 @@ export function AppointAmbassadorAction({ userId, onChanged }: { userId: string;
   );
 }
 
-/**
- * Take a listing off the market. svc-market makes it permanent: nobody can set it active again, and the vendor cannot restore
- * it. Purchases already settled keep their access and nothing is refunded. The approval covers the listing AND the reason,
- * so the second founder signs exactly the words typed here.
- */
 export function ListingActions({ row, userId, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const listingId = rowText(row, 'id');
   const status = rowText(row, 'status') ?? '';
@@ -288,11 +269,6 @@ export const CARD_COPY: Record<CardStatus, { label: string; consequence: string;
   },
 };
 
-/**
- * Freeze or unfreeze one card as an operator. svc-bank has no list of cards an operator can pick from, so the founder types the
- * card id (support has it from the owner's report). It is a founder-level request: identity wants both founders live. The service
- * binds the card and the status to the approval; the reason rides in the packet and is recorded with the freeze.
- */
 export function CardStatusAction({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const [target, setTarget] = useState('');
   const [status, setStatus] = useState<CardStatus>('frozen');
@@ -344,11 +320,6 @@ export function CardStatusAction({ userId, onChanged }: { userId: string; onChan
   );
 }
 
-/**
- * Escalate an open dispute. One moderator does this and svc-p2p asks for no second person: it marks the dispute escalated and
- * re-arms the trade deadline, moving no money. The key is kept while the reason is unchanged, so repeating a request whose reply
- * was lost cannot escalate twice.
- */
 export function DisputeActions({ row, onChanged }: { row: Row; userId: string; onChanged: () => void }) {
   const disputeId = rowText(row, 'id');
   const status = rowText(row, 'status') ?? '';
@@ -438,8 +409,7 @@ const FUNDING_COPY: Record<CardFundingKind, { label: string; verb: string }> = {
 const FUNDING_KEYS: Record<CardFundingKind, string> = { fund: 'fund', defund: 'defund', auto_reload: 'autoReload' };
 const POSITIVE = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
-/** Each kind's offer state, from the desk's own read of svc-bank (`bank.card-funding-offers`); null when that read failed. */
-export function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
+function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
   if (!outcome || outcome.part.kind !== 'ok' || outcome.part.data.shape !== 'record') return null;
   const cells = outcome.part.data.cells;
   const of = (key: string) => {
@@ -449,11 +419,6 @@ export function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFund
   return { fund: of('fund'), defund: of('defund'), auto_reload: of('auto_reload') };
 }
 
-/**
- * Fund, defund or set auto reload at the card partner (J-bank-26 #6), only where the partner offers it: each kind it does
- * not offer, or has not said, is a switched-off button with the reason beside it. A founder-level request: the second founder
- * signs the kind, the amount and the threshold. svc-bank checks the partner's offer again before the approval is used.
- */
 export function CardFundingAction({
   userId,
   onChanged,

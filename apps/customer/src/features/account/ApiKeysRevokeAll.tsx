@@ -17,12 +17,6 @@ const copy = defineCopy('api-keys-revoke-all', {
   done: 'Every live key is revoked.',
 });
 
-// hand-declared-ok: svc-identity's revokeAllApiKeys output (api-key-revoke-all-router.ts) has no contracts schema.
-
-/**
- * Revoke every live key of the signed-in person (DV-keys-04, J-developer-07 #5), from the key list. The service revokes
- * only the caller's own keys: it takes the person from the session and refuses any other account.
- */
 export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: () => void }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -46,7 +40,6 @@ export function RevokeAllKeys({ liveKeys, onDone }: { liveKeys: number; onDone: 
         return;
       }
       setFailure(answer);
-      // An unknown outcome may have landed: read the list again rather than guess.
       if (answer.reason === 'uncertain') onDone();
     } finally {
       sending.current = false;

@@ -15,12 +15,9 @@ import { builderFeeRecon, BuilderFeeReconError, expectedBuilderFee } from './bui
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
-/**
- * D-venue-07 and J-derivatives-17 #1 #2: the poster posts our builder fee once per venue fill, and the recon reads the
- * venue's builder fees against the ledger's, fill by fill. Against the TEST venue simulator over loopback HTTP, with the
- * door placing real orders that carry our builder fee (1 bp, TEST), and the in-memory ledger.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111b7';
 const principal = {
@@ -67,8 +64,8 @@ beforeAll(async () => {
     store: actions,
     stepUp: approveStepUp,
     builder: BUILDER,
-    // Blank: these orders are limits, which the owner's market price protection never bounds.
     slippageCapBps: null,
+    closeSlippageBps: 1000,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
@@ -79,7 +76,6 @@ beforeAll(async () => {
     actionKey: `approve-builder:${USER}:1`,
   });
   await door.submit(principal, approve.actionKey, await sign(approve.prepared));
-  // Two taker sells into the TEST bids, each carrying our builder fee (the venue charges none on a spot buy).
   for (const n of [1, 2]) {
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
@@ -106,11 +102,11 @@ afterAll(
     }),
 );
 
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 let store: InMemoryBuilderFeeStore;
 const account = (): BuilderFeeAccount => ({ userId: USER, account: { venueId: sim.venue.id, owner, subAccount: null }, since: start });
 beforeEach(() => {
-  ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+  ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
   store = new InMemoryBuilderFeeStore(() => [account()]);
 });
 const venue = () => door.venue();
@@ -129,11 +125,9 @@ describe('the builder-fee poster', () => {
     const first = await postBuilderFees(deps());
     const again = await postBuilderFees(deps());
     expect(first).toMatchObject({ venueId: sim.venue.id, accounts: 1, posted: fills.length, refused: 0 });
-    expect(again.posted).toBe(0); // already posted: nothing is sent again
+    expect(again.posted).toBe(0);
     const asset = fills[0]!.feeAsset;
     const sum = fills.filter((f) => f.feeAsset === asset).reduce((s, f) => s + f.builderFee, 0n);
-    // Invariant: house builder-fee revenue equals the venue's builder fees on our users' fills, and what the venue owes
-    // us is that amount; no entry is on a customer account.
     expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(sum);
     expect((await ledger.balance(venueBuilderFeeReceivable(sim.venue.id, asset))).amount).toBe(-sum);
     for (const f of fills) {
@@ -168,7 +162,7 @@ describe('the builder-fee poster', () => {
         throw Object.assign(new Error('Unknown asset'), { code: 'ledger.asset_unknown' });
       },
     };
-    const run = await postBuilderFees({ ...deps(), ledger: refusing as unknown as MemoryLedger });
+    const run = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) });
     expect(run.posted).toBe(0);
     expect(run.refused).toBe((await venueFees()).length);
     const recon = await builderFeeRecon(deps(), ...period());
@@ -185,7 +179,7 @@ describe('the builder-fee poster', () => {
         throw new Error('ledger unreachable');
       },
     };
-    await expect(postBuilderFees({ ...deps(), ledger: down as unknown as MemoryLedger })).rejects.toThrow('ledger unreachable');
+    await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(down) })).rejects.toThrow('ledger unreachable');
     expect(store.rows.size).toBe(0);
   });
 });
@@ -307,14 +301,11 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
     const earned = fills.reduce((s, f) => s + f.builderFee, 0n);
     expect((await read()).owed).toEqual([{ assetId: asset, amount: formatAmount(earned), state: 'owed' }]);
     expect((await ledger.balance(venueBuilderFeeReceivable(sim.venue.id, asset))).amount).toBe(-earned);
-    // A payout the venue makes (the socket recipe; no production writer yet) is what brings the owed figure down.
     const part = earned / 2n;
     await ledger.post(recipes.builderFeeReceive({ venueId: sim.venue.id, claimId: 'payout-1', assetId: asset, amount: part }));
     expect((await read()).owed).toEqual([{ assetId: asset, amount: formatAmount(earned - part), state: 'owed' }]);
-    // Received above what was earned: shown as overpaid, a break, never a negative "owed".
     await ledger.post(recipes.builderFeeReceive({ venueId: sim.venue.id, claimId: 'payout-2', assetId: asset, amount: earned }));
     expect((await read()).owed).toEqual([{ assetId: asset, amount: formatAmount(-part), state: 'overpaid' }]);
-    // The owed figure is the ledger's: the recon posted nothing to reach it.
     expect(ledger.journal().filter((t) => t.reason !== 'trade.builder_fee.earned' && t.reason !== 'trade.builder_fee.received')).toEqual(
       [],
     );
@@ -357,11 +348,9 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
         gap: formatAmount(f.builderFee - expected),
       });
     }
-    // A fee charged on fills of no order of ours: not routed volume, each fill a named gap.
     const none = await read({ ...deps(), routedOrders: async () => new Map() });
     expect(none.volumeGaps.map((g) => g.reason)).toEqual(routed.map(() => 'not_a_routed_order'));
     expect(none.volume).toEqual([]);
-    // One fill over its rate and one under never net to green: the row is a gap while any fill is.
     const [first, second] = routed;
     const offset = async (venueId: string, ids: readonly string[]) => {
       const out = new Map(await routedOrders(venueId, ids));
@@ -372,7 +361,6 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
     const mixed = await read({ ...deps(), routedOrders: offset });
     expect(mixed.volume[0]).toMatchObject({ matched: false });
     expect(mixed.volumeGaps.map((g) => g.fillId)).toEqual([first!.fillId, second!.fillId]);
-    // A fill on a market the venue does not list can't be checked: named, never guessed.
     const unlisted = await read({
       ...deps(),
       venue: async () => {
@@ -410,7 +398,7 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
   it('the posting freeze or an idempotency conflict stops the run; it is never recorded against a fill', async () => {
     for (const code of ['ledger.frozen', 'ledger.idempotency_conflict']) {
       const refusing = { post: async () => Promise.reject(Object.assign(new Error(code), { code })) };
-      await expect(postBuilderFees({ ...deps(), ledger: refusing as unknown as MemoryLedger })).rejects.toThrow(code);
+      await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) })).rejects.toThrow(code);
     }
     expect(store.rows.size).toBe(0);
   });
@@ -437,7 +425,7 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     await postBuilderFees(deps());
     let posts = 0;
     const counting = { post: async (r: Parameters<MemoryLedger['post']>[0]) => ((posts += 1), ledger.post(r)) };
-    const again = await postBuilderFees({ ...deps(), ledger: counting as MemoryLedger });
+    const again = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(counting) });
     expect(posts).toBe(0);
     expect(again.posted).toBe(0);
   });

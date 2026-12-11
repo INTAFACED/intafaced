@@ -1,39 +1,42 @@
 // volt-room: /status/manage
-import { useEffect, useState, type FormEvent } from 'react';
-import { useLinkToken } from './status-link-token';
+import { useState, type FormEvent } from 'react';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
+} from '@intafaced/contracts/notify-status-page-procedures';
+import { useLinkToken } from '../../shared/link-token';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../data/hooks';
-import { readContract, writeContract, type ContractData } from '../../shared/contract-call';
-import type { ApiResult } from '../../shared/api';
-import { statusPageFetcher, statusSubscriptionGet, statusSubscriptionUpdate, statusUnsubscribe, type StatusPage } from './status';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import { authoredRefusal, type ApiResult } from '../../shared/api';
+import { statusPageFetcher, type StatusPage } from './status';
 import { statusSubscribeCopy } from './status-subscribe-copy';
+import { RefusalReference } from '../../shared/refusal-reference';
 
-export type View = ContractData<typeof statusSubscriptionGet>;
+export type View = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof statusSubscribeCopy.useCopy>['t'];
 
-/** Codes that mean the link in the mail no longer opens anything. */
 export const DEAD = new Set(['status.subscription_link_invalid', 'status.subscriber_unknown']);
 
-/**
- * /status/manage (SP-status-04), on the settings template: the subscription a status mail's manage link opens, what it
- * covers, its webhook, and Unsubscribe. Opening the page changes nothing; the token leaves the address bar once read.
- */
 export function StatusManageRoom() {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();
   const token = useLinkToken();
   const manageToken = token || null;
-  const [view, setView] = useState<View | null>(null);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-
-  useEffect(() => {
-    if (!manageToken) return;
-    void readContract(api, statusSubscriptionGet, { token: manageToken }).then((answer) =>
-      answer.ok ? setView(answer.data) : setRefusal(answer),
-    );
-  }, [api, manageToken]);
+  const readKey = `status-manage:${keyOf(api, manageToken)}`;
+  const { resource } = useResource(
+    (): Promise<ApiResult<View>> => (manageToken ? api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET, { token: manageToken }) : held()),
+    readKey,
+  );
+  const [changed, setChanged] = useState<{ key: string; view: View } | null>(null);
+  const view = changed?.key === readKey ? changed.view : resource.status === 'ready' ? resource.data : null;
+  const refusal: Refusal | null = resource.status === 'failed' ? resource.failure : null;
+  const setView = (next: View) => setChanged({ key: readKey, view: next });
 
   const dead = !token || DEAD.has(refusal?.code ?? '');
   let state: RoomState = { kind: 'ready' };
@@ -42,11 +45,7 @@ export function StatusManageRoom() {
     sections = (
       <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
         <p className="lt-refusal-body">{t('deadBody')}</p>
-        {refusal?.code ? (
-          <small className="lt-ref" lang="zxx">
-            {refusal.code}
-          </small>
-        ) : null}
+        {refusal?.code ? <RefusalReference code={refusal.code} /> : null}
       </div>
     );
   else if (view && manageToken) sections = <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />;
@@ -73,10 +72,16 @@ export function StatusManageRoom() {
   );
 }
 
-/** One subscription: its address and state, what it covers, its webhook, Save and Unsubscribe. */
+const NONE: StatusPage['components'] = [];
+
 export function ManageSubscription({ token, view, onChange, t }: { token: string; view: View; onChange: (view: View) => void; t: T }) {
   const { api } = useDataEnv();
-  const [components, setComponents] = useState<StatusPage['components']>([]);
+  const componentsRead = useResource(
+    (signal): Promise<ApiResult<StatusPage>> =>
+      statusPageFetcher(api)(signal).then((answer) => (answer.ok ? answer : authoredRefusal('error', { key: 'loadFailed' }))),
+    `status-manage-components:${keyOf(api)}`,
+  ).resource;
+  const components: StatusPage['components'] = componentsRead.status === 'ready' ? componentsRead.data.components : NONE;
   const [all, setAll] = useState(view.componentIds === null);
   const [picked, setPicked] = useState<string[]>(view.componentIds ?? []);
   const [webhook, setWebhook] = useState(view.webhookUrl ?? '');
@@ -84,19 +89,13 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
   const [saved, setSaved] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void statusPageFetcher(api)(controller.signal).then((answer) => answer.ok && setComponents(answer.data.components));
-    return () => controller.abort();
-  }, [api]);
-
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setSaved(false);
     setRefusal(null);
-    const answer = await writeContract(api, statusSubscriptionUpdate, {
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE, {
       token,
       componentIds: all ? null : picked,
       webhookUrl: webhook.trim() === '' ? null : webhook.trim(),
@@ -111,7 +110,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
   async function leave() {
     if (busy) return;
     setBusy(true);
-    const answer = await writeContract(api, statusUnsubscribe, { token });
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE, { token });
     setBusy(false);
     if (answer.ok) onChange(answer.data);
     else setRefusal(answer);
@@ -177,7 +176,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
                 : refusal.code === 'status.component_unknown'
                   ? t('componentUnknown')
                   : t('failed')}{' '}
-              <small lang="zxx">{refusal.code}</small>
+              <RefusalReference code={refusal.code} />
             </p>
           ) : null}
         </form>

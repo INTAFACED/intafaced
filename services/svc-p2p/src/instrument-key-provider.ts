@@ -1,14 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-/**
- * Local-test seal for payment-instrument details.
- *
- * AES-256-GCM, a fresh 12-byte nonce on every seal, and AAD that binds the
- * instrument id to the owner id. A blob moved onto another row does not open.
- * The sealed text always starts `local-test:v1:`. This is not owner KMS.
- */
-
-export const LOCAL_TEST_SEAL_PREFIX = 'local-test:v1:' as const;
+const LOCAL_TEST_SEAL_PREFIX = 'local-test:v1:' as const;
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
@@ -21,7 +13,6 @@ export interface InstrumentKeyProvider {
   open(sealed: string, aad: string): string;
 }
 
-/** Boot refusal. A set local-test flag that fails a check names every reason. */
 export class LocalTestKmsRefusedError extends Error {
   readonly code = 'p2p.local_test_kms_refused' as const;
   constructor(readonly reasons: string[]) {
@@ -30,8 +21,7 @@ export class LocalTestKmsRefusedError extends Error {
   }
 }
 
-/** Open/seal failed. The message is the code only: no plaintext, no blob. */
-export class LocalTestSealError extends Error {
+class LocalTestSealError extends Error {
   readonly code = 'p2p.local_test_seal_failed' as const;
   constructor() {
     super('p2p.local_test_seal_failed');
@@ -39,7 +29,6 @@ export class LocalTestSealError extends Error {
   }
 }
 
-/** AAD for one instrument row. Owner id and instrument id are both bound. */
 export function instrumentDetailsAad(instrumentId: string, ownerId: string): string {
   return `v1\ninstrument:${instrumentId}\nowner:${ownerId}`;
 }
@@ -53,10 +42,6 @@ export function isSealedInstrumentDetails(stored: unknown): stored is { readonly
   );
 }
 
-/**
- * Health fields. A local-test provider is not a configured KMS, so
- * `instrumentKmsConfigured` stays false.
- */
 export function instrumentKeyHealth(kind: 'none' | 'local-test' | null | undefined): {
   instrumentKmsConfigured: false;
   instrumentKeyProvider: 'none' | 'local-test';
@@ -100,7 +85,6 @@ export function createLocalTestInstrumentKeyProvider(key: Buffer, keyLabel: stri
   };
 }
 
-/** Plaintext JSON that was sealed. A bad blob throws with no partial text. */
 export function parseOpenedInstrumentDetails(plain: string): Readonly<Record<string, string>> {
   let parsed: unknown;
   try {

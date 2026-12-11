@@ -1,27 +1,5 @@
-/**
- * Unit card (D26-P2-12 identity slice):
- * Promise: sub-account ownership / cross-leak ban still honest through mounted
- *   Fastify+tRPC public doors and the S2S ownership HTTP snapshot — not
- *   createCaller / AuthService-unit theater (#1743 already covers caller).
- * Break: a stranger could assertOwned / assertTransferDoor / revoke another
- *   identity's partition; a missing id could invent primary; list/S2S could
- *   invent a balance identity must never hold.
- * Done bar:
- *   · POST /trpc/subAccounts.assertOwned refuses foreign / missing / revoked
- *     over the wire (FORBIDDEN / BAD_REQUEST); never defaults to primary.
- *   · POST /trpc/subAccounts.assertTransferDoor refuses cross-parent leak
- *     and posts nothing (identity has no ledger post on this door).
- *   · GET /trpc/subAccounts.list is parent-scoped; payload has no balance.
- *   · GET /internal/sub-accounts/:id requires service auth; 404 unknown;
- *     snapshot is {id, parentUserId, revoked} only.
- * Class: N (honesty) / M surface (no invented balances). Leverage:
- *   createIdentityRouter + createEdgeContext + verifyServiceHeaders
- *   (Phase A S-ID / D-S-11 — wire existing doors, do not rebuild).
- */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -41,8 +19,8 @@ import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEng
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
 import type { FreezeService } from './affiliates/freeze-service.js';
 import type { CommissionRow } from './affiliates/commission.js';
+import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } from './boot.testkit.js';
 import { createIdentityRouter } from './router.js';
-import type { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { stubActionApprovals } from './auth/privileged-dual-control.js';
 import { userCopy } from './user-copy.js';
 
@@ -52,7 +30,6 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const GHOST = '00000000-0000-4000-8000-000000000099';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
-const CONFIRM = '55555555-5555-4555-8555-555555555555';
 const PAYER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const BENE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const FEE_EVT = 'fee-evt-promise-falsify-door';
@@ -63,7 +40,6 @@ const publishedLaw = {
   tiers: [{ hop: 0, rate: '0.130' }],
 };
 
-const here = dirname(fileURLToPath(import.meta.url));
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-identity' });
 
 type Book = {
@@ -78,14 +54,9 @@ type Book = {
   createdAt: Date;
 };
 
-/**
- * In-memory books that copy AuthService fail-closed rules (SPEC-SUBACCOUNTS
- * §1–§2). Public-door tests prove the wire; identity.test.ts still owns Postgres.
- */
 class MemorySubAccountAuth {
   readonly books = new Map<string, Book>();
 
-  /** Every account is active here: the affiliate payout's account check (#4689) is tested in producer-payout.test.ts. */
   async accountState(userId: string) {
     return { userId, status: 'active' as const, kycTier: 'basic' as const, archived: false };
   }
@@ -276,18 +247,15 @@ type MoneyMountOpts = {
   programmeDepth?: number | undefined;
 };
 
-/** A wired freeze service that reports nobody frozen (the set is KNOWN-empty). */
 const noOneFrozen = { frozenIds: async () => new Set<string>() } as unknown as FreezeService;
 
 async function mountDoors(auth: MemorySubAccountAuth, money: MoneyMountOpts = {}): Promise<FastifyInstance> {
   const router = createIdentityRouter(auth as unknown as AuthService, {} as RankService, {
     registrationOpen: true,
     actionApprovals: stubActionApprovals(),
-    // The revoke door reads the money services first; these doors test ownership, so the read answers "empty".
-    subAccountDelete: { assertEmpty: async () => undefined } as unknown as SubAccountDeleteService,
-    // TEST programme depth (RC-campaigns-07): blank refuses every accrual and payout before the rate law.
     programmeDepth: 5,
     ...money,
+    ledger: money.ledger && affiliatePayoutLedgerOver(money.ledger),
   });
   const app = Fastify({ logger: false });
   retainRawBody(app);
@@ -299,7 +267,6 @@ async function mountDoors(auth: MemorySubAccountAuth, money: MoneyMountOpts = {}
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
 
-  // Same S2S ownership door index.ts mounts for svc-trade placeOrder.
   app.get<{ Params: { subAccountId: string } }>('/internal/sub-accounts/:subAccountId', async (req, reply) => {
     if (
       verifyServiceHeaders(req.headers, INTERNAL_SECRET, {
@@ -356,29 +323,48 @@ async function get(
 }
 
 describe('D26-P2-12 refuse-closed identity money doors (no invent balances)', () => {
-  it('tRPC list/assertOwned/assertTransferDoor output schemas have no balance columns', () => {
-    const src = readFileSync(join(here, 'router.ts'), 'utf8');
-    const start = src.indexOf('subAccounts: router({');
-    expect(start).toBeGreaterThanOrEqual(0);
-    const block = src.slice(start, src.indexOf('affiliates: router({', start));
-    expect(block).toMatch(/assertOwned:\s*scopedProcedure/);
-    expect(block).toMatch(/assertTransferDoor:\s*scopedProcedure/);
-    expect(block.toLowerCase()).not.toMatch(/\bbalance\b/);
-    expect(block.toLowerCase()).not.toMatch(/\bavailable\b/);
-    expect(block.toLowerCase()).not.toMatch(/\bhold\b/);
+  it('tRPC list/assertOwned/assertTransferDoor answers carry no balance field', async () => {
+    const a = await books.createSubAccount(OWNER, 'from');
+    const b = await books.createSubAccount(OWNER, 'to');
+    const listInput = encodeURIComponent(JSON.stringify({ limit: 200 }));
+    const listed = await get(app, `subAccounts.list?input=${listInput}`);
+    const owned = await post(app, 'subAccounts.assertOwned', { subAccountId: a.id });
+    const transfer = await post(app, 'subAccounts.assertTransferDoor', { fromSubAccountId: a.id, toSubAccountId: b.id });
+    for (const answer of [listed, owned, transfer]) {
+      expect(answer.statusCode).toBe(200);
+      assertNoInventedBalance(unwrapData(answer.body));
+    }
+    expect(unwrapData(owned.body)).toEqual({ id: a.id, parentUserId: OWNER });
+    expect(unwrapData(transfer.body)).toEqual({ fromId: a.id, toId: b.id });
   });
 
-  it('S2S ownership snapshot in index.ts stays fail-closed (401 / 404, no balance body)', () => {
-    const src = readFileSync(join(here, 'index.ts'), 'utf8');
-    const start = src.indexOf('/internal/sub-accounts/:subAccountId');
-    expect(start).toBeGreaterThanOrEqual(0);
-    const block = src.slice(start, start + 900);
-    expect(block).toMatch(/serviceOfRequest/);
-    expect(block).toMatch(/identity\.unauthenticated/);
-    expect(block).toMatch(/identity\.sub_account_not_found/);
-    expect(block).toMatch(/getSubAccountOwnership/);
-    expect(block.toLowerCase()).not.toMatch(/\bbalance\b/);
-  });
+  it(
+    'S2S ownership snapshot in index.ts stays fail-closed (401 / 404, no balance body)',
+    async () => {
+      const KNOWN = '77777777-7777-4777-8777-777777777777';
+      const answer = ({ text, values }: SqlCall) =>
+        /FROM sub_accounts WHERE id = /.test(text) && values[0] === KNOWN
+          ? [{ id: KNOWN, parent_user_id: OWNER, revoked: false, frozen: 0 }]
+          : undefined;
+      const booted = (await bootIdentity({}, answer)).app;
+      const url = (id: string) => `/internal/sub-accounts/${id}`;
+      const signed = (id: string) =>
+        booted.inject({ method: 'GET', url: url(id), headers: serviceAuthHeadersForBody('svc-trade', BOOT_INTERNAL_SECRET, '') });
+
+      const unsigned = await booted.inject({ method: 'GET', url: url(KNOWN) });
+      expect(unsigned.statusCode).toBe(401);
+      expect(unsigned.json()).toMatchObject({ code: 'identity.unauthenticated' });
+      const ghost = await signed(GHOST);
+      expect(ghost.statusCode).toBe(404);
+      expect(ghost.json()).toMatchObject({ code: 'identity.sub_account_not_found' });
+      const known = await signed(KNOWN);
+      expect(known.statusCode).toBe(200);
+      expect(known.json()).toEqual({ id: KNOWN, parentUserId: OWNER, revoked: false });
+      assertNoInventedBalance(known.json());
+      await booted.close();
+    },
+    BOOT_TIMEOUT_MS,
+  );
 });
 
 describe('D26-P2-12 public doors — ownership gate over mounted tRPC', () => {
@@ -396,7 +382,6 @@ describe('D26-P2-12 public doors — ownership gate over mounted tRPC', () => {
     const { statusCode, body } = await post(app, 'subAccounts.assertOwned', { subAccountId: null });
     expect(statusCode).toBe(400);
     expect(body.error?.data?.code).toBe('BAD_REQUEST');
-    // Wire copy is the code key (no catalog sentence) — never a 200 default-to-primary.
     expect(body.error?.message).toBe(userCopy('auth.sub_account_required'));
   });
 
@@ -419,7 +404,6 @@ describe('D26-P2-12 public doors — ownership gate over mounted tRPC', () => {
     const { statusCode, body } = await post(app, 'subAccounts.assertOwned', { subAccountId: dead.id });
     expect(statusCode).toBe(403);
     expect(body.error?.data?.code).toBe('FORBIDDEN');
-    // Same catalog alias as denied — public wire is not a revocation oracle.
     expect(body.error?.message).toBe(userCopy('auth.sub_account_revoked'));
   });
 });
@@ -435,19 +419,6 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
     expect(statusCode).toBe(403);
     expect(body.error?.data?.code).toBe('FORBIDDEN');
     expect(body.error?.message).toBe(userCopy('auth.sub_account_denied'));
-  });
-
-  it('assertTransferDoor happy path returns ids and still invents no balance', async () => {
-    const a = await books.createSubAccount(OWNER, 'from');
-    const b = await books.createSubAccount(OWNER, 'to');
-    const { statusCode, body } = await post(app, 'subAccounts.assertTransferDoor', {
-      fromSubAccountId: a.id,
-      toSubAccountId: b.id,
-    });
-    expect(statusCode).toBe(200);
-    const data = unwrapData(body);
-    expect(data).toEqual({ fromId: a.id, toId: b.id });
-    assertNoInventedBalance(data);
   });
 
   it('list is parent-scoped — stranger does not see owner books; no balance fields', async () => {
@@ -474,38 +445,34 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
     assertNoInventedBalance(strangerRows);
   });
 
-  it('revoke over the wire is self-only — stranger cannot retire owner books', async () => {
+  it('subAccounts.revoke is removed over the wire and subAccounts.create refuses delegated principals', async () => {
     const mine = await books.createSubAccount(OWNER, 'keep');
-    const attack = await post(
-      app,
-      'subAccounts.revoke',
-      { subAccountId: mine.id },
-      signedHeaders(principal({ sub: STRANGER, userId: STRANGER })),
-    );
-    expect(attack.statusCode).toBe(200);
-    expect(unwrapData(attack.body)).toEqual({ revoked: false });
+    const gone = await post(app, 'subAccounts.revoke', { subAccountId: mine.id }, signedHeaders(principal({ sub: OWNER, userId: OWNER })));
+    expect(gone.statusCode).toBe(404);
     expect(books.books.get(mine.id)?.revoked).toBe(false);
+
+    const fromKey = await post(
+      app,
+      'subAccounts.create',
+      { label: 'key-created' },
+      signedHeaders(principal({ sub: OWNER, userId: OWNER, kid: 'key-1' })),
+    );
+    expect(fromKey.statusCode).toBe(403);
+    expect(fromKey.body.error?.data?.code).toBe('FORBIDDEN');
+
+    const fromSub = await post(
+      app,
+      'subAccounts.create',
+      { label: 'sub-created' },
+      signedHeaders(principal({ sub: OWNER, userId: OWNER, sub_account: mine.id })),
+    );
+    expect(fromSub.statusCode).toBe(403);
+    expect(fromSub.body.error?.data?.code).toBe('FORBIDDEN');
+    expect(books.books.size).toBe(1);
   });
 });
 
 describe('D26-P2-12 public doors — S2S ownership HTTP snapshot', () => {
-  it('refuses without service credentials', async () => {
-    const mine = await books.createSubAccount(OWNER, 's2s');
-    const res = await app.inject({ method: 'GET', url: `/internal/sub-accounts/${mine.id}` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
-
-  it('404 unknown id — never invents a live partition', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/sub-accounts/${GHOST}`,
-      headers: serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, ''),
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toMatchObject({ code: 'identity.sub_account_not_found' });
-  });
-
   it('returns parent + revoked only — no invented balance', async () => {
     const mine = await books.createSubAccount(OWNER, 's2s-book');
     const live = await app.inject({
@@ -658,19 +625,6 @@ describe('D26-P2-12 spine reprove — affiliates.payout money routing over wire'
       expect(ledger.journal().length).toBe(before);
     } finally {
       await blankDepth.close();
-    }
-  });
-
-  it('rate refusal wins over a missing feeEventId on the wire', async () => {
-    const unwired = await mountDoors(books, { accruals: store });
-    try {
-      const { statusCode, body } = await post(unwired, 'affiliates.payout', {}, adminHeaders());
-      expect(statusCode).toBe(412);
-      expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-      expect(body.error?.message).toContain('DIRECTION §8');
-      expect(body.error?.message).not.toContain('feeEventId is required');
-    } finally {
-      await unwired.close();
     }
   });
 

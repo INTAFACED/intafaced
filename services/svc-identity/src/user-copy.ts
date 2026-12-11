@@ -15,10 +15,6 @@ import { copyWithoutInsuredClaim } from './auth/insured-refuse.js';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });
 
-/**
- * Identity refuse codes that already have a catalog sentence. Unlisted codes
- * are passed through as keys — missing → dotted name, never invented copy.
- */
 const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'auth.not_found': 'error.notFound',
   'auth.session_invalid': 'auth.session.expired',
@@ -40,6 +36,9 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
  * `auth.mfa_required` already aliases a catalog row.
  */
 const LOCAL_COPY: Readonly<Record<string, string>> = {
+  'auth.device_signature_required':
+    'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
+  'auth.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',
   'auth.session_idle': 'You were signed out because this device was idle for longer than your idle sign-out. Sign in again.',
   'auth.password_unchanged': 'Choose a new password that is different from your current one.',
   'auth.password_policy': 'Choose a password of at least 12 characters and at most 72 bytes, and not one character repeated.',
@@ -232,14 +231,13 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.key_not_found': 'No key with this id is on your account.',
   'identity.key_not_live': 'This key is revoked or has ended. Make a new key instead.',
   'identity.key_revoke_reason_invalid': 'Use a reason of at most 200 characters, with no control characters.',
+  'identity.use_developer_keys_create': 'Keys that can place orders must be created through developerKeys.create.',
 };
 
 export function userCopy(key: string, params: Readonly<Record<string, string | number | bigint>> = {}): string {
   const alias = typeof key === 'string' && Object.hasOwn(CATALOG_ALIAS, key) ? CATALOG_ALIAS[key] : undefined;
   if (typeof key === 'string' && Object.hasOwn(LOCAL_COPY, key)) return copyWithoutInsuredClaim(LOCAL_COPY[key]!);
   const lookup = typeof alias === 'string' ? alias : typeof key === 'string' ? key : '';
-  // The catalog object inherits constructor / toString / __proto__. Passing the
-  // key string is the echo; if that lookup throws or yields native source, keep the key.
   let rendered = lookup;
   try {
     const fromCatalog = translator.tUnsafe(lookup, params);

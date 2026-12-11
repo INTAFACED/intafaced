@@ -1,21 +1,17 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema, internalServiceEnvSchema, s2sEnvSchema } from '@intafaced/config';
+import { parseCustodyLayer } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 
 const bool = z
   .union([z.boolean(), z.string()])
   .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase())));
 
-/** Blank / unset / non-integer → null. Never a git-default magnitude. */
 const ownerInt = z
   .union([z.string(), z.number()])
   .optional()
   .transform((raw) => parseOwnerIntegerEnv(raw));
 
-// This service self-mounts /trpc, so it must be able to authenticate the edge.
-// Releasing escrow is one `p2p:write` check away, and that check reads a
-// principal it did not derive — so the header carrying it must be signed, or the
-// check is decorative.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -25,19 +21,10 @@ const schema = serviceEnvSchema
       SERVICE_NAME: z.string().default('svc-p2p'),
       HTTP_PORT: z.coerce.number().int().default(4004),
 
-      /** svc-ledger's internal address. Escrowed value lives there, not here. */
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
-      /**
-       * svc-identity base for affiliate accrue/payout after escrowRelease.
-       * Unset → noop port (release still posts). No localhost default.
-       */
       IDENTITY_URL: z.string().url().optional(),
 
-      /**
-       * RC-p2p-02: svc-protocol, for the contract escrow's status and its deals' chain state, read for the person of the
-       * request. Unset: the contract escrow refuses `p2p.contract_escrow_unavailable`; the ledger escrow is untouched.
-       */
       PROTOCOL_URL: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().url().optional()),
       /**
        * RC-p2p-02: which token on the escrow's chain carries each P2P asset, `{"USDC": {"address": "0x…", "decimals": 6}}`.
@@ -50,14 +37,18 @@ const schema = serviceEnvSchema
        */
       P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS: ownerInt,
 
-      /**
-       * KILL-SWITCH (§14 admin controls).
-       *
-       * OFF stops new offers and new takes. It deliberately does NOT stop
-       * release, refund, dispute resolution or the sweeps: a switch that could
-       * freeze settlement would be a switch that strands every open escrow, which
-       * is the exact failure this service exists to make impossible.
-       */
+      LEDGER_CUSTODY_LAYER: z
+        .string()
+        .optional()
+        .transform((raw, ctx) => {
+          try {
+            return parseCustodyLayer(raw);
+          } catch (err) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: err instanceof Error ? err.message : String(err) });
+            return z.NEVER;
+          }
+        }),
+
       P2P_TRADING_ENABLED: bool.default(true),
 
       /**
@@ -66,18 +57,8 @@ const schema = serviceEnvSchema
        */
       P2P_FEE_BPS: ownerInt,
 
-      /**
-       * P-disputes-security-15. JSON table of per-tier buy caps in one fiat.
-       * Empty is unset. A partial table or a JSON number is invalid, not a cap.
-       * No default currency and no default amount.
-       */
       P2P_VERIFICATION_LIMITS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().optional()),
 
-      /**
-       * Seconds a security-setting change would lock new sells. Empty is unset.
-       * A positive value still cannot be applied until identity publishes the
-       * change time; it is not 86400 by default.
-       */
       P2P_SECURITY_CHANGE_LOCK_SECONDS: ownerInt,
 
       /**
@@ -122,11 +103,6 @@ const schema = serviceEnvSchema
        */
       P2P_SHARE_LINK_MAX_SECONDS: ownerInt,
 
-      /**
-       * P-trade-orders-20. Basis points of an order's fiat amount within which a reported under-, over- or part payment
-       * lets the order go on (0 is the exact amount only, at most 10000). Empty is unset: no report is classified and
-       * every one goes to a person through a dispute.
-       */
       P2P_MISMATCH_TOLERANCE_BPS: ownerInt,
 
       /**
@@ -146,6 +122,14 @@ const schema = serviceEnvSchema
       ),
 
       /**
+       * P-ads-merchant-04. The most payment methods one ad may list. Empty is unset: every post then refuses
+       * `p2p.config_unset`. No default.
+       */
+      P2P_AD_MAX_METHODS: ownerInt,
+
+      P2P_PRICE_MAX_DEVIATION_BPS: z.string().optional(),
+
+      /**
        * P-ads-merchant-05. Compliance's content rules for an ad's terms: a JSON
        * object of rule class to the phrases an ad may not carry, for example
        * `{"messenger":["telegram"],"link":["https://"]}`. Empty means no list is
@@ -161,22 +145,6 @@ const schema = serviceEnvSchema
        */
       P2P_POSTING_THRESHOLDS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().optional()),
 
-      /**
-       * Largest `maxAmt` an offer may advertise — the merchant badge's first
-       * real entitlement (`merchant-limits.ts` argues why the numbers are not
-       * invented in code).
-       *
-       * DECIMAL STRINGS, not numbers — or the literal `unlimited` when the
-       * owner confirms no ceiling. An amount that arrives through
-       * `z.coerce.number()` has already been through a float by the time
-       * anything reads it. Left unset they are `null` with mode `unset`
-       * (operationally still no cap, same as before Stage 2). That is not the
-       * same claim as writing `unlimited`.
-       */
-      /**
-       * Compose pass-through uses `${VAR:-}` so a clean clone injects "".
-       * Empty is unset (same as omitted) — never a baked magnitude.
-       */
       P2P_OFFER_MAX_STANDARD: z.preprocess(
         (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
         z
@@ -190,7 +158,6 @@ const schema = serviceEnvSchema
        */
       P2P_REVIEW_EDIT_WINDOW_SECONDS: z.preprocess(
         (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-        // At most a year: the edit check casts it to a Postgres int, and no window is longer than the order it reviews.
         z.coerce.number().int().min(1).max(31_536_000).optional(),
       ),
       /**
@@ -314,24 +281,8 @@ const schema = serviceEnvSchema
        */
       P2P_INSTRUMENT_RETENTION_DAYS: ownerInt,
 
-      /**
-       * HUMAN MODERATORS this deployment will actually serve.
-       *
-       * Comma-separated lowercase canonical UUIDs. Empty (the default) means
-       * moderation is NOT configured: `disputes.list` / `disputes.resolve`
-       * honest-refuse with `p2p.moderation_unreachable` rather than sitting
-       * behind `admin:compliance` that no user session can hold (D-S-08).
-       * Named ids moderate with ordinary `p2p:read`. This is not the
-       * `p2p:moderate` scope split — that remains an owner sign-off.
-       */
       P2P_MODERATOR_USER_IDS: z.string().default(''),
 
-      /**
-       * When true, disputes.resolve consumes a p2p.dispute_resolve approval
-       * before escrow moves. Unset, blank, and every value other than an
-       * explicit on is false. This ships off. Turning it on removes
-       * single-moderator resolution and is a lead policy decision.
-       */
       P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL: z.preprocess(
         (value) => {
           if (typeof value === 'boolean') return value ? 'true' : 'false';
@@ -409,9 +360,6 @@ const schema = serviceEnvSchema
       });
     }
 
-    // Audit P4 (2026-08-08): a 60-day SLA with a 30-day retention floor was a
-    // valid config before this check, and the purge then raced open appeals.
-    // Unset knobs are typed refuses, not invented hours/days — skip until both published.
     if (retention == null || sla == null) return;
     const retentionSeconds = retention * 24 * 60 * 60;
     if (retentionSeconds < sla) {

@@ -11,11 +11,11 @@ const region = z.string().regex(/^(\*|[A-Z]{2}(-[A-Z0-9]{1,3})?)$/, 'a region is
 const reason = z.string().trim().min(1).max(500);
 const text = z.string().trim().min(1).max(500);
 
-export const ENTITIES = ['individual', 'business'] as const;
+const ENTITIES = ['individual', 'business'] as const;
 export type Entity = (typeof ENTITIES)[number];
 
 /** The IVMS101-shaped fields an owner can require. */
-export const TRAVEL_RULE_FIELDS = [
+const TRAVEL_RULE_FIELDS = [
   'originator_name',
   'originator_address',
   'originator_date_of_birth',
@@ -31,7 +31,7 @@ export const TRAVEL_RULE_FIELDS = [
 export type TravelRuleField = (typeof TRAVEL_RULE_FIELDS)[number];
 const field = z.enum(TRAVEL_RULE_FIELDS);
 
-export const TRANSFER_STATUSES = [
+const TRANSFER_STATUSES = [
   'started',
   'pending',
   'review',
@@ -47,10 +47,8 @@ export const TRANSFER_STATUSES = [
 ] as const;
 export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 
-export const DISPLAY_STATUSES = ['Completed', 'Pending', 'Rejected', 'Failed', 'Blocking time expired', 'Canceled', 'Bypassed'] as const;
+const DISPLAY_STATUSES = ['Completed', 'Pending', 'Rejected', 'Failed', 'Blocking time expired', 'Canceled', 'Bypassed'] as const;
 export type DisplayStatus = (typeof DISPLAY_STATUSES)[number];
-
-// ── owner rules and wait limits ───────────────────────────────────────────────
 
 export const setRuleInputSchema = z
   .object({
@@ -103,8 +101,6 @@ export const waitLimitsViewSchema = z.object({
 });
 export type WaitLimitsView = z.infer<typeof waitLimitsViewSchema>;
 
-// ── assessment ────────────────────────────────────────────────────────────────
-
 export const assessInputSchema = z
   .object({ region, entity: z.enum(ENTITIES), assetId, amount, collected: z.array(field).optional() })
   .strict()
@@ -119,8 +115,6 @@ export const assessmentViewSchema = z.object({
   missing: z.array(field),
 });
 export type AssessmentView = z.infer<typeof assessmentViewSchema>;
-
-// ── transfers ─────────────────────────────────────────────────────────────────
 
 export const openInputSchema = z
   .object({
@@ -171,7 +165,7 @@ export const messageResultSchema = z.object({
 });
 export type MessageResult = z.infer<typeof messageResultSchema>;
 
-export const transitionViewSchema = z.object({
+const transitionViewSchema = z.object({
   fromStatus: z.enum(TRANSFER_STATUSES).nullable(),
   toStatus: z.enum(TRANSFER_STATUSES),
   source: z.enum(['system', 'counterparty', 'operator']),

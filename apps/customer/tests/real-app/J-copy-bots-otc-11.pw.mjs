@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, fund, journeyState, toUnits } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow, userIdOf } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest, userIdOf } from './copy.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { ledgerTrace, myCopyFees, onVenue, venueCopiedSell } from './copy-venue.mjs';
 
@@ -79,7 +79,7 @@ test(`${J} #1 opens settlement oversight: "Settled" where the ledger post and th
   const follower = await fundedTrader(page, 'jcf11', '1000');
   await signIn(page, follower);
   await followOnScreen(page, follower, leaderRef, { perOrder: '50', total: '300', fixed: '20' });
-  await leadFill(leader, 'buy', '0.001', `${J}-1-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-${tag}`);
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });

@@ -36,11 +36,8 @@ import {
   TEST_GLOBAL_RULE,
   TEST_TIER,
 } from './control.testkit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
-/**
- * Maker-checker on payouts, through the real payout path.
- * TEST VALUES: approval from 50 USDT, founders from 150 USDT.
- */
 describe('payout maker-checker', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db!: TestDatabase;
@@ -54,7 +51,6 @@ describe('payout maker-checker', () => {
   let otherMerchantId = '';
   let clock = new Date();
 
-  /** A team: the owner and the finance user may approve; the maker and the finance user may see the merchant. */
   const team = (mid: () => string): ControlAccessPorts => ({
     canViewMerchant: async (p: Principal, m: string) =>
       (m === mid() && [OWNER_A, MAKER, FINANCE].includes(p.userId)) || (m === otherMerchantId && p.userId === OWNER_B),
@@ -82,7 +78,7 @@ describe('payout maker-checker', () => {
     ]);
     clock = new Date();
     setBeforePayoutApprovalRequestLock(undefined);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
       checkoutRiskBand: 'low',
@@ -107,8 +103,6 @@ describe('payout maker-checker', () => {
         merchantId: id,
         change: { kind: 'set_tier', tierId: TEST_TIER.id, archetypeId: null },
       });
-      // TEST_TIER stores a rolling reserve. payoutSettlement refuses that until a
-      // ledger recipe exists, so these maker-checker cases clear it first.
       await applyChange(changes, sql, {
         scope: 'merchant',
         merchantId: id,
@@ -124,7 +118,6 @@ describe('payout maker-checker', () => {
     await adminStop();
   }, 30_000);
 
-  /** Captured payments of `amounts` for the merchant, settled in one window. */
   async function settled(mid: string, amounts: string[], window: string) {
     for (const amount of amounts) {
       const created = await pay.createPayment({
@@ -174,7 +167,6 @@ describe('payout maker-checker', () => {
     const req = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
     expect(req.status).toBe('pending');
     expect(req.makerUserId).toBe(MAKER);
-    // Asking again for the same payload returns the same request.
     expect((await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' })).approvalId).toBe(req.approvalId);
     await expect(payout(s.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
 
@@ -204,7 +196,6 @@ describe('payout maker-checker', () => {
       await sql`SELECT 1 FROM pay.control_audit WHERE kind = 'payout.approval_consumed' AND scope_id = ${req.approvalId}`,
     ).toHaveLength(1);
 
-    // The same amount to the same destination in a new window is a new settlement: the old approval does not cover it.
     const s2 = await settled(merchantId, ['70'], 'w-once-2');
     await expect(payout(s2.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
     expect(await sql`SELECT 1 FROM pay.payout_admissions WHERE settlement_id = ${s2.id}`).toHaveLength(0);
@@ -230,7 +221,6 @@ describe('payout maker-checker', () => {
     const missing = await approvals.decide(stranger, { ...decideInput(req), approvalId: randomUUID() }).catch((e: Error) => e);
     expect(real).toMatchObject({ code: 'pay.approval_not_found' });
     expect(missing).toMatchObject({ code: 'pay.approval_not_found', message: (real as Error).message });
-    // Nor can they see or request against it.
     await expect(approvals.list(stranger, { merchantId, limit: 10 })).rejects.toMatchObject({ code: 'pay.merchant_not_found' });
     await expect(approvals.request(stranger, { merchantId, settlementId: s.id, railId: 'crypto-native' })).rejects.toMatchObject({
       code: 'pay.merchant_not_found',
@@ -242,7 +232,6 @@ describe('payout maker-checker', () => {
     const s = await settled(merchantId, ['60'], 'w-role');
     const req = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
     const otherViewer = principal(MAKER, { sub: MAKER });
-    // The maker can see the merchant but is not in the approver set.
     await expect(approvals.decide({ ...otherViewer, userId: MAKER } as Principal, decideInput(req))).rejects.toMatchObject({
       code: 'pay.approval_forbidden',
     });
@@ -305,7 +294,7 @@ describe('payout maker-checker', () => {
     const r3 = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
     expect((await approvals.decide(finance(), decideInput(r3))).status).toBe('approved');
     clock = new Date(Date.now() + (TEST_TIER.approvalTtlSeconds + 5) * 1000);
-    const late = new PayService(sql, ledger, rails, {
+    const late = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       guards: composeGuards(createControlGuards({ sql, mode: 'required', now: () => clock })),
       checkoutRiskBand: 'low',
@@ -332,7 +321,6 @@ describe('payout maker-checker', () => {
     expect(afterChecker.checkerUserId).toBe(FINANCE);
     await expect(payout(s.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
 
-    // The founder queue shows it; founders cannot be the maker or the checker.
     expect((await approvals.founderQueue({ limit: 10 })).approvals.map((a) => a.approvalId)).toEqual([req.approvalId]);
     await expect(approvals.founderDecide(MAKER, decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_self_approval' });
     await expect(approvals.founderDecide(FINANCE, decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_self_approval' });
@@ -341,7 +329,6 @@ describe('payout maker-checker', () => {
     expect(first.status).toBe('pending');
     expect(first.founderApprovals).toBe(1);
     await expect(payout(s.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
-    // The same founder twice is not two founders.
     await expect(approvals.founderDecide(FOUNDER_1, decideInput(req))).rejects.toMatchObject({ code: 'pay.dual_control_required' });
 
     const second = await approvals.founderDecide(FOUNDER_2, decideInput(req));
@@ -358,7 +345,6 @@ describe('payout maker-checker', () => {
 
   it('lists a masked destination and rail, never the full destination, and names the first founder only on the founder queue', async () => {
     const iban = 'DE89370400440532013000';
-    // A verified destination: an unverified one is refused before any request (J-merchant-02 #5, tested below).
     await sql`INSERT INTO pay.merchant_payout_destinations (merchant_id, rail_id, kind, ref, verified, verified_at) VALUES (${merchantId}, 'card-sandbox', 'bank', ${iban}, true, now())`;
     const bankSettlement = await settled(merchantId, ['60'], 'w-mask-bank');
     const bank = toContractApproval(
@@ -578,8 +564,6 @@ describe('payout maker-checker', () => {
     await expect(approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' })).rejects.toMatchObject({
       code: 'pay.payout_destination_unverified',
     });
-    // Held is stored fail closed: verified = false with its hold end set. Hold ends are set from the service's
-    // clock, which is frozen at setup, not the database's now(), which keeps running (issue 7822).
     await sql`
       UPDATE pay.merchant_payout_destinations
          SET verified = false, verified_at = now(), activates_at = ${new Date(clock.getTime() + 3_600_000)}
@@ -589,7 +573,6 @@ describe('payout maker-checker', () => {
       code: 'pay.payout_destination_held',
     });
     expect(await sql`SELECT id FROM pay.control_payout_approvals WHERE settlement_id = ${s.id}`).toHaveLength(0);
-    // Past its end it is active and the request goes through.
     await sql`UPDATE pay.merchant_payout_destinations SET activates_at = ${new Date(clock.getTime() - 1_000)} WHERE merchant_id = ${merchantId}`;
     expect((await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' })).status).toBe('pending');
   });
@@ -632,7 +615,6 @@ describe('payout maker-checker', () => {
       const svc = team2();
       const req = await svc.request(principal(OWNER_A), { merchantId, settlementId: s.id, railId: 'crypto-native' });
       await expect(svc.decide(principal(OWNER_A), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_self_approval' });
-      // Before the finance member joins nobody else can approve.
       await expect(svc.decide(principal(FINANCE), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_not_found' });
       await join(merchantId, FINANCE, 'finance');
       const done = await svc.decide(principal(FINANCE), decideInput(req));
@@ -648,14 +630,11 @@ describe('payout maker-checker', () => {
       await join(merchantId, DEV, 'developer');
       await join(merchantId, MAKER, 'viewer');
       await join(merchantId, ADMIN, 'admin');
-      // Cannot even see the merchant's control room: same answer as an id that does not exist.
       await expect(svc.decide(principal(DEV), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_not_found' });
       await expect(svc.decide(principal(MAKER), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_not_found' });
       await expect(svc.list(principal(DEV), { merchantId, limit: 5 })).rejects.toMatchObject({ code: 'pay.merchant_not_found' });
-      // A finance member of ANOTHER merchant.
       await join(otherMerchantId, FINANCE, 'finance');
       await expect(svc.decide(principal(FINANCE), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_not_found' });
-      // Removed or only invited finance members hold nothing.
       await sql`UPDATE pay.merchant_team_members SET status = 'removed', removed_at = now() WHERE user_id = ${FINANCE}`;
       await expect(svc.decide(principal(FINANCE), decideInput(req))).rejects.toMatchObject({ code: 'pay.approval_not_found' });
       const INVITED = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -714,8 +693,6 @@ describe('payout maker-checker', () => {
       const s = await settled(merchantId, ['60'], 'w-void-late');
       const req = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
       await approvals.decide(finance(), decideInput(req));
-      // A pool with a single connection. The admission transaction holds it, so any code that asked the pool for
-      // another connection while the transaction was open would wait forever (this test would hit its timeout).
       const single = postgres(db.url, { max: 1, onnotice: () => undefined });
       try {
         const g = composeGuards(createControlGuards({ sql: single, mode: 'required' }));
@@ -726,13 +703,10 @@ describe('payout maker-checker', () => {
             (e: unknown) => e,
           );
         expect(refusal).toMatchObject({ code: 'pay.approval_required' });
-        // Nothing was voided inside the transaction, and nothing waited on a connection.
         expect((await sql`SELECT status FROM pay.control_payout_approvals WHERE id = ${req.approvalId}`)[0]!.status).toBe('approved');
-        // Transaction over, locks released: the caller runs the follow-up and the stale approval is voided.
         await settleGuardRefusal(refusal);
         expect((await sql`SELECT status FROM pay.control_payout_approvals WHERE id = ${req.approvalId}`)[0]!.status).toBe('voided');
         expect(await auditKinds(req.approvalId)).toContain('payout.approval_voided');
-        // Running it again changes nothing and never throws.
         await settleGuardRefusal(refusal);
       } finally {
         await single.end({ timeout: 5 });

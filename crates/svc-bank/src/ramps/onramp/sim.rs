@@ -1,10 +1,3 @@
-//! THE ADD-MONEY RATE STAND-IN, A TEST FIXTURE (`ramps/onramp-sim.ts`, J-bank-02 #4).
-//!
-//! `BANK_ONRAMP_RATES=ramp-sim` answers quotes from a typed catalogue (`BANK_ONRAMP_SIM_JSON`, labelled TEST), for the
-//! countries, ways to pay and assets it lists and nothing else. It is a rate source only: it opens no payment, takes no
-//! money and credits nothing. Outside a process whose `APP_ENV` is exactly `dev` or `test` (and not
-//! `NODE_ENV=production`), or over a blank or unreadable catalogue, the service refuses to start.
-
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, Rounding, format_amount, js_trim, mul_rounded, parse_amount};
 use service_kit::time::Instant;
@@ -13,24 +6,18 @@ use super::ports::{ONRAMP_METHODS, QuoteAsk, QuoteSource, QuoteTerms};
 use super::shape::{decimal, field, int_in, js_len, strict, string, test_label, upper};
 use crate::errors::Refusal;
 
-/// `ONRAMP_RATE_SETTINGS`.
-pub const SETTINGS: [&str; 2] = ["none", "ramp-sim"];
-
-/// One priced line of the catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub country: String,
     pub method: String,
     pub asset: String,
     pub pay_currency: String,
-    /// The rate and fee as typed: the quote hands the fee on as written.
     pub rate: String,
     pub fee: String,
     pub delivery_estimate: Option<String>,
     pub quote_valid_seconds: Option<i64>,
 }
 
-/// The typed catalogue (`OnrampSimCatalogue`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogue {
     pub label: String,
@@ -124,7 +111,6 @@ pub fn parse(raw: Option<&str>) -> Option<Catalogue> {
     })
 }
 
-/// The stand-in over one typed catalogue (`onrampSim`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnrampSim {
     pub catalogue: Catalogue,
@@ -142,14 +128,12 @@ impl OnrampSim {
             .find(|q| q.country == country && q.method == method && q.asset == asset_id)
     }
 
-    /// `covers`: whether it lists this ask (the country already upper case).
     pub fn covers(&self, asset_id: &str, method: &str, country: &str) -> bool {
         self.line(asset_id, method, country).is_some()
     }
 }
 
 impl QuoteSource for OnrampSim {
-    /// The amount at the TEST rate rounded up, plus the TEST fee, in the pay currency, for the line's seconds.
     fn quote(&self, ask: &QuoteAsk, now: Instant) -> Result<Option<QuoteTerms>, Refusal> {
         let Some(hit) = self.line(&ask.asset_id, &ask.method, &ask.country) else {
             return Ok(None);
@@ -172,11 +156,8 @@ impl QuoteSource for OnrampSim {
     }
 }
 
-/// Why the service will not start with the stand-in chosen (`OnrampSimRefusedError`): its code and words.
 pub type Refused = (&'static str, &'static str);
 
-/// `onrampStandInFor`: `none` is no stand-in; `ramp-sim` is the stand-in only in an explicit dev or test process with a
-/// readable TEST catalogue.
 pub fn stand_in_for(
     setting: Option<&str>,
     catalogue: Option<&str>,

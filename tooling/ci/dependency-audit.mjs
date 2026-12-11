@@ -81,11 +81,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/**
- * The files that decide the installed tree (and what `pnpm audit` reads), at the repo root, plus this file, because
- * it holds KNOWN: a PR that edits the frozen list is held to it. A workspace package.json is not here: a dependency
- * change there without a lockfile change fails `--frozen-lockfile` before anything runs.
- */
 export const DEPENDENCY_FILES = [
   'pnpm-lock.yaml',
   'package.json',
@@ -96,42 +91,25 @@ export const DEPENDENCY_FILES = [
   'Cargo.lock',
 ];
 
-/**
- * Advisories in the tree that cannot be updated yet. The thirteen entries frozen when this gate was installed
- * (2026-08-06) have all left the tree and their lines are deleted.
- *
- * `note` is the reason it is still here: a path, and the work it is waiting on.
- */
-const KNOWN = {
-  'GHSA-fc5q-39xc-vjpf': {
-    severity: 'high',
-    module: 'picomatch',
-    note:
-      'vitest, vite and @tailwindcss/vite > picomatch (dev dependencies only; `pnpm why picomatch -r --prod` is empty). ' +
-      'Test and build tooling; never runs in a service. No patched picomatch exists yet (affected <= 4.0.7, the latest).',
-  },
-};
+const KNOWN = {};
 
-/** The changed files that decide the tree or the frozen list; any of them holds the PR to the full ratchet. */
 export function dependencyChanges(changedFiles) {
   return changedFiles.filter((f) => DEPENDENCY_FILES.includes(f));
 }
 
-/** New and stale ids against the frozen list, and whether they fail this run. */
 export function judge(seenIds, known, strict) {
   const added = seenIds.filter((id) => !(id in known));
   const stale = Object.keys(known).filter((id) => !seenIds.includes(id));
   return { added, stale, fail: strict && added.length > 0 };
 }
 
-/** The files a PR changes against `base` (a rename lists both paths), or null when git cannot say (then the run stays strict). */
 function changedSince(base) {
   const diff = spawnSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
   if (diff.status !== 0) return null;
   return diff.stdout.split('\n').filter(Boolean);
 }
 
-// `pnpm audit` exits non-zero whenever it finds anything, so the exit code says
+// External: `pnpm audit` exits non-zero whenever it finds anything, so the exit code says
 // nothing useful here. An unreadable body is the real failure — it means the
 // registry was unreachable and this run proved nothing either way. A registry
 // timeout comes back as parseable JSON with only an `error` key, which used to
@@ -150,13 +128,8 @@ function readAudit() {
   }
 }
 
-/** Where third-party crates live with a fix of ours (`crates/vendor/<crate>/VENDORED.md`), named by path, so with no `source`. */
 export const VENDOR_DIR = 'crates/vendor';
 
-/**
- * Each vendored crate's name and version, read from its own `Cargo.toml`. A vendored crate is still that release of that
- * crate and is asked about like a registry one; one whose name or version cannot be read stops the run, never drops out.
- */
 export function vendoredCrates(root = ROOT) {
   const dir = join(root, VENDOR_DIR);
   if (!existsSync(dir)) return [];
@@ -172,10 +145,6 @@ export function vendoredCrates(root = ROOT) {
     });
 }
 
-/**
- * The crates in a `Cargo.lock` that OSV is asked about: every registry crate, and each vendored crate (`vendored`, from
- * `vendoredCrates`), which has no `source`. The workspace's own crates have no `source` either and are not asked about.
- */
 export function cargoPackages(lockText, vendored = []) {
   const out = [];
   for (const block of String(lockText)
@@ -189,11 +158,6 @@ export function cargoPackages(lockText, vendored = []) {
   return out;
 }
 
-/**
- * From OSV's answers, the advisories that count: per crate, `ids` is what the batch query listed and `details` each id's
- * record. A withdrawn record or an informational RustSec notice is set apart; a GHSA that a RustSec id it was listed
- * with names as an alias (or that names it) is the same advisory, counted once under the RustSec id.
- */
 export function rustAdvisories(packages, ids, details) {
   const found = new Map();
   const notices = [];
@@ -217,7 +181,6 @@ export function rustAdvisories(packages, ids, details) {
   return { found, notices };
 }
 
-/** Asks OSV about every registry crate in Cargo.lock; `problem` when OSV could not be read, so nothing was cleared. */
 async function readRustAudit() {
   let lock;
   try {
@@ -253,7 +216,6 @@ async function readRustAudit() {
   }
 }
 
-/** A GitHub annotation on the run, so a passing PR still shows what main has to fix. */
 function warn(message) {
   console.log(process.env.GITHUB_ACTIONS ? `::warning title=Dependency audit::${message}` : `! ${message}`);
 }
@@ -423,6 +385,5 @@ function selfTest() {
   console.log('✓ dependency-audit --self-test OK (18 fixtures)');
 }
 
-// Nothing imports this file, so there is no main-module guard to fail open on an odd checkout path.
 if (process.argv.includes('--self-test')) selfTest();
 else await main();

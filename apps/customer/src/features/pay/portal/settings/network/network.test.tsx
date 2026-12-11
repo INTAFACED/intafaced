@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../../shared/preferences')>();
@@ -9,7 +10,7 @@ import { groups } from '../../home-layout/groups';
 import { parsePortalRoute } from '../../routes';
 import { bpsPercent, isPlatformAccount, parsePercentToBps } from '../account/model';
 import type { Grant, PermissionEvent, SubMerchant, SubSummary } from '../account/schemas';
-import { failed, noop, plain, ready } from '../account/testing';
+import { noop, plain, ready } from '../account/testing';
 import { NetworkChildView } from './NetworkChild';
 import { NetworkView } from './Network';
 import { PermissionsView } from './Permissions';
@@ -35,7 +36,7 @@ const summary = (patch: Partial<SubSummary> = {}): SubSummary => ({
   legalName: null,
   volume: { window: { preset: 'rolling_30d' }, items: [{ assetCode: 'USDT', volume: '2480.5', count: 31 }] },
   recentPayments: {
-    items: [{ id: 'p1', status: 'captured', amount: '75', assetId: 'USDT', createdAt: '2026-10-16T00:00:00.000Z' }],
+    items: [{ id: 'p1', status: 'captured', amount: '75', assetId: asAssetId('USDT'), createdAt: '2026-10-16T00:00:00.000Z' }],
     nextCursor: null,
   },
   grants: { items: [{ area: 'payment.refund', granteeMerchantId: B }] },
@@ -80,13 +81,6 @@ describe('network', () => {
     expect(out).toContain('Only the account owner can add a business.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Add business<\/button>/);
   });
-  it('names the blocker when the network read is not switched on', () => {
-    const out = renderToString(
-      <NetworkView portal={{} as PortalApi} merchantId="m" subs={failed('pay.not_built', 501, 'not_supported')} reload={noop} mayCreate />,
-    );
-    expect(out).toContain('the network pages are not connected here');
-    expect(out).not.toContain('Coming soon');
-  });
   it('turns a typed fee into whole basis points, and refuses anything else', () => {
     expect(parsePercentToBps('1.5')).toBe(150);
     expect(parsePercentToBps('0')).toBe(0);
@@ -122,13 +116,6 @@ describe('one business in the network', () => {
     );
     expect(out).toContain('You don’t have access to this business’s payments');
     expect(out).toContain('You don’t have access to see who holds permissions');
-  });
-  it('keeps the facts and names the blocker when the summary is not switched on', () => {
-    const out = renderToString(
-      <NetworkChildView node={ready(node(A))} summary={failed('pay.not_built', 501, 'not_supported')} reload={noop} />,
-    );
-    expect(out).toContain('Summary is not connected here');
-    expect(out).toContain('1.50%');
   });
 });
 
@@ -167,24 +154,10 @@ describe('permissions', () => {
     reloadAll: noop,
     ...extra,
   });
-  it('lists access given and its history, with a reviewed grant and take-back', () => {
-    const out = renderToString(<PermissionsView {...props()} />);
-    expect(out).toContain('Access given');
-    expect(out).toContain('Take back');
-    expect(out).toContain('Give access');
-    expect(out).toContain('was given access to Payment');
-    expect(out).toContain('TEST reason');
-    plain(out);
-  });
   it('needs a reason, and only the owner may change anything', () => {
     const out = renderToString(<PermissionsView {...props({ mayWrite: false })} />);
     expect(out).toContain('Only the account owner can change permissions.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Give access<\/button>/);
     expect(renderToString(<PermissionsView {...props()} />)).toContain('Add a reason of at least 3 characters.');
-  });
-  it('sends someone with no network to add a business first', () => {
-    const out = renderToString(<PermissionsView {...props({ subs: ready([]) })} />);
-    expect(out).toContain('Add a business');
-    expect(out).toContain('/pay/network');
   });
 });

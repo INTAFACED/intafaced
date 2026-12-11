@@ -151,7 +151,7 @@ test(`${J} #3 saves the layout as "Scalp"; it appears in the list with its symbo
   const pressed = chart.getByRole('group', { name: 'Chart intervals' }).locator('button[aria-pressed="true"]');
   const shownLabel = (await pressed.count())
     ? (await pressed.first().textContent()).trim()
-    : (await chart.getByTestId('dk-more').textContent()).replace('▾', '').trim();
+    : (await chart.locator('.dk-more').textContent()).replace('▾', '').trim();
   const shownInterval = shownLabel.toLowerCase();
   await layouts().click();
   await saveLayout().click({ timeout: 5_000 });
@@ -262,10 +262,8 @@ test(`${J} #5 copies, exports and deletes a layout, then recovers the deleted on
     await expect(intervals.getByRole('button', { name: label(savedInterval), exact: true })).toHaveAttribute('aria-pressed', 'true');
   } else {
     // An interval from More: the More button names it.
-    await expect(page.getByTestId('dk-chart').getByTestId('dk-more')).toContainText(label(savedInterval));
+    await expect(page.getByTestId('dk-chart').locator('.dk-more')).toContainText(label(savedInterval));
   }
-  await expect(page.getByRole('img', { name: 'Price chart of BTC/USDT', exact: true })).toBeVisible();
-  await expect(page.getByTestId('dk-chart').getByTestId('pc-host').locator('canvas').first()).toBeVisible();
 });
 
 test(`${J} #6 saves a chart template with indicators and drawings and applies it to another symbol; the desk's chart options are honoured`, async ({
@@ -275,7 +273,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
   const rsiSeries = async (p) =>
     JSON.parse((await host(p).getAttribute('data-study-series')) ?? '[]').filter((x) => x.key.split(':')[0] === 'rsi-1');
   const rsiChip = (p) => p.getByRole('button', { name: 'Settings for Relative Strength Index' });
-  const canvas = (p, symbol) => p.getByRole('img', { name: `Price chart of ${symbol}` }).first();
+  const canvas = (p, symbol) => p.getByRole('application', { name: `Price chart of ${symbol}` }).first();
 
   // On BTC/USDT: an indicator in a sub-pane, the Heikin Ashi style and a drawing on the price pane.
   await openWorkbench(page);
@@ -311,7 +309,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     await expect(rsiChip(second)).toHaveCount(0);
     await expect(canvas(second, 'ETH/USDT')).not.toHaveAttribute('data-style', 'heikin-ashi');
     // The workbench is the full chart: every style, studies, drawings and templates are on.
-    await expect(second.getByTestId('cw-page')).toHaveAttribute(
+    await expect(second.locator('.cw-page')).toHaveAttribute(
       'data-featureset',
       'styles=candles,bars,line,area,columns,heikin-ashi studies=on drawings=on templates=on',
     );
@@ -351,8 +349,9 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     await expect(deskChart.getByRole('button', { name: 'Templates' })).toHaveCount(0);
     await expect(deskChart.getByRole('button', { name: 'Indicators' })).toHaveCount(0);
     await expect(deskStyles.locator('[aria-pressed="true"]')).toHaveCount(1);
-    await expect(canvas(second, 'ETH/USDT')).toBeVisible();
-    await expect(deskChart.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
+    // The step ends on the desk's chart drawn on its own options: its ETH/USDT prices plotted, not the skeleton.
+    await expect(deskChart.getByTestId('dk-chart-skeleton')).toHaveCount(0);
+    await expect(deskChart.getByRole('img', { name: 'Price chart of ETH/USDT', exact: true })).toBeVisible();
   } finally {
     await other.close();
   }

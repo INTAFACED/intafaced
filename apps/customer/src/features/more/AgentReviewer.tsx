@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel, Read } from './agent-room/parts';
 import { Answer, toolWords, type Failed } from './AgentGuardrails';
 import { agentGuardrailsCopy } from './agent-guardrails-copy';
@@ -14,6 +14,8 @@ import {
   AGENTS_OWN_REVIEWER_SET,
   AGENTS_OWN_REVIEW_CHECK,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const SHOWN = 50;
 
@@ -33,7 +35,9 @@ export function ReviewerPanel({ agent }: { agent: OwnAgent }) {
         <Read resource={setting.resource} retry={setting.reload}>
           {(stored) => <ReviewerSwitch key={`${stored.on}:${stored.engine}:${stored.updatedAt}`} agent={agent} stored={stored} />}
         </Read>
-        <h3>{t('decisionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('decisionsTitle')}
+        </Text>
         <Read resource={decisions.resource} retry={decisions.reload}>
           {(rows) => <Decisions rows={rows} />}
         </Read>
@@ -76,8 +80,8 @@ function ReviewerSwitch({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRe
     <>
       <EngineNote engine={current.engine} />
       <p>
-        <button
-          type="button"
+        <Button
+          tone="secondary"
           role="switch"
           aria-checked={current.on}
           aria-label={t('switchLabel')}
@@ -85,7 +89,7 @@ function ReviewerSwitch({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRe
           onClick={() => void toggle()}
         >
           {t(current.on ? 'on' : 'off')}
-        </button>{' '}
+        </Button>{' '}
         {t('switchLabel')}
       </p>
       {changed ? <p role="status">{t(current.on ? 'turnedOn' : 'turnedOff')}</p> : null}
@@ -102,11 +106,11 @@ function Decisions({ rows }: { rows: OwnAgentReviewRow[] }) {
     <DataTable label={t('decisionsTitle')} headers={[t('colWhen'), t('colTool'), t('colDecision'), t('colReason'), t('colInput')]}>
       {rows.map((row) => (
         <tr key={row.id} data-review-id={row.id} data-request-id={row.requestId}>
-          <td>{new Date(row.createdAt).toLocaleString()}</td>
+          <td>{localeDateTime(new Date(row.createdAt))}</td>
           <td>{toolWords(tools, row.tool)}</td>
           <td>{t(`decision_${row.decision}`)}</td>
           <td>
-            <code lang="zxx">{row.reasonCode}</code>
+            <RefusalReference code={row.reasonCode} />
           </td>
           <td>
             <code lang="zxx" title={row.inputDigest}>
@@ -166,7 +170,7 @@ function ReviewerCheck({ agent }: { agent: OwnAgent }) {
       {answer ? (
         <p role="status" data-testid="review-check">
           {t('checkAnswer', { tool: toolWords(tools, answer.tool), decision: t(`decision_${answer.review.decision}`) })}{' '}
-          <code lang="zxx">{answer.review.reasonCode}</code>
+          <RefusalReference code={answer.review.reasonCode} />
         </p>
       ) : null}
       {refused ? <Answer failed={refused} /> : null}

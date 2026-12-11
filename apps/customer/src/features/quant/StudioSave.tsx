@@ -12,8 +12,7 @@ import { useRuleWords } from './SignalBuilder';
 import { ruleRefusal, signalRulesFilled, trimSignalRules } from './signal-rules';
 import { fingerprint, saveKey, type StudioLink, type StudioRules } from './studio-save';
 
-/** Whether the form holds everything a save needs; the service still checks each rule and refuses by name. */
-export function savable(rules: StudioRules): boolean {
+function savable(rules: StudioRules): boolean {
   return Boolean(
     rules.name.trim() &&
     signedDecimalSchema.safeParse(rules.cash.trim()).success &&
@@ -26,8 +25,7 @@ export function savable(rules: StudioRules): boolean {
   );
 }
 
-/** The signal-rule inputs a save still needs, in the order the builder shows them. Blocks and the rest stay general. */
-export function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
+function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
   if (!rules.modules) return [];
   const m = rules.modules;
   return (
@@ -42,12 +40,6 @@ export function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast'
     .map(([name]) => name);
 }
 
-/**
- * Save to the account's library. The first save creates version 1; a save after a change adds the next version. The
- * key comes from the draft or from the version the change starts at, so pressing Save again after a lost reply
- * returns the first answer instead of a second strategy or version.
- */
-/** The saved head with the note the service stored for its version, so a replayed save can be told apart. */
 const savedHead = quantStrategyHeadSchema.extend({ releaseNote: z.string().default('') });
 
 export function StudioSave({
@@ -68,10 +60,8 @@ export function StudioSave({
   const current = fingerprint(rules);
   const unchanged = link.saved === current;
   const ready = savable(rules);
-  // A save refused for one signal-rule input names that input, as Build source does.
   const { label, refusalText } = useRuleWords();
   const missing = missingRuleInputs(rules).map((name) => label[name]);
-  // A blank sizing rule refuses by name (AL-orders-02): pressing Save with an input missing names it; nothing is sent.
   const [tried, setTried] = useState(false);
   const refusal = failure ? ruleRefusal(failure.message) : null;
 
@@ -102,9 +92,7 @@ export function StudioSave({
         ? await api.call(QUANT_STUDIO_UPDATE, { ...body, id: link.strategyId }, { accept: parsesAs(savedHead) })
         : await api.call(QUANT_STUDIO_SAVE, { ...body, clientStrategyId: link.clientStrategyId }, { accept: parsesAs(savedHead) });
     setBusy(false);
-    // The rules the service holds now: a replay after a lost reply may hold the first press's rules, not the form's.
     if (res.ok) {
-      // A replay answers with the note the first press stored. If that is not this note, keep it typed and say so.
       if (res.data.releaseNote === note) setReleaseNote('');
       else setKeptNote(res.data.releaseNote);
       onSaved(res.data, fingerprint(res.data));

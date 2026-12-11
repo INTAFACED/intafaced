@@ -1,7 +1,3 @@
-//! The navigator's live reads: svc-trade's public REST (`trade-data-port.ts`, `trade-data-http-port.ts`) and
-//! svc-identity's session projection (`identity-session-port.ts`, `identity-session-http-port.ts`). Each maps only
-//! what the other service publishes; a miss is a miss, never an invented row.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -10,27 +6,21 @@ use service_kit::s2s::CallSigner;
 
 use super::tools::{Market, Quote, SessionFixture};
 
-/// Why a live read gave nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PortError {
-    /// `agents.navigator_markets_limit_unset`: no page size was published or passed.
     MarketsLimitUnset,
-    /// Anything else: unreachable, unreadable, empty.
     Failed(String),
 }
 
-/// `NavigatorTradeDataPort`.
 pub trait TradeData: Send + Sync {
     fn list_markets(&self, limit: Option<f64>) -> Result<Vec<Market>, PortError>;
     fn quote(&self, market_id: &str) -> Result<Option<Quote>, PortError>;
 }
 
-/// `NavigatorIdentitySessionPort`.
 pub trait IdentitySession: Send + Sync {
     fn read(&self, session_id: &str) -> Option<SessionFixture>;
 }
 
-/// `LiveNavigatorMarkets`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveMarkets {
     Ok(Vec<Market>),
@@ -38,7 +28,6 @@ pub enum LiveMarkets {
     MarketsLimitUnset,
 }
 
-/// `readLiveNavigatorMarkets`.
 pub fn read_live_markets(port: Option<&dyn TradeData>, limit: Option<f64>) -> LiveMarkets {
     let Some(port) = port else {
         return LiveMarkets::NoLiveMarkets;
@@ -50,7 +39,6 @@ pub fn read_live_markets(port: Option<&dyn TradeData>, limit: Option<f64>) -> Li
     }
 }
 
-/// `readLiveNavigatorQuote`: the quote only when it names the market asked for and has a last price.
 pub fn read_live_quote(port: Option<&dyn TradeData>, market_id: &str) -> Option<Quote> {
     let port = port?;
     if market_id.trim().is_empty() {
@@ -64,7 +52,6 @@ pub fn read_live_quote(port: Option<&dyn TradeData>, market_id: &str) -> Option<
     Some(q)
 }
 
-/// `readLiveNavigatorSession`: the requester's own session, or none.
 pub fn read_live_session(
     port: Option<&dyn IdentitySession>,
     session_id: &str,
@@ -81,7 +68,6 @@ pub fn read_live_session(
     Some(s)
 }
 
-/// `encodeURIComponent`.
 pub fn encode_uri_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -94,12 +80,10 @@ pub fn encode_uri_component(s: &str) -> String {
     out
 }
 
-/// `symbolToNavigatorMarketId`: `BTC/USDT` is `btc-usdt` (the first slash only).
 pub fn symbol_to_market_id(symbol: &str) -> String {
     symbol.trim().to_lowercase().replacen('/', "-", 1)
 }
 
-/// `navigatorMarketIdToSymbol`.
 pub fn market_id_to_symbol(market_id: &str) -> Option<String> {
     let lower = market_id.trim().to_lowercase();
     let parts: Vec<&str> = lower.split('-').collect();
@@ -111,7 +95,6 @@ pub fn market_id_to_symbol(market_id: &str) -> Option<String> {
     }
 }
 
-/// `assertNavigatorMarketsPageLimit`: a finite number, floored, at least 1, at most 500.
 pub fn markets_page_limit(limit: Option<f64>) -> Result<i64, PortError> {
     let Some(n) = limit.filter(|n| n.is_finite()) else {
         return Err(PortError::MarketsLimitUnset);
@@ -124,7 +107,6 @@ pub fn markets_page_limit(limit: Option<f64>) -> Result<i64, PortError> {
     Ok(n.min(500.0) as i64)
 }
 
-/// `createHttpNavigatorTradeDataPort({ tradeUrl })`: no published page size, a quote fresh for a minute.
 pub struct TradeHttp {
     pub trade_url: String,
     pub markets_limit: Option<f64>,
@@ -179,7 +161,6 @@ impl TradeData for TradeHttp {
         let Json::Array(rows) = body else {
             return Err(PortError::Failed("trade markets parse failed".to_owned()));
         };
-        // A row that is not `{ id, symbol, active, sessionOpen }` is skipped, as `safeParse` skips it.
         Ok(rows
             .iter()
             .filter_map(|row| {
@@ -207,6 +188,44 @@ impl TradeData for TradeHttp {
     }
 
     fn quote(&self, market_id: &str) -> Result<Option<Quote>, PortError> {
+        match self.own_quote(market_id) {
+            Ok(Some(q)) => Ok(Some(q)),
+            own => match self.venue_quote(market_id) {
+                Ok(Some(q)) => Ok(Some(q)),
+                _ => own,
+            },
+        }
+    }
+}
+
+pub const TRADE_VENUE_TICKERS_PATH: &str = "/api/v1/venue/tickers";
+
+impl TradeHttp {
+    fn venue_quote(&self, market_id: &str) -> Result<Option<Quote>, PortError> {
+        let symbol = market_id_to_symbol(market_id)
+            .ok_or_else(|| PortError::Failed("invalid navigator marketId".to_owned()))?
+            .replacen('/', "-", 1);
+        let body = self.get(format!("{}{TRADE_VENUE_TICKERS_PATH}", self.trade_url))?;
+        let Some(Json::String(as_of)) = body.get("asOf") else {
+            return Err(PortError::Failed("venue tickers parse failed".to_owned()));
+        };
+        let last = match body
+            .get("value")
+            .and_then(|rows| rows.get(&symbol))
+            .and_then(|row| row.get("last"))
+        {
+            Some(Json::String(l)) if !l.trim().is_empty() => l.clone(),
+            _ => return Ok(None),
+        };
+        Ok(Some(Quote {
+            market_id: market_id.to_owned(),
+            last: Some(last),
+            as_of: as_of.clone(),
+            max_age_ms: self.max_age_ms,
+        }))
+    }
+
+    fn own_quote(&self, market_id: &str) -> Result<Option<Quote>, PortError> {
         let symbol = market_id_to_symbol(market_id)
             .ok_or_else(|| PortError::Failed("invalid navigator marketId".to_owned()))?;
         let body = self.get(format!(
@@ -244,10 +263,8 @@ impl TradeData for TradeHttp {
     }
 }
 
-/// The identity path of the navigator's session read.
 pub const IDENTITY_NAVIGATOR_SESSION_PATH: &str = "/internal/agents/navigator-session";
 
-/// `createHttpNavigatorIdentitySessionPort`: `GET /internal/agents/navigator-session/:id`, signed as svc-agents.
 pub struct IdentitySessionHttp {
     pub identity_url: String,
     pub signer: CallSigner,
@@ -322,6 +339,79 @@ impl IdentitySession for IdentitySessionHttp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use service_kit::http::{FetchError, HttpResponse};
+    use std::sync::Mutex;
+
+    struct Trade {
+        answers: Vec<(&'static str, u16, &'static str)>,
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl Fetch for Trade {
+        fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
+            self.seen.lock().unwrap().push(req.url.clone());
+            let path = req.url.strip_prefix("http://trade").unwrap_or(&req.url);
+            let (status, body) = self
+                .answers
+                .iter()
+                .find(|(p, _, _)| *p == path)
+                .map_or((404, "{}"), |(_, s, b)| (*s, *b));
+            Ok(HttpResponse {
+                status,
+                body: body.to_owned(),
+            })
+        }
+    }
+
+    fn trade(answers: Vec<(&'static str, u16, &'static str)>) -> (TradeHttp, Arc<Trade>) {
+        let fake = Arc::new(Trade {
+            answers,
+            seen: Mutex::new(Vec::new()),
+        });
+        (TradeHttp::new("http://trade/", fake.clone()), fake)
+    }
+
+    const OWN_BTC: &str = r#"{"symbol":"BTC/USDT","timestamp":1,"datetime":"2026-11-28T10:00:00.000Z","last":"60000"}"#;
+    const VENUE: &str = r#"{"venueId":"test","asOf":"2026-11-28T11:00:00.000Z","test":true,"value":{"BTC-USDC":{"symbol":"BTC-USDC","last":"61000.5"},"ETH-USDC":{"symbol":"ETH-USDC","last":null}}}"#;
+
+    #[test]
+    fn a_market_our_own_book_prices_is_read_there_and_the_venue_is_never_asked() {
+        let (port, fake) = trade(vec![
+            ("/api/v1/ticker/BTC%2FUSDT", 200, OWN_BTC),
+            (TRADE_VENUE_TICKERS_PATH, 200, VENUE),
+        ]);
+        let q = port.quote("btc-usdt").unwrap().unwrap();
+        assert_eq!(q.last.as_deref(), Some("60000"));
+        assert_eq!(q.as_of, "2026-11-28T10:00:00.000Z");
+        assert_eq!(
+            *fake.seen.lock().unwrap(),
+            vec!["http://trade/api/v1/ticker/BTC%2FUSDT".to_owned()]
+        );
+    }
+
+    #[test]
+    fn with_our_own_book_off_a_market_is_read_from_the_venue_and_a_venue_miss_stays_a_miss() {
+        let no_last = r#"{"symbol":"BTC/USDC","timestamp":1,"datetime":"2026-11-28T10:00:00.000Z","last":null}"#;
+        for own in [(404, "{}"), (200, no_last)] {
+            let (port, _) = trade(vec![
+                ("/api/v1/ticker/BTC%2FUSDC", own.0, own.1),
+                (TRADE_VENUE_TICKERS_PATH, 200, VENUE),
+            ]);
+            let q = port.quote("btc-usdc").unwrap().unwrap();
+            assert_eq!(q.market_id, "btc-usdc");
+            assert_eq!(q.last.as_deref(), Some("61000.5"));
+            assert_eq!(q.as_of, "2026-11-28T11:00:00.000Z");
+        }
+        for (market, venue) in [
+            ("eth-usdc", (200, VENUE)),
+            ("sol-usdc", (200, VENUE)),
+            ("btc-usdc", (503, "{}")),
+        ] {
+            let (port, _) = trade(vec![(TRADE_VENUE_TICKERS_PATH, venue.0, venue.1)]);
+            assert!(port.quote(market).is_err(), "{market}");
+            assert_eq!(read_live_quote(Some(&port), market), None, "{market}");
+        }
+    }
 
     #[test]
     fn market_ids_and_symbols_map_both_ways_and_a_page_limit_is_never_invented() {

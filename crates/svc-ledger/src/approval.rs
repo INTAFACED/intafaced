@@ -14,25 +14,17 @@ use service_kit::http::Fetch;
 use service_kit::s2s::{Mode, ServiceSigner};
 use service_kit::schema::js_trim;
 
-/// `ACTION_APPROVAL_UNWIRED`.
 pub const UNWIRED: &str = "action_approval.identity_unwired";
-/// `ACTION_APPROVAL_MISSING`.
 pub const MISSING: &str = "action_approval.missing";
-/// `ACTION_APPROVAL_NOT_FOUNDERS`.
 pub const NOT_FOUNDERS: &str = "action_approval.not_founders";
-/// The consuming service, as identity binds the approval to it.
 pub const TARGET_SERVICE: &str = "svc-ledger";
 
-/// Why no approval was spent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
-    /// `ActionApprovalConsumeError`: its message and code; the door answers 400 with both.
     Coded { message: String, code: String },
-    /// What the client threw (no reply from identity); the door's catch-all.
     Thrown(String),
 }
 
-/// `ActionApprovalConsumer`.
 pub trait Approvals: Send + Sync {
     fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused>;
 }
@@ -78,8 +70,6 @@ impl Approvals for Identity {
     }
 }
 
-/// `ledgerActionPayloadHash`, `isProtectiveOperatorApproval` and `founderAttestationVerdict`: the kit's, shared with
-/// every service that consumes an approval.
 pub use service_kit::approvals::{founder_verdict, is_protective, payload_hash};
 
 /// `consumeLedgerApproval(approvals, cmd, actionType, targetId, expectedVersion, fields, requestId, consumerPrincipalId)`:
@@ -128,8 +118,6 @@ pub fn consume_ledger_approval(
     Ok(consumed)
 }
 
-/// `assertFounderAudienceAttestation(consumed, { actionType, targetService: 'svc-ledger', targetId })`: fail closed
-/// unless identity attested a distinct founder pair (a protective brake needs none).
 pub fn assert_founders(
     consumed: &Consumed,
     action_type: &str,
@@ -156,7 +144,6 @@ mod tests {
 
     use super::*;
 
-    /// `stubApprovalConsumer(approverId)`, recording what it was asked, with the founder flags it is given.
     struct Stub {
         seen: Mutex<Vec<String>>,
         flags: (Option<bool>, Option<bool>),

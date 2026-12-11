@@ -16,13 +16,8 @@ import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from './testing
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { registerSpotOrderPreviewRest, SPOT_ORDER_PREVIEW_PATH, type SpotOrderPreviewRestDeps } from './order-preview-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { TradeError, type Market } from './types.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const EDGE_SECRET = 'spot-order-preview-edge-secret-long-enough';
@@ -39,9 +34,6 @@ const MARKET = readyMarket('fixture-spot', {
   makerBps: 1,
   takerBps: 2,
 });
-
-const here = dirname(fileURLToPath(import.meta.url));
-const previewSource = readFileSync(join(here, 'order-preview-rest.ts'), 'utf8');
 
 function headers(scopes: string[] = ['trade:read'], region = 'DE'): Record<string, string> {
   const principal = {
@@ -61,7 +53,6 @@ function headers(scopes: string[] = ['trade:read'], region = 'DE'): Record<strin
   };
 }
 
-/** Install a process screening list for one request, then put the previous answer back. */
 async function withScreeningList(regions: string | undefined, source: string | undefined, run: () => Promise<void>): Promise<void> {
   const previousRegions = process.env[SANCTIONS_REGIONS_ENV];
   const previousSource = process.env[SANCTIONS_SOURCE_ENV];
@@ -84,8 +75,6 @@ const savedSource = process.env[SANCTIONS_SOURCE_ENV];
 const savedSwitch = process.env[SCREENING_FAIL_CLOSED_ENV];
 
 beforeEach(() => {
-  // vitest.config.ts turns the shared fail-closed switch off for business fixtures. Preview reads that
-  // switch (it no longer hard-codes strict), so these screening cases run strict like production.
   process.env[SCREENING_FAIL_CLOSED_ENV] = 'on';
   process.env[SANCTIONS_REGIONS_ENV] = SCREENING_REVIEWED_EMPTY;
   process.env[SANCTIONS_SOURCE_ENV] = 'counsel-memo-ref';
@@ -188,6 +177,17 @@ type AmountOrNull = ReturnType<typeof parseAmount> | null;
 const limitBuy = { symbol: MARKET.symbol, side: 'buy', type: 'limit', amount: '2', price: '100' };
 
 describe('POST /api/v1/orders/preview', () => {
+  it('previews a paper option, which has no book, without reading one (#12722)', async () => {
+    const bestAsk = vi.fn(async () => {
+      throw new Error('no book');
+    });
+    const { app } = appWith({ market: { ...MARKET, kind: 'options', paper: true }, bestAsk });
+    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ orderable: true, refusals: [], holdAmount: '0' });
+    expect(bestAsk).not.toHaveBeenCalled();
+  });
+
   it('returns server-authored decimal strings without moving value', async () => {
     const { app, submit, ledgerPost } = appWith({});
     const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
@@ -261,7 +261,7 @@ describe('POST /api/v1/orders/preview', () => {
   });
 
   describe('good-till-date', () => {
-    const FUTURE = '2026-08-25T16:00:00.000Z'; // the clock reads 2026-08-24T16:00Z
+    const FUTURE = '2026-08-25T16:00:00.000Z';
     const post = async (payload: Record<string, unknown>) => {
       const { app, ledgerPost } = appWith({});
       const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
@@ -445,7 +445,6 @@ describe('POST /api/v1/orders/preview', () => {
     const unset = await blank.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: stop });
     expect(unset.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.protection_unset');
     await blank.close();
-    // The market's own cap (the operator's, as placement reads it) wins over the env cap.
     const reads: string[] = [];
     const perMarket = appWith({
       stopLimitEnabled: true,
@@ -583,7 +582,6 @@ describe('POST /api/v1/orders/preview', () => {
     const codes = response.json().refusals.map((row: { code: string }) => row.code);
     expect(codes).toContain('trade.fee_schedule_blank');
     expect(codes).not.toContain('trade.order_preview_fee_unavailable');
-    // Plain words: not the env key or the owner's internal group id.
     expect(response.body).not.toContain('TRADE_FEE_SCHEDULE');
     expect(response.body).not.toContain('unpriced');
     await app.close();
@@ -610,10 +608,26 @@ describe('POST /api/v1/orders/preview', () => {
     await app.close();
   });
 
-  it('never imports a ledger port or matching submit', () => {
-    expect(previewSource).not.toMatch(/LedgerClient|orderHold|recipes/);
-    expect(previewSource).not.toMatch(/matching\.submit|\.submit\(/);
-    expect(previewSource).toContain('never receives a ledger port');
+  it('never imports a ledger port or matching submit', async () => {
+    const realFetch = globalThis.fetch;
+    const called: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      called.push(String(url));
+      throw new Error('the order preview must not call another service');
+    }) as typeof fetch;
+    try {
+      const { app, submit, ledgerPost } = appWith({});
+      for (const payload of [limitBuy, { ...limitBuy, side: 'sell' }]) {
+        const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
+        expect(response.statusCode, response.body).toBe(200);
+      }
+      expect(submit).not.toHaveBeenCalled();
+      expect(ledgerPost).not.toHaveBeenCalled();
+      expect(called).toEqual([]);
+      await app.close();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('with the fail-closed switch unset (the production default), an unset sanctions list still refuses', async () => {
@@ -721,7 +735,6 @@ describe('POST /api/v1/orders/preview', () => {
         expect(open.json().refusals).toEqual([]);
         await local.app.close();
 
-        // Off is ignored outside explicit dev/test: staging and prod stay fail-closed.
         process.env.APP_ENV = 'prod';
         const hosted = appWith({});
         const shut = await hosted.app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
@@ -729,7 +742,6 @@ describe('POST /api/v1/orders/preview', () => {
         expect(shut.json().refusals.map((row: { code: string }) => row.code)).toContain(SCREENING_REFUSE_FIXTURE);
         await hosted.app.close();
 
-        // Unset switch stays fail-closed.
         process.env.APP_ENV = 'dev';
         delete process.env[SCREENING_FAIL_CLOSED_ENV];
         const unset = appWith({});
@@ -789,7 +801,6 @@ describe('POST /api/v1/orders/preview', () => {
     });
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json();
-    // 100 - 200 bps = 98. Fee is taker 2 bps of 98 * 2 = 196.
     expect(body.orderable).toBe(true);
     expect(body.protectionPrice).toBe('98');
     expect(body.estimatedFee).not.toBeNull();
@@ -921,7 +932,6 @@ describe('POST /api/v1/orders/preview: per-order slippage tolerance', () => {
   it('a market buy with a tighter tolerance previews the tighter protection price and a hold sized to it', async () => {
     const wide = await preview(buy);
     const tight = await preview({ ...buy, maxSlippageBps: 50 });
-    // 100 + 200 bps = 102; 100 + 50 bps = 100.5. The hold is the protection price times the quantity.
     expect(wide.protectionPrice).toBe('102');
     expect(tight.protectionPrice).toBe('100.5');
     expect(tight.holdAmount).toBe('201');
@@ -1057,7 +1067,6 @@ describe('POST /api/v1/orders/preview: the market-sell fee and the balance the h
 
   it('a market sell names its fee in the quote asset, figured at the best bid (the most its proceeds can be)', async () => {
     const res = await preview(sell);
-    // Floor 100 - 200 bps = 98; the fee is figured at the bid: 100 * 2 = 200 quote, 2 bps ceil = 0.04.
     expect(res.protectionPrice).toBe('98');
     expect(res).toMatchObject({ feeRole: 'taker', feeBps: 2, estimatedFee: '0.04', feeAsset: 'fixture-quote', orderable: true });
   });

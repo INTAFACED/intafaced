@@ -19,11 +19,6 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 type Loan = z.infer<typeof loanSchema>;
 type Health = ProcedureOutput<typeof BANK_LOANS_HEALTH>;
 
-/**
- * `/bank/loans` on the catalogue template: the loan products the bank lists, the person's loans with each one's
- * risk, and the portfolio's loan health. Every figure is the bank's answer; each borrowing, repayment and collateral move
- * opens the money review (`open`), which the Bank's routes draw.
- */
 export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
   const room = useLoansRoom();
   const { limit, setLimit, products, loans, health } = room;
@@ -59,6 +54,7 @@ export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
             <ReadView resource={products.resource} reload={products.reload}>
               {(rows) => (
                 <>
+                  {rows.length > 0 && <TermsUnset />}
                   {rows.length ? (
                     rows.map((product) => (
                       <article key={product.id}>
@@ -234,7 +230,6 @@ export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
     />
   );
 }
-/** Each loan's way to its details page: the payoff quote, the projection and the statement (J-bank-11 #1). */
 function LoanDetailLink({ loanId }: { loanId: string }) {
   const { t } = loanDetailCopy.useCopy();
   return (
@@ -242,6 +237,14 @@ function LoanDetailLink({ loanId }: { loanId: string }) {
       <a className="lt-link" href={`/bank/loans/detail?loan=${encodeURIComponent(loanId)}`}>
         {t('open')}
       </a>
+    </p>
+  );
+}
+function TermsUnset() {
+  const { t } = loanApplyCopy.useCopy();
+  return (
+    <p className="lt-hint" data-testid="loans-terms-unset">
+      {t('termsUnset')}
     </p>
   );
 }

@@ -1,24 +1,11 @@
-/**
- * Copy fee-share attribution + ledger plan (D-S-03 §3 / §7.4–§7.5).
- *
- * Share of protocol trading fee only — never follower P&L.
- * Blank DIRECTION §8 leader_share_bps → refuse before any PostRequest.
- * When published: house fee → rewards pot → leader via ledger-client recipes.
- */
-
-import { formatAmount, mulBps, parseAmount, recipes, type Amount, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { logRefusalSpec } from '../refusal-spec-log.js';
 import { COPY_FEE_SHARE_RESIDUAL, CopyError } from './errors.js';
 import { requirePublishedCopyFeeShareLaw, type CopyFeeShareLaw } from './fee-share-law.js';
 
 const COPY_FILL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Trim, and lowercase UUID-shaped ids. Lookup and PG uuid-match already
- * collapse aliases; settle keys (`copy-fee:`, `copy-leader-share:`,
- * `runFeeShareSettleOnce`) must use the same canonical form or one fill
- * is paid twice.
- */
 export function canonicalizeCopyFillId(fillId: string): string {
   const trimmed = fillId.trim();
   if (!trimmed) {
@@ -33,24 +20,11 @@ export interface FeeShareAttributionInput {
   readonly leaderId: string;
   readonly followerId: string;
   readonly assetId: string;
-  /** Follower fill notional (quote asset). Not a fee — never used as the share pot. */
   readonly followerFillNotional: Amount;
-  /**
-   * Protocol maker/taker fee bps. Informational on this path — never multiplied
-   * against notional to invent `protocolFee` (that over-claims the house pot).
-   */
   readonly protocolFeeBps: number;
-  /**
-   * THE FEE ACTUALLY COLLECTED on the follower fill (`fills.fee_amount` / fee
-   * asset). Required. Share is of THIS amount — never a re-invented
-   * notional×bps that can over-claim the house fee pot.
-   */
   readonly fillFeeAmount?: Amount;
-  /** Round-trips already attributed this period for churn decay. */
   readonly roundTripsThisPeriod: number;
-  /** Leader earnings already paid for this follower this period. */
   readonly earningsPaidThisPeriod: Amount;
-  /** When true, kill switch — refuse payout. */
   readonly feeShareKilled: boolean;
 }
 
@@ -68,16 +42,10 @@ export interface FeeShareAttribution {
 
 export interface FeeShareSettlePlan {
   readonly attribution: FeeShareAttribution;
-  /** Sweep house trade fees into rewards pot (real revenue path). */
-  readonly sweep: PostRequest;
-  /** Pay leader from rewards pot. */
-  readonly payout: PostRequest;
+  readonly sweep: PostRecipeCall;
+  readonly payout: PostRecipeCall;
 }
 
-/**
- * Compute leader fee-share for one follower fill.
- * Never references P&L. Blank law → refuse.
- */
 export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShareAttribution {
   const law = requirePublishedCopyFeeShareLaw(input.law);
   const fillId = canonicalizeCopyFillId(input.fillId);
@@ -146,17 +114,14 @@ export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShare
   };
 }
 
-/** The sweep's window id for one fill's fee share (`token.fee.sweep:<this>:trade:<asset>`). */
-export function copyFeeShareWindowId(fillId: string): string {
+function copyFeeShareWindowId(fillId: string): string {
   return `copy-fee:${canonicalizeCopyFillId(fillId)}`;
 }
 
-/** The payout's reward id for one fill's fee share to its lead (`reward:<this>`). */
-export function copyFeeShareRewardId(fillId: string, leaderId: string): string {
+function copyFeeShareRewardId(fillId: string, leaderId: string): string {
   return `copy-leader-share:${canonicalizeCopyFillId(fillId)}:${leaderId}`;
 }
 
-/** The two ledger keys one fee share posts under, as `planCopyFeeShareSettle` builds them. Read only: settlement oversight looks them up. */
 export function copyFeeShareLedgerKeys(
   fillId: string,
   leaderId: string,
@@ -168,10 +133,6 @@ export function copyFeeShareLedgerKeys(
   };
 }
 
-/**
- * Build ledger posts for a non-zero attribution.
- * Path: houseFees(trade) → rewardsEngine → leader available (existing recipes).
- */
 export function planCopyFeeShareSettle(attribution: FeeShareAttribution): FeeShareSettlePlan {
   if (attribution.skippedReason !== null || attribution.cappedLeaderShare <= 0n) {
     throw new CopyError(
@@ -182,34 +143,31 @@ export function planCopyFeeShareSettle(attribution: FeeShareAttribution): FeeSha
   }
 
   const fillId = canonicalizeCopyFillId(attribution.fillId);
-  const windowId = copyFeeShareWindowId(fillId);
-  const rewardId = copyFeeShareRewardId(fillId, attribution.leaderId);
-
-  return {
-    attribution,
-    sweep: recipes.sweepFeesToRewards({
-      windowId,
-      sourceModule: 'trade',
-      assetId: attribution.assetId,
-      amount: attribution.cappedLeaderShare,
-    }),
-    payout: recipes.rewardPay({
-      rewardId,
+  const amount = formatAmount(attribution.cappedLeaderShare);
+  const sweep: PostRecipeCall = {
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: copyFeeShareWindowId(fillId), sourceModule: 'trade', assetId: attribution.assetId, amount },
+  };
+  const payout: PostRecipeCall = {
+    recipe: 'rewardPay',
+    input: {
+      rewardId: copyFeeShareRewardId(fillId, attribution.leaderId),
       userId: attribution.leaderId,
       assetId: attribution.assetId,
-      amount: attribution.cappedLeaderShare,
+      amount,
       reason: 'trade.copy.fee_share',
-    }),
+    },
   };
+  postRecipeRequest(sweep);
+  postRecipeRequest(payout);
+  return { attribution, sweep, payout };
 }
 
-/** Post settle plan in order. Idempotent via recipe keys. */
-export async function postCopyFeeShareSettle(ledger: LedgerClient, plan: FeeShareSettlePlan): Promise<void> {
-  await ledger.post(plan.sweep);
-  await ledger.post(plan.payout);
+export async function postCopyFeeShareSettle(ledger: RecipePoster, plan: FeeShareSettlePlan): Promise<void> {
+  await ledger.postRecipe(plan.sweep);
+  await ledger.postRecipe(plan.payout);
 }
 
-/** Explicit ban — any P&L-linked fee is forbidden in v1 (SPEC §3). */
 export function refusePnlLinkedCopyFee(): never {
   logRefusalSpec('trade.copy_pnl_fee_forbidden');
   throw new CopyError(

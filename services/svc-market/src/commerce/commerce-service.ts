@@ -1,19 +1,8 @@
 import type { ListingReviewState } from '@intafaced/contracts/market-procedures';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
-import {
-  formatAmount,
-  IDEMPOTENCY_CONFLICT_CODE,
-  LedgerError,
-  MoneyError,
-  parseAmount,
-  recipes,
-  sub,
-  type Amount,
-  type LedgerClient,
-  type LedgerTx,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, sub, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
 import type { ActionApproval } from '@intafaced/contracts';
 import { marketActionPayloadHash, readApprovalIds, type ActionApprovalConsumer } from '../action-approval-consume.js';
@@ -36,21 +25,19 @@ import {
 } from './listing-categories.js';
 import { MARKET_OPS_SCOPE, MarketError, type PublicVendorProfile, type VendorService } from '../vendor-service.js';
 import { PAID_STATUSES, toPurchase, type PurchaseRecord, type PurchaseRow, type PurchaseStatus } from './purchase-record.js';
-import { requireMatchingReceipt } from './ledger-receipt.js';
+import { marketPost, postWithReceipt, requireMatchingReceipt } from './ledger-receipt.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { MarketLedger } from '../ledger-client.js';
 import { claimFlow, HeldPurchases, MARKET_PURCHASE_ALREADY_HELD, type PurchaseHoldConfig, type RefundPolicy } from './held-purchase.js';
 
 export type { PurchaseFlow, PurchaseRecord, PurchaseStatus } from './purchase-record.js';
 
-/** Public `listings` page size unpublished. Blank is not 50. */
-export const MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET = 'market.public_listings_list_limit_unset' as const;
+const MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET = 'market.public_listings_list_limit_unset' as const;
 
-/** Owner `myListings` page size unpublished. Blank is not 50. */
-export const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limit_unset' as const;
+const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limit_unset' as const;
 
-/** Owner `myPurchases` page size unpublished. Blank is not 50. */
-export const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
+const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
 
-/** Owner-published public-listings page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertPublicListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET, MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET);
@@ -62,7 +49,6 @@ export function assertPublicListingsListLimit(limit: number | undefined): number
   return Math.min(50, n);
 }
 
-/** Owner-published my-listings page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertMyListingsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_MY_LISTINGS_LIST_LIMIT_UNSET, MARKET_MY_LISTINGS_LIST_LIMIT_UNSET);
@@ -74,7 +60,6 @@ export function assertMyListingsListLimit(limit: number | undefined): number {
   return Math.min(50, n);
 }
 
-/** Owner-published my-purchases page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertMyPurchasesListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_MY_PURCHASES_LIST_LIMIT_UNSET, MARKET_MY_PURCHASES_LIST_LIMIT_UNSET);
@@ -86,47 +71,17 @@ export function assertMyPurchasesListLimit(limit: number | undefined): number {
   return Math.min(50, n);
 }
 
-/**
- * market.commerce — listings + one-time purchase with house commission (§8.7).
- *
- * No second balance book. Price and commission move only via `marketPurchase`.
- * Listing eligibility is re-computed from VendorService on every write that
- * cares — never a stored `is_listed` flag. Stake law stays in VendorService;
- * this class owns the commission half of the vendor→commerce lifecycle.
- *
- * House commission bps is owner-gated (D26-P1-M1 / M2 / D26-P0-10). When the
- * deployment has no rate configured (`commissionBps === null`):
- *   - createListing refuses before insert or slot claim
- *   - publicListings returns [] (shopfront does not advertise unsellable stock)
- *   - a fresh purchase refuses before any row or post
- * A purchase that already posted `marketPurchase` still settles on retry.
- * Never invent a platform rate. Explicit `0` is an owner free-commission
- * decision, not silence. Ledger recipe refuses blank/invalid bps so a
- * miswired caller cannot invent free commission at post time (#1761 owns
- * listing/premium fee recipe deepen — do not dual-edit market.ts here).
- *
- * Stage C3 listing subscriptions: one period is paid with the same
- * `marketPurchase` recipe as a one-time sale. Period seconds come from the
- * listing and are copied onto the purchase at claim — never a default month.
- * Cancel is a flag (no reverse recipe).
- * Past-due is computed from the clock vs `access_until`, never a fake paid
- * status. Leftover subscription rows without a period stay unsellable.
- */
-
 export type OfferType = 'one_time' | 'subscription';
 export type ListingStatus = 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
 
-/**
- * Where a listing stands in the Market's review, the same for every kind (strategy subscription or one-time listing in
- * any category). A seller is reviewed once, by two operators (`vet`, four-eyes), and every listing they publish stands
- * on that review until an operator takes the listing down. So a listing's review state is its seller's review, unless
- * the listing itself was taken down:
- *   · `taken_down`, an operator took this listing down (`takedownListing`);
- *   · otherwise the seller's: `in_review` (applied, not yet decided), `approved`, `rejected` or `suspended`.
- * The public catalogue only ever holds approved sellers' live listings, so a public row reads `approved`; the seller's
- * own list shows every state. A rejected or suspended seller's state reaches only that seller (see `eligibilityFor`).
- */
+const SellableStateRow = z.object({
+  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
+  vendor_has_slot: z.boolean(),
+  listing_has_slot: z.boolean(),
+});
+
 export function listingReviewState(
   listingStatus: ListingStatus,
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
@@ -135,20 +90,19 @@ export function listingReviewState(
   return vendorStatus === 'applied' ? 'in_review' : vendorStatus;
 }
 
-/** A listing row as a catalogue or the seller's own list answers it: with its review state. */
 export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState };
 
-export const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
-export const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
-export const MARKET_LISTINGS_CURSOR_INVALID = 'market.listings_cursor_invalid' as const;
-export const MARKET_LISTING_TAKEN_DOWN = 'market.listing_taken_down' as const;
-export const MARKET_TAKEDOWN_REASON_SHORT = 'market.takedown_reason_short' as const;
-export const MARKET_TAKEDOWN_APPROVAL_MISMATCH = 'market.takedown_approval_mismatch' as const;
-export const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
-export const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
-export const MARKET_EARNINGS_WINDOW_UNSET = 'market.earnings_window_unset' as const;
-export const MARKET_EARNINGS_VENDOR_REQUIRED = 'market.earnings_vendor_required' as const;
-export const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
+const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
+const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
+const MARKET_LISTINGS_CURSOR_INVALID = 'market.listings_cursor_invalid' as const;
+const MARKET_LISTING_TAKEN_DOWN = 'market.listing_taken_down' as const;
+const MARKET_TAKEDOWN_REASON_SHORT = 'market.takedown_reason_short' as const;
+const MARKET_TAKEDOWN_APPROVAL_MISMATCH = 'market.takedown_approval_mismatch' as const;
+const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
+const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
+const MARKET_EARNINGS_WINDOW_UNSET = 'market.earnings_window_unset' as const;
+const MARKET_EARNINGS_VENDOR_REQUIRED = 'market.earnings_vendor_required' as const;
+const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
 
 const LISTING_SORTS: readonly ListingSort[] = ['newest', 'priceAsc', 'priceDesc', 'title'];
 const CATALOGUE_BATCH = 64;
@@ -160,12 +114,7 @@ export interface ListingRecord {
   description: string;
   offerType: OfferType;
   assetId: string;
-  /** Decimal string — never a JS number. */
   price: string;
-  /**
-   * Access window length in whole seconds. Required on subscription listings.
-   * Null on one-time listings and on leftover C3-era rows. Never defaulted.
-   */
   periodSeconds: number | null;
   status: ListingStatus;
   createdAt: string;
@@ -173,15 +122,12 @@ export interface ListingRecord {
 }
 
 export interface PublicListingRecord extends ReviewedListingRecord {
-  /** That vendor's listings with status `active`. Integer, not a float. */
   vendorListingCount: number;
 }
 
-/** Shopfront detail. Vendor is the public profile — no seller user id. */
 export interface PublicListingDetail {
   listing: ListingRecord;
   vendor: PublicVendorProfile;
-  /** Listings of this vendor with status `active`. A count, not money. */
   activeListingCount: number;
 }
 
@@ -212,7 +158,6 @@ export interface EarningsReport {
   from: string;
   to: string;
   assets: EarningsAsset[];
-  /** Sales paid to the seller in the window. Each ledger id is the posting that paid them: the purchase, or a held purchase's release. */
   sales: EarningsSale[];
 }
 
@@ -274,16 +219,13 @@ interface ListingRow {
   description: string;
   offer_type: OfferType;
   asset_id: string;
-  /** Driver may yield a JS number if numeric is not text-mode — refuse, never String(). */
   price: unknown;
   period_seconds: number | string | null;
-  /** Null on strategy and legacy one-time rows. Slug when this row is non-strategy. */
   category?: string | null;
   status: ListingStatus;
   created_at: Date;
   updated_at: Date;
   vendor_listing_count?: string;
-  /** Microseconds since epoch, text, for the newest keyset. */
   created_us?: string;
 }
 
@@ -303,7 +245,6 @@ function toListing(row: ListingRow): ListingRecord {
   };
 }
 
-/** The buyer's charge stands: a pay-through sale, or a held purchase that is not refunded. */
 const isPaid = (status: PurchaseStatus): boolean => (PAID_STATUSES as readonly string[]).includes(status);
 
 export interface SubscriptionAccess {
@@ -313,41 +254,41 @@ export interface SubscriptionAccess {
   accessUntil: string;
 }
 
+const saleCall = (p: PurchaseRecord, price: Amount, commissionBps: number): PostRecipeCall => ({
+  recipe: 'marketPurchase',
+  input: {
+    purchaseId: p.id,
+    listingId: p.listingId,
+    buyerId: p.buyerId,
+    vendorUserId: p.vendorUserId,
+    assetId: p.assetId,
+    price: formatAmount(price),
+    commissionBps,
+  },
+});
+
 function addSeconds(from: Date, seconds: number): Date {
   return new Date(from.getTime() + seconds * 1000);
 }
 
 export interface CommerceConfig {
-  /**
-   * House commission in bps, or `null` when the owner has not set a rate.
-   * Null is the refuse-closed default — never silently 0.
-   */
   commissionBps: number | null;
-  /** Identity accrue after house commission posts. Default noop without IDENTITY_URL. */
   affiliateAccrue?: AffiliateAccruePort;
-  /** Identity payout after accrue. Default noop without IDENTITY_URL. */
   affiliatePayout?: AffiliatePayoutPort;
-  /** Clock for access windows. Tests inject; production uses wall time. */
   now?: () => Date;
-  /**
-   * The owner's hold switch and refund window (MC-market-02). Absent or off: every purchase pays through. On with a
-   * blank window: a new purchase refuses `market.refund_window_unset` before any row.
-   */
   hold?: PurchaseHoldConfig;
-  /** Told about each held purchase a release sweep could not finish. */
   onSweepError?: (purchaseId: string, err: unknown) => void;
 }
 
 export class CommerceService {
   private readonly affiliateAccrue: AffiliateAccruePort;
   private readonly affiliatePayout: AffiliatePayoutPort;
-  /** Held purchases: hold, the buyer's refund request, the seller's refund and the release sweep. */
   readonly held: HeldPurchases;
 
   constructor(
     private readonly sql: Sql,
     private readonly vendors: VendorService,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: MarketLedger,
     private readonly config: CommerceConfig,
   ) {
     this.affiliateAccrue = config.affiliateAccrue ?? new NoopAffiliateAccrue();
@@ -366,7 +307,6 @@ export class CommerceService {
     return this.config.now?.() ?? new Date();
   }
 
-  /** What this deployment's commission rate is — including that it is not one. */
   programme(): {
     commissionBps: number | null;
     commissionConfigured: boolean;
@@ -377,17 +317,12 @@ export class CommerceService {
     return {
       commissionBps: this.config.commissionBps,
       commissionConfigured: this.config.commissionBps !== null,
-      // The refund policy: whether new purchases are held, and for how long. Off, or on with no window, is undecided.
       purchaseHold: this.config.hold?.on === true,
       refundWindowSeconds: this.config.hold?.on ? this.config.hold.refundWindowSeconds : null,
       refundPolicy: this.config.hold?.refundPolicy ?? null,
     };
   }
 
-  /**
-   * Refuse-closed commission gate for every money-adjacent commerce door.
-   * Blank env is not free commission — that requires an explicit owner `0`.
-   */
   private requireCommissionConfigured(): number {
     if (this.config.commissionBps === null) {
       throw new MarketError(
@@ -404,20 +339,10 @@ export class CommerceService {
     description: string;
     offerType: OfferType;
     assetId: string;
-    /** Decimal string. */
     price: string;
-    /** Whole seconds. Required for subscription; forbidden for one-time. No default. */
     periodSeconds?: number | null;
-    /**
-     * Product-enum slug. Optional on one-time: null, omitted, and whitespace
-     * stay uncategorised. Checked only when a slug is given.
-     * Strategy listings stay uncategorised in this slice — a slug there refuses.
-     */
     category?: string | null;
   }): Promise<ListingRecord> {
-    // Commission law before stake burn: a blank rate must not consume a slot
-    // for inventory that can never settle (D26-P1-M2). Same door for
-    // subscription listings — C3 does not invent a free-cut shopfront.
     this.requireCommissionConfigured();
 
     const periodSeconds = this.resolveCreatePeriod(input.offerType, input.periodSeconds);
@@ -439,12 +364,6 @@ export class CommerceService {
       throw new MarketError('Listing price must be positive', 'market.listing_invalid_price');
     }
 
-    // Create gate ≠ public "listed". A vendor is listed only AFTER they hold a
-    // usable slot; the first listing is what claims that slot. Using
-    // listingEligibility here would refuse every first listing with
-    // market.slot_required (chicken-and-egg). Create requires: approved vendor
-    // + claimSlot success (stake capacity / not exhausted). Public catalogue and
-    // purchase still re-read listingEligibility so unstaked vendors drop out.
     const vendor = await this.vendors.myVendor(input.userId);
     if (!vendor) {
       throw new MarketError('You have not applied to be a vendor', 'market.vendor_not_found');
@@ -453,13 +372,10 @@ export class CommerceService {
       throw new MarketError('Only an approved vendor can create listings', 'market.vendor_not_approved');
     }
 
-    // One-time may stay null. A given slug must be the product enum.
-    // Strategy rows stay null. Do not backfill existing uncategorised rows.
     const category = this.categoryForCreate(input.offerType, input.category);
 
     const priceStr = formatAmount(price);
 
-    // Insert listing first so the id can name the slot claim (idempotent ref).
     const inserted = await this.sql<ListingRow[]>`
       INSERT INTO market.listings (
         vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, category
@@ -483,7 +399,6 @@ export class CommerceService {
     try {
       await this.vendors.claimSlot({ userId: input.userId, ref: row.id });
     } catch (err) {
-      // Roll the orphan listing back — a listing without a slot must not stay active.
       await this.sql`DELETE FROM market.listings WHERE id = ${row.id}`;
       throw err;
     }
@@ -491,15 +406,10 @@ export class CommerceService {
     return toListing(row);
   }
 
-  /** Product enum. Not an owner env list, and not empty when the shop is quiet. */
   listingCategories(): readonly string[] {
     return listingCategoryEnum();
   }
 
-  /**
-   * Category stored on create. One-time: null when omitted. Strategy: always
-   * null — a slug on a strategy listing is not filed in this slice.
-   */
   private categoryForCreate(offerType: OfferType, category: string | null | undefined): string | null {
     if (offerType === 'subscription') {
       if (category != null && category.trim() !== '') {
@@ -510,12 +420,6 @@ export class CommerceService {
     return optionalListingCategory(category);
   }
 
-  /**
-   * One-time listing that names a product category. Not a strategy subscription.
-   * Blank category is not "uncategorised" on this door. Blank price is not free.
-   * Strategy publish stays on createListing(subscription) and writes no category.
-   * createListing(one_time) may omit the category until the screen picker ships.
-   */
   async createNonStrategyListing(input: {
     userId: string;
     title: string;
@@ -555,19 +459,13 @@ export class CommerceService {
     `;
     const row = updated[0];
     if (!row) throw new MarketError('No listing with that id', 'market.listing_not_found');
-    // Free the slot so capacity returns — release is idempotent on missing.
     try {
       await this.vendors.releaseSlot({ userId: input.userId, ref: input.listingId });
     } catch {
-      // Slot may already be released (e.g. vendor suspended). Archive still stands.
     }
     return toListing(row);
   }
 
-  /**
-   * Caller's own listings. Page size is owner-published — omit is not 50.
-   * Unset limit refuses before the dump, including when the caller has no vendor.
-   */
   async myListings(userId: string, opts?: { limit?: number }): Promise<ReviewedListingRecord[]> {
     const limit = assertMyListingsListLimit(opts?.limit);
     const mine = await this.vendors.myVendor(userId);
@@ -586,12 +484,6 @@ export class CommerceService {
     return row ? toListing(row) : null;
   }
 
-  /**
-   * One shopfront listing (MC-market-01). Blank commission refuses before the
-   * read. Missing, archived, taken down, a subscription with no period, an
-   * unlisted vendor and a slot that is not live are the same null.
-   * `market.stake_unavailable` is not folded into that null.
-   */
   async publicListing(listingId: string): Promise<PublicListingDetail | null> {
     this.requireCommissionConfigured();
     const [row] = await this.sql<ListingRow[]>`
@@ -624,31 +516,8 @@ export class CommerceService {
     return { listing: toListing(row), vendor, activeListingCount };
   }
 
-  /**
-   * Public catalogue of active listings whose vendor is currently listed.
-   * Eligibility is re-checked; a stored active flag alone is not enough.
-   * A listing without a live slot `ref = listing.id` is dropped (crash orphan
-   * after insert-before-claim must not sell). Stake outages drop the row like
-   * `listedVendors` — nobody rather than a 500 for the whole page.
-   *
-   * Blank house commission → `[]`. Advertising inventory that purchase will
-   * refuse invents a working marketplace; empty is the refuse-closed shopfront.
-   *
-   * Subscription listings appear only when they carry a period — leftover rows
-   * without one cannot be sold, so they stay off the shopfront.
-   * `taken_down` and `archived` are not `active`, so they never appear.
-   *
-   * Order is registration (`created_at ASC, id ASC`), same boring rule as `listed`
-   * vendors — ranking / featured / newest-first is the paged procedure and owner-only.
-   * Oldest-first also matches over-capacity prune (entitled slots keep the
-   * earliest listings).
-   *
-   * Page size is owner-published — omit is not 50.
-   */
   async publicListings(opts?: { limit?: number }): Promise<ReviewedListingRecord[]> {
     const limit = assertPublicListingsListLimit(opts?.limit);
-    // Blank commission → empty shopfront. Do not advertise inventory that
-    // purchase will refuse; that would invent a working marketplace.
     if (this.config.commissionBps === null) return [];
     const rows = await this.sql<ListingRow[]>`
       SELECT * FROM market.listings
@@ -667,13 +536,10 @@ export class CommerceService {
         const elig = await this.vendors.listingEligibility({ vendorId: row.vendor_id });
         if (!elig.listed) continue;
         if (!(await this.listingHoldsLiveSlot(row.id, row.vendor_id))) continue;
-        // Over-held after unstake: only the oldest usable slots stay shopfront.
         const entitled = await this.vendors.entitledListingRefs(row.vendor_id);
         if (!entitled.has(row.id)) continue;
-        // Listed means the seller is approved (`eligibilityFor`) and the row is active: its review state is approved.
         out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved') });
       } catch (err) {
-        // stake_unavailable and friends — drop this vendor's rows, keep the page.
         if (err instanceof MarketError && err.code === 'market.stake_unavailable') continue;
         throw err;
       }
@@ -681,15 +547,6 @@ export class CommerceService {
     return out;
   }
 
-  /**
-   * Active one-time listings in one product category. Strategy rows stay out
-   * (`offer_type = subscription` or a null category). Blank category is not
-   * the whole catalogue. Blank commission returns [] after the category and
-   * limit checks, same as `publicListings`.
-   *
-   * This is a short page (limit only). A cursor for the category page is a
-   * later slice — this method does not invent one.
-   */
   async publicListingsByCategory(opts?: {
     category?: string | null;
     limit?: number;
@@ -724,15 +581,6 @@ export class CommerceService {
     return out;
   }
 
-  /**
-   * Paged public catalogue. Same visibility as `publicListings`: active rows
-   * only, so a taken-down listing stays out. Search, offer, asset, and sort
-   * live here. `sort` is required — omit or blank is `market.listings_sort_unset`.
-   * There is no default order. Price order is the numeric column, with id as
-   * the tie-break. The cursor is an opaque keyset of that pair.
-   * Page size is owner-published — omit is not 50. Blank house commission
-   * returns an empty page after the limit and sort checks.
-   */
   async publicListingsPage(opts?: {
     q?: string | undefined;
     offerType?: OfferType | undefined;
@@ -765,10 +613,6 @@ export class CommerceService {
     }
   }
 
-  /**
-   * Automatic recurring charge is not a second recipe. One period is `purchase`.
-   * Named refuse so this door cannot be mistaken for a silent scheduler.
-   */
   async subscribe(_input?: { listingId?: string }): Promise<never> {
     throw new MarketError(
       'Automatic recurring subscribe is not built — buy one period with purchase',
@@ -776,19 +620,6 @@ export class CommerceService {
     );
   }
 
-  /**
-   * One-time or one-period subscription purchase via `marketPurchase`.
-   *
-   * A pending row whose ledger already has this purchase settles before the
-   * fresh gates only when an actual matching rich receipt is available. Price
-   * and bps stay the snapshot on the row. The deployed HTTP port cannot look
-   * the key up; without that proof the current fresh gates still apply.
-   * A permitted retry posts the original key and terms. Settle is one update from
-   * pending. This service does not post a reversing entry.
-   *
-   * Fresh order: commission configured → eligibility → claim row → re-check
-   * sell gates → post from the claim snapshot → settle only while still pending.
-   */
   async purchase(input: { buyerId: string; listingId: string; purchaseId: string }): Promise<PurchaseRecord> {
     if (!input.purchaseId?.trim()) {
       throw new MarketError('purchaseId is required', 'market.purchase_id_required');
@@ -813,8 +644,6 @@ export class CommerceService {
 
     await this.assertListingSellable(listing);
 
-    // Self-purchase compares the vendor's user. The payee written on the row
-    // is selected from that vendor inside the claim, not from this read.
     const [vendorRow] = await this.sql<Array<{ user_id: string }>>`
       SELECT user_id FROM market.vendors WHERE id = ${listing.vendorId}
     `;
@@ -826,15 +655,9 @@ export class CommerceService {
     }
 
     const price = this.positiveDecimalPrice(listing.price);
-    // The owner's switch picks the flow of a new claim; a claimed row keeps its own (the database refuses a change).
     const flow = await this.claimFlowFor(input.purchaseId, input.buyerId);
-    // A subscription's next period stacks on the end of the one before. While that one is held it may still be refunded,
-    // and the next would keep the refunded period, so the buyer buys the next period once it is released.
     if (listing.offerType === 'subscription') await this.assertNoOtherHeld(listing.id, input.buyerId, input.purchaseId);
 
-    // Claim / idempotent resume. Payee, asset, and period are copied from the
-    // listing and vendor rows inside the insert — not taken as separate arguments.
-    // A null listing period stays null. No default month.
     const claimed = await this.claimPurchase({
       purchaseId: input.purchaseId,
       listingId: listing.id,
@@ -850,7 +673,6 @@ export class CommerceService {
       throw new MarketError(claimed.rejectionCode ?? 'Purchase previously rejected', 'market.purchase_conflict');
     }
 
-    // Re-check after claim so a stake drop / suspend between claim and post cannot sell.
     const liveListing = await this.getListing(claimed.listingId);
     if (liveListing?.status === 'taken_down') {
       throw new MarketError(MARKET_LISTING_TAKEN_DOWN, MARKET_LISTING_TAKEN_DOWN);
@@ -869,83 +691,40 @@ export class CommerceService {
       await this.assertNotCancelled(liveListing.id, claimed.buyerId);
     }
 
-    // Post only from the claim snapshot — never re-read live env bps or a
-    // price that may have changed under a different write path later.
-    // A blank snapshot stays a typed refusal. Do not substitute the live
-    // listing price or a made-up amount.
     const snapshotPrice = this.positiveDecimalPrice(claimed.price);
     const snapshotBps = claimed.commissionBps;
 
-    // A held purchase: the charge goes into the buyer's pot; the seller and the affiliate leg wait for the release.
     if (claimed.flow === 'hold') return this.ensureSubscriptionAccess(await this.held.hold(claimed), liveListing);
 
-    try {
-      const request = recipes.marketPurchase({
-        purchaseId: claimed.id,
-        listingId: claimed.listingId,
-        buyerId: claimed.buyerId,
-        vendorUserId: claimed.vendorUserId,
-        assetId: claimed.assetId,
-        price: snapshotPrice,
-        commissionBps: snapshotBps,
-      });
-      const tx = await this.ledger.post(request).catch((error: unknown) => {
-        // The ledger refuses a reused key whose body differs: another buyer's or other terms' payment
-        // already holds this purchase id. Same answer as the receipt check below.
-        if (error instanceof LedgerError && error.code === IDEMPOTENCY_CONFLICT_CODE) {
-          throw new MarketError('Ledger receipt does not match this purchase', 'market.purchase_receipt_mismatch');
-        }
-        throw error;
-      });
-      // Older clients return the original receipt even when this key was used
-      // with different terms. Never settle that different payment as this sale.
-      if (tx.entries.length > 0) await this.requireMatchingReceipt(tx, request);
+    const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
-      // One update from pending. 0005 refuses a pending ledger_tx_id, and
-      // refuses a later status rewrite. This service does not post a reverse.
-      await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
-      await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
+    await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
+    await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
 
-      const settledAtIso = this.now().toISOString();
-      const settledRows = await this.sql<PurchaseRow[]>`
-        UPDATE market.purchases
-           SET status = 'settled',
-               ledger_tx_id = ${tx.id},
-               settled_at = ${settledAtIso}::timestamptz,
-               rejection_code = NULL
-         WHERE id = ${claimed.id}
-           AND status = 'pending'
-        RETURNING *
-      `;
-      const settled = settledRows[0];
-      if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
+    const settledAtIso = this.now().toISOString();
+    const settledRows = await this.sql<PurchaseRow[]>`
+      UPDATE market.purchases
+         SET status = 'settled',
+             ledger_tx_id = ${tx.id},
+             settled_at = ${settledAtIso}::timestamptz,
+             rejection_code = NULL
+       WHERE id = ${claimed.id}
+         AND status = 'pending'
+      RETURNING *
+    `;
+    const settled = settledRows[0];
+    if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
 
-      // Another resume may have settled first, or a race rejected the row.
-      const [reload] = await this.sql<PurchaseRow[]>`
-        SELECT * FROM market.purchases WHERE id = ${claimed.id}
-      `;
-      if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
-      if (reload?.status === 'rejected') {
-        throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
-      }
-      throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
-    } catch (err) {
-      if (err instanceof MarketError) throw err;
-      const code =
-        err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
-          ? (err as { code: string }).code
-          : 'market.purchase_failed';
-      // A current rejection cannot erase an earlier uncertain post under this
-      // key. Rows do not prove authoritative absence of all prior effects.
-      // Retain the immutable pending claim for reconciliation on every error.
-      if (code === 'ledger.insufficient_funds') {
-        throw new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds');
-      }
-      throw err;
+    const [reload] = await this.sql<PurchaseRow[]>`
+      SELECT * FROM market.purchases WHERE id = ${claimed.id}
+    `;
+    if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
+    if (reload?.status === 'rejected') {
+      throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
     }
+    throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
   }
 
-  /** Best-effort; never throws. marketPurchase already posted. */
   private async notifyMarketAffiliateAccrue(claimed: PurchaseRecord, snapshotPrice: Amount, snapshotBps: number): Promise<void> {
     await fireAffiliateAccrue(
       this.affiliateAccrue,
@@ -959,7 +738,6 @@ export class CommerceService {
     );
   }
 
-  /** Best-effort payout after accrue; never throws. marketPurchase already posted. */
   private async notifyMarketAffiliatePayout(claimed: PurchaseRecord, snapshotPrice: Amount, snapshotBps: number): Promise<void> {
     await fireAffiliatePayout(
       this.affiliatePayout,
@@ -973,15 +751,11 @@ export class CommerceService {
     );
   }
 
-  /** A held purchase's commission is earned at its release, so its affiliate legs follow marketPurchaseRelease. */
   private async afterHeldRelease(released: PurchaseRecord, snapshotPrice: Amount): Promise<void> {
     await this.notifyMarketAffiliateAccrue(released, snapshotPrice, released.commissionBps);
     await this.notifyMarketAffiliatePayout(released, snapshotPrice, released.commissionBps);
   }
 
-  /**
-   * Caller's own purchases. Page size is owner-published — omit is not 50.
-   */
   async purchasesOf(buyerId: string, opts?: { limit?: number }): Promise<PurchaseRecord[]> {
     const limit = assertMyPurchasesListLimit(opts?.limit);
     const rows = await this.sql<PurchaseRow[]>`
@@ -991,12 +765,6 @@ export class CommerceService {
     return rows.map(toPurchase);
   }
 
-  /**
-   * Vendor earnings for a required window. Gross, commission, and net are exact
-   * decimals. Commission is each settled row's own `commission_bps`, floored
-   * the same way `marketPurchase` floors. The sale list is those ledger postings.
-   * No payout schedule and no payout batch.
-   */
   opsSales(input: OpsSalesQuery): Promise<OpsSalesPage> {
     return queryOpsSales(this.sql, input);
   }
@@ -1065,13 +833,6 @@ export class CommerceService {
     return { from: fromIso, to: toIso, assets, sales };
   }
 
-  /**
-   * Operator category. `market:ops` is checked again here. The slug and the
-   * audit row (actor, reason, business key) commit in one transaction.
-   * The same business key returns the stored row and does not write a second
-   * one. A reused key with a different listing, slug, reason, or actor conflicts.
-   * Strategy listings stay uncategorised in this slice.
-   */
   async setListingCategory(input: {
     actorId: string;
     actorScope: string;
@@ -1144,11 +905,6 @@ export class CommerceService {
     }
   }
 
-  /**
-   * Operator takedown. Identity consume is the gate; the status, audit columns,
-   * slot release, and client-id row commit together. A replay of the same client
-   * id returns the stored result and does not consume again or post a ledger entry.
-   */
   async takedownListing(
     input: {
       actorId: string;
@@ -1250,11 +1006,6 @@ export class CommerceService {
     });
   }
 
-  /**
-   * Buyer cancel. Stops new paid windows. Does not post a reverse recipe —
-   * remaining time until `access_until` still grants access; after that the
-   * named code is cancelled, not past-due.
-   */
   async cancelSubscription(input: {
     buyerId: string;
     listingId: string;
@@ -1292,11 +1043,6 @@ export class CommerceService {
     return { listingId: listing.id, buyerId: input.buyerId, cancelledAt: row.cancelled_at.toISOString() };
   }
 
-  /**
-   * Time-bounded access. Past-due is a named refuse, never a fake paid row.
-   * A settled purchase whose `access_until` never stuck is stamped from that
-   * row's period snapshot and `settled_at`. The live listing period is not read.
-   */
   async subscriptionAccess(input: { buyerId: string; listingId: string }): Promise<SubscriptionAccess> {
     const listing = await this.getListing(input.listingId);
     if (!listing || listing.offerType !== 'subscription') {
@@ -1349,10 +1095,6 @@ export class CommerceService {
     return listing.periodSeconds;
   }
 
-  /**
-   * A new claim's flow from the owner's switch. A purchase id this buyer already claimed keeps its own flow, so a retry
-   * of a claimed hold finishes even after the window was blanked; the claim compares the rest of the terms.
-   */
   private async claimFlowFor(purchaseId: string, buyerId: string): Promise<{ flow: 'pay' | 'hold'; refundWindowSeconds: number | null }> {
     const [row] = await this.sql<Array<{ flow: 'pay' | 'hold'; refund_window_seconds: number | null }>>`
       SELECT flow, refund_window_seconds FROM market.purchases WHERE id = ${purchaseId} AND buyer_id = ${buyerId}
@@ -1361,7 +1103,6 @@ export class CommerceService {
     return claimFlow(this.config.hold);
   }
 
-  /** Paid term on the purchase. Null stays null — no default month. */
   private paidPeriodSeconds(purchase: PurchaseRecord): number | null {
     const period = purchase.periodSeconds;
     if (period == null || !Number.isInteger(period) || period <= 0) return null;
@@ -1412,11 +1153,6 @@ export class CommerceService {
     return row?.until ?? null;
   }
 
-  /**
-   * Finish a purchase whose `marketPurchase` is already on the ledger.
-   * Returns null when this id was not posted yet, so fresh gates still apply.
-   * Does not call `ledger.post`.
-   */
   private async resumePostedPurchase(input: { buyerId: string; listingId: string; purchaseId: string }): Promise<PurchaseRecord | null> {
     const [row] = await this.sql<PurchaseRow[]>`SELECT * FROM market.purchases WHERE id = ${input.purchaseId}`;
     if (!row) return null;
@@ -1431,8 +1167,6 @@ export class CommerceService {
       return this.ensureSubscriptionAccess(existing, listing);
     }
     if (existing.status !== 'pending') return null;
-    // A pending held purchase whose hold already posted is finished from the ledger's receipt, past the live gates; one
-    // not on the ledger yet goes through the fresh path, which posts its hold under the same key.
     if (existing.flow === 'hold') {
       const held = await this.held.resumePostedHold(existing);
       return held ? this.ensureSubscriptionAccess(held, listing) : null;
@@ -1467,35 +1201,17 @@ export class CommerceService {
     throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
   }
 
-  /**
-   * The matching posted `market.purchase:<id>` transaction, or null when
-   * lookup is unavailable or reports no receipt. Null is not absence proof.
-   *
-   * A pending row does not store `ledger_tx_id` (0005). Resume asks the ledger
-   * by idempotency key. The HTTP client's `getTxByKey` throws; that throw
-   * permits no bypass of current fresh gates and no terminal rejection.
-   */
   private async postedMarketPurchase(purchase: PurchaseRecord): Promise<{ id: string } | null> {
     let tx: LedgerTx | null;
     try {
       tx = await this.ledger.getTxByKey(`market.purchase:${purchase.id.trim()}`);
     } catch {
-      // The deployed HTTP port has no lookup. Request echoes and a stored ID
-      // alone are not proof that the ledger holds these exact sale terms.
       return null;
     }
     if (!tx) return null;
     await this.requireMatchingReceipt(
       tx,
-      recipes.marketPurchase({
-        purchaseId: purchase.id,
-        listingId: purchase.listingId,
-        buyerId: purchase.buyerId,
-        vendorUserId: purchase.vendorUserId,
-        assetId: purchase.assetId,
-        price: this.positiveDecimalPrice(purchase.price),
-        commissionBps: purchase.commissionBps,
-      }),
+      marketPost(saleCall(purchase, this.positiveDecimalPrice(purchase.price), purchase.commissionBps)),
     );
     return { id: tx.id };
   }
@@ -1504,11 +1220,6 @@ export class CommerceService {
     return requireMatchingReceipt(this.ledger, tx, request);
   }
 
-  /**
-   * Snapshot price from the purchase or listing string already in hand.
-   * Blank, malformed, or non-positive stays `market.listing_invalid_price`.
-   * Never substitutes another price.
-   */
   private positiveDecimalPrice(price: string): Amount {
     let amount: Amount;
     try {
@@ -1525,10 +1236,6 @@ export class CommerceService {
     return amount;
   }
 
-  /**
-   * Stamp settled subscription rows that lost `access_until`. Period is the
-   * purchase snapshot. A null snapshot is left null. No price is invented.
-   */
   private async stampMissingSubscriptionAccess(listing: ListingRecord, buyerId: string): Promise<void> {
     if (listing.offerType !== 'subscription') return;
     const rows = await this.sql<PurchaseRow[]>`
@@ -1547,18 +1254,6 @@ export class CommerceService {
     }
   }
 
-  /**
-   * Stamp `access_until` from the purchase period snapshot. Idempotent on the
-   * same purchase id so a crash re-drive cannot stack extra time.
-   *
-   * Two settled purchases of the same listing and buyer can both reach this
-   * before either has written `access_until`. The prior window is
-   * `max(access_until)` excluding this id. The advisory lock on (listing, buyer)
-   * is held from that read through the write, at read committed, so the second
-   * statement sees the end the first purchase committed. The second period
-   * starts at the first period's end. A row that already has `access_until`
-   * is returned as stored. Pending and rejected rows are not stamped.
-   */
   private async ensureSubscriptionAccess(purchase: PurchaseRecord, listing: ListingRecord): Promise<PurchaseRecord> {
     if (listing.offerType !== 'subscription') return purchase;
     if (!isPaid(purchase.status) || purchase.ledgerTxId == null) return purchase;
@@ -1575,7 +1270,6 @@ export class CommerceService {
         if (snap.accessUntil) return snap;
         const period = this.paidPeriodSeconds(snap);
         if (period == null) return snap;
-        // A held purchase's access starts when it was paid into the pot, not at its later release.
         const paidAt = current.hold_posted_at ?? current.settled_at;
         const now = paidAt ? new Date(paidAt) : this.now();
         const previous = await this.maxAccessUntilExcluding(tx, listing.id, purchase.buyerId, purchase.id);
@@ -1627,10 +1321,6 @@ export class CommerceService {
     return listing;
   }
 
-  /**
-   * True when this listing id is the `ref` of an unreleased vendor slot.
-   * Create writes the listing then claims; if claim never ran, sell/catalogue refuse.
-   */
   private async listingHoldsLiveSlot(listingId: string, vendorId: string): Promise<boolean> {
     const rows = await this.sql<Array<{ id: string }>>`
       SELECT id FROM market.vendor_slots
@@ -1642,11 +1332,6 @@ export class CommerceService {
     return rows.length > 0;
   }
 
-  /**
-   * Vendor still listed + this listing still holds its own open slot + the
-   * listing is inside the usable stake quota (oldest open slots first).
-   * Used before claim and again immediately before ledger post (TOCTOU close).
-   */
   private async assertListingSellable(listing: ListingRecord): Promise<void> {
     const eligibility = await this.vendors.listingEligibility({ vendorId: listing.vendorId });
     if (!eligibility.listed) {
@@ -1659,7 +1344,54 @@ export class CommerceService {
       );
     }
     const entitled = await this.vendors.entitledListingRefs(listing.vendorId);
+
+    const [current] = SellableStateRow.array().parse(
+      await this.sql`
+        SELECT
+          l.status AS listing_status,
+          v.status AS vendor_status,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.released_at IS NULL
+          ) AS vendor_has_slot,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.ref = ${listing.id}
+               AND s.released_at IS NULL
+          ) AS listing_has_slot
+        FROM market.listings l
+        LEFT JOIN market.vendors v ON v.id = l.vendor_id
+        WHERE l.id = ${listing.id}
+          AND l.vendor_id = ${listing.vendorId}
+      `,
+    );
+    if (current?.listing_status === 'taken_down') {
+      throw new MarketError(MARKET_LISTING_TAKEN_DOWN, MARKET_LISTING_TAKEN_DOWN);
+    }
+    if (!current || current.listing_status !== 'active') {
+      throw new MarketError('No active listing with that id', 'market.listing_not_found');
+    }
+    if (!current.vendor_status) {
+      throw new MarketError('No vendor application for that id.', 'market.vendor_not_found');
+    }
+    if (current.vendor_status !== 'approved') {
+      throw new MarketError('Only an approved vendor can be listed.', 'market.vendor_not_approved');
+    }
+    if (!current.vendor_has_slot) {
+      throw new MarketError('An approved vendor is listed once they hold a listing slot. Claim one.', 'market.slot_required');
+    }
+    if (!current.listing_has_slot) {
+      throw new MarketError(
+        'This listing has no live slot — it cannot be sold until the vendor reclaims one',
+        'market.listing_slot_missing',
+      );
+    }
     if (!entitled.has(listing.id)) {
+      if (entitled.size === 0) {
+        throw new MarketError('Your stake no longer covers a listing slot. Stake IFC to be listed again.', 'market.stake_required');
+      }
       throw new MarketError(
         'This listing is outside the vendor stake quota — only the oldest live slots remain sellable',
         'market.listing_over_capacity',
@@ -1705,7 +1437,6 @@ export class CommerceService {
       if (!row) throw new MarketError('Purchase claim returned no row', 'market.purchase_not_written');
       return toPurchase(row);
     } catch (err) {
-      // Unique violation → load existing and compare terms.
       const existing = await this.sql<PurchaseRow[]>`
         SELECT * FROM market.purchases WHERE id = ${input.purchaseId}
       `;
@@ -1717,12 +1448,6 @@ export class CommerceService {
           JOIN market.vendors v ON v.id = l.vendor_id
          WHERE l.id = ${input.listingId}
       `;
-      // Commission bps is NOT part of the client-facing terms match: it was
-      // snapshotted on first claim. Re-drive after an env bps change must settle
-      // the original split, not stuck as purchase_conflict or re-split.
-      // Period seconds is the same kind of snapshot. A later listing period
-      // does not conflict and is not re-read.
-      // Payee and asset are the listing and vendor rows, not caller fields.
       const termsMatch =
         live !== undefined &&
         row.listing_id === input.listingId &&
@@ -1845,7 +1570,6 @@ function toPublicListing(row: ListingRow): PublicListingRecord {
   if (!Number.isInteger(count) || count < 0) {
     throw new MarketError('market.vendor_listing_count_unreadable', 'market.vendor_listing_count_unreadable');
   }
-  // Only rows `catalogueRowVisible` passed (approved seller, active row) reach here.
   return { ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), vendorListingCount: count };
 }
 

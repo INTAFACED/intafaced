@@ -9,12 +9,12 @@ import { networkLabel } from '../blockers';
 import { explorerCopy, type ExplorerTranslate } from './copy';
 import { createExplorerApi, type ExplorerAddressTxsPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type AddressTxRow = ExplorerAddressTxsPage['rows'][number];
 type Transfer = AddressTxRow['transfers'][number];
 
-/** A transfer's amount in the token's own decimals, or its raw base units when the contract did not say. No float. */
-export function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
+function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
   const { decimals, symbol, address } = transfer.token;
   const token = symbol ?? short(address);
   const amount = decimals === null ? t('rawUnits', { amount: transfer.amount }) : formatUnits(BigInt(transfer.amount), decimals);
@@ -23,10 +23,6 @@ export function transferWords(transfer: Transfer, t: ExplorerTranslate): string 
   return t('transferSelf', { amount, token });
 }
 
-/**
- * The transactions an address sent, received, or was a party to as an ERC-20 transfer (D-explorer-03), newest first, in
- * pages of the owner's list limit. Every row is the indexer's; with no answer the table keeps its columns and says why.
- */
 export function AddressTxs({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
@@ -41,7 +37,7 @@ export function AddressTxs({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrFrom'), t('hdrTo'), t('hdrStatus'), t('hdrTransfers')];
   const { resource } = txs;
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   let body: ReactNode;
   if (chain.status === 'failed')
     body = (

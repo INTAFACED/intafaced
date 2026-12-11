@@ -3,27 +3,31 @@ import { useCallback, useState, type FormEvent } from 'react';
 import type { z } from 'zod';
 import { Button, Checkbox, Field, Select, TextArea } from '@intafaced/ui/lit';
 import {
-  bankAccountClosureRowSchema as closureRowSchema,
   bankAccountClosureSchema as closureSchema,
-  bankAccountDataRowSchema as dataRowSchema,
   bankAccountDataSchema as dataSchema,
   bankAccountOnboardingSchema as onboardingSchema,
-  bankAccountRequestSchema as requestSchema,
   bankAccountRequestsSchema as requestsSchema,
   bankAccountReviewsSchema as reviewsSchema,
-  bankAccountReviewSchema as reviewSchema,
 } from '@intafaced/contracts/bank-money-room';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';
 import { Panel } from '../bank-settings/parts';
+import {
+  BANK_BANK_ACCOUNT_ANSWER_REQUEST,
+  BANK_BANK_ACCOUNT_ANSWER_REVIEW,
+  BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
+  BANK_BANK_ACCOUNT_REOPEN,
+  BANK_BANK_ACCOUNT_REQUEST_DATA,
+  BANK_BANK_ACCOUNT_ONBOARDING,
+  BANK_BANK_ACCOUNT_REQUESTS,
+  BANK_BANK_ACCOUNT_REVIEWS,
+  BANK_BANK_ACCOUNT_DATA_REQUESTS,
+} from '@intafaced/contracts/bank-bank-account-procedures';
+import { callAs } from '../../../shared/api';
+import { BANK_BANK_ACCOUNT_CLOSURE } from '@intafaced/contracts/bank-bank-account-2-procedures';
 
-/**
- * Words for the bank account room (BK-acct-05, BK-acct-06; J-bank-17): onboarding, the partner's information requests
- * and periodic reviews, closing and reopening the account, and a data-rights request. Every step, requirement, deadline,
- * cap and window comes from the bank; none is written here.
- */
 export const bankAccountCopy = defineCopy('bank-account', {
   title: 'Your bank account',
   description: 'Onboarding, requests and reviews from the bank partner, closing the account and your data.',
@@ -97,15 +101,26 @@ export const bankAccountCopy = defineCopy('bank-account', {
 type Failure = { code: string; message: string };
 type Read<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'failed'; failure: Failure };
 
-/** One bank read, re-read whenever `version` changes. */
-export function useAccountRead<T>(procedure: string, schema: z.ZodType<T>, version: number): Read<T> {
+export function useAccountRead<T>(
+  procedure: 'onboarding' | 'requests' | 'reviews' | 'closure' | 'dataRequests',
+  schema: z.ZodType<T>,
+  version: number,
+): Read<T> {
   const { api, userId, profiles } = useSession();
-  // Every bank call carries the profile in view (J-bank-01 #7); a business profile is refused, as it has no bank account here.
   const profile = profiles.active;
   const { resource } = useResource<T>(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: bankAccountCopy.t('signIn') };
-    return api.query('bank', `bankAccount.${procedure}`, { profile }, schema, { signal });
-  }, `${userId}:${profile}:bankAccount.${procedure}:${version}`);
+    if (profiles.unproved) return held();
+    return procedure === 'onboarding'
+      ? callAs(api, BANK_BANK_ACCOUNT_ONBOARDING, { profile }, schema, { signal })
+      : procedure === 'requests'
+        ? callAs(api, BANK_BANK_ACCOUNT_REQUESTS, { profile }, schema, { signal })
+        : procedure === 'reviews'
+          ? callAs(api, BANK_BANK_ACCOUNT_REVIEWS, { profile }, schema, { signal })
+          : procedure === 'closure'
+            ? callAs(api, BANK_BANK_ACCOUNT_CLOSURE, { profile }, schema, { signal })
+            : callAs(api, BANK_BANK_ACCOUNT_DATA_REQUESTS, { profile }, schema, { signal });
+  }, `${userId}:${profile}:${profiles.unproved}:bankAccount.${procedure}:${version}`);
   if (resource.status === 'loading') return { state: 'loading' };
   if (resource.status === 'ready') return { state: 'ready', data: resource.data };
   return { state: 'failed', failure: { code: resource.failure.code ?? '', message: resource.failure.message } };
@@ -113,7 +128,6 @@ export function useAccountRead<T>(procedure: string, schema: z.ZodType<T>, versi
 
 const day = (at: string | null) => (at ? at.slice(0, 10) : '');
 
-/** Reads a chosen file as base64, without the data-URL prefix. */
 function base64Of(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -201,12 +215,13 @@ function InfoRequests({ version, changed }: { version: number; changed: () => vo
       if (!file) return;
       setBusy(requestId);
       const contentBase64 = await base64Of(file);
-      const result = await api.mutate(
-        'bank',
-        'bankAccount.answerRequest',
-        { requestId, name: file.name, type: file.type || 'application/octet-stream', contentBase64, profile },
-        requestSchema,
-      );
+      const result = await api.call(BANK_BANK_ACCOUNT_ANSWER_REQUEST, {
+        requestId,
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        contentBase64,
+        profile,
+      });
       setBusy(null);
       setFailures((now) => {
         const next = { ...now };
@@ -275,12 +290,12 @@ function Reviews({ version, changed }: { version: number; changed: () => void })
     const form = event.currentTarget;
     const accurate = (form.elements.namedItem('accurate') as HTMLInputElement).checked;
     const note = (form.elements.namedItem('note') as HTMLTextAreaElement).value.trim();
-    const result = await api.mutate(
-      'bank',
-      'bankAccount.answerReview',
-      { reviewId, stillAccurate: accurate, note: note === '' ? null : note, profile },
-      reviewSchema,
-    );
+    const result = await api.call(BANK_BANK_ACCOUNT_ANSWER_REVIEW, {
+      reviewId,
+      stillAccurate: accurate,
+      note: note === '' ? null : note,
+      profile,
+    });
     setFailure(result.ok ? null : { code: result.code ?? '', message: result.message });
     changed();
   };
@@ -326,19 +341,17 @@ function Closure({ version, changed }: { version: number; changed: () => void })
     const form = event.currentTarget;
     const name = (form.elements.namedItem('destinationName') as HTMLInputElement).value.trim();
     const accountRef = (form.elements.namedItem('destinationRef') as HTMLInputElement).value.trim();
-    // The business key: this person's next closure, so a resend of the same ask is the same closure.
     const closureId = `closure-${now.closures.length + 1}`;
-    const result = await api.mutate(
-      'bank',
-      'bankAccount.requestClosure',
-      { closureId, destination: name === '' && accountRef === '' ? null : { name, accountRef }, profile },
-      closureRowSchema,
-    );
+    const result = await api.call(BANK_BANK_ACCOUNT_REQUEST_CLOSURE, {
+      closureId,
+      destination: name === '' && accountRef === '' ? null : { name, accountRef },
+      profile,
+    });
     setFailure(result.ok ? null : { code: result.code ?? '', message: result.message });
     changed();
   };
   const reopen = async () => {
-    const result = await api.mutate('bank', 'bankAccount.reopen', { profile }, closureRowSchema);
+    const result = await api.call(BANK_BANK_ACCOUNT_REOPEN, { profile });
     setFailure(result.ok ? null : { code: result.code ?? '', message: result.message });
     changed();
   };
@@ -406,9 +419,8 @@ function DataRights({ version, changed }: { version: number; changed: () => void
   const { requests } = read.data;
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // The business key: this person's next data request, so a resend of the same ask is recorded once.
     const requestId = `data-request-${requests.length + 1}`;
-    const result = await api.mutate('bank', 'bankAccount.requestData', { requestId, kind, profile }, dataRowSchema);
+    const result = await api.call(BANK_BANK_ACCOUNT_REQUEST_DATA, { requestId, kind, profile });
     setFailure(result.ok ? null : { code: result.code ?? '', message: result.message });
     changed();
   };
@@ -448,7 +460,6 @@ function DataRights({ version, changed }: { version: number; changed: () => void
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['bank-account-onboarding', 'onboardingTitle'],
   ['bank-account-requests', 'requestsTitle'],
@@ -457,7 +468,6 @@ const SECTIONS = [
   ['bank-account-data', 'dataTitle'],
 ] as const;
 
-/** `/bank/account` (BK-acct-05, BK-acct-06, J-bank-17), inside the Overview room, on its settings template. */
 export function BankAccountPage() {
   const { t } = bankAccountCopy.useCopy();
   return (
@@ -475,7 +485,6 @@ export function BankAccountPage() {
   );
 }
 
-/** `/bank/account`: the person's bank account at the partner: onboarding, requests, reviews, closure and data (J-bank-17). */
 function BankAccountRoom() {
   const { t } = bankAccountCopy.useCopy();
   const [version, setVersion] = useState(0);

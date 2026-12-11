@@ -35,8 +35,6 @@ const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const SUB: &str = "33333333-3333-4333-8333-333333333333";
 const SUB_UNLISTED: &str = "55555555-5555-4555-8555-555555555555";
 
-/// svc-ledger's balances per owner, as a test sets them; `None` is a ledger that is down.
-/// One balance: owner type, owner id, asset, kind, purpose, amount.
 type Row = (
     &'static str,
     &'static str,
@@ -101,7 +99,6 @@ fn door_on(store: Store, ledger: Balances) -> BankDoor {
     .with_partner_account(wiring)
 }
 
-/// `registerClosureCheck(app, { sql, ledger: new MemoryLedger(), secret })`.
 fn door_with(db: &TestDb, ledger: Balances) -> BankDoor {
     door_on(db.store(), ledger)
 }
@@ -147,7 +144,6 @@ fn body(user: &str, subs: &[&str], scope: Option<&str>) -> String {
     Json::Object(f).compact()
 }
 
-/// `codes(userId, subAccountIds)`: 200 and its answer.
 fn codes(b: &BankDoor, user: &str, subs: &[&str]) -> Json {
     let answer = post(b, &body(user, subs, None));
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
@@ -171,8 +167,7 @@ fn blocker_codes(answer: &Json) -> Vec<String> {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
@@ -475,16 +470,13 @@ fn refuses_a_malformed_body_with_400_and_never_an_empty_blocker_list() {
 fn counts_rows_on_a_listed_sub_account_and_ignores_an_unlisted_one() {
     let Some(db) = db() else { return };
     let b = door_with(&db, empty());
-    // Only an unlisted sub-account has an open card: nothing may appear.
     card(&db, SUB_UNLISTED, "ref-unlisted");
     assert_eq!(blockers(&codes(&b, USER, &[SUB])), "[]");
-    // The listed sub-account's card blocks; the unlisted one still does not add to the count.
     card(&db, SUB, "ref-listed");
     assert_eq!(
         blockers(&codes(&b, USER, &[SUB])),
         r#"[{"code":"active_card","count":1}]"#
     );
-    // Not listed: neither card is seen.
     assert_eq!(blockers(&codes(&b, USER, &[])), "[]");
 }
 
@@ -501,7 +493,6 @@ fn scope_sub_accounts_ignores_a_main_account_card_and_counts_the_named_sub_accou
     assert_eq!(sub(), "[]");
     card(&db, SUB, "ref-sub");
     assert_eq!(sub(), r#"[{"code":"active_card","count":1}]"#);
-    // Without the scope the main account's card still counts too.
     assert_eq!(
         blockers(&codes(&b, USER, &[SUB])),
         r#"[{"code":"active_card","count":2}]"#

@@ -1,44 +1,14 @@
 #!/usr/bin/env node
-/**
- * SERVICE TRACING — every service a compose file runs starts tracing.
- *
- * svc-mining-pool ran for months with no tracer: its entry file never called
- * `startTelemetry`, so every span it could have made went to a no-op tracer and
- * nothing said so. svc-fix, the Java gateway, had no tracing at all. The only
- * thing that ever noticed was a report-only script nobody read.
- *
- * The entry point is read from the compose `command`, because that is the file
- * that really starts (svc-mining-pool's is `dist/server.js`, not its package's
- * `main`):
- *
- *   · `node services/<svc>/dist/<file>.js` → `services/<svc>/src/<file>.ts` must
- *     call `startTelemetry(` and `registerProcessHooks(` from
- *     `@intafaced/telemetry` (comments do not count).
- *   · `java …` → the command loads the OpenTelemetry Java agent
- *     (`-javaagent:…opentelemetry-javaagent.jar`), the service's Dockerfile
- *     puts that jar in the image, and the block sets `OTEL_JAVAAGENT_ENABLED`
- *     and `OTEL_EXPORTER_OTLP_ENDPOINT`.
- *   · `/app/svc-<name>` (a Rust service's binary in its own image, built from
- *     `crates/<svc>/Dockerfile`) → `crates/<svc>/src/main.rs` must call
- *     `Telemetry::start(` (comments do not count). The same binary with a
- *     subcommand (`/app/svc-tax migrate`) runs once and exits: not checked.
- *
- * A service no compose file runs is not checked: nothing starts it.
- *
- * Usage: node tooling/ci/service-tracing.mjs
- */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NODE_EXAMPLE = 'services/svc-quant/src/index.ts';
 
-/** Code with comments removed, so a commented-out call is not a call. */
 export function stripComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
-/** Top-level services of a compose file: `{ name, block }`, `block` being the lines under the name. */
 export function composeServices(text) {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => /^services:\s*$/.test(l));
@@ -58,7 +28,6 @@ export function composeServices(text) {
   return out;
 }
 
-/** The `command` as a list, written on one line or wrapped (`[` … `]` over several lines, or `- item` lines). */
 export function commandOf(block) {
   const flow = /^ {4}command:\s*\[([^\]]*)\]/m.exec(block);
   const quoted = (text) => [...text.matchAll(/'([^']*)'|"([^"]*)"/g)].map((x) => x[1] ?? x[2]);
@@ -77,10 +46,6 @@ export function commandOf(block) {
   return null;
 }
 
-/**
- * Every untraced service, as `{ service, file, fix }`.
- * `composeFiles` is `[{ name, text }]`; `read(path)` returns a repo file's text or null.
- */
 export function untraced(composeFiles, read) {
   const failures = [];
   for (const { name: composeName, text } of composeFiles) {
@@ -136,7 +101,7 @@ export function untraced(composeFiles, read) {
           failures.push({
             service: name,
             file: composeName,
-            fix: `starts no tracing: ${problems.join('; ')}. See the svc-fix block and services/svc-fix/Dockerfile`,
+            fix: `starts no tracing: ${problems.join('; ')}. Load the OpenTelemetry Java agent in its image and set its OTEL_* environment`,
           });
         }
       }
@@ -145,7 +110,6 @@ export function untraced(composeFiles, read) {
   return failures;
 }
 
-/** A Rust service's binary as its image runs it: `/app/svc-<name>`. */
 const RUST_SERVE = /^\/app\/(svc-[a-z0-9-]+)$/;
 
 function stripDockerComments(text) {

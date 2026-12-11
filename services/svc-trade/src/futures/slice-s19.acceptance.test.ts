@@ -1,12 +1,3 @@
-/**
- * S19 futures slice — the fourteen acceptance rows, hermetic.
- *
- * Money moves only through ledger recipes. A blank haircut, cap, or mode
- * stays a refusal. TRADE_FUTURES_ENABLED is not turned on by these tests.
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -26,21 +17,24 @@ import {
   type AccountRef,
 } from '@intafaced/ledger-client';
 import { registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
-import { TradeService, type PlaceOrderInput } from '../spot/trade-service.js';
-import { installCollateralHaircutOpen } from './collateral-haircut.js';
+import { type PlaceOrderInput } from '../spot/trade-service.js';
 import { checkInsuranceBound } from './insurance-bound.js';
 import { LIQUIDATION_NOT_SCHEDULED, presentFuturesJobsHealth } from './futures-jobs-health.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { decideOpenCredit } from './haircut-credit.js';
 import { planLiquidation } from './liquidation-planner.js';
 import { memoryMarginModeSwitchAudit } from './margin-mode.js';
-import { installPositionModePlace } from './position-mode.js';
-import { FuturesError, PositionService } from './position-service.js';
-import { installPreTradeCreditPlace } from './pretrade-credit.js';
+import { FuturesError } from './position-service.js';
 import { checkMaxOrder } from './pretrade-limits.js';
 import { gateLiquidationRecipe } from './sub-account-loss.js';
+import { layeredStandIn } from '../layered.testkit.js';
+import { withCollateralHaircutOpen } from './collateral-haircut.js';
+import { bootTrade } from '../__tests__/entry.js';
+import { withPositionModePlace } from './position-mode.js';
+import { withPreTradeCreditPlace } from './pretrade-credit.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const SECRET = 's19-futures-slice-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const FEE_PAYER = '33333333-3333-4333-8333-333333333333';
@@ -323,9 +317,6 @@ describe('TRD-0218 leverage idempotency key', () => {
     expect(first.statusCode).toBe(200);
     expect(second.json()).toEqual(first.json());
     expect(seen).toEqual(['lev-same', 'lev-same']);
-    const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const setAt = src.indexOf('async setLeverage');
-    expect(src.slice(setAt, setAt + 4000)).toMatch(/claimMarginAdjustment/);
     await app.close();
   });
 
@@ -366,7 +357,7 @@ describe('TRD-0225 liquidation off is an alarm', () => {
     expect(health.alerts).toEqual([{ name: 'futures.liquidation', message: LIQUIDATION_NOT_SCHEDULED }]);
     const off = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {
@@ -402,9 +393,9 @@ describe('TRD-0289 a sibling sub-account is not the loss pot', () => {
     const plan = workedLoss();
     expect(plan.liquidate).toBe(true);
     if (!plan.liquidate) return;
-    const gate = gateLiquidationRecipe({ userId: USER, subAccountId: LOSER_SUB }, plan.recipes[0]!);
+    const gate = gateLiquidationRecipe({ userId: USER, subAccountId: LOSER_SUB }, postRecipeRequest(plan.calls[0]!).request);
     expect(gate.ok).toBe(true);
-    await ledger.post(plan.recipes[0]!);
+    await ledger.post(postRecipeRequest(plan.calls[0]!).request);
     expect(await bal(ledger, subAccountAvailable(SIBLING, ASSET))).toBe('7');
     expect(await bal(ledger, subAccountHold(SIBLING, ASSET, 'strategy'))).toBe('2');
     expect(await bal(ledger, subAccountAvailable(LOSER_SUB, ASSET))).toBe('9');
@@ -422,10 +413,6 @@ describe('TRD-0289 a sibling sub-account is not the loss pot', () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.code).toBe('trade.sub_account_loss_isolated');
     expect(await bal(ledger, subAccountAvailable(SIBLING, ASSET))).toBe('7');
-
-    const tick = readFileSync(join(here, 'liquidation-tick.ts'), 'utf8');
-    expect(tick).toMatch(/postGuarded/);
-    expect(tick).not.toMatch(/deps\.ledger\.post/);
   });
 });
 
@@ -461,9 +448,9 @@ describe('TRD-0295 maker loss is booked, house fees are not insurance', () => {
       balance: (ref) => ledger.balance(ref),
     });
     expect(bound.ok).toBe(true);
-    const gate = gateLiquidationRecipe({ userId: USER }, plan.recipes[0]!);
+    const gate = gateLiquidationRecipe({ userId: USER }, postRecipeRequest(plan.calls[0]!).request);
     expect(gate.ok).toBe(true);
-    await ledger.post(plan.recipes[0]!);
+    await ledger.post(postRecipeRequest(plan.calls[0]!).request);
     expect(await bal(ledger, positionCollateralAccount(USER, ASSET, POSITION))).toBe('0');
     expect(await bal(ledger, insuranceFund(ASSET))).toBe('0');
     expect(await bal(ledger, futuresLossSink(ASSET))).toBe('10000');
@@ -508,8 +495,8 @@ describe('TRD-0326 reduce-only ignores a blank max-order', () => {
         return { id: 'o' };
       }
     }
-    installPreTradeCreditPlace(Door as unknown as typeof TradeService);
-    const doorInstance = new Door();
+    const LayeredDoor = layeredStandIn(Door, withPreTradeCreditPlace);
+    const doorInstance = new LayeredDoor();
     const principal = { userId: USER } as Principal;
     const prevOrder = process.env.TRADE_MAX_ORDER;
     const prevPos = process.env.TRADE_MAX_POSITION;
@@ -546,8 +533,8 @@ describe('TRD-0429 TRD-0510 TRD-0517 blank haircut locks nothing', () => {
         return { id: POSITION };
       }
     }
-    installCollateralHaircutOpen(Door as unknown as typeof PositionService);
-    const doorInstance = new Door();
+    const LayeredDoor = layeredStandIn(Door, withCollateralHaircutOpen);
+    const doorInstance = new LayeredDoor();
     const prev = process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
     try {
       delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
@@ -562,9 +549,19 @@ describe('TRD-0429 TRD-0510 TRD-0517 blank haircut locks nothing', () => {
       if (prev === undefined) delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
       else process.env.TRADE_COLLATERAL_HAIRCUT_BPS = prev;
     }
-    const boot = readFileSync(join(here, '..', 'ledger-client.ts'), 'utf8');
-    expect(boot).toMatch(/installCollateralHaircut\(\)/);
   });
+
+  it('the live service opens positions through the collateral haircut layer', async () => {
+    const boot = await bootTrade(
+      {},
+      { spy: { 'futures/collateral-haircut.js': ['withCollateralHaircutOpen'], 'futures/position-mode.js': ['withPositionModeOpen'] } },
+    );
+    try {
+      expect(boot.calls.withCollateralHaircutOpen).toEqual([[boot.results.withPositionModeOpen![0]]]);
+    } finally {
+      await boot.close();
+    }
+  }, 120_000);
 });
 
 describe('TRD-0509 a published max order binds the notional', () => {
@@ -616,8 +613,8 @@ describe('TRD-0519 a futures place without a position mode', () => {
         return { id: 'o' };
       }
     }
-    installPositionModePlace(Door as unknown as typeof TradeService);
-    const doorInstance = new Door();
+    const LayeredDoor = layeredStandIn(Door, withPositionModePlace);
+    const doorInstance = new LayeredDoor();
     const ledger = new MemoryLedger();
     await fundUser(ledger, USER, '3', 'spot-bal');
     const principal = { userId: USER } as Principal;
@@ -649,8 +646,8 @@ describe('TRD-0524 staked plus a blank haircut refuses; a published haircut does
         return { id: POSITION };
       }
     }
-    installCollateralHaircutOpen(Door as unknown as typeof PositionService);
-    const doorInstance = new Door();
+    const LayeredDoor = layeredStandIn(Door, withCollateralHaircutOpen);
+    const doorInstance = new LayeredDoor();
     const prev = process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
     try {
       delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;

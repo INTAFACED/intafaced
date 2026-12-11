@@ -2,50 +2,14 @@ import { SCALE, formatAmount, parseAmount, type Amount } from '@intafaced/ledger
 import type { Sql } from 'postgres';
 import type { OrderSide } from '../spot/types.js';
 
-/**
- * Derived result of a schedule (TRD-0067, TRD-0563).
- *
- * Computed from child fills at read time. Never stored on the parent.
- * The parent type stays free of avgPrice, pnl, and notional.
- *
- * Money scale is the ledger's 18 decimal places (`SCALE` = 10^18).
- * Notional is the sum of price × quantity. price and qty are each scaled
- * by 10^18, so each product is scaled by 10^36. Those products are summed
- * with no intermediate rounding, then divided by 10^18 once.
- * When the sum is divisible by 10^18 the notional is exact.
- * When it is not, the one scale reduction rounds half-up
- * (`RESULT_ROUNDING`). That is a scale rule, not a fee and not a haircut.
- *
- * Average fill price is the unrounded scale-36 sum ÷ filled quantity, one
- * half-up reduction to 18 decimal places (`AVERAGE_FILL_PRICE_ROUNDING`).
- * Null when filled quantity is zero — never an invented price.
- *
- * Fees are the fills' own fee amounts, summed per fee asset. They are
- * never recomputed from fee bps. One fill with a blank fee asset or a
- * missing fee amount makes `feesPaid` null and `feesReason` `fee_not_recorded`.
- *
- * Shortfall is notional − arrival × filled quantity on a buy, and
- * arrival × filled quantity − notional on a sell. Both terms stay at scale
- * 36 and the difference is reduced to 18 decimals once, half-up. It is not
- * built from the rounded average, so it carries no double rounding.
- * A positive number is worse for the customer on both sides. Null, with
- * `shortfallMissing.code = missing_input`, when average or arrival is null.
- * The `fields` array names every null input.
- */
-
-export const RESULT_MONEY_DECIMALS = 18;
-export const RESULT_ROUNDING = 'half-up' as const;
-export const AVERAGE_FILL_PRICE_ROUNDING = RESULT_ROUNDING;
-
-export const ARRIVAL_NOT_RECORDED = 'arrival_not_recorded' as const;
-export const FEE_NOT_RECORDED = 'fee_not_recorded' as const;
-export const SHORTFALL_MISSING_INPUT = 'missing_input' as const;
+const ARRIVAL_NOT_RECORDED = 'arrival_not_recorded' as const;
+const FEE_NOT_RECORDED = 'fee_not_recorded' as const;
+const SHORTFALL_MISSING_INPUT = 'missing_input' as const;
 
 export interface AlgoResultFill {
   readonly price: Amount;
   readonly qty: Amount;
   readonly quoteAsset: string;
-  /** Absent or blank → the quote bucket's fees are not recorded. */
   readonly feeAsset?: string | null;
   readonly feeAmount?: Amount | null;
 }
@@ -84,27 +48,13 @@ export interface DeriveAlgoResultInput {
   readonly arrivalPrice: Amount | null;
 }
 
-/**
- * Totals for one quote asset. The production read aggregates these in SQL
- * over every child fill (no row cap), so a large schedule is not truncated.
- */
 export interface AlgoResultTotals {
   readonly quoteAsset: string;
   readonly filledQty: Amount;
-  /** Σ price×qty at scale 10^36, unrounded. */
   readonly notional36: bigint;
-  /** Per fee asset. Null when any fill has no recorded fee. */
   readonly fees: ReadonlyMap<string, Amount> | null;
 }
 
-/** Sum of price×qty reduced to 18 decimal ledger units. See file header. */
-export function notionalFromFills(fills: readonly AlgoResultFill[]): Amount {
-  let product = 0n;
-  for (const fill of fills) product += fill.price * fill.qty;
-  return reduceScale36(product);
-}
-
-/** Divide by 10^18 once, half-up (away from zero). */
 function reduceScale36(product: bigint): Amount {
   return divHalfUp(product, SCALE);
 }
@@ -121,8 +71,7 @@ function divHalfUp(numerator: bigint, denominator: bigint): bigint {
 const SCALE_36_DECIMALS = 36;
 const DECIMAL_RE = /^(-?)(\d+)(?:\.(\d+))?$/;
 
-/** Parse a Postgres numeric text at scale 10^36. More than 36 decimals refuses. */
-export function parseScale36(text: string): bigint {
+function parseScale36(text: string): bigint {
   const m = DECIMAL_RE.exec(text.trim());
   if (!m) throw new Error(`algo result: malformed numeric "${text}"`);
   const [, sign, whole, frac = ''] = m;
@@ -196,7 +145,6 @@ function quoteResult(side: OrderSide, totals: AlgoResultTotals, arrivalPrice: Am
   };
 }
 
-/** Result from per-quote totals (the SQL path). Empty totals → one zero row for `quoteAsset`. */
 export function deriveAlgoResultFromTotals(input: {
   readonly side: OrderSide;
   readonly quoteAsset: string;
@@ -213,7 +161,6 @@ export function deriveAlgoResultFromTotals(input: {
   return { quotes };
 }
 
-/** Pure result. `quoteAsset` is the parent's market quote, used when there are no fills. */
 export function deriveAlgoResult(input: DeriveAlgoResultInput): AlgoResult {
   const byQuote = new Map<string, AlgoResultFill[]>();
   for (const fill of input.fills) {
@@ -229,12 +176,6 @@ export function deriveAlgoResult(input: DeriveAlgoResultInput): AlgoResult {
   });
 }
 
-/**
- * Aggregate the caller's own fills on these child orders in SQL. Every fill
- * counts (no page cap). A child whose order row is gone simply has no fills
- * here, so one missing row does not fail the whole read. Scoped by user_id.
- * Returns null totals when there are no fills.
- */
 export async function loadAlgoChildFillTotals(
   sql: Sql,
   userId: string,

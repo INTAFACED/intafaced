@@ -1,14 +1,8 @@
 import type postgres from 'postgres';
-import { transaction, type Queryable } from '@intafaced/db';
-import {
-  LedgerError,
-  REWARD_ASSET,
-  classifyPostOutcome,
-  formatAmount,
-  parseAmount,
-  recipes,
-  type LedgerClient,
-} from '@intafaced/ledger-client';
+import { z } from 'zod';
+import { claimRow, transaction, type Queryable } from '@intafaced/db';
+import { LedgerError, REWARD_ASSET, classifyPostOutcome, formatAmount, parseAmount } from '@intafaced/ledger-client';
+import type { CampaignsLedger } from './ledger-client.js';
 import type {
   MyRiskCase,
   RiskAction,
@@ -24,39 +18,13 @@ import { CampaignsError } from './codes.js';
 import type { ParticipantSource } from './participants.js';
 import { ledgerRewardId, type GateVerdict, type PayoutSaga, type RewardGate } from './payouts.js';
 
-/**
- * The risk review of campaign rewards (J-campaigns-18, CM-abuse-fraud-01 and -02). It moves value only through one
- * ledger-client recipe, `rewardReclaim`, and only for an owed reward a person revoked.
- *
- * - Signals (`risk_signals`) are stored once by (kind, subject, account): the same signal sent twice is one row. Each
- *   account is judged on its own distinct signals only.
- * - The gate (`judge`, run by the reward saga before anything is owed or posted): an account that is not active (frozen
- *   or closed, svc-identity's) has its reward withheld with that cause; one whose signals reached the owner's threshold
- *   (`CAMPAIGNS_RISK_SIGNAL_THRESHOLD`) has it held for review (`review`, reason `risk.review`), keeping its budget place;
- *   one with any signal while the threshold is blank waits (`campaigns.risk_threshold_unset`), never paid as if the control
- *   were off. An account whose appeal was overturned passes. An account svc-identity did not answer for waits.
- * - Withholding a reward held for review keeps it `review` with reason `risk.withheld` and its budget place: no ledger call.
- * - Revoking (a disqualification) refuses while the owner's appeal window (`CAMPAIGNS_RISK_APPEAL_WINDOW_SECONDS`) is
- *   blank. It flags the account, and for each owed USDC reward whose payment has not started it moves the reward to
- *   `reclaiming` under a lock on the reward row (the payer takes the same lock before it records a payment, so of the two
- *   only one ever wins), writes the reclaim row, then posts `rewardReclaim` for the reward's amount, which is what is
- *   still owed: only the ledger's answer makes it `cancelled`. A lost answer leaves it `reclaiming`, and the next revoke
- *   posts the same key. A reward already paid to the customer's own wallet is never pulled back: the case records its
- *   amount, once per reward.
- * - An appeal is the customer's, filed once inside the window after the revocation; it is decided by an operator other
- *   than the one who revoked. Overturned, the account is unflagged and its rewards held for review are released to the
- *   saga; a reward already cancelled stays cancelled.
- */
-
 type Sql = postgres.Sql;
 
 export interface RiskOptions {
   sql: Sql;
-  ledger: LedgerClient | null;
+  ledger: CampaignsLedger | null;
   participants: ParticipantSource | null;
-  /** Owner value: how many distinct signals hold an account's rewards for review. Null: blank, which refuses. */
   threshold: number | null;
-  /** Owner value: seconds after a revocation in which the customer may appeal. Null: blank, which refuses revoking. */
   appealWindowSeconds: number | null;
   now?: () => Date;
 }
@@ -92,12 +60,12 @@ type RewardRow = {
 
 export const RISK_REVIEW = 'risk.review';
 export const RISK_WITHHELD = 'risk.withheld';
-export const RISK_REVOKED = 'risk.revoked';
+const RISK_REVOKED = 'risk.revoked';
 export const THRESHOLD_UNSET = 'campaigns.risk_threshold_unset';
 
 export class RiskService implements RewardGate {
   private readonly sql: Sql;
-  private readonly ledger: LedgerClient | null;
+  private readonly ledger: CampaignsLedger | null;
   private readonly participants: ParticipantSource | null;
   readonly threshold: number | null;
   readonly appealWindowSeconds: number | null;
@@ -113,12 +81,9 @@ export class RiskService implements RewardGate {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** The saga releases a reward an overturned appeal frees (the saga is built with this service as its gate). */
   useSaga(saga: PayoutSaga): void {
     this.saga = saga;
   }
-
-  // ── The gate ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   async judge(accountId: string): Promise<GateVerdict> {
     if (this.participants) {
@@ -140,8 +105,6 @@ export class RiskService implements RewardGate {
     return signals >= this.threshold ? 'held' : 'watching';
   }
 
-  // ── Signals ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async recordSignal(input: RiskSignalInput, actor: string): Promise<RiskSignalResult> {
     const recorded: RiskSignalResult['recorded'] = [];
     for (const accountId of [...new Set(input.accountIds)]) {
@@ -154,9 +117,6 @@ export class RiskService implements RewardGate {
     return { recorded };
   }
 
-  // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Every account with a signal, or with a reward withheld because it is not active, newest first. */
   async queue(): Promise<RiskQueue> {
     const rows = await this.sql<
       { account_id: string; kinds: RiskSignalKind[] | null; n: number; causes: string[] | null; flagged: boolean | null; last_at: Date }[]
@@ -286,9 +246,6 @@ export class RiskService implements RewardGate {
       FROM campaigns.reward_intents WHERE account_id = ${accountId} ORDER BY created_at, reward_key LIMIT 500`;
   }
 
-  // ── Decisions ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Withholds a reward held for review: it stays held with its budget place, and nothing is posted. */
   async withhold(input: { rewardKey: string; reason: string; actor: string }): Promise<RiskCase> {
     const accountId = await transaction(this.sql, async (tx) => {
       const [row] = await tx<RewardRow[]>`
@@ -312,10 +269,6 @@ export class RiskService implements RewardGate {
     return this.caseOf(accountId);
   }
 
-  /**
-   * Revokes an account's rewards. Run again, it changes nothing already decided and finishes any reclaim whose answer was
-   * lost (the same key).
-   */
   async revoke(input: { accountId: string; reason: string; actor: string }): Promise<RiskCase> {
     if (this.appealWindowSeconds === null) {
       throw new CampaignsError('campaigns.appeal_window_unset', 'Rewards cannot be revoked while the appeal window is blank');
@@ -335,7 +288,6 @@ export class RiskService implements RewardGate {
           INSERT INTO campaigns.risk_actions (account_id, action, actor, reason)
           VALUES (${input.accountId}, 'revoke', ${input.actor}, ${input.reason})`;
       }
-      // A reward already paid to the customer's own wallet is never pulled back: its amount is on the case, once.
       await tx`
         INSERT INTO campaigns.risk_actions (account_id, action, reward_key, amount, actor, reason)
         SELECT account_id, 'record_paid', reward_key, amount, ${input.actor}, 'Paid to the customer''s own wallet; not pulled back'
@@ -350,69 +302,83 @@ export class RiskService implements RewardGate {
     return this.caseOf(input.accountId);
   }
 
-  /** One owed reward: claimed for reclaiming under its row lock if no payment started, then reclaimed once. */
   private async cancelOwed(rewardKey: string, accountId: string, actor: string): Promise<void> {
-    const claimed = await transaction(this.sql, async (tx) => {
-      const [row] = await tx<RewardRow[]>`
+    const ledger = this.ledger;
+    if (!ledger) return;
+    const claimed = await claimRow(this.sql, {
+      lock: (tx) => tx<RewardRow[]>`
         SELECT reward_key, campaign_id, account_id, asset, amount::text AS amount, state, reason, form, paid_chain_tx
-        FROM campaigns.reward_intents WHERE reward_key = ${rewardKey} FOR UPDATE`;
-      if (!row) return null;
-      if (row.state === 'reclaiming') return row;
-      if (row.state !== 'owed') return null;
-      // Read after the lock: a payment the payer recorded first is seen here, and that reward is the payer's.
-      const [paying] = await tx<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM campaigns.reward_payments WHERE reward_key = ${rewardKey}`;
-      if (paying && paying.n > 0) return null;
-      await tx`
-        UPDATE campaigns.reward_intents SET state = 'reclaiming', reason = ${RISK_REVOKED}, updated_at = now()
-        WHERE reward_key = ${rewardKey} AND state = 'owed'`;
-      await tx`
-        INSERT INTO campaigns.risk_reclaims (reward_key, account_id, amount) VALUES (${rewardKey}, ${accountId}, ${row.amount})
-        ON CONFLICT (reward_key) DO NOTHING`;
-      return row;
+        FROM campaigns.reward_intents WHERE reward_key = ${rewardKey} FOR UPDATE`,
+      decide: async ([row], tx) => {
+        if (!row) return false;
+        if (row.state === 'reclaiming') return true;
+        if (row.state !== 'owed') return false;
+        const [paying] = await tx<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM campaigns.reward_payments WHERE reward_key = ${rewardKey}`;
+        if (paying && paying.n > 0) return false;
+        await tx`
+          UPDATE campaigns.reward_intents SET state = 'reclaiming', reason = ${RISK_REVOKED}, updated_at = now()
+          WHERE reward_key = ${rewardKey} AND state = 'owed'`;
+        await tx`
+          INSERT INTO campaigns.risk_reclaims (reward_key, account_id, amount) VALUES (${rewardKey}, ${accountId}, ${row.amount})
+          ON CONFLICT (reward_key) DO NOTHING`;
+        return true;
+      },
     });
     if (!claimed) return;
-    const [reclaim] = await this.sql<{ amount: string; state: string; reason: string | null }[]>`
-      SELECT amount::text AS amount, state, reason FROM campaigns.risk_reclaims WHERE reward_key = ${rewardKey}`;
-    if (!reclaim || reclaim.state === 'posted') return;
-    let txId: string;
-    try {
-      const posted = await this.ledger!.post(
-        recipes.rewardReclaim({
-          campaignId: claimed.campaign_id,
-          rewardId: ledgerRewardId(claimed.campaign_id, rewardKey),
-          caseId: `risk-${accountId}`,
-          assetId: REWARD_ASSET,
-          amount: parseAmount(reclaim.amount),
-        }),
-      );
-      txId = posted.id;
-    } catch (err) {
-      // Refused or lost: it stays reclaiming, never paid; the next revoke posts the same key.
-      const code = err instanceof LedgerError ? err.code : 'ledger.answer_lost';
-      const refused = err instanceof LedgerError && classifyPostOutcome(err) === 'refused';
-      await this.sql`
-        UPDATE campaigns.risk_reclaims SET state = ${refused ? 'refused' : 'posting'}, reason = ${code}, updated_at = now()
-        WHERE reward_key = ${rewardKey} AND state <> 'posted'`;
-      return;
-    }
-    await transaction(this.sql, async (tx) => {
-      const done = await tx`
-        UPDATE campaigns.risk_reclaims SET state = 'posted', ledger_tx_id = ${txId}, reason = NULL, updated_at = now()
-        WHERE reward_key = ${rewardKey} AND state <> 'posted'`;
-      if (done.count === 0) return;
-      await tx`
-        UPDATE campaigns.reward_intents SET state = 'cancelled', reason = ${RISK_REVOKED}, updated_at = now()
-        WHERE reward_key = ${rewardKey} AND state = 'reclaiming'`;
-      await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${rewardKey}, 'cancelled', ${RISK_REVOKED})`;
-      await tx`
-        INSERT INTO campaigns.risk_actions (account_id, action, reward_key, amount, actor, reason, ledger_tx_id)
-        VALUES (${accountId}, 'cancel', ${rewardKey}, ${reclaim.amount}, ${actor}, 'Owed and not paid: cancelled', ${txId})
-        ON CONFLICT DO NOTHING`;
+    await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT reward_key, campaign_id, state
+        FROM campaigns.reward_intents WHERE reward_key = ${rewardKey} FOR UPDATE`,
+      decide: async (rows, tx) => {
+        const [row] = z.object({ reward_key: z.string(), campaign_id: z.string(), state: z.string() }).array().parse(rows);
+        if (!row || row.state !== 'reclaiming') return;
+        const [reclaim] = z
+          .object({ amount: z.string(), state: z.string(), reason: z.string().nullable() })
+          .array()
+          .parse(
+            await tx`
+              SELECT amount::text AS amount, state, reason
+              FROM campaigns.risk_reclaims WHERE reward_key = ${rewardKey} FOR UPDATE`,
+          );
+        if (!reclaim || reclaim.state === 'posted') return;
+        let txId: string;
+        try {
+          const posted = await ledger.postRecipe({
+            recipe: 'rewardReclaim',
+            input: {
+              campaignId: row.campaign_id,
+              rewardId: ledgerRewardId(row.campaign_id, rewardKey),
+              caseId: `risk-${accountId}`,
+              assetId: REWARD_ASSET,
+              amount: formatAmount(parseAmount(reclaim.amount)),
+            },
+          });
+          txId = posted.id;
+        } catch (err) {
+          const code = err instanceof LedgerError ? err.code : 'ledger.answer_lost';
+          const refused = err instanceof LedgerError && classifyPostOutcome(err) === 'refused';
+          await tx`
+            UPDATE campaigns.risk_reclaims SET state = ${refused ? 'refused' : 'posting'}, reason = ${code}, updated_at = now()
+            WHERE reward_key = ${rewardKey} AND state <> 'posted'`;
+          return;
+        }
+        const done = await tx`
+          UPDATE campaigns.risk_reclaims SET state = 'posted', ledger_tx_id = ${txId}, reason = NULL, updated_at = now()
+          WHERE reward_key = ${rewardKey} AND state <> 'posted'`;
+        if (done.count === 0) return;
+        await tx`
+          UPDATE campaigns.reward_intents SET state = 'cancelled', reason = ${RISK_REVOKED}, updated_at = now()
+          WHERE reward_key = ${rewardKey} AND state = 'reclaiming'`;
+        await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${rewardKey}, 'cancelled', ${RISK_REVOKED})`;
+        await tx`
+          INSERT INTO campaigns.risk_actions (account_id, action, reward_key, amount, actor, reason, ledger_tx_id)
+          VALUES (${accountId}, 'cancel', ${rewardKey}, ${reclaim.amount}, ${actor}, 'Owed and not paid: cancelled', ${txId})
+          ON CONFLICT DO NOTHING`;
+      },
     });
   }
 
-  /** The customer's own appeal, once per case, inside the window after their rewards were revoked. */
   async appeal(input: { accountId: string; text: string }): Promise<MyRiskCase> {
     await transaction(this.sql, async (tx) => {
       const [c] = await tx<CaseRow[]>`SELECT * FROM campaigns.risk_cases WHERE account_id = ${input.accountId} FOR UPDATE`;
@@ -434,7 +400,6 @@ export class RiskService implements RewardGate {
     return this.mine(input.accountId);
   }
 
-  /** A second person decides the appeal: never the operator who revoked. */
   async decideAppeal(input: { accountId: string; outcome: 'upheld' | 'overturned'; reason: string; actor: string }): Promise<RiskCase> {
     const released = await transaction(this.sql, async (tx) => {
       const [c] = await tx<CaseRow[]>`SELECT * FROM campaigns.risk_cases WHERE account_id = ${input.accountId} FOR UPDATE`;
@@ -454,10 +419,13 @@ export class RiskService implements RewardGate {
         VALUES (${input.accountId}, 'appeal_decided', ${input.actor}, ${`${input.outcome}: ${input.reason}`})`;
       if (input.outcome === 'upheld') return [];
       await tx`UPDATE campaigns.risk_cases SET flagged = false, updated_at = now() WHERE account_id = ${input.accountId}`;
-      const freed = await tx<{ reward_key: string }[]>`
+      const freed = await tx<{ reward_key: string; hold_until: Date | null }[]>`
         UPDATE campaigns.reward_intents SET state = 'qualified', reason = NULL, updated_at = now()
-        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key`;
+        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key, hold_until`;
+      const now = this.now();
       for (const f of freed) {
+        const holdStillRunsToItsOwnCheck = f.hold_until !== null && f.hold_until > now;
+        if (holdStillRunsToItsOwnCheck) continue;
         await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${f.reward_key}, 'released')`;
       }
       return freed.map((f) => f.reward_key);

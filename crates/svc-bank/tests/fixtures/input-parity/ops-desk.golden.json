@@ -126,7 +126,12 @@
     "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"windowHours\"],\"message\":\"Invalid input: expected number, received string\"}]",
     "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"windowHours\"],\"message\":\"Invalid input: expected number, received boolean\"}]",
     "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"windowHours\"],\"message\":\"Invalid input: expected number, received array\"}]",
-    "issues [{\"code\":\"too_small\",\"minimum\":-9007199254740991,\"note\":\"Integers must be within the safe integer range.\",\"origin\":\"int\",\"inclusive\":true,\"path\":[\"windowHours\"],\"message\":\"Too small: expected int to be >=-9007199254740991\"}]"
+    "issues [{\"code\":\"too_small\",\"minimum\":-9007199254740991,\"note\":\"Integers must be within the safe integer range.\",\"origin\":\"int\",\"inclusive\":true,\"path\":[\"windowHours\"],\"message\":\"Too small: expected int to be >=-9007199254740991\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"from\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"to\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "ok {\"from\":\"2026-11-01T00:00:00.000Z\",\"to\":\"2026-11-02T00:00:00.000Z\"}",
+    "ok {\"from\":\"2026-11-01T00:00:00+08:00\",\"to\":\"2026-11-02T00:00:00Z\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"datetime\",\"pattern\":\"/^(?:(?:\\\\d\\\\d[2468][048]|\\\\d\\\\d[13579][26]|\\\\d\\\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\\\d|30)|(?:02)-(?:0[1-9]|1\\\\d|2[0-8])))T(?:(?:[01]\\\\d|2[0-3]):[0-5]\\\\d:[0-5]\\\\d(?:\\\\.\\\\d+)?(?:Z|([+-](?:[01]\\\\d|2[0-3]):[0-5]\\\\d)))$/\",\"path\":[\"from\"],\"message\":\"Invalid ISO datetime\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"to\"],\"message\":\"Invalid input: expected string, received null\"}]"
   ],
   "bases": [
     "{}",
@@ -967,6 +972,15 @@
     ["ops.transferHealth", [14, ["windowHours"], "-9007199254740992"], 126],
     ["ops.transferHealth", [14, ["windowHours"], "1e+21"], 50],
     ["ops.transferHealth", [14, ["windowHours"], "1e-7"], 48],
-    ["ops.transferHealth", [14, ["windowHours"], "\"5\""], 123]
+    ["ops.transferHealth", [14, ["windowHours"], "\"5\""], 123],
+    ["ops.partnerPayInRecon", null, 14],
+    ["ops.partnerPayInRecon", "null", 1],
+    ["ops.partnerPayInRecon", "7", 2],
+    ["ops.partnerPayInRecon", "{}", 127],
+    ["ops.partnerPayInRecon", "{\"from\":\"2026-11-01T00:00:00.000Z\",\"to\":\"2026-11-02T00:00:00.000Z\"}", 5],
+    ["ops.partnerPayInRecon", "{\"from\":\"2026-11-01T00:00:00+08:00\",\"to\":\"2026-11-02T00:00:00Z\"}", 5],
+    ["ops.partnerPayInRecon", "{\"from\":\"not-a-date\",\"to\":\"2026-11-02T00:00:00.000Z\"}", 130],
+    ["ops.partnerPayInRecon", "{\"from\":\"2026-11-01T00:00:00.000Z\",\"to\":null}", 131],
+    ["ops.partnerPayInRecon", "{\"from\":\"2026-11-01T00:00:00.000Z\",\"to\":\"2026-11-02T00:00:00.000Z\",\"extra\":1}", 18]
   ]
 }

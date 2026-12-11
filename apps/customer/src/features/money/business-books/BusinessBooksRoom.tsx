@@ -1,8 +1,8 @@
 // volt-room: /bank/business/books
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { z, ZodType } from 'zod';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   BUSINESS_BOOK_FORMATS,
   businessBookLinesSchema,
@@ -23,18 +23,11 @@ import {
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 } from '@intafaced/contracts/bank-business-books-procedures';
+import { callAs, type AppProcedure } from '../../../shared/api';
 
-/**
- * A business keeps its books in order (J-bank-23; BK-bexp-03, BK-bexp-04, BK-bexp-05), on the flow template.
- *
- * `/bank/business/books`: in Business mode, the business picked in the account menu. Every line is the partner bank's
- * own record of the business's account. Connecting accounting software needs `vendor.accounting`, switched off in this
- * build: the record is kept, and the bank feed downloads as a file. A rule "payee contains … sets …" is tested before it
- * is saved; lines are coded one at a time or in bulk, with GL codes. A month's statement downloads in CSV, MT940,
- * CAMT.053 and QIF, each checked by the bank against the partner's own statement. A month further back than the partner's
- * strong customer authentication age asks for a fresh confirmation first. Every check is the bank's.
- */
 const copy = defineCopy('money.business-books', {
   title: 'Books and statements',
   description: 'Code your lines, export statements and connect accounting',
@@ -105,15 +98,14 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
-function useBank<S>(procedure: string, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
+function useBank<S>(procedure: AppProcedure, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
   const { api, userId } = useSession();
   const read = useResource<S>(
     (signal) =>
       userId && input !== null
-        ? api.query('bank', procedure, input, schema, { signal })
+        ? callAs(api, procedure, input, schema, { signal })
         : Promise.resolve({ ok: false as const, reason: 'unauthorized' as const, message: '' }),
-    `books:${procedure}:${userId ?? 'out'}:${base}:${rev}`,
+    `books:${procedure.path}:${userId ?? 'out'}:${base}:${rev}`,
   );
   const kept = useRef<{ base: string; data: S } | null>(null);
   const keyed = `${userId ?? 'out'}:${base}`;
@@ -126,7 +118,6 @@ function useBank<S>(procedure: string, input: unknown, schema: ZodType<S>, base:
 
 const ready = <S,>(r: Resource<S>): S | null => (r.status === 'ready' ? r.data : null);
 
-/** The month `YYYY-MM` as the period the bank reads: its first instant, and the next month's first (exclusive). */
 function monthPeriod(month: string): { from: string; to: string } {
   const [y, m] = month.split('-').map(Number) as [number, number];
   return { from: new Date(Date.UTC(y, m - 1, 1)).toISOString(), to: new Date(Date.UTC(y, m, 1)).toISOString() };
@@ -144,14 +135,19 @@ function save(file: BusinessBookStatement) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** `/bank/business/books`. */
 export function BusinessBooksRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
   const business = profiles.business;
   const accountId = business?.accountId ?? null;
   const [rev, setRev] = useState(0);
-  const overview = useBank('businessBooks.overview', accountId ? { accountId } : null, businessBooksOverviewSchema, accountId ?? '-', rev);
+  const overview = useBank(
+    BANK_BUSINESS_BOOKS_OVERVIEW,
+    accountId ? { accountId } : null,
+    businessBooksOverviewSchema,
+    accountId ?? '-',
+    rev,
+  );
   let state: RoomState = { kind: 'ready' };
   if (!userId)
     state = {
@@ -196,7 +192,7 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const p = monthPeriod(month);
-  const lines = useBank('businessBooks.lines', { accountId, ...p }, businessBookLinesSchema, `${accountId}:${month}`, rev);
+  const lines = useBank(BANK_BUSINESS_BOOKS_LINES, { accountId, ...p }, businessBookLinesSchema, `${accountId}:${month}`, rev);
   const items = ready(lines.resource)?.items ?? [];
   const admin = o.permissions.includes('manage_team');
   const bookkeeper = o.permissions.includes('export');
@@ -235,19 +231,17 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
           {t('refusedTitle')}: {failed.message}
         </p>
       ) : null}
-      <label className="lt-field">
-        <span>{t('month')}</span>
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => {
-            if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-              setMonth(e.target.value);
-              setSelected([]);
-            }
-          }}
-        />
-      </label>
+      <TextField
+        label={t('month')}
+        type="month"
+        value={month}
+        onChange={(value) => {
+          if (/^\d{4}-\d{2}$/.test(value)) {
+            setMonth(value);
+            setSelected([]);
+          }
+        }}
+      />
 
       <Section id="accounting" title={t('accountingTitle')}>
         {o.connection ? (
@@ -380,10 +374,9 @@ function Line({
       data-coded-by={l.codedBy ?? ''}
     >
       {selectable ? (
-        <label className="money-check">
-          <input type="checkbox" aria-label={t('select', { id: l.id })} checked={checked} onChange={(e) => onToggle(e.target.checked)} />
-          <span>{t('pick')}</span>
-        </label>
+        <Checkbox className="money-check" aria-label={t('select', { id: l.id })} checked={checked} onCheckedChange={onToggle}>
+          {t('pick')}
+        </Checkbox>
       ) : null}{' '}
       <span>{l.bookedAt.slice(0, 10)}</span> <span>{l.payee}</span> <span>{`${l.amount} ${asset}`}</span>{' '}
       <span>
@@ -462,18 +455,9 @@ function RuleForm({
         );
       }}
     >
-      <label className="lt-field">
-        <span>{t('payeeContains')}</span>
-        <input value={text} onChange={(e) => (setText(e.target.value), setTested(null))} required maxLength={80} />
-      </label>
-      <label className="lt-field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} required maxLength={60} />
-      </label>
-      <label className="lt-field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
+      <TextField label={t('payeeContains')} value={text} onChange={(value) => (setText(value), setTested(null))} required maxLength={80} />
+      <TextField label={t('category')} value={category} onChange={setCategory} required maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
       <Button
         tone="primary"
         type="button"
@@ -548,14 +532,8 @@ function BulkForm({
       }}
     >
       <h3>{t('bulkTitle')}</h3>
-      <label className="lt-field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
-      </label>
-      <label className="lt-field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
+      <TextField label={t('category')} value={category} onChange={setCategory} maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
       <Button tone="primary" type="submit" disabled={busy || selected.length === 0 || (!category.trim() && !gl.trim())}>
         {t('bulk', { count: String(selected.length) })}
       </Button>
@@ -583,7 +561,6 @@ function Statements({
   t: T;
 }) {
   const { api } = useSession();
-  // One export id for the month: a fresh confirmation is bound to it and the exact period, and covers all four formats.
   const [exportId] = useState(() => crypto.randomUUID());
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
   const [files, setFiles] = useState<BusinessBookStatement[]>([]);

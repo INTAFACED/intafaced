@@ -1,4 +1,4 @@
-import { useEffect, useRef, useReducer, type FormEvent } from 'react';
+import { useRef, useReducer, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { MAX_INPUT_LENGTH, singleFlight } from '../../shared/password';
@@ -6,11 +6,9 @@ import { passwordCopy } from '../../shared/password-copy';
 import { changeIssue, changeReducer, initialChange } from './change-password';
 import { changePasswordCopy } from './change-password-copy';
 import { IDENTITY_AUTH_CHANGE_PASSWORD } from '@intafaced/contracts/identity-auth-procedures';
+import { useMounted } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
-/**
- * The change-password card in Security. Passwords are read from the form when it is sent and cleared straight
- * after; they are never held in state, storage or logs.
- */
 export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = changePasswordCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
@@ -19,18 +17,10 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
   const owner = useRef(userId);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
+  useLifetime(() => abort.current?.abort());
   owner.current = userId;
-  useEffect(() => {
-    mounted.current = true;
-    const controller = new AbortController();
-    abort.current = controller;
-    return () => {
-      mounted.current = false;
-      controller.abort();
-    };
-  }, []);
 
   function wipe(...names: string[]) {
     for (const name of names) {
@@ -55,15 +45,16 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
     const startedFor = userId;
     const answered = await flight.run(async () => {
       dispatch({ type: 'submit', issue: null });
+      const controller = new AbortController();
+      abort.current = controller;
       return api.call(
         IDENTITY_AUTH_CHANGE_PASSWORD,
         { currentPassword: current, newPassword: next },
         {
-          signal: abort.current?.signal,
+          signal: controller.signal,
         },
       );
     });
-    // Whatever the answer, nothing typed stays in the page: the person retypes after a refusal.
     wipe('current-password', 'new-password', 'confirm-password');
     if (!answered || !mounted.current || owner.current !== startedFor) return;
     dispatch({ type: 'answered', result: answered });

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,12 +12,6 @@ import { CampaignsError } from './codes.js';
 import { PayoutSaga } from './payouts.js';
 import { TaskService } from './tasks.js';
 import { VoucherService, voucherRewardKeyOf, type AttemptLimits } from './vouchers.js';
-
-/**
- * Vouchers against real Postgres and the in-memory reference ledger (J-campaigns-08, CM-vouchers-coupons-01). Every
- * money test ends with the invariant: what the posted voucher redemptions say was paid is exactly what the customers
- * hold, the pot paid exactly that, every ledger key is a redemption's own, and no voucher used more than its face value.
- */
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -66,7 +61,6 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
   endsAt: new Date(Date.now() + 30 * 24 * HOUR).toISOString(),
   participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
   budget: { asset: 'USDT', limit: '100' },
-  // TEST limits: wide enough that only a test about limits meets them.
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
   reward: { asset: 'USDT', amount: '10' },
   vouchers: { claimBy: later(24 * HOUR), useBy: later(48 * HOUR) },
@@ -99,7 +93,6 @@ let saga: PayoutSaga;
 let limits: AttemptLimits | null;
 const ADDRESS = '203.0.113.7';
 
-/** The reward pot, funded from earned trade fees as svc-campaigns funds it. */
 async function fundPot(amount: string) {
   await book.post(
     recipes.deposit({ userId: FUNDER, assetId: 'USDT', amount: parseAmount(amount), rail: 'test', railRef: `fees-${amount}` }),
@@ -121,7 +114,6 @@ async function fundPot(amount: string) {
 
 const free = async (userId: string) => (await book.balance(userAvailable(userId, 'USDT'))).amount;
 
-/** Posted redemptions are exactly what customers hold and what left the pot; no voucher used past its face value. */
 async function reconciles(potFunded: bigint) {
   const paid = await db!.sql<{ amount: string; reward_key: string }[]>`
     SELECT amount::text AS amount, reward_key FROM campaigns.reward_intents WHERE state = 'posted'`;
@@ -155,7 +147,7 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -181,7 +173,6 @@ if (!db) {
           campaigns().create({ definition: definition({ vouchers: { claimBy: later(2 * HOUR), useBy: later(HOUR) } }), actor: A }),
         ),
       ).toBe('campaigns.voucher_window_invalid');
-      // A code another campaign issued refuses: a customer types the code alone.
       const other = await live();
       expect(await code(campaigns().issueVoucher({ campaignId: other.id, code: 'TEST-ONE', actor: A }))).toBe(
         'campaigns.voucher_code_taken',
@@ -232,7 +223,6 @@ if (!db) {
       expect(wrong).toEqual(held);
       expect(wrong.code).toBe('campaigns.voucher_invalid');
       expect(await answer(vouchers.validate({ code: 'TEST-HELD', accountId: ME, source: ADDRESS }))).toEqual(wrong);
-      // Past its claim-by, a free code reads the same way.
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-LATE', actor: A });
       clock = new Date(Date.now() + 25 * HOUR);
       expect(await answer(vouchers.claim({ code: 'TEST-LATE', accountId: ME, source: ADDRESS }))).toEqual(wrong);
@@ -243,14 +233,12 @@ if (!db) {
       const c = await live();
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-PART', actor: A });
       const v = await vouchers.claim({ code: 'TEST-PART', accountId: ME, source: ADDRESS });
-      // Someone else cannot redeem it.
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: YOU }))).toBe('campaigns.voucher_invalid');
       const [one, two] = await Promise.all([
         vouchers.redeem({ voucherId: v.id, amount: '2.5', sequence: 1, accountId: ME }),
         vouchers.redeem({ voucherId: v.id, amount: '2.5', sequence: 1, accountId: ME }),
       ]);
       expect([one.created, two.created].sort()).toEqual([false, true]);
-      // Both answers name the one redemption; the duplicate may be read before the first one's post lands.
       expect(one.redemption.reward.rewardKey).toBe(voucherRewardKeyOf(v.id, ME, 1));
       expect(await book.getTxByKey(`reward:voucher:${v.id}:${ME}:1`)).not.toBeNull();
       expect(two.redemption.reward.rewardKey).toBe(one.redemption.reward.rewardKey);
@@ -312,9 +300,7 @@ if (!db) {
       const v = await vouchers.claim({ code: 'TEST-EXPIRE', accountId: ME, source: ADDRESS });
       await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME });
       clock = new Date(Date.now() + 49 * HOUR);
-      // Before any sweep, the use-by alone refuses.
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.voucher_expired');
-      // A read already shows it expired, and writes nothing: the sweep marks it.
       const [read] = (await vouchers.mine({ accountId: ME })).vouchers;
       expect(read).toMatchObject({ state: 'expired', expiredAt: null });
       expect(await vouchers.expire()).toBe(1);
@@ -326,7 +312,6 @@ if (!db) {
         SELECT count(*)::int AS n FROM campaigns.audit_log WHERE action = 'campaign.voucher.expire'`) as unknown as [{ n: number }];
       expect(n).toBe(1);
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.voucher_expired');
-      // The first redemption, asked again, still returns its answer.
       expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).created).toBe(false);
       await reconciles(parseAmount('50'));
     });
@@ -346,12 +331,10 @@ if (!db) {
       expect(await code(vouchers.redeem({ voucherId: yours.id, amount: '1', sequence: 2, accountId: YOU }))).toBe(
         'campaigns.redemption_limit_reached',
       );
-      // The period passes: my own limit opens again, the campaign's total does not.
       await db.sql`UPDATE campaigns.reward_intents SET created_at = now() - interval '2 hours' WHERE account_id = ${ME}`;
       expect(await code(vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 3, accountId: ME }))).toBe(
         'campaigns.redemption_limit_reached',
       );
-      // A campaign live from before limits existed, its limit blank: it pays nothing, by name.
       await db.sql`UPDATE campaigns.campaigns SET limits = NULL WHERE id = ${c.id}`;
       expect(await code(vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 3, accountId: ME }))).toBe(
         'campaigns.per_customer_limit_unset',
@@ -376,6 +359,25 @@ if (!db) {
       await reconciles(parseAmount('50'));
     });
 
+    it('on a campaign with participation rules, a frozen account’s redemption is still withheld, and the rules still refuse one they leave out (#10262)', async () => {
+      await fundPot('50');
+      const c = await live({ participation: { exclusions: ['business'], regionScope: 'platform', restrictedRegions: null } });
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-FROZEN-RULES', actor: A });
+      const v = await vouchers.claim({ code: 'TEST-FROZEN-RULES', accountId: ME, source: ADDRESS });
+      people.set(ME, person(ME, { status: 'frozen' }));
+      const answer = await vouchers.redeem({ voucherId: v.id, amount: '4', sequence: 1, accountId: ME }).then(
+        (held) => ({ refused: null, held }),
+        (e: CampaignsError) => ({ refused: e.code, held: null }),
+      );
+      expect(answer.refused).toBeNull();
+      const held = answer.held!;
+      expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
+      expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
+      expect(await book.getTxByKey(`reward:${held.redemption.reward.rewardKey}`)).toBeNull();
+      people.set(ME, person(ME, { status: 'frozen', accountType: 'business' }));
+      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.not_eligible');
+    });
+
     it('a frozen account’s redemption is withheld before any ledger call and uses nothing of the voucher', async () => {
       await fundPot('50');
       const c = await live();
@@ -390,7 +392,6 @@ if (!db) {
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe(
         'campaigns.participant_unread',
       );
-      // Active again, the next use pays.
       people.set(ME, person(ME));
       expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME })).redemption.reward.state).toBe('posted');
       await reconciles(parseAmount('50'));
@@ -400,19 +401,15 @@ if (!db) {
       const c = await live();
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-LIMIT', actor: A });
       limits = { perAccount: 2, perAddress: 3, windowSeconds: 3600 };
-      // Two wrong guesses use my two; the real code then refuses too, and the generic answer was never a free try.
       expect(await code(vouchers.validate({ code: 'TEST-NOPE1', accountId: ME, source: ADDRESS }))).toBe('campaigns.voucher_invalid');
       expect(await code(vouchers.claim({ code: 'TEST-NOPE2', accountId: ME, source: ADDRESS }))).toBe('campaigns.voucher_invalid');
       expect(await code(vouchers.claim({ code: 'TEST-LIMIT', accountId: ME, source: '198.51.100.1' }))).toBe(
         'campaigns.attempt_limit_reached',
       );
-      // Another account on the same address has one left there, then the address is spent.
       expect((await vouchers.validate({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS })).claimable).toBe(true);
       expect(await code(vouchers.claim({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS }))).toBe('campaigns.attempt_limit_reached');
-      // The window passes: counting starts again.
       clock = new Date(Date.now() + 2 * HOUR);
       expect((await vouchers.claim({ code: 'TEST-LIMIT', accountId: YOU, source: ADDRESS })).state).toBe('claimed');
-      // Rows older than the window are pruned; the ones inside it stay counted.
       expect(await vouchers.pruneAttempts()).toBe(3);
       expect(await vouchers.pruneAttempts()).toBe(0);
       const [{ n }] = (await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.voucher_attempts`) as unknown as [

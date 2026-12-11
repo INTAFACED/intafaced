@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { fetchCustomerCard } from '@/lib/support/browser';
 import type { SupportCustomerView } from '@/lib/support/types';
 
-/** What the card says about the account: svc-identity's state when it was read, else "unread" — never a guessed "active". */
-export function accountWords(view: SupportCustomerView | null): { state: string; why: string | null; code: string | null } {
+function accountWords(view: SupportCustomerView | null): { state: string; why: string | null; code: string | null } {
   if (!view) return { state: 'unread', why: 'The console could not reach svc-support for the account.', code: null };
   const a = view.account;
   if (a.kind === 'failed') return { state: 'unread', why: a.message, code: a.code ?? null };
@@ -20,19 +20,13 @@ export function accountWords(view: SupportCustomerView | null): { state: string;
   return { state: a.data.state.status, why: null, code: null };
 }
 
-/** What the card says about the related order: the orders the desk linked, "none" only when it read none, else "unread". */
-export function orderWords(view: SupportCustomerView | null): { order: string; why: string | null; code: string | null } {
+function orderWords(view: SupportCustomerView | null): { order: string; why: string | null; code: string | null } {
   if (!view) return { order: 'unread', why: 'The console could not reach svc-support for the related orders.', code: null };
   if (view.orders.kind === 'failed') return { order: 'unread', why: view.orders.message, code: view.orders.code ?? null };
   if (view.orders.data.length === 0) return { order: 'none', why: 'This request names no order.', code: null };
   return { order: view.orders.data.join(', '), why: null, code: null };
 }
 
-/**
- * CUSTOMER — the account behind the request, read through svc-support when the request is opened. svc-support takes the
- * account from the request itself, so the card cannot be pointed at anyone else, and it records the read in the
- * request's history.
- */
 export function CustomerCard({ ticketId }: { ticketId: string }) {
   const [view, setView] = useState<SupportCustomerView | null>(null);
   const [reading, setReading] = useState(true);
@@ -48,9 +42,7 @@ export function CustomerCard({ ticketId }: { ticketId: string }) {
     }
   }, [ticketId]);
 
-  useEffect(() => {
-    void read();
-  }, [read]);
+  useResource(() => read(), `support-customer:${ticketId}`);
 
   const words = accountWords(view);
   const related = orderWords(view);

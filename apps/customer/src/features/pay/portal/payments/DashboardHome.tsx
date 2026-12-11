@@ -73,11 +73,6 @@ export function LayoutDashboard({
   );
 }
 
-/**
- * `/pay/merchant` on the overview template: the balance is the hero, the owner's money actions the actions, a pause the
- * needs-you slot; the period figures, pending settlement and the folding volume and insights are the sections; recent
- * payments, the account and the three home panels sit beside them.
- */
 export function LayoutDashboardView({
   frame,
   merchant,
@@ -100,7 +95,6 @@ export function LayoutDashboardView({
   halts?: ReactNode;
   activity?: ReactNode;
   tier?: ReactNode;
-  /** Refunds made in the period, worked out from the refunds list. Left out when no list is wired (tests, quiet accounts). */
   issued?: (when: MetricPreset) => ReactNode;
   panels?: ReactNode;
 }) {
@@ -271,8 +265,7 @@ export function LayoutDashboardView({
 }
 
 const WHEN = { today: 'today', rolling_7d: '7d', rolling_30d: '30d' } as const;
-/** Each tile names its period and opens the list with that same period and filter in the address. */
-export function MetricStrip({ snap, period, when, issued }: { snap: Snapshot; period: string; when: MetricPreset; issued?: ReactNode }) {
+function MetricStrip({ snap, period, when, issued }: { snap: Snapshot; period: string; when: MetricPreset; issued?: ReactNode }) {
   const { t } = c.useCopy();
   const key = WHEN[when];
   const range = dateRange(key, Date.now());

@@ -1,11 +1,3 @@
-/**
- * Support desk staff and idempotent assignment commands.
- *
- * Roles: `lead` may appoint and assign a ticket to another staff member.
- * `agent` may claim and unclaim only their own ticket. The first appointment
- * may be made by any support:ops caller, and it must be a lead, so the desk
- * is not stuck with nobody who can appoint the next person.
- */
 import type { Sql } from 'postgres';
 
 export type StaffRole = 'agent' | 'lead';
@@ -17,7 +9,6 @@ export interface StaffMember {
   readonly role: StaffRole;
   readonly appointedBy: string;
   readonly appointedAt: string;
-  /** As last set. The service folds in the heartbeat window when it is set. */
   readonly availability: StaffAvailability;
   readonly availabilitySetAt: string | null;
   readonly lastHeartbeatAt: string | null;
@@ -40,11 +31,6 @@ export interface StaffBook {
   list(): Promise<StaffMember[]>;
   get(userId: string): Promise<StaffMember | null>;
   appoint(input: { userId: string; role: StaffRole; by: string; at: string }): Promise<StaffMember>;
-  /**
-   * Stores the value and appends one log row, unless the stored value is
-   * already that value (then nothing is written). A heartbeat is stamped
-   * when `heartbeat` is true. Returns null when the user is not staff.
-   */
   setAvailability(input: {
     userId: string;
     value: StaffAvailability;
@@ -53,14 +39,12 @@ export interface StaffBook {
     at: string;
     heartbeat: boolean;
   }): Promise<StaffMember | null>;
-  /** Stamps the last heartbeat. Returns null when the user is not staff. */
   heartbeat(userId: string, at: string): Promise<StaffMember | null>;
-  /** The availability log, oldest first: one row per change, with who made it and the reason. */
   availabilityHistory(userId?: string): Promise<AvailabilityLogEntry[]>;
-  /** Same key and fingerprint returns the stored value. A different fingerprint refuses. */
   begin(key: string, fingerprint: string): Promise<'new' | 'replay'>;
   save<T>(key: string, value: T): Promise<void>;
   read<T>(key: string): Promise<T | null>;
+  release(key: string, fingerprint: string): Promise<void>;
 }
 
 export class MemoryStaffBook implements StaffBook {
@@ -147,6 +131,11 @@ export class MemoryStaffBook implements StaffBook {
     const prior = this.commands.get(key);
     if (!prior || prior.value === undefined) return null;
     return prior.value as T;
+  }
+
+  async release(key: string, fingerprint: string): Promise<void> {
+    const prior = this.commands.get(key);
+    if (prior && prior.fingerprint === fingerprint && prior.value === undefined) this.commands.delete(key);
   }
 }
 
@@ -272,6 +261,13 @@ export class SqlStaffBook implements StaffBook {
     const value = rows[0]?.result;
     if (value === null || value === undefined) return null;
     return value as T;
+  }
+
+  async release(key: string, fingerprint: string): Promise<void> {
+    await this.sql`
+      DELETE FROM support.desk_commands
+      WHERE idempotency_key = ${key} AND fingerprint = ${fingerprint} AND result IS NULL
+    `;
   }
 }
 

@@ -1,5 +1,5 @@
 import './payments.css';
-import { Button } from '@intafaced/ui';
+import { ButtonLink } from '@intafaced/ui/lit';
 import { Requires } from '../access/MerchantAccess';
 import { WithAccount } from '../access/WithAccount';
 import { extensionCopy, paymentsCopy, portalCopy, w3cCopy } from './copy';
@@ -18,15 +18,14 @@ import { SubscriptionsRoom } from './SubscriptionList';
 import { CheckoutSettingsRoom } from './CheckoutSettings';
 
 const link = (href: string, label: string, variant: 'primary' | 'secondary' = 'secondary') => (
-  <Button variant={variant} nativeButton={false} role="link" render={<a href={href} />}>
+  <ButtonLink tone={variant} href={href}>
     {label}
-  </Button>
+  </ButtonLink>
 );
 const t = portalCopy.t;
 const c = w3cCopy.t;
 const e = extensionCopy.t;
 
-/** `/pay/subscriptions` and `/pay/subscriptions/:subscriptionId` on the record-list template (`./SubscriptionList`). */
 const subscriptions: RoomDef = {
   header: (route) => ({
     title: e(route.room === 'subscription' ? 'subscriptionTitle' : 'subscriptionsTitle'),
@@ -69,7 +68,6 @@ const invoices: RoomDef = {
       <InvoicesRoom portal={portal} />
     ),
 };
-/** `/pay/links` and `/pay/links/:linkId` on the record-list template (`./LinkList`), which draws their heading. */
 const links: RoomDef = {
   header: (route) =>
     route.room === 'links'

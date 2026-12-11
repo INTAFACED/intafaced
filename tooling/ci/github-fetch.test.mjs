@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { githubFetch, parseIncluded } from './github-fetch.mjs';
+import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Runs `fn` with no token in the env and a stand-in `gh` on PATH that records its arguments and stdin. */
 async function withFakeGh(reply, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
   const log = join(dir, 'log.json');
@@ -61,10 +60,6 @@ test('#3160: with no token a call goes through gh, which signs in itself; no tok
   });
 });
 
-// The past mistake (project-state#3160): a tooling/ci script that called GitHub with fetch and its own GH_TOKEN, so a
-// person ran it by hand as `GH_TOKEN=$(gh auth token) node ...`, which the machine's deny rule refuses. Moved to
-// githubFetch: journey-seal, journeys-revive, ci-jobs-seal, journey-touch, main-first, review-marker. Not yet moved
-// (this list only shrinks; a script leaves it when it calls githubFetch):
 const NOT_YET = new Set([
   'app-token.mjs',
   'bisect-main.mjs',
@@ -78,7 +73,6 @@ const NOT_YET = new Set([
   'test-judge.mjs',
 ]);
 
-/** A script that names the GitHub API and calls the global fetch itself. */
 export const callsGithubWithFetch = (text) => text.includes('https://api.github.com') && /(^|[^.\w])fetch\(/m.test(text);
 
 test('#3160: a tooling/ci script calls GitHub through githubFetch (github-fetch.mjs), never fetch with its own token', () => {
@@ -96,4 +90,56 @@ test("#3160 replayed: main's journey-seal.mjs, before the move, fails the check"
   const before = 'const poster = (token) => async (path) => {\n  const res = await fetch(`https://api.github.com${path}`, {';
   assert.equal(callsGithubWithFetch(before), true);
   assert.equal(callsGithubWithFetch(before.replace('await fetch(', 'await githubFetch(')), false);
+});
+
+async function withAnswers(statuses, fn) {
+  const real = globalThis.fetch;
+  const env = { ...process.env };
+  const asked = [];
+  const slept = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    const status = statuses.shift();
+    return new Response(status === 200 ? '{"ok":true}' : '{\n  "message": "Server Error"\n}', { status });
+  };
+  process.env.GH_TOKEN = 'test-token-not-real';
+  try {
+    await fn({ asked, slept, sleep: async (ms) => void slept.push(ms) });
+  } finally {
+    globalThis.fetch = real;
+    process.env = env;
+  }
+}
+
+const JOBS = 'https://api.github.com/repos/INTAFACED/intafaced/actions/runs/46449685146/jobs?filter=latest&per_page=30&page=1';
+
+test('#2548: a read that GitHub answers 502 is asked again after a wait, replayed on the seal of run 46454204163', async () => {
+  await withAnswers([502, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch(JOBS, {}, { sleep });
+    assert.equal(res.status, 200);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(slept, [SERVER_ERROR_WAITS_MS[0]]);
+  });
+  await withAnswers([502, 503, 504, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch(JOBS, { method: 'GET' }, { sleep });
+    assert.equal(res.status, 504);
+    assert.equal(asked.length, 1 + SERVER_ERROR_WAITS_MS.length);
+    assert.deepEqual(slept, SERVER_ERROR_WAITS_MS);
+  });
+});
+
+test('#2548: a write, a refusal and a not-found are never asked twice', async () => {
+  await withAnswers([502, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch('https://api.github.com/repos/o/r/actions/jobs/1/rerun', { method: 'POST' }, { sleep });
+    assert.equal(res.status, 502);
+    assert.deepEqual(asked, ['POST https://api.github.com/repos/o/r/actions/jobs/1/rerun']);
+    assert.deepEqual(slept, []);
+  });
+  for (const status of [401, 403, 404, 422]) {
+    await withAnswers([status, 200], async ({ asked, slept, sleep }) => {
+      assert.equal((await githubFetch(JOBS, {}, { sleep })).status, status);
+      assert.equal(asked.length, 1);
+      assert.deepEqual(slept, []);
+    });
+  }
 });

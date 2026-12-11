@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The venue order history and one venue order's page (J-cex-spot-06). English source; curly apostrophes on purpose. No
-// venue brand is written here: a venue's name is the one its own status names. State, side, role and type words are the
-// venue desks' own (`venue-copy.ts`), so an order reads the same on the desk, in the history and on its page.
 export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   eyebrow: 'Trade',
   productVenue: 'Connected wallet',
@@ -18,10 +16,13 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   viewExecutions: 'Trades and executions',
   openLead: 'Open orders currently resting on your connected trading wallet.',
   historyTitle: 'Order history',
+  detailTitle: 'Order detail',
+  detailClose: 'Close',
   historyLead: 'All orders placed from your connected trading wallet: open, partly filled, filled, and cancelled.',
   executionsLead: 'Every trade fill and liquidation on your connected trading wallet, with fees and realised result.',
   venueOff: 'Connected-wallet trading is not currently available, so there is no wallet order history to show.',
   connectFirst: 'Connect your trading wallet to see its orders.',
+  noneYet: 'No orders to show',
   allStates: 'All',
   perPage: 'Per page',
   placed: 'Placed',
@@ -29,14 +30,13 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   none: 'No orders match these filters.',
   noneOpen: 'No open orders on your connected wallet.',
   noneExecutions: 'No trades or executions on your connected wallet.',
-  shownCount: '{count} orders shown',
-  executionsCount: '{count} executions shown',
+  shownCount: { one: '{count} order shown', other: '{count} orders shown' },
+  executionsCount: { one: '{count} execution shown', other: '{count} executions shown' },
   older: 'Show older orders',
   end: 'That’s every order that matches these filters.',
   refusedTitle: 'These filters can’t be used',
   refusedCursor: 'The next page couldn’t be found. Start from the first page.',
   refusedLabel: 'A label is up to 36 letters, digits and . _ : - with no spaces.',
-  deskLink: 'Open the trading desk',
   futuresDeskLink: 'Open the futures desk',
   origin: 'Origin',
   originRef: 'Placed by',
@@ -70,6 +70,7 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   reasonRejected: 'The venue refused it: {failure}',
   reasonLinked: 'The other order attached to the same entry filled first',
   reasonSelfTrade: 'Your own new order would have traded with it, so the venue’s self-trade rule cancelled this one',
+  reasonMargin: 'The position it was to close had shrunk, and your free margin did not cover what it would open, so the venue cancelled it',
   fills: 'Fills',
   noFills: 'Nothing has filled.',
   fillSummary: '{amount} at {price}, {role}, {time}',

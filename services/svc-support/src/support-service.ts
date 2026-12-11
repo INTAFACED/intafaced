@@ -154,7 +154,6 @@ import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-sec
 
 const INVALID = Symbol('invalid');
 
-/** undefined stays undefined, null stays null, a known value passes, anything else is INVALID. */
 function parseEnumField<T extends string>(
   schema: { safeParse(v: unknown): { success: boolean; data?: T } },
   value: string | null | undefined,
@@ -167,13 +166,8 @@ function parseEnumField<T extends string>(
 const heldKey = (storeKey: string): string => `held/${storeKey}`;
 const scanRefused = (): SupportError => new SupportError('attachment did not pass the scanner', 'support.attachment_scan_refused');
 
-/** The owner setting a blank comment cap names (`SUPPORT_COMMENT_CAP`). */
-export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
+const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
-/**
- * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary)
- * that holds a card number or a recovery phrase is refused before anything is stored.
- */
 export function refuseCommentSecret(body: string): void {
   const found = findCommentSecret(body);
   if (found) throw new SupportError(`the comment holds a ${found.replace('_', ' ')}`, SUPPORT_COMMENT_SECRET_REFUSED);
@@ -190,20 +184,10 @@ export class SupportError extends Error {
   }
 }
 
-/**
- * The single refusal for "you may not see this ticket", whatever the reason.
- *
- * Carries NO ticket id. `mapError` puts i18n `userCopy(err.code)` on the wire, so
- * an id echoed back is an id confirmed to exist — and the point of answering a
- * foreign ticket with `not_found` rather than a forbidden is that the caller
- * cannot tell the two apart. One construction site, so they cannot drift again.
- */
-/** Resolved and closed requests are finished: they wait on nobody and read as solved to their owner. */
 function isFinished(status: SupportTicket['status']): boolean {
   return status === 'resolved' || status === 'closed';
 }
 
-/** A write that named an older trail row than the ticket has: what changed is in the message, and nothing was written. */
 function staleTicket(newer: readonly SupportTicketEvent[]): SupportError {
   const last = newer[newer.length - 1]!;
   return new SupportError(
@@ -216,7 +200,6 @@ function ticketNotFound(): SupportError {
   return new SupportError('ticket not found', 'support.not_found');
 }
 
-/** Owner-published listQueue page size. Blank is not 100. */
 export function assertOperatorQueueLimit(limit: number | undefined): number {
   try {
     return publishedOperatorQueueLimit(limit);
@@ -228,13 +211,10 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
   }
 }
 
-/** listAll page size unpublished. Blank is not 100. */
 export const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
 
-/** Existing support ops list door max (listQueue) — not a newly invented default. */
-export const LIST_ALL_LIMIT_MAX = 500;
+const LIST_ALL_LIMIT_MAX = 500;
 
-/** Owner-published listAll page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListAllTicketsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('operator listAll limit unset', LIST_ALL_LIMIT_UNSET);
@@ -246,13 +226,10 @@ export function assertListAllTicketsLimit(limit: number | undefined): number {
   return Math.min(LIST_ALL_LIMIT_MAX, n);
 }
 
-/** listMine page size unpublished. Blank is not 100. */
 export const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
 
-/** Existing support list door max (listQueue / listAll) — not a newly invented default. */
-export const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-/** Owner-published listMine page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListMineTicketsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listMine limit unset', LIST_MINE_LIMIT_UNSET);
@@ -264,13 +241,10 @@ export function assertListMineTicketsLimit(limit: number | undefined): number {
   return Math.min(LIST_MINE_LIMIT_MAX, n);
 }
 
-/** listComments page size unpublished. Blank is not 100. */
 export const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
 
-/** Existing support list door max (listQueue / listAll / listMine) — not a newly invented default. */
-export const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-/** Owner-published listComments page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListCommentsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listComments limit unset', LIST_COMMENTS_LIMIT_UNSET);
@@ -282,10 +256,8 @@ export function assertListCommentsLimit(limit: number | undefined): number {
   return Math.min(LIST_COMMENTS_LIMIT_MAX, n);
 }
 
-/** ticketAttachments page size unpublished. Blank is not 100. */
 export const LIST_ATTACHMENTS_LIMIT_UNSET = 'support.list_attachments_limit_unset' as const;
 
-/** Owner-published ticketAttachments page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListAttachmentsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit) || Math.floor(limit) < 1) {
     throw new SupportError('ticketAttachments limit unset', LIST_ATTACHMENTS_LIMIT_UNSET);
@@ -293,13 +265,10 @@ export function assertListAttachmentsLimit(limit: number | undefined): number {
   return Math.min(LIST_COMMENTS_LIMIT_MAX, Math.floor(limit));
 }
 
-/** events / listTicketEvents page size unpublished. Blank is not 100. */
 export const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
 
-/** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-/** Owner-published events page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListEventsLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listTicketEvents limit unset', LIST_EVENTS_LIMIT_UNSET);
@@ -311,32 +280,22 @@ export function assertListEventsLimit(limit: number | undefined): number {
   return Math.min(LIST_EVENTS_LIMIT_MAX, n);
 }
 
-/** setKbAudience got something outside public, signed_in and staff. */
-export const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
+const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
 
-/**
- * The reader of a help door, from the signed principal and nothing else.
- * A visitor has no principal. The desk is a `support:ops` principal.
- */
 export function kbViewerOf(principal: Pick<Principal, 'scopes'> | null | undefined): SupportKbViewer {
   return { signedIn: Boolean(principal), staff: Boolean(principal?.scopes.includes('support:ops')) };
 }
 
-/** The reader of a public help door when the caller did not say: a signed-out visitor sees public articles only. */
 const ANONYMOUS_KB_VIEWER: SupportKbViewer = kbViewerOf(null);
 
-/** The audiences a reader may see: public always, signed_in once signed in, staff for the desk. */
 function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
   return SUPPORT_KB_AUDIENCES.filter((audience) => kbAudienceVisibleTo(audience, viewer));
 }
 
-/** listKb page size unpublished. Blank is not 100. */
 export const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
 
-/** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
-/** Owner-published listKb page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListKbLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new SupportError('listKb limit unset', LIST_KB_LIMIT_UNSET);
@@ -348,55 +307,22 @@ export function assertListKbLimit(limit: number | undefined): number {
   return Math.min(LIST_KB_LIMIT_MAX, n);
 }
 
-/**
- * Support desk — tickets + KB + operator queue.
- * Zero money: no ledger client, no balance fields on tickets.
- *
- * Store defaults to memory for tests; production injects PostgresSupportStore
- * so multi-replica claims stay exclusive.
- */
 export class SupportService implements SupportContract {
   constructor(
     private readonly store: SupportStore = new MemorySupportStore(),
-    /**
-     * Where account state is READ from. Defaults dark, so a service booted
-     * without svc-identity reports "not read" rather than nothing at all.
-     */
     private readonly accounts: AccountStateSource = new DarkAccountState(),
-    /** Production leaves this blank. Attach then refuses with the missing key. */
     private readonly attachments: AttachmentDesk = UNCONFIGURED_ATTACHMENTS,
     private readonly staff: StaffBook = new MemoryStaffBook(),
-    /**
-     * Where one order is READ from. Defaults dark, so a desk booted without
-     * svc-trade says the read is unknown rather than cancelled.
-     */
     private readonly orders: TicketOrderSource = new DarkTicketOrderSource(),
-    /**
-     * Seconds without a heartbeat before an online or busy agent reads as
-     * offline. Blank (null) is an owner value left unset: availability stays
-     * as last set and the desk says automatic offline is not set.
-     */
     private readonly heartbeatWindowSeconds: number | null = null,
     private readonly now: () => Date = () => new Date(),
-    /** Desk groups. While none exist every support:ops caller sees the whole queue. */
     private readonly groups: GroupBook = new MemoryGroupBook(),
-    /** Roles the owner marked as seeing every group. Blank (empty) marks none. */
     private readonly allGroupsRoles: readonly StaffRole[] = [],
-    /** Agent-set priority, type and labels, kept beside the ticket (operator-only). */
     private readonly properties: PropertiesBook = new MemoryPropertiesBook(),
-    /** Who a ticket waits on, the first public reply and the follow-up link, kept beside the ticket. */
     private readonly lifecycle: LifecycleBook = new MemoryLifecycleBook(),
-    /** The ask to rate a resolved request, recorded once per ticket and published to the bus. */
     private readonly ratingRequests: RatingRequestOutbox = new RatingRequestOutbox(new MemoryRatingRequestBook(), async () => null),
-    /** The owner's size, type and count limits for an attachment. Blank until set; the deployment desk's own values win. */
     private readonly attachmentSettings: AttachmentSettingsBook = new MemoryAttachmentSettingsBook(),
-    /** How many requests one bulk change may hold. Owner value; blank (null) refuses `support.bulk_cap_unset`. */
     private readonly bulkCap: number | null = null,
-    /**
-     * SP-kb-03 owner values. A blank rate refuses every vote, an account's or a public one. A blank model
-     * refuses the answer panel. A blank search maximum leaves the contract bound.
-     * The model string is never returned, logged or sent on.
-     */
     private readonly kbDesk: {
       feedbackRateLimit?: number | null;
       feedbackRateWindowSeconds?: number | null;
@@ -408,26 +334,12 @@ export class SupportService implements SupportContract {
       assistantModel: null,
       searchQueryMax: null,
     },
-    /**
-     * How many comments a requester may add to one request (SP-api-01). Owner value; blank (null) refuses a requester's
-     * comment `support.comment_cap_unset`. Operators are not counted and not capped.
-     */
     private readonly commentCap: number | null = null,
-    /** Saved views. Caps stay null until the owner sets them; a save then refuses rather than guessing 10 or 100. */
     private readonly views: ViewBook = new MemoryViewBook({ personal: null, shared: null }),
-    /**
-     * The name of the desk group fraud reports go to (SP-tickets-01). Owner value; blank (null) refuses a fraud report
-     * `support.fraud_route_unset` rather than leaving it on the open desk.
-     */
     private readonly fraudGroupName: string | null = null,
-    /**
-     * Which agent-set properties a customer reads on their own request (SP-tickets-04): any of priority and type, or
-     * none. Owner value; blank (null) reads `unset` and shows the customer neither.
-     */
     private readonly customerSees: readonly SupportCustomerProperty[] | null = null,
   ) {}
 
-  /** The priority and type the owner lets a customer read on their own request. Anyone else's reads as not found. */
   async myTicketProperties(input: { userId: string; ticketId: string }): Promise<SupportMyTicketProperties> {
     const ticket = await this.store.findById(input.ticketId);
     if (!ticket || ticket.userId !== input.userId) throw ticketNotFound();
@@ -440,7 +352,6 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /** The group a fraud report goes to, or the refusal that says why none can be sent now. */
   private async fraudRoute(): Promise<
     { groupId: string } | { refusal: typeof SUPPORT_FRAUD_ROUTE_UNSET | typeof SUPPORT_FRAUD_ROUTE_MISSING }
   > {
@@ -449,7 +360,6 @@ export class SupportService implements SupportContract {
     return group ? { groupId: group.id } : { refusal: SUPPORT_FRAUD_ROUTE_MISSING };
   }
 
-  /** The categories a person can send, where each goes, and which cannot be sent now and why. */
   async categories(): Promise<SupportCategories> {
     const fraud = await this.fraudRoute();
     return {
@@ -461,7 +371,6 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /** The viewer's place in the desk, or null while no group exists (visibility not restricted). */
   private async deskScope(viewerId: string): Promise<{ viewer: DeskViewer; grouped: Map<string, string> } | null> {
     if ((await this.groups.list()).length === 0) return null;
     const member = await this.staff.get(viewerId);
@@ -478,14 +387,11 @@ export class SupportService implements SupportContract {
     return tickets.filter((t) => deskCanSee(scope.viewer, t, scope.grouped.get(t.id) ?? null, this.allGroupsRoles));
   }
 
-  /** A ticket outside the viewer's scope answers exactly like no such ticket. */
   async assertDeskVisible(viewerId: string, ticketId: string, hidden: () => Error = ticketNotFound): Promise<void> {
     const ticket = await this.store.findById(ticketId);
-    // A missing ticket is left to the caller's own not-found; only a hidden one is answered here.
     if (ticket && (await this.visibleTickets(viewerId, [ticket])).length === 0) throw hidden();
   }
 
-  /** What the queue header says: whether scope is restricted and which groups the viewer is in. */
   async deskScopeSummary(viewerId: string): Promise<{
     restricted: boolean;
     groups: { id: string; name: string }[];
@@ -512,9 +418,7 @@ export class SupportService implements SupportContract {
     if (actor?.role !== 'lead') throw new SupportError(message, 'support.not_lead');
   }
 
-  /** Creates a group (no groupId) or renames one. A replay of the same key returns the first answer. */
   async saveGroup(input: { actorId: string; groupId?: string; name: string; idempotencyKey: string }): Promise<DeskGroup> {
-    // Authority is checked before the key is begun, so a refusal leaves the key free to retry.
     await this.requireLead(input.actorId);
     return this.withIdempotency(`group.save:${input.idempotencyKey}`, `${input.actorId}:${input.groupId ?? ''}:${input.name}`, async () => {
       try {
@@ -551,14 +455,12 @@ export class SupportService implements SupportContract {
     return (await this.groups.get(input.groupId))!;
   }
 
-  /** A lead places a ticket in a group, or takes it out (groupId null). */
   async setTicketGroup(input: {
     actorId: string;
     ticketId: string;
     groupId: string | null;
   }): Promise<{ ticketId: string; groupId: string | null }> {
     await this.requireLead(input.actorId);
-    // A lead cannot move a ticket they cannot see into their own group to gain sight of it.
     await this.assertDeskVisible(input.actorId, input.ticketId);
     if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
     const result = await this.groups.setTicketGroup({ ...input, by: input.actorId, at: this.now().toISOString() });
@@ -581,7 +483,13 @@ export class SupportService implements SupportContract {
       if (!prior) throw new SupportError('that command is still in progress', 'support.idempotency_conflict');
       return prior;
     }
-    const value = await run();
+    let value: T;
+    try {
+      value = await run();
+    } catch (err) {
+      if (err instanceof SupportError) await this.staff.release(key, fingerprint);
+      throw err;
+    }
     await this.staff.save(key, value);
     return value;
   }
@@ -592,9 +500,6 @@ export class SupportService implements SupportContract {
       if (input.messageHeaders !== undefined && input.category !== 'phishing') {
         throw new SupportError('message headers belong to a phishing report only', 'support.headers_not_allowed');
       }
-      // A fraud report goes to the owner's compliance group; with none named or found it is refused before it exists. It
-      // needs a key, so a crash between the ticket and its group is mended by the retry rather than leaving a duplicate.
-      // A replay of a key that already made the report returns it once it is grouped, even if the route changed since.
       const compliance = SUPPORT_CATEGORY_ROUTES[input.category] === 'compliance';
       if (compliance && input.clientRequestId === undefined)
         throw new SupportError('a fraud report needs a request key', SUPPORT_FRAUD_REPORT_KEY_REQUIRED);
@@ -609,7 +514,6 @@ export class SupportService implements SupportContract {
           route.refusal,
         );
       if (input.followsTicketId !== undefined) {
-        // Only the caller's own closed request can be followed. Anyone else's reads the same as none.
         const followed = await this.store.findById(input.followsTicketId);
         if (!followed || followed.userId !== input.userId || followed.status !== 'closed') {
           throw new SupportError('a follow-up needs one of your own closed requests', 'support.follow_up_invalid');
@@ -637,10 +541,6 @@ export class SupportService implements SupportContract {
       if (input.followsTicketId !== undefined) {
         await this.lifecycle.linkFollowUp(ticket.id, input.followsTicketId, ticket.createdAt);
       }
-      // Grouped only while ungrouped, so a replay after a crash here groups it. Until grouped, an ungrouped ticket is read
-      // by leads only (`deskCanSee`), so the gap exposes it to no agent. A group gone between the read and this write
-      // refuses, and so does a replay of a report that was never grouped while the route still refuses: the customer is
-      // never told a report went to compliance when it did not. The retry with the same key groups it once the route is right.
       const ungrouped = route !== null && (await this.groups.groupOfTicket(ticket.id)) === null;
       if (ungrouped && 'refusal' in route) throw new SupportError('the fraud report has not reached its group', route.refusal);
       if (ungrouped && 'groupId' in route) {
@@ -652,8 +552,6 @@ export class SupportService implements SupportContract {
         });
         if (grouped === 'unknown_group') throw new SupportError('the fraud report group does not exist', SUPPORT_FRAUD_ROUTE_MISSING);
       }
-      // A new request starts its first-reply clock while a response target is active (SP-sla-01). Keyed by the ticket, so a
-      // replay keeps the first clock; a crash before this line leaves the request with no due time (its replay starts it).
       await this.responseTargetBook.startClock(ticket.id, ticket.createdAt, await this.responseTargetBook.policy());
       span.setAttribute('intafaced.support.ticket_id', ticket.id);
       return ticket;
@@ -667,11 +565,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * The caller's own request that a `support.create` key made, as it stands now, or null when that key made none. A page
-   * whose create answer was lost reads this instead of sending again (SP-tickets-01). The receipt is the caller's own, so
-   * another account's key reads as none.
-   */
   async createdByRequest(input: { userId: string; clientRequestId: string }): Promise<SupportTicket | null> {
     return withSupportSpan('support.createdByRequest', { op: 'createdByRequest' }, async () => {
       const receipt = (await this.store.readReceipt('support.create', input.userId, input.clientRequestId)) as {
@@ -679,7 +572,6 @@ export class SupportService implements SupportContract {
       } | null;
       const id = receipt?.ticket?.id;
       if (typeof id !== 'string') return null;
-      // The owner's own read, so a merged request says what it was merged into, exactly as `get` does.
       try {
         return await this.getTicket({ userId: input.userId, ticketId: id });
       } catch (err) {
@@ -689,7 +581,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Each ticket with what its owner reads as its status: whose turn it is, from the lifecycle facts. */
   private async withCustomerStatus(tickets: SupportTicket[]): Promise<SupportTicket[]> {
     const open = tickets.filter((t) => !isFinished(t.status)).map((t) => t.id);
     const waiting = new Set((await this.lifecycle.awaitingCustomer(open)).map((row) => row.ticketId));
@@ -699,11 +590,6 @@ export class SupportService implements SupportContract {
     }));
   }
 
-  /**
-   * How many of the caller's own requests wait on them, and which has waited longest. A count and one pointer, not a list,
-   * so it needs no page size. The owner's ticket reads say only whose turn it is (`customerStatus`), never the desk's
-   * waiting side or since. Finished requests wait on nobody.
-   */
   async awaitingMine(input: { userId: string }): Promise<SupportAwaitingMine> {
     return withSupportSpan('support.awaitingMine', { op: 'awaitingMine' }, async () => {
       const waiting = await this.lifecycle.awaitingCustomer(await this.store.openIdsByUser(input.userId));
@@ -716,50 +602,32 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTickets', { op: 'listAllTickets' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return this.store.listAll({ limit });
-      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
 
-  /**
-   * A ticket, for its owner — or for an operator.
-   *
-   * SOMEBODY ELSE'S TICKET AND NO SUCH TICKET ARE THE SAME ANSWER.
-   */
   async getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket> {
     return withSupportSpan('support.getTicket', { op: 'getTicket', ticketId: input.ticketId }, async () => {
       const ticket = await this.store.findById(input.ticketId);
       const visible = ticket !== null && (input.asOperator === true || ticket.userId === input.userId);
       if (!visible) throw ticketNotFound();
-      // An operator reads their own tickets as a customer; anything else obeys desk scope.
       if (input.asOperator === true && ticket.userId !== input.userId) await this.assertDeskVisible(input.userId, ticket.id);
       const merge = ticket.status === 'closed' ? await this.store.findMergeBySource(ticket.id) : null;
       const read = merge ? { ...ticket, mergedInto: merge.survivorId } : ticket;
-      // The owner reads whose turn it is; a staff read of someone else's request keeps the desk's own facts.
       return ticket.userId === input.userId ? (await this.withCustomerStatus([read]))[0]! : read;
     });
   }
 
-  /**
-   * Add a comment. Visibility is the same as `getTicket`.
-   *
-   * A USER reply on `resolved` reopens the same ticket (`resolved → open`) and
-   * clears the assignee so the row returns to the shared queue — that is the
-   * lifecycle edge already named "a user saying not fixed". An operator note
-   * on `resolved` does not reopen (they are not the user).
-   *
-   * A user comment on `closed` is refused (`support.comment.terminal`). Closed
-   * is finished; storing a reply nobody will queue is a ghost. Operators may
-   * still annotate a closed ticket.
-   */
   async comment(input: {
     userId: string;
     ticketId: string;
     body: string;
     asOperator?: boolean;
-    /** The caller's key. The same key again answers the first comment and writes nothing; with other text it refuses. */
     clientRequestId?: string;
-    /** The last trail row the operator had read: a newer row by someone else refuses `support.stale_ticket`, writing nothing. */
     expectedSequence?: number;
   }): Promise<SupportComment> {
     return withSupportSpan('support.comment', { op: 'comment', ticketId: input.ticketId }, async () => {
@@ -770,7 +638,6 @@ export class SupportService implements SupportContract {
         ticketId: input.ticketId,
         asOperator: input.asOperator,
       });
-      // SP-desk-02: a macro placeholder whose value was blank for this request is never sent, blank or as written.
       if (input.asOperator && supportMacroUnfilled(input.body).length > 0) {
         throw new SupportError('the reply still holds a placeholder to fill', 'support.macro_placeholder_blank');
       }
@@ -797,18 +664,11 @@ export class SupportService implements SupportContract {
         }
         throw new SupportError('comment refused: ticket is terminal', 'support.comment.terminal');
       }
-      // A replay wrote nothing. While its comment is still the request's last write, the first call may have died before
-      // the lifecycle below, so the replay settles it again (both writes keep what is already set); after a later write it
-      // moves nothing, or it would undo that write's side. A later write can share the comment's millisecond, so a
-      // lifecycle already moved at or after the comment also counts as later.
       if (result.replay) {
         if (result.ticket.updatedAt !== result.comment.createdAt) return result.comment;
         const settled = await this.lifecycle.get(input.ticketId);
         if (settled?.waitingSince && settled.waitingSince >= result.comment.createdAt) return result.comment;
       }
-      // Every comment written here is on the customer's thread (an internal note is `addInternalNote`), so an operator's is a
-      // public reply: the ticket now waits on the customer and the first one is stamped once. A customer reply puts it back
-      // on the team.
       const at = result.comment.createdAt;
       if (input.asOperator) {
         await this.lifecycle.setWaiting(input.ticketId, 'customer', at);
@@ -820,11 +680,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * A staff-only note on a request (SP-tickets-05). It is never on the customer's thread, and it moves nothing the customer
-   * reads: no reopen or resume, no "waiting on", no first-reply stamp and no new `updatedAt`. A blank body refuses
-   * `support.note_empty`. The key is required: the same key again answers the first note and writes nothing.
-   */
   async addInternalNote(input: { userId: string; ticketId: string; body: string; clientRequestId: string }): Promise<SupportComment> {
     return withSupportSpan('support.addInternalNote', { op: 'addInternalNote', ticketId: input.ticketId }, async () => {
       this.requireClientRequestId(input.clientRequestId);
@@ -851,10 +706,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * The request's thread, oldest first. Staff reading someone else's request also get its internal notes; the requester
-   * never does, even when they are staff themselves, and the store leaves the notes out inside its query.
-   */
   async listComments(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<SupportComment[]> {
     return withSupportSpan('support.listComments', { op: 'listComments', ticketId: input.ticketId }, async () => {
       const limit = assertListCommentsLimit(input.limit);
@@ -870,30 +721,11 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Move a ticket through its lifecycle, recording who moved it and from what.
-   *
-   * Refusals:
-   *
-   *   · `support.not_found` — no such ticket. Unchanged.
-   *   · `support.settle.refused` — resolve/close that implies a payout, or a
-   *     note claiming the money moved / the freeze lifted. Decided inside
-   *     `store.setStatus` after the ticket row lock, from the category, the
-   *     note, and every case-file reason. `latestCaseFile` is not the
-   *     authority. The desk cites; it does not settle. No ledger entry.
-   *   · `support.transition_illegal` — `closed` is terminal, so a finished
-   *     complaint cannot be silently re-opened. `resolved → open` IS legal;
-   *     that is the reopen path and it is recorded like anything else.
-   *   · `support.transition_same_status` — resolving an already-resolved ticket
-   *     is refused rather than writing a trail row that records no change. A
-   *     history of `open → open` is a history nobody reads.
-   */
   async setStatus(input: {
     operatorId: string;
     ticketId: string;
     status: SupportTicketStatus;
     note?: string;
-    /** The last trail row the operator had read: a newer row by someone else refuses `support.stale_ticket`, writing nothing. */
     expectedSequence?: number;
   }): Promise<SupportTicket> {
     return withSupportSpan('support.setStatus', { op: 'setStatus', ticketId: input.ticketId }, async (span) => {
@@ -902,9 +734,6 @@ export class SupportService implements SupportContract {
       if (input.status === 'on_hold' && !input.note?.trim()) {
         throw new SupportError('say why the request is on hold', 'support.hold_reason_required');
       }
-      // The store re-reads the ticket and every case-file reason under its
-      // row lock. A latestCaseFile read here would miss a money_request that
-      // a later file hides, or one that commits before the lock.
       const result = await this.store.setStatus({
         ticketId: input.ticketId,
         status: input.status,
@@ -923,12 +752,10 @@ export class SupportService implements SupportContract {
       }
       span.setAttribute('intafaced.support.ticket_id', result.ticket.id);
       span.setAttribute('intafaced.support.to_status', result.ticket.status);
-      // Finished requests wait on nobody.
       if (result.ticket.status === 'resolved' || result.ticket.status === 'closed') {
         await this.lifecycle.setWaiting(result.ticket.id, null, result.ticket.updatedAt);
       }
       if (result.ticket.status === 'resolved') {
-        // Never fails or waits on the status change: the ask is a row first and a message second.
         void this.ratingRequests
           .record({ ticketId: result.ticket.id, userId: result.ticket.userId, resolvedAt: result.ticket.updatedAt })
           .then(() => this.ratingRequests.flush())
@@ -938,10 +765,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Complete a withdrawal, unfreeze an account, or move money — always refused.
-   * Named door so a compromised support channel cannot settle by calling a tool.
-   */
   async attemptSettlement(input: { operatorId: string; act: SupportForbiddenSettlementAct; ticketId?: string }): Promise<never> {
     return withSupportSpan('support.attemptSettlement', { op: 'attemptSettlement', ticketId: input.ticketId }, async () => {
       void input.operatorId;
@@ -950,32 +773,14 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** The audit trail. Owner sees their own ticket's; operators see any. */
   async listTicketEvents(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<SupportTicketEvent[]> {
     return withSupportSpan('support.listTicketEvents', { op: 'listTicketEvents', ticketId: input.ticketId }, async () => {
       const limit = assertListEventsLimit(input.limit);
-      // Visibility is decided by getTicket, which answers "somebody else's" and
-      // "no such thing" identically — so the trail cannot be used to probe for
-      // ticket ids the caller may not see.
       await this.getTicket(input);
       return this.store.listEvents(input.ticketId, { limit });
     });
   }
 
-  /**
-   * READ THE TICKET OWNER'S ACCOUNT STATE — and record that it was read.
-   *
-   * Note what this method does NOT take: a `userId`. An operator reads the
-   * account state OF A TICKET they are working, and the user id comes off the
-   * ticket row rather than off the request. That closes the surface that would
-   * otherwise exist — `support:ops` plus a user id is an account-lookup API for
-   * the whole platform, which is an authority the scope was never granted and
-   * which no ticket needs. It is the same bound svc-agents' support agent
-   * already refuses on (`account_owner_mismatch`).
-   *
-   * A dark or unreachable identity plane returns `{ status: 'unread' }`, never
-   * an invented `active`.
-   */
   async readAccountState(input: { operatorId: string; ticketId: string }): Promise<SupportAccountGrounding> {
     return withSupportSpan('support.readAccountState', { op: 'readAccountState' }, async (span) => {
       await this.assertDeskVisible(input.operatorId, input.ticketId);
@@ -986,7 +791,6 @@ export class SupportService implements SupportContract {
       try {
         state = await this.accounts.stateOf(ticket.userId);
       } catch (err) {
-        // Unwired secret is not plane_dark — name the refuse, do not record unread.
         if (err instanceof IdentityGroundingUnwiredError) {
           throw new SupportError(err.message, IDENTITY_GROUNDING_UNWIRED);
         }
@@ -997,9 +801,6 @@ export class SupportService implements SupportContract {
       span.setAttribute('intafaced.support.ticket_id', ticket.id);
       span.setAttribute('intafaced.support.grounding', grounding.status);
 
-      // The read is itself an auditable act: "who looked at whose account, and
-      // when" is the question `svc-p2p.instrument_access_log` exists to answer,
-      // and a support desk needs it for the same reason.
       await this.store.appendEvent({
         ticketId: ticket.id,
         kind: 'grounding_read',
@@ -1012,19 +813,11 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Where a charts lookup reads alerts (svc-notify) and layouts (svc-identity). Unwired until the process wires them. */
   private charts: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource } = UNWIRED_CHARTS_SOURCES;
   useChartsSources(sources: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource }): void {
     this.charts = sources;
   }
 
-  /**
-   * A CUSTOMER'S ALERTS AND LAYOUTS, FOR THIS TICKET (C-ops-03 (a), J-charts-desk-19 #1). Read-only.
-   *
-   * The customer comes off the ticket. ONE `charts_lookup` trail row (the agent, the customer, the time) is written
-   * BEFORE anything is read: when it does not land the lookup is refused `support.charts_lookup_unaudited` and nothing
-   * is read, so there is no read without its row. A source that cannot answer reads `unread` with its reason.
-   */
   async readChartsLookup(input: { operatorId: string; ticketId: string }): Promise<SupportChartsLookup> {
     return withSupportSpan('support.readChartsLookup', { op: 'readChartsLookup' }, async (span) => {
       await this.assertDeskVisible(input.operatorId, input.ticketId);
@@ -1066,15 +859,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * READ ONE ORDER FOR THIS TICKET.
-   *
-   * The user id comes off the ticket. An order owned by someone else is
-   * refused and its fields are not returned. Trade silence and a matcher
-   * that is down are `unknown` with `cancelled: false`. This method only
-   * calls `orders.read`. It has no ledger client and no cancel, amend, or
-   * delete.
-   */
   async readTicketOrder(input: { operatorId: string; ticketId: string; orderId: string }): Promise<TicketOrderRead> {
     return withSupportSpan('support.readTicketOrder', { op: 'readTicketOrder' }, async (span) => {
       await this.assertDeskVisible(input.operatorId, input.ticketId);
@@ -1083,7 +867,6 @@ export class SupportService implements SupportContract {
 
       span.setAttribute('intafaced.support.ticket_id', ticket.id);
       const result = await this.orders.read(input.orderId);
-      // No such order, and an order whose fees are in more than one asset (no one fee figure), read as unknown: nothing cancelled.
       if (result.kind === 'missing' || result.kind === 'fee_mixed') {
         span.setAttribute('intafaced.support.order_read', 'unknown');
         return { outcome: 'unknown', orderId: input.orderId, reason: 'trade_silent', cancelled: false };
@@ -1117,31 +900,12 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * ESCALATE WITH A CASE FILE.
-   *
-   * The case file is assembled HERE, from what the desk can actually verify,
-   * rather than from anything the operator types. The operator supplies a
-   * summary, a reason and the ids of KB articles they relied on; this method
-   * resolves those ids against the real catalog, reads the account state, reads
-   * the ticket's public comments (internal notes stay out of the case file), and digests each one. An article id that does not
-   * exist contributes no citation — so an escalation cannot be made to look
-   * grounded by citing something that was never there.
-   *
-   * MOVES NO VALUE. `reason: 'money_request'` records that a user asked for one;
-   * there is no amount to attach and no ledger client in this service to attach
-   * it to. The request leaves the desk as a named reason and the pay/ledger
-   * recipe that owns the money is reached through its own path (§0.6).
-   */
   async escalate(input: { operatorId: string } & EscalateTicketInput): Promise<SupportCaseFile> {
     return withSupportSpan('support.escalate', { op: 'escalate' }, async (span) => {
       refuseCommentSecret(input.summary);
       await this.assertDeskVisible(input.operatorId, input.ticketId);
       const ticket = await this.store.findById(input.ticketId);
       if (!ticket) throw ticketNotFound();
-      // Closed is terminal (lifecycle). An escalation after close is a second
-      // desk inventing work on a finished complaint — refuse by code, no case
-      // file, no trail noise. resolved → escalate stays legal (user not fixed).
       if (isTerminal(ticket.status)) {
         throw new SupportError('escalation refused: ticket is terminal', 'support.escalation.terminal');
       }
@@ -1163,9 +927,6 @@ export class SupportService implements SupportContract {
 
       for (const id of input.citedArticleIds ?? []) {
         const article = await this.store.getPublishedKb(id);
-        // Silently skipped, deliberately: refusing the whole escalation over a
-        // stale / unpublished id would strand the user, and counting a missing
-        // article as a citation would be the fabrication this guards against.
         if (article) citations.push(citeKbArticle(article, readAt));
       }
 
@@ -1186,10 +947,6 @@ export class SupportService implements SupportContract {
         throw new SupportError(`escalation refused: ${built.reason}`, `support.case_file.${built.reason}`);
       }
 
-      // Case file + escalated trail row commit together. A crash between the
-      // two writes used to leave a case file with no trail — desk incomplete.
-      // The pre-read above is not the lock. This call locks the ticket and
-      // refuses a close that landed during identity and KB work.
       const stored = await this.store.putCaseFileWithEscalated({
         caseFile: built.caseFile,
         actorId: input.operatorId,
@@ -1208,11 +965,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * The case file an escalation was made against — so the escalation does not
-   * arrive as a bare status with a story that has to be reconstructed.
-   * `null` when the ticket was never escalated; never a fabricated empty file.
-   */
   async getCaseFile(input: { operatorId: string; ticketId: string }): Promise<SupportCaseFile | null> {
     await this.assertDeskVisible(input.operatorId, input.ticketId);
     const ticket = await this.store.findById(input.ticketId);
@@ -1223,17 +975,10 @@ export class SupportService implements SupportContract {
   async listKb(options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<SupportKbArticle[]> {
     const limit = assertListKbLimit(options.limit);
     const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
-    // The store applies the audience before the page, so a hidden article takes no place in it and shows in no count.
     const page = await this.store.listPublishedKb({ limit, audiences: audiencesFor(viewer) });
     return this.visibleKb(page, viewer).map(toPublicKb);
   }
 
-  /**
-   * Search published KB by id/key fragment, then page.
-   * Empty query → published catalog, then slice. Blank limit refuses
-   * (`support.list_kb_limit_unset`) — never invent 100 / catalog.length.
-   * Only articles the viewer's audience allows are searched.
-   */
   async searchKb(query: string, options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<SupportKbArticle[]> {
     const limit = assertListKbLimit(options.limit);
     const q = query.trim();
@@ -1249,7 +994,6 @@ export class SupportService implements SupportContract {
     return [...hits].slice(0, limit).map(toPublicKb);
   }
 
-  /** A hidden article answers exactly like a missing one: null, never a refusal that names it. */
   async getKbArticle(
     idOrQuery: string | { id: string; version?: number },
     options: { viewer?: SupportKbViewer } = {},
@@ -1260,9 +1004,9 @@ export class SupportService implements SupportContract {
       const article = await this.store.getPublishedKb(query.id);
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
+    if (!(await this.store.getPublishedKb(query.id))) return null;
     try {
       const history = await this.store.listKbVersions(query.id);
-      // The head decides first, so an unknown version of a hidden article is not told apart from a missing one.
       const head = history[history.length - 1];
       if (head && !kbAudienceVisibleTo(head.audience, viewer)) return null;
       const article = getKb({ id: query.id, version: query.version }, history);
@@ -1277,10 +1021,6 @@ export class SupportService implements SupportContract {
     return articles.filter((article) => kbAudienceVisibleTo(article.audience, viewer));
   }
 
-  /**
-   * Operator change of who may read an article. Stale `baseRevision` refuses `support.kb_revision_stale`;
-   * an unknown article is `support.kb_invalid`. The same audience again changes nothing and writes no audit row.
-   */
   async setKbAudience(input: {
     operatorId: string;
     id: string;
@@ -1305,15 +1045,10 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** The audience trail of one article, oldest first. An unknown article has an empty trail. */
   async listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]> {
     return withSupportSpan('support.kbAudienceChanges', { op: 'kbAudienceChanges' }, () => this.store.listKbAudienceChanges(articleId));
   }
 
-  /**
-   * Operator publish. Bumps revision. Stale baseRevision refuses.
-   * `baseRevision` 0 creates a new published row at revision 1.
-   */
   async publishKb(input: {
     id: string;
     titleKey: string;
@@ -1321,7 +1056,6 @@ export class SupportService implements SupportContract {
     baseRevision: number;
     category?: string | null;
     tags?: readonly string[] | null;
-    /** Text typed in the desk and its section (SP-kb-01); checked by publishKbText. */
     text?: { title: string; body: string; language: string; sectionId: string };
   }): Promise<SupportKbArticle> {
     let topic: { category: string | null; tags: string[] | null };
@@ -1352,11 +1086,6 @@ export class SupportService implements SupportContract {
     return toPublicKb(result.article);
   }
 
-  /**
-   * Publish an article typed in the desk (SP-kb-01). A blank title refuses `support.kb_title_blank`, a body that is
-   * blank, too long or carries control characters `support.kb_body_invalid`. The section is checked by the caller.
-   * The text is stored as typed (trimmed) and shown as text.
-   */
   async publishKbText(input: {
     id: string;
     title: string;
@@ -1370,21 +1099,16 @@ export class SupportService implements SupportContract {
     if (titleProblem) throw new SupportError('KB title refused', titleProblem);
     const bodyProblem = supportKbBodyProblem(input.body);
     if (bodyProblem) throw new SupportError('KB body refused', bodyProblem);
-    // Readers see this text, so it is held to the same no-vendor rule as the catalogue keys.
     if (namesVendor(`${input.title} ${input.body} ${(input.tags ?? []).join(' ')}`)) {
       throw new SupportError('KB text must stay vendor-clean', 'support.kb_vendor_name');
     }
-    // Typed text goes live only through a draft a second operator approved (SP-kb-02): kbSaveDraft, kbSubmitForReview,
-    // kbApprove, kbPublishDraft. The checks above still answer first, so a bad title or body is named as such.
     throw new SupportError('typed text is published through review', 'support.kb_review_required');
   }
 
-  /** Every published article the viewer may read, unpaged: what the library counts and a section page draws from. */
   async listKbVisible(viewer: SupportKbViewer = ANONYMOUS_KB_VIEWER): Promise<SupportKbArticle[]> {
     return this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer).map(toPublicKb);
   }
 
-  /** Operator unpublish. Unpublished never appears on public list/search/get. */
   async unpublishKb(input: { id: string; baseRevision: number }): Promise<SupportKbArticle> {
     const result = await this.store.putKbRevision({
       id: input.id,
@@ -1400,25 +1124,22 @@ export class SupportService implements SupportContract {
     return toPublicKb(result.article);
   }
 
-  /** The desk's response targets (SP-sla-01). In memory until the process wires its own book. */
   private responseTargetBook: ResponseTargetBook = new MemoryResponseTargetBook();
-  /** Wires the desk to its stored response targets. */
   useResponseTargets(book: ResponseTargetBook): void {
     this.responseTargetBook = book;
   }
 
-  /** The desk's response target policy as stored. */
   async responseTargets(): Promise<ResponseTargetPolicy> {
     return this.responseTargetBook.policy();
   }
 
-  /** A lead's change to the response targets, from the revision they read; on with no target refuses `support.sla_targets_unset`. */
   async saveResponseTargets(input: {
     actorId: string;
     firstReplyMinutes?: number | null;
     active?: boolean;
     expectedRevision: number;
     reason: string;
+    approval?: { readonly approvedBy: string; readonly approvalId: string };
   }): Promise<ResponseTargetPolicy> {
     const actor = await this.staff.get(input.actorId);
     if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
@@ -1430,6 +1151,7 @@ export class SupportService implements SupportContract {
         by: input.actorId,
         reason: input.reason,
         at: this.now().toISOString(),
+        ...(input.approval ? { approval: input.approval } : {}),
       });
     } catch (err) {
       if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);
@@ -1437,7 +1159,6 @@ export class SupportService implements SupportContract {
     }
   }
 
-  /** The queue's entries with each one's first-reply due time, while a response target is active; none otherwise. */
   private async withResponseDue<T extends QueueEntry>(entries: readonly T[]): Promise<T[]> {
     const policy = await this.responseTargetBook.policy();
     if (!policy.active || entries.length === 0) return entries.map((entry) => ({ ...entry, responseDue: null }));
@@ -1452,14 +1173,11 @@ export class SupportService implements SupportContract {
     return result.status === 'empty' ? result : { status: 'ok', entries: await this.withResponseDue(result.entries) };
   }
 
-  /** The requests linked to a `recovery_required` order (J-support-public-20 #1); none until links are wired. */
   private recoveryLinks: () => Promise<ReadonlySet<string>> = async () => new Set();
-  /** Wires the queue to the ticket links, so a request with a recovery-required order ranks first. */
   useRecoveryLinks(read: () => Promise<ReadonlySet<string>>): void {
     this.recoveryLinks = read;
   }
 
-  /** Stage-2 — prioritised open/pending queue for operators. No money. */
   async listOperatorQueue(
     options: { limit?: number; viewerId?: string; label?: string; filter?: unknown; sort?: unknown; q?: string } = {},
   ): Promise<QueueResult> {
@@ -1478,7 +1196,6 @@ export class SupportService implements SupportContract {
       const allowed = new Set(tickets.map((ticket) => ticket.id));
       const visible = facts.filter((fact) => allowed.has(fact.ticket.id));
       const sort = this.deskSort(options.sort);
-      // The queue's own ranking is score, highest first; any other order (score ascending too) is applied over it.
       if (sort && !(sort.key === 'score' && sort.dir === 'desc')) {
         const ranked = rankOperatorQueue(
           visible.map((fact) => fact.ticket),
@@ -1489,7 +1206,7 @@ export class SupportService implements SupportContract {
         const ordered = orderFacts(
           ranked.map((entry) => byId.get(entry.ticketId)).filter((fact): fact is DeskFact => fact !== undefined),
           sort,
-          this.now(),
+          { now: this.now(), recovery },
         );
         const page = ordered.slice(0, limit);
         if (page.length === 0) return { status: 'empty' };
@@ -1505,7 +1222,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Stage-2 — peek next queue ticket without claiming. */
   async peekNext(viewerId?: string): Promise<QueueEntry | null> {
     return withSupportSpan('support.peekNext', { op: 'peekNext' }, async () => {
       const tickets = await this.visibleTickets(viewerId, await this.store.listAll());
@@ -1514,10 +1230,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Stage-2 — exclusive operator claim via store (atomic on Postgres).
-   * Refuse steal / closed tickets. Never invents refund money.
-   */
   async claimForOperator(input: { operatorId: string; ticketId: string }): Promise<SupportTicket> {
     return withSupportSpan('support.claimForOperator', { op: 'claimForOperator' }, async (span) => {
       await this.assertDeskVisible(
@@ -1538,11 +1250,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Claim the queue's next request for this operator: the same ranking the queue shows, claimed atomically.
-   * A row another operator took between the read and the claim is skipped, never stolen. An empty queue
-   * refuses with `support.claim.queue_empty`.
-   */
   async claimNext(operatorId: string): Promise<SupportTicket> {
     return withSupportSpan('support.claimNext', { op: 'claimNext' }, async (span) => {
       const skipped = new Set<string>();
@@ -1564,7 +1271,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Whole-queue counts. Zero means the desk has that many rows, not a missing read. */
   async queueMetrics(viewerId?: string): Promise<{
     asOf: string;
     total: number;
@@ -1586,19 +1292,10 @@ export class SupportService implements SupportContract {
     return { asOf: new Date().toISOString(), total: tickets.length, ...counts };
   }
 
-  /** The caller's own tickets that already carry a rating. Only the caller's ids: a list uses it to offer "rate this" on the rest. */
   async ratedTicketIds(userId: string): Promise<string[]> {
     return this.store.listRatedTicketIdsFor(userId);
   }
 
-  /**
-   * Founder view of satisfaction ratings for the requests solved in a stated
-   * window: solved means resolved or closed now with the last change inside
-   * [from, to). Counts per score, responses, solved requests and the rated
-   * share in basis points (null with no solved request). The caller states
-   * the window; there is no default. With no ratings it returns zero
-   * responses and the screen shows no average.
-   */
   async ratingSummary(input: { viewerId?: string; from: string; to: string }): Promise<{
     from: string;
     to: string;
@@ -1634,12 +1331,10 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /** True once any desk group exists, so list doors must apply the viewer's scope. */
   async deskIsRestricted(): Promise<boolean> {
     return (await this.groups.list()).length > 0;
   }
 
-  /** `listAllTickets` for a restricted desk: scope is applied before the page is cut, so a page holds only visible rows. */
   async listAllTicketsInScope(options: {
     limit?: number;
     viewerId: string;
@@ -1650,12 +1345,14 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTicketsInScope', { op: 'listAllTicketsInScope' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return (await this.visibleTickets(options.viewerId, await this.store.listAll())).slice(0, limit);
-      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
 
-  /** Personal views of this person, plus every shared view. Caps are null while the owner has not set them. */
   async listDeskViews(viewerId: string): Promise<SupportViewList> {
     return {
       personalCap: viewCapWire(this.views.caps.personal, SUPPORT_VIEW_PERSONAL_CAP_KEY),
@@ -1664,10 +1361,6 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /**
-   * Save a view under the caller's id. A shared view needs a lead. Someone else's view is `support.view_not_owner`
-   * when they can see it, and not-found when they cannot. A blank cap refuses; a full cap refuses without adding a row.
-   */
   async saveDeskView(input: {
     actorId: string;
     viewId?: string;
@@ -1717,7 +1410,6 @@ export class SupportService implements SupportContract {
 
   async deleteDeskView(input: { actorId: string; viewId: string; reason: string }): Promise<SupportView> {
     const existing = await this.views.get(input.viewId);
-    // A retried delete whose first answer was lost answers with the view it deleted.
     if (!existing) {
       const replay = await this.views.deleted({ viewId: input.viewId, actorId: input.actorId, reason: input.reason });
       if (replay) return replay;
@@ -1732,7 +1424,6 @@ export class SupportService implements SupportContract {
     }
   }
 
-  /** How many tickets this caller may see match each view they may open. The count is the whole match, not one page. */
   async deskViewCounts(viewerId: string): Promise<{ viewId: string; count: number }[]> {
     const [views, facts] = await Promise.all([this.views.listVisible(viewerId), this.deskFacts(viewerId)]);
     return views.map((view) => ({ viewId: view.id, count: facts.filter((fact) => filterMatches(view.filter as DeskFilter, fact)).length }));
@@ -1788,7 +1479,6 @@ export class SupportService implements SupportContract {
     return facts.filter((fact) => (filter === null || filterMatches(filter, fact)) && (needle === '' || searchHits(fact.ticket, needle)));
   }
 
-  /** Who the ticket waits on, the first public reply and the request it follows. Staff only. */
   async getTicketLifecycle(input: { operatorId: string; ticketId: string }): Promise<SupportTicketLifecycle> {
     await this.assertDeskVisible(input.operatorId, input.ticketId);
     if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
@@ -1801,23 +1491,12 @@ export class SupportService implements SupportContract {
     return this.properties.get(input.ticketId);
   }
 
-  /**
-   * What agents changed on a ticket's priority, type and labels, oldest first: one entry per field per save, with
-   * who, why and when (SP-tickets-04). Staff only, like the properties themselves; the ticket's own trail stays the
-   * owner's view.
-   */
   async listTicketPropertyChanges(input: { operatorId: string; ticketId: string; limit: number }): Promise<SupportTicketPropertyChange[]> {
     await this.assertDeskVisible(input.operatorId, input.ticketId);
     if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
     return this.properties.changes(input.ticketId, input.limit);
   }
 
-  /**
-   * An operator sets priority, type and labels. Omitted fields are left alone,
-   * null clears priority or type, labels replace the set. A repeat of the same
-   * client request id returns the first answer; a changed set writes one log
-   * row with the operator and reason. A closed ticket takes no further writes.
-   */
   async setTicketProperties(input: {
     operatorId: string;
     ticketId: string;
@@ -1826,11 +1505,6 @@ export class SupportService implements SupportContract {
     labels?: string[];
     reason?: string;
     clientRequestId: string;
-    /**
-     * The last trail row the operator had read: a newer row by someone else refuses `support.stale_ticket` and nothing is
-     * written. Checked after a replay, so the same request id answers its first result. The property log keeps no ticket
-     * lock, so this is a read just before the write, not a lock.
-     */
     expectedSequence?: number;
   }): Promise<SupportTicketProperties> {
     this.requireClientRequestId(input.clientRequestId);
@@ -1878,14 +1552,8 @@ export class SupportService implements SupportContract {
     return (await this.staff.list()).map((member) => this.withEffectiveAvailability(member));
   }
 
-  /**
-   * The staff directory: each member with the desk groups (teams) they belong to,
-   * read from the group book (SP-agents-01 with SP-desk-04). Groups are sorted by
-   * name; a member in no group carries an empty list, never an invented team.
-   */
   async listStaffDirectory(): Promise<(StaffMember & { groups: { id: string; name: string }[] })[]> {
     const [members, groups] = await Promise.all([this.listStaff(), this.groups.list()]);
-    // One pass over the groups (already sorted by name) builds user id -> groups, so the directory stays linear.
     const byUser = new Map<string, { id: string; name: string }[]>();
     for (const g of groups) {
       for (const userId of g.memberIds) {
@@ -1897,7 +1565,6 @@ export class SupportService implements SupportContract {
     return members.map((member) => ({ ...member, groups: byUser.get(member.userId) ?? [] }));
   }
 
-  /** Whether the automatic offline window is an owner value or still blank. */
   staffAvailabilityPolicy(): { automaticOffline: 'set' | 'not_set'; heartbeatWindowSeconds: number | null } {
     return {
       automaticOffline: this.heartbeatWindowSeconds === null ? 'not_set' : 'set',
@@ -1911,13 +1578,6 @@ export class SupportService implements SupportContract {
     return this.now().getTime() - beat > this.heartbeatWindowSeconds * 1000 ? { ...member, availability: 'offline' } : member;
   }
 
-  /**
-   * An agent sets their own availability; a lead sets anyone's, and that
-   * change is logged with the lead and the reason. Setting the value a
-   * member already has writes nothing. Going online or busy counts as a
-   * heartbeat when a window is set, so the agent does not read offline
-   * the moment they arrive.
-   */
   async setStaffAvailability(input: {
     actorId: string;
     userId: string;
@@ -1945,17 +1605,11 @@ export class SupportService implements SupportContract {
     return this.withEffectiveAvailability(stored);
   }
 
-  /** The availability log, oldest first: who changed whose availability, when and why. Staff only. */
   async staffAvailabilityHistory(input: { actorId: string; userId?: string }): Promise<AvailabilityLogEntry[]> {
     if (!(await this.staff.get(input.actorId))) throw new SupportError('only staff can read the availability log', 'support.not_staff');
     return this.staff.availabilityHistory(input.userId);
   }
 
-  /**
-   * One group's log, oldest first: every change to it, its members and its requests, with who made it. Staff only. A row
-   * that names a request (grouped or ungrouped) is left out unless the caller can see that request on the desk, so the log
-   * never names a request outside the caller's groups (the same scope as `get`).
-   */
   async groupHistory(input: { actorId: string; groupId: string }): Promise<GroupLogEntry[]> {
     if (!(await this.staff.get(input.actorId))) throw new SupportError('only staff can read a group log', 'support.not_staff');
     if (!(await this.groups.get(input.groupId))) throw new SupportError('that group does not exist', 'support.group_unknown');
@@ -1969,7 +1623,6 @@ export class SupportService implements SupportContract {
     return out;
   }
 
-  /** Whether a desk member can see one request (the desk's group scope). Any other failure is thrown, never read as hidden. */
   async deskSees(viewerId: string, ticketId: string): Promise<boolean> {
     const hidden = new Error('hidden');
     try {
@@ -1981,7 +1634,6 @@ export class SupportService implements SupportContract {
     }
   }
 
-  /** Own heartbeat. Refuses while the owner has not set the window. */
   async staffHeartbeat(input: { actorId: string }): Promise<StaffMember> {
     if (this.heartbeatWindowSeconds === null) {
       throw new SupportError('automatic offline window is not set', 'support.heartbeat_window_unset');
@@ -2017,11 +1669,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Owner close. The lifecycle table decides whether `closed` is legal from
-   * the current status. A replay returns the first ticket and writes no
-   * second audit row.
-   */
   async close(input: { userId: string; ticketId: string; clientRequestId: string }): Promise<SupportTicket> {
     return withSupportSpan('support.close', { op: 'close', ticketId: input.ticketId }, async () => {
       this.requireClientRequestId(input.clientRequestId);
@@ -2038,19 +1685,10 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** What a bulk change may hold: the owner's batch size, or `null` and the key it is missing while it is not set. */
   bulkPolicy(): SupportBulkPolicy {
     return this.bulkCap === null ? { cap: null, missing: SUPPORT_BULK_CAP_KEY } : { cap: this.bulkCap, missing: null };
   }
 
-  /**
-   * One change applied to several requests, each through the path a single change takes and under its own key
-   * (`bulk:<batchKey>:<ticketId>`), so each writes its own trail row and a replayed batch changes nothing twice.
-   * A request the change does not apply to is reported `refused` with its typed code and the rest still run; one
-   * already at the asked status is `unchanged`. A blank cap refuses the whole batch `support.bulk_cap_unset`, a batch
-   * over the cap refuses `support.bulk_too_large`, and neither touches a request. Assigning needs a lead, so it is
-   * refused once up front and not once per request.
-   */
   async bulkUpdate(input: {
     operatorId: string;
     batchKey: string;
@@ -2096,8 +1734,6 @@ export class SupportService implements SupportContract {
   }): Promise<void> {
     const { operatorId, ticketId, key, change, reason } = input;
     if (change.kind === 'status') {
-      // Only an answer is kept: a request that was changed, or found already at the status. A refusal changed nothing,
-      // so a retry judges it afresh and never meets a half-recorded key.
       const stateKey = `bulk-status:${key}`;
       const fingerprint = `${operatorId}:${ticketId}:${change.status}`;
       try {
@@ -2135,12 +1771,6 @@ export class SupportService implements SupportContract {
     }
   }
 
-  /**
-   * Fold a duplicate request into the one that stays (SP-tickets-07). Irreversible. Both requests must be below resolved
-   * and held by one requester account (no sharing concept exists, so a merge never puts a customer's messages under
-   * someone else's request). The move and the trail rows are one store transaction; a replay of (source, survivor)
-   * returns the stored result. A rating or an escalation case file stays on the source.
-   */
   async mergeTickets(input: { operatorId: string; sourceId: string; survivorId: string; reason: string }): Promise<SupportMergeResult> {
     return withSupportSpan('support.mergeTickets', { op: 'mergeTickets', ticketId: input.sourceId }, async () => {
       if (input.sourceId === input.survivorId) {
@@ -2151,6 +1781,7 @@ export class SupportService implements SupportContract {
       const result = await this.store.mergeTickets(input);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
+        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
         throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
       }
       const { merge } = result;
@@ -2164,7 +1795,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** What a merge would move and what stays, for the confirmation. Reads only; moves nothing. */
   async previewMerge(input: { operatorId: string; sourceId: string; survivorId: string }): Promise<SupportMergePreview> {
     return withSupportSpan('support.previewMerge', { op: 'previewMerge', ticketId: input.sourceId }, async () => {
       await this.assertDeskVisible(input.operatorId, input.sourceId);
@@ -2189,7 +1819,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Assign or reassign. Only a lead, and only onto someone already on the staff list. */
   async assignTo(input: { operatorId: string; assigneeId: string; ticketId: string; idempotencyKey: string }): Promise<SupportTicket> {
     return this.withIdempotency(`assign:${input.idempotencyKey}`, `${input.operatorId}:${input.assigneeId}:${input.ticketId}`, async () => {
       const actor = await this.staff.get(input.operatorId);
@@ -2211,7 +1840,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Owner rating. Once per ticket. Replay of the same key returns the first rating. */
   async rate(input: {
     userId: string;
     ticketId: string;
@@ -2233,7 +1861,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Owner reads their rating. Operators with support:ops read any ticket. */
   async rating(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<TicketRating | null> {
     return withSupportSpan('support.rating', { op: 'rating', ticketId: input.ticketId }, async () => {
       if (input.asOperator === true) await this.assertDeskVisible(input.userId, input.ticketId);
@@ -2247,11 +1874,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Owner attach. With no store, scanner, or size and type limits, refuses
-   * `support.attachments_unconfigured` and stores nothing. A file is written
-   * only after the scanner returns clean.
-   */
   async attach(input: {
     userId: string;
     ticketId: string;
@@ -2262,11 +1884,6 @@ export class SupportService implements SupportContract {
     return this.attachFile(input);
   }
 
-  /**
-   * Operator attach. The assigned operator adds a file to the ticket for its owner: the file belongs to the owner, who
-   * sees it like a comment, and `uploadedBy` names the operator. Same limits, scanner and store as the owner's attach; a
-   * ticket that is not the operator's answers like no ticket.
-   */
   async attachAsOperator(input: {
     operatorId: string;
     ticketId: string;
@@ -2303,14 +1920,13 @@ export class SupportService implements SupportContract {
       const actor = input.operatorId ?? input.userId;
       const replay = await this.store.readReceipt('support.attach', actor, input.clientRequestId);
       if (replay && typeof replay === 'object' && replay !== null && 'attachment' in replay) {
-        // A reply that was lost is answered from the file as it now stands, never scanned or counted a second time.
         const first = (replay as { attachment: AttachmentMeta }).attachment;
         const live = await this.store.readAttachment({ userId: actor, attachmentId: first.id, asOperator: input.operatorId !== undefined });
         const meta = live.status === 'ok' ? live.attachment : first;
         if (meta.scanState === 'clean') return meta;
         if (meta.scanState === 'blocked') throw scanRefused();
-        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with.
-        if (bytes.byteLength !== meta.byteLength) {
+        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
+        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
           throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
         }
         return this.settleScan(desk, meta, bytes);
@@ -2327,7 +1943,6 @@ export class SupportService implements SupportContract {
 
       const id = randomUUID();
       const storeKey = `${input.ticketId}/${id}`;
-      // The row is written first, as `scanning`: whatever happens after this, the file is on record and is not served.
       const recorded = await this.store.recordAttachment({
         id,
         userId: input.userId,
@@ -2351,14 +1966,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * Scans a file that is `scanning` and records the answer. The final key is written only after a clean verdict, so
-   * infected bytes are never stored under it. When the scanner cannot answer, the bytes wait under a held key
-   * (`held/<storeKey>`) that nothing serves, the row stays `scanning`, and the caller is told
-   * `support.attachment_scan_unknown`. A clean verdict writes the final key, drops the held copy, and marks the row; if the
-   * row was blocked in the meantime, the final key is purged and the file is refused. An infected verdict blocks the row
-   * and purges any held copy. A crash between the write and the mark leaves a `scanning` row that a later pass settles.
-   */
   private async settleScan(desk: AttachmentDesk, meta: AttachmentMeta, bytes: Uint8Array): Promise<AttachmentMeta> {
     let verdict: ScanVerdict;
     try {
@@ -2392,17 +1999,11 @@ export class SupportService implements SupportContract {
     return settled;
   }
 
-  /**
-   * Scans again the files a crash or a scanner outage left `scanning`, oldest first, at most `limit`. A file whose bytes are
-   * not in the store (the crash came before they were written) is left held: nothing here can invent them, and the owner's
-   * retry under the same request id writes them. Returns how many files were settled.
-   */
   async rescanHeldAttachments(limit: number): Promise<{ clean: number; blocked: number; held: number }> {
     const out = { clean: 0, blocked: 0, held: 0 };
     const desk = await this.attachmentDesk();
     if (missingAttachmentKey(desk)) return out;
     for (const meta of await this.store.listScanningAttachments(limit)) {
-      // Bytes a crash left under the final key were never marked clean, so they are scanned again like held ones.
       const object = (await desk.store!.get(heldKey(meta.storeKey))) ?? (await desk.store!.get(meta.storeKey));
       if (!object) {
         out.held += 1;
@@ -2420,11 +2021,6 @@ export class SupportService implements SupportContract {
     return out;
   }
 
-  /**
-   * One stored file's bytes, to its owner or to the operator the ticket is assigned to, and only when the scanner said
-   * clean. Someone else's file answers exactly like no file. A file that is still scanning is held with
-   * `support.attachment_scan_unknown`, a blocked file is never served, and the content type is fixed here, never the uploader's.
-   */
   async attachmentDownload(input: { userId: string; attachmentId: string; asOperator?: boolean }): Promise<SupportAttachmentDownload> {
     return withSupportSpan('support.attachmentDownload', { op: 'attachmentDownload' }, async () => {
       const result = await this.store.readAttachment({
@@ -2453,10 +2049,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /**
-   * The desk an attach runs against: the deployment's store and scanner, and each limit from the deployment when it
-   * supplied one and otherwise from the owner's settings. A limit neither has stays blank.
-   */
   private async attachmentDesk(): Promise<AttachmentDesk & { maxCount: number | null }> {
     const limits = await this.attachmentSettings.get();
     return {
@@ -2468,7 +2060,6 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /** The limits as a customer or an operator reads them, with the first piece an attach is missing. */
   async attachmentLimits(): Promise<SupportAttachmentLimits> {
     const desk = await this.attachmentDesk();
     const limits = await this.attachmentSettings.get();
@@ -2483,7 +2074,6 @@ export class SupportService implements SupportContract {
     };
   }
 
-  /** Each of the five pieces an attach needs and whether it is set, in the order it needs them. */
   async attachmentStatus(): Promise<SupportAttachmentStatus> {
     const limits = await this.attachmentLimits();
     const desk = await this.attachmentDesk();
@@ -2497,10 +2087,6 @@ export class SupportService implements SupportContract {
     return { pieces: SUPPORT_ATTACHMENT_KEYS.map((key) => ({ key, set: set[key] })), limits };
   }
 
-  /**
-   * The files on one ticket with their scan state, to its owner or to an operator who may see the ticket. A ticket the
-   * caller may not see answers as no such ticket. The page size is the caller's and a blank one refuses.
-   */
   async listAttachments(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<AttachmentMeta[]> {
     return withSupportSpan('support.ticketAttachments', { op: 'ticketAttachments', ticketId: input.ticketId }, async () => {
       const limit = assertListAttachmentsLimit(input.limit);
@@ -2509,7 +2095,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Owner reads their attachment metadata. An operator reads one only on a ticket they are assigned. */
   async attachment(input: { userId: string; attachmentId: string; asOperator?: boolean }): Promise<AttachmentMeta> {
     return withSupportSpan('support.attachment', { op: 'attachment' }, async () => {
       const result = await this.store.readAttachment({
@@ -2522,7 +2107,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** One vote per account per published version. A repeat returns the first vote and updates nothing. */
   async kbFeedback(input: {
     userId: string;
     id: string;
@@ -2532,7 +2116,6 @@ export class SupportService implements SupportContract {
     comment?: string;
     openRequest?: boolean;
   }): Promise<KbFeedbackVote> {
-    // The owner's vote rate binds an account too: blank refuses and stores nothing.
     return this.recordFeedback({ ...input, rate: this.feedbackRate() });
   }
 
@@ -2542,11 +2125,6 @@ export class SupportService implements SupportContract {
     return limit != null && windowSeconds != null ? { limit, windowSeconds } : 'unset';
   }
 
-  /**
-   * A signed-out vote, keyed by the browser's reader token. The rate is an owner
-   * value: blank refuses and stores nothing. The token is not an account and is
-   * not returned.
-   */
   async kbFeedbackPublic(input: {
     readerToken: string;
     id: string;
@@ -2564,22 +2142,16 @@ export class SupportService implements SupportContract {
     return { articleId: vote.articleId, version: vote.version, helpful: vote.helpful };
   }
 
-  /** Counts per article version for the desk. No reader id. */
   async kbFeedbackSummary(input: { limit?: number } = {}): Promise<KbFeedbackCount[]> {
     const limit = assertListKbLimit(input.limit);
     return this.store.listKbFeedbackSummary(limit);
   }
 
-  /** Searches that found nothing, newest first. The rows have no reader. */
   async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {
     const limit = assertListKbLimit(input.limit);
     return this.store.listSearchMisses(limit);
   }
 
-  /**
-   * A click on a result the caller may see. A hidden article is not recorded and
-   * answers like a miss. The same request id records one click.
-   */
   async kbSearchClick(input: {
     articleId: string;
     query: string;
@@ -2608,11 +2180,6 @@ export class SupportService implements SupportContract {
     return { recorded: true };
   }
 
-  /**
-   * The answer panel. A blank model refuses and builds nothing. When the owner
-   * has set one, the answer is the ranked articles themselves: this service
-   * calls no model and returns no provider name.
-   */
   async kbAnswer(query: string, options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<{ sources: SupportKbArticle[] }> {
     if (!this.kbDesk.assistantModel?.trim()) {
       throw new SupportError('the assistant model is not set', SUPPORT_ASSISTANT_MODEL_UNSET);
@@ -2632,13 +2199,12 @@ export class SupportService implements SupportContract {
   }): Promise<KbFeedbackVote> {
     return withSupportSpan('support.kbFeedback', { op: 'kbFeedback' }, async () => {
       this.requireClientRequestId(input.clientRequestId);
-      // A blank owner rate refuses every vote, a repeat of an earlier one too: rating is switched off.
       if (input.rate === 'unset') throw new SupportError('the feedback rate limit is not set', SUPPORT_FEEDBACK_RATE_LIMIT_UNSET);
       const comment = input.comment?.trim() ?? '';
       if (comment.length > FEEDBACK_COMMENT_MAX) {
         throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
       }
-      // A vote on an article the reader may not see answers like a vote on a missing one.
+      if (comment) refuseCommentSecret(comment);
       const article = await this.store.getPublishedKb(input.id);
       if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {
         throw new SupportError('article is not published', 'support.kb.not_published');
@@ -2665,7 +2231,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  /** Published articles sharing a category or tag. Never the article itself. */
   async kbRelated(input: { id: string; viewer?: SupportKbViewer }): Promise<SupportKbArticle[]> {
     return withSupportSpan('support.kbRelated', { op: 'kbRelated' }, async () => {
       const catalog = this.visibleKb(await this.store.listPublishedKb(), input.viewer ?? ANONYMOUS_KB_VIEWER);
@@ -2679,10 +2244,6 @@ export class SupportService implements SupportContract {
       throw new SupportError('client request id is required', 'support.client_request_id_required');
     }
   }
-}
-
-export function requireSupportWrite(principal: Principal): void {
-  requireScope(principal, 'support:write');
 }
 
 export function requireSupportOps(principal: Principal): void {

@@ -1,8 +1,3 @@
-/**
- * One order submitted many times at once. The order id is made from (user, market, client id), so the id and
- * `orders_client_id_idx` always name the same row: every loser of the insert race must get the row that won, never a
- * 23505 on the client-id key, and exactly one hold is posted.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -55,7 +51,7 @@ describe('order place race (PG-hard)', () => {
   async function setup(paper: boolean) {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
-    const trade = new TradeService(db.sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -101,7 +97,6 @@ describe('order place race (PG-hard)', () => {
           SELECT count(*)::int AS n FROM trade.orders WHERE user_id = ${ALICE} AND client_order_id = ${input.clientOrderId}
         `;
         expect(rows[0]?.n).toBe(1);
-        // One hold per order on a live market, none on a paper market.
         const [id] = [...ids];
         expect(ledger.journal().filter((tx) => tx.idempotencyKey === `order.hold:${id}`)).toHaveLength(paper ? 0 : 1);
       }

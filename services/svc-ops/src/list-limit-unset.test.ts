@@ -1,19 +1,3 @@
-/**
- * Unit card — directory lists refuse unpublished page size (never invent 50)
- *
- * 1. Promise: omit / NaN / 0 throws ops.*_list_limit_unset. Owner-explicit 50
- *    still pages. Zod still caps 1..200.
- * 2. Break: contacts/team/projects/fundraising/structured/custody.list with no
- *    page size dumps every in-memory row.
- * 3. Done bar: unset throws OpsError ops.*_list_limit_unset; 50 is allowed
- * 4. Class N
- * 5. Paths: services/svc-ops/src/list-limit.ts, router.ts
- *
- * OpsService maps remain the in-process book — not recut here.
- */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -35,7 +19,6 @@ import { assertOpsListLimit, OPS_LIST_LIMIT_CAP } from './list-limit.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SECRET = 'a-ops-list-limit-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-ops' });
@@ -45,7 +28,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     sub: USER,
     userId: USER,
     sid: '22222222-2222-4222-8222-222222222222',
-    // An operator's session: the desks below are `operatorProcedure`s.
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: true,
@@ -64,7 +46,6 @@ async function signed(p: Principal = principal()) {
     },
     id: 'req-signed',
   });
-  // The live entitlement read reads this person as an operator.
   return { ...ctx, operatorAuthority: async () => 'operator' as const };
 }
 
@@ -98,28 +79,6 @@ describe('assertOpsListLimit', () => {
 });
 
 describe('ops directory list limit unset refuse', () => {
-  it('router does not dump maps when list doors omit limit', () => {
-    const src = readFileSync(join(ROOT, 'services/svc-ops/src/router.ts'), 'utf8');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_CONTACTS_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_TEAM_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_PROJECTS_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_FUNDRAISING_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_FUNDRAISING_MILESTONES_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_STRUCTURED_LIST_LIMIT_UNSET)');
-    expect(src).toContain('assertOpsListLimit(input?.limit, OPS_CUSTODY_LIST_LIMIT_UNSET)');
-    expect(src).toContain('.slice(0, limit)');
-    expect(src).toContain('limit: listLimitField');
-    expect(src).not.toMatch(/\?\? 50/);
-    expect(src).not.toMatch(/limit = 50/);
-    expect(src).not.toContain('contacts: [...out.contacts]');
-    expect(src).not.toContain('members: [...out.members]');
-    expect(src).not.toContain('projects: [...out.projects]');
-    expect(src).not.toContain('raises: [...out.raises]');
-    expect(src).not.toContain('milestones: [...out.milestones]');
-    expect(src).not.toContain('records: [...out.records]');
-    expect(src).not.toContain('approvals: [...out.approvals]');
-  });
-
   it('omit / empty input refuses PRECONDITION_FAILED on every directory dump', async () => {
     const api = await caller();
     await expect(api.contacts()).rejects.toMatchObject({

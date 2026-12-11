@@ -13,12 +13,7 @@ import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { createTakeGate, type ContactReader, type TakeGate } from './take-eligibility.js';
 import { confirmedTakeStepUp } from './take-gate-fixture.js';
-
-/**
- * P-trade-orders-02: a take is refused by an unmet requirement (confirmed
- * contact) before anything is reserved or locked, and the eligibility list says
- * the same thing. No risk notice gates a take (owner decision 2026-10-27).
- */
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -62,7 +57,7 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {
@@ -98,7 +93,6 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
     });
   }
 
-  /** A contact reader that answers `confirmed` and records the principal it was asked under. */
   function contact(confirmed: boolean | 'down') {
     const seen: Array<Context['forwardedPrincipal']> = [];
     const reader: ContactReader = {
@@ -152,7 +146,6 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
   async function nothingReserved(offerId: string) {
     expect((await p2p.getOffer(offerId)).remainingAmt).toBe(parseAmount('100'));
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-    // The ledger saw only the TEST funding: no escrow lock was posted.
     expect(ledger.journal()).toHaveLength(1);
     expect(ledger.reconcile()).toEqual({ ok: true });
   }
@@ -177,7 +170,6 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
       cause: expect.objectContaining({ code: 'p2p.contact_required' }),
     });
     await nothingReserved(offer.id);
-    // Asked as the person of this request: the edge-signed principal, byte for byte.
     expect(seen[0]?.raw).toBeTruthy();
     expect(seen[0]?.region).toBe('DE');
   });
@@ -206,7 +198,6 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
     const trade = await take(c, offer.id);
     expect(trade.status).toBe('escrowed');
     expect((await p2p.getOffer(offer.id)).remainingAmt).toBe(parseAmount('90'));
-    // Nothing was asked or stored about a risk notice.
     expect(await sql`SELECT user_id FROM p2p.risk_acceptances`).toHaveLength(0);
   });
 

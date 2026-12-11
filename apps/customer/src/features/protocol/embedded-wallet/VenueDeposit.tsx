@@ -20,27 +20,18 @@ import {
   type Read,
 } from './venue-deposit';
 import { venueDepositCopy } from './venue-deposit-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-/** How often the wallet and, after a send, the chain and the venue are read again. */
 const READ_EVERY_MS = 3_000;
 
-const time = (iso: string) => new Date(iso).toLocaleString();
+const time = (iso: string) => localeDateTime(new Date(iso));
 
-/**
- * J-wallet-24 in the wallet room: Deposit to the venue from the person's own embedded wallet. Before anything is signed
- * it shows the chain and asset the venue's bridge takes, the venue's minimum and warning, and the wallet's balance of that
- * asset and of the chain's gas token, read from the chain with the block's time. A deposit with no gas, below the
- * minimum, or of an asset the bridge does not take is stopped before signing. A deposit that passes is one transfer,
- * signed at the wallet's provider after the passkey and sent once; then the chain's receipt (its network fee) and the
- * venue's own record of the deposit and its balance, with the venue's time. INTAFACED moves nothing; the ledger posts
- * nothing; no gas is paid for the person (the owner's gas-sponsor setting is blank, `wallet.gas_sponsor_unset`).
- */
 export function VenueDeposit(props: {
   api: ApiClient;
   wallet: ProtocolEmbeddedWalletRecord;
   client: EmbeddedWalletClient | null;
   gasSponsorCode: string;
-  providerFailure: (failure: ClientFailure) => string;
+  providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
 }) {
   const { api, wallet, client, gasSponsorCode, providerFailure } = props;
   const { t } = venueDepositCopy.useCopy();
@@ -51,7 +42,7 @@ export function VenueDeposit(props: {
   const door = status.resource.status === 'ready' ? status.resource.data : null;
   const open = door && door.enabled && door.available ? door : null;
   const route: VenueDepositRoute | null = open?.deposit ?? null;
-  const read: ChainRead = (method, params) => (client ? client.read(method, params) : Promise.resolve(null));
+  const read: ChainRead = (method, params) => (client && route ? client.read(method, params, route.chainId) : Promise.resolve(null));
 
   const funds = usePolled(
     async () => (route && client ? { ok: true as const, data: await readWalletFunds(read, route, owner) } : null),
@@ -111,7 +102,6 @@ export function VenueDeposit(props: {
     setSaid(null);
     setBusy('checking');
     try {
-      // Read again now, so the checks use what the wallet holds at the press, not the last poll.
       const now = await readWalletFunds(read, route, owner);
       const units = toTokenUnits(amount, route.tokenDecimals);
       const fee: Read = units && units > 0n ? await estimateNetworkFee(read, route, owner, units) : { known: false };
@@ -121,12 +111,19 @@ export function VenueDeposit(props: {
       if (nonce === null) return setSaid(t('nonceUnread'));
       setBusy('signing');
       const done = await client.sendTransaction(wallet.providerWalletId, depositTransaction(route, owner, checked.units, nonce));
-      if (!done.ok) return setSaid(done.failure === 'chain' ? t('chainRefused') : providerFailure(done.failure));
+      if (!done.ok) return setSaid(sendFailure(done.failure, done.nothingSent === true));
       setSent({ hash: done.data.hash });
     } finally {
       inFlight.current = false;
       setBusy(null);
     }
+  }
+
+  function sendFailure(failure: ClientFailure, nothingSent: boolean): string {
+    if (failure === 'chain') return t('chainRefused');
+    if (failure === 'in_doubt') return t('sendInDoubt');
+    if (failure === 'down' && !nothingSent) return t('sendNotKnown');
+    return providerFailure(failure, nothingSent);
   }
 
   const stopped = stop ? stopText(stop) : null;

@@ -1,8 +1,3 @@
-/**
- * D-account-07 backend acceptance against real Postgres: versioned risk agreements and margin terms, acceptances,
- * eligibility rules and assessments, the operator doors, and the gate in front of PositionService.open.
- * Real Postgres via TEST_DATABASE_URL. Every text, question and number below is TEST content.
- */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,6 +11,7 @@ import {
   positionCollateralAccount,
   recipes,
   type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { AuthError } from '@intafaced/auth';
@@ -31,6 +27,7 @@ import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
 import { tradeOpsAdminRouter } from './router.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -145,7 +142,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
     });
   }
 
-  /** The exact body the approval is bound to; the service builds the same one. */
   function agreementBody(kind: string, expectedVersion: string, texts = TEXTS, reason = REASON) {
     const norm = texts
       .map((t) => ({ region: t.region.trim().toUpperCase(), title: t.title.trim(), body: t.body.trim() }))
@@ -286,7 +282,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       await expect(attempt(TEXTS, 'bogus')).rejects.toMatchObject({ code: 'agreement_kind_unknown' });
       const [{ n }] = await db.sql<[{ n: number }]>`SELECT count(*)::int AS n FROM trade.risk_agreement_versions`;
       expect(n).toBe(0);
-      // the approval was never consumed: the real publish still goes through with it
       allow('ap-blank', 'trade.agreement_publish', 'agreement:derivatives_risk', '0', agreementBody('derivatives_risk', '0'));
       await expect(
         admin.agreements.agreementPublish(operatorWriter(), {
@@ -381,14 +376,12 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
         [2, ['DE']],
         [1, ['DE', 'GB']],
       ]);
-      // the old acceptance is still on v1 with the v1 text id; a v2 acceptance would be its own row
       const [old] = await db.sql<Array<{ version: number; text_id: string; body: string }>>`
         SELECT a.version::int AS version, a.text_id, t.body FROM trade.risk_agreement_acceptances a
           JOIN trade.risk_agreement_texts t ON t.text_id = a.text_id WHERE a.user_id = ${ALICE}`;
       expect(old).toEqual({ version: 1, text_id: 'derivatives_risk:v1:DE', body: 'TEST body DE' });
       expect(await store.getAcceptance(ALICE, 'derivatives_risk', 2)).toBeNull();
       expect(await store.getAcceptance(ALICE, 'derivatives_risk', 1)).toMatchObject({ textId: 'derivatives_risk:v1:DE' });
-      // v2 has no GB text: an acceptance from GB is refused as a region now
       await expect(
         acceptAgreement(store, { userId: ALICE, kind: 'derivatives_risk', version: 2, region: 'GB', now: new Date() }),
       ).rejects.toMatchObject({ code: 'trade.agreement_region_unavailable' });
@@ -537,7 +530,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
         passMark: null,
         minKycTier: null,
       });
-      // with nothing published the blank tier refuses every open: it never means "no requirement"
       await expect(assertIdentityLevel(sqlEligibilityStore(db.sql), { userId: ALICE, tier: 'full' })).rejects.toMatchObject({
         code: 'trade.identity_level_unset',
       });
@@ -620,7 +612,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
     const savedFutures = process.env.TRADE_FUTURES_ENABLED;
     const savedJobs = process.env.TRADE_FUTURES_JOBS_ENABLED;
 
-    // The gate runs after the market lookup and the admitted-open replay, so the market exists here.
     beforeEach(async () => {
       await db.sql`TRUNCATE trade.positions, trade.markets RESTART IDENTITY CASCADE`;
       await db.sql`
@@ -640,9 +631,9 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
 
     function positions(
       gate?: Parameters<typeof derivativesAccessGate>[0] | ((s: never) => Promise<void>),
-      extra: { ledger?: LedgerClient; accountAdmission?: TradingAdmissionPort } = {},
+      extra: { ledger?: MemoryLedgerBook; accountAdmission?: TradingAdmissionPort } = {},
     ) {
-      return new PositionService(db.sql, extra.ledger ?? new MemoryLedger(), {
+      return new PositionService(db.sql, tradeLedgerOver(extra.ledger ?? new MemoryLedger()), {
         marks: MARKS.source(),
         profitSource,
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -657,7 +648,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       await expect(service.open(input, principalFor(ALICE), { region: 'DE' })).rejects.toMatchObject({
         code: 'trade.identity_level_unset',
       });
-      // rules naming the caller's tier, quiz never taken: the open moves on to the mark, which this test never sets
       await publishRules('0', 'empty-tier', { minKycTier: 'basic' });
       await expect(service.open(input, principalFor(ALICE), { region: 'DE' })).rejects.toMatchObject({ code: 'trade.mark_missing' });
     });
@@ -666,12 +656,9 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       const eligibility = sqlEligibilityStore(db.sql);
       const service = positions({ eligibility });
       const alice = principalFor(ALICE);
-      // an agreement published and never accepted does not refuse
       await publishAgreement('derivatives_risk', '0', 'v1');
       await publishRules('0', 'r1', { minKycTier: 'full' });
-      // tier basic is below the rule's full; the open refuses before the mark is read
       await expect(service.open(input, alice, { region: 'FR' })).rejects.toMatchObject({ code: 'trade.identity_level_insufficient' });
-      // the gate passed at tier full with no quiz taken: the open moves on to the mark, which this test never sets
       const full = { ...alice, tier: 'full' as const };
       await expect(service.open(input, full, { region: 'DE' })).rejects.toMatchObject({ code: 'trade.mark_missing' });
     });
@@ -681,14 +668,11 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
         throw new Error('gate must not run for a reducing or closing action');
       });
       const service = positions(gate);
-      // reduce-only open: skips the gate (and refuses on its own: there is no position to reduce)
       await expect(service.open({ ...input, reduceOnly: true }, principalFor(ALICE))).rejects.toMatchObject({
         code: 'trade.reduce_only_would_increase',
       });
-      // a normal open does run it
       await expect(service.open(input, principalFor(ALICE))).rejects.toThrow('gate must not run');
       expect(gate).toHaveBeenCalledTimes(1);
-      // close of a position that does not exist refuses on the position, never on the gate
       await expect(service.close(ALICE, '99999999-9999-4999-8999-999999999999')).rejects.toMatchObject({
         code: 'trade.position_not_found',
       });
@@ -706,7 +690,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       await memory.post(
         recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'crash-fund' }),
       );
-      // The margin lock lands, then the process dies before the position row is written.
       let crash = true;
       const ledger = {
         ...memory,
@@ -720,7 +703,7 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => memory.balance(ref),
         balances: (...args: Parameters<LedgerClient['balances']>) => memory.balances(...args),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const admitted = new Map<string, { payload: unknown; admission: CommittedOperationAdmission; grantId: string }>();
       const accountAdmission: TradingAdmissionPort = {
         async admit(principal, kind, businessId, payload) {
@@ -756,7 +739,6 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       await expect(service.open(open, alice, { region: 'DE' })).rejects.toThrow('crashed after the margin lock');
       expect(await db.sql`SELECT 1 FROM trade.positions WHERE user_id = ${ALICE}`).toHaveLength(0);
 
-      // New rules above Alice's tier: a new open refuses, the admitted one does not.
       await publishRules('1', 'crash-r2', { minKycTier: 'institutional' });
       await expect(service.open({ ...open, clientOpenId: 'open-2' }, alice, { region: 'DE' })).rejects.toMatchObject({
         code: 'trade.identity_level_insufficient',

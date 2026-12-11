@@ -1,15 +1,3 @@
-/**
- * Sealed house-desk tenancy mechanism — ADR D26-P0-01 Stage-1.
- *
- * Law: docs/adr/2026-08-08-house-desk-and-market-making-fairness.md
- *   · Mechanism (keys, namespace, audit, kill) may be built.
- *   · Internal-venue half stays blocked — refuse, never silently no-op.
- *   · Kill-switches apply FIRST (ADR rule 5).
- *   · Matching treats the house tenant as an ordinary participant — this
- *     package must not import svc-matching or branch on tenant identity there.
- *   · No queue privilege. No alpha/strategies in repo.
- */
-
 export type HouseTenantId = string;
 
 export type HouseKeyNamespace = `execution.tenant.${string}`;
@@ -18,12 +6,6 @@ export function keyNamespaceFor(tenantId: HouseTenantId): HouseKeyNamespace {
   return `execution.tenant.${tenantId}`;
 }
 
-/**
- * Where the tenant is asked to quote/route.
- *
- * External venue ids are opaque strings — this package does not invent a venue
- * list, mids, or fees. `internal` and `matching-book` are the blocked half.
- */
 export type TenantVenueTarget =
   { readonly kind: 'internal' } | { readonly kind: 'matching-book' } | { readonly kind: 'external'; readonly venueId: string };
 
@@ -31,7 +13,6 @@ export function isExternalVenueTarget(target: TenantVenueTarget): target is { re
   return target.kind === 'external';
 }
 
-/** Same reason token as `refuseInternalMm` in `@intafaced/execution-mm`. */
 export type TenantRefuseReason = 'internal_venue' | 'kill_switch' | 'unknown_tenant' | 'invalid_venue';
 
 export interface TenantRefusal {
@@ -73,7 +54,6 @@ export interface TenantDescribe {
   readonly auditCount: number;
 }
 
-/** Honest refuse copy — mirrors `refuseInternalMm` / `internal_venue`. */
 export const HOUSE_INTERNAL_VENUE_DETAIL =
   'D26-P0-01 — internal market-making / matching-book half blocked (house desk external-only for v1); pointing this tenant at our book stays blocked until a later owner ruling';
 
@@ -97,13 +77,6 @@ export function adminKill(tenant: HouseTenant, actor: string, at: string): Tenan
   };
 }
 
-/**
- * Authorize quote/route against a venue target.
- *
- * Kill is evaluated FIRST. A killed tenant cannot quote/route even externally.
- * Internal / matching-book targets refuse with `internal_venue` only after kill
- * is clear — so a killed+internal call still reports `kill_switch`.
- */
 export function authorizeTenantVenue(tenant: HouseTenant, target: TenantVenueTarget): TenantAuthorizeResult {
   if (tenant.killed) {
     return {

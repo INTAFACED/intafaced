@@ -1,9 +1,10 @@
-import { z } from 'zod';
-import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
+import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
-import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
-import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_REGISTER_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS, IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_AUTH_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { extensionResults } from '../../shared/passkey-extensions';
 
 function bytes(value: string): ArrayBuffer {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -52,7 +53,6 @@ export async function signInWithPasskey(
     (json.allowCredentials && new Set(json.allowCredentials.map((item) => item.id)).size !== json.allowCredentials.length)
   )
     return authoredRefusal('uncertain', { key: 'unverifiedWrite' });
-  // The original options reply is known; a departed view may not start a browser ceremony.
   intent.optionsReceived(options);
   if (!active()) return changed();
   try {
@@ -79,9 +79,9 @@ export async function signInWithPasskey(
       return authoredRefusal('error', { key: 'passkeyAssertion' });
     const response = credential.response;
     if (!intent.beforeVerify() || !active()) return changed();
-    return api.mutate(
-      'identity',
-      'webauthn.authVerify',
+    return callAs(
+      api,
+      IDENTITY_WEBAUTHN_AUTH_VERIFY,
       {
         identifier,
         credential: {
@@ -94,7 +94,7 @@ export async function signInWithPasskey(
             signature: base64url(response.signature),
             userHandle: response.userHandle ? base64url(response.userHandle) : null,
           },
-          clientExtensionResults: credential.getClientExtensionResults(),
+          clientExtensionResults: extensionResults(credential),
         },
       },
       sessionSchema,
@@ -108,67 +108,16 @@ export async function signInWithPasskey(
   }
 }
 
-export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credentialId: string }>> {
-  if (!window.isSecureContext || !window.PublicKeyCredential) return authoredRefusal('not_supported', { key: 'passkeySecure' });
-  const options = await api.call(IDENTITY_WEBAUTHN_REGISTER_OPTIONS, undefined);
-  if (!options.ok) return options;
-  try {
-    const json = options.data;
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        ...json,
-        challenge: bytes(json.challenge),
-        user: { ...json.user, id: bytes(json.user.id) },
-        excludeCredentials: json.excludeCredentials?.map((item) => ({
-          id: bytes(item.id),
-          type: 'public-key' as const,
-          transports: item.transports as AuthenticatorTransport[] | undefined,
-        })),
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
-      return authoredRefusal('error', { key: 'passkeyMissing' });
-    const response = credential.response;
-    return api.mutate(
-      'identity',
-      'webauthn.registerVerify',
-      {
-        id: credential.id,
-        rawId: base64url(credential.rawId),
-        type: 'public-key',
-        response: {
-          clientDataJSON: base64url(response.clientDataJSON),
-          attestationObject: base64url(response.attestationObject),
-          transports: response.getTransports(),
-        },
-        clientExtensionResults: credential.getClientExtensionResults(),
-      },
-      z.object({ credentialId: z.string() }),
-    );
-  } catch (error) {
-    return authoredRefusal('error', {
-      key: error instanceof DOMException && error.name === 'NotAllowedError' ? 'passkeyCreateStopped' : 'passkeyCreateFailed',
-    });
-  }
-}
-
-/** A passkey answer in the shape `auth.stepUpPay` takes. */
 export type PasskeyAssertion = {
   id: string;
   rawId: string;
   type: 'public-key';
   response: { clientDataJSON: string; authenticatorData: string; signature: string; userHandle: string | null };
-  clientExtensionResults: Record<string, unknown>;
+  clientExtensionResults: Record<string, JsonValue>;
 };
 type Failed = Extract<ApiResult<never>, { ok: false }>;
 const passkeyFailure = (code: string, reason: Failed['reason'] = 'error'): Failed => ({ ok: false, reason, message: code, code });
 
-/**
- * Asks the person's passkey to confirm a payment. The identity service issues a single-use challenge for this person
- * (`auth.stepUpOptions`); the browser signs it; the answer goes back to `auth.stepUpPay` and nowhere else. Nothing here
- * ends the session on a refusal of the assertion itself (`auth.webauthn_invalid`); any other 401 is the normal sign-out path. A failure carries a `portal.passkey_*` code
- * the caller words itself.
- */
 export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<PasskeyAssertion>> {
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
     return passkeyFailure('portal.passkey_unavailable', 'not_supported');
@@ -177,7 +126,16 @@ export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSign
   return signAssertion(options.data, signal);
 }
 
-/** Asks the browser to sign options the service already issued. Shared by every passkey confirmation. */
+export async function requestOwnerPasskey(api: ApiClient, identifier?: string): Promise<ApiResult<PasskeyAssertion>> {
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
+    return passkeyFailure('portal.passkey_unavailable', 'not_supported');
+  const options =
+    identifier === undefined
+      ? await api.call(IDENTITY_AUTH_OWNER_PROOF_OPTIONS, undefined)
+      : await api.call(IDENTITY_WEBAUTHN_AUTH_OPTIONS, { identifier });
+  return options.ok ? signAssertion(options.data) : options;
+}
+
 export async function signAssertion(
   json: ProcedureOutput<typeof IDENTITY_WEBAUTHN_AUTH_OPTIONS>,
   signal?: AbortSignal,
@@ -220,7 +178,7 @@ export async function signAssertion(
           signature: base64url(response.signature),
           userHandle: response.userHandle ? base64url(response.userHandle) : null,
         },
-        clientExtensionResults: credential.getClientExtensionResults() as Record<string, unknown>,
+        clientExtensionResults: extensionResults(credential),
       },
     };
   } catch (error) {

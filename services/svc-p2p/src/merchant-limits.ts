@@ -1,58 +1,17 @@
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { isActiveMerchant, type MerchantStatus } from './merchant-programme.js';
 
-/**
- * WHAT A MERCHANT BADGE IS ACTUALLY WORTH — offer limits.
- *
- * `TRK-p2p.merchants.md` Stage 2: "Enforce limits on offer create". Stage 1
- * shipped the membership record; this is the first thing membership BUYS, and
- * it is what makes the badge more than decoration.
- *
- * ── WHY THE DEFAULT IS NO LIMIT ──────────────────────────────────────────
- *
- * The numbers are open product law. The spec's own §5 asks "badge tiers and
- * numeric limits — product law?" and the research pack forbids inventing them.
- *
- * That leaves two honest options and one dishonest one. The dishonest one is to
- * pick numbers that feel about right and ship them as though somebody decided:
- * a cap invented here would start refusing real offers from real traders on a
- * live market, and the person who eventually sets the real figure would be
- * arguing against a status quo nobody chose.
- *
- * So the MECHANISM ships and the POLICY does not. Unset still refuses nothing
- * (same as before Stage 2), but it is not the same claim as an owner writing
- * the literal `unlimited`. Clients learn that three-way posture without a
- * refuse-first probe. When an operator sets a figure it takes effect
- * immediately and only `approved` standing earns the merchant slot.
- *
- * ── WHY A CAP AT ALL ─────────────────────────────────────────────────────
- *
- * A P2P offer is a promise to complete a trade of that size. An account with no
- * record promising a very large one is the shape of most exit scams: the offer
- * is the bait, and the reputation to justify it does not exist. The merchant
- * programme is precisely the record that justifies a bigger promise, so the cap
- * and the badge are the same control seen from two sides.
- */
-
 export type OfferLimitMode = 'unset' | 'unlimited' | 'capped';
 
-/** Deployment-level posture. `configured` means at least one band is a number. */
 export type OfferLimitsPosture = 'unset' | 'unlimited' | 'configured';
 
 export interface OfferLimitPolicy {
-  /**
-   * Largest `maxAmt` an ordinary trader may offer, or `null` for no limit.
-   * Scaled bigint, like every other amount in this repo.
-   */
   readonly standardMaxAmount: Amount | null;
-  /** Largest `maxAmt` an APPROVED merchant may offer, or `null` for no limit. */
   readonly merchantMaxAmount: Amount | null;
-  /** When omitted, a null amount is treated as `unset` (not owner-confirmed unlimited). */
   readonly standardMode?: OfferLimitMode;
   readonly merchantMode?: OfferLimitMode;
 }
 
-/** No policy configured. Identical to the behaviour before Stage 2 existed. */
 export const NO_OFFER_LIMITS: OfferLimitPolicy = Object.freeze({
   standardMaxAmount: null,
   merchantMaxAmount: null,
@@ -60,7 +19,7 @@ export const NO_OFFER_LIMITS: OfferLimitPolicy = Object.freeze({
   merchantMode: 'unset',
 });
 
-export function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
+function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
   if (mode) return mode;
   return amount === null ? 'unset' : 'capped';
 }
@@ -73,14 +32,6 @@ export function offerLimitsPosture(policy: OfferLimitPolicy): OfferLimitsPosture
   return 'unset';
 }
 
-/**
- * Owner env → policy. Unset / blank stays a null ceiling (`unset` mode).
- *
- * `P2P_OFFER_MAX_STANDARD` / `P2P_OFFER_MAX_MERCHANT` are product law. A
- * default numeric max invented here would start refusing offers that an unset
- * deployment allows today. Armed values are decimal strings; the literal
- * `unlimited` is owner confirmation, not a magnitude.
- */
 export function offerLimitsFromEnv(env: {
   P2P_OFFER_MAX_STANDARD?: string | undefined;
   P2P_OFFER_MAX_MERCHANT?: string | undefined;
@@ -103,29 +54,13 @@ function bandFromEnv(raw: string | undefined): { mode: OfferLimitMode; maxAmount
   return { mode: 'capped', maxAmount: parseAmount(trimmed) };
 }
 
-/**
- * The ceiling that applies to one maker, or `null` for none.
- *
- * `null` status means "not in the programme" — which is the common case and
- * must never be an error. Only `approved` earns the merchant ceiling: an
- * application under review, or a suspended merchant, is on the standard one.
- * That is the whole point of suspension being reversible in Stage 1 — it has to
- * actually take something away.
- */
-export function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
+function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
   if (status !== null && isActiveMerchant(status)) return policy.merchantMaxAmount;
   return policy.standardMaxAmount;
 }
 
 export type LimitVerdict = { readonly withinLimit: true } | { readonly withinLimit: false; readonly reason: string };
 
-/**
- * May this maker offer up to `maxAmt`?
- *
- * The refusal names the ceiling and says how to raise it, because "limit
- * exceeded" tells a trader nothing they can act on — and the action here is a
- * real one: apply to the programme.
- */
 export function checkOfferLimit(input: {
   status: MerchantStatus | null;
   maxAmt: Amount;
@@ -147,7 +82,6 @@ export function checkOfferLimit(input: {
   return { withinLimit: false, reason: `${over} for this account.${route}` };
 }
 
-/** True when at least one ceiling is a number. Mirror of `moderationConfigured` for limits. */
 export function limitsConfigured(policy: OfferLimitPolicy): boolean {
   return offerLimitsPosture(policy) === 'configured';
 }
@@ -158,15 +92,6 @@ function bandLabel(amount: Amount | null, mode?: OfferLimitMode): string {
   return resolved;
 }
 
-/**
- * Deployment posture on the wire — decimal strings or null (no numeric cap).
- *
- * Boot logs already print this via `describeLimits`. The API must too: a client
- * that only learns a ceiling exists by getting refused is not an honest surface,
- * and an operator dashboard that scrapes process logs is not a product API.
- * Numbers still come only from env; this never invents magnitudes.
- * `posture` distinguishes unset vs owner-confirmed unlimited vs configured.
- */
 export function limitsOnWire(policy: OfferLimitPolicy): {
   standardMax: string | null;
   merchantMax: string | null;
@@ -188,12 +113,6 @@ export function limitsOnWire(policy: OfferLimitPolicy): {
   };
 }
 
-/**
- * The ceiling that binds THIS maker right now, as the client should show it.
- *
- * `band` is which policy slot applied — not a badge claim. An applicant still
- * under review is on the standard band even though they have a merchant row.
- */
 export function ceilingOnWire(
   status: MerchantStatus | null,
   policy: OfferLimitPolicy,
@@ -215,7 +134,6 @@ export function ceilingOnWire(
   };
 }
 
-/** One line for the boot log, so a deployment states which posture it is in. */
 export function describeLimits(policy: OfferLimitPolicy): { level: 'info' | 'warn'; summary: string } {
   const posture = offerLimitsPosture(policy);
   if (posture === 'unset') {

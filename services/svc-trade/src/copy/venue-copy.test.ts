@@ -33,10 +33,6 @@ import {
   type VenueMirrorRow,
 } from './venue-copy.js';
 
-// J-copy-bots-otc-03 #3 #4 at the service: copy trading on the venue, against the TEST venue simulator over loopback
-// HTTP. Every figure is TEST. The leader and the follower are fixed TEST wallet keys; the follower's copies and closes
-// are placed by the agent permission of their own agent account.
-
 const a = parseAmount;
 const LEADER = '11111111-1111-4111-8111-11111111aa01';
 const FOLLOWER = '11111111-1111-4111-8111-11111111aa02';
@@ -99,7 +95,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
   let sub: UserVenueAccount;
   let accountId: string;
   let run = 0;
-  /** The follower's account admission as trade-service gives it: refused while the account is frozen. */
   let frozen: boolean;
   let admissions: Array<{ businessId: string; parent: string }>;
   const admitCopy = async (_p: Principal, businessId: string, _payload: Record<string, string>, parent: string) => {
@@ -126,6 +121,7 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
       stepUp,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       now: () => new Date(),
     });
@@ -163,7 +159,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     });
     sim.deposit(main(leaderKey.address), 'USDC', a('5000'), `deposit:test:venue-copy:leader:${run}`);
     sim.deposit(main(followerKey.address), 'USDC', a('1000'), `deposit:test:venue-copy:follower:${run}`);
-    // The follower's own agent account: a sub-account under their wallet with the agent permission, funded 300.
     let v: AgentAccountView = await accounts.create(principal(FOLLOWER), {
       accountId: `aaaaaaaa-0000-4000-8000-${String(run).padStart(12, '0')}`,
       owner: followerKey.address.toLowerCase(),
@@ -177,7 +172,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     expect(v.status).toBe('open');
     accountId = v.accountId;
     sub = { ...main(followerKey.address), subAccount: v.subAccount };
-    // Our builder fee rides on every door order: each wallet approves it once, the follower on their agent sub-account.
     await approveBuilder(principal(LEADER), leaderKey, null);
     await approveBuilder(principal(FOLLOWER), followerKey, v.subAccount);
     const follow: CopyFollow = {
@@ -206,7 +200,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     await door.submit(who, answer.actionKey, await sign(key, answer.prepared));
   }
 
-  /** The leader buys on their own venue account, signed by their own wallet, through our door. */
   async function leaderBuys(amount: string, n: number) {
     const answer = await door.prepare(principal(LEADER), {
       owner: leaderKey.address.toLowerCase(),
@@ -227,7 +220,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     await door.submit(principal(LEADER), answer.actionKey, await sign(leaderKey, answer.prepared));
   }
 
-  /** The copy desk's copy of every new leader fill, as the driver plans and places it: same side and amount, the leader's price. */
   async function copyNewFills(since: Date) {
     const fills = await desk.leaderFillsSince(LEADER, { at: since, fillId: null }, 20);
     for (const f of fills) {
@@ -265,7 +257,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     expect(parsed.owner).toBe(leaderKey.address.toLowerCase());
     const fill = await desk.leaderFill(fills[0]!.fillId, LEADER);
     expect(fill).toMatchObject({ userId: LEADER, marketId: 'BTC-USDC', side: 'buy' });
-    // The same fill named for someone who never signed for that account is not theirs.
     expect(await desk.leaderFill(fills[0]!.fillId, FOLLOWER)).toBeNull();
   });
 
@@ -281,7 +272,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     );
     expect(admissions.length).toBeGreaterThan(0);
 
-    // Frozen after the follow was written: the next leader fill gets no copy, and nothing is stored or sent under its key.
     frozen = true;
     await leaderBuys('0.001', 2);
     const seen = new Set(copied.map((f) => f.fillId));
@@ -308,7 +298,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     await leaderBuys('0.002', 1);
     const [first] = await copyNewFills(since);
     const key = venueMirrorKey(FOLLOW, copyMirrorClientOrderId(FOLLOW, first!.fillId));
-    // A retry of the same copy sends nothing new: one order on the venue under its client order id.
     await desk.placeMirror(principal(FOLLOWER), {
       followId: FOLLOW,
       symbol: 'BTC-USDC',
@@ -321,7 +310,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     const onVenue = (await subFills()).filter((f) => f.venueClientOrderId === cloid);
     const bought = onVenue.reduce((s, f) => s + f.amount, 0n);
     expect(bought).toBe(mirrors[0]!.qty);
-    // The main venue account is never named: the copy filled on the sub-account only.
     expect((await sim.fills(main(followerKey.address), since)).value.filter((f) => f.venueClientOrderId === cloid)).toEqual([]);
     const [position] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
     expect(position).toMatchObject({ orderId: key, status: 'open', reportedBy: { test: true } });
@@ -334,17 +322,14 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     await copyNewFills(since);
     const copies = (await desk.copiedOrders(FOLLOW, FOLLOWER))!;
     const [copy] = copies;
-    // copy.followPositions sends these through its answer schema byte for byte, key order included.
     expect(JSON.stringify(copyFollowPositionsAnswer.parse({ positions: copies }))).toBe(JSON.stringify({ positions: copies }));
     const record = (await accountStore.find(FOLLOWER, accountId))!;
     const cloid = (await actions.find(FOLLOWER, copy!.orderId))!.prepared.venueClientOrderId!;
     const onVenue = (await subFills()).filter((f) => f.venueClientOrderId === cloid);
     expect(onVenue.length).toBeGreaterThan(0);
-    // Placed by the agent permission on the sub-account, never by the person's own wallet.
     expect(copy!.venue!.placedBy).toBe(record.agentAddress.toLowerCase());
     expect(copy!.venue!.placedBy).not.toBe(followerKey.address.toLowerCase());
     expect(copy!.venue).toMatchObject({ test: true, venueName: sim.venue.displayName });
-    // Exactly the venue's own fills of that copy, with their fees as the venue charged them.
     expect(copy!.venue!.fills).toEqual(
       onVenue.map((f) => ({
         fillId: f.fillId,
@@ -381,13 +366,11 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     expect(stored.prepared.signer).toMatchObject({ role: 'agent' });
     expect(stored.prepared.account.subAccount).toBe(sub.subAccount);
     const cloid = stored.prepared.venueClientOrderId!;
-    // The venue's own record of who signed the close: the sub-account's listed agent key, never the owner's wallet.
     const [agent] = (await sim.agents(sub)).value;
     expect(sim.orderSigner(sub, cloid).value).toEqual({ role: 'agent', address: agent!.address.toLowerCase() });
     expect(sim.orderSigner(main(followerKey.address), cloid).value).toBeNull();
     const sold = (await subFills()).filter((f) => f.venueClientOrderId === cloid && f.side === 'sell');
     expect(sold.reduce((s, f) => s + f.amount, 0n)).toBe(position!.open);
-    // Asked again under the same key: the venue's record is read back, nothing is sent twice.
     await port.resume(principal(FOLLOWER), (await port.latest(FOLLOW, closeKey))!.record);
     expect((await subFills()).filter((f) => f.venueClientOrderId === cloid)).toHaveLength(sold.length);
     expect((await port.latest(FOLLOW, closeKey))!.settled).toBe(true);
@@ -452,7 +435,6 @@ describe('copy trading on the venue (TEST venue)', { timeout: 120_000 }, () => {
     await copyNewFills(since);
     const [position] = (await desk.positions({ followId: FOLLOW, followerId: FOLLOWER }))!;
     const closeKey = copyCloseKey(FOLLOW, position!.leaderFillId, null);
-    // More than the sub-account holds: the venue refuses it, and nothing sells.
     const sellsBefore = (await subFills()).filter((f) => f.side === 'sell');
     const refused = await desk
       .closePort()

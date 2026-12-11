@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
 import { unenrollLastRemainingPasskey } from './last-passkey-unenroll.js';
 
-/** The factor-changed outbox rows each removal queued. */
+vi.mock('./unenroll-one-of-two.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./unenroll-one-of-two.js')>();
+  return { ...real, unenrollOneOfTwo: vi.fn(real.unenrollOneOfTwo) };
+});
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
+
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown; lastVerifiedAt?: unknown };
@@ -16,9 +21,10 @@ type KeyRow = { id: string; user_id: string; revoked: boolean };
 function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[]) {
   let sessionWrites = 0;
   let keyWrites = 0;
+  const statements: string[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
+    statements.push(text.replace(/\s+/g, ' ').trim());
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -35,6 +41,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     }
     if (text.includes('from wallet_identities') || text.includes('from social_identities') || text.includes('from signin_phones'))
       return [];
+    if (text.includes('from account_security_locks')) return [];
     if (text.includes('select') && text.includes('webauthn_creds')) {
       const userId = values[0];
       return users.filter((u) => u.id === userId).map((u) => ({ webauthn_creds: u.webauthn_creds }));
@@ -104,7 +111,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
           product_scopes: [],
         }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
@@ -125,19 +131,19 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     users,
     sessions,
     keys,
+    statements,
   }) as Parameters<typeof unenrollLastRemainingPasskey>[0] & {
     sessionWrites: number;
     keyWrites: number;
     users: UserRow[];
     sessions: SessionRow[];
     keys: KeyRow[];
+    statements: string[];
   };
 }
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const enrolled = { credentialId: 'cred-1' };
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'last-passkey-unenroll.ts'), 'utf8');
 
 function liveSeats() {
   return [
@@ -148,19 +154,11 @@ function liveSeats() {
 }
 
 describe('unenrollLastRemainingPasskey — last remaining passkey unenrolled', () => {
-  it('reuses unenrollOneOfTwo; no invented challenge, session, or key ids', () => {
-    expect(src).toMatch(/unenrollOneOfTwo/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT INTO sessions/i);
-    expect(src).not.toMatch(/INSERT INTO api_keys/i);
-  });
-
   it('last remaining cred revokes sessions and keys so PlaceDoor refuses', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
     const before = factorNotices.length;
     const out = await unenrollLastRemainingPasskey(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 0, sessionsRevoked: 2, keysRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.users[0]?.webauthn_creds).toEqual([]);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);

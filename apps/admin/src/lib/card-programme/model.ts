@@ -1,11 +1,19 @@
-/**
- * Pure model of the card programme desk (J-bank-26). Readers of svc-bank's answers, the words for each typed refusal,
- * and the one list of steps the browser may post. Nothing here sums or fills in a figure: every number is svc-bank's own,
- * and an unknown reads "not known".
- */
-
 export const NOT_KNOWN = 'not known';
 
+import {
+  BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_CONFIGURE,
+  BANK_OPS_CARD_PROGRAMME_EXPORT,
+  BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+} from '@intafaced/contracts/bank-ops-procedures';
 import type {
   BankCardAuthorizationDetail,
   BankCardholder,
@@ -13,22 +21,13 @@ import type {
   BankCardholderFunds,
   BankCardProgrammeDesk,
   BankCardProgrammeSetting,
-  BankCardProgrammeSettingKey,
   BankCardTraceStep,
 } from '@intafaced/contracts';
 
 export type Setting = BankCardProgrammeSetting;
-export type SettingKey = BankCardProgrammeSettingKey;
 export type Desk = BankCardProgrammeDesk;
-export type Settings = Desk['settings'];
-export type ChecklistItem = Desk['checklist'][number];
 export type Rule = Desk['rules'][number];
-export type Staff = Desk['staff'][number];
-export type AuditEntry = Desk['audit'][number];
 export type Cardholder = BankCardholder;
-export type CardRef = BankCardholderDetail['cards'][number];
-export type Decision = Desk['decisionLog'][number];
-export type Report = Desk['report'];
 export type TraceStep = BankCardTraceStep;
 export type Authorization = BankCardAuthorizationDetail;
 export type Funds = BankCardholderFunds;
@@ -37,7 +36,7 @@ export type CardholderDetail = BankCardholderDetail;
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.card_programme_viewer': 'Your card programme role is Viewer: you can read the programme but not change it. Nothing was changed.',
   'bank.card_programme_invalid': 'That was not accepted as written. Nothing was changed.',
   'bank.card_programme_staff_self': 'You cannot change your own card programme role.',
@@ -61,37 +60,34 @@ export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
 export const refusalWords = (code: string | null): string | null =>
   code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null;
 
-/** svc-bank names its code at the end of its message, `(bank.x)`; the typed cause wins when there is one. */
 export function refusalCode(code: string | null, message: string): string | null {
   if (code && code.startsWith('bank.')) return code;
   return /\((bank\.[a-z0-9_]+)\)\s*$/.exec(message)?.[1] ?? code;
 }
 
-/** Every step the desk may post, and the svc-bank procedure each one calls. */
 export const ACTIONS = {
-  configure: 'ops.cardProgrammeConfigure',
-  clearThreeDs: 'ops.cardProgrammeClearThreeDs',
-  ruleCreate: 'ops.cardProgrammeRuleCreate',
-  rulePromote: 'ops.cardProgrammeRulePromote',
-  ruleRollback: 'ops.cardProgrammeRuleRollback',
-  staffAssign: 'ops.cardProgrammeStaffAssign',
-  cardholderCreate: 'ops.cardProgrammeCardholderCreate',
-  bulkValidate: 'ops.cardProgrammeBulkValidate',
-  bulkIssue: 'ops.cardProgrammeBulkIssue',
-  reassign: 'ops.cardProgrammeReassign',
-  simulate: 'ops.cardProgrammeSimulate',
-  export: 'ops.cardProgrammeExport',
+  configure: BANK_OPS_CARD_PROGRAMME_CONFIGURE,
+  clearThreeDs: BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  ruleCreate: BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  rulePromote: BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  ruleRollback: BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  staffAssign: BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+  cardholderCreate: BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  bulkValidate: BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  bulkIssue: BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  reassign: BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  simulate: BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  export: BANK_OPS_CARD_PROGRAMME_EXPORT,
 } as const;
 export type ActionName = keyof typeof ACTIONS;
 
-/** The posted step and its body for svc-bank, or null for anything not on the list. svc-bank checks every field. */
-export function readAction(raw: unknown): { procedure: string; body: Record<string, unknown> | undefined } | null {
+export function readAction(raw: unknown): { action: ActionName; body: Record<string, unknown> | undefined } | null {
   if (!obj(raw) || !str(raw.action) || !Object.hasOwn(ACTIONS, raw.action)) return null;
   const action = raw.action as ActionName;
   const body = obj(raw.body) ? raw.body : undefined;
   const takesNoBody = action === 'clearThreeDs' || action === 'export';
   if (takesNoBody !== (body === undefined)) return null;
-  return { procedure: ACTIONS[action], body };
+  return { action, body };
 }
 
 export const RESULT_WORDS: Readonly<Record<TraceStep['result'], string>> = { pass: 'passed', decline: 'declined', skip: 'skipped' };

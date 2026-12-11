@@ -1,15 +1,10 @@
-/**
- * Pure model of the global-send holds desk (BK-xfer-07). Requests in the shape the service takes, words for each typed
- * refusal, and nothing that counts, sums or fills in a figure: every number on the page is the service's own.
- */
-
 export const HOLD_STATE_LABEL: Readonly<Record<'requested' | 'under_review' | 'released', string>> = {
   requested: 'Waiting for the customer',
   under_review: 'Under review',
   released: 'Released',
 };
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.transfer_settled': 'This send has already been paid out or debited, so it can no longer be held. Nothing was changed.',
   'bank.transfer_not_holdable': 'This send has already failed, so there is nothing to hold.',
   'bank.hold_not_found': 'This send has no open hold.',
@@ -42,7 +37,6 @@ const text = (v: unknown, min: number, max: number): string | null => {
   return s.length >= min && s.length <= max ? s : null;
 };
 
-/** Strict reader of what the browser posts; anything off-shape is null and nothing is sent to the service. */
 export function readHoldAction(raw: unknown): HoldAction | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -77,5 +71,4 @@ export function readHoldAction(raw: unknown): HoldAction | null {
 
 export const isSendId = (v: string | null): v is string => v !== null && UUID.test(v);
 
-/** A fresh key for one hold form; the form keeps it until the hold is stored, so a lost reply is safe to repeat. */
 export const newHoldKey = (random: () => string = () => crypto.randomUUID()): string => `console-hold-${random()}`;

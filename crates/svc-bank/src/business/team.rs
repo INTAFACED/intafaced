@@ -1,8 +1,3 @@
-//! `POST /internal/agents/team-membership` (`agents/team-membership.ts`): svc-agents' read of a business team for its
-//! team roles and approvals. The door (`door::rest`) has already proved the caller is svc-agents and the body is in
-//! shape; this answers from `bank.business_accounts` and `bank.business_members` only, and only to a member. A failed
-//! read is 503 `bank.team_membership_unavailable`, never an empty team; a team over the cap is refused whole.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::server::Response;
@@ -13,16 +8,12 @@ use crate::door::rest::reply;
 use crate::errors::Refusal;
 use crate::spaces::space::{pg, with};
 
-/// `TEAM_MEMBERSHIP_MAX`.
 pub const MAX: usize = 200;
 
-/// Why the read gave no answer.
 #[derive(Debug)]
 pub enum TeamError {
-    /// `TeamMembershipIncomplete`: more members than one answer holds.
     Incomplete,
-    /// The database failed.
-    Failed(Refusal),
+    Failed,
 }
 
 fn uuid_text(s: &str) -> bool {
@@ -34,7 +25,6 @@ fn uuid_text(s: &str) -> bool {
         })
 }
 
-/// `teamMembershipFor`: the team as the asking person may see it; ids compared in lower case.
 pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, TeamError> {
     let user = raw_user.to_lowercase();
     let business = raw_business.to_lowercase();
@@ -62,7 +52,7 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
             })
             .collect::<Result<Vec<_>, Refusal>>()
     })
-    .map_err(TeamError::Failed)?;
+    .map_err(|_| TeamError::Failed)?;
     if rows.len() > MAX {
         return Err(TeamError::Incomplete);
     }
@@ -94,8 +84,6 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
     ]))
 }
 
-/// `agentsTeamMembershipResponseSchema.safeParse`: the answer as the contract returns it (member ids trimmed), or none
-/// when it breaks the contract.
 pub fn checked(answer: &Json) -> Option<Json> {
     match answer.get("ok") {
         Some(Json::Bool(false)) => {
@@ -142,7 +130,6 @@ pub fn checked(answer: &Json) -> Option<Json> {
     }
 }
 
-/// The door's answer for a body already in shape.
 pub fn answer(store: &Store, body: &Value) -> Response {
     let user = body.get("userId").as_str().unwrap_or_default();
     let business = body.get("businessId").as_str().unwrap_or_default();
@@ -159,8 +146,7 @@ pub fn answer(store: &Store, body: &Value) -> Response {
             "business team is too large to answer whole",
             "bank.team_membership_incomplete",
         ),
-        // Never an empty team and never the database's own words.
-        Err(TeamError::Failed(_)) => unavailable(),
+        Err(TeamError::Failed) => unavailable(),
     }
 }
 

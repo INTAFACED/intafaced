@@ -1,9 +1,5 @@
-/**
- * Market consumes identity-issued action-bound approval.
- * Two names in one body are not this. User mutates (apply, purchase) do not call here.
- */
 import { createHash } from 'node:crypto';
-import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { createIdentityApprovalClient as createSharedIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 
@@ -60,8 +56,13 @@ export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer
   };
 }
 
-export function createIdentityApprovalClient(baseUrl: string, internalSecret: string): ActionApprovalConsumer {
+export function createIdentityApprovalClient(
+  baseUrl: string,
+  internalSecret: string,
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
+): ActionApprovalConsumer {
   return createSharedIdentityApprovalClient({
+    s2s,
     service: 'svc-market',
     baseUrl,
     internalSecret,

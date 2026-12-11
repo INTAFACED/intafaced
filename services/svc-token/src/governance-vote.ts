@@ -4,26 +4,13 @@ import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TokenError } from './token-service.js';
 
-/**
- * MC-token-03: who may vote, voting power fixed when a proposal is created,
- * and the code a signed vote that cannot be checked refuses with (vote-signature.ts).
- *
- * Power is a stored measurement of the stake pots taken inside the proposal's
- * creation transaction. Nothing here moves value or holds a balance.
- */
-
-export const VOTE_RULE_UNSET = 'token.vote_rule_unset' as const;
+const VOTE_RULE_UNSET = 'token.vote_rule_unset' as const;
 export const SIGNED_VOTE_UNAVAILABLE = 'token.signed_vote_unavailable' as const;
 
 export interface VoteRule {
-  /** Least voting power, at the proposal's snapshot, that may vote. */
   minPower: Amount;
 }
 
-/**
- * `power:<decimal>`. Blank refuses `token.vote_rule_unset`; never a default.
- * `power:0` is a deliberate zero (any account with a snapshot row may vote).
- */
 export function parseVoteRule(raw: string | undefined): VoteRule {
   const rule = raw?.trim() ?? '';
   if (rule === '') throw new TokenError('Who may vote is not set', VOTE_RULE_UNSET);
@@ -42,8 +29,7 @@ export function parseVoteRule(raw: string | undefined): VoteRule {
   return { minPower };
 }
 
-/** sha256 over `user:power` lines in user order. The seal a resumed or audited snapshot is checked against. */
-export function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): string {
+function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): string {
   const lines = [...rows]
     .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
     .map((row) => `${row.userId}:${formatAmount(row.power)}`)
@@ -51,21 +37,16 @@ export function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount
   return createHash('sha256').update(lines).digest('hex');
 }
 
-/** Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's limit of 65535 per statement. */
-export const SNAPSHOT_INSERT_CHUNK = 5000;
+/** External: Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's limit of 65535 per statement. */
+const SNAPSHOT_INSERT_CHUNK = 5000;
 
-/**
- * Writes one row per account with active stake and seals the proposal.
- * Runs on the creation transaction, so a crash leaves neither the proposal
- * nor a half snapshot. Each account row is written once (primary key).
- */
 export async function sealSnapshot(
   tx: Queryable,
   input: { proposalId: string; takenAt: Date; byUser: ReadonlyMap<string, Amount> },
 ): Promise<{ count: number; total: Amount; hash: string }> {
   const rows = [...input.byUser.entries()].filter(([, power]) => power > 0n).map(([userId, power]) => ({ userId, power }));
   if (rows.length > 0) {
-    // Few statements on the creation transaction; each chunk stays under Postgres's 65535 bind parameters (4 per row).
+    // External: Few statements on the creation transaction; each chunk stays under Postgres's 65535 bind parameters (4 per row).
     for (let start = 0; start < rows.length; start += SNAPSHOT_INSERT_CHUNK) {
       const values = rows.slice(start, start + SNAPSHOT_INSERT_CHUNK).map((row) => ({
         proposal_id: input.proposalId,
@@ -105,11 +86,6 @@ export function sealFromRow(row: {
   return { count: row.snapshot_count, total: parseAmount(row.snapshot_total), hash: row.snapshot_hash };
 }
 
-/**
- * Reads a proposal's stored snapshot and checks it against its seal. A count,
- * total or hash that disagrees refuses `token.governance_snapshot_missing`:
- * a ballot is never weighed against rows that are not the sealed ones.
- */
 export async function readSealedSnapshot(tx: Queryable, proposalId: string, seal: SnapshotSeal): Promise<Map<string, Amount>> {
   const rows = await tx<Array<{ user_id: string; power: string }>>`
     SELECT user_id, power::text AS power
@@ -128,13 +104,11 @@ export type PowerReason = 'no_stake_at_creation' | 'not_measured';
 
 export interface ProposalPower {
   proposalId: string;
-  /** Voting power fixed when the proposal was created. Zero with a reason when there is none. */
   power: Amount;
   reason: PowerReason | null;
   takenAt: Date | null;
 }
 
-/** The signed account's power on one proposal. `not_measured`: a proposal from before snapshots. */
 export async function readProposalPower(sql: Sql, proposalId: string, userId: string): Promise<ProposalPower> {
   const proposals = await sql<Array<{ snapshot_count: number | null; snapshot_total: string | null; snapshot_hash: string | null }>>`
     SELECT snapshot_count, snapshot_total::text AS snapshot_total, snapshot_hash
@@ -161,7 +135,6 @@ export interface PowerHistoryEntry {
   power: Amount;
 }
 
-/** Stored snapshots of the signed account, newest first. Never a live read and never an invented row. */
 export async function readPowerHistory(sql: Sql, userId: string, limit: number | undefined): Promise<PowerHistoryEntry[]> {
   if (limit === undefined) throw new TokenError('A page size is required', 'token.history_list_limit_unset');
   const rows = await sql<Array<{ proposal_id: string; title: string | null; taken_at: Date; power: string }>>`

@@ -1,9 +1,3 @@
-/**
- * Public notices. Drafts stay off the signed-out reads. Publishing spends an
- * identity approval from a different operator. A published row is not edited;
- * a correction is a new id. No notice copy is seeded here.
- */
-
 import { createHash, randomUUID } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput, MarketMaintenanceRead, NoticeCategory } from '@intafaced/contracts';
 import { MARKET_COMPONENT_PATTERN } from '@intafaced/contracts/market-maintenance';
@@ -42,10 +36,7 @@ import {
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 export type NoticeStatus = 'draft' | 'published';
 
-/** What a status notice can be about. Components with no notice stay `unknown`. */
-/** The built-in components of the developer status feed. Incident and maintenance notices may also name a component the public status page defines. */
 export const STATUS_COMPONENTS = ['api', 'webhooks', 'console'] as const;
-/** A component a notice names: a built-in one, or one the status page defines (same shape as its id). */
 export type StatusComponent = string;
 
 export const INCIDENT_IMPACTS = ['none', 'minor', 'major', 'critical'] as const;
@@ -98,17 +89,11 @@ export type NoticeWire = {
   readonly startsAt: string | null;
   readonly endsAt: string | null;
   readonly version: number;
-  /** Incident and maintenance: the asset this notice is about. Null when it is not scoped to one asset and network. */
   readonly asset: string | null;
-  /** Set together with `asset`: the network of that asset. */
   readonly network: string | null;
-  /** Scoped incidents: where this entry puts the incident. Null on every other notice. */
   readonly phase: IncidentPhase | null;
-  /** Changelog entries only: area, breaking flag, dates, examples and retirements. Null on every other kind. */
   readonly changelog: Changelog | null;
-  /** The category it was filed under, as the founders' list named it then; null for none. */
   readonly category: NoticeCategory | null;
-  /** Who it is for. Every public read carries `everyone` alone; another audience is read signed in by its members. */
   readonly audience: NoticeAudience;
 };
 
@@ -122,31 +107,17 @@ export type NoticeRow = {
   startsAt: Date | null;
   endsAt: Date | null;
   version: number;
-  /** Incident only. The severity this entry reports. Null on a notice that names none. */
   impact: IncidentImpact | null;
-  /** Incident and maintenance. The status components this notice is about. */
   components: readonly StatusComponent[];
-  /** Incident only. The first entry of the incident this one updates. Null on the first entry. */
   parentId: string | null;
-  /** Incident only. This entry closes the incident. */
   resolves: boolean;
-  /** Incident and maintenance. Asset and network the notice is about; both null or both set. */
   asset: string | null;
   network: string | null;
-  /** Scoped incident only. Required on every entry of a scoped incident. */
   phase: IncidentPhase | null;
-  /** Changelog only. Null on a notice that carries none, including changelog entries written before this field. */
   changelog: Changelog | null;
-  /** The category from the founders' list, stored as written. Null, or absent on rows written before this field, for none. */
   category?: NoticeCategory | null;
-  /**
-   * Maintenance only: minutes before the start at which subscribers are reminded, one reminder per offset. Empty (or
-   * absent on rows written before this field) means none.
-   */
   reminderOffsets?: readonly number[];
-  /** Who it is for; absent on rows written before this field, which are for everyone. Only an announcement names another. */
   audience?: NoticeAudience;
-  /** The operator's own title and body per other language (translations.ts). Empty, or absent on older rows, for none. */
   translations?: NoticeTranslations;
   authorId: string;
   clientRequestId: string;
@@ -155,7 +126,6 @@ export type NoticeRow = {
   createdAt: Date;
 };
 
-/** A notice as the founders' desk reads it: drafts too, with the incident fields and who wrote it. */
 export type OperatorNotice = NoticeWire & {
   readonly reminderOffsets: readonly number[];
   readonly impact: IncidentImpact | null;
@@ -166,7 +136,6 @@ export type OperatorNotice = NoticeWire & {
   readonly createdAt: string;
 };
 
-/** What the second person's approval has to carry to publish one draft. */
 export type NoticePublishProposal = {
   readonly actionType: typeof NOTICE_PUBLISH_ACTION;
   readonly targetService: 'svc-notify';
@@ -175,17 +144,15 @@ export type NoticePublishProposal = {
   readonly payloadHash: string;
 };
 
-/** A bound on the open incident entries the desk carries beyond its page: a storage bound, not an owner value. */
 const OPEN_THREADS_MAX = 500;
 
-export const NOTICE_PUBLISH_ACTION = 'notify.notice.publish';
+const NOTICE_PUBLISH_ACTION = 'notify.notice.publish';
 
 export type NoticeStatusRead = {
   readonly incidents: readonly NoticeWire[];
   readonly maintenance: readonly NoticeWire[];
 };
 
-/** One open funding incident on an asset and network: its first entry and its newest. */
 export type FundingIncident = { readonly root: NoticeWire; readonly latest: NoticeWire };
 
 export type FundingNotices = {
@@ -195,10 +162,6 @@ export type FundingNotices = {
   readonly maintenance: readonly NoticeWire[];
 };
 
-/**
- * Whether a consumed approval fails the four-eyes rule for this publisher: no second founder approved it, the approver is
- * the one publishing or the one who asked, it was a same-person approval, or it is not in a spendable state.
- */
 export function fourEyesRefused(approval: ActionApproval, publisherId: string): boolean {
   return (
     approval.approverId == null ||
@@ -217,27 +180,13 @@ export interface NoticeStore {
   insert(row: NoticeRow): Promise<void>;
   findByDraftRequest(authorId: string, clientRequestId: string): Promise<NoticeRow | null>;
   findById(id: string): Promise<NoticeRow | null>;
-  /**
-   * Published rows for everyone, newest first (ties by id). With `after`, only the rows that come after that position in the same
-   * order: the next page of a paged read.
-   */
   listPublished(kind: NoticeKind | null, limit: number, after?: NoticeCursor): Promise<readonly NoticeRow[]>;
-  /** Published announcements for any of these member audiences that are open at `at`, newest first: never a public read. */
   listOpenForAudiences(audiences: readonly MemberAudience[], at: Date, limit: number): Promise<readonly NoticeRow[]>;
-  /** Published incident and maintenance rows, newest first, for the status feed. */
   listPublishedForStatus(limit: number): Promise<readonly NoticeRow[]>;
-  /** Published maintenance with reminder offsets that starts after `at`, soonest first: the reminder sweep's work list. */
   listUpcomingMaintenance(at: Date, limit: number): Promise<readonly NoticeRow[]>;
-  /** Drafts and published rows, newest created first: the founders' desk. */
   listAll(kind: NoticeKind | null, limit: number): Promise<readonly NoticeRow[]>;
-  /** Whether a published entry resolved this incident. */
   resolved(rootId: string): Promise<boolean>;
-  /** Every published incident no published entry has resolved, with all its entries (drafts too), at most `limit` rows. */
   openIncidentThreads(limit: number): Promise<readonly NoticeRow[]>;
-  /**
-   * Marks a draft published. For an update it holds the incident while it checks that no published entry resolved it
-   * (`notify.notice_incident_resolved`), so two publishes at once cannot both land after a resolution.
-   */
   markPublished(id: string, patch: { publishedAt: Date; approvalId: string; publishClientRequestId: string }): Promise<void>;
   approvalOutcome(approvalId: string): Promise<'published' | 'refused_same_operator' | null>;
   recordApproval(
@@ -250,10 +199,9 @@ export interface NoticeStore {
 
 export const NOTICES_LIST_LIMIT_MAX = 50;
 
-/** Where a page of published notices ends: the last notice's publish time and id. */
 export type NoticeCursor = { readonly publishedAt: Date; readonly id: string };
 
-export function clampNoticeLimit(limit: number): number {
+function clampNoticeLimit(limit: number): number {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
     throw new NoticeError('notify.notices_limit_invalid');
   }
@@ -264,7 +212,7 @@ function isKind(value: string): value is NoticeKind {
   return (NOTICE_KINDS as readonly string[]).includes(value);
 }
 
-export function toNoticeWire(row: NoticeRow): NoticeWire {
+function toNoticeWire(row: NoticeRow): NoticeWire {
   return {
     id: row.id,
     kind: row.kind,
@@ -284,15 +232,13 @@ export function toNoticeWire(row: NoticeRow): NoticeWire {
   };
 }
 
-/** A notice as a signed-out reader in one language sees it: its text in that language or the source, and which it is. */
 export type LocalizedNotice = NoticeWire & { readonly language: string };
 
-export function toLocalizedNotice(row: NoticeRow, language: string | null | undefined): LocalizedNotice {
+function toLocalizedNotice(row: NoticeRow, language: string | null | undefined): LocalizedNotice {
   const text = inLanguage({ title: row.title, body: row.body }, row.translations, language);
   return { ...toNoticeWire(row), title: text.title, body: text.body, language: text.language };
 }
 
-/** For the public board: signed-out reads, the announcement slot and status subscribers. */
 const forEveryone = (row: NoticeRow): boolean => (row.audience ?? 'everyone') === 'everyone';
 
 export function toOperatorNotice(row: NoticeRow): OperatorNotice {
@@ -308,7 +254,7 @@ export function toOperatorNotice(row: NoticeRow): OperatorNotice {
   };
 }
 
-export function noticeIsOpen(row: NoticeRow, now: Date): boolean {
+function noticeIsOpen(row: NoticeRow, now: Date): boolean {
   if (row.status !== 'published') return false;
   if (row.startsAt && row.startsAt.getTime() > now.getTime()) return false;
   if (row.endsAt && row.endsAt.getTime() <= now.getTime()) return false;
@@ -333,18 +279,12 @@ function payloadHash(row: NoticeRow): string {
     ...(row.reminderOffsets?.length ? { reminders: row.reminderOffsets } : {}),
     ...(row.category ? { category: row.category } : {}),
     ...(row.audience && row.audience !== 'everyone' ? { audience: row.audience } : {}),
-    // The other-language text is approved with the source text; a notice without any hashes as before.
     ...(translationsForHash(row.translations).length ? { translations: translationsForHash(row.translations) } : {}),
-    // A fee change is approved with the time it takes effect.
     ...(row.kind === 'fee_change' ? { effectiveAt: row.startsAt?.toISOString() ?? null } : {}),
   });
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }
 
-/**
- * Reminder offsets belong to maintenance alone and need its start. None given is none: no reminder is ever invented.
- * Stored distinct and largest first, so the same offsets in another order are the same draft.
- */
 function reminderFields(kind: NoticeKind, input: readonly number[] | null | undefined, startsAt: Date | null): number[] {
   const offsets = [...new Set(input ?? [])].sort((a, b) => b - a);
   if (offsets.length === 0) return [];
@@ -360,17 +300,12 @@ function reminderFields(kind: NoticeKind, input: readonly number[] | null | unde
 
 const CHANGELOG_ROWS_MAX = 500;
 
-/**
- * Everyone unless the draft names another audience. Only an announcement may: incidents, maintenance and changelog
- * entries are the public status record.
- */
 function audienceField(kind: NoticeKind, input: string | null | undefined): NoticeAudience {
   if (input == null || input === '' || input === 'everyone') return 'everyone';
   if (!isNoticeAudience(input) || kind !== 'announcement') throw new NoticeError('notify.notice_audience_invalid');
   return input;
 }
 
-/** Changelog fields belong to changelog notices alone, and a changelog notice names its area. */
 function changelogFields(kind: NoticeKind, input: ChangelogInput | null | undefined): Changelog | null {
   if (kind !== 'changelog') {
     if (input != null) throw new NoticeError('notify.changelog_fields_invalid');
@@ -506,19 +441,13 @@ export class NoticeBoard {
     private readonly approvals: NoticeApprovalConsumer | null,
     private readonly commands: CommandLog,
     private readonly now: () => Date = () => new Date(),
-    /** The status page's own components, which a notice may name beside the built-in ones. None when no page is wired. */
     private readonly pageComponents: () => Promise<readonly string[]> = async () => [],
-    /** Told once a notice is published (status subscriptions fan it out). A failure there never undoes the publish. */
     private readonly onPublished: (row: NoticeRow) => Promise<void> = async () => undefined,
-    /** Of these maintenance windows, the ones an operator marked completed or cancelled: no longer open, whatever their planned end. */
     private readonly closedMaintenance: (ids: readonly string[]) => Promise<ReadonlySet<string>> = async () => new Set(),
-    /** The founders' notice categories; null when none is set, so a notice names none. */
     private readonly noticeCategories: () => Promise<readonly NoticeCategory[] | null> = async () => null,
-    /** Who is in each member audience, asked of the service that owns it. Null when unwired: member reads refuse. */
     private readonly membership: AudienceMembership | null = null,
   ) {}
 
-  /** Published rows for the status reads, without maintenance an operator has closed. */
   private async publishedForStatus(): Promise<readonly NoticeRow[]> {
     const rows = await this.store.listPublishedForStatus(STATUS_FEED_ROWS_MAX);
     const windows = rows.filter((row) => row.kind === 'maintenance').map((row) => row.id);
@@ -527,18 +456,15 @@ export class NoticeBoard {
     return closed.size === 0 ? rows : rows.filter((row) => !closed.has(row.id));
   }
 
-  /** One maintenance notice, draft or published, or null when there is none by that id. */
   async maintenanceNotice(id: string): Promise<NoticeRow | null> {
     const row = await this.store.findById(id);
     return row && row.kind === 'maintenance' ? row : null;
   }
 
-  /** Maintenance notices, drafts too, newest written first: the founders' maintenance desk. */
   async maintenanceRows(limit: number): Promise<readonly NoticeRow[]> {
     return this.store.listAll('maintenance', clampNoticeLimit(limit));
   }
 
-  /** Published windows with reminder offsets that have not started at `at`, soonest first: the reminder sweep's work list. */
   async upcomingMaintenance(at: Date, limit: number): Promise<readonly NoticeRow[]> {
     return this.store.listUpcomingMaintenance(at, limit);
   }
@@ -576,16 +502,13 @@ export class NoticeBoard {
     const changelog = changelogFields(input.kind, input.changelog);
     const startsAt = parseOptionalInstant(input.startsAt, 'notify.notice_copy_unset');
     const endsAt = parseOptionalInstant(input.endsAt, 'notify.notice_copy_unset');
-    // A fee change names the one time it takes effect, and never ends.
     if (input.kind === 'fee_change' && (startsAt === null || endsAt !== null)) throw new NoticeError('notify.notice_effective_invalid');
-    // A fee change is told before it takes effect, never after.
     if (input.kind === 'fee_change' && startsAt !== null && startsAt.getTime() <= this.now().getTime())
       throw new NoticeError('notify.notice_effective_passed');
     const reminderOffsets = reminderFields(input.kind, input.reminderOffsets, startsAt);
     const category = await this.categoryField(input.kind, input.category);
     const audience = audienceField(input.kind, input.audience);
     const translations = translationsField(input.translations);
-    // A notice for an audience whose members cannot be told apart here would be published to no one.
     if (audience !== 'everyone' && !this.membership) throw new NoticeError('notify.notice_audience_unavailable');
     const row: NoticeRow = {
       id: randomUUID(),
@@ -613,10 +536,6 @@ export class NoticeBoard {
     return toNoticeWire(row);
   }
 
-  /**
-   * Categories file announcements: one must be on the founders' list as it stands, and with no list set none is. Stored
-   * with its name as listed. Incidents, maintenance and changelog entries carry their kind alone.
-   */
   private async categoryField(kind: NoticeKind, id: string | null | undefined): Promise<NoticeCategory | null> {
     if (id === null || id === undefined || id === '') return null;
     if (kind !== 'announcement') throw new NoticeError('status.category_unknown');
@@ -625,12 +544,6 @@ export class NoticeBoard {
     return { id: listed.id, name: listed.name };
   }
 
-  /**
-   * Impact, components, thread and close flag. Components belong to incident and
-   * maintenance notices; the rest belong to incidents alone. A component list
-   * with no impact on an incident is refused, so a component never reads as
-   * affected by an unnamed severity.
-   */
   private async statusFields(input: {
     kind: NoticeKind;
     impact?: string | null;
@@ -648,8 +561,6 @@ export class NoticeBoard {
     const incident = input.kind === 'incident';
     if (!incident && (impact !== null || parentId !== null || resolves)) throw new NoticeError('notify.notice_incident_fields_invalid');
     if (!incident && input.kind !== 'maintenance' && components.length > 0) throw new NoticeError('notify.notice_incident_fields_invalid');
-    // A maintenance window may name a market (`market-btc-usdc`, J-cex-spot-14 #5) without the status page defining it;
-    // svc-trade puts it on that market's lifecycle read. An incident never names a market this way.
     const named = (c: string) =>
       (STATUS_COMPONENTS as readonly string[]).includes(c) || (input.kind === 'maintenance' && MARKET_COMPONENT_PATTERN.test(c));
     if (components.some((c) => !named(c))) {
@@ -669,13 +580,6 @@ export class NoticeBoard {
     return { impact: impact as IncidentImpact | null, components: components as StatusComponent[], parentId, resolves, ...scope };
   }
 
-  /**
-   * Asset and network scope, and the incident phase. Scope belongs to incident
-   * and maintenance notices and is set as a pair. An update of a scoped incident
-   * keeps the incident's scope; it may repeat it but never name another. Every
-   * entry of a scoped incident names its phase, and `resolved` is the phase of
-   * the closing entry and of no other.
-   */
   private scopeFields(
     input: { kind: NoticeKind; asset?: string | null; network?: string | null; phase?: string | null },
     incident: boolean,
@@ -700,21 +604,15 @@ export class NoticeBoard {
       if (phase === null) throw new NoticeError('notify.notice_phase_unset');
       if ((phase === 'resolved') !== resolves) throw new NoticeError('notify.notice_phase_invalid');
     } else if (phase !== null) {
-      // A phase on an incident with no asset and network has nothing to scope it.
       throw new NoticeError('notify.notice_scope_invalid');
     }
     return { asset, network, phase: phase as IncidentPhase | null };
   }
 
-  /** A resolved incident is final: a published entry closed it, and a recurrence is a new incident. */
   private resolvedIncident(rootId: string): Promise<boolean> {
     return this.store.resolved(rootId);
   }
 
-  /**
-   * The founders' desk: drafts and published notices, newest written first. For incidents it also carries every entry of
-   * each incident still open, however old, so an open incident never drops off the desk that resolves it.
-   */
   async operatorNotices(input: { kind?: string | null; limit: number }): Promise<readonly OperatorNotice[]> {
     const limit = clampNoticeLimit(input.limit);
     const kind = input.kind == null || input.kind === '' ? null : input.kind;
@@ -725,12 +623,10 @@ export class NoticeBoard {
     return [...rows.values()].map(toOperatorNotice);
   }
 
-  /** The exact approval a draft's publish spends: the founder asks identity for one bound to this, a different founder approves it. */
   async publishProposal(id: string): Promise<NoticePublishProposal> {
     const row = await this.store.findById(id);
     if (!row) throw new NoticeError('notify.notice_not_found');
     if (row.status === 'published') throw new NoticeError('notify.notice_published_immutable');
-    // No approval is asked for an update that could never be published.
     if (row.parentId !== null && (await this.resolvedIncident(row.parentId))) throw new NoticeError('notify.notice_incident_resolved');
     return {
       actionType: NOTICE_PUBLISH_ACTION,
@@ -741,16 +637,10 @@ export class NoticeBoard {
     };
   }
 
-  /**
-   * Published notices, newest first. `after` is the id of the last notice of the page before: the read then answers the
-   * page that follows it. An id that is not a published notice of that kind refuses `notify.notices_cursor_unknown`
-   * rather than starting again from the top.
-   */
   async notices(input: { kind?: string | null; limit: number; after?: string | null }): Promise<readonly NoticeWire[]> {
     return (await this.noticesPage(input)).notices;
   }
 
-  /** One page of `notices` and the id to read the next page after, or `null` when nothing follows this page. */
   async noticesPage(input: {
     kind?: string | null;
     limit: number;
@@ -767,19 +657,16 @@ export class NoticeBoard {
       }
       cursor = { publishedAt: row.publishedAt, id: row.id };
     }
-    // One row more than the page says whether another page follows.
     const rows = await this.store.listPublished(kind, limit + 1, cursor);
     const page = rows.slice(0, limit).map(toNoticeWire);
     return { notices: page, next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
   }
 
-  /** A published notice as its subscriber fan-out takes it, or null when there is none by that id or it is for members. */
   async publishedForFanOut(id: string): Promise<NoticeRow | null> {
     const row = await this.store.findById(id);
     return row && row.status === 'published' && forEveryone(row) ? row : null;
   }
 
-  /** An incident as a postmortem needs it: unknown unless it is a published first entry, then open or resolved. */
   async incidentState(id: string): Promise<'unknown' | 'open' | 'resolved'> {
     const row = await this.store.findById(id);
     if (!row || row.kind !== 'incident' || row.parentId !== null || row.status !== 'published') return 'unknown';
@@ -788,20 +675,14 @@ export class NoticeBoard {
 
   async notice(id: string): Promise<NoticeWire> {
     const row = await this.store.findById(id);
-    // A members' notice reads as no notice at all on the public door.
     if (!row || row.status !== 'published' || !forEveryone(row)) throw new NoticeError('notify.notice_not_found');
     return toNoticeWire(row);
   }
 
-  /** The audiences a notice can be for, and whether each one's membership can be read here. */
   audiences(): readonly { id: NoticeAudience; available: boolean }[] {
     return NOTICE_AUDIENCES.map((id) => ({ id, available: id === 'everyone' || this.membership !== null }));
   }
 
-  /**
-   * Open announcements for the member audiences this account is in, newest first. None of them is for this account: an
-   * empty list. Membership that cannot be read refuses `notify.notice_audience_unavailable`, never a guessed list.
-   */
   async memberNotices(userId: string, input: { limit: number }, at: Date = this.now()): Promise<readonly NoticeWire[]> {
     const limit = clampNoticeLimit(input.limit);
     if (!this.membership) throw new NoticeError('notify.notice_audience_unavailable');
@@ -816,11 +697,6 @@ export class NoticeBoard {
     return (await this.store.listOpenForAudiences([...audiences], at, limit)).map(toNoticeWire);
   }
 
-  /**
-   * Published changelog entries, newest first, optionally narrowed to one area or to breaking entries. With `language`,
-   * each entry's title and body are in that language when the operator wrote them, and `language` names the language
-   * each one is in (translations.ts).
-   */
   async changelog(input: {
     area?: string | null;
     breaking?: boolean | null;
@@ -836,7 +712,6 @@ export class NoticeBoard {
       .map((row) => toLocalizedNotice(row, input.language));
   }
 
-  /** Breaking entries not yet in effect, soonest first, and every endpoint a published entry retires; with `language` as above. */
   async upcomingChanges(
     at: Date = this.now(),
     language?: string | null,
@@ -853,16 +728,11 @@ export class NoticeBoard {
   async noticeStatus(at: Date = this.now()): Promise<NoticeStatusRead> {
     const published = await this.publishedForStatus();
     return {
-      // An incident is open until an update closes it; its updates are not listed again.
       incidents: openIncidentRoots(published, at).map(toNoticeWire),
       maintenance: published.filter((row) => row.kind === 'maintenance' && noticeIsOpen(row, at)).map(toNoticeWire),
     };
   }
 
-  /**
-   * Published maintenance windows that name a market and have not ended (J-cex-spot-14 #5): scheduled ones too, so a
-   * market's ticket can say "Maintenance in 1 hour". A completed or cancelled window is left out. Signed-out.
-   */
   async marketMaintenance(at: Date = this.now()): Promise<MarketMaintenanceRead> {
     const published = await this.publishedForStatus();
     const windows = published
@@ -870,8 +740,6 @@ export class NoticeBoard {
       .filter((row) => row.endsAt === null || row.endsAt.getTime() > at.getTime())
       .map((row) => ({ row, markets: row.components.filter((c) => MARKET_COMPONENT_PATTERN.test(c)) }))
       .filter(({ markets }) => markets.length > 0)
-      // Nearest start first; a window with no start is under way, so it leads. The id breaks a tie, so the order
-      // never rests on publish times that can match.
       .sort(
         (a, b) =>
           (a.row.startsAt?.getTime() ?? Number.NEGATIVE_INFINITY) - (b.row.startsAt?.getTime() ?? Number.NEGATIVE_INFINITY) ||
@@ -887,12 +755,6 @@ export class NoticeBoard {
     return { windows };
   }
 
-  /**
-   * Open funding incidents and maintenance for one asset on one network, for
-   * the deposit and withdraw banners. A notice on another network of the same
-   * asset is not shown. Each incident carries its newest entry, so the banner
-   * reads the current phase.
-   */
   async fundingNotices(input: { asset: string; network: string }, at: Date = this.now()): Promise<FundingNotices> {
     if (!NOTICE_ASSET_PATTERN.test(input.asset) || !NOTICE_NETWORK_PATTERN.test(input.network))
       throw new NoticeError('notify.notice_scope_invalid');
@@ -902,7 +764,6 @@ export class NoticeBoard {
       .filter(onScope)
       .map((root) => {
         const entries = published.filter((row) => row.id === root.id || row.parentId === root.id);
-        // Newest by publish time; ties broken by creation time, then id, so the read is deterministic.
         const later = (x: NoticeRow, y: NoticeRow) =>
           x.publishedAt!.getTime() - y.publishedAt!.getTime() ||
           x.createdAt.getTime() - y.createdAt.getTime() ||
@@ -918,7 +779,6 @@ export class NoticeBoard {
     return this.statusFeedFor(STATUS_COMPONENTS, input, at);
   }
 
-  /** The same feed over another set of components: the public status page's own. Notices naming other components are cut to these. */
   async statusFeedFor(components: readonly string[], input: { days: number }, at: Date = this.now()): Promise<StatusFeed> {
     const days = clampStatusDays(input.days);
     const rows = await this.publishedForStatus();
@@ -949,13 +809,11 @@ export class NoticeBoard {
     const row = await this.store.findById(input.id);
     if (!row) return fail('notify.notice_not_found');
     if (row.status === 'published') return fail('notify.notice_published_immutable');
-    // A fee change whose time came while it waited for its approval would be told after the fact: draft it again.
     if (row.kind === 'fee_change' && (!row.startsAt || row.startsAt.getTime() <= this.now().getTime()))
       return fail('notify.notice_effective_passed');
     if (row.parentId) {
       const parent = await this.store.findById(row.parentId);
       if (!parent || parent.status !== 'published') return fail('notify.notice_parent_invalid');
-      // An update drafted before another one resolved the incident is not published after it.
       if (await this.resolvedIncident(row.parentId)) return fail('notify.notice_incident_resolved');
     }
     if (!this.approvals) return fail('notify.notice_publish_approval_unavailable');
@@ -974,6 +832,7 @@ export class NoticeBoard {
     } catch {
       return fail('notify.notice_approval_spent');
     }
+    if (approval.actionType !== NOTICE_PUBLISH_ACTION) return fail('notify.notice_approval_spent');
     if (fourEyesRefused(approval, publisherId)) {
       await this.store.recordApproval(input.approvalId, row.id, publisherId, 'refused_same_operator');
       return fail('notify.notice_publish_same_operator');
@@ -994,9 +853,7 @@ export class NoticeBoard {
     if (!published) return fail('notify.notice_not_found');
     const wire = toNoticeWire(published);
     await this.commands.put(publisherId, 'publishNotice', input.clientRequestId, { ok: true, notice: wire } satisfies PublishReplay);
-    // A members' notice never reaches the public status subscribers.
     if (!forEveryone(published)) return wire;
-    // Fan-out runs after the answer, so a slow subscriber endpoint never holds the publish.
     void this.onPublished(published).catch(() => console.error('notify.notice_fanout_failed', published.id));
     return wire;
   }

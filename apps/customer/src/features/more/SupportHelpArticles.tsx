@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
+import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
-import { helpHref, kbArticleText } from '../public';
+import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText } from '../public';
 import { t as legacyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';
 import { EmptyNote, KitRead } from './volt-parts';
@@ -23,10 +24,6 @@ const CATEGORY_KEY = {
   general: 'categoryGeneral',
 } as const satisfies Record<KbCategory, Parameters<typeof deskCopy.t>[0]>;
 
-// The desk's search lives on this history entry: words carried from the public help search (/support?q=…) are moved off
-// the address onto it, and each later search replaces them. Reading it has no side effect, so a render React throws away, or
-// the desk mounting again on the same entry, still finds the words; a fresh visit to /support starts with none. The kept
-// search belongs to the account that ran it, so another person signing in on this tab never sees it.
 const SEARCH_KEY = 'supportHelpSearch';
 const clip = (q: string) => q.trim().slice(0, 200);
 const stateOf = (): Record<string, unknown> => {
@@ -34,14 +31,14 @@ const stateOf = (): Record<string, unknown> => {
   return state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
 };
 
-export function readDeskSearch(userId: string | null): string {
+function readDeskSearch(userId: string | null): string {
   const carried = new URL(location.href).searchParams.get('q');
   if (carried !== null) return clip(carried);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   return kept && kept.userId === userId && typeof kept.q === 'string' ? clip(kept.q) : '';
 }
 
-export function keepDeskSearch(userId: string | null, q: string) {
+function keepDeskSearch(userId: string | null, q: string) {
   const url = new URL(location.href);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   if (!url.searchParams.has('q') && (kept ? kept.userId === userId && kept.q === q : q === '')) return;
@@ -49,28 +46,27 @@ export function keepDeskSearch(userId: string | null, q: string) {
   history.replaceState({ ...stateOf(), [SEARCH_KEY]: { userId, q } }, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
-/** The published help library: server search, topic chips, the full text of each answer, and a link to its own page. */
 export function SupportHelpArticles({ action, onStartRequest }: { action: KitAction; onStartRequest: () => void }) {
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
   const depositsHidden = isHiddenPath('/uc/recharge');
-  // Words carried from the public help search open the desk's search already run.
   const [carried] = useState(() => readDeskSearch(userId));
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
   const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
-  useEffect(() => keepDeskSearch(userId, search), [userId, search]);
+  useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   return (
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
       <form
-        className="lt-toolbar"
+        className="lt-field-row"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
           setSearch(clip(draft));
+          keepDeskSearch(userId, clip(draft));
           setCategory('all');
         }}
       >
@@ -143,6 +139,7 @@ function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction
     <details onToggle={(event) => event.currentTarget.open && setOpened(true)}>
       <summary lang={text.titleLanguage ?? 'und'}>{title}</summary>
       {body ? <p lang={text.bodyLanguage ?? 'und'}>{body}</p> : <p className="lt-hint">{missing(row.bodyKey)}</p>}
+      {opened && row.id === MONEY_ARTICLE_ID && <MoneyTerms />}
       <p>
         <a className="lt-link lt-link-alone" href={helpHref(row.id, row.version)}>
           {copy.t('readArticle')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
@@ -154,13 +151,11 @@ function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction
   );
 }
 
-/** "Did this answer help?" One answer per account for each version, so a repeat is answered with the first one. */
 function ArticleFeedback({ row, title, action }: { row: KbArticle; title: string; action: KitAction }) {
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
   const send = (helpful: boolean) => {
-    // One id per decision: the service answers a repeat of this id with the first result.
     const clientRequestId = `kb-feedback:${crypto.randomUUID()}`;
     let kept: boolean | null = null;
     action.stage({
@@ -178,7 +173,6 @@ function ArticleFeedback({ row, title, action }: { row: KbArticle; title: string
       ),
       run: async () => {
         const result = await sendArticleFeedback(api, { articleId: row.id, userId, helpful, clientRequestId });
-        // A repeat returns the first vote. Say so when it is not the answer just given.
         if (result.ok) kept = result.data.helpful === helpful;
         return result;
       },
@@ -198,7 +192,6 @@ function ArticleFeedback({ row, title, action }: { row: KbArticle; title: string
   );
 }
 
-/** Published articles that share a topic or tag with this one. Read only when the article is opened. */
 function RelatedArticles({ id, hiddenIds }: { id: string; hiddenIds: ReadonlySet<string> }) {
   const copy = deskCopy.useCopy();
   const api = useApi();

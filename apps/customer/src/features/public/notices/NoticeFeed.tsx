@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { FirstState, Skeleton } from '@intafaced/ui/lit/templates';
 import { Megaphone } from 'lucide-react';
@@ -8,17 +8,10 @@ import { noticeFeedCopy } from '../notice-feed-copy';
 import { feedNotices, isNoticeId, maintenancePhase, readNotice, readNotices, type Notice } from '../notices-api';
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : null);
-/** The second a fee change takes effect, in UTC as stored: "2026-11-01 00:00:00 UTC" (a minute alone would read early). */
 const secondUtc = (value: string) => `${value.slice(0, 19).replace('T', ' ')} UTC`;
 
-/** The time, moving on each minute, so an open page's maintenance phase follows the clock across a window's edge. */
 function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+  return useNow(60_000);
 }
 
 function NoticeCard({ notice, link }: { notice: Notice; link: boolean }) {
@@ -65,13 +58,11 @@ function NoticeCard({ notice, link }: { notice: Notice; link: boolean }) {
   );
 }
 
-/** The list, given rows already read. Empty is a plain statement, never a sample. */
 export function NoticeList({ notices }: { notices: readonly Notice[] }) {
   const { t } = noticeFeedCopy.useCopy();
   const rows = feedNotices(notices);
   if (rows.length === 0)
     return (
-      // The feed's first state: what it carries and where to see the service right now.
       <section role="status">
         <FirstState
           level={2}
@@ -102,7 +93,6 @@ export function NoticeMissing() {
   );
 }
 
-/** The feed or one notice on its way: the kit's skeleton rows, named for assistive tech. */
 function Loading({ label, rows }: { label: string; rows: number }) {
   return (
     <div role="status" aria-busy="true" aria-label={label}>
@@ -111,7 +101,6 @@ function Loading({ label, rows }: { label: string; rows: number }) {
   );
 }
 
-/** A read that failed: said plainly, with a way to read again. */
 function LoadFailed({ onRetry }: { onRetry: () => void }) {
   const { t } = noticeFeedCopy.useCopy();
   return (
@@ -135,12 +124,10 @@ function NoticeLoaded({ id }: { id: string }) {
   return read.data ? <NoticeCard notice={read.data} link={false} /> : <NoticeMissing />;
 }
 
-/** One notice. A reference that is not a notice id reads as not published without asking the service. */
 export function NoticeDetail({ id }: { id: string | null }) {
   return isNoticeId(id) ? <NoticeLoaded id={id} /> : <NoticeMissing />;
 }
 
-/** The feed on /notice. */
 export function NoticeFeed() {
   const { t } = noticeFeedCopy.useCopy();
   const { api } = useSession();

@@ -1,5 +1,7 @@
 // volt-room: /bank/ramps/new
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
+import { useEventListener, useMounted } from '../../../shared/outside';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -18,20 +20,7 @@ import { leaveTo } from '../../../app/location';
 import { shownCode, withCode } from '../../../shared/reference';
 import { BANK_CURRENCIES_LIST } from '@intafaced/contracts/bank-currencies-procedures';
 
-/**
- * Add money (J-bank-02, J-wallet-01 #3): the amount, every way to pay with the fee and arrival the bank quoted (a blank reads "not set"),
- * and the request itself. A way to pay with no partner says which rail it needs and why; asking anyway keeps the request,
- * refused, in the list below, and nothing is charged or added. A way to pay a partner opens as a hosted page sends the
- * person to the page the partner answered with; coming back (`?request=<id>`), the tracker follows that request from
- * created to credited, reading the bank until it is credited. Every figure is the service's own string.
- *
- * Buy to wallet (J-dex-protocol-05 #4): "Deliver to" chooses the exchange balance or the person's own connected wallet.
- * For the wallet the request names its address, the partner delivers the purchase there on chain, and nothing is
- * credited here; the tracker's last step is the partner's delivery, with the address and its on-chain transfer.
- */
-
 type Ask = { assetId: string; amount: string; country: string };
-/** The methods read's input while nothing is asked: the read is off then, so this is never sent. */
 const NO_ASK: Ask = { assetId: '', amount: '', country: '' };
 type Deliver = 'balance' | 'wallet';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -39,11 +28,9 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const READY: RoomState = { kind: 'ready' };
 const EXPIRED = 'bank.onramp_quote_expired';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** How often the tracker reads the bank while a request is on its way: often at first, then slowly while it waits long. */
 const TRACK_EVERY_MS = 2_000;
 const TRACK_SLOW_MS = 30_000;
 const TRACK_FAST_READS = 150;
-/** A read that fails this many times in a row stops the tracker; the failure stays on screen with a retry. */
 const TRACK_FAILURES = 3;
 const FEE_NOT_KNOWN = 'bank.onramp_fee_not_known';
 const STEPS = ['created', 'opened', 'pending', 'credited'] as const;
@@ -60,11 +47,8 @@ const METHOD_KEYS = {
   card: 'method_card',
   wallet_pay: 'method_wallet_pay',
 } as const;
+const RAIL_KEYS = { 'rail.bank': 'rail_bank', 'rail.card': 'rail_card' } as const;
 
-/**
- * The exact text the person signs with their wallet to have a purchase delivered to it: svc-bank's
- * `walletDeliveryMessage`, which checks the signature against this same text.
- */
 export function walletDeliveryMessage(requestId: string, walletAddress: string): string {
   return [
     'INTAFACED buy to wallet',
@@ -78,10 +62,9 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
+export function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const quote = row.quote;
-  // The partner's ramp gave no fee: the fee and the pay amount are "not known", never 0, and the way to pay is not offered.
   const feeUnknown = row.blocker === FEE_NOT_KNOWN;
   return (
     <div className="lt-panel lt-stack-tight" data-testid={`method-${row.method}`} data-selected={chosen ? 'true' : undefined}>
@@ -119,7 +102,9 @@ function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolea
       )}
       {row.blocker && (
         <small className="lt-muted" data-code={row.blocker}>
-          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: row.rail }), row.blocker, (code) => t('reference', { code }))}
+          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: t(RAIL_KEYS[row.rail]) }), row.blocker, (code) =>
+            t('reference', { code }),
+          )}
         </small>
       )}
     </div>
@@ -136,7 +121,6 @@ function Refused({ title, body, reference, code }: { title: string; body: string
   );
 }
 
-/** What asking answered: a kept request, a price that ran out before anything was kept, or another failure. */
 function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   const { t } = addMoneyCopy.useCopy();
   if (!('ok' in outcome)) return <Outcome request={outcome} />;
@@ -151,14 +135,14 @@ function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   );
 }
 
-function Outcome({ request }: { request: AddMoneyRequest }) {
+export function Outcome({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (request.status === 'refused') {
     const expired = request.refusalCode === EXPIRED;
     return (
       <Refused
         title={expired ? t('expiredTitle') : t('refusedTitle')}
-        body={expired ? t('expiredBody') : t('refusedBody', { rail: request.rail })}
+        body={expired ? t('expiredBody') : t('refusedBody', { rail: t(RAIL_KEYS[request.rail]) })}
         code={request.refusalCode}
         reference={shownCode(request.refusalCode) ? `${request.rail} · ${t('reference', { code: request.refusalCode! })}` : request.rail}
       />
@@ -204,17 +188,12 @@ function Outcome({ request }: { request: AddMoneyRequest }) {
   );
 }
 
-/**
- * Each step's state: done with its time; skipped when a later step happened but the partner never reported this one
- * (it said paid without saying the payer approved), never given a made-up time; or not yet.
- */
 function stepState(request: AddMoneyRequest, step: (typeof STEPS)[number]): 'done' | 'skipped' | 'todo' {
   if (reachedAt(request, step)) return 'done';
   const later = STEPS.slice(STEPS.indexOf(step) + 1);
   return later.some((next) => reachedAt(request, next)) ? 'skipped' : 'todo';
 }
 
-/** When the request reached each step, or null while it has not. A wallet purchase's last step is its delivery. */
 function reachedAt(request: AddMoneyRequest, step: (typeof STEPS)[number]): string | null {
   if (step === 'created') return request.createdAt;
   if (step === 'opened') return request.openedAt;
@@ -222,7 +201,6 @@ function reachedAt(request: AddMoneyRequest, step: (typeof STEPS)[number]): stri
   return request.walletAddress ? request.deliveredAt : request.creditedAt;
 }
 
-/** The person's wallet a purchase goes to, and once delivered, the partner's transfer on chain. */
 function Delivery({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (!request.walletAddress) return null;
@@ -245,7 +223,6 @@ function Delivery({ request }: { request: AddMoneyRequest }) {
   );
 }
 
-/** Where one request stands, step by step, with when each happened and what was credited. */
 export function TrackerSteps({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   return (
@@ -283,47 +260,44 @@ export function TrackerSteps({ request }: { request: AddMoneyRequest }) {
   );
 }
 
-/** One request from created to credited, read from the bank until it is credited or refused. */
 function Tracker({ requestId, onSettled }: { requestId: string; onSettled: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const { api } = useSession();
   const [request, setRequest] = useState<AddMoneyRequest | null>(null);
   const [failure, setFailure] = useState<Refusal | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let reads = 0;
-    let failures = 0;
-    const read = async () => {
+  const run = `${requestId}:${attempt}`;
+  const [stoppedRun, setStoppedRun] = useState<string | null>(null);
+  const live = useRef(run);
+  live.current = run;
+  const counts = useRef({ run: '', reads: 0, failures: 0 });
+  const mounted = useMounted();
+  useBackoffPoll(
+    stoppedRun === run ? null : run,
+    async () => {
+      const mine = run;
+      if (counts.current.run !== mine) counts.current = { run: mine, reads: 0, failures: 0 };
       const result = await api.call(BANK_ADD_MONEY_REQUEST, { requestId });
-      if (stopped) return;
-      reads += 1;
+      if (!mounted.current || live.current !== mine) return;
+      const count = counts.current;
+      count.reads += 1;
       if (result.ok) {
-        failures = 0;
+        count.failures = 0;
         setRequest(result.data);
         setFailure(null);
         const final = ['credited', 'returned', 'refused', 'delivered'];
         if (final.includes(result.data.status)) {
           onSettled();
-          return;
+          setStoppedRun(mine);
         }
       } else {
-        failures += 1;
+        count.failures += 1;
         setFailure(result);
-        // A request that is not yours, or a bank that keeps refusing, is not read again on its own: retry is the person's.
-        if (failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') return;
+        if (count.failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') setStoppedRun(mine);
       }
-      timer = setTimeout(() => void read(), reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS);
-    };
-    void read();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-    // onSettled is the parent's refresh; following a new request is what restarts the reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, requestId, attempt]);
+    },
+    () => (counts.current.reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS),
+  );
   return (
     <Panel title={t('trackerTitle')} lead={t('trackerLead')}>
       {failure && !request ? (
@@ -348,7 +322,7 @@ function StatusWord({ request }: { request: AddMoneyRequest }) {
   if (request.status === 'pending') return <>{t('status_pending')}</>;
   if (request.status === 'opened') return <>{t('status_opened')}</>;
   if (request.status === 'opening') return <>{t('status_opening')}</>;
-  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: request.rail })}</>;
+  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: t(RAIL_KEYS[request.rail]) })}</>;
 }
 
 function Requests() {
@@ -390,13 +364,12 @@ function Requests() {
   );
 }
 
-function AddMoney() {
+function AddMoney({ onAsked }: { onAsked: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const { api, profiles } = useSession();
   const wallet = useWallet();
   const [deliver, setDeliver] = useState<Deliver>('balance');
   const [unsigned, setUnsigned] = useState(false);
-  // The connected wallet's address, only while connected: buying to it names it on the request.
   const walletAddress = wallet.status === 'connected' ? wallet.address : null;
   const currencies = useBankRecord(BANK_CURRENCIES_LIST, { profile: profiles.active });
   const assets = currencies.resource.status === 'ready' ? currencies.resource.data.currencies.map((c) => c.assetId) : [];
@@ -410,21 +383,14 @@ function AddMoney() {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AddMoneyRequest | Refusal | null>(null);
-  const [revision, setRevision] = useState(0);
-  // The request the person came back to from the payment page, or the one they just opened.
   const [followed, setFollowed] = useState<string | null>(() => {
     const id = new URLSearchParams(window.location.search).get('request');
     return id && UUID.test(id) ? id : null;
   });
   const [redirecting, setRedirecting] = useState(false);
-  // Back from the payment page with the browser's back button, the page may come back as it was left: ready to ask again.
-  useEffect(() => {
-    const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) setRedirecting(false);
-    };
-    window.addEventListener('pageshow', shown);
-    return () => window.removeEventListener('pageshow', shown);
-  }, []);
+  useEventListener<PageTransitionEvent>(window, 'pageshow', (event) => {
+    if (event.persisted) setRedirecting(false);
+  });
   const ways = useBankRecord(BANK_ADD_MONEY_METHODS, ask ?? NO_ASK, ask !== null);
 
   const asset = assetId || assets[0] || '';
@@ -436,7 +402,6 @@ function AddMoney() {
     setTouched(true);
     if (!asset || !amountOk(amount) || !/^[A-Za-z]{2}$/.test(country.trim())) return;
     const next = { assetId: asset, amount: amount.trim(), country: country.trim().toUpperCase() };
-    // The same ask again still needs fresh prices: a quote that ran out must not be offered a second time.
     if (JSON.stringify(next) === JSON.stringify(ask)) ways.reload();
     else setAsk(next);
     setMethod(null);
@@ -446,14 +411,12 @@ function AddMoney() {
 
   function deliverTo(next: Deliver) {
     setDeliver(next);
-    // Another destination is other terms: a new request.
     setRequestId(crypto.randomUUID());
     setOutcome(null);
   }
 
   function choose(next: AddMoneyMethod) {
     setMethod(next);
-    // A new choice is a new request; asking again for the same choice keeps the same id, so a retry is the same request.
     setRequestId(crypto.randomUUID());
     setOutcome(null);
   }
@@ -463,7 +426,6 @@ function AddMoney() {
     if (deliver === 'wallet' && !walletAddress) return;
     setBusy(true);
     setUnsigned(false);
-    // The wallet proves it is the person's: it signs this request's own message, and the bank checks the signer.
     let walletSignature: string | null = null;
     if (deliver === 'wallet' && walletAddress) {
       const signed = await wallet.sign({ kind: 'message', message: walletDeliveryMessage(requestId, walletAddress) });
@@ -483,16 +445,14 @@ function AddMoney() {
     });
     setBusy(false);
     setOutcome(result.ok ? result.data : result);
-    // A hosted way to pay goes on to the page the partner answered with; the person comes back here to the tracker.
     const page = result.ok && result.data.status === 'opened' ? result.data.onramp?.hostedUrl : null;
     if (result.ok && result.data.status === 'opened') setFollowed(result.data.requestId);
     if (page) {
       setRedirecting(true);
       leaveTo(page);
     }
-    // A final answer closes this request, so asking again is a new one. A failure keeps the id, so a retry is the same request.
     if (result.ok && result.data.status !== 'opening') setRequestId(crypto.randomUUID());
-    setRevision((n) => n + 1);
+    onAsked();
   }
 
   return (
@@ -619,30 +579,30 @@ function AddMoney() {
         </Panel>
       )}
 
-      {followed && <Tracker key={followed} requestId={followed} onSettled={() => setRevision((n) => n + 1)} />}
-
-      {/* A new request reads both lists again. */}
-      <IncomingPayments key={`in-${revision}`} />
-      <Requests key={revision} />
+      {followed && <Tracker key={followed} requestId={followed} onSettled={onAsked} />}
     </div>
   );
 }
 
-/** `/bank/ramps/new`: add money, on the flow template. */
 export function AddMoneyRoom() {
   const { t } = addMoneyCopy.useCopy();
+  const [revision, setRevision] = useState(0);
+  const asked = () => setRevision((n) => n + 1);
   return (
     <FlowTemplate
       title={t('title')}
       description={t('description')}
       state={READY}
+      section={<BankTabs />}
       step={
+        <WalletProvider>
+          <AddMoney onAsked={asked} />
+        </WalletProvider>
+      }
+      summary={
         <div className="lt-stack">
-          <BankTabs />
-          {/* The browser wallet's connection, so a purchase can be delivered straight to it (J-dex-protocol-05 #4). */}
-          <WalletProvider>
-            <AddMoney />
-          </WalletProvider>
+          <IncomingPayments key={`in-${revision}`} />
+          <Requests key={revision} />
         </div>
       }
     />

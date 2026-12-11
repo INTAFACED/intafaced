@@ -4,22 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * payment_events is the chargeback history and the captured and refunded
- * totals. 0000 refuses UPDATE and DELETE with a row trigger. TRUNCATE does
- * not fire that trigger. 0023 attaches the same function as a BEFORE
- * TRUNCATE statement trigger. An empty table raises, and so does CASCADE
- * from a parent. The migration is applied again after a captured row is
- * stored, so that apply is what the stored-row assertions measure.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * Amounts are decimal strings inside the SQL. A JavaScript number is never
- * passed for an amount.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0023_pay_payment_events_truncate.sql';

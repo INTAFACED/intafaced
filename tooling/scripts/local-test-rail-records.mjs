@@ -16,7 +16,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmdirSync, trunca
 import path from 'node:path';
 
 export const RECORDS_DIR = 'test-rail-records';
-export const RECORD_LABEL = 'TEST';
+const RECORD_LABEL = 'TEST';
 const RAIL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ASSET = /^[A-Z0-9][A-Z0-9._-]{0,31}$/;
 // The ledger's own scale: 18 decimals, so a rail never records an amount the ledger could not post.

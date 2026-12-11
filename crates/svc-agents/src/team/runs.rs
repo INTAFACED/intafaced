@@ -1,9 +1,3 @@
-//! A business team's runs, held actions and usage (`team/runs.ts`, `TeamRuns`). Each call reads the team from svc-bank
-//! first, so a member removed from the business is refused at their next call, and checks the team role the call
-//! needs as it stands now (deny wins). A run is a run of the member's own agent: metered per usage window, owed by the
-//! business on that window's key, naming the member, and collected from the business's payment method (on the
-//! custodial layer, charged to the member's own account); the business pool only limits it (`runtime/holds.rs`).
-
 use postgres::IsolationLevel;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount};
@@ -18,28 +12,26 @@ use super::{TeamFail, TeamTx, team_error};
 use crate::db;
 use crate::gateway::providers::{ChatMessage, Role};
 use crate::metering::pricing::{ModelPrice, UsageGroup, window_cost};
+use crate::own::test_runs::AGENT_DISABLED;
 use crate::runtime::funds::is_uuid;
 use crate::runtime::guardrails::{Guardrail, SessionState, evaluate_tool_call};
 use crate::runtime::holds::read_own_caps;
 use crate::runtime::{self, Rt, ThinkInput};
+use crate::self_freeze::{OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading};
 
-/// `TEAM_RUN_KEY_PREFIX` (`team/hold.ts`): a team session's holds carry it; only the team run route makes them.
 pub const TEAM_RUN_KEY_PREFIX: &str = "team:";
 
 pub use crate::own::OWN_RUN_TASK;
 
-/// `OwnAgentView`, as far as a team run reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnAgent {
     pub id: String,
     pub instructions: String,
     pub tools: Vec<String>,
-    /// Canonical, or none when unset.
     pub per_session_cap: Option<String>,
     pub version: i64,
 }
 
-/// `ownGuardrail` (`own/routes.ts`), the own agents' one (`own::tool_try::own_guardrail_of`).
 pub fn own_guardrail(agent: &OwnAgent) -> Result<Guardrail, TeamFail> {
     crate::own::tool_try::own_guardrail_of(
         &agent.id,
@@ -50,7 +42,6 @@ pub fn own_guardrail(agent: &OwnAgent) -> Result<Guardrail, TeamFail> {
     .map_err(TeamFail::Thrown)
 }
 
-/// `OwnAgentStore.get`: the person's own agent, or none (any other person's agent reads as none).
 pub fn own_agent(pool: &Pool, owner_id: &str, id: &str) -> Result<Option<OwnAgent>, TeamFail> {
     if !is_uuid(id) {
         return Ok(None);
@@ -86,15 +77,12 @@ pub fn own_agent(pool: &Pool, owner_id: &str, id: &str) -> Result<Option<OwnAgen
     }))
 }
 
-/// `TeamRuns`.
 pub struct TeamRuns<'a> {
     pub x: Rt<'a>,
     pub membership: &'a dyn TeamMembership,
-    /// Trimmed and set: `runsOf` refuses a blank one first.
     pub fee_asset_id: &'a str,
 }
 
-/// `heldView`.
 fn held_view(r: &postgres::Row) -> Result<Json, postgres::Error> {
     let approved_by: Option<String> = r.try_get(6)?;
     Ok(Json::obj([
@@ -133,19 +121,31 @@ impl TeamRuns<'_> {
         Ok(read_team(self.membership, user_id, business_id)?)
     }
 
-    /// The member's own agent; any other is one answer, so no oracle for others' agents.
     fn own(&self, user_id: &str, agent_id: &str) -> Result<OwnAgent, TeamFail> {
         own_agent(self.pool(), user_id, agent_id)?.ok_or_else(|| {
             team_error("agents.team_agent_not_found", "No such agent of yours").into()
         })
     }
 
-    /// `open`: a run session of one of the member's own agents on the business pool. Needs the runner role. Refused,
-    /// with no session made, until the agent's own caps are set: nothing runs uncapped.
+    fn assert_may_run(&self, user_id: &str, agent_id: &str) -> Result<(), TeamFail> {
+        let switch = db::with_client(self.pool(), |c| {
+            crate::ops::fleet::own_agent_switch(c, agent_id)
+        })?;
+        if switch != "active" {
+            return Err(TeamFail::Own(AGENT_DISABLED));
+        }
+        match self.x.rt.self_freeze.as_deref().map(|f| f.read(user_id)) {
+            Some(Ok(Reading::Open)) => Ok(()),
+            Some(Ok(Reading::Frozen { .. })) => Err(TeamFail::Own(OWNER_FROZEN_SELF)),
+            None | Some(Err(_)) => Err(TeamFail::Own(OWNER_FREEZE_UNREAD)),
+        }
+    }
+
     pub fn open(&self, user_id: &str, business_id: &str, agent_id: &str) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         require_role(self.pool(), &team, user_id, "runner")?;
         let agent = self.own(user_id, agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let caps = db::with_client(self.pool(), |c| read_own_caps(c, user_id, &agent.id))?;
         if caps.is_none() {
             return Err(TeamFail::Own("agents.spend.cap_unset"));
@@ -160,8 +160,6 @@ impl TeamRuns<'_> {
             Ok(())
         });
         if let Err(e) = linked {
-            // A session the team cannot be linked to is closed at once (nothing ran on it), so no open session is
-            // left outside the team's hold; the member's retry opens a fresh one.
             let _ = runtime::close_settled(&self.x, &session.id);
             return Err(e.into());
         }
@@ -172,7 +170,6 @@ impl TeamRuns<'_> {
         ]))
     }
 
-    /// `run`: one run on a team session, as the member asks it now: still on the business and still a runner.
     pub fn run(
         &self,
         user_id: &str,
@@ -195,6 +192,7 @@ impl TeamRuns<'_> {
         };
         let own_agent_id: String = row.try_get(0)?;
         let agent = self.own(user_id, &own_agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let messages = [ChatMessage {
             role: Role::User,
             content: ask.to_owned(),
@@ -221,8 +219,6 @@ impl TeamRuns<'_> {
         ]))
     }
 
-    /// `close`: the member's team session closed once its windows are settled, each owed by the business on its own
-    /// key. Settling what was already used does not wait on membership: a member removed since still pays what they ran.
     pub fn close(&self, user_id: &str, session_id: &str) -> Result<Json, TeamFail> {
         let rows = db::with_client(self.pool(), |c| {
             Ok(c.query(
@@ -245,10 +241,6 @@ impl TeamRuns<'_> {
         ]))
     }
 
-    /// `hold`: a tool action of the member's own agent proposed for the team. Its guardrail holds it
-    /// (`agents.approval_required`) until an approver who is not its creator approves it. Needs the creator role. Held
-    /// action `seq` of the business has the key `agents:hold:<business>:<seq>`; the same proposal again is a replay,
-    /// any other with a used number stale.
     pub fn hold(
         &self,
         user_id: &str,
@@ -260,7 +252,6 @@ impl TeamRuns<'_> {
         let team = self.team(user_id, business_id)?;
         require_role(self.pool(), &team, user_id, "creator")?;
         let agent = self.own(user_id, agent_id)?;
-        // On a team, every tool of an agent asks for approval before it runs.
         let mut guardrail = own_guardrail(&agent)?;
         for t in &mut guardrail.tools {
             t.requires_approval = true;
@@ -321,8 +312,6 @@ impl TeamRuns<'_> {
         Ok(out)
     }
 
-    /// `approve`: a held action approved. Needs the approver role, and four eyes: the agent's creator is refused
-    /// `agents.team_four_eyes` even when they also hold approver. Approving again as the same approver is a replay.
     pub fn approve(
         &self,
         user_id: &str,
@@ -381,7 +370,6 @@ impl TeamRuns<'_> {
         Ok(out)
     }
 
-    /// `actions`: the business's held actions, newest first, to any current member.
     pub fn actions(&self, user_id: &str, business_id: &str, limit: i64) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         let rows = db::with_client(self.pool(), |c| {
@@ -398,8 +386,6 @@ impl TeamRuns<'_> {
         ))
     }
 
-    /// `usage`: usage by member and task from sealed windows of the business's team sessions, for current members only.
-    /// Needs the spend reader role, or a business admin. A window still open is not counted.
     pub fn usage(&self, user_id: &str, business_id: &str) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         assert_member(&team, user_id)?;
@@ -514,7 +500,6 @@ impl TeamRuns<'_> {
             let mine: Vec<&W> = ws.iter().filter(|w| w.member == m.user_id).collect();
             let sealed_total: Amount = mine.iter().map(|w| w.charged).sum();
             business_total += sealed_total;
-            // (task, input, output, cost), in first-seen order, sorted by task at the end.
             let mut tasks: Vec<(String, i128, i128, Amount)> = Vec::new();
             for w in &mine {
                 let in_window: Vec<&R> = rs
@@ -577,7 +562,6 @@ impl TeamRuns<'_> {
                 ),
             ]));
         }
-        // A window with nothing billable posts nothing and is owed by no one; it is left out as it charged nothing.
         let windows_view: Vec<Json> = ws
             .iter()
             .filter(|w| w.charged > Amount::ZERO)
@@ -632,8 +616,6 @@ mod tests {
 
     #[test]
     fn the_grantable_tools_are_the_catalogs_non_money_tools_with_a_shape() {
-        // Each tool an own guardrail may grant has a shape and is not a money tool; `pay.metrics.read` (no shape) and the
-        // money tools are not grantable, and every other catalogue tool is.
         let tools = crate::own::catalog::own_tools();
         let grantable: Vec<_> = tools
             .iter()

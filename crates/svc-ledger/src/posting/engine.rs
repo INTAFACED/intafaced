@@ -5,14 +5,15 @@
 //! the isolation level, totally orders posts, makes the hash chain a chain, and makes concurrent spends impossible to
 //! interleave into an overdraft; READ COMMITTED is therefore enough, and a serialization failure or deadlock is retried
 //! (`transaction(..., { maxAttempts: 10 })`). The freeze and the clock-skew bound are read under that same lock, after
-//! the key: a retry of a post that already committed gets the original back even while frozen.
+//! the key: a retry of a post that already committed gets the original back even while frozen. The freeze row is read `FOR SHARE`,
+//! so a freeze (which takes it `FOR UPDATE`) waits for every post that passed its check, and stops every post after.
 
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
-use crate::chain::{self, HashEntry, HashTx};
+use crate::chain::{self, HashEntry, HashTxV2};
 use crate::db::{StoreError, transaction};
 use crate::errors::{self, Failure};
 use crate::posting::PostError;
@@ -21,26 +22,23 @@ use crate::posting::rules::{
     assert_valid_post, post_fingerprint, replay_meta_differs,
 };
 
-/// `LEDGER_IDEMPOTENCY_CONFLICT_MODE`, as the environment resolved it.
+pub const POST_SIGNATURE_MAX_AGE_SECONDS: i64 = 5 * 60;
+
+pub const POST_SIGNATURE_MAX_AHEAD_SECONDS: i64 = 30;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Conflict {
-    /// A different body under a booked key is refused, 409.
     Refuse,
-    /// It is answered with the original, and reported.
     Detect,
 }
 
-/// What the engine is built with (`PostgresLedgerOptions`).
 #[derive(Debug, Clone, Copy)]
 pub struct EngineOptions {
     pub conflict: Conflict,
-    /// `LEDGER_CLOCK_SKEW_BOUND_MS`: none is unset, never 0.
     pub clock_skew_bound_ms: Option<i64>,
-    /// The app clock, in milliseconds since the epoch.
     pub clock_ms: fn() -> i64,
 }
 
-/// One booked leg (`PostedEntry`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostedEntry {
     pub id: String,
@@ -52,7 +50,6 @@ pub struct PostedEntry {
     pub balance_after: Amount,
 }
 
-/// A booked transaction (`LedgerTx`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Posted {
     pub id: String,
@@ -67,13 +64,11 @@ pub struct Posted {
 }
 
 impl Posted {
-    /// `tx.meta[field]`.
     pub fn meta(&self, field: &str) -> Option<&Json> {
         self.meta.get(field)
     }
 }
 
-/// What a detect-mode mismatch reports (`IdempotencyMismatchInfo`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mismatch {
     pub idempotency_key: String,
@@ -85,7 +80,6 @@ fn ledger(code: &str, message: impl Into<String>) -> PostError {
     PostError::Refused(Failure::ledger(code, message))
 }
 
-/// `parseStoredAmount`: a stored numeric, read as text.
 fn stored_amount(text: &str, field: &str) -> Result<Amount, PostError> {
     parse_amount(text).map_err(|e| {
         ledger(
@@ -109,7 +103,6 @@ fn direction_of(text: &str) -> Result<Direction, PostError> {
 const TX_COLUMNS: &str = "t.id::text, t.idempotency_key, t.module, t.reason, t.meta::text, \
      floor(extract(epoch FROM t.posted_at) * 1000)::bigint, t.hash, t.previous_hash";
 
-/// `hydrate(row)`: the transaction and its entries, in entry order.
 fn hydrate(c: &mut impl GenericClient, row: &postgres::Row) -> Result<Posted, PostError> {
     let id: String = row.try_get(0).map_err(StoreError::from)?;
     let meta: Option<String> = row.try_get(4).map_err(StoreError::from)?;
@@ -158,9 +151,6 @@ fn hydrate(c: &mut impl GenericClient, row: &postgres::Row) -> Result<Posted, Po
     })
 }
 
-/// `loadClaimedTxByKey`: the transaction a key booked and the body digest its claim stored, read in one statement so a
-/// concurrent commit cannot fall between the claim and the journal. A journal row that differs from its immutable claim
-/// is refused (`ledger.posted_claim_mismatch`).
 pub fn claimed_by_key(
     c: &mut impl GenericClient,
     key: &str,
@@ -198,12 +188,10 @@ pub fn claimed_by_key(
     Ok(Some((hydrate(c, row)?, fingerprint)))
 }
 
-/// `getTxByKey(key)`.
 pub fn tx_by_key(c: &mut impl GenericClient, key: &str) -> Result<Option<Posted>, PostError> {
     Ok(claimed_by_key(c, key)?.map(|(tx, _)| tx))
 }
 
-/// `balance(ref).accountId`: the account's id, or none for an account never touched. Reading creates nothing.
 pub fn account_id(c: &mut impl GenericClient, a: &AccountRef) -> Result<Option<String>, PostError> {
     let rows = c
         .query(
@@ -225,8 +213,6 @@ pub fn account_id(c: &mut impl GenericClient, a: &AccountRef) -> Result<Option<S
     }
 }
 
-/// `replayOf`: a retry of the same body gets the original back; a different body under that key is refused, or in
-/// detect mode answered with the original and reported. A claim with no stored digest (before 0021) compares nothing.
 fn replay_of(
     claimed: (Posted, Option<String>),
     r: &PostRequest,
@@ -256,7 +242,28 @@ fn replay_of(
     Ok(tx)
 }
 
-/// `readDatabaseNow`: `clock_timestamp()`, in milliseconds.
+fn refuse_when_expired(c: &mut impl GenericClient, r: &PostRequest) -> Result<(), PostError> {
+    let Some(signed_at_s) = r.signed_at_s else {
+        return Ok(());
+    };
+    let age_ms = i128::from(database_now_ms(c)?) - i128::from(signed_at_s) * 1000;
+    if age_ms > i128::from(POST_SIGNATURE_MAX_AGE_SECONDS) * 1000
+        || -age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000
+    {
+        return Err(ledger(
+            errors::POST_EXPIRED,
+            format!(
+                "ledger writes are blocked: {}: signed {} s before its commit, outside -{} s to {} s; nothing was booked",
+                errors::POST_EXPIRED,
+                age_ms / 1000,
+                POST_SIGNATURE_MAX_AHEAD_SECONDS,
+                POST_SIGNATURE_MAX_AGE_SECONDS
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn database_now_ms(c: &mut impl GenericClient) -> Result<i64, PostError> {
     let row = c
         .query_one(
@@ -267,7 +274,6 @@ fn database_now_ms(c: &mut impl GenericClient) -> Result<i64, PostError> {
     Ok(row.try_get(0).map_err(StoreError::from)?)
 }
 
-/// `refuseNewWriteOnClockSkew`: with a bound set, the app clock (at the read's midpoint) against the database's.
 fn refuse_on_clock_skew(c: &mut impl GenericClient, o: &EngineOptions) -> Result<(), PostError> {
     let Some(bound) = o.clock_skew_bound_ms else {
         return Ok(());
@@ -283,7 +289,6 @@ fn refuse_on_clock_skew(c: &mut impl GenericClient, o: &EngineOptions) -> Result
     Ok(())
 }
 
-/// The account's row, opened if new and locked either way (`upsertAccount`).
 fn upsert_account(
     c: &mut impl GenericClient,
     a: &AccountRef,
@@ -309,7 +314,6 @@ fn upsert_account(
     Ok((id, stored_amount(&balance, "accounts.balance")?))
 }
 
-/// A value past `numeric(38,18)`: Postgres refuses the write that would store it.
 fn overflow() -> PostError {
     PostError::Store(StoreError::new("numeric field overflow", Some("22003")))
 }
@@ -318,15 +322,12 @@ fn fits(w: Wide) -> Result<Amount, PostError> {
     w.amount().ok_or_else(overflow)
 }
 
-/// The book's writes for a post no one has booked: everything after the tip lock and the two checks.
 fn book(
     tx: &mut postgres::Transaction<'_>,
     r: &PostRequest,
     previous_hash: Option<String>,
     clock_ms: fn() -> i64,
 ) -> Result<Posted, PostError> {
-    // Accounts in a deterministic order: the tip lock already prevents a deadlock, and the order keeps that true if
-    // the tip lock is ever sharded away.
     let mut ordered: Vec<&AccountRef> = r.entries.iter().map(|e| &e.account).collect();
     ordered.sort_by_key(|a| a.key());
     let mut accounts: Vec<(String, String, Wide)> = Vec::new();
@@ -362,7 +363,8 @@ fn book(
         legs.push((id.clone(), next));
     }
 
-    let meta = rules::canonical_meta(r.meta.as_deref()).compact();
+    let canonical_meta = rules::canonical_meta(r.meta.as_deref());
+    let meta = canonical_meta.compact();
     let hash_entries: Vec<HashEntry<'_>> = r
         .entries
         .iter()
@@ -374,12 +376,13 @@ fn book(
             amount: e.amount,
         })
         .collect();
-    // The clock's instant, which `Instant::iso` printed above, so the hash cannot refuse it.
-    let hash = chain::hash_tx(
-        &HashTx {
+    let hash = chain::hash_tx_v2(
+        &HashTxV2 {
             id: &tx_id,
+            idempotency_key: &r.idempotency_key,
             module: &r.module,
             reason: &r.reason,
+            meta: &canonical_meta,
             posted_at_ms,
             entries: &hash_entries,
         },
@@ -468,7 +471,6 @@ fn book(
     )
     .map_err(StoreError::from)?;
 
-    // Same transaction as the book: a crash after COMMIT still has a row to publish. Amounts are decimal strings.
     let payload = Json::obj([
         ("txId", Json::str(tx_id.clone())),
         ("module", Json::str(r.module.clone())),
@@ -518,12 +520,10 @@ fn book(
     })
 }
 
-/// `isSerializationFailure`: `serialization_failure` or `deadlock_detected`.
 fn retryable(e: &PostError) -> bool {
     matches!(e, PostError::Store(s) if matches!(s.code.as_deref(), Some("40001" | "40P01")))
 }
 
-/// Full-jitter backoff before attempt `attempt + 1`: up to `2^attempt * 5` ms.
 fn backoff(attempt: u32) {
     let mut b = [0u8; 2];
     let r = getrandom::fill(&mut b).map_or(0, |()| u64::from(u16::from_le_bytes(b)));
@@ -531,8 +531,6 @@ fn backoff(attempt: u32) {
     std::thread::sleep(std::time::Duration::from_millis(r % ceiling.max(1)));
 }
 
-/// `PostgresLedger.post(request)`: the key, then idempotency, then the body (STOP §4.2b #4), then one transaction
-/// behind the tip lock. Detect-mode mismatches are pushed to `mismatches`.
 pub fn post(
     pool: &service_kit::pg::Pool,
     r: &PostRequest,
@@ -540,7 +538,6 @@ pub fn post(
     mismatches: &mut Vec<Mismatch>,
 ) -> Result<Posted, PostError> {
     assert_idempotency_key(&r.idempotency_key)?;
-    // A retry that already committed needs no lock at all; clock skew is not consulted, the value already moved.
     let existing =
         crate::db::with_client(pool, |c| match claimed_by_key(c, &r.idempotency_key) {
             Ok(v) => Ok(Ok(v)),
@@ -576,7 +573,6 @@ fn attempt_post(
     o: &EngineOptions,
     mismatches: &mut Vec<Mismatch>,
 ) -> Result<Posted, PostError> {
-    // A refusal inside the transaction rolls it back like a store error; it travels out in this slot.
     let mut refused: Option<PostError> = None;
     let done = transaction(pool, IsolationLevel::ReadCommitted, |tx| {
         match locked(tx, r, o, mismatches) {
@@ -595,14 +591,12 @@ fn attempt_post(
     }
 }
 
-/// Inside the transaction: the tip lock, the key again, the clock, the freeze, the balance, then the book.
 fn locked(
     tx: &mut postgres::Transaction<'_>,
     r: &PostRequest,
     o: &EngineOptions,
     mismatches: &mut Vec<Mismatch>,
 ) -> Result<Posted, PostError> {
-    // THE LOCK. Everything after this line runs single-file, platform-wide.
     let tip = tx
         .query(
             "SELECT hash, seq::text FROM ledger.chain_tip WHERE id = true FOR UPDATE",
@@ -616,14 +610,13 @@ fn locked(
         ));
     };
     let previous_hash: Option<String> = tip.try_get(0).map_err(StoreError::from)?;
-    // Two retries of one key can both pass the fast path: re-checked here, ahead of the freeze.
     if let Some(claimed) = claimed_by_key(tx, &r.idempotency_key)? {
         return replay_of(claimed, r, o.conflict, mismatches);
     }
     refuse_on_clock_skew(tx, o)?;
     let freeze = tx
         .query(
-            "SELECT frozen, reason FROM ledger.posting_freeze WHERE id = true",
+            "SELECT frozen, reason FROM ledger.posting_freeze WHERE id = true FOR SHARE",
             &[],
         )
         .map_err(StoreError::from)?;
@@ -644,12 +637,12 @@ fn locked(
             },
         ));
     }
-    // Inside the lock too: a body that does not sum to zero never writes.
     assert_balanced(&r.entries)?;
-    book(tx, r, previous_hash, o.clock_ms)
+    let posted = book(tx, r, previous_hash, o.clock_ms)?;
+    refuse_when_expired(tx, r)?;
+    Ok(posted)
 }
 
-/// One unpublished `ledgerTxPosted` intent (`LedgerTxOutboxRow`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutboxRow {
     pub id: String,
@@ -658,7 +651,6 @@ pub struct OutboxRow {
     pub correlation_id: String,
 }
 
-/// `unpublishedOutbox({ txId?, limit: 100 })`: oldest first.
 pub fn unpublished_outbox(
     c: &mut impl GenericClient,
     tx_id: Option<&str>,
@@ -690,7 +682,6 @@ pub fn unpublished_outbox(
         .collect()
 }
 
-/// `markOutboxPublished(id)`.
 pub fn mark_published(c: &mut impl GenericClient, id: &str) -> Result<(), StoreError> {
     c.execute(
         "UPDATE ledger.ledger_tx_outbox SET published_at = now() WHERE id = $1::text::uuid AND published_at IS NULL",

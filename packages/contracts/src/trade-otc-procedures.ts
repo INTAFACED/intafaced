@@ -7,11 +7,9 @@ import {
   otcMakersAnswer,
   otcSettleAnswer,
   otcConvertQuoteAnswer,
+  otcDeskStatusAnswer,
 } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
-
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-trade `otc.*`, one record per call: svc-trade mounts each (`mountRecord`) and every app caller calls it by its record. */
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 
@@ -67,7 +65,6 @@ export const TRADE_OTC_SETTLE = defineProcedure({
   ],
 });
 
-/** Owner bounds for one-click buy and convert at OTC pricing (CB-otc-12). */
 export const TRADE_OTC_CONVERT_BOUNDS = defineProcedure({
   ...base,
   name: 'trade.otc.convertBounds',
@@ -80,7 +77,6 @@ export const TRADE_OTC_CONVERT_BOUNDS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Bounds-gated OTC quote for one-click buy / convert. The desk names the price. */
 export const TRADE_OTC_CONVERT_QUOTE = defineProcedure({
   ...base,
   name: 'trade.otc.convertQuote',
@@ -102,4 +98,16 @@ export const TRADE_OTC_CONVERT_QUOTE = defineProcedure({
     { verdict: 'accept', input: { flow: 'convert', side: 'buy', baseAsset: 'USDC', quoteAsset: 'USDC', qty: '1' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+
+export const TRADE_OTC_DESK_STATUS = defineProcedure({
+  ...base,
+  name: 'trade.otc.deskStatus',
+  kind: 'query',
+  path: 'otc.deskStatus',
+  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  refusals: {},
+  input: NO_INPUT,
+  output: otcDeskStatusAnswer,
+  samples: [{ verdict: 'accept' }],
 });

@@ -4,12 +4,15 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { ItemList, MonthGrid, Sources } from './calendar/Calendar';
+vi.mock('./components', async (original) => {
+  const real = await original<typeof import('./components')>();
+  return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
+});
+import { CalendarRoom, ItemList, MonthGrid, Sources } from './calendar/Calendar';
+import { useBankRecord } from './components';
 import { type CalendarItem, type CalendarView } from './contracts';
 import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-
-/** BK-acct-10 screen half (J-bank-06 #5): the money calendar's grid, list and source notes. */
 
 const item = (patch: Partial<CalendarItem> = {}): CalendarItem => ({
   source: 'standing_orders',
@@ -64,7 +67,6 @@ describe('the money calendar', () => {
         ]}
       />,
     );
-    // 1 November 2026 is a Sunday: six empty cells lead.
     expect(html.match(/data-pad=""/g)).toHaveLength(6);
     expect(html).toMatch(/data-testid="cal-day-20".*href="\/bank\/transfers"[^>]*>Standing order</);
     expect(html).toMatch(/data-testid="cal-day-3".*href="\/bank\/direct-debits"[^>]*>Direct debit: TEST Gym</);
@@ -90,7 +92,6 @@ describe('the money calendar', () => {
     );
     expect(html).toContain('Failed');
     expect(html).toContain('There was not enough money. Nothing was taken.');
-    // The reason's code is the item's attribute, never words a customer reads.
     expect(html).toContain('data-code="ledger.insufficient_funds"');
     expect(html).not.toContain('ledger.insufficient_funds<');
     expect(html).not.toMatch(/>[^<]*ledger\.insufficient_funds/);
@@ -106,10 +107,26 @@ describe('the money calendar', () => {
     expect(html).toContain('Bills: no bill payment partner is connected');
     expect(html).toContain('Loans: repayment dates are not published, so no loan shows on the calendar. Open loans: 2.');
     expect(html).toContain('Fixed-term earn could not be read just now. Everything else is shown.');
-    // The code is the row's attribute, never words a customer reads.
     expect(html).toMatch(/data-testid="cal-source-earn" data-state="unavailable" data-code="bank.calendar_source_unavailable" role="note"/);
     expect(html).toMatch(/data-testid="cal-source-loans" data-state="not_set" data-code="bank.loan_schedule_unset"/);
     expect(html).not.toMatch(/>[^<]*bank\.[a-z_]+/);
     expect(html).not.toContain('in this build');
+  });
+
+  it('a partial source cannot certify an empty month (#9749)', () => {
+    vi.mocked(useBankRecord).mockReturnValueOnce({
+      resource: {
+        status: 'ready',
+        data: view({
+          items: [],
+          sources: [{ source: 'standing_orders', state: 'ok', count: 0, code: null, complete: false }],
+        }),
+      },
+      reload: vi.fn(),
+    });
+    const html = renderToStaticMarkup(<CalendarRoom />);
+    expect(html).toContain('Only the first 50 records were read');
+    expect(html).not.toContain('Nothing is dated in');
+    expect(html).toContain('Nothing to show here.');
   });
 });

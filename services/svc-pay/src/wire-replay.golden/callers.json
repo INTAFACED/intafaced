@@ -419,6 +419,7 @@
   { "path": "merchantOps.webhooks.policy", "type": "query", "caller": "scope" },
   { "path": "merchantOps.webhooks.rotateSecret", "type": "mutation", "caller": "scope" },
   { "path": "merchantOps.webhooks.update", "type": "mutation", "caller": "scope" },
+  { "path": "merchantReceivingWallet.cancelPending", "type": "mutation", "caller": "scope" },
   { "path": "merchantReceivingWallet.get", "type": "query", "caller": "scope" },
   { "path": "merchantReceivingWallet.outsideFunds", "type": "query", "caller": "scope" },
   { "path": "merchantReceivingWallet.save", "type": "mutation", "caller": "scope" },

@@ -3,14 +3,7 @@ import { type DeskRequest, type ExecuteFn, type ExecuteReply, explainRefusal, fa
 import { finalizeKey, refusalWords } from './model';
 import { restoreTreasuryCall, restoreWritesParked } from './treasury';
 
-/**
- * The last step of a two-founder restore request: svc-ops `restore.record` (one stamp) or `restore.finalize` (one run), as the
- * founder who proposed it, on the treasury transport (`./treasury`), with the approval a different founder signed. svc-ops spends the approval once and re-checks the joint
- * watermark itself; this file only carries the call and reads back what it stored.
- */
-
-/** One approval is one stamp: running the same approved request again returns the first row (svc-ops' key and fingerprint). */
-export const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
+const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
 
 export interface StampAnswer {
   readonly service: string;
@@ -19,7 +12,7 @@ export interface StampAnswer {
   readonly recordedAt: string;
 }
 
-export function readStampAnswer(raw: unknown): StampAnswer | null {
+function readStampAnswer(raw: unknown): StampAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { service, kind, watermark, recordedAt } = raw as Record<string, unknown>;
   if (typeof service !== 'string' || typeof kind !== 'string' || typeof watermark !== 'string' || typeof recordedAt !== 'string')
@@ -27,12 +20,12 @@ export function readStampAnswer(raw: unknown): StampAnswer | null {
   return { service, kind, watermark, recordedAt };
 }
 
-export interface FinalizeAnswer {
+interface FinalizeAnswer {
   readonly restoreNo: string;
   readonly restored: boolean;
 }
 
-export function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
+function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { run, restored } = raw as Record<string, unknown>;
   if (!run || typeof run !== 'object' || typeof restored !== 'boolean') return null;
@@ -42,7 +35,6 @@ export function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
 
 const WRONG_STATE: ExecuteReply = { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
 
-/** svc-ops' own sentence for a restore code, in the room's words where it has them. */
 function inRoomWords(reply: ExecuteReply): ExecuteReply {
   if (reply.ok) return reply;
   const words = refusalWords(reply.refusal.code);
@@ -57,6 +49,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
     if (parked) return { ok: false, refusal: parked };
     if (request.kind === 'ops.restore.record') {
       const result = await restoreTreasuryCall(
+        ctx.session.userId,
         'restore.record',
         {
           service: request.service,
@@ -73,6 +66,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-ops answered and holds the svc-${a.service} stamp ${a.watermark}, recorded ${a.recordedAt}.` };
     }
     const result = await restoreTreasuryCall(
+      ctx.session.userId,
       'restore.finalize',
       { restoreNo: request.restoreNo, idempotencyKey: finalizeKey(request.restoreNo), ...ids },
       readFinalizeAnswer,

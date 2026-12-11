@@ -55,7 +55,6 @@ const EVM: &str = "0x1111111111111111111111111111111111111111";
 const EVM_OTHER: &str = "0x2222222222222222222222222222222222222222";
 const SANCTIONED: &str = "0x5a7c7100000000000000000000000000000ba5ed";
 const LISTED: &str = "0xbad0000000000000000000000000000000000bad";
-/// The owner's list on the test stack: one LOCAL TEST address nobody here sends to, so every other is clear.
 const SANCTIONS: &str = "*:0x00000000000000000000000000000000000fffff";
 const WITHDRAW: &[&str] = &["trade:withdraw", "bank:read", "bank:write"];
 
@@ -67,18 +66,12 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 #[derive(Default)]
 struct BookState {
     /// Each account's balance: `(owner, asset, place)`, the place `available`, `hold:<id>` or `rail`.
     balances: BTreeMap<(String, String, String), Amount>,
-    /// Each booked post: (recipe, key).
     journal: Vec<(String, String)>,
-    /// The rail is down at the settle: `withdrawSettle` fails with no answer.
     settle_fails: bool,
-    /// How long a hold takes to answer, so a second caller arrives while the first is inside it.
     hold_ms: u64,
 }
 
@@ -198,11 +191,9 @@ impl Ledger for Book {
     }
 }
 
-/// `memorySecurityLock`: open unless set, per person; `failWith` makes every read refuse.
 #[derive(Clone, Default)]
 struct Lock(Arc<Mutex<LockBoard>>);
 
-/// Each person's lock, and the refusal every read answers while identity is down.
 type LockBoard = (HashMap<String, LockState>, Option<Refusal>);
 
 impl Lock {
@@ -240,10 +231,6 @@ fn self_frozen() -> LockState {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
-/// The owner's values a test changes; the rest are the test stack's.
 #[derive(Clone)]
 struct Owner {
     mode: Option<&'static str>,
@@ -311,8 +298,7 @@ fn door_for(db: &TestDb, ledger: &Book, lock: &Lock, o: &Owner) -> BankDoor {
 }
 
 fn bank_with(o: &Owner) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let lock = Lock::default();
     let door = door_for(&db, &ledger, &lock, o);
@@ -363,7 +349,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// `rejects.toMatchObject({ code })` on the BankError: the error's cause.
     fn cause(&self) -> String {
         let data = self.1.get("error").and_then(|e| e.get("data"));
         match data
@@ -399,7 +384,6 @@ fn post_as(door: &BankDoor, user: &str, path: &str, input: &Json) -> Answer {
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// One off-ramp of `amount` USDT under `id`, to `dest` when given (else the stored address).
 fn offramp_on(
     door: &BankDoor,
     user: &str,
@@ -529,7 +513,6 @@ fn refuses_every_money_path_when_no_programme_is_configured() {
     assert_eq!(a.cause(), "bank.no_ramp_rail");
     assert_eq!(b.offramp_rows(), 0);
     assert!(b.ledger.posted().is_empty());
-    // `none` spelled out is the same programme.
     let none = b.rewired(&Owner {
         mode: Some("none"),
         ..Owner::default()
@@ -579,9 +562,6 @@ fn refuses_a_blank_or_whitespace_asset_before_any_row_or_ledger_post() {
     assert_eq!(a.cause(), "bank.ramp_invalid_asset");
     assert_eq!(b.offramp_rows(), 0);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts and offramp-cooling.money.test.ts: the owner's cooling window
 
 #[test]
 fn blank_unset_non_integer_negative_refuse_offramp_cooling_unset_before_any_hold() {
@@ -708,9 +688,6 @@ fn hours_set_and_dest_missing_is_withdraw_destination_missing_not_dest_elapsed()
     assert_eq!(b.offramp_rows(), 0);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts: crypto off-ramp — hold then settle
-
 #[test]
 fn moves_value_to_the_rail_boundary_and_leaves_the_hold_at_zero() {
     let Some(b) = bank() else { return };
@@ -765,9 +742,6 @@ fn a_concurrent_caller_cannot_settle_an_offramp_this_caller_rejected_for_insuffi
     let Some(b) = bank() else { return };
     b.set_destination(USER, DEAD).ok();
     let id = uuid();
-    // Both callers arrive while the balance is empty and the first is inside its hold; the session lock lets only one
-    // past the claim at a time, so the second finds the row rejected. Funding the book the moment the first is refused
-    // is the window a claim released before the posts would leave open.
     b.ledger.st().hold_ms = 300;
     let book = b.ledger.clone();
     let first_refused = Arc::new(Mutex::new(false));
@@ -804,7 +778,6 @@ fn a_concurrent_caller_cannot_settle_an_offramp_this_caller_rejected_for_insuffi
         b.offramp(&id, "10", None, &format!("race-{id}")).cause(),
         "bank.ramp_conflict"
     );
-    // A zero amount is refused by the router's amount check.
     let zero = b.offramp(&uuid(), "0", None, &format!("zero-{id}"));
     assert_eq!(zero.cause(), "bank.ramp_invalid_amount");
 }
@@ -819,7 +792,6 @@ fn retries_on_the_same_client_ref_return_the_same_settled_offramp() {
     assert_eq!(text(&again, "id"), text(&a, "id"));
     assert_eq!(again, a);
     assert_eq!(b.ledger.available(USER), "30");
-    // Another id under the same client ref is a conflict, not a second withdrawal.
     let other = b.offramp(&uuid(), "10", Some(DEAD), "retry-me");
     assert_eq!(other.cause(), "bank.ramp_conflict");
     assert_eq!(b.ledger.available(USER), "30");
@@ -833,9 +805,7 @@ fn same_offramp_id_with_a_different_client_ref_is_ramp_conflict_not_raw_pg_23505
     b.offramp(&id, "10", Some(DEAD), "first-ref").ok();
     let a = b.offramp(&id, "10", Some(DEAD), "other-ref");
     assert_eq!(a.cause(), "bank.ramp_conflict");
-    // The customer is told the code alone (`user-copy.ts`), never the id it collided on.
     assert_eq!(a.message(), "bank.ramp_conflict");
-    // Another amount under the same id is the same conflict.
     assert_eq!(
         b.offramp(&id, "11", Some(DEAD), "first-ref").cause(),
         "bank.ramp_conflict"
@@ -887,9 +857,6 @@ fn with_the_custodial_layer_off_nothing_is_held_and_the_claim_holds_nothing() {
     assert_eq!((status.as_str(), hold), ("pending", None));
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts: user withdraw destination persist before withdrawHold
-
 #[test]
 fn refuses_a_gibberish_dest_before_any_hold_is_posted() {
     let Some(b) = bank() else { return };
@@ -924,9 +891,6 @@ fn loads_a_persisted_dest_so_a_later_withdraw_has_a_real_ref() {
     assert_eq!(b.ledger.available(USER), "12");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts: destination sanctions list (J-wallet-05 #2)
-
 fn sanctioned_owner(list: &str) -> Owner {
     Owner {
         sanctions: Some(list.to_owned()),
@@ -944,7 +908,6 @@ fn starts_no_send_to_a_listed_address_offered_or_stored_and_holds_nothing() {
     let a = b.offramp(&uuid(), "8", Some(&upper), "sanctioned-off-1");
     assert_eq!(a.cause(), "bank.destination_sanctions_listed");
     assert!(b.stored_refs(USER).is_empty());
-    // Stored before it was listed: still no send.
     let open = b.rewired(&Owner::default());
     post_as(
         &open,
@@ -972,7 +935,6 @@ fn a_send_held_before_its_address_was_listed_or_the_list_went_blank_refuses_and_
         let a = b.offramp(&id, "8", Some(SANCTIONED), &format!("held-off-{after}"));
         assert_eq!(a.0, 500, "{}", a.1.compact());
         assert_eq!(b.ledger.available(USER), "12");
-        // Listed (or the list blanked) while it is held; the rail is back. The resume refuses and nothing settles.
         let later = if after == "listed" {
             sanctioned_owner(&format!("*:{SANCTIONED}"))
         } else {
@@ -1048,9 +1010,6 @@ fn starts_no_send_while_the_list_is_unset_and_stores_no_withdrawal_address() {
     assert_eq!(b.ledger.available(USER), "20");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts: conservation
-
 #[test]
 fn closes_the_books_after_on_ramp_then_off_ramp() {
     let Some(b) = bank() else { return };
@@ -1065,9 +1024,6 @@ fn closes_the_books_after_on_ramp_then_off_ramp() {
         "nothing made or lost: the funding is all there is"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// security-lock.money.test.ts: a crypto withdrawal while the security lock holds (money)
 
 fn locked_bank() -> Option<Bank> {
     let b = bank()?;
@@ -1193,13 +1149,9 @@ fn the_legacy_withdrawal_address_door_refuses_while_the_lock_holds_and_the_book_
         "bank.account_frozen_self"
     );
     assert!(b.stored_refs(USER).is_empty());
-    // Another person's lock is theirs alone.
     b.set_destination(OTHER, EVM).ok();
     assert_eq!(b.stored_refs(OTHER), vec![EVM.to_owned()]);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// fraud-list.db.test.ts: the send and the legacy door
 
 #[test]
 fn a_send_to_a_listed_address_is_refused_before_anything_is_claimed_or_held() {
@@ -1247,9 +1199,6 @@ fn the_legacy_withdrawal_address_door_refuses_a_listed_address_in_any_case_and_s
     assert!(b.stored_refs(USER).is_empty());
     assert_eq!(text(&b.set_destination(USER, EVM).ok(), "ref"), EVM);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramp-rejected-omits-ledger-tx.test.ts and ramp-kind-crypto.test.ts: the off-ramp table
 
 #[test]
 fn the_offramp_table_refuses_fiat_and_a_rejected_row_naming_its_postings() {

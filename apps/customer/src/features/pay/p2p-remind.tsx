@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useReducer, useState } from 'react';
+import { useTimeout } from '../../shared/outside';
 import type { ApiResult } from '../../shared/api';
 import { PayFailure } from './volt/parts';
 import { Button } from '@intafaced/ui/lit';
@@ -7,26 +8,21 @@ import type { PersonalPayApi } from './pay-api';
 import { remindCopy } from './p2p-remind-copy';
 import type { Trade, TradeReminders } from './schemas';
 
-/**
- * P-trade-orders-15 / J-p2p-02 #2: on a paid order the buyer may remind the seller to check the payment and release,
- * after the service's wait and up to its count. The button says when it opens, or why it never will; svc-p2p decides.
- */
 export function RemindSeller({ trade, pay, onSent }: { trade: Trade; pay: PersonalPayApi; onSent: () => void }) {
   const { t, requestedLocale } = remindCopy.useCopy();
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [sending, setSending] = useState(false);
-  // What svc-p2p answered to this page's own reminder, until the order is read again.
   const [answered, setAnswered] = useState<TradeReminders | null>(null);
-  useEffect(() => setAnswered(null), [trade.reminders]);
-  const [now, setNow] = useState(() => Date.now());
+  const [read, setRead] = useState(trade.reminders);
+  if (read !== trade.reminders) {
+    setRead(trade.reminders);
+    setAnswered(null);
+  }
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
   const reminders = answered ?? trade.reminders ?? null;
   const nextAt = reminders?.nextAt ? Date.parse(reminders.nextAt) : null;
-  // Re-render once the wait ends, so the button opens without a reload (capped: a timer cannot wait past ~24 days).
-  useEffect(() => {
-    if (nextAt === null || nextAt <= now) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(nextAt - now + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-  }, [nextAt, now]);
+  useTimeout(tick, nextAt === null || nextAt <= now ? null : Math.min(nextAt - now + 50, 2 ** 31 - 1), nextAt);
   const time = (iso: string) => formatDateTime(iso, requestedLocale)?.short ?? iso;
   const open = reminders !== null && nextAt !== null && nextAt <= now;
   const note =
@@ -39,7 +35,6 @@ export function RemindSeller({ trade, pay, onSent }: { trade: Trade; pay: Person
           : open
             ? t('remindWhy')
             : t('remindFrom', { time: time(reminders.nextAt!) });
-  // svc-p2p's refusals in this room's words, with the time or count it sent.
   const refusal = failure ? refusalText(t, failure, time) : null;
   return (
     <div className="lt-stack" data-testid="order-remind">
@@ -86,7 +81,6 @@ function refusalText(
   return null;
 }
 
-/** The seller's side: the buyer's last reminder on a paid order, with what to do. */
 export function SellerReminder({ reminders }: { reminders: TradeReminders | null | undefined }) {
   const { t, requestedLocale } = remindCopy.useCopy();
   if (!reminders?.lastAt) return null;

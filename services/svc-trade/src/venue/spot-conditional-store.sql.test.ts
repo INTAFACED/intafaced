@@ -6,10 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlSpotConditionalStore, type SpotConditional } from './spot-conditional-store.js';
 
-// trade.user_venue_spot_conditionals (J-cex-spot-08): one order per client id, never deleted, its terms fixed except a
-// live stop's prices and an exit size set once, a final state final, and of two claims on one order only one wins. A
-// good-till-date order (J-cex-spot-03 #7) keeps its expiry as a term and ends expired, final.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -110,6 +106,34 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
       /only a live order changes/,
     );
     expect((await store.live()).map((x) => x.id)).toContain(r.id);
+  });
+
+  it('a claim made on a stop’s old prices does not win once the person changed them', async () => {
+    const r = await store.createOnce(
+      row('aaaaaaaa-0000-4000-8000-0000000000c9', 'sl-claim', {
+        kind: 'stop_limit',
+        triggerPrice: a('95'),
+        limitPrice: a('94'),
+        takeProfitPrice: null,
+        status: 'armed',
+      }),
+    );
+    const judged = { whilePriced: { trigger: a('95'), limit: a('94') } };
+    expect(await store.reprice(r.id, 'armed', a('90'), a('89'), new Date())).toBe(true);
+    expect(await store.move(r.id, 'armed', 'firing', new Date(), judged)).toBe(false);
+    expect((await store.get(USER, r.id))!.status).toBe('armed');
+    expect(await store.move(r.id, 'armed', 'firing', new Date(), { whilePriced: { trigger: a('90'), limit: a('89') } })).toBe(true);
+  });
+
+  it('records a cancel asked while the exits are placing without ending the row; the placement then cannot open it', async () => {
+    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d1', 'asked-1'));
+    expect(await store.move(r.id, 'placing', 'placing', new Date(), { cancelReason: 'cancelled' })).toBe(true);
+    expect(await store.get(USER, r.id)).toMatchObject({ status: 'placing', cancelReason: 'cancelled' });
+    expect(await store.move(r.id, 'placing', 'open', new Date(), { unlessCancelAsked: true })).toBe(false);
+    expect(await store.move(r.id, 'placing', 'cancelling', new Date())).toBe(true);
+    expect(await store.move(r.id, 'cancelling', 'cancelled', new Date())).toBe(true);
+    const plain = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d2', 'asked-2'));
+    expect(await store.move(plain.id, 'placing', 'open', new Date(), { unlessCancelAsked: true })).toBe(true);
   });
 
   it('refuses a row whose fields do not fit its kind', async () => {

@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { Button } from '@intafaced/ui/lit';
 import { Failure } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { defineCopy } from '../../shared/i18n';
 import { useCompromiseCase } from './Compromised';
 import { IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED } from '@intafaced/contracts/identity-account-procedures';
@@ -17,10 +17,6 @@ const copy = defineCopy('account.compromise-devices', {
   back: 'Back to your case',
 });
 
-/**
- * Beside the devices list on Security, only while a compromised-account case is open (J-identity-13 #4): the person says
- * they reviewed their devices, and identity records it on the case, whose checklist then shows the item done.
- */
 export function CompromiseDeviceReview() {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();

@@ -16,27 +16,10 @@ import {
 
 export type { ApprovalView, ExecuteReply, StepName, StepReply } from '../approval-types';
 
-/**
- * `stepUpCode` is the running founder's fresh authenticator code, sent only with an execute step whose service asks for
- * a same-person step-up (a governance role change). Every other executor ignores it.
- */
 export type ExecuteFn = (
   request: DeskRequest,
   ids: { approvalId: string; operationId: string; stepUpCode?: string },
 ) => Promise<ExecuteReply>;
-
-/**
- * The four steps of a two-founder request, run as the signed-in founder through identity.
- *
- *   propose  founder A asks identity for an approval bound to the exact request (hash of module/action/reason).
- *   approve  founder B, having read the same request, signs off. Identity refuses A approving their own.
- *   reject   founder B declines. Withdraw (`revoke`) is A's undo of a request nobody has used.
- *   execute  the request is sent to its owning service (svc-edge or svc-ledger), which spends the approval ONCE.
- *
- * Identity is the authority for who may propose/approve and for single use. This file adds only friction that must
- * not depend on the browser: the typed phrase is checked here as well as in the page, so a replayed request that
- * skipped the page still has to carry it.
- */
 
 const STEPS: readonly StepName[] = ['propose', 'approve', 'reject', 'revoke', 'execute'];
 
@@ -46,13 +29,11 @@ export interface StepBody {
   readonly confirm: string;
   readonly approvalId: string | null;
   readonly operationId: string | null;
-  /** Six digits from the founder's authenticator, only on an execute step. */
   readonly stepUpCode?: string;
 }
 
 export type ParsedStep = { readonly ok: true; readonly body: StepBody } | { readonly ok: false; readonly error: string };
 
-/** Trim the reason the way the services will before hashing, then read the request strictly. */
 function normalisedRequest(raw: unknown): DeskRequest | null {
   if (!isRecord(raw)) return null;
   const copy: Record<string, unknown> = { ...raw };
@@ -142,7 +123,6 @@ function failureReply(step: StepName, failure: FounderCallFailure<unknown>): Ste
 
 const parseApproval = parseWith(actionApprovalSchema);
 
-/** The row identity returned must be for the request this founder read: same action, target, version and hash. */
 export function approvalMatchesRequest(approval: ActionApproval, request: DeskRequest): boolean {
   const expected = proposeInputFor(request);
   return (
@@ -154,21 +134,12 @@ export function approvalMatchesRequest(approval: ActionApproval, request: DeskRe
   );
 }
 
-/** How many of the founder's own newest approvals are read back, and how often, after a propose whose answer was lost. */
 const RECOVER_LIMIT = 20;
 const RECOVER_READS = 3;
 const RECOVER_GAP_MS = 1_500;
 const RECOVER_READ_TIMEOUT_MS = 3_000;
-/** Identity's clock and this console's may differ; a row stamped this long before the ask still counts as this ask's. */
 const RECOVER_CLOCK_SLACK_MS = 60_000;
 
-/**
- * A propose whose answer never came back (a timeout or a dropped connection) may still have been stored. The desk tells the
- * founder to read the current state before asking again; this does that read for them. It reads the founder's own newest
- * approvals and returns the PENDING one identity stored for exactly this request since it was asked (same action, target,
- * version and payload hash), so the packet is made for the row that exists instead of leaving a stored request nobody can
- * approve. Nothing is proposed again here: when no such row is read, the outcome stays "not known".
- */
 async function storedProposal(ctx: FounderCallContext, request: DeskRequest, askedAt: number): Promise<ActionApproval | null> {
   for (let read = 0; read < RECOVER_READS; read += 1) {
     if (read > 0) await new Promise((resolve) => setTimeout(resolve, RECOVER_GAP_MS));
@@ -202,13 +173,11 @@ export async function runStep(ctx: FounderCallContext, body: StepBody, execute: 
     let a: ActionApproval;
     if (proposed.kind === 'ok') a = proposed.data;
     else {
-      // The answer was lost, not refused: read back whether identity stored it before saying "not known".
       const stored = proposed.kind === 'unavailable' && proposed.uncertain ? await storedProposal(ctx, request, askedAt) : null;
       if (!stored) return failureReply(step, proposed);
       a = stored;
     }
     if (!approvalMatchesRequest(a, request)) {
-      // Identity stored something other than what was asked. Do not hand a packet for it to anyone.
       return {
         ok: false,
         step,
@@ -274,7 +243,6 @@ export async function runStep(ctx: FounderCallContext, body: StepBody, execute: 
   return { ok: false, step, refusal: explainRefusal('admin.request_invalid', 400) };
 }
 
-/** One structured line per step, for the platform log. Never the reason text, never a credential. */
 export function auditLine(ctx: FounderCallContext, body: StepBody, reply: StepReply): string {
   return JSON.stringify({
     audit: 'admin.desk.step',

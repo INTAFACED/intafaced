@@ -36,6 +36,7 @@ import { openApprovalRepository } from './approval/repository.js';
 import { capturePass, createMemoryLakeStore, createPostgresLakeStore, type LakeSettings } from './lake/lake.js';
 import { parseQuotaSeed } from './quota/quota.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 
 registerProcessHooks(
   startTelemetry({
@@ -46,16 +47,7 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-quant — sandboxed strategy runtime (§29).
- *
- * Paper book — no INTERNAL_SERVICE_SECRET. Saved strategies are keyed by the
- * session account in Postgres when DATABASE_URL and DATABASE_POOL_MAX are set.
- * Otherwise studio and backtest refuse by naming the missing key.
- * That is not a certified non-custodial plane.
- * Isolate is the restricted VM in ./sandbox — user code never reaches Node
- * eval, fetch, or the network. Unwired → named refuse, never a fake PnL.
- */
+const testAgeDoor = testAgeDoorOpen(process.env);
 const isolateWired = true;
 const lake = missingLake();
 const history = env.TRADE_URL ? tradeHistoryPort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingHistory();
@@ -63,7 +55,6 @@ const fees = env.TRADE_URL ? tradeFeePort({ tradeUrl: env.TRADE_URL }) : missing
 const venuePrices = env.TRADE_URL ? tradeVenuePricePort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingVenuePrices();
 const marginRules = env.TRADE_URL ? tradeMarginRulesPort({ tradeUrl: env.TRADE_URL }) : missingMarginRules();
 const venueVaultSet = env.QUANT_VENUE_VAULT !== undefined;
-// Quotas by plan (AL-limits-01): the gate is checked inside every strategy and run write's own transaction.
 const quota = openQuota(
   { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX },
   { defaultProfile: env.QUANT_DEFAULT_QUOTA_PROFILE ?? null, seed: parseQuotaSeed(env.QUANT_TEST_QUOTA_SEED) },
@@ -80,12 +71,9 @@ const lifecycle = openLifecycleRepository({ DATABASE_URL: env.DATABASE_URL, DATA
 const shares = openShareRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const notify = openNotifyRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const risk = openRiskRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-// Strategy teams (J-algo-dev-08): a new collaborator counts against the owner's plan inside the insert's transaction.
 const team = openTeamRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX }, quota.gate);
 const library = openLibraryRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-// The live approval policy and approvals (J-algo-dev-16 #4).
 const approvals = openApprovalRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-// The market data lake (J-algo-dev-16 #2): its own rows in svc-quant's schema, captured from svc-trade's public routes.
 const lakeSettings: LakeSettings = {
   symbols: (env.QUANT_LAKE_SYMBOLS ?? '')
     .split(',')
@@ -171,11 +159,18 @@ const ready = quantReadyHonesty({ isolateWired, lakeWired: lake.wired, venueVaul
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ready);
 
+await app.register(async (scope) => {
+  registerTestAgeDoor(scope, {
+    open: testAgeDoor,
+    internalSecret: testAgeDoor ? process.env.INTERNAL_SERVICE_SECRET?.trim() || undefined : undefined,
+    subjects: team.testAge,
+  });
+});
+
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    // A key reaches only the strategy API, each procedure under its scope (J-algo-dev-14); a session is unchanged.
     createContext: ({ req, info }) => {
       const ctx = edgeContext(req);
       refuseKeyCall(
@@ -193,11 +188,6 @@ app.log.info(
   'svc-quant ready',
 );
 
-/**
- * `ownedStreams: ['quant']`: this process creates `INTAFACED_QUANT`, whose one subject says a paper strategy filled under
- * a fill alert (AL-alerts-01). The bus is connected on first need and again on each sweep until it answers: while it is
- * unreachable nothing is marked announced, so the fills go out once it is back, with no restart.
- */
 let bus: JetStreamEventBus | null = null;
 let connecting: Promise<JetStreamEventBus | null> | null = null;
 const connectBus = (): Promise<JetStreamEventBus | null> => {
@@ -219,7 +209,6 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
   return connecting;
 };
 
-/** How often the server looks for new paper fills under fill alerts: a cadence, not a business value. */
 const FILL_SWEEP_MS = 15_000;
 let sweeping: Promise<unknown> | null = null;
 const fillSweep = setInterval(() => {
@@ -246,8 +235,6 @@ const fillSweep = setInterval(() => {
 }, FILL_SWEEP_MS);
 fillSweep.unref();
 
-// The lake's capture (J-algo-dev-16 #2): one pass per interval while symbols, interval, svc-trade and the store are set.
-// A pass that fails stores nothing and the next one tries again; the time it missed reads as a gap.
 let capturing: Promise<unknown> | null = null;
 const lakeCapture =
   lakeSql && env.TRADE_URL && lakeSettings.symbols.length > 0 && lakeSettings.captureSeconds !== null

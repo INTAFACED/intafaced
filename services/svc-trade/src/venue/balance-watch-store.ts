@@ -3,30 +3,15 @@ import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 
-/**
- * The venue balance watch's cursor for one venue account (J-cex-spot-15 #9; balance-watch.ts):
- * `trade.user_venue_balance_watch_*` (drizzle/20261123170910_user_venue_balance_watch.sql). Not a balance of ours: the
- * venue's own totals the watch last reported, the venue records whose change it has published, and from when it reads
- * the account's fills. The ledger posts nothing.
- */
 export interface BalanceWatchCursor {
-  /** The venue's totals the watch last reported, by asset. */
   readonly totals: ReadonlyMap<string, Amount>;
-  /** By asset: how many changes the venue reported no record for (the next one's number is this plus one). */
   readonly unreported: ReadonlyMap<string, number>;
-  /** The venue records (`<kind>:<venue id>`) whose change was already published. */
   readonly seen: ReadonlySet<string>;
-  /** From when the account's fills are read. */
   readonly fillsSince: Date;
 }
 
 export interface BalanceWatchStore {
-  /** The account's cursor, or null when the watch has not yet taken its first reading of it. */
   read(account: UserVenueAccount): Promise<BalanceWatchCursor | null>;
-  /**
-   * Write the account's cursor after a reading: its totals and counts replace the old ones (an asset no longer held is
-   * kept at zero), and `newlySeen` is added to what was seen. All of it, or none.
-   */
   write(
     account: UserVenueAccount,
     next: { totals: ReadonlyMap<string, Amount>; unreported: ReadonlyMap<string, number>; fillsSince: Date },

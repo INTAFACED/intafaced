@@ -1,18 +1,12 @@
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import { QUANT_PAPER_FEE_UNSET, QUANT_VENUE_VAULT_UNSET, QuantError } from '../errors.js';
 
-/** Fixture marks for the internal paper book. Not a live feed. Not a network. */
-export const INTERNAL_MARKS: Readonly<Record<string, string>> = {
+const INTERNAL_MARKS: Readonly<Record<string, string>> = {
   'BTC-USD': '50000',
   'ETH-USD': '3000',
   'IFC-USD': '1',
 };
 
-/**
- * TEST price path the paper book walks after a run's script ends, so a resting limit order can fill "when the price
- * reaches it" (AL-orders-01). Each path starts and ends at the symbol's fixture mark, so a run's end mark and its pnl
- * are those of the mark. It is a fixture, never a feed, and the result names it as TEST.
- */
 export const TEST_TICKS: Readonly<Record<string, readonly string[]>> = {
   'BTC-USD': ['49995', '49985', '50010', '50000'],
   'ETH-USD': ['2999.5', '2998.5', '3001', '3000'],
@@ -32,7 +26,6 @@ export type TimeInForce = 'gtc' | 'ioc';
 export type OrderStatus = 'accepted' | 'filled' | 'rejected' | 'cancelled';
 export type OrderEventKind = 'new' | 'accepted' | 'filled' | 'rejected' | 'cancel_pending' | 'cancelled';
 
-/** Why an order was rejected, as the strategy and the screen read it. */
 export type RejectReason =
   | 'quantity invalid'
   | 'price invalid'
@@ -45,7 +38,6 @@ export type RejectReason =
   | 'unknown order'
   | 'not open';
 
-/** One event of one order, in the order it happened. Every figure is a decimal string. */
 export interface OrderEvent {
   readonly seq: number;
   readonly order: string;
@@ -55,28 +47,23 @@ export interface OrderEvent {
   readonly symbol: string;
   readonly qty: string;
   readonly tif: TimeInForce;
-  /** The mark when the event happened. */
   readonly market: string;
   readonly limit?: string;
   readonly price?: string;
   readonly reason?: RejectReason;
-  /** On a cash rejection: what the order needed and what the book held. */
   readonly notional?: string;
   readonly fee?: string;
   readonly cash?: string;
-  /** On a position rejection: the position and what resting sells already hold of it. */
   readonly position?: string;
   readonly reserved?: string;
 }
 
-/** What the strategy gets back from an order call: a snapshot at the moment of the call. */
 export interface OrderAck {
   readonly id: string;
   readonly status: OrderStatus;
   readonly reason: RejectReason | null;
 }
 
-/** One leg of a reversal, each checked on its own. */
 export interface ReverseLeg {
   readonly leg: 'close' | 'open';
   readonly side: 'buy' | 'sell';
@@ -103,7 +90,6 @@ export interface PaperBook {
   cancel(id: string): OrderAck;
   setPyramiding(entries: string): void;
   reverse(symbol: string, target: string): ReverseAck;
-  /** Walks the TEST price path once, filling resting limits it reaches. Called once, after the script. */
   settle(): void;
   venueBuy(symbol: string, qty: string): PaperFill;
   venueSell(symbol: string, qty: string): PaperFill;
@@ -118,12 +104,7 @@ export interface PaperBook {
 export interface PaperBookOptions {
   readonly startingCash: string;
   readonly marks?: Readonly<Record<string, string>>;
-  /** When false, venue OMS refuses `quant.venue_vault_unset`. */
   readonly venueVaultSet: boolean;
-  /**
-   * The paper book's fee rate in basis points of notional, an owner value (QUANT_PAPER_FEE_BPS). Blank refuses every
-   * order `quant.paper_fee_unset`: the pre-trade check is notional plus fee, and a fee is never invented as zero.
-   */
   readonly feeBps?: string | null;
 }
 
@@ -152,7 +133,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
   let cash: Amount = parseAmount(options.startingCash);
   const starting = cash;
   const positions = new Map<string, Amount>();
-  /** Filled entries since the position was last flat, per symbol (pyramiding). */
   const entries = new Map<string, number>();
   const fills: PaperFill[] = [];
   const events: OrderEvent[] = [];
@@ -162,7 +142,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
   let pyramiding: number | null = null;
   let nextId = 1;
   let settled = false;
-  /** The mark each symbol trades at now: the fixture, or the TEST path's tick while settling. */
   const now = new Map<string, Amount>();
 
   const feeRate = (): Amount => {
@@ -184,7 +163,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
     return parseAmount(m);
   };
   const positionOf = (symbol: string): Amount => positions.get(symbol) ?? 0n;
-  /** Cash held by resting buys at their limit, fee included. */
   const cashReserved = (): Amount => {
     let held = 0n;
     for (const r of resting.values()) {
@@ -193,6 +171,11 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
       held = add(held, add(notional, feeOf(notional)));
     }
     return held;
+  };
+  const buysResting = (symbol: string): number => {
+    let n = 0;
+    for (const r of resting.values()) if (r.side === 'buy' && r.symbol === symbol) n += 1;
+    return n;
   };
   const sellsReserved = (symbol: string): Amount => {
     let held = 0n;
@@ -230,10 +213,10 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
     done.add(base.order);
   };
 
-  /** The pre-trade checks, in order. Returns the rejection, or null when the order may go on. */
   const check = (base: Base, qty: Amount, price: Amount): ((b: Base) => OrderAck) | null => {
     if (base.side === 'buy') {
-      if (pyramiding !== null && positionOf(base.symbol) > 0n && (entries.get(base.symbol) ?? 0) >= pyramiding) {
+      const filled = positionOf(base.symbol) > 0n ? (entries.get(base.symbol) ?? 0) : 0;
+      if (pyramiding !== null && filled + buysResting(base.symbol) >= pyramiding) {
         return (b) => reject(b, 'limit hit');
       }
       const notional = mul(qty, price, 'half-up');
@@ -245,7 +228,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
       }
       return null;
     }
-    // Spot paper: a sell may close what is held, never open a short. Resting sells already hold part of it.
     const pos = positionOf(base.symbol);
     const held = sellsReserved(base.symbol);
     if (pos <= 0n) return (b) => reject(b, 'no short rule', { position: formatAmount(pos), reserved: formatAmount(held) });
@@ -280,7 +262,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
     }
     const mark = markOf(symbol);
     const marketable = limit === null || (side === 'buy' ? mark <= limit : mark >= limit);
-    // A resting buy holds cash at its limit; a marketable one is checked at the mark it fills at.
     const refused = check(base, qty, marketable ? mark : (limit as Amount));
     if (refused) return refused(base);
     emit(base, 'new');
@@ -315,8 +296,6 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
         'Venue Vault unset — internal book still runs; venue OMS is trade-only when QUANT_VENUE_VAULT is set',
       );
     }
-    // Env is set, but this process still has no vault unwrap. Refuse rather
-    // than paint an external fill that never left the paper book.
     throw new QuantError(QUANT_VENUE_VAULT_UNSET, 'Venue Vault pin is set but trade-only unwrap is not wired — internal book still runs');
   };
 
@@ -391,7 +370,7 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
       settled = true;
       const symbols = new Set([...resting.values()].map((r) => r.symbol));
       for (const symbol of symbols) {
-        if (options.marks?.[symbol] !== undefined) continue; // a caller's own mark has no TEST path
+        if (options.marks?.[symbol] !== undefined) continue;
         for (const tick of TEST_TICKS[symbol] ?? []) {
           now.set(symbol, parseAmount(tick));
           for (const r of [...resting.values()]) {

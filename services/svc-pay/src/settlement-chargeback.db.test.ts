@@ -2,12 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
-import postgres from 'postgres';
-import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   merchantClearing,
-  type LedgerClient,
+  type MemoryLedgerBook,
   MemoryLedger,
   formatAmount,
   merchantProceeds,
@@ -15,16 +13,14 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
-import { createFounderMerchantReads } from './namespaces/founder-merchant-reads.js';
-import { listControlAudit } from './control/audit.js';
 import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A dispute opens on a payment that is already frozen into a pending settlement. Its clearing left through the
@@ -86,7 +82,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     );
     base = new MemoryLedger();
     gate = { blockSettle: true };
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       post: async (request: PostRequest) => {
         if (gate.lostReply && request.reason === 'pay.settled') {
           await base.post(request);
@@ -101,7 +97,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
       getTxByKey: (key) => base.getTxByKey(key),
     };
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

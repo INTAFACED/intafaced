@@ -1,13 +1,3 @@
-//! The paper flag is not taken on trust (`paper/market-flag-verify.ts`, D26-P1-C4): a caller's `paper: true` must match
-//! trade's public markets listing (`GET {TRADE_URL}/api/v1/markets?limit=`). It does not import svc-trade, invent fills
-//! or hold a balance, and every way it cannot confirm the flag refuses by name:
-//!
-//! - no verification port (`TRADE_URL` unset) → `academy.paper_flag_unverified`
-//! - port set but the listing page size unpublished → `academy.paper_markets_limit_unset`
-//! - listing unreachable or an HTTP error → `academy.paper_flag_unavailable`
-//! - market not on the listing → `academy.paper_market_unlisted`
-//! - listing `paper ≠ true`, or another id or symbol, while the caller claimed true → `academy.paper_flag_mismatch`
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest, TIMED_OUT};
@@ -18,17 +8,12 @@ use super::workbook::PaperMarketRef;
 use crate::errors::{AcademyError, Refusal};
 use crate::ports::{PaperFlag, PaperFlags};
 
-/// `PAPER_MARKETS_LIMIT_MAX`: trade's page cap.
-pub const PAPER_MARKETS_LIMIT_MAX: i64 = 500;
-
-/// The listing's timeout (`timeoutMs ?? 3_000`).
 pub const PAPER_FLAG_TIMEOUT_MS: u64 = 3_000;
 
 fn refuse(code: &str, message: impl Into<String>) -> Refusal {
     AcademyError::new(message, code).into()
 }
 
-/// `assertPaperMarketsListLimit(limit)`: an integer in 1..500, or `academy.paper_markets_limit_unset`.
 #[expect(
     clippy::float_cmp,
     reason = "Number.isInteger: a whole number equals its truncation"
@@ -47,7 +32,6 @@ pub fn assert_paper_markets_list_limit(limit: &Value) -> Result<i64, Refusal> {
     }
 }
 
-/// `memoryPaperFlagPort(rows)`: an in-process listing for tests, never a production fallback.
 pub struct MemoryPaperFlags(pub Vec<PaperFlag>);
 
 impl PaperFlags for MemoryPaperFlags {
@@ -60,8 +44,6 @@ impl PaperFlags for MemoryPaperFlags {
     }
 }
 
-/// `createTradePublicPaperFlagPort`: trade's public markets listing, unsigned, 3 s. Built only when `TRADE_URL` is
-/// set; an unset URL leaves no port, so a drill claiming paper refuses unverified.
 pub struct TradePaperFlags {
     base: String,
     limit: Value,
@@ -70,7 +52,6 @@ pub struct TradePaperFlags {
 }
 
 impl TradePaperFlags {
-    /// `limit` is `ACADEMY_PAPER_MARKETS_LIMIT` as published (`None` when unset: every lookup refuses).
     pub fn new(base_url: &str, limit: Option<i64>, fetch: Arc<dyn Fetch>) -> TradePaperFlags {
         TradePaperFlags {
             base: base_url.trim_end_matches('/').to_owned(),
@@ -80,7 +61,6 @@ impl TradePaperFlags {
         }
     }
 
-    /// The same port with a limit exactly as given (a test hands it what the TypeScript's options could hold).
     pub fn with_limit_value(mut self, limit: Value) -> TradePaperFlags {
         self.limit = limit;
         self
@@ -110,7 +90,6 @@ impl PaperFlags for TradePaperFlags {
                 refuse_redirect: false,
             })
             .map_err(|e| {
-                // The listing's own timer aborts the controller: `This operation was aborted`.
                 let message = if e.message == TIMED_OUT {
                     "This operation was aborted".to_owned()
                 } else {
@@ -160,8 +139,6 @@ impl PaperFlags for TradePaperFlags {
     }
 }
 
-/// `assertCallerCannotLiePaperFlag(port, claimed)`: a missing or false flag is left to the loop; a claimed `paper:
-/// true` must be confirmed by the port, never by the wire body. `port` is `None` when `TRADE_URL` is unset.
 pub fn assert_caller_cannot_lie_paper_flag(
     port: Option<&dyn PaperFlags>,
     claimed: Option<&PaperMarketRef>,

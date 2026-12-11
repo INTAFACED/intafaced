@@ -14,7 +14,6 @@ import { SessionRetryNote, SignInNote } from '../sign-in-note';
 import { preservePaperHref } from '../trade-context';
 import { Section } from '../volt-parts';
 
-/** The Launch room's sections, each at its own address (MoreRoutes' SECTION_TABS). */
 const SECTIONS = [
   { href: '/launch', key: 'catalogue' },
   { href: '/launch/new', key: 'tabJourney' },
@@ -23,10 +22,6 @@ const SECTIONS = [
   { href: '/launch/mine', key: 'tabParticipation' },
 ] as const;
 
-/**
- * `/launch/check` on the flow template: the pre-listing deployer check (`AGENTS_LAUNCH_ASSESS`). Private to a
- * signed-in account: signed out shows the shared sign-in panel returning here.
- */
 export function LaunchCheckRoom({ paper }: { paper: boolean }) {
   const api = useApi();
   const { t: scopeT } = launchCopy.useCopy();
@@ -50,16 +45,18 @@ export function LaunchCheckRoom({ paper }: { paper: boolean }) {
       title={routes.t('launchCheck')}
       description={scopeT('scope')}
       state={{ kind: 'ready' }}
+      section={
+        <Tabs
+          label={t('sections')}
+          current={preservePaperHref('/launch/check', paper)}
+          items={SECTIONS.map((s) => ({
+            href: preservePaperHref(s.href, paper),
+            label: s.key === 'catalogue' ? catalogue.t('tabCatalogue') : t(s.key),
+          }))}
+        />
+      }
       step={
         <div className="lt-stack">
-          <Tabs
-            label={t('sections')}
-            current={preservePaperHref('/launch/check', paper)}
-            items={SECTIONS.map((s) => ({
-              href: preservePaperHref(s.href, paper),
-              label: s.key === 'catalogue' ? catalogue.t('tabCatalogue') : t(s.key),
-            }))}
-          />
           {!userId ? (
             restoreFailed ? (
               <SessionRetryNote retry={retryRestore} />

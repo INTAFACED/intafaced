@@ -4,16 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeMedia, isMediaOp, loadItemMedia } from '@/lib/academy/media-server';
 
-/**
- * Course files (AC-videos-02).
- *
- *   GET ?itemId=<uuid>   one item's uploads, caption languages and the owner's upload limits
- *   POST { op: 'confirm', mediaId }   svc-academy reads the stored file back again; a size or type other than declared refuses
- *   POST { op: 'captions', itemId, language, label, format: 'srt' | 'vtt', text }   the first malformed line comes back
- *
- * Founder-only. A file's bytes go through ./upload, never through this route.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -49,7 +39,6 @@ export async function POST(request: Request) {
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
   try {
-    // A caption file is up to 512 KiB of text, so this route takes more than the console's 16 KiB.
     const body = await readAdminJson(request, CAPTIONS_BODY_BYTES);
     if (!isMediaOp(body.op)) return incomplete('Unknown action.');
     const answer = await changeMedia(session, body.op, body);

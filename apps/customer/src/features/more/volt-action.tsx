@@ -1,8 +1,3 @@
-/**
- * The More rooms' staged action drawn with the kit (intafaced issue 9568): the same review, wait, failure, success and
- * recovery states `useAction` (common.tsx) draws with the old parts, from the one logic in `action-state.ts`. The review
- * opens in the kit's Sheet; the words are the old ones.
- */
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { KeyValue, Sheet } from '@intafaced/ui/lit/templates';
@@ -17,7 +12,6 @@ import { Waiting } from './volt-parts';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Authored copy in the language it was found in; anything else is the person's own words. */
 function KitPresented({ value }: { value: Presented<ReactNode> }) {
   const shown = typeof value === 'function' ? renderAuthoredCopy(value) : { value, language: 'und' };
   return (
@@ -27,12 +21,10 @@ function KitPresented({ value }: { value: Presented<ReactNode> }) {
   );
 }
 
-/** Label and value rows of a review or a record, drawn as the kit's key-value list. */
 export function KitDetails({ items }: { items: readonly [string, ReactNode][] }) {
   return <KeyValue rows={items.map(([label, value]) => ({ label, value }))} />;
 }
 
-/** A failed send, in the shared `Failure`'s words, the title in its own language. */
 function ActionFailure({ result, lang }: { result: Failed; lang?: string }) {
   const words = useFailureWords()(result);
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
@@ -54,11 +46,9 @@ function ActionFailure({ result, lang }: { result: Failed; lang?: string }) {
   );
 }
 
-/** `useAction`, drawn with the kit. */
 export function useKitAction(room: string, recovery?: { recover: (reference: string) => Promise<ApiResult<unknown>>; done?: () => void }) {
   const action = useActionState(room, recovery);
   const {
-    userId,
     language,
     running,
     failure,
@@ -151,13 +141,6 @@ export function useKitAction(room: string, recovery?: { recover: (reference: str
     <Sheet open title={present(request.title)} onClose={() => dismiss(request)}>
       <div className="lt-stack">
         <KitPresented value={request.content} />
-        <p className="lt-hint">
-          {copyText('common.acting.as.account')}
-          <code className="lt-code" lang="zxx">
-            {userId}
-          </code>
-          {copyText('common.the.service.enforces.your.scope.and.jurisdiction')}
-        </p>
         <div className="lt-actions">
           <Button tone="secondary" onClick={() => dismiss(request)}>
             {copyText('common.back')}

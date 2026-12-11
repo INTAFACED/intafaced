@@ -1,13 +1,3 @@
-//! Card details, PIN and phone wallets (J-bank-14 #3, #4; `card-service.ts`' `assertSecretIssuer`, `assertPinDigits`,
-//! `reveal`, `revealPin`, `setPin`, `walletProvision`, `walletTokens`, `secretsOffered`, `rewards`, and the router's
-//! `cards.reveal`, `cards.pin.*`, `cards.walletProvision`, `cards.secretsOffered`, `cards.walletTokens`,
-//! `cards.rewards`).
-//!
-//! No live issuer exists: the only issuer that answers a secret is the TEST partner's simulator with `secrets: "test"`,
-//! and every answer it gives says TEST. A secret is never written: the audit row (`card_secret_audits`) names the reveal,
-//! the PIN change or the wallet add, keyed by the caller's id, and never what was shown. A phone wallet keeps one token
-//! row per card and wallet (`card_wallet_tokens`), never its payload.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -21,7 +11,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// `SECRET_TTL_MS`: when the caller should drop what it was shown.
 pub const SECRET_TTL_MS: i64 = 60_000;
 
 const PAN_UNSET: &str = "No live card issuer can return a card number. The missing piece is socket.live-issuer (a card-scheme sponsor and an issuing BIN). This service will not invent a number, expiry, or security code.";
@@ -29,7 +18,6 @@ const PIN_UNSET: &str = "No live card issuer can view or set a PIN. The missing 
 const WALLET_UNSET: &str = "No live card issuer can add this card to a phone wallet. The missing piece is socket.live-issuer (a card-scheme sponsor and an issuing BIN). This service will not invent a provisioning payload.";
 const REWARDS_UNSET: &str = "Card rewards are refused. The missing piece is an outside company, the card issuer. A cashback field is not a rewards balance.";
 
-/// The three things a secret call may ask the issuer for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Pan,
@@ -45,8 +33,6 @@ fn unset(kind: Kind) -> Refusal {
     }
 }
 
-/// `liveSecretProgramme`: a live issuer, or the TEST partner adapter whose switches say `secrets: "test"`. No live issuer
-/// exists in this crate (the issuer port is `none` or `card-sim`), so only the second is ever true.
 pub fn live_secret_programme(d: &Deps<'_>) -> bool {
     let p = d.issuer().programme();
     if d.issuer().test_secrets() && p.id == "card-sim" {
@@ -55,12 +41,10 @@ pub fn live_secret_programme(d: &Deps<'_>) -> bool {
     !p.simulated && p.id != "none" && p.id != "card-sim"
 }
 
-/// `secretsAreTest`: every answer is the TEST partner's stand-in, so it says TEST.
 pub fn secrets_are_test(d: &Deps<'_>) -> bool {
     d.issuer().test_secrets()
 }
 
-/// `assertLiveSecret`.
 fn assert_live_secret(d: &Deps<'_>, kind: Kind) -> Result<(), Refusal> {
     if live_secret_programme(d) {
         return Ok(());
@@ -68,8 +52,6 @@ fn assert_live_secret(d: &Deps<'_>, kind: Kind) -> Result<(), Refusal> {
     Err(unset(kind))
 }
 
-/// `assertSecretIssuer(kind, op)`: the module, a live secret programme, then the issuer's method. The router runs it
-/// before step-up. Every secret method is present together (`has_secret_methods`).
 pub fn assert_secret_issuer(d: &Deps<'_>, kind: Kind) -> Result<(), Refusal> {
     d.assert_module_enabled()?;
     assert_live_secret(d, kind)?;
@@ -79,7 +61,6 @@ pub fn assert_secret_issuer(d: &Deps<'_>, kind: Kind) -> Result<(), Refusal> {
     Err(unset(kind))
 }
 
-/// `assertPinDigits`: 4 to 12 ASCII digits (`/^\d{4,12}$/`). The message does not echo the PIN.
 pub fn assert_pin_digits(pin: &str) -> Result<(), Refusal> {
     if (4..=12).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(());
@@ -90,7 +71,6 @@ pub fn assert_pin_digits(pin: &str) -> Result<(), Refusal> {
     ))
 }
 
-/// `commandHash`: sha256 over `key=value` lines, the keys sorted (a private copy of `core`'s).
 fn command_hash(fields: &[(&str, &str)]) -> String {
     let mut sorted = fields.to_vec();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -109,7 +89,6 @@ fn command_conflict() -> Refusal {
     )
 }
 
-/// The audit row `id` names, as `(card_id, kind, payload_hash)`.
 fn audit_row(
     c: &mut impl postgres::GenericClient,
     id: &str,
@@ -123,12 +102,10 @@ fn audit_row(
     .map(|r| (r.get(0), r.get(1), r.get(2))))
 }
 
-/// One audit: what `id` was used for.
 pub struct Audit<'a> {
     pub id: &'a str,
     pub card_id: &'a str,
     pub user_id: &'a str,
-    /// `pan_reveal`, `pin_reveal`, `pin_set` or `wallet_provision`.
     pub kind: &'a str,
     pub payload_hash: &'a str,
 }
@@ -139,7 +116,6 @@ impl Audit<'_> {
     }
 }
 
-/// `secretAlreadyAudited`: true when `id` already names this change; another change under it refuses.
 fn already_audited(d: &Deps<'_>, a: &Audit<'_>) -> Result<bool, Refusal> {
     match with(d.store(), |c| audit_row(c, a.id))? {
         None => Ok(false),
@@ -148,7 +124,6 @@ fn already_audited(d: &Deps<'_>, a: &Audit<'_>) -> Result<bool, Refusal> {
     }
 }
 
-/// `auditSecret`: the row names the call, never the secret. The same id for the same change is one row.
 fn audit_secret(d: &Deps<'_>, a: &Audit<'_>) -> Result<(), Refusal> {
     with(d.store(), |c| {
         let inserted = c
@@ -168,12 +143,10 @@ fn audit_secret(d: &Deps<'_>, a: &Audit<'_>) -> Result<(), Refusal> {
     })
 }
 
-/// `secretExpiresAt`.
 fn expires_at(d: &Deps<'_>) -> String {
     Instant(d.now().0 + SECRET_TTL_MS).iso()
 }
 
-/// `reveal`: PAN, expiry and CVV, `(pan, expiry, cvv, expiresAt)`. Not stored; the audit names the reveal.
 pub fn reveal(
     d: &Deps<'_>,
     card_id: &str,
@@ -200,7 +173,6 @@ pub fn reveal(
     Ok((pan, expiry, cvv, expires_at(d)))
 }
 
-/// `revealPin`: `(pin, expiresAt)`. A card with no PIN yet refuses `bank.card_pin_not_set` and audits nothing.
 pub fn reveal_pin(
     d: &Deps<'_>,
     card_id: &str,
@@ -227,8 +199,6 @@ pub fn reveal_pin(
     Ok((pin, expires_at(d)))
 }
 
-/// `setPin`: the PIN goes to the issuer and is never written, hashed or put in an error. `commandId` is the key: a
-/// retried command is not sent again.
 pub fn set_pin(
     d: &Deps<'_>,
     card_id: &str,
@@ -260,8 +230,6 @@ pub fn set_pin(
     Ok(())
 }
 
-/// `walletRefusedFor`: the TEST partner says it does not add this person's cards to a phone wallet. A partner that is
-/// down refuses something else (`bank.partner_unavailable`), so it is not "not offered".
 pub fn wallet_refused_for(d: &Deps<'_>, user_id: &str) -> bool {
     d.t.partner.partner.as_ref().is_some_and(|p| {
         let now = p.switches(user_id);
@@ -269,13 +237,10 @@ pub fn wallet_refused_for(d: &Deps<'_>, user_id: &str) -> bool {
     })
 }
 
-/// `assertPartnerOffers(testPartner, userId, 'phone_wallet')`: without the TEST partner the issuer alone decides.
 fn assert_wallet_offered(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     crate::spaces::router::offers(d.t.partner, user_id, "phone_wallet")
 }
 
-/// `walletProvision`: an opaque payload from the issuer, `(payload, expiresAt)`, and one token row per card and wallet.
-/// `provisionId` is the key; a different nonce under it conflicts. The payload is not kept.
 pub fn wallet_provision(
     d: &Deps<'_>,
     card_id: &str,
@@ -291,7 +256,6 @@ pub fn wallet_provision(
         return Err(unset(Kind::Wallet));
     }
     assert_wallet_offered(d, user_id)?;
-    // A frozen or closed card is not added to a wallet; its tokens already there show paused (J-bank-14 #4).
     if card.status != "active" || card.inactive() {
         return Err(refuse("bank.card_not_active", "This card is not active"));
     }
@@ -310,7 +274,6 @@ pub fn wallet_provision(
             payload_hash: &hash,
         },
     )?;
-    // No conflict target: a concurrent retry with the same id that loses on the id key keeps the row that won.
     with(d.store(), |c| {
         c.execute(
             "INSERT INTO bank.card_wallet_tokens (id, card_id, user_id, wallet) \
@@ -323,8 +286,6 @@ pub fn wallet_provision(
     Ok((payload, expires_at(d)))
 }
 
-/// `walletTokens`: each wallet the card was added to, `added` while it is active, `paused` while it is frozen or not
-/// activated, `closed` once it is closed, from the card's own status.
 pub fn wallet_tokens(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Json, Refusal> {
     d.assert_module_enabled()?;
     let card: Card = with(d.store(), |c| owned_card(c, card_id, user_id))?;
@@ -360,8 +321,6 @@ pub fn wallet_tokens(d: &Deps<'_>, card_id: &str, user_id: &str) -> Result<Json,
     ))
 }
 
-/// `secretsOffered(userId)`: what this deployment's issuer offers, so a screen shows the button or the reason. The same
-/// rule each call runs; reading it changes nothing.
 pub fn secrets_offered(d: &Deps<'_>, user_id: &str) -> Json {
     let live = d.settings().module_enabled && live_secret_programme(d);
     let methods = d.issuer().has_secret_methods();
@@ -375,8 +334,6 @@ pub fn secrets_offered(d: &Deps<'_>, user_id: &str) -> Json {
     ])
 }
 
-/// `rewards`: cashback already paid, summed from settled reward records in one asset, `(balance, assetId)`. Refuses
-/// until a non-simulated issuer is connected; two assets are never added together.
 pub fn rewards(d: &Deps<'_>, user_id: &str) -> Result<(Amount, String), Refusal> {
     if !live_secret_programme(d) {
         return Err(refuse("bank.rewards_issuer_unset", REWARDS_UNSET));
@@ -413,8 +370,6 @@ fn principal<'a>(ctx: &'a Ctx<'_>) -> Result<&'a Principal, Refusal> {
     })
 }
 
-/// The router's opening for `cards.reveal` and `cards.pin.*`: the card and `assertSelf`, (the PIN's digits,) the
-/// issuer, then step-up, which must be switched on for a secret.
 fn secret_gate(
     d: &Deps<'_>,
     ctx: &Ctx<'_>,
@@ -442,7 +397,6 @@ fn secret_gate(
     )
 }
 
-/// This part's calls, or `None` for a call it does not hold.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let user = ctx

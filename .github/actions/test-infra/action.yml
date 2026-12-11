@@ -7,7 +7,7 @@ description: >-
 runs:
   using: composite
   steps:
-    # The JDK and Maven archives that sbe-codec's and svc-fix's ensure-toolchain.mjs pin by URL and checksum. Without
+    # The JDK and Maven archives that sbe-codec's ensure-toolchain.mjs pins by URL and checksum. Without
     # this every shard downloaded Maven 3.9.11 twice (once per package) from repo.maven.apache.org, and one network
     # drop there turned an unrelated PR red (#6860, run 40993912442). Only the archives are cached, once, outside the
     # checkout: each script still checks an archive's checksum before using it and downloads its own on a mismatch,
@@ -18,9 +18,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/java-archives
-        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs', 'services/svc-fix/scripts/ensure-toolchain.mjs') }}
+        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs') }}
 
-    - name: Hand the archives to sbe-codec and svc-fix
+    - name: Hand the archives to sbe-codec
       shell: bash
       env:
         HIT: ${{ steps.java-archives.outputs.cache-hit }}
@@ -38,7 +38,7 @@ runs:
           fi
         fi
         if [ -d "$dir" ]; then
-          for tools in packages/sbe-codec/.tools services/svc-fix/.tools; do
+          for tools in packages/sbe-codec/.tools; do
             mkdir -p "$tools"
             for archive in jdk.tgz maven.tgz; do
               [ -e "$tools/$archive" ] || cp "$dir/$archive" "$tools/"
@@ -64,42 +64,16 @@ runs:
         key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
         restore-keys: maven-repo-sbe-codec-${{ runner.os }}-
 
-    - name: Restore svc-fix's Maven repository
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          services/svc-fix/.tools/m2
-          !services/svc-fix/.tools/m2/**/*.lastUpdated
-          !services/svc-fix/.tools/m2/**/resolver-status.properties
-        key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
-        restore-keys: maven-repo-svc-fix-${{ runner.os }}-
-
     - name: Test environment
       shell: bash
       run: |
-        # Residual #9: every money suite must hit real Postgres on CI, not skip.
-        # Target `intafaced_test`, not `intafaced`: `assertTestDatabase` refuses any database not ending in `_test`,
-        # so CI satisfies the rule developers live by, and CI is the only place that proves the isolated database
-        # can be bootstrapped. 127.0.0.1 (not localhost) so Node does not try IPv6 ::1 before Postgres is up.
-        {
-          echo 'CI=true'
-          echo 'REQUIRE_POSTGRES=1'
-          echo 'TEST_DATABASE_URL=postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test'
-          for pair in PAY:svc_pay IDENTITY:svc_identity TOKEN:svc_token TRADE:svc_trade P2P:svc_p2p BANK:svc_bank \
-                      BLUEPRINT:svc_blueprint AGENTS:svc_agents NOTIFY:svc_notify SUPPORT:svc_support; do
-            echo "TEST_DATABASE_URL_${pair%%:*}=postgres://${pair##*:}:${pair##*:}@127.0.0.1:5432/intafaced_test"
-          done
-          echo 'TEST_DATABASE_URL_SUPPORT_ADMIN=postgres://intafaced:intafaced@127.0.0.1:5432/postgres'
-          echo 'REDIS_URL=redis://127.0.0.1:6379'
-          echo 'NATS_URL=nats://127.0.0.1:4222'
-          # svc-protocol's CREATE2 cross-check proves an address shown to a user is the one the factory deploys to.
-          # It skips on a laptop with no chain and must never skip here.
-          echo 'REQUIRE_EVM_CHAIN=1'
-          echo 'PROTOCOL_RPC_URL=http://127.0.0.1:8545'
-          # svc-indexer's adapter suite shares 8545; its reorg suite must not (see the second chain below).
-          echo 'INDEXER_RPC_URL=http://127.0.0.1:8545'
-          echo 'INDEXER_REORG_RPC_URL=http://127.0.0.1:8546'
-        } >> "$GITHUB_ENV"
+        bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
+
+    # The service database goes with the job, so it skips crash durability, as the Rust job's does: with it on, svc-pay's
+    # per-test TRUNCATE resets waited on a slow runner's disk past their 30 s hook budget (#10680).
+    - name: Test Postgres skips crash durability
+      shell: bash
+      run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
 
     - name: Bootstrap service schemas and roles
       shell: bash

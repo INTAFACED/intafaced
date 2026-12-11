@@ -1,7 +1,3 @@
-//! The `liquidity` slice's door, past the caller and input checks (`router.ts`): `POST /markets/:marketId/mass-quote`.
-//! The schema and the proof's market and action were checked before this; here the checked body becomes the engine's
-//! quote set, and the engine's answer is written as `presentMassQuote` writes it.
-
 use service_kit::money::parse_amount;
 use service_kit::schema::Value;
 
@@ -20,7 +16,6 @@ const MAGNITUDES: [&str; 5] = [
     "mmpMaxVega",
 ];
 
-/// `readMmpMagnitude`: absent or null is none; blank is present; anything else is parsed, and a failed parse throws.
 fn magnitude_present(v: &Value) -> Result<bool, String> {
     match v {
         Value::Undefined | Value::Null => Ok(false),
@@ -29,8 +24,6 @@ fn magnitude_present(v: &Value) -> Result<bool, String> {
     }
 }
 
-/// `mmpOrderFields`: a flag on the set or the side; each magnitude from the side when the side names it (even as
-/// null), else from the set.
 fn mmp_of(set: &Value, side: &Value) -> Result<MmpIntent, String> {
     let either = |k: &str| is_true(set.get(k)) || is_true(side.get(k));
     let mut magnitude = false;
@@ -49,7 +42,6 @@ fn mmp_of(set: &Value, side: &Value) -> Result<MmpIntent, String> {
     })
 }
 
-/// `toQuoteSideOrder`: the set's account, the side's terms, no stop, and the time in force as sent.
 fn side_order(set: &Value, side: Side, body: &Value) -> Result<EngineOrder, String> {
     let mut order = EngineOrder::new(
         text(body.get("orderId")),
@@ -64,7 +56,6 @@ fn side_order(set: &Value, side: Side, body: &Value) -> Result<EngineOrder, Stri
     Ok(order)
 }
 
-/// `parsed.data.bid ? toQuoteSideOrder(...) : null`.
 fn quote_side(set: &Value, key: &str, side: Side) -> Result<Option<EngineOrder>, String> {
     match set.get(key) {
         Value::Undefined | Value::Null => Ok(None),
@@ -72,7 +63,6 @@ fn quote_side(set: &Value, key: &str, side: Side) -> Result<Option<EngineOrder>,
     }
 }
 
-/// The slice's door, its caller and input already let in.
 pub fn serve(
     route: &Route,
     param: &dyn Fn(&str) -> String,
@@ -90,7 +80,6 @@ pub fn serve(
             let cmd = MassQuote {
                 set_id: text(body.get("setId")),
                 market_id: param("marketId"),
-                account_id: text(body.get("accountId")),
                 one_sided: is_true(body.get("oneSided")),
                 bid,
                 ask,

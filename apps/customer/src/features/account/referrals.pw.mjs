@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Examples remain in isolated network tests against the real App and native login.
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const parent = '33333333-3333-4333-8333-333333333333';
@@ -97,7 +96,6 @@ test('native App reads owned links, ordered ancestors and exact native-asset acc
   await expect(details(page)).toContainText(owner);
   await expect(details(page)).toContainText(other);
   await expect(accruals(page)).toContainText('do not confirm a balance or payout');
-  // Development StrictMode may repeat an aborted initial read.
   expect([
     ...new Map(
       calls.reads

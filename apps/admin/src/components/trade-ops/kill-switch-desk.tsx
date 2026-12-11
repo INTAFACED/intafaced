@@ -6,11 +6,6 @@ import { ModuleKillDesk } from '@/components/module-kill-desk';
 import { fetchKillSwitches, type ControlPlaneState } from '@/lib/control-plane-browser';
 import { decodeSnapshot } from '@/lib/control-plane-contract';
 
-/**
- * Stop or resume the trade module with the console's own two-founder flow: one founder proposes, a different founder approves,
- * and the server runs it with the operator token (`/api/kill-switch`). The desk adds no mutation path of its own. After a
- * change, the state is read again through the same `/api/kill-switch` GET and the page is refreshed.
- */
 export function KillSwitchDesk({
   initial,
   initialReadAt,

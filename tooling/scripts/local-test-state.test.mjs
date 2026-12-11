@@ -1,5 +1,4 @@
 // tooling-tests: alone. It takes the checkout's index.lock.
-// State isolation, including the detached market child; no stack, database or real funds started.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,6 +15,8 @@ import {
   processRecordMatches,
   postgresProcessMatches,
   readKernelStart,
+  readPostgresMark,
+  writePostgresMark,
 } from './local-test-state.mjs';
 import { stackPaths as marketPaths } from './local-test-market.mjs';
 import { stackPaths as worldPaths } from './local-test-world.mjs';
@@ -26,12 +27,10 @@ assert.equal(localStackState('/root', { LOCAL_STACK_STATE: '/srv/stack' }), '/sr
 assert.equal(localPgOsUser({}, 501), null);
 assert.equal(localPgOsUser({}, 0), 'postgres');
 
-// psql and pg_ctl: the setting, else Homebrew's on the Mac, else a Linux box's newest /usr/lib/postgresql major.
 {
   const has = (...bins) => ({ exists: (p) => bins.some((b) => p === `${b}/pg_ctl`), list: () => ['14', '17', 'common'] });
   assert.equal(localPgBin({ LOCAL_STACK_PG_BIN: '/opt/pg/bin' }, has('/opt/homebrew/bin')), '/opt/pg/bin');
   assert.equal(localPgBin({}, has('/opt/homebrew/bin', '/usr/lib/postgresql/17/bin')), '/opt/homebrew/bin');
-  // A Linux home: no /opt/homebrew, Postgres 17 from apt (main took 16, which this box does not have).
   assert.equal(localPgBin({}, has('/usr/lib/postgresql/14/bin', '/usr/lib/postgresql/17/bin')), '/usr/lib/postgresql/17/bin');
   assert.equal(localPgBin({}, { exists: () => false, list: () => [] }), '/usr/lib/postgresql/16/bin');
 }
@@ -60,7 +59,6 @@ try {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).stateDir, state);
   assert.equal(fs.existsSync(state), false, 'plan must remain read-only');
-  // Every mutation helper must refuse the selected missing marker rather than using old state.
   for (const [script, args] of [
     ['local-test-stack.mjs', ['fund', 'test@example.invalid', 'USDT', '1']],
     ['local-test-market.mjs', ['ensure']],
@@ -107,7 +105,6 @@ try {
 }
 console.log('local-test-state: helper isolation, read-only plan, fund refusal and detached child checks passed');
 
-// A valid marker plus stale records must not authorize traffic to a different stack on the same ports.
 const stateDir = '/fixture/fresh';
 const repo = '/fixture/checkout';
 const startedAt = Date.parse('2026-10-15T12:00:00Z');
@@ -173,7 +170,6 @@ const fixture = () => ({
   services: ['edge'],
 });
 assert.doesNotThrow(() => assertStackOwnership(fixture()));
-// A Node service started with this checkout's code-reach preload (service-reach.mjs) is still this checkout's.
 const preloaded = (url) => {
   const f = fixture();
   const argv = command.split(' ');
@@ -190,7 +186,6 @@ assert.throws(
   /edge checkout differs/,
   "ownership: another checkout's preload refuses",
 );
-// A Rust service (svc-ledger) is this checkout's when it runs this checkout's own binary and nothing else.
 const rust = (bin) => {
   const f = fixture();
   f.marker.ports.ledger = 14501;
@@ -237,8 +232,6 @@ for (const alter of [
 }
 console.log('local-test-state: database, process reuse, checkout and listener ownership checks passed');
 
-// #7488: on Linux the kernel's birth mark (clock ticks since boot, /proc/<pid>/stat field 22) decides, not ps's lstart,
-// which drifted past the 2-second allowance on loaded runners and made the stack refuse its own service's port.
 const stat = '4242 (node (svc) x) S 1 4242 4242 0 -1 4194560 100 0 0 0 5 1 0 0 20 0 11 0 987654 1234 56 18446744073709551615';
 const readStat = () => stat;
 assert.equal(readKernelStart(4242, { platform: 'linux', read: readStat }), '987654', 'field 22, after a command name holding ") "');
@@ -296,9 +289,46 @@ if (process.platform === 'linux') {
   assert.match(mine ?? '', /^\d+$/, 'this process has a kernel birth mark');
   assert.equal(readKernelStart(process.pid), mine, 'and it does not move');
 }
+{
+  const pgdata = '/fixture/fresh/data/postgres';
+  const pg = { command: `/bin/postgres -D ${pgdata} -p 15460`, startedAt: startedAt + 2060, kernelStart: '555' };
+  assert.equal(postgresProcessMatches(pgdata, startedAt, pg, '555'), true, 'Postgres: WSL-sized skew, same mark: passes');
+  assert.equal(postgresProcessMatches(pgdata, startedAt, { ...pg, kernelStart: '556' }, '555'), false, 'Postgres: reused PID');
+  assert.equal(
+    postgresProcessMatches(pgdata, startedAt, { ...pg, command: `/bin/postgres -D ${pgdata}-other -p 15460` }, '555'),
+    false,
+    'Postgres: the -D check still decides',
+  );
+  assert.equal(postgresProcessMatches(pgdata, startedAt, pg), false, 'Postgres without a mark keeps the allowance');
+  const skewed = fixture();
+  skewed.processes.get(10).startedAt += 2060;
+  skewed.processes.get(10).kernelStart = '555';
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, 'no mark recorded: the allowance refuses, as before');
+  skewed.postgresMark = { pid: 10, kernelStart: '555' };
+  assert.doesNotThrow(() => assertStackOwnership(skewed), 'ownership: Postgres with its mark passes a WSL-sized skew');
+  skewed.processes.get(10).kernelStart = '556';
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, 'ownership: another Postgres birth mark refuses');
+  skewed.processes.get(10).kernelStart = '555';
+  skewed.postgresMark = { pid: 11, kernelStart: '555' };
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, "ownership: another PID's mark is not Postgres's");
+}
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-mark-'));
+  try {
+    assert.equal(readPostgresMark(dir), null, 'no mark file');
+    writePostgresMark(dir, { pid: 10, kernelStart: '555' });
+    assert.deepEqual(readPostgresMark(dir), { pid: 10, kernelStart: '555' });
+    writePostgresMark(dir, null);
+    assert.equal(readPostgresMark(dir), null, 'a null mark removes the file');
+    fs.mkdirSync(path.join(dir, 'run'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'run', 'postgres-mark.json'), '{"pid":"10","kernelStart":555}');
+    assert.equal(readPostgresMark(dir), null, 'a malformed mark is no mark');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 console.log('local-test-state: kernel birth mark checks passed');
 
-// A compose marker passes only when the database on its port holds its stack id and each named service answers.
 {
   const marker = {
     kind: 'intafaced-local-test-stack',
@@ -320,11 +350,9 @@ console.log('local-test-state: kernel birth mark checks passed');
   assert.deepEqual(reads.at(-1), services);
   const refused = (over, reader, why) =>
     assert.throws(() => assertComposeOwnership({ marker: { ...marker, ...over }, services, read: reader }), why);
-  // Another stack on the same ports (another id, or none) never passes on stale files alone.
   refused({}, read('c'.repeat(32)), /not this compose stack/);
   refused({}, read(null), /not this compose stack/);
   refused({}, read(marker.stackId, { edge: 200, identity: 0 }), /identity does not answer/);
-  // A marker that is not a compose one, has no id, or points the database off loopback is refused before anything is read.
   const before = reads.length;
   refused({ runtime: undefined }, read(marker.stackId), /not a compose marker/);
   refused({ stackId: 'short' }, read(marker.stackId), /no stack id/);
@@ -333,7 +361,6 @@ console.log('local-test-state: kernel birth mark checks passed');
   assert.equal(reads.length, before);
   console.log('local-test-state: compose stack id and loopback health checks passed');
 
-  // The gates' database reads on a compose stack: the marker's loopback Postgres as a service role, compose's own password.
   const runs = [];
   const run = (db, sql) => {
     runs.push([db, sql]);

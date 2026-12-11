@@ -21,7 +21,6 @@
  * and their default allowlist (self) is what it needs. Nothing in the console uses camera, microphone, geolocation or payment.
  */
 
-/** Headers that do not vary per request (and per deployment). Sent on every path, API and static files included. */
 export const STATIC_SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -30,7 +29,6 @@ export const STATIC_SECURITY_HEADERS = [
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
 ];
 
-/** A fresh, unguessable value for one response (base64 of a random UUID, the pattern Next documents). */
 export function createNonce() {
   return btoa(crypto.randomUUID());
 }
@@ -66,18 +64,11 @@ export function contentSecurityPolicy(nonce, options = {}) {
   ].join('; ');
 }
 
-// ── HSTS (Strict-Transport-Security) ────────────────────────────────────────────────────────────────────────────────
-
-/** Two years, the most any current guidance asks for (Mozilla, OWASP). Also the hard ceiling of HSTS_MAX_AGE_SECONDS. */
-export const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
-/** One day: the gentle value shipped before the variables existed, and the default when they are unset. */
-export const HSTS_DEFAULT_MAX_AGE_SECONDS = 86400;
-/** Without production posture (APP_ENV dev/test/unset on a laptop), more than this is refused: a copied prod .env must not pin a non-prod host. */
-export const HSTS_NON_PRODUCTION_MAX_AGE_SECONDS = 86400;
-/** Stable refusal code printed when the HSTS settings are invalid. The per-problem codes are the `code` of each issue. */
+const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
+const HSTS_DEFAULT_MAX_AGE_SECONDS = 86400;
+const HSTS_NON_PRODUCTION_MAX_AGE_SECONDS = 86400;
 export const HSTS_REFUSE_CODE = 'config.hsts_invalid';
 
-/** Public suffixes with two labels that the registrable-domain guard knows. Deliberately short; see `isRegistrableDomain`. */
 const TWO_LABEL_PUBLIC_SUFFIXES = new Set([
   'co.uk',
   'org.uk',
@@ -133,7 +124,7 @@ const TWO_LABEL_PUBLIC_SUFFIXES = new Set([
  *
  * @param {string} host a hostname (no port, no scheme); case and trailing dots are ignored
  */
-export function isRegistrableDomain(host) {
+function isRegistrableDomain(host) {
   const name = String(host).trim().toLowerCase().replace(/\.+$/, '');
   if (name === '') return true;
   if (name.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(name)) return true;
@@ -142,7 +133,6 @@ export function isRegistrableDomain(host) {
   return labels.length === 3 && TWO_LABEL_PUBLIC_SUFFIXES.has(labels.slice(-2).join('.'));
 }
 
-/** The raw value of a variable, or undefined when it is unset or the empty string (compose passes `KEY=` for unset). */
 function setValue(env, key) {
   const raw = env[key];
   return typeof raw === 'string' && raw !== '' ? raw : undefined;
@@ -164,7 +154,6 @@ export function hstsSettings(env = process.env) {
 
   const rawAge = setValue(env, 'HSTS_MAX_AGE_SECONDS');
   if (rawAge !== undefined) {
-    // Canonical digits only: no sign, no exponent, no decimals, no whitespace, no leading zeros. Ten digits cannot overflow.
     if (/^(?:0|[1-9]\d{0,9})$/.test(rawAge) && Number(rawAge) <= HSTS_MAX_AGE_LIMIT_SECONDS) maxAge = Number(rawAge);
     else issues.push({ code: 'hsts.max_age_invalid', variable: 'HSTS_MAX_AGE_SECONDS' });
   }

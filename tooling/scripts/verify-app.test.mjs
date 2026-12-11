@@ -1,5 +1,3 @@
-// pnpm local:stack verify (verify-app.mjs): the feature map, the drive plan, the doctor, the evidence and the stop rule.
-// Run: node --test tooling/scripts/verify-app.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,8 +21,6 @@ import {
   parseArgs,
   lsofPorts,
   parseHealth,
-  pilotPlan,
-  PILOT_LABEL,
   planDrive,
   againCommand,
   installedAnvil,
@@ -114,7 +110,7 @@ test('index: a journey across two files, its steps, and each file’s facts', ()
   assert.equal(serial.serial, true);
   assert.deepEqual(serial.world, ['book', 'restart']);
   assert.equal(serial.others, 1);
-  assert.equal(x.files.get('J-x-01-more.pw.mjs').past, true); // "candles"
+  assert.equal(x.files.get('J-x-01-more.pw.mjs').past, true);
   assert.deepEqual([...index.get('J-y-02').steps.keys()], [10]);
 });
 
@@ -127,20 +123,17 @@ test('drive plan: a step alone greps that step; where tests hand a person on, ev
   assert.ok(!re.test('J-x-01 #30 something else'));
   assert.ok(!re.test('J-x-01 #1 opens'));
   assert.deepEqual(one.past, ['J-x-01-more.pw.mjs']);
-  // The serial file: #2 runs with the start and #1 before it, which made the person #2 acts as.
   const serial = planDrive('J-x-01', [2], index.get('J-x-01'));
   assert.deepEqual(serial.chained, [{ file: 'J-x-01.pw.mjs', tests: 3 }]);
   const chain = new RegExp(serial.grep);
   for (const t of ['J-x-01 starts: a TEST person', 'J-x-01 #1 opens the room', 'J-x-01 #2 pays across two lines'])
     assert.ok(chain.test(t), t);
-  // A journeyState file that is not serial is chained the same way, and only up to the last step asked for.
   const shared = journeyIndex(['J-s-01.pw.mjs'], () => SHARED).get('J-s-01');
   const two = planDrive('J-s-01', [2], shared);
   assert.deepEqual(two.chained, [{ file: 'J-s-01.pw.mjs', tests: 2 }]);
   const re2 = new RegExp(two.grep);
   assert.ok(re2.test('J-s-01 #1 signs up') && re2.test('J-s-01 #2 buys 0.01 for 12 USDT'));
   assert.ok(!re2.test('J-s-01 #3 sells'));
-  // Both kinds in one drive: the plain file's steps and the chained file's tests.
   const both = planDrive('J-x-01', [2, 3], index.get('J-x-01'));
   assert.deepEqual(both.files, ['J-x-01-more.pw.mjs', 'J-x-01.pw.mjs']);
   assert.ok(new RegExp(both.grep).test('J-x-01 #3 reads') && new RegExp(both.grep).test('J-x-01 starts: a TEST person'));
@@ -273,13 +266,11 @@ test('doctor: worth driving only when every check holds; each failure names its 
     'build',
   ]);
   assert.deepEqual(failing({ ...healthy, plan: null }), ['owned', 'build']);
-  // A readying of another stack (stopped and started again since) is not this one's.
   assert.deepEqual(failing({ ...healthy, stack: '11@30' }), ['readied']);
   assert.deepEqual(failing({ ...healthy, launch: null }), ['readied']);
 });
 
 test('doctor: a TEST adapter the start left off is healthy, whatever LOCAL_STACK_USER_VENUE is; a wanted one that is DOWN fails', () => {
-  // The stack's own rows (local-test-stack.mjs status): a venue the switch does not ask for reads "off (not started)".
   const venues = (a, b) =>
     `${TABLE}  test-venue (TEST)  14632       ${a}\n  test-venue-b (TEST)  14633       ${b}\n  test-wallet-provider (TEST)  14634  9  ok (TEST)\n`;
   const off = '-       off (not started)';
@@ -426,7 +417,7 @@ test('anvil: the stack’s own rule first; else Foundry’s, then the newest ~/.
   assert.equal(installedAnvil(args()), '/h/.intafaced/foundry-1.10.0/anvil');
   have.add('/h/.foundry/bin/anvil');
   assert.equal(installedAnvil(args()), '/h/.foundry/bin/anvil');
-  have.add('/c/.tools/foundry/bin/anvil'); // the folder only the removed one-time setup script made: never read now
+  have.add('/c/.tools/foundry/bin/anvil');
   assert.equal(installedAnvil(args()), '/h/.foundry/bin/anvil');
   assert.equal(installedAnvil(args({ LOCAL_STACK_ANVIL_BIN: '/x/anvil' })), null);
   have.add('/usr/bin/anvil');
@@ -435,9 +426,7 @@ test('anvil: the stack’s own rule first; else Foundry’s, then the newest ~/.
 
 test('run.json: a drive, whole or of steps, records nothing; only `pnpm local:stack journey` writes the first-push record (project-state #3021)', async () => {
   const local = await import('./journey-local.mjs');
-  // The one writer of .jr/run.json is private to journeyLocal, so no other command can import it.
   assert.equal('recordRun' in local, false, 'journey-local.mjs must not export recordRun: only `journey` records a run');
-  // A whole drive, a drive of steps and a look, each run to its end in a planted checkout: no .jr/run.json is written.
   const box = verifyCheckout();
   for (const argv of [
     ['drive', 'J-x-01'],
@@ -450,16 +439,10 @@ test('run.json: a drive, whole or of steps, records nothing; only `pnpm local:st
     assert.equal(fs.existsSync(box.runJson), false, `${argv.join(' ')} wrote ${box.runJson}`);
   }
   assert.equal(fs.readdirSync(path.join(box.root, '.verify', 'runs')).length, 3, 'each kept its evidence');
-  // Control: the one writer, journey-local's realIo().record, writes exactly the file watched above.
   assert.equal(box.node(`(await import('./tooling/scripts/journey-local.mjs')).realIo().record({ code: 0 });`).status, 0);
   assert.equal(fs.existsSync(box.runJson), true, 'the record lands where the drives were watched');
 });
 
-/**
- * A checkout of verify-app.mjs and the modules it runs (copied to run, never read as text) with one journey file, its
- * slot claimed live in a planted home, the stack's status and plan answered by a stand-in local-test-stack.mjs, its launch
- * record readied for that very stack, and Playwright (pnpm) a stand-in that reports every test passed.
- */
 function verifyCheckout() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-run-')));
   const home = path.join(root, 'home');
@@ -473,6 +456,7 @@ function verifyCheckout() {
     'tooling/scripts/verify-app.mjs',
     'tooling/scripts/journey-local.mjs',
     'tooling/scripts/local-test-facts.mjs',
+    'tooling/scripts/stack-slots.json',
     'tooling/scripts/journey-market-past.mjs',
     'apps/customer/tests/real-app/world-line.mjs',
   ]) {
@@ -601,11 +585,11 @@ test('stop prunes: a run folder older than the CI window goes; a young one, one 
   };
   const old = '20261020T100000Z-J-x-01-s1';
   make(old, 30);
-  make('20261103T100000Z-J-x-01', 16, 999999999); // a pid no process has
-  make('20261110T100000Z-J-x-01-s2', 9); // younger than 14 days
-  make('20261020T100000Z-look-home', 30, process.pid); // a run this very process writes
-  make('20261020T110000Z-touched', 1); // started long ago, written to yesterday
-  make('notes', 60); // not a run folder
+  make('20261103T100000Z-J-x-01', 16, 999999999);
+  make('20261110T100000Z-J-x-01-s2', 9);
+  make('20261020T100000Z-look-home', 30, process.pid);
+  make('20261020T110000Z-touched', 1);
+  make('notes', 60);
   assert.equal(KEEP_DAYS, 14);
   assert.equal(pruneRuns(dir, now), 2);
   assert.deepEqual(fs.readdirSync(dir).sort(), [
@@ -616,15 +600,4 @@ test('stop prunes: a run folder older than the CI window goes; a young one, one 
   ]);
   assert.equal(pruneRuns(path.join(dir, 'absent'), now), 0);
   fs.rmSync(dir, { recursive: true });
-});
-
-test('the pilot label: only on the box, only an open PR without it; no PR yet says to open it labelled', () => {
-  const pr = { number: 7, state: 'OPEN', labels: [{ name: 'design' }] };
-  assert.deepEqual(pilotPlan({ platform: 'linux', branch: 'j/J-x-01', pr }), { act: 'label', number: 7 });
-  assert.deepEqual(pilotPlan({ platform: 'linux', branch: 'j/J-x-01', pr: null }), { act: 'open' });
-  // the Mac stays CI-only: it never labels, even with a slot
-  assert.deepEqual(pilotPlan({ platform: 'darwin', branch: 'j/J-x-01', pr }), { act: 'none' });
-  assert.deepEqual(pilotPlan({ platform: 'linux', branch: 'j/J-x-01', pr: { ...pr, labels: [{ name: PILOT_LABEL }] } }), { act: 'none' });
-  assert.deepEqual(pilotPlan({ platform: 'linux', branch: 'j/J-x-01', pr: { ...pr, state: 'MERGED' } }), { act: 'none' });
-  for (const branch of ['HEAD', 'main', '']) assert.deepEqual(pilotPlan({ platform: 'linux', branch, pr }), { act: 'none' });
 });

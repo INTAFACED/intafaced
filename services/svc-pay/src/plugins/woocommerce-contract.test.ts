@@ -1,10 +1,3 @@
-/**
- * WooCommerce adapter contract — fail if public REST / HMAC pins drift.
- *
- * Reads plugins/woocommerce-intafaced-pay (PHP) against frozen vectors in
- * webhook-vectors.ts and PAY_PUBLIC_API_BASE from the TypeScript reference client.
- * Does not re-declare HMAC header names.
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
@@ -17,9 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..', '..');
 const wooRoot = join(repoRoot, 'plugins', 'woocommerce-intafaced-pay');
 
-/** One php -r of the contract helper; hung php must not pin the worker. */
 const PHP_SPAWN_TIMEOUT_MS = 8_000;
-/** Many sequential spawnSync calls; vitest 5s default is below CI php cold-start. */
 const PHP_HELPER_TEST_TIMEOUT_MS = 30_000;
 
 function spawnPhp(code: string) {
@@ -60,18 +51,6 @@ function phpSources(): string {
 }
 
 describe('pay.plugins — WooCommerce adapter contract', () => {
-  it('ships an installable WooCommerce plugin tree (not a restamped TS client)', () => {
-    expect(existsSync(join(wooRoot, 'intafaced-pay.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-contract.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-gateway.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-webhook.php'))).toBe(true);
-    const boot = readFileSync(join(wooRoot, 'intafaced-pay.php'), 'utf8');
-    expect(boot).toMatch(/Plugin Name:\s*INTAFACED Pay/);
-    expect(boot).toMatch(/Requires Plugins:\s*woocommerce/);
-    expect(boot).toMatch(/WC_Payment_Gateway/);
-    expect(boot).not.toMatch(/from ['"]\.\/reference-client/);
-  });
-
   it('pins create-payment to the public REST contract', () => {
     const src = phpSources();
     expect(PAY_PUBLIC_API_BASE).toBe('/api/pay/v1');

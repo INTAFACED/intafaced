@@ -27,7 +27,7 @@ import {
 } from '@intafaced/contracts/pay-subscription-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from './record-refusal.js';
-import { mandateView, PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET } from '@intafaced/contracts/pay-mandate-procedures';
+import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET, PAY_MANDATE_CREATE } from '@intafaced/contracts/pay-mandate-procedures';
 
 function toMandateOut(m: Awaited<ReturnType<SubscriptionService['getMandate']>>) {
   return {
@@ -132,6 +132,8 @@ function toTrpcError(err: unknown): unknown {
       case 'pay.subscription_resume_exceeds_mandate':
       case 'pay.subscription_exceeds_mandate':
       case 'pay.subscription_mandate_open':
+      case 'pay.subscription_legacy_identity_unknown':
+      case 'pay.subscription_identity_mismatch':
       case 'pay.idempotency_conflict':
         return 'CONFLICT' as const;
       /*
@@ -183,23 +185,9 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
        * Store a recurring mandate. Does not charge. Card mandate rail still
        * refuses at fire time (`pay.mandate_rail_absent`); crypto is invoice-and-watch.
        */
-      create: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            customerId: z.string().min(1).max(128),
-            assetId: z.string().min(1).max(16),
-            amount: amountSchema,
-            ceiling: amountSchema.optional(),
-            cadence: z.enum(['daily', 'weekly', 'monthly']),
-            startsAt: z.string().datetime({ offset: true }),
-            endsAt: z.string().datetime({ offset: true }).optional(),
-            railAdapter: z.string().min(1).max(64).optional(),
-            railMandateRef: z.string().min(1).max(256).optional(),
-          }),
-        )
-        .output(mandateView)
-        .mutation(({ ctx, input }) =>
+      create: mountRecord(
+        PAY_MANDATE_CREATE,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertPaymentArea(ctx.principal?.userId, input.merchantId);
             const mandate = await subscriptions.createMandate({
@@ -216,7 +204,8 @@ export function createSubscriptionRouter(subscriptions: SubscriptionService, pay
             });
             return toMandateOut(mandate);
           }),
-        ),
+        payRefusal,
+      ),
 
       get: mountRecord(
         PAY_MANDATE_GET,

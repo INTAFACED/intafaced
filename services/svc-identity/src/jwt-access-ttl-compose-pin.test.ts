@@ -1,27 +1,9 @@
-/**
- * Unit card — compose stack passes JWT_ACCESS_TTL_SECONDS into svc-identity
- *
- * 1. Promise: host `.env` can shorten access-token life
- *    (authEnvSchema already defaults JWT_ACCESS_TTL_SECONDS to 900).
- * 2. Break: compose booted identity with SECRET / ISSUER / AUDIENCE but no
- *    TTL → operator pin is a no-op and the container keeps the schema-only
- *    default forever.
- * 3. Done bar: docker-compose.apps.yml svc-identity has
- *    JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-identity block only)
- * 6. RED: pin fails if the line drops, is duplicated, or the compose default
- *    is not 900
- * 7. Collision: WEBAUTHN / KYC / TOTP / waitlist / max-sub-accounts /
- *    affiliate-tier pins — this pin does not restamp those keys
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
-const AUTH_ENV = resolve(import.meta.dirname, '../../../packages/config/src/env.ts');
 
 function identityServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-identity');
@@ -36,12 +18,10 @@ const LINE = /^\s+JWT_ACCESS_TTL_SECONDS:\s*\$\{JWT_ACCESS_TTL_SECONDS:-900\}\s*
 
 describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
-  const authEnv = readFileSync(AUTH_ENV, 'utf8');
-  const block = identityServiceBlock(compose);
-
-  it('authEnvSchema still defaults JWT_ACCESS_TTL_SECONDS to 900', () => {
-    expect(authEnv).toMatch(/JWT_ACCESS_TTL_SECONDS:\s*z\.coerce\.number\(\)\.int\(\)\.min\(60\)\.max\(3600\)\.default\(900\)/);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
+  const block = identityServiceBlock(compose);
 
   it('wires svc-identity JWT_ACCESS_TTL_SECONDS from the host, unique once, default 900', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

@@ -13,11 +13,9 @@ import {
 import { refusalOf, requireOpsMfa } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-/** The watch desk, code batches and exports (J-campaigns-17). */
 export function watchRoutes({ watch }: CampaignServices) {
   return {
     opsCampaigns: {
-      /** The watch desk (J-campaigns-17 #1 #2). */
       watch: router({
         overview: mountRecord(
           CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW,
@@ -44,7 +42,6 @@ export function watchRoutes({ watch }: CampaignServices) {
           refusalOf,
         ),
       }),
-      /** Code batches (J-campaigns-17 #3 to #5). */
       codes: router({
         generate: mountRecord(
           CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE,
@@ -71,7 +68,6 @@ export function watchRoutes({ watch }: CampaignServices) {
           refusalOf,
         ),
       }),
-      /** Exports (J-campaigns-17 #6). */
       exports: router({
         request: mountRecord(
           CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST,

@@ -12,14 +12,11 @@ import { usePolled } from './use-polled';
 import { conventionPath } from './portfolio-paths';
 import { useWallet } from './WalletProvider';
 
-/** How often the portfolio is read again while it is open: a new block can change any figure. */
 const READ_EVERY_MS = 3_000;
 
-/** The ones the profit and loss view links. */
 const PNL_CONVENTIONS = ['pnl', 'drawdown', 'prices', 'entry'] as const;
-export const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
+const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
 
-/** The connected wallet's portfolio, read again every few seconds; null with no wallet on this network. */
 export function usePortfolio() {
   const wallet = useWallet();
   const transport = useApi();
@@ -43,7 +40,6 @@ export function ReadState({
   t: PortfolioTranslate;
 }): ReactNode {
   if (!failure) return <Loading />;
-  // The owner's price settings unset: no value is stated, and the page says why rather than showing a zero.
   if (failure.code === PRICE_SETTINGS_UNSET)
     return (
       <p role="note" data-blocker="price_feed" data-code={PRICE_SETTINGS_UNSET}>
@@ -58,11 +54,6 @@ export function ReadState({
   );
 }
 
-/**
- * The wallet room's Overview portfolio (D-portfolio-wallet-04, J-dex-protocol-06 #1 #2): the total of every priced
- * holding, the holdings with each token's price or why it has none, and the profit and loss view with its conventions.
- * Read from the chain through svc-protocol; nothing here is a balance INTAFACED holds, and nothing here signs.
- */
 export function PortfolioPanel({ positions }: { positions?: ReactNode }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);
@@ -164,7 +155,6 @@ function Holdings({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate 
   );
 }
 
-/** J-dex-protocol-06 #2: profit and loss with money in and out left out, the largest fall, and the conventions. */
 function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate }) {
   return (
     <Panel title={t('pnlTitle')} aria-label={t('pnlTitle')}>

@@ -75,7 +75,6 @@ const TREASURY: &[&str] = &["admin:treasury"];
 const DAY: i64 = 24 * 60 * 60 * 1000;
 const HOUR: i64 = 60 * 60 * 1000;
 const TERM_DAYS: i64 = 30;
-/// TEST wording only; not an owner value.
 const TEST_WORDING: &str = r#"{"slashing":"TEST: a slashing event can reduce what you get back.","ownership":"TEST: the saving stays yours while it is staked."}"#;
 
 fn amt(s: &str) -> Amount {
@@ -98,7 +97,6 @@ fn plus(t: Instant, ms: i64) -> Instant {
     Instant(t.0 + ms)
 }
 
-/// `midnight(at)`: the start of its UTC day.
 fn midnight(t: Instant) -> Instant {
     Instant(t.0.div_euclid(DAY) * DAY)
 }
@@ -110,7 +108,6 @@ fn day(t: Instant) -> String {
 // ---------------------------------------------------------------------------------------------------------------
 // Stand-ins: svc-ledger's book, svc-identity's account state and approvals, the directory, the freeze.
 
-/// (owner type, owner, asset, kind, purpose).
 type Acct = (String, String, String, String, String);
 
 fn available(user: &str) -> Acct {
@@ -143,7 +140,6 @@ fn reserve(pool: &str, asset: &str) -> Acct {
     )
 }
 
-/// `houseFees('bank', asset)`: what `earnPoolFund` draws from by default.
 fn fees(asset: &str) -> Acct {
     (
         "house".into(),
@@ -168,10 +164,8 @@ fn acct_id(a: &Acct) -> String {
     format!("acct:{}:{}:{}:{}:{}", a.0, a.1, a.2, a.3, a.4)
 }
 
-/// How a booked post's answer is lost once.
 #[derive(Clone, Copy)]
 enum Loss {
-    /// A timeout after the commit: nothing named.
     Unknown,
     /// A typed transport error after the commit (`ledger.unavailable`).
     Coded,
@@ -180,12 +174,9 @@ enum Loss {
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
-    /// (key, recipe, tx), in posting order.
     journal: Vec<(String, String, LedgerTx)>,
     lose_reply: Option<(String, Loss)>,
-    /// Every post fails before it reaches the book (`svc-ledger unreachable`).
     down: bool,
-    /// Every balance read fails (`ledger down`).
     reads_down: bool,
 }
 
@@ -199,7 +190,6 @@ fn field(j: &Json, k: &str) -> String {
     }
 }
 
-/// svc-ledger's recipe inputs are strict objects: exactly these keys.
 fn strict(j: &Json, keys: &[&str]) {
     let Json::Object(f) = j else {
         panic!("not an object: {}", j.compact())
@@ -217,7 +207,6 @@ fn invalid(message: &str) -> PostFailure {
     }
 }
 
-/// svc-ledger's amount: a positive decimal string.
 fn positive(j: &Json, k: &str) -> Result<Amount, PostFailure> {
     let raw = field(j, k);
     let a = parse_amount(&raw).map_err(|e| invalid(&e))?;
@@ -231,11 +220,9 @@ impl Book {
     fn add(&self, a: Acct, amount: &str) {
         *self.0.lock().unwrap().balances.entry(a).or_default() += amt(amount);
     }
-    /// `recipes.deposit`: a TEST balance on the person's main USDT.
     fn fund(&self, user: &str, amount: &str) {
         self.add(available(user), amount);
     }
-    /// `recipes.feeCharge` into the bank's fee revenue: what a pool reserve is funded from.
     fn fees(&self, amount: &str) {
         self.add(fees("USDT"), amount);
     }
@@ -248,11 +235,9 @@ impl Book {
             .copied()
             .unwrap_or(Amount::ZERO)
     }
-    /// `userAvailable(user, 'USDT')`, formatted.
     fn main(&self, user: &str) -> String {
         format_amount(self.of(&available(user)))
     }
-    /// The posts of one recipe (`ledger.journal().filter(tx => tx.reason === ...)`).
     fn posts(&self, recipe: &str) -> usize {
         self.0
             .lock()
@@ -274,11 +259,9 @@ impl Book {
     fn reads_down(&self, down: bool) {
         self.0.lock().unwrap().reads_down = down;
     }
-    /// The books close: nothing was made or lost.
     fn total(&self) -> Amount {
         self.0.lock().unwrap().balances.values().sum()
     }
-    /// A post of the test's own, as `ledger.post(recipes.earnWithdraw(...))`.
     fn earn_withdraw(&self, position: &str, pool: &str, user: &str, amount: &str) {
         let input = Json::obj([
             ("positionId", Json::str(position)),
@@ -294,7 +277,6 @@ impl Book {
         )
         .unwrap();
     }
-    /// `ledger.post(recipes.earnDeposit(...))`.
     fn earn_deposit(&self, position: &str, pool: &str, user: &str, amount: &str) {
         let input = Json::obj([
             ("positionId", Json::str(position)),
@@ -312,8 +294,6 @@ impl Book {
     }
 }
 
-/// One recipe's legs (from, to, amount) and its key, as `packages/ledger-client/src/recipes/bank.ts` writes them.
-/// One leg: (from, to, amount).
 type Leg = (Acct, Acct, Amount);
 
 fn legs(recipe: &str, input: &Json) -> Result<(Vec<Leg>, String), PostFailure> {
@@ -450,7 +430,6 @@ impl Ledger for Book {
             *staged.entry(to.clone()).or_default() += *a;
         }
         if let Some((short, held)) = staged.iter().find(|(_, v)| **v < Amount::ZERO) {
-            // The memory ledger's refusal carries no single-attempt stamp: the code alone makes it definite.
             return Err(PostFailure::Coded {
                 code: "ledger.insufficient_funds".to_owned(),
                 message: format!("Insufficient {}: short {}", short.2, format_amount(-*held)),
@@ -500,7 +479,6 @@ impl Ledger for Book {
     }
 }
 
-/// `memoryRecipientState()`: every account active unless set; down while `failing`; `unset` is no identity wired.
 #[derive(Clone, Default)]
 struct Accounts(Arc<Mutex<(BTreeMap<String, RecipientStatus>, bool)>>, bool);
 
@@ -542,7 +520,6 @@ impl RecipientState for Accounts {
     }
 }
 
-/// `deskApprovals()`: an approval is bound to one action and one set of fields, and is consumed once.
 #[derive(Clone, Default)]
 struct Desk(Arc<Mutex<DeskState>>);
 
@@ -638,16 +615,9 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its wiring
-
-/// What one suite's bank is built with.
 struct Owner {
-    /// `BANK_EARN_RISK_WORDING_JSON`.
     wording: Option<&'static str>,
-    /// `recipients` wired, or no identity at all.
     identity: bool,
-    /// `LEDGER_CUSTODY_LAYER`.
     custody: &'static str,
 }
 
@@ -730,8 +700,7 @@ fn door_for(db: &TestDb, b: &Book, accounts: &Accounts, desk: &Desk, o: &Owner) 
 }
 
 fn bank_with(o: &Owner) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let accounts = Accounts::default();
     let desk = Desk::default();
@@ -750,7 +719,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same database and book under other owner values (`services(riskWording)`, `services(false)`).
     fn rewired(&self, o: &Owner) -> BankDoor {
         door_for(&self.db, &self.ledger, &self.accounts, &self.desk, o)
     }
@@ -773,11 +741,9 @@ impl Bank {
             })
             .collect()
     }
-    /// The slice's dependencies as the door hands them, at `now` (the system clock when none).
     fn svc<T>(&self, at_: Option<Instant>, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         self.door.earn_deps(at_.unwrap_or_else(now), f)
     }
-    /// `bank.earn.createPool`: `minDeposit` 0 when none, as the TypeScript's default.
     fn create(&self, kind: &str, name: &str, apr: i64, term: Option<i64>, min: &str) -> String {
         let id = uuid();
         self.svc(None, |d| {
@@ -798,13 +764,11 @@ impl Bank {
         .unwrap()
         .id
     }
-    /// `bank.earn.fundPool`, its reserve paid from the bank's TEST fee revenue.
     fn fund_reserve(&self, pool: &str, funding: &str, value: &str) {
         self.ledger.fees(value);
         self.svc(None, |d| service::fund_pool(d, pool, funding, amt(value)))
             .unwrap();
     }
-    /// `bank.earn.deposit`.
     fn deposit(
         &self,
         pool: &str,
@@ -858,7 +822,6 @@ impl Bank {
             service::interest_history(c, user, pool, limit, before)
         })
     }
-    /// `bank.earn.setPoolRate`.
     fn set_rate(
         &self,
         pool: &str,
@@ -871,7 +834,6 @@ impl Bank {
             rates::set_pool_rate(tx, pool, rate, reason, approval, at_)
         })
     }
-    /// A TEST pool's customer balances and reserve: the fixture the accrual suites share.
     fn seeded(&self, pool: &str) {
         for user in [CUSTOMER, SAVER_B, PAYER] {
             self.ledger.fund(user, "2000");
@@ -880,7 +842,6 @@ impl Bank {
     }
 }
 
-/// The refusal's code, or its message when it names none.
 fn code(r: &Refusal) -> String {
     earn::code_of(r).map_or_else(|| earn::message_of(r), str::to_owned)
 }
@@ -938,14 +899,12 @@ impl Answer {
             .and_then(|d| d.get(k))
             .cloned()
     }
-    /// The tRPC code (`rejects.toMatchObject({ code })`).
     fn trpc(&self) -> String {
         match self.data("code") {
             Some(Json::String(c)) => c,
             _ => "ok".to_owned(),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn cause(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code").cloned()) {
             Some(Json::String(c)) => c,
@@ -989,7 +948,6 @@ fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answ
     send(&b.door, path, &input.compact(), person(user, scopes))
 }
 
-/// The bank's own scheduler: an ops job signed as svc-bank.
 fn job(b: &Bank, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let headers = s2s::legacy_headers("svc-bank", INTERNAL, &body, system_seconds()).unwrap();
@@ -1020,7 +978,6 @@ fn obj(fields: &[(&str, Json)]) -> Json {
     )
 }
 
-/// `saver.earn.deposit({ poolId, positionId, amount })`.
 fn door_deposit(b: &Bank, user: &str, pool: &str, position: &str, amount: &str) -> Answer {
     call(
         b,
@@ -1035,7 +992,6 @@ fn door_deposit(b: &Bank, user: &str, pool: &str, position: &str, amount: &str) 
     )
 }
 
-/// `saver.earn.positions({ limit: 10, poolId })`.
 fn positions(b: &Bank, user: &str, pool: Option<&str>) -> Vec<Json> {
     let mut f = vec![("limit", Json::int(10))];
     if let Some(p) = pool {
@@ -1064,7 +1020,6 @@ fn auto_renew(b: &Bank, user: &str, position: &str, on: bool) -> Answer {
 
 // ---- The operator's four-eyes calls ---------------------------------------------------------------------------
 
-/// `CreateEarnPoolInput`, TEST terms only.
 #[derive(Clone)]
 struct PoolTerms {
     pool_id: String,
@@ -1076,7 +1031,6 @@ struct PoolTerms {
     unbonding: Option<i64>,
 }
 
-/// `flexible()` of the rate suite: 1.5%, a floor of 10.
 fn flexible() -> PoolTerms {
     PoolTerms {
         pool_id: uuid(),
@@ -1089,7 +1043,6 @@ fn flexible() -> PoolTerms {
     }
 }
 
-/// `staking()`: 36.5%, so 1000 earns exactly 1 a day; seven days to unbond.
 fn staking() -> PoolTerms {
     PoolTerms {
         name: "TEST staking",
@@ -1099,7 +1052,6 @@ fn staking() -> PoolTerms {
     }
 }
 
-/// `createEarnPoolFields`.
 fn pool_fields(t: &PoolTerms) -> Vec<(String, String)> {
     let mut f = vec![
         ("poolId", t.pool_id.clone()),
@@ -1127,7 +1079,6 @@ fn with_approval(mut f: Vec<(&str, Json)>, approval: Option<(String, String)>) -
     obj(&f)
 }
 
-/// `treasury.ops.createEarnPool({ ...input, ...approvals.pool(input) })`.
 fn create_door(b: &Bank, t: &PoolTerms) -> Answer {
     let approval = b.desk.issue("bank.ops.createEarnPool", &pool_fields(t));
     let input = with_approval(
@@ -1146,7 +1097,6 @@ fn create_door(b: &Bank, t: &PoolTerms) -> Answer {
     call(b, OPERATOR, TREASURY, "ops.createEarnPool", &input)
 }
 
-/// `SetEarnPoolRateInput` and the approval it is sent with: the approval's own terms may differ (`bound`).
 fn rate_door(
     b: &Bank,
     pool: &str,
@@ -1181,7 +1131,6 @@ fn rate_door(
     call(b, user, scopes, "ops.setEarnPoolRate", &input)
 }
 
-/// `treasury.ops.setEarnPoolStatus({ ...change, ...approvals.status(change) })`.
 fn status_door(b: &Bank, pool: &str, status: &str, reason: &str, revision: i64) -> Answer {
     let approval = b.desk.issue(
         "bank.ops.setEarnPoolStatus",
@@ -1292,9 +1241,6 @@ fn principal_of_and_pool_size_are_zero_when_there_is_no_active_claim_even_if_a_p
     });
 }
 
-// ===============================================================================================================
-// deposit-lost-ack-keeps-claim.test.ts, earn-receipt-loss.test.ts, resume-definite-refusal-closes-claim.test.ts
-
 const NOW: &str = "2026-06-01T12:00:00.000Z";
 
 #[test]
@@ -1316,7 +1262,6 @@ fn a_lost_acknowledgement_keeps_the_claim_and_never_lets_a_changed_amount_become
     );
 
     b.resume();
-    // Refusing the changed amount is acceptable; adopting it is not.
     let _ = b.deposit(&pool, CUSTOMER, "500", &id, Some(at(NOW)));
 
     assert_eq!(b.ledger.posts("earnDeposit"), 1);
@@ -1375,7 +1320,6 @@ fn a_lost_reply_on_withdraw_leaves_the_position_open_the_retry_closes_it_with_on
     assert_eq!(b.ledger.main(CUSTOMER), "1000");
 }
 
-/// The claim as `deposit()` leaves it when its reply was lost: pending, nothing posted here.
 fn pending_claim(b: &Bank, funded: &str, claimed: &str) -> String {
     b.ledger.fund(CUSTOMER, funded);
     let pool = b.create("flexible", &format!("TEST-{}", uuid()), 100, None, "0");
@@ -1405,7 +1349,6 @@ fn resume_pending_closes_the_claim_when_the_ledger_definitely_refuses_and_never_
         0
     );
 
-    // Funds arrive later. A pass finds nothing: the refused deposit does not book.
     b.ledger.fund(CUSTOMER, "5000");
     assert!(b.resume().is_empty());
     assert_eq!(b.ledger.posts("earnDeposit"), 0);
@@ -1437,8 +1380,6 @@ fn resume_pending_keeps_the_claim_pending_on_an_unknown_failure_which_may_have_c
     );
 }
 
-/// The launch decision (`LEDGER_CUSTODY_LAYER` off): a customer post refuses before svc-ledger is asked, as
-/// `custodyGuardedLedger` does; pool funding is the bank's own money and posts.
 #[test]
 fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_the_ledger_is_asked()
 {
@@ -1459,7 +1400,6 @@ fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_t
     let refused = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap_err();
     assert_eq!(code(&refused), "bank.no_partner_bank");
     assert_eq!(b.ledger.posts("earnDeposit"), 0);
-    // As the TypeScript: the guard's refusal is not the ledger's, so the claim stays for recovery to settle.
     assert_eq!(
         b.rows(&format!(
             "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
@@ -1469,7 +1409,6 @@ fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_t
     let answer = door_deposit(&b, CUSTOMER, &pool, &uuid(), "10");
     assert_eq!(answer.cause(), "bank.no_partner_bank");
 
-    // An open saving (posted before the switch) can neither be taken back nor paid while the layer is off.
     b.sql(&format!(
         "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, status) \
          VALUES ('{LEDGER_POSITION}', '{pool}', '{CUSTOMER}', 'USDT', 1000, now() - interval '2 days', 'active')"
@@ -1491,9 +1430,6 @@ fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_t
     );
     assert_eq!(b.ledger.main(CUSTOMER), "0");
 }
-
-// ===============================================================================================================
-// deposit-retry-id.test.ts: retry with the same positionId is one stake
 
 fn retry_pool(b: &Bank) -> String {
     let pool = b.create("flexible", "USDT flex", 3650, None, "0");
@@ -1582,9 +1518,6 @@ fn two_http_posts_with_the_same_position_id_are_one_stake() {
     assert_eq!(s(&retry, "positionId"), id);
     assert_eq!(b.ledger.posts("earnDeposit"), 1);
 }
-
-// ===============================================================================================================
-// earn-product.test.ts: mounted earn doors
 
 #[test]
 fn earn_pools_refuses_unset_page_size_never_invent_50() {
@@ -1694,12 +1627,8 @@ fn accrues_only_positions_open_before_the_utc_day_boundary() {
         ("2026-03-03".into(), "1".into(), "1".into(), "false".into())
     );
     assert_eq!(b.ledger.main(CUSTOMER), "1");
-    // `ledger.reconcile()`: interest moved out of the reserve, nothing was made.
     assert_eq!(b.ledger.total(), total);
 }
-
-// ===============================================================================================================
-// accrual-state.db.test.ts: earn accrual state (BK-earn-01)
 
 fn accrual_pool(b: &Bank) -> String {
     let pool = b.create("flexible", "TEST accrual", 3650, None, "10");
@@ -1721,7 +1650,6 @@ fn a_deposit_under_the_minimum_is_refused_one_at_it_waits_for_its_first_full_utc
     door_deposit(&b, CUSTOMER, &pool, &id, "1000").ok();
     let p = &positions(&b, CUSTOMER, Some(&pool))[0];
     assert_eq!((s(p, "id"), s(p, "accrual")), (id, "waiting".to_owned()));
-    // Its first day begins at the UTC midnight after it opened, whatever the clock reads by the time it is checked.
     assert_eq!(
         s(p, "accruesFrom"),
         plus(midnight(at(&s(p, "openedAt"))), DAY).iso()
@@ -1734,7 +1662,6 @@ fn accrues_once_its_first_day_is_paid_and_that_day_pays_exactly_the_calculators_
     let pool = accrual_pool(&b);
     door_deposit(&b, CUSTOMER, &pool, &uuid(), "1000").ok();
     let opened = &positions(&b, CUSTOMER, Some(&pool))[0];
-    // The bank's job pays the saving's first day: 1000 at 36.5% is exactly 1.
     let first = at(&s(opened, "accruesFrom"));
     assert_eq!(format_amount(b.accrue(&pool, plus(first, HOUR)).paid), "1");
     assert_eq!(
@@ -1777,7 +1704,6 @@ fn a_day_paid_to_someone_else_or_to_the_same_person_before_this_saving_opened_do
     let older = uuid();
     door_deposit(&b, CUSTOMER, &pool, &older, "1000").ok();
     door_deposit(&b, SAVER_B, &pool, &uuid(), "1000").ok();
-    // Two days ahead is paid to both savers' first savings; this saver opens a second one after that run.
     b.accrue(&pool, plus(now(), 2 * DAY));
     let newer = uuid();
     door_deposit(&b, CUSTOMER, &pool, &newer, "1000").ok();
@@ -1820,23 +1746,17 @@ fn a_closed_pool_keeps_paying_the_savings_it_holds_and_a_saving_whose_day_rounds
         .map(|p| s(p, "accrual"))
         .collect();
     assert_eq!(states, vec!["accruing"]);
-    // 20 at 36.5% is 0.02 a day, paid by the closed pool to its one saver.
     let r = b.accrue(&pool, now());
     assert_eq!((format_amount(r.paid).as_str(), r.recipients), ("0.02", 1));
 }
 
-// ===============================================================================================================
-// interest-history.db.test.ts: earn.interestHistory
-
 const OTHER: &str = "52222222-2222-4222-8222-222222222222";
 const OPENED: &str = "2026-03-01T09:00:00.000Z";
 
-/// `day(n)`: noon UTC on 1 + n March 2026.
 fn march(n: i64) -> Instant {
     plus(at("2026-03-01T12:00:00.000Z"), n * DAY)
 }
 
-/// A TEST instant-access pool at 36.5% (0.1% a day, exact), its reserve funded from bank fees.
 fn instant_access(b: &Bank) -> String {
     let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
     b.fund_reserve(&pool, "seed-1", "10000");
@@ -1866,7 +1786,6 @@ fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_su
     for n in [1, 2, 3] {
         b.accrue(&pool, march(n));
     }
-    // A second run of a day pays nothing more and adds no row.
     b.accrue(&pool, march(3));
 
     let h = b.history(CUSTOMER, &pool, Some(50.0), None).unwrap();
@@ -1889,13 +1808,11 @@ fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_su
     assert_eq!(amounts, vec!["0.5", "0.5", "0.5"]);
     assert_eq!(s(&theirs, "total"), "1.5");
 
-    // A page is a page; the total is every paid day.
     let one = b.history(CUSTOMER, &pool, Some(1.0), None).unwrap();
     assert_eq!(
         (dates(&one), s(&one, "total")),
         (vec!["2026-03-04".to_owned()], "3".to_owned())
     );
-    // Older pages go back from the oldest day shown, to nothing.
     let older = b
         .history(CUSTOMER, &pool, Some(2.0), Some("2026-03-04"))
         .unwrap();
@@ -1918,7 +1835,6 @@ fn a_day_planned_but_not_yet_posted_is_not_shown_as_paid() {
     b.deposit(&pool, CUSTOMER, "1000", &uuid(), Some(at(OPENED)))
         .unwrap();
     b.accrue(&pool, march(1));
-    // The run that planned 3 March died before the ledger post.
     b.sql(&format!(
         "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients, planned_payouts) \
          VALUES ('{pool}', '2026-03-03', 3650, 0, 0, '[{{\"userId\":\"{CUSTOMER}\",\"amount\":\"1\"}}]'::jsonb)"
@@ -1970,9 +1886,6 @@ fn interest_history_refuses_a_blank_page_size_and_an_unknown_pool_and_someone_wi
     let h = b.history(CUSTOMER, &pool, Some(50.0), None).unwrap();
     assert_eq!(h.compact(), r#"{"days":[],"total":"0","unitemisedDays":0}"#);
 }
-
-// ===============================================================================================================
-// rate-history.db.test.ts: earn rate history (BK-earn-05)
 
 fn rate_history(b: &Bank, pool: &str, limit: Option<i64>) -> Answer {
     let mut f = vec![("poolId", Json::str(pool))];
@@ -2096,8 +2009,6 @@ fn an_approved_change_moves_the_rate_and_appends_one_record_interest_pays_it_fro
     assert!(at(&s(&c[1], "effectiveAt")).0 > at(&s(&c[0], "effectiveAt")).0);
     assert_eq!(b.pool(&t.pool_id).apr_bps, 7300);
 
-    // 1000 saved since yesterday. Today began before the change, so today pays the old 36.5% (exactly 1); tomorrow is
-    // the first full day at 73% (exactly 2). Each day's record names the rate it paid.
     b.ledger.fund(CUSTOMER, "1000");
     b.fund_reserve(&t.pool_id, "seed-1", "100");
     b.deposit(
@@ -2152,7 +2063,6 @@ fn a_position_shows_the_rate_its_pool_had_recorded_when_it_opened_and_one_pools_
     let second = uuid();
     b.deposit(&t.pool_id, CUSTOMER, "10", &second, None)
         .unwrap();
-    // Opened before the pool's first record: the bank has no record of the rate then, and says so.
     let early = uuid();
     b.deposit(
         &other.pool_id,
@@ -2178,7 +2088,6 @@ fn a_position_shows_the_rate_its_pool_had_recorded_when_it_opened_and_one_pools_
             .map(|p| s(p, "rateAtOpenBps")),
         Some("null".to_owned())
     );
-    // Someone else's pool filter shows them nothing of this person's.
     let theirs = call(
         &b,
         PAYER,
@@ -2324,7 +2233,6 @@ fn a_pre_table_pools_first_change_records_the_rate_it_was_paying_first_so_the_da
     b.fund_reserve(&pool, "seed-legacy", "100");
     b.deposit(&pool, CUSTOMER, "1000", &uuid(), Some(plus(now(), -DAY)))
         .unwrap();
-    // Today began before the change: it pays the 36.5% the pool was paying (exactly 1), not the new 73%.
     assert_eq!(format_amount(b.accrue(&pool, now()).paid), "1");
     assert_eq!(format_amount(b.accrue(&pool, plus(now(), DAY)).paid), "2");
 }
@@ -2377,10 +2285,6 @@ fn the_rate_table_is_append_only_an_edit_or_a_delete_raises() {
     assert!(format!("{delete:?}").contains("append-only"), "{delete:?}");
 }
 
-// ===============================================================================================================
-// staking-pool.db.test.ts: staking-style earn pool and pool status (BK-earn-04)
-
-/// A staking pool through the four-eyes door, its reserve funded and the customer's TEST balance seeded.
 fn open_staking(b: &Bank) -> String {
     let t = staking();
     create_door(b, &t).ok();
@@ -2426,7 +2330,6 @@ fn opens_a_staking_pool_through_the_door_a_fixed_pool_cannot_unbond_and_other_po
         ..staking()
     };
     assert_eq!(create_door(&b, &fixed).cause(), "bank.pool_terms_invalid");
-    // Refused before the second person was spent: only the staking pool's approval is used.
     assert_eq!(b.desk.consumed(), 1);
     let plain = PoolTerms {
         unbonding: None,
@@ -2462,7 +2365,6 @@ fn a_closed_pool_refuses_a_deposit_with_bank_pool_closed_and_nothing_changes_the
         door_deposit(&b, CUSTOMER, &pool, &uuid(), "50").cause(),
         "bank.pool_closed"
     );
-    // Re-read after the refusal: still one saving, the main balance untouched.
     let ids: Vec<String> = positions(&b, CUSTOMER, Some(&pool))
         .iter()
         .map(|p| s(p, "id"))
@@ -2470,7 +2372,6 @@ fn a_closed_pool_refuses_a_deposit_with_bank_pool_closed_and_nothing_changes_the
     assert_eq!(ids, vec![held]);
     assert_eq!(b.ledger.main(CUSTOMER), before);
 
-    // Both people are on the record: the proposer and the second person.
     assert_eq!(
         b.rows(&format!(
             "SELECT revision::text, status::text, previous_status::text, requested_by, approved_by \
@@ -2520,7 +2421,6 @@ fn two_status_changes_sent_at_once_make_one_change_and_spend_one_approval() {
     let Some(b) = bank() else { return };
     let pool = open_staking(&b);
     let spent = b.desk.consumed();
-    // The same change twice at once: one is recorded, the other reads it back.
     let same: Vec<Answer> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..2).map(|_| sc.spawn(|| close(&b, &pool, 1))).collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
@@ -2529,7 +2429,6 @@ fn two_status_changes_sent_at_once_make_one_change_and_spend_one_approval() {
     assert_eq!(same[1].ok().compact(), same[0].ok().compact());
     assert_eq!(b.desk.consumed(), spent + 1);
 
-    // Two different changes at once for the same next revision: one lands, the other is refused and spends nothing.
     let outcomes: Vec<Answer> = std::thread::scope(|sc| {
         let hs: Vec<_> = ["TEST reopen one", "TEST reopen two"]
             .into_iter()
@@ -2564,7 +2463,6 @@ fn a_change_sent_again_after_its_answer_was_lost_reads_back_the_recorded_change_
     let spent = b.desk.consumed();
     assert_eq!(close(&b, &pool, 1).ok(), first);
     assert_eq!(b.desk.consumed(), spent);
-    // The same revision with another reason is not the same change.
     assert_eq!(
         status_door(&b, &pool, "closed", "TEST another reason", 1).cause(),
         "bank.pool_status_unchanged"
@@ -2603,12 +2501,10 @@ fn a_held_saving_keeps_accruing_in_a_closed_pool_unbonds_once_earns_no_later_day
         )
     );
 
-    // The closed pool pays its first day.
     let first = at(&s(staked, "accruesFrom"));
     let r = b.accrue(&pool, plus(first, HOUR));
     assert_eq!((format_amount(r.paid).as_str(), r.recipients), ("1", 1));
 
-    // A take back without confirming the unbonding refuses; nothing changes.
     let after_interest = b.ledger.main(CUSTOMER);
     assert_eq!(
         withdraw_door(&b, CUSTOMER, &id, None).cause(),
@@ -2620,7 +2516,6 @@ fn a_held_saving_keeps_accruing_in_a_closed_pool_unbonds_once_earns_no_later_day
         ("staked".into(), "null".into())
     );
 
-    // Confirmed: unbonding for the pool's 7 days by the bank's clock, no money moved.
     let asked = now();
     let unbonding = withdraw_door(&b, CUSTOMER, &id, Some(true)).ok();
     assert_eq!(
@@ -2636,14 +2531,12 @@ fn a_held_saving_keeps_accruing_in_a_closed_pool_unbonds_once_earns_no_later_day
     assert!(unbonds_at.0 - now().0 <= 7 * DAY);
     assert_eq!(b.ledger.main(CUSTOMER), after_interest);
 
-    // The same request again is the same request; a plain take back waits for the end.
     assert_eq!(withdraw_door(&b, CUSTOMER, &id, Some(true)).ok(), unbonding);
     assert_eq!(
         withdraw_door(&b, CUSTOMER, &id, None).cause(),
         "bank.position_unbonding"
     );
     let waiting = &positions(&b, CUSTOMER, Some(&pool))[0];
-    // The day it was asked began staked, so that day is its last payout.
     assert_eq!(
         (
             s(waiting, "accrual"),
@@ -2659,11 +2552,9 @@ fn a_held_saving_keeps_accruing_in_a_closed_pool_unbonds_once_earns_no_later_day
         )
     );
 
-    // The day after it was asked pays it nothing.
     let r = b.accrue(&pool, plus(midnight(asked), DAY + HOUR));
     assert_eq!((r.paid, r.recipients), (Amount::ZERO, 0));
 
-    // The release job: nothing before the end by the bank's clock, whatever time a caller names.
     let empty = r#"{"released":[],"skipped":[],"next":null}"#;
     let late = obj(&[
         ("limit", Json::int(10)),
@@ -2674,7 +2565,6 @@ fn a_held_saving_keeps_accruing_in_a_closed_pool_unbonds_once_earns_no_later_day
         empty
     );
     assert_eq!(b.ledger.main(CUSTOMER), after_interest);
-    // The unbonding ends (moved back in time, as the bank's clock passing it would).
     b.sql(&format!(
         "UPDATE bank.earn_positions SET unbonding_started_at = unbonding_started_at - interval '7 days 1 minute', \
          unbonds_at = unbonds_at - interval '7 days 1 minute' WHERE id = '{id}'"
@@ -2786,10 +2676,6 @@ fn the_slashing_wording_is_the_owners_published_it_reads_back_blank_or_out_of_sh
     }
 }
 
-// ===============================================================================================================
-// auto-renew.db.test.ts: fixed-term auto-renew and the payout schedule (BK-earn-03)
-
-/// A TEST fixed-term pool and a TEST flexible one, the flexible reserve funded, and TEST balances for both savers.
 fn renew_pools(b: &Bank) -> (String, String) {
     let fixed = b.create("fixed", "TEST 30 days", 3650, Some(TERM_DAYS), "10");
     let flexible = b.create("flexible", "TEST flexible", 3650, None, "10");
@@ -2836,7 +2722,6 @@ fn a_fixed_term_saving_shows_its_lock_date_refuses_an_early_take_back_with_the_d
         matures.iso()
     );
     assert_eq!(auto_renew(&b, CUSTOMER, &id, true).ok().compact(), want);
-    // The same choice again changes nothing.
     assert_eq!(auto_renew(&b, CUSTOMER, &id, true).ok().compact(), want);
     let renewing = &positions(&b, CUSTOMER, Some(&fixed))[0];
     assert_eq!(
@@ -2876,7 +2761,6 @@ fn refuses_auto_renew_on_a_flexible_saving_on_someone_elses_on_a_closed_pool_and
     b.sql(&format!(
         "UPDATE bank.earn_pools SET status = 'open' WHERE id = '{fixed}'"
     ));
-    // A term that is over takes back or saves again; it does not start a new one now.
     b.sql(&format!(
         "UPDATE bank.earn_positions SET opened_at = now() - interval '31 days', matures_at = now() - interval '1 day' \
          WHERE id = '{id}'"
@@ -2947,7 +2831,6 @@ fn at_the_terms_end_the_job_starts_one_new_term_of_the_same_length_and_amount_mo
         ),
         (next.iso(), "1".into(), "true".into(), "1000".into())
     );
-    // The new term locks it again.
     assert_eq!(
         code(&b.withdraw(&id, when).unwrap_err()),
         "bank.position_locked"
@@ -3027,7 +2910,6 @@ fn a_frozen_account_or_an_identity_that_does_not_answer_leaves_the_saving_as_it_
     );
     assert_eq!(b.count("SELECT count(*) FROM bank.earn_renewals"), 0);
     assert_eq!(b.position(&id).matures_at, Some(matures));
-    // Taken back after its term, as the reason says it can be.
     assert_eq!(b.withdraw(&id, when).unwrap().status, "closed");
 }
 
@@ -3055,14 +2937,12 @@ fn a_stake_pot_that_no_longer_holds_the_principal_is_not_relocked_so_its_replay_
     let (fixed, _) = renew_pools(&b);
     let (id, matures) = fixed_saving(&b, &fixed, CUSTOMER, None);
     auto_renew(&b, CUSTOMER, &id, true).ok();
-    // The take back's ledger post landed and the close did not.
     b.ledger.earn_withdraw(&id, &fixed, CUSTOMER, "1000");
     let when = plus(matures, 60_000);
     assert_eq!(
         b.renew(when, 10.0).unwrap().skipped,
         vec![(id.clone(), "bank.earn_principal_mismatch")]
     );
-    // The replay closes it on the same key, once.
     assert_eq!(b.withdraw(&id, when).unwrap().status, "closed");
     assert_eq!(b.ledger.posts("earnWithdraw"), 1);
 }
@@ -3071,7 +2951,6 @@ fn a_stake_pot_that_no_longer_holds_the_principal_is_not_relocked_so_its_replay_
 fn skipped_savings_do_not_fill_the_run_a_saving_after_them_by_id_still_renews_within_the_limit() {
     let Some(b) = bank() else { return };
     let (fixed, _) = renew_pools(&b);
-    // The frozen account's saving comes first by id, so it is the first one the run meets.
     let (frozen, frozen_matures) = fixed_saving(
         &b,
         &fixed,
@@ -3140,7 +3019,6 @@ fn the_payout_schedule_is_daily_the_next_payout_is_the_savings_first_day_then_th
     let first = at(&s(opened, "accruesFrom"));
     assert_eq!(s(opened, "nextPayoutOn"), day(first));
     b.accrue(&flexible, plus(first, HOUR));
-    // One payout for the day, however often the job runs.
     assert!(b.accrue(&flexible, plus(first, 2 * HOUR)).already_accrued);
     let paid = &positions(&b, CUSTOMER, Some(&flexible))[0];
     assert_eq!(s(paid, "nextPayoutOn"), day(plus(first, DAY)));
@@ -3159,15 +3037,11 @@ fn the_payout_schedule_is_daily_the_next_payout_is_the_savings_first_day_then_th
     b.sql(&format!(
         "UPDATE bank.earn_pools SET status = 'closed' WHERE id = '{flexible}'"
     ));
-    // A closed pool still pays the savings it holds (BK-earn-04): the schedule keeps its next day.
     assert_eq!(
         s(&positions(&b, CUSTOMER, Some(&flexible))[0], "nextPayoutOn"),
         day(plus(first, DAY))
     );
 }
-
-// ===============================================================================================================
-// ops/bank-ops.db.test.ts (pool totals) and ops/asset-pause.db.test.ts (the earn deposit)
 
 #[test]
 fn reads_pool_totals_from_the_ledger_and_refuses_a_customer() {
@@ -3215,7 +3089,6 @@ fn a_supply_pause_refuses_earn_deposit_a_borrow_only_pause_does_not() {
     let Some(b) = bank() else { return };
     let pool = b.create("flexible", "TEST cash", 100, None, "0");
     b.ledger.fund(CUSTOMER, "10");
-    // The desk's pause, as `ops.setAssetPause` writes it (ops-desk's slice).
     b.sql(
         "INSERT INTO bank.asset_pauses (asset_id, borrow_paused, supply_paused, revision, reason, approved_by) \
          VALUES ('USDT', false, true, 1, 'TEST supply pause', 'TEST')",

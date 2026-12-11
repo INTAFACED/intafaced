@@ -2,7 +2,8 @@
 // volt-room: /pay/payouts/:payoutId
 // volt-room: portal:payouts
 // volt-room: portal:payout
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../../../shared/object-key';
 import { useResource, type Resource } from '../../../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Meter } from '@intafaced/ui/lit/templates';
@@ -64,10 +65,6 @@ import type { PayPayoutLifecycle as Lifecycle, PayPayoutListItem as PayoutItem }
 import type { PayoutState } from '../model';
 import { PAYOUT_RETRY_ENABLED } from './payout-retry';
 
-/**
- * The status filter offers the same states as the tiles, in the tiles' words. The service filters by its own four
- * statuses; "ready", "waiting" and "approved" are all `posted` there, so the page narrows those by the state it shows.
- */
 const FILTER_STATES = [
   ['ready', 'payReady', 'posted'],
   ['awaiting_approval', 'payWaiting', 'posted'],
@@ -77,10 +74,6 @@ const FILTER_STATES = [
   ['not_ready', 'payNotReady', 'pending'],
 ] as const;
 
-/**
- * A payout that was sent without an approval on file is still named for where it went, as its page does: the list
- * does not carry the destination, so each such row's lifecycle is read once (at most 25, the page size) and kept.
- */
 function useSentDestinations(portal: PortalApi, rows: PayoutItem[], approvals: ReadonlyMap<string, unknown> | null) {
   const [found, setFound] = useState<ReadonlyMap<string, { destinationMasked: string }>>(new Map());
   const ids = approvals
@@ -90,24 +83,23 @@ function useSentDestinations(portal: PortalApi, rows: PayoutItem[], approvals: R
         .slice(0, 25)
     : [];
   const key = ids.join(',');
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    void Promise.all(
-      key.split(',').map(async (id) => {
-        const res = await portal.settlementLifecycle(id, controller.signal);
-        return res.ok && res.data.destination ? ([id, { destinationMasked: res.data.destination.destinationMasked }] as const) : null;
-      }),
-    ).then((pairs) => {
-      if (controller.signal.aborted) return;
-      setFound((prev) => new Map([...prev, ...pairs.filter((x): x is NonNullable<typeof x> => x !== null)]));
-    });
-    return () => controller.abort();
-  }, [key, portal]);
+  useResource(
+    async (signal) => {
+      if (!key) return { ok: true, data: null };
+      const pairs = await Promise.all(
+        key.split(',').map(async (id) => {
+          const res = await portal.settlementLifecycle(id, signal);
+          return res.ok && res.data.destination ? ([id, { destinationMasked: res.data.destination.destinationMasked }] as const) : null;
+        }),
+      );
+      if (!signal.aborted) setFound((prev) => new Map([...prev, ...pairs.filter((x): x is NonNullable<typeof x> => x !== null)]));
+      return { ok: true, data: null };
+    },
+    `portal:sent-destinations:${keyOf(portal)}:${key}`,
+  );
   return found;
 }
 
-/** `/pay/payouts` on the record-list template, for the business the access resolved. */
 export function PayoutsRoom({ portal }: { portal: PortalApi }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -116,7 +108,6 @@ export function PayoutsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** `/pay/payouts/:id` on the record-list template: one payout's own page. */
 export function PayoutRoom({ portal, payoutId }: { portal: PortalApi; payoutId: string }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -127,7 +118,6 @@ export function PayoutRoom({ portal, payoutId }: { portal: PortalApi; payoutId: 
   );
 }
 
-/** `/pay/payouts`: money leaving your balance, and where each payout is in approval. */
 function Payouts({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -136,9 +126,7 @@ function Payouts({ portal, merchantId }: { portal: PortalApi; merchantId: string
   const stateFilter = FILTER_STATES.find(([state]) => state === filters.status) ?? null;
   const query = useListQuery(filters, stateFilter ? { status: stateFilter[2] } : {});
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
-  // One read behind the counts and every row's state, shared with Settlements and Balances.
   const picture = usePayoutPicture(portal, merchantId);
-  // Where the payouts list is not released, the page falls back to settlements that are no longer pending, headed "Newest".
   const list = useServerList(
     async (f, cursor, signal) => {
       const direct = await portal.payoutPage(
@@ -315,9 +303,6 @@ function Payouts({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
-/** `/pay/payouts/:id` (the id is the settlement's): who asked, who approved, your limit, and what happened to the money. */
 function PayoutDetailPage({
   portal,
   merchantId,
@@ -346,7 +331,7 @@ function PayoutDetailPage({
   }, `money:payout-approvals:${payoutId}`);
   const usage = useResource((s) => portal.usage(merchantId, s), `money:usage:${merchantId}`);
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
-  const now = useNow();
+  const now = useNow(30_000);
   const names = useMemberNames(portal);
   const readAt = useReadAt(settlement.resource.status === 'ready', settlement.resource);
   const reload = () => {
@@ -418,15 +403,13 @@ export function PayoutDetailView({
             : latest
               ? destination(latest)
               : null;
-          // The account owner is the only person who can send a payout; a role we could not read is left to the service.
           const maySend = role === null || role === 'owner';
           const waitingToSend = state === 'approved' && isApprovedToSend(latest);
-          // Approved, but more than is left of today's payout limit: say so instead of leading into a form that cannot send it.
           const left = usage.status === 'ready' ? (payoutHeadroom(usage.data, s.assetId)?.remaining ?? null) : null;
           const overLimit = waitingToSend && maySend && left !== null && overRemaining(s.net, left);
           const action =
             state === 'ready' || (state === 'failed' && PAYOUT_RETRY_ENABLED) || (waitingToSend && maySend && !overLimit)
-              ? // Asking for approval and sending both carry the payout scope; deciding someone else's request (pay:write) is elsewhere.
+              ?
                 (() => {
                   const link = (
                     <LinkButton tone="primary" href={`/pay/payouts/new?settlement=${encodeURIComponent(s.id)}`}>
@@ -451,7 +434,6 @@ export function PayoutDetailView({
                   t,
                   locale,
                   { createdAt: s.createdAt ?? s.settledAt ?? s.sentAt ?? new Date(0).toISOString() },
-                  // A payout sent without an approval is still named for where it went (the lifecycle's destination).
                   latest ?? lc?.destination ?? null,
                 )}
                 action={action}

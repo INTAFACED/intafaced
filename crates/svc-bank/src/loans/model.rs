@@ -1,6 +1,3 @@
-//! The slice's records (`LoanProductRecord`, `LoanRecord`, `LoanDebt`), read from their rows as `toProduct` and
-//! `toLoan` read them, and the products: create, the operator's create-once, the list, one product, its rate change.
-
 use postgres::{GenericClient, Row};
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::time::Instant;
@@ -10,7 +7,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::pg;
 
-/// A timestamp column as epoch milliseconds, as `Date` reads it.
 pub fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
@@ -33,7 +29,6 @@ fn opt_time_at(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
     Ok(get::<Option<i64>>(r, i)?.map(Instant))
 }
 
-/// One product (`LoanProductRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Product {
     pub id: String,
@@ -48,13 +43,11 @@ pub struct Product {
     pub status: String,
 }
 
-/// The columns every product read selects, in [`Product::from_row`]'s order.
 pub const PRODUCT_COLS: &str = "id::text, name, debt_asset_id, collateral_asset_id, quote_asset_id, apr_bps::int8, \
      max_ltv_bps::int8, margin_call_ltv_bps::int8, liquidation_ltv_bps::int8, insolvency_ltv_bps::int8, \
      target_ltv_bps::int8, penalty_bps::int8, max_tranche_bps::int8, grace_seconds::int8, min_principal::text, \
      status::text";
 
-/// `bank.loan_params_invalid`, with why.
 pub fn params_invalid(why: &str) -> Refusal {
     refuse(
         "bank.loan_params_invalid",
@@ -63,7 +56,6 @@ pub fn params_invalid(why: &str) -> Refusal {
 }
 
 impl Product {
-    /// `toProduct`: a blank floor is the typed refusal, never 0.
     pub fn from_row(r: &Row) -> Result<Product, Refusal> {
         let floor: Option<String> = get(r, 14)?;
         let Some(floor) = floor.filter(|f| !js_trim(f).is_empty()) else {
@@ -92,7 +84,6 @@ impl Product {
     }
 }
 
-/// One loan (`LoanRecord`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loan {
     pub id: String,
@@ -103,9 +94,7 @@ pub struct Loan {
     pub quote_asset_id: String,
     pub apr_bps: i64,
     pub principal: Amount,
-    /// Collateral pledged at open, snapshotted once: a term, not a live balance. None only on rows from before it.
     pub opening_collateral: Option<Amount>,
-    /// `pending`, `active`, `margin_call`, `liquidating`, `repaid` or `liquidated`.
     pub status: String,
     pub draw_ledger_tx_id: Option<String>,
     pub opened_at: Instant,
@@ -114,7 +103,6 @@ pub struct Loan {
     pub closed_at: Option<Instant>,
 }
 
-/// The columns every loan read selects, in [`Loan::from_row`]'s order; `l.` names the table.
 pub fn loan_cols(l: &str) -> String {
     format!(
         "{l}id::text, {l}product_id::text, {l}user_id::text, {l}debt_asset_id, {l}collateral_asset_id, \
@@ -126,11 +114,37 @@ pub fn loan_cols(l: &str) -> String {
     )
 }
 
-/// How many columns [`loan_cols`] selects.
 pub const LOAN_COL_COUNT: usize = 15;
 
+pub fn open_loans(c: &mut impl GenericClient, batch: i64) -> Result<Vec<Loan>, Refusal> {
+    let mut out: Vec<Loan> = Vec::new();
+    loop {
+        let after = out.last().map(|l| l.id.clone());
+        let page = c
+            .query(
+                &format!(
+                    "SELECT {} FROM bank.loans
+                      WHERE status IN ('active', 'margin_call', 'liquidating')
+                        AND ($2::text IS NULL
+                          OR (opened_at, id) > (SELECT opened_at, id FROM bank.loans WHERE id = $2::text::uuid))
+                      ORDER BY opened_at ASC, id ASC LIMIT $1",
+                    loan_cols("")
+                ),
+                &[&batch, &after],
+            )
+            .map_err(|e| pg(&e))?
+            .iter()
+            .map(Loan::from_row)
+            .collect::<Result<Vec<_>, _>>()?;
+        let full = i64::try_from(page.len()).unwrap_or(i64::MAX) >= batch;
+        out.extend(page);
+        if !full {
+            return Ok(out);
+        }
+    }
+}
+
 impl Loan {
-    /// `toLoan`.
     pub fn from_row(r: &Row) -> Result<Loan, Refusal> {
         Ok(Loan {
             id: get(r, 0)?,
@@ -151,29 +165,22 @@ impl Loan {
         })
     }
 
-    /// Repaid or liquidated: nothing more is owed or held.
     pub fn closed(&self) -> bool {
         self.status == "repaid" || self.status == "liquidated"
     }
 }
 
-/// What a loan owes now (`LoanDebt`): derived from write-once rows every time, never stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Debt {
-    /// Principal drawn, less principal repaid or recovered.
     pub principal: Amount,
-    /// Interest capitalised, less interest paid or recovered.
     pub interest: Amount,
-    /// `principal + interest`: the number every LTV is computed from.
     pub total: Amount,
 }
 
-/// `bank.loan_not_found`.
 pub fn loan_not_found(id: &str) -> Refusal {
     refuse("bank.loan_not_found", format!("No loan {id}"))
 }
 
-/// `loan`: one loan, or `bank.loan_not_found`.
 pub fn loan(c: &mut impl GenericClient, id: &str) -> Result<Loan, Refusal> {
     let rows = c
         .query(
@@ -189,7 +196,6 @@ pub fn loan(c: &mut impl GenericClient, id: &str) -> Result<Loan, Refusal> {
         .unwrap_or_else(|| Err(loan_not_found(id)))
 }
 
-/// `product`: one product, or `bank.loan_product_not_found`.
 pub fn product(c: &mut impl GenericClient, id: &str) -> Result<Product, Refusal> {
     let rows = c
         .query(
@@ -205,25 +211,22 @@ pub fn product(c: &mut impl GenericClient, id: &str) -> Result<Product, Refusal>
     })
 }
 
-/// `outstanding`: one aggregate over the write-once tables, interest and principal kept apart, each clamped at zero.
-/// An insured shortfall counts only once its bad-debt post is recorded (B-01).
-pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Refusal> {
-    let rows = c
-        .query(
-            "WITH drawn AS (
-               SELECT principal FROM bank.loans WHERE id = $1::text::uuid
+pub fn debt_sql(id: &str) -> String {
+    format!(
+        "WITH drawn AS (
+               SELECT principal FROM bank.loans WHERE id = {id}
              ),
              accrued AS (
                SELECT COALESCE(SUM(interest_amount), 0) AS v
-                 FROM bank.loan_interest_accruals WHERE loan_id = $1::text::uuid
+                 FROM bank.loan_interest_accruals WHERE loan_id = {id}
              ),
              adjusted AS (
                SELECT COALESCE(SUM(amount), 0) AS v
-                 FROM bank.loan_adjustments WHERE loan_id = $1::text::uuid AND kind = 'interest_correction'
+                 FROM bank.loan_adjustments WHERE loan_id = {id} AND kind = 'interest_correction'
              ),
              repaid AS (
                SELECT COALESCE(SUM(principal_amount), 0) AS p, COALESCE(SUM(interest_amount), 0) AS i
-                 FROM bank.loan_repayments WHERE loan_id = $1::text::uuid AND status = 'settled'
+                 FROM bank.loan_repayments WHERE loan_id = {id} AND status = 'settled'
              ),
              seized AS (
                SELECT COALESCE(SUM(principal_repaid), 0) AS p, COALESCE(SUM(interest_repaid), 0) AS i,
@@ -233,19 +236,28 @@ pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Re
                           ELSE 0
                         END
                       ), 0) AS s
-                 FROM bank.loan_liquidations WHERE loan_id = $1::text::uuid AND status = 'settled'
+                 FROM bank.loan_liquidations WHERE loan_id = {id} AND status = 'settled'
              )
              SELECT
-               GREATEST((SELECT principal FROM drawn) - repaid.p - seized.p - seized.s, 0)::text AS principal,
-               GREATEST(accrued.v + adjusted.v - repaid.i - seized.i, 0)::text AS interest
-               FROM accrued, adjusted, repaid, seized",
+               GREATEST((SELECT principal FROM drawn) - repaid.p - seized.p - seized.s, 0) AS principal,
+               GREATEST(accrued.v + adjusted.v - repaid.i - seized.i, 0) AS interest
+               FROM accrued, adjusted, repaid, seized"
+    )
+}
+
+pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Refusal> {
+    let rows = c
+        .query(
+            &format!(
+                "SELECT principal::text, interest::text FROM ({}) d",
+                debt_sql("$1::text::uuid")
+            ),
             &[&loan_id],
         )
         .map_err(|e| pg(&e))?;
     let Some(r) = rows.first() else {
         return Err(loan_not_found(loan_id));
     };
-    // No loan row makes `principal` NULL: GREATEST ignores the null and answers 0, as the TypeScript reads it.
     let principal = parse_amount(&get::<Option<String>>(r, 0)?.unwrap_or_else(|| "0".to_owned()))
         .map_err(Refusal::Other)?;
     let interest = amount_at(r, 1)?;
@@ -256,7 +268,6 @@ pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Re
     })
 }
 
-/// What a new product is made with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewProduct {
     pub name: String,
@@ -265,7 +276,6 @@ pub struct NewProduct {
     pub quote_asset_id: String,
     pub apr_bps: i64,
     pub max_ltv_bps: i64,
-    /// `None` is a blank floor, refused; `Some(0)` is a real floor.
     pub min_principal: Option<Amount>,
     pub policy: LiquidationPolicy,
 }
@@ -292,8 +302,6 @@ fn product_params(p: &NewProduct) -> [i32; 9] {
     ]
 }
 
-/// `createProduct`: the policy's order checked here as well as by the table, so the operator reads which threshold is
-/// wrong rather than a constraint name.
 pub fn create_product(c: &mut impl GenericClient, p: &NewProduct) -> Result<Product, Refusal> {
     assert_policy_coherent(&p.policy, p.max_ltv_bps)
         .map_err(|e| refuse("bank.policy_incoherent", e.message))?;
@@ -339,7 +347,6 @@ pub fn create_product(c: &mut impl GenericClient, p: &NewProduct) -> Result<Prod
         .unwrap_or_else(|| Err(Refusal::Other("insert returned no product".to_owned())))
 }
 
-/// `assertLoanParams`: every term checked before a product row is written; the operator gets a 400, not a constraint.
 pub fn assert_loan_params(p: &NewProduct) -> Result<(), Refusal> {
     if js_trim(&p.name).is_empty() {
         return Err(params_invalid("name is blank"));
@@ -371,8 +378,6 @@ pub fn assert_loan_params(p: &NewProduct) -> Result<(), Refusal> {
     assert_policy_coherent(&p.policy, p.max_ltv_bps).map_err(|e| params_invalid(&e.message))
 }
 
-/// `createProductOnce` (BK-loan-02): the caller names the id, so a replay with the same terms returns the stored row
-/// and the same id with any other term refuses `bank.loan_product_conflict`.
 pub fn create_product_once(
     c: &mut impl GenericClient,
     product_id: &str,
@@ -430,7 +435,6 @@ pub fn create_product_once(
     Ok((stored, true))
 }
 
-/// `listProducts`: open products, by name, optionally those that borrow or pledge `asset_id`.
 pub fn list_products(
     c: &mut impl GenericClient,
     asset_id: Option<&str>,
@@ -461,7 +465,6 @@ pub fn list_products(
     rows.iter().map(Product::from_row).collect()
 }
 
-/// A rate change an operator asks for (BK-loan-02).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateChange {
     pub product_id: String,
@@ -470,8 +473,6 @@ pub struct RateChange {
     pub reason: String,
 }
 
-/// `checkRateChange`: the new rate in range, a reason of 3 to 300 characters, a real change, and the product still
-/// charging the rate the change replaces, before the second person's approval is spent.
 pub fn check_rate_change(c: &mut impl GenericClient, ch: &RateChange) -> Result<(), Refusal> {
     check_rate_terms(ch)?;
     let p = product(c, &ch.product_id)?;
@@ -487,7 +488,6 @@ pub fn check_rate_change(c: &mut impl GenericClient, ch: &RateChange) -> Result<
     Ok(())
 }
 
-/// The checks of [`check_rate_change`] that read nothing, run before the database is asked.
 pub fn check_rate_terms(ch: &RateChange) -> Result<(), Refusal> {
     if ch.apr_bps < 0 || ch.apr_bps > 10_000 {
         return Err(params_invalid("aprBps must be within 0..10000"));
@@ -509,7 +509,6 @@ pub fn check_rate_terms(ch: &RateChange) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A rate change one approval made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateChanged {
     pub product_id: String,
@@ -518,8 +517,6 @@ pub struct RateChanged {
     pub approved_by: String,
 }
 
-/// `rateChangeByApproval`: the change one approval already made, read back for a retry; another change under it
-/// refuses `bank.loan_rate_approval_reused`.
 pub fn rate_change_by_approval(
     c: &mut impl GenericClient,
     approval_id: &str,
@@ -557,8 +554,6 @@ pub fn rate_change_by_approval(
     }))
 }
 
-/// `setProductRate`: the rate it replaces checked under the row's lock in the statement that changes it and records
-/// the change, so two changes never both replace one rate and none goes unrecorded.
 pub fn set_product_rate(
     c: &mut impl GenericClient,
     ch: &RateChange,

@@ -1,13 +1,6 @@
-/**
- * Stage one approved TWAP/VWAP/POV parent so it is NOT live.
- *
- * Parks the existing parent as `staged`. This door never invents an
- * operator, never places a child, never invents a fill, and does not
- * touch matching.
- */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsStageOk = {
+type OmsStageOk = {
   readonly ok: true;
   readonly staged: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -16,7 +9,7 @@ export type OmsStageOk = {
   readonly children: readonly [];
 };
 
-export type OmsStageRefuse =
+type OmsStageRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

@@ -1,19 +1,8 @@
-/**
- * Undeploy one stopped TWAP/VWAP/POV parent.
- *
- * Marks a stopped parent `undeployed` so start cannot run it until
- * something approves it again. Refuses while EMS still has a live
- * (open/partial/unknown) child — operator must cancelRemaining first.
- * This door never invents a schedule, never cancels children, and
- * does not touch matching.
- */
 import { asUndeployLiveChild, type OmsUndeployLiveChild } from './oms-live-children.js';
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
-export type { OmsUndeployLiveChild };
-
-export type OmsUndeployOk = {
+type OmsUndeployOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly undeployed: true;

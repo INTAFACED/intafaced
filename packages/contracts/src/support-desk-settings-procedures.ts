@@ -34,19 +34,9 @@ import {
   supportVerificationChecksSchema,
 } from './support-verification-checks.js';
 
-/**
- * svc-support's desk settings and authoring calls, one record per call: help articles written, reviewed and published, a
- * ticket's files added and opened by the operator, the verification checks and the reads behind them, and the attachment,
- * contact and help centre settings. svc-support mounts each from here; the admin desk calls each by its record. The help
- * library, the contact channels and the help centre settings are public reads the customer app makes too.
- */
-
-/** Each refusal by its code, with the status svc-support sends it with (`record-refusal.ts`, `kb-review-router.ts`, `verification-checks-router.ts`). */
 const STATUS = {
-  // A ticket outside the operator's desk, or none.
   'support.not_found': 'NOT_FOUND',
   'support.ticket_closed': 'PRECONDITION_FAILED',
-  // Help articles (`kb-authoring.ts`), each sent by `kb-review-router.ts`'s own table.
   'support.kb_title_blank': 'BAD_REQUEST',
   'support.kb_title_invalid': 'BAD_REQUEST',
   'support.kb_body_invalid': 'BAD_REQUEST',
@@ -60,7 +50,6 @@ const STATUS = {
   'support.kb_not_approved': 'PRECONDITION_FAILED',
   'support.kb_already_in_review': 'PRECONDITION_FAILED',
   'support.kb_template_revision_stale': 'CONFLICT',
-  // A ticket's files (`support-service.ts`).
   'support.attachments_unconfigured': 'PRECONDITION_FAILED',
   'support.attachment_body_invalid': 'BAD_REQUEST',
   'support.attachment_type_refused': 'BAD_REQUEST',
@@ -70,7 +59,6 @@ const STATUS = {
   'support.attachment_scan_refused': 'PRECONDITION_FAILED',
   'support.attachment_scan_unknown': 'PRECONDITION_FAILED',
   'support.client_request_id_required': 'BAD_REQUEST',
-  // The disclosure gate (`verification-checks.ts`), each sent by `verification-checks-router.ts`'s own table.
   'support.verification_checks_required': 'PRECONDITION_FAILED',
   'support.verification_mismatch': 'BAD_REQUEST',
   'support.disclosure_unwired': 'PRECONDITION_FAILED',
@@ -78,11 +66,13 @@ const STATUS = {
   'support.verification_attempts_exhausted': 'TOO_MANY_REQUESTS',
   'support.read_grant_required': 'PRECONDITION_FAILED',
   'support.read_withdrawal_unlinked': 'PRECONDITION_FAILED',
+  'action_approval.missing': 'PRECONDITION_FAILED',
+  'action_approval.consume_failed': 'PRECONDITION_FAILED',
+  'action_approval.identity_unwired': 'PRECONDITION_FAILED',
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** A move on a draft that must still be the newest version, and every refusal the review book gives a move. */
 const REVIEW_MOVE = [
   'support.kb_draft_unknown',
   'support.kb_revision_stale',
@@ -91,7 +81,6 @@ const REVIEW_MOVE = [
   'support.kb_not_approved',
   'support.kb_already_in_review',
 ] as const;
-/** A limits reply lists each media type once (the stored list is written that way; JSON Schema cannot say it). */
 const TYPES_ONCE = { typesOnce: { says: 'no media type is listed twice in allowedTypes', holds: supportAttachmentTypesDistinct } };
 const FILES = [
   'support.not_found',
@@ -109,7 +98,6 @@ const GATE = [
 
 const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 const PUBLIC = { caller: 'public' } as const;
-/** `support:ops` is the desk's interactive scope; no API key holds it. */
 const DESK = { caller: 'scope', scope: 'support:ops' } as const;
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const FILE = '22222222-2222-4222-8222-222222222222';
@@ -343,7 +331,6 @@ export const SUPPORT_DESK_RECORD_VERIFICATION_CHECK = defineProcedure({
   ],
 });
 
-/** A read under the customer's live grant (`support-read-grants.ts`): refused without one, and listed to the customer. */
 export const SUPPORT_DESK_READ_DISCLOSURE = defineProcedure({
   ...base,
   name: 'support.readDisclosure',
@@ -378,7 +365,7 @@ export const SUPPORT_DESK_SET_ATTACHMENT_SETTINGS = defineProcedure({
   kind: 'mutation',
   path: 'setAttachmentSettings',
   access: DESK,
-  refusals: refuse(),
+  refusals: refuse('action_approval.missing', 'action_approval.consume_failed', 'action_approval.identity_unwired'),
   input: supportAttachmentSettingsSetInputSchema,
   output: supportAttachmentLimitsSchema,
   checks: {
@@ -391,8 +378,20 @@ export const SUPPORT_DESK_SET_ATTACHMENT_SETTINGS = defineProcedure({
   },
   accept: TYPES_ONCE,
   samples: [
-    { verdict: 'accept', input: { maxCount: 5, expectedRevision: 0, reason: 'Five files a request.' } },
-    { verdict: 'accept', input: { allowedTypes: ['image/png', 'application/pdf'], expectedRevision: 3, reason: 'Pictures and PDFs.' } },
+    {
+      verdict: 'accept',
+      input: { maxCount: 5, expectedRevision: 0, reason: 'Five files a request.', approvalId: 'apr-1', operationId: 'op-1' },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        allowedTypes: ['image/png', 'application/pdf'],
+        expectedRevision: 3,
+        reason: 'Pictures and PDFs.',
+        approvalId: 'apr-2',
+        operationId: 'op-2',
+      },
+    },
     { verdict: 'refuse', input: { maxCount: 0, expectedRevision: 0, reason: 'Five files a request.' } },
     { verdict: 'refuse', by: 'oneSetting', input: { expectedRevision: 0, reason: 'Nothing changes.' } },
     { verdict: 'refuse', by: 'typesOnce', input: { allowedTypes: ['image/png', 'image/png'], expectedRevision: 0, reason: 'Twice.' } },
@@ -418,7 +417,7 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
   kind: 'mutation',
   path: 'setContactChannels',
   access: DESK,
-  refusals: refuse(),
+  refusals: refuse('action_approval.missing', 'action_approval.consume_failed', 'action_approval.identity_unwired'),
   input: supportContactSetInputSchema,
   output: supportContactChannelsSchema,
   checks: {
@@ -429,8 +428,20 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
     },
   },
   samples: [
-    { verdict: 'accept', input: { chatHours: 'Mon to Fri, 09:00 to 17:00 UTC', expectedRevision: 0, reason: 'Chat opens.' } },
-    { verdict: 'accept', input: { email: null, expectedRevision: 2, reason: 'The address is retired.' } },
+    {
+      verdict: 'accept',
+      input: {
+        chatHours: 'Mon to Fri, 09:00 to 17:00 UTC',
+        expectedRevision: 0,
+        reason: 'Chat opens.',
+        approvalId: 'apr-1',
+        operationId: 'op-1',
+      },
+    },
+    {
+      verdict: 'accept',
+      input: { email: null, expectedRevision: 2, reason: 'The address is retired.', approvalId: 'apr-2', operationId: 'op-2' },
+    },
     { verdict: 'refuse', input: { chatHours: 'Mon to Fri', expectedRevision: -1, reason: 'Chat opens.' } },
     { verdict: 'refuse', by: 'oneChannel', input: { expectedRevision: 0, reason: 'Nothing changes.' } },
     { verdict: 'refuse', by: 'channelReads', input: { phone: '12', expectedRevision: 0, reason: 'A short number.' } },
@@ -464,7 +475,6 @@ export const SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS = defineProcedure({
   ],
 });
 
-/** Every record this file holds, in the order the desk reads them. */
 export const SUPPORT_DESK_SETTINGS_PROCEDURES = [
   SUPPORT_KB_LIBRARY,
   SUPPORT_DESK_KB_TEMPLATES,

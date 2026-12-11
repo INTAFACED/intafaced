@@ -1,6 +1,7 @@
 // volt-room: /pay/subscriptions/new
 // volt-room: portal:subscription-new
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useLifetime } from '../../../../shared/lifetime';
 import { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../../../session';
@@ -22,7 +23,7 @@ import { createSubscriptionWithRecovery, replaySubscriptionCreate } from './subs
 import { cadenceLabel, pathLabel } from './subscription-words';
 import { SubscriptionPriceFact, SubscriptionPricePicker, subscriptionPriceLabel } from '../catalog/SubscriptionPrice';
 
-export { NextRun, SubscriptionDetailView, SubscriptionsView } from './SubscriptionList';
+export { NextRun } from './SubscriptionList';
 
 type Subscription = z.infer<typeof subscriptionSchema>;
 type Mandate = z.infer<typeof mandateSchema>;
@@ -41,14 +42,12 @@ export function subscriptionHeader(route: PortalRoute) {
   };
 }
 
-/** `/pay/subscriptions/new` on the flow template: the owner alone starts subscriptions. */
 export function SubscriptionNewRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return (
     <FlowRoom need="owner">{({ merchantId }) => <Subscriptions portal={portal} merchantId={merchantId} authority={authority} />}</FlowRoom>
   );
 }
 
-/** `/pay/subscriptions/new`: the way back to the list and the create form. The list and one schedule are `./SubscriptionList`. */
 function Subscriptions({
   portal,
   merchantId,
@@ -74,25 +73,17 @@ function SubscriptionRecovery({
   onSettled,
   outcomeShown = false,
 }: {
-  /** True when the review above already says the outcome is not confirmed: the general notice is then left out. */
   outcomeShown?: boolean;
   check: (current: () => boolean) => Promise<ApiResult<Subscription>>;
   onKnown: (subscription: Subscription) => void;
   onSettled?: (result: ApiResult<Subscription>) => void;
 }) {
-  const mounted = useRef(true);
+  const mounted = useLifetime();
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   return (
     <div className="lt-stack">
-      {/* One message about the unconfirmed request: the latest check's answer replaces the general notice. */}
       {(message || !outcomeShown) && (
         <p className="lt-callout" role="status">
           {message || c.t('unresolvedSubscription')}
@@ -126,7 +117,7 @@ function SubscriptionRecovery({
   );
 }
 
-export function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
+function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
   return (
     <Details
       values={[
@@ -156,14 +147,13 @@ function CreateSubscription({ portal, merchantId, pay }: { portal: PortalApi; me
       reload={() => {
         mandates.reload();
         posture.reload();
-        // the list of open subscriptions decides which mandates are still offered
         open.reload();
       }}
     />
   );
 }
 
-export function CreateSubscriptionView({
+function CreateSubscriptionView({
   mandates,
   subscriptions,
   posture,
@@ -172,7 +162,6 @@ export function CreateSubscriptionView({
   reload,
 }: {
   mandates: Resource<Mandate[]>;
-  /** The subscriptions already running, so a mandate that has an open one is not offered again. */
   subscriptions?: Resource<Subscription[]>;
   posture: Resource<z.infer<typeof subscriptionPostureSchema>>;
   pay: BusinessPayApi | null;
@@ -180,16 +169,20 @@ export function CreateSubscriptionView({
   reload: () => void;
 }) {
   const [revision, setRevision] = useState(0);
-  // Refresh guard state without remounting an in-flight confirmation.
   const [, refreshLock] = useState(0);
   const [mandateId, setMandateId] = useUrlParam('mandateId');
   const [draftPath, setPath] = useState('');
   const recovered = pay && mandateId ? pay.guard.original(`${pay.authority!.userId}:subscription-create:${mandateId}`)?.value : undefined;
   const recoveredPath = recovered?.path;
   const path = recoveredPath ?? draftPath;
-  // The catalogue price chosen for this mandate; a create being recovered keeps the one it was sent with.
   const [draftPrice, setPrice] = useState('');
-  useEffect(() => setPrice(''), [mandateId]);
+  const [uncertainShown, setUncertainShown] = useState('');
+  const [chosen, setChosen] = useState(mandateId);
+  if (chosen !== mandateId) {
+    setChosen(mandateId);
+    setPrice('');
+    setUncertainShown('');
+  }
   const recoveredPrice = recovered ? (recovered.priceId ?? '') : undefined;
   const priceId = recoveredPrice ?? draftPrice;
   const [created, setCreated] = useState('');
@@ -200,14 +193,10 @@ export function CreateSubscriptionView({
       ? subscriptions.data.filter((x) => x.status === 'active' || x.status === 'paused').map((x) => x.mandateId)
       : [],
   );
-  // A mandate that already has an open subscription cannot start a second one; the one being recovered stays listed.
   const choices =
     mandates.status === 'ready' ? mandates.data.filter((m) => m.status === 'active' && (!taken.has(m.id) || m.id === mandateId)) : [];
   const selected = choices.find((m) => m.id === mandateId);
   const locked = Boolean(pay && mandateId && pay.guard.status(`${pay.authority!.userId}:subscription-create:${mandateId}`));
-  // The mandate whose create reply was lost and is said so by the review itself (it is forgotten when the choice changes).
-  const [uncertainShown, setUncertainShown] = useState('');
-  useEffect(() => setUncertainShown(''), [mandateId]);
   const allowed = posture.status === 'ready' && posture.data.paths.some((p) => p.path === path && p.charge !== 'refuse');
   return (
     <div className="lt-stack">
@@ -271,7 +260,6 @@ export function CreateSubscriptionView({
                     onSettled={(result) => {
                       if (!result.ok) {
                         setPath(path);
-                        // "Still not confirmed" is already said by the check itself; only a real refusal is added.
                         if (result.reason !== 'uncertain' && result.reason !== 'aborted') setCreateNotice(result.message);
                       }
                       refreshLock((v) => v + 1);
@@ -317,7 +305,6 @@ export function CreateSubscriptionView({
                         try {
                           const result = await createSubscriptionWithRecovery(pay, mandateId, path, priceId || undefined);
                           setUncertainShown(!result.ok && result.reason === 'uncertain' ? mandateId : '');
-                          // An unconfirmed reply is shown once, by the review and the check below it.
                           if (!result.ok && result.reason !== 'uncertain') setCreateNotice(result.message);
                           return result;
                         } finally {

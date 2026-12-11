@@ -3,14 +3,11 @@ import { readProbeTarget } from './connection.js';
 import { MiningError } from './errors.js';
 import { PROBE_LIMIT_MAX, PROBE_TIMEOUT_MAX_MS, PROBE_WINDOW_MAX_MS, publishedInt } from './env.js';
 
-/** Count or window unpublished. A press is not attempted. */
-export const PROBE_LIMIT_UNSET = 'mining.probe_limit_unset';
+const PROBE_LIMIT_UNSET = 'mining.probe_limit_unset';
 
-/** Wait bound unpublished. A press is not attempted, and no wait is invented. */
-export const PROBE_TIMEOUT_UNSET = 'mining.probe_timeout_unset';
+const PROBE_TIMEOUT_UNSET = 'mining.probe_timeout_unset';
 
-/** This account has used its published presses in the current window. */
-export const PROBE_LIMIT_REACHED = 'mining.probe_limit_reached';
+const PROBE_LIMIT_REACHED = 'mining.probe_limit_reached';
 
 export type ProbeResultName = 'reachable' | 'refused' | 'timed_out';
 
@@ -24,12 +21,6 @@ export type DialOutcome = { readonly kind: ProbeResultName; readonly roundTripMs
 
 export type Dial = (host: string, port: number, timeoutMs: number) => Promise<DialOutcome>;
 
-/**
- * Presses already accepted in this process. The probe stores nothing, so the
- * window is not shared across processes and a restart clears it. Inside this
- * process the check is synchronous, before any dial, so two concurrent presses
- * cannot both pass a cap of one.
- */
 export class ProbeRateLimit {
   private readonly hits = new Map<string, number[]>();
 
@@ -55,7 +46,7 @@ export class ProbeRateLimit {
   }
 }
 
-export function readProbeBounds(env: NodeJS.ProcessEnv = process.env): { limit: number; windowMs: number; timeoutMs: number } {
+function readProbeBounds(env: NodeJS.ProcessEnv = process.env): { limit: number; windowMs: number; timeoutMs: number } {
   const limit = publishedInt(env.MINING_PROBE_LIMIT, 0, PROBE_LIMIT_MAX);
   const windowMs = publishedInt(env.MINING_PROBE_WINDOW_MS, 1, PROBE_WINDOW_MAX_MS);
   const timeoutMs = publishedInt(env.MINING_PROBE_TIMEOUT_MS, 1, PROBE_TIMEOUT_MAX_MS);
@@ -73,7 +64,6 @@ function ms(n: number): string {
   return String(Math.trunc(n));
 }
 
-/** TCP connect to the owner's host and port. A failure is a result, never a thrown page. */
 export function dialPool(
   host: string,
   port: number,
@@ -88,22 +78,20 @@ export function dialPool(
       if (settled) return;
       settled = true;
       socket.destroy();
-      resolve({ kind, roundTripMs: Date.now() - started });
+      const elapsed = Date.now() - started;
+      resolve({ kind, roundTripMs: kind === 'timed_out' && ownTimeout ? Math.max(elapsed, timeoutMs) : elapsed });
     };
+    let ownTimeout = false;
     socket.setTimeout(timeoutMs);
     socket.once('connect', () => finish('reachable'));
-    socket.once('timeout', () => finish('timed_out'));
-    // Only a wait running out is a time-out (ours, or the system's own connect time-out). Any other error before it
-    // (refused, reset, no route, no such host) is the address not being reached, never a time-out the wait did not reach.
+    socket.once('timeout', () => {
+      ownTimeout = true;
+      finish('timed_out');
+    });
     socket.once('error', (err: NodeJS.ErrnoException) => finish(err.code === 'ETIMEDOUT' ? 'timed_out' : 'refused'));
   });
 }
 
-/**
- * One reachability press for the signed account. Dials only the configured host
- * and port. Nothing is written. A blank limit or an exhausted window refuses
- * before the dial.
- */
 export async function runProbe(args: {
   readonly env: NodeJS.ProcessEnv;
   readonly userId: string;
@@ -121,7 +109,6 @@ export async function runProbe(args: {
   try {
     outcome = await args.dial(target.host, target.port, bounds.timeoutMs);
   } catch {
-    // A dial that fails outright did not reach the address; it is not a time-out.
     outcome = { kind: 'refused', roundTripMs: Date.now() - started };
   }
   return { result: outcome.kind, roundTripMs: ms(outcome.roundTripMs), viewpoint: 'pool_network' };

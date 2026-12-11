@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -12,14 +12,6 @@ import { AuthService, AuthError, predecessorSealCleanup, type SessionTokens } fr
 import { RankService } from '../rank/rank-service.js';
 import { hashToken } from './passwords.js';
 import { parseRefreshRecoverySeconds, REFRESH_RECOVERY_SECONDS_CEILING } from './refresh-cookie.js';
-
-/**
- * A lost refresh reply, presented again after the 10s grace.
- *
- * With REFRESH_RECOVERY_SECONDS unpublished the old cookie is reuse and every
- * live session burns. With it published, the same cookie returns the successor
- * pair and rotates nothing, until the window ends or the successor moves.
- */
 
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
@@ -38,6 +30,28 @@ const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
   .sort()
   .map((f) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8'));
 
+const BLANK_ENV: NodeJS.ProcessEnv = {
+  APP_ENV: 'test',
+  SERVICE_NAME: 'svc-identity',
+  DATABASE_URL: 'postgres://blank:blank@localhost:5432/intafaced_test',
+  DATABASE_POOL_MAX: '1',
+  EDGE_PRINCIPAL_SECRET: 'a-refresh-recovery-edge-secret-long-enough',
+  INTERNAL_SERVICE_SECRET: 'a-refresh-recovery-internal-secret-long-enough',
+  JWT_ACCESS_SECRET: 'a-refresh-recovery-access-secret-long-enough',
+  JWT_REFRESH_SECRET: 'a-refresh-recovery-refresh-secret-long-enough',
+};
+
+async function envWith(extra: NodeJS.ProcessEnv) {
+  const saved = process.env;
+  process.env = { ...BLANK_ENV, ...extra };
+  vi.resetModules();
+  try {
+    return (await import('../env.js')).env;
+  } finally {
+    process.env = saved;
+  }
+}
+
 describe('REFRESH_RECOVERY_SECONDS', () => {
   it('treats blank and 0 as off, accepts 120, and rejects a value past the ceiling', () => {
     expect(REFRESH_RECOVERY_SECONDS_CEILING).toBe(600);
@@ -55,11 +69,11 @@ describe('REFRESH_RECOVERY_SECONDS', () => {
     expect(() => parseRefreshRecoverySeconds('nope')).toThrow(/integer/);
   });
 
-  it('is not given a default and is not set in compose or the example env', () => {
-    const envSrc = readFileSync(join(here, '..', 'env.ts'), 'utf8');
-    const start = envSrc.indexOf('REFRESH_RECOVERY_SECONDS');
-    expect(start).toBeGreaterThan(-1);
-    expect(envSrc.slice(start, start + 900)).not.toContain('.default(');
+  it('is not given a default and is not set in compose or the example env', async () => {
+    expect((await envWith({})).REFRESH_RECOVERY_SECONDS).toBeUndefined();
+    expect((await envWith({ REFRESH_RECOVERY_SECONDS: '' })).REFRESH_RECOVERY_SECONDS).toBeUndefined();
+    expect((await envWith({ REFRESH_RECOVERY_SECONDS: '120' })).REFRESH_RECOVERY_SECONDS).toBe(120);
+    await expect(envWith({ REFRESH_RECOVERY_SECONDS: '601' })).rejects.toThrow(/REFRESH_RECOVERY_SECONDS|600/);
     for (const rel of ['docker-compose.apps.yml', 'docker-compose.yml', '.env.example']) {
       const path = join(repoRoot, rel);
       if (!existsSync(path)) continue;
@@ -111,9 +125,7 @@ if (!databaseUrl) {
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
   const totpKey = randomBytes(32).toString('base64');
-  /** Published 120s window. Grace stays 10s. */
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 120);
-  /** The arg omitted: the same constructor index.ts uses when the env var is unset. */
   const blank = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10);
   const zero = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 0);
   await rank.seedTiers();

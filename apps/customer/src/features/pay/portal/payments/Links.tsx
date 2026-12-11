@@ -26,14 +26,10 @@ import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
 export { addressOf };
-export { fullSnippet, linkState, settleDeactivate } from './link-model';
+export { settleDeactivate } from './link-model';
 export { LinksView } from './LinkList';
 
-/**
- * An after-payment page the service will take: it parses as an address, is https, and names a host (the same test as
- * svc-pay's `parseLinkConfirmation`).
- */
-export function isHttpsPage(value: string): boolean {
+function isHttpsPage(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === 'https:' && parsed.hostname.length > 0 && parsed.href.startsWith('https://');
@@ -42,17 +38,12 @@ export function isHttpsPage(value: string): boolean {
   }
 }
 
-/**
- * A `datetime-local` value ("2026-10-17T18:30") is the merchant's own clock. Convert it to the exact moment (an ISO time in
- * UTC) the service stores. An unreadable value is returned as typed, so the form's own check refuses it.
- */
 export function expiryIso(local: string): string {
   const at = new Date(local);
   return Number.isFinite(at.getTime()) ? at.toISOString() : local;
 }
 
-/** Matches the mounted createLink input, with a stricter UI requirement to pair a fixed amount and its asset. */
-export const createLinkInputSchema = z
+const createLinkInputSchema = z
   .object({
     merchantId: s.id,
     label: z.string().trim().min(1).max(120),
@@ -62,7 +53,6 @@ export const createLinkInputSchema = z
     priceId: s.id.optional(),
     expiresAt: z.string().datetime({ offset: true }).optional(),
     maxUses: z.number().int().min(1).max(1_000_000).optional(),
-    /** After payment: a message, or the business's own https page. The service checks both again. */
     confirmation: z
       .union([
         z.object({ kind: z.literal('message'), message: z.string().trim().min(1).max(500) }).strict(),
@@ -79,12 +69,10 @@ export const createLinkInputSchema = z
     if (value.amount && !value.currency) context.addIssue({ code: 'custom', path: ['currency'], message: 'asset' });
   });
 
-/** `/pay/links/new` on the flow template: the owner alone creates payment links. */
 export function LinkNewRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return <FlowRoom need="owner">{({ merchantId }) => <Links portal={portal} merchantId={merchantId} authority={authority} />}</FlowRoom>;
 }
 
-/** `/pay/links/new`: the way back to the links and the new link's form. The list and one link's page are `./LinkList`. */
 function Links({ portal, merchantId, authority }: { portal: PortalApi; merchantId: string; authority: PayBusinessAuthority | null }) {
   const { api, userId } = useSession();
   const pay = useMemo(() => createBusinessPayApi(api, userId, authority), [api, userId, authority]);
@@ -97,10 +85,6 @@ function Links({ portal, merchantId, authority }: { portal: PortalApi; merchantI
   );
 }
 
-/**
- * Shown when a create request was sent but its answer was lost. One button sends the very same request again: the service
- * recognises it, so it returns the link it already made instead of a second one.
- */
 function LinkRecovery({
   pay,
   original,
@@ -149,7 +133,7 @@ function LinkRecovery({
   );
 }
 
-export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
+function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
   const { t } = w3cCopy.useCopy();
   const [form, setForm] = useState({
     label: '',
@@ -163,13 +147,10 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
     afterMessage: '',
     afterUrl: '',
   });
-  // The catalogue price picked, as the picker read it: its product's name and price words for the review.
   const [priced, setPriced] = useState<PricedProduct | null>(null);
   const [created, setCreated] = useState<z.infer<typeof s.newLinkSchema> | null>(null);
   const [sent, setSent] = useState(false);
-  // Bumped when a lost reply is recovered, so the stale "outcome not confirmed" notice goes with it.
   const [recovered, setRecovered] = useState(0);
-  // The details of the request in flight, so "check and finish" can send exactly the same one again.
   const original = useRef<z.infer<typeof createLinkInputSchema> | null>(null);
   const [, refreshLock] = useState(0);
   const lockId = `${pay.authority?.userId}:link-create`;
@@ -230,7 +211,6 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
               value={form.priceId}
               disabled={sent}
               onChange={(choice) => {
-                // The label follows the product while it is the one a price filled in; a label the owner typed stays.
                 const filled = !form.label || form.label === priced?.product.name;
                 setPriced(choice);
                 setForm(
@@ -273,7 +253,6 @@ export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayA
             label={t('lk_afterKind')}
             hint={t('lk_afterKindHint')}
             value={form.afterKind}
-            // A new choice starts empty: text written for another choice is not kept to come back later.
             onChange={(value) => setForm({ ...form, afterKind: value, afterMessage: '', afterUrl: '' })}
             options={[
               ['', t('lk_afterNone')],

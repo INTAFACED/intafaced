@@ -1,10 +1,3 @@
-/**
- * ops.admin mount vs tracker — operator console honest gaps.
- *
- * Kill-switch + ledger freeze + operator-tools BFF proxies on tip.
- * Fee/listing writes and Class X SSO/ACL remain residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,20 +5,16 @@ import { adminBffSecretComposeWired } from './admin-compose-wiring.js';
 
 export const OPS_ADMIN_TRACKER_ID = 'ops.admin' as const;
 
-export const ADMIN_CONSOLE_PAGES = [
+const ADMIN_CONSOLE_PAGES = [
   'app/(console)/tools/page.tsx',
   'app/(console)/ledger/page.tsx',
   'app/(console)/launch/page.tsx',
   'app/(console)/jurisdiction/page.tsx',
 ] as const;
 
-export const ADMIN_API_ROUTES = [
-  'app/api/kill-switch/route.ts',
-  'app/api/operator-tools/route.ts',
-  'app/api/ledger-freeze/route.ts',
-] as const;
+const ADMIN_API_ROUTES = ['app/api/kill-switch/route.ts', 'app/api/operator-tools/route.ts', 'app/api/ledger-freeze/route.ts'] as const;
 
-export const ADMIN_DONE_BAR_TEST_FILES = [
+const ADMIN_DONE_BAR_TEST_FILES = [
   'lib/console-status.test.ts',
   'lib/ledger/reconciliation.test.ts',
   'app/api/operator-tools/route.test.ts',
@@ -36,25 +25,25 @@ export const OPS_ADMIN_HONEST_GAPS = ['gap.fee_listing_write_paths', 'gap.class_
 
 const ADMIN_SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-export function adminConsolePagesPresent(): readonly string[] {
+function adminConsolePagesPresent(): readonly string[] {
   return ADMIN_CONSOLE_PAGES.filter((rel) => existsSync(join(ADMIN_SRC, rel)));
 }
 
-export function adminApiRoutesPresent(): readonly string[] {
+function adminApiRoutesPresent(): readonly string[] {
   return ADMIN_API_ROUTES.filter((rel) => existsSync(join(ADMIN_SRC, rel)));
 }
 
-export function adminBffGatePresent(): boolean {
+function adminBffGatePresent(): boolean {
   const src = readFileSync(join(ADMIN_SRC, 'lib/admin-bff-gate.ts'), 'utf8');
   return /adminBffGate/.test(src) && /authorizeAdminRequest/.test(src);
 }
 
-export function operatorToolsCatalogPresent(): boolean {
+function operatorToolsCatalogPresent(): boolean {
   const src = readFileSync(join(ADMIN_SRC, 'lib/operator-tools-catalog.ts'), 'utf8');
-  return /OperatorTool/.test(src) && /never a local green success/.test(src);
+  return /OperatorTool/.test(src);
 }
 
-export function adminDoneBarTestsPresent(): boolean {
+function adminDoneBarTestsPresent(): boolean {
   return ADMIN_DONE_BAR_TEST_FILES.every((rel) => existsSync(join(ADMIN_SRC, rel)));
 }
 

@@ -1,7 +1,6 @@
 import type { RiskRepository, StoredRisk } from './repository.js';
 import { BLANK_CAPS } from './repository.js';
 
-/** The in-memory store unit tests use. */
 export function createMemoryRiskRepository(now: () => number = () => Date.now()): RiskRepository {
   const rows = new Map<string, StoredRisk>();
   const keyOf = (accountId: string, strategyId: string) => `${accountId}:${strategyId}`;

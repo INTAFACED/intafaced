@@ -15,7 +15,6 @@ use postgres::Row;
 use service_kit::json::Json;
 use service_kit::money::{is_js_whitespace, js_trim};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use service_kit::time::Instant;
 
 use super::{Deps, refuse};
@@ -23,11 +22,9 @@ use crate::db::{StoreError, transaction, with_client};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 
-/// `BANK_ADDRESS_BOOK_CAP_ENV` and `BANK_OFFRAMP_COOLING_HOURS_ENV`.
 pub const ADDRESS_BOOK_CAP_ENV: &str = "BANK_ADDRESS_BOOK_CAP";
 pub const OFFRAMP_COOLING_HOURS_ENV: &str = "BANK_OFFRAMP_COOLING_HOURS";
 
-/// What this part holds: the two owner values, as the environment gave them (`None` when unset).
 pub struct Wiring {
     pub address_book_cap: Option<String>,
     pub offramp_cooling_hours: Option<String>,
@@ -42,7 +39,6 @@ impl Wiring {
     }
 }
 
-/// One stored account (`Row`), its `created_at` in epoch milliseconds as the driver's `Date` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub id: String,
@@ -54,7 +50,6 @@ pub struct Account {
     pub created_at: Instant,
 }
 
-/// `LinkedAccountView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub account_id: String,
@@ -98,7 +93,6 @@ impl View {
     }
 }
 
-/// `COLUMNS`, with `created_at` as the driver's `Date` holds it (whole milliseconds).
 pub const COLUMNS: &str = "id::text AS id, label, holder_name, iban, country, state, \
     (floor(extract(epoch FROM created_at) * 1000))::int8 AS created_ms";
 
@@ -130,7 +124,6 @@ fn not_found() -> Refusal {
     )
 }
 
-/// `isIbanRef` (`withdraw-destination.ts`): the shape and the mod-97 check.
 pub fn is_iban_ref(compact: &str) -> bool {
     let b = compact.as_bytes();
     let (Some(country), Some(check), Some(rest)) = (b.get(..2), b.get(2..4), b.get(4..)) else {
@@ -159,7 +152,6 @@ pub fn is_iban_ref(compact: &str) -> bool {
     remainder == 1
 }
 
-/// `normalizeIban`: without white space, in capitals, when it passes the shape and the mod-97 check.
 pub fn normalize_iban(raw: &str) -> Result<String, Refusal> {
     let compact: String = raw
         .chars()
@@ -181,7 +173,6 @@ pub fn normalize_iban(raw: &str) -> Result<String, Refusal> {
     Ok(compact)
 }
 
-/// `typed`: trimmed, 1 to `max` UTF-16 units, no control character.
 fn typed(value: &str, what: &str, max: usize) -> Result<String, Refusal> {
     let trimmed = js_trim(value);
     let n = trimmed.encode_utf16().count();
@@ -193,7 +184,6 @@ fn typed(value: &str, what: &str, max: usize) -> Result<String, Refusal> {
     Ok(trimmed.to_owned())
 }
 
-/// `maskIban`.
 pub fn mask_iban(iban: &str) -> String {
     let chars: Vec<char> = iban.chars().collect();
     let head: String = chars.iter().take(4).collect();
@@ -201,8 +191,6 @@ pub fn mask_iban(iban: &str) -> String {
     format!("{head} •••• {tail}")
 }
 
-/// `readOfframpCoolingHours`: digits only, else none. Whole hours too many to count read as none: their window passes
-/// any date, so it reads as unset either way.
 pub fn cooling_hours(raw: Option<&str>) -> Option<i128> {
     let t = js_trim(raw.unwrap_or_default());
     if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) {
@@ -211,13 +199,9 @@ pub fn cooling_hours(raw: Option<&str>) -> Option<i128> {
     t.parse::<i128>().ok()
 }
 
-/// The largest date JavaScript holds, in milliseconds either side of the epoch (`TimeClip`).
 const MAX_DATE_MS: i128 = 8_640_000_000_000_000;
 
-/// `viewOf`.
 pub fn view_of(row: &Account, hours: Option<i128>, now: Instant) -> View {
-    // `new Date(created + hours * MS_PER_HOUR)`: a window too large for a date reads as unset, never open. Whole hours
-    // and whole milliseconds, so the sum is exact as JavaScript's is inside a date's range.
     let ends = hours
         .and_then(|h| {
             h.checked_mul(3_600_000)?
@@ -249,7 +233,6 @@ pub fn view_of(row: &Account, hours: Option<i128>, now: Instant) -> View {
     }
 }
 
-/// `UUID_RE`, case-insensitive.
 pub fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -259,7 +242,6 @@ pub fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// `linkCap`: the address book's owner cap, which also bounds linked accounts. No number is invented.
 fn link_cap(raw: Option<&str>) -> Result<i64, Refusal> {
     let t = js_trim(raw.unwrap_or_default());
     let b = t.as_bytes();
@@ -291,7 +273,6 @@ fn query_accounts(
     .map_err(store_err)
 }
 
-/// `list`: every active account, oldest first.
 pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<View>, Refusal> {
     let rows = query_accounts(
         d,
@@ -305,8 +286,6 @@ pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<View>, Refusal> {
     Ok(rows.iter().map(|r| view_of(r, h, d.now)).collect())
 }
 
-/// `link`: stored `unverified`; the same IBAN already linked returns that account (`created` false). Links of one
-/// customer queue on a per-customer advisory lock in a read-committed transaction, which holds the cap.
 pub fn link(
     d: &Deps<'_>,
     user_id: &str,
@@ -365,7 +344,6 @@ pub fn link(
     Ok((view_of(&out.0, hours(d), d.now), out.1))
 }
 
-/// `get`: one active account of this customer; someone else's, a removed one, or none is not found.
 pub fn get(d: &Deps<'_>, user_id: &str, account_id: &str) -> Result<View, Refusal> {
     let id = js_trim(account_id);
     if !is_uuid(id) {
@@ -383,7 +361,6 @@ pub fn get(d: &Deps<'_>, user_id: &str, account_id: &str) -> Result<View, Refusa
     Ok(view_of(row, hours(d), d.now))
 }
 
-/// `verify`: the partner proved the account exists and is in the customer's name. Again answers the same.
 pub fn verify(d: &Deps<'_>, account_id: &str) -> Result<View, Refusal> {
     let id = js_trim(account_id);
     if !is_uuid(id) {
@@ -401,7 +378,6 @@ pub fn verify(d: &Deps<'_>, account_id: &str) -> Result<View, Refusal> {
     Ok(view_of(row, hours(d), d.now))
 }
 
-/// `payoutDetails`: the holder and masked IBAN a payout went to, even if the account was unlinked since.
 pub fn payout_details(
     d: &Deps<'_>,
     user_id: &str,
@@ -427,7 +403,6 @@ pub fn payout_details(
     Ok((holder, mask_iban(&iban)))
 }
 
-/// `remove`: unlink. Removing one already removed answers the same; someone else's, or none, is not found.
 pub fn remove(d: &Deps<'_>, user_id: &str, account_id: &str) -> Result<String, Refusal> {
     let id = js_trim(account_id);
     if !is_uuid(id) {
@@ -452,7 +427,6 @@ fn text(v: &Value, key: &str) -> String {
     v.get(key).as_str().unwrap_or_default().to_owned()
 }
 
-/// The answer of one of this part's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -483,11 +457,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             .map(|id| Json::obj([("accountId", Json::str(id)), ("removed", Json::Bool(true))])),
         _ => return None,
     })
-}
-
-/// This part has no job door of its own: the partner's verify comes through the cash-out part's.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

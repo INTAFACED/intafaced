@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
 import { unenrollPasskeyAndRevokeSessions } from './unenroll-passkey-sessions.js';
 
-/** The factor-changed outbox rows each removal queued. */
+vi.mock('./unenroll-passkey.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
+  return { ...real, unenrollPasskey: vi.fn(real.unenrollPasskey) };
+});
+vi.mock('./revoke-all-sessions.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./revoke-all-sessions.js')>();
+  return { ...real, revokeAllSessions: vi.fn(real.revokeAllSessions) };
+});
+
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown };
@@ -15,9 +20,10 @@ type SessionRow = { id: string; user_id: string; revoked: boolean };
 function combinedStore(users: UserRow[], sessions: SessionRow[]) {
   let sessionWrites = 0;
   const written: unknown[] = [];
+  const statements: string[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
+    statements.push(text.replace(/\s+/g, ' ').trim());
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -77,13 +83,13 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
       const named = values[0];
       return sessions.filter((s) => s.user_id === named && s.revoked === false).map((s) => ({ id: s.id }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
       factorNotices.push(values);
       return [];
     }
+    if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
   };
   return Object.assign(fn, {
@@ -95,11 +101,13 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
     users,
     sessions,
     written,
+    statements,
   }) as Parameters<typeof unenrollPasskeyAndRevokeSessions>[0] & {
     sessionWrites: number;
     users: UserRow[];
     sessions: SessionRow[];
     written: unknown[];
+    statements: string[];
   };
 }
 
@@ -107,16 +115,8 @@ const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2' };
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'unenroll-passkey-sessions.ts'), 'utf8');
 
 describe('unenrollPasskeyAndRevokeSessions', () => {
-  it('reuses unenrollPasskey then revokeAllSessions; never invents a session id', () => {
-    expect(src).toMatch(/unenrollPasskey\(/);
-    expect(src).toMatch(/revokeAllSessions\(/);
-    expect(src).not.toMatch(/INSERT INTO sessions/i);
-  });
-
   it('after unenroll of an enrolled cred, live sessions are revoked and cannot place', async () => {
     const sql = combinedStore(
       [{ id: A, webauthn_creds: [enrolled, other] }],
@@ -129,7 +129,6 @@ describe('unenrollPasskeyAndRevokeSessions', () => {
     const before = factorNotices.length;
     const out = await unenrollPasskeyAndRevokeSessions(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);
 

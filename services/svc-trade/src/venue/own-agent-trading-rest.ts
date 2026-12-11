@@ -1,24 +1,3 @@
-/**
- * The REST routes of a person's own agent trading their venue sub-account under an allowance (J-agents-08 #3 to #7;
- * src/venue/own-agent-trading.ts), for the signed-in person:
- *
- *   GET  /api/v1/venue/own-agents/:agentId/allowances                     the agent's allowances, read back from the venue
- *   POST /api/v1/venue/own-agents/:agentId/allowances                     { allowanceId, owner, subAccount, amount, period }
- *   POST /api/v1/venue/own-agents/:agentId/allowances/:id/submit          { actionKey, signature }: the wallet's signature
- *   POST /api/v1/venue/own-agents/:agentId/allowances/:id/abandon         the wallet rejected the agent permission
- *   POST /api/v1/venue/own-agents/:agentId/allowances/:id/revoke          admission ends at once; the venue's revoke is next
- *   POST /api/v1/venue/own-agents/:agentId/orders/preview                 { side, base, size, type, price? }: nothing is sent
- *   POST /api/v1/venue/own-agents/:agentId/orders                         { orderId, side, base, size, type, price? }
- *   GET  /api/v1/venue/own-agents/:agentId/orders                         the agent's orders, read back by client order id
- *   GET  /api/v1/venue/own-agents/:agentId/rebalances                     the Portfolio planner's proposals (J-agents-18)
- *   POST /api/v1/venue/own-agents/:agentId/rebalances                     { proposalId, targets: [{ asset, percent }] }
- *   POST /api/v1/venue/own-agents/:agentId/rebalances/:id/approve         its orders placed, each once, within the allowance
- *   POST /api/v1/venue/own-agents/:agentId/rebalances/:id/reject          nothing is sent
- *
- * Reads need trade:read, writes trade:write, every route the trade jurisdiction and the person's own session (never an
- * API key). Amounts travel as decimal strings. A refusal answers with `intafacedCode` (`agents.*`, or the door's
- * `trade.venue.*`) and what it names.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, type VenueSignature } from '@intafaced/venue-contracts';
@@ -27,9 +6,9 @@ import { agentAccountReply } from './agent-account-rest.js';
 import type { OwnAgentRebalance } from './own-agent-rebalance.js';
 import type { OwnAgentTrading } from './own-agent-trading.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const OWN_AGENTS_PATH = '/api/v1/venue/own-agents';
+const OWN_AGENTS_PATH = '/api/v1/venue/own-agents';
 
 export function attachOwnAgentTradingRoutes(
   app: FastifyInstance,
@@ -37,10 +16,9 @@ export function attachOwnAgentTradingRoutes(
   deps: UserVenueRestDeps,
   rebalance: OwnAgentRebalance | null = null,
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {
@@ -65,8 +43,6 @@ export function attachOwnAgentTradingRoutes(
     }
   }
 
-  // The body as sent: amounts stay decimal strings, read by own-agent-trading.ts itself, so a blank amount is refused
-  // naming its field (#4) rather than as a malformed wire amount. Only a signature is decoded from the venue's wire.
   function body(req: FastifyRequest): Record<string, unknown> {
     const raw = req.body ?? {};
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new VenueWireError('the body must be a JSON object');
@@ -115,7 +91,6 @@ export function attachOwnAgentTradingRoutes(
     return answer(reply, async (t) => t.preview(principal, req.params.agentId, body(req)));
   });
 
-  // An answer that is not definite is 202: retry the same orderId, which reads the venue's record first and never signs again.
   app.post<Agent>(`${OWN_AGENTS_PATH}/:agentId/orders`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;

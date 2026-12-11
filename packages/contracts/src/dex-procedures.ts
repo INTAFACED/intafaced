@@ -12,19 +12,9 @@ import {
   dexOrdersCountOutputSchema,
 } from './protocol-dex-orders.js';
 
-/**
- * svc-dex's calls, one record per call: its health, the live quote, the wallet-signed order session (`auth.*`) and the
- * wallet's order count. Every call is the Protocol plane's front door: no account, no KYC tier, and nothing here holds a
- * balance or posts to the ledger. svc-dex mounts each from here (`mountRecord`), so its path, guard, input, output and
- * named refusals are this file, not its router; the customer app and svc-protocol call each by its record.
- *
- * Failures that are not named refusals are not listed: an unknown error, sent as INTERNAL_SERVER_ERROR.
- */
-
 const JURISDICTION = { caller: 'jurisdiction', module: 'dex', plane: 'protocol' } as const;
 const base = { service: 'svc-dex', module: 'dex', transport: 'trpc' } as const;
 
-/** Each refusal by its code, with the status svc-dex sends it with (`router.ts` `toTrpcError`, `auth/router.ts`). */
 const STATUS = {
   'dex.quote.no_venue_configured': 'SERVICE_UNAVAILABLE',
   'dex.quote.no_venue_available': 'SERVICE_UNAVAILABLE',
@@ -40,33 +30,19 @@ const STATUS = {
   'dex.quote.market_hidden': 'NOT_FOUND',
   'dex.quote.pool_hidden': 'NOT_FOUND',
   'dex.internal_book_fee_unset': 'SERVICE_UNAVAILABLE',
-  /** The session secret is blank (owner setting): no order session can be written. */
   'dex.auth.session_unset': 'PRECONDITION_FAILED',
-  /** The access or refresh lifetime is blank (owner setting). */
   'dex.auth.lifetime_unset': 'PRECONDITION_FAILED',
-  /** The order cap schedule is blank (owner setting): no session is written, so no order can be placed. */
   'dex.order.cap_unset': 'PRECONDITION_FAILED',
-  /** The challenge was not written by this service, is for another chain or wallet, or has expired. */
   'dex.auth.challenge_invalid': 'BAD_REQUEST',
-  /** The challenge was already spent: a signature is good for one session only. */
   'dex.auth.challenge_replayed': 'CONFLICT',
-  /** The signature does not recover to the wallet the challenge was written for. */
   'dex.auth.signature_not_owner': 'UNAUTHORIZED',
-  /** The access or refresh token is missing, altered, expired or revoked: sign a new order session. */
   'dex.auth.unauthenticated': 'UNAUTHORIZED',
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** No order session is written while an owner value is blank (`auth/order-session.ts` `ready`). */
 const SESSION_UNSET = ['dex.auth.session_unset', 'dex.auth.lifetime_unset', 'dex.order.cap_unset'] as const;
 
-// ── Health ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * The internal book is ledger-settled: when it is on, its quotes are custodial and on the fiat plane, and it is never an
- * AMM (`quote/door-honesty.ts`).
- */
 const dexInternalBookHonestySchema = z.discriminatedUnion('enabled', [
   z.object({
     enabled: z.literal(true),
@@ -79,7 +55,6 @@ const dexInternalBookHonestySchema = z.discriminatedUnion('enabled', [
   z.object({ enabled: z.literal(false), amm: z.literal(false) }),
 ]);
 
-/** venue-adapter's `refuseBestExClaim` on the wire: ranking is not a certified best-execution claim. */
 const dexBestExHonestySchema = z.union([
   z.object({ ok: z.literal(true), claimed: z.literal(false) }),
   z.object({ ok: z.literal(true), claimed: z.literal(true), ownerBestExLaw: z.string().min(1) }),
@@ -91,12 +66,10 @@ const dexBestExHonestySchema = z.union([
   }),
 ]);
 
-/** What the front door says about itself on every answer that describes it: it holds no balance, and which venues are wired. */
 export const dexDoorHonestySchema = z.object({
   serviceHoldsBalances: z.literal(false),
   internalBook: dexInternalBookHonestySchema,
   ammVenueWired: z.boolean(),
-  /** Operator `DEX_EXTERNAL_VENUES`. Default empty — not a shipped live venue. */
   externalVenueWired: z.boolean(),
   bestEx: dexBestExHonestySchema,
 });
@@ -115,9 +88,6 @@ export const DEX_HEALTH = defineProcedure({
 });
 export type DexHealth = z.output<typeof DEX_HEALTH.output>;
 
-// ── Quote ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Decimal string with at most 18 places: a JSON number would round the 18th decimal away. */
 const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are decimal strings with at most 18 decimal places');
 
 const unavailableReasonSchema = z.enum([
@@ -132,7 +102,6 @@ const unavailableReasonSchema = z.enum([
   'reorg_unconfirmed',
 ]);
 
-/** A routing plan. A plan is never a fill, and preview arithmetic is never a live quote. */
 export const dexRouteSchema = z.object({
   kind: z.enum(['quote', 'preview']),
   executable: z.boolean(),
@@ -150,7 +119,6 @@ export const dexRouteSchema = z.object({
   totalQuoteAmount: z.string(),
 });
 
-/** A live quote: every price was read from a venue inside the owner's freshness ceiling. */
 const dexQuoteOutputSchema = z.object({
   symbol: z.string(),
   side: z.enum(['buy', 'sell']),
@@ -179,10 +147,6 @@ const dexQuoteOutputSchema = z.object({
       detail: z.string(),
     }),
   ),
-  /**
-   * Ranking denominator, not a certified best-execution claim (see `bestEx`). `degraded` and `singleVenue` exist so a
-   * client cannot present the only venue that answered as the best of several.
-   */
   venuesConfigured: z.number().int(),
   degraded: z.boolean(),
   singleVenue: z.boolean(),
@@ -196,7 +160,6 @@ const dexQuoteOutputSchema = z.object({
   ...dexDoorHonestySchema.shape,
 });
 
-/** A read-only quote. It moves nothing, and refuses by its `dex.quote.*` code when no venue can be read fresh. */
 export const DEX_QUOTE = defineProcedure({
   ...base,
   name: 'dex.quote',
@@ -228,9 +191,6 @@ export const DEX_QUOTE = defineProcedure({
   ],
 });
 export type DexQuote = z.output<typeof DEX_QUOTE.output>;
-
-// ── The order session and the wallet's orders (D-limit-dca-01 to -04) ─────────────────────────────────────────────
-// Every call is a mutation, so a token travels in a body and never in a URL an access log keeps.
 
 const WALLET = '0x' + 'a'.repeat(40);
 
@@ -295,7 +255,6 @@ export const DEX_AUTH_LOGOUT = defineProcedure({
   ],
 });
 
-/** Ends every order session the wallet holds, not only this one. */
 export const DEX_AUTH_LOGOUT_ALL = defineProcedure({
   ...base,
   name: 'dex.auth.logoutAll',
@@ -311,7 +270,6 @@ export const DEX_AUTH_LOGOUT_ALL = defineProcedure({
   ],
 });
 
-/** How many orders a wallet has, in any state: a count only, public, so a page can say "no orders yet" before a session. */
 export const DEX_ORDERS_COUNT = defineProcedure({
   ...base,
   name: 'dex.orders.count',

@@ -5,6 +5,7 @@ import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { describe, expect, it, vi } from 'vitest';
 import { VendorService } from '../vendor-service.js';
 import { CommerceService } from './commerce-service.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 const directory = new URL('../../drizzle/', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, directory), 'utf8');
@@ -13,7 +14,6 @@ const baseline = readdirSync(directory)
   .sort()
   .map(read);
 const recovered = ['0005_market_purchase_status_lock.sql', '0006_market_purchase_snapshot.sql', '0007_market_purchase_access_window.sql'];
-// The purchase path runs on today's purchase schema: the safeguards above plus the held purchase (MC-market-02).
 const current = [...recovered, '20261029213109_market_purchase_hold.sql'];
 const url = process.env.TEST_DATABASE_URL?.trim();
 if (!url) throw new Error('Purchase upgrade tests require an isolated TEST_DATABASE_URL');
@@ -53,7 +53,10 @@ async function commerceFixture() {
     const ledger = new MemoryLedger();
     await ledger.post(recipes.deposit({ userId: buyer, assetId: 'USDT', amount: parseAmount('100'), rail: 'test', railRef: randomUUID() }));
     const vendors = new VendorService(db.sql, { entitlementOf: async () => ({ tierName: 'fixture', vendorSlots: 1 }) });
-    const commerce = new CommerceService(db.sql, vendors, ledger, { commissionBps: 500, now: () => new Date('2026-10-11T00:00:00Z') });
+    const commerce = new CommerceService(db.sql, vendors, marketLedgerOver(ledger), {
+      commissionBps: 500,
+      now: () => new Date('2026-10-11T00:00:00Z'),
+    });
     return { db, listingId: listing!.id, buyer, ledger, commerce };
   } catch (err) {
     await db.drop();

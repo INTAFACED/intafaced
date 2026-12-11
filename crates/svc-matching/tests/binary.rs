@@ -1,6 +1,3 @@
-//! The binary itself, as `index.ts` runs: started on a journal holding one resting order, against a stand-in NATS and
-//! with no `LEDGER_URL`, it replays the journal, fails the hold check closed, and listens; `/health`, `/ready` and
-//! `/metrics` answer from the live engine; SIGTERM drains it, it exits 0, and the journal's writer lock is free again.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -8,6 +5,8 @@
     clippy::indexing_slicing,
     reason = "a test: a failure is the point"
 )]
+
+use crate::spawned;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -64,19 +63,10 @@ fn fake_nats() -> u16 {
     port
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 fn clock() -> i64 {
     1_767_225_600_000
 }
 
-/// One GET: status, content type and body.
 fn get(port: u16, path: &str) -> Option<(u16, String, String)> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
@@ -130,7 +120,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
     }
 
     let nats = fake_nats();
-    let port = free_port();
     let mut child = Command::new(env!("CARGO_BIN_EXE_svc-matching"))
         .env_clear()
         .env("NODE_ENV", "test")
@@ -147,12 +136,13 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
         .env("MATCHING_JOURNAL_PATH", &path)
         .env("NATS_URL", format!("nats://127.0.0.1:{nats}"))
         .env("HTTP_HOST", "127.0.0.1")
-        .env("HTTP_PORT", port.to_string())
-        .env("LOG_LEVEL", "error")
-        .stdout(Stdio::null())
+        .env("HTTP_PORT", "0")
+        .env("LOG_LEVEL", "info")
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let port = spawned::bound_port(&mut child);
 
     let deadline = Instant::now() + Duration::from_secs(20);
     let health = loop {
@@ -186,7 +176,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
     assert!(body.get("metrics").is_some());
 
     let ready = get(port, "/ready").unwrap();
-    // With the custody switch off, `MATCHING_ENGINE_ENABLED` follows it off: readiness names the engine flag first.
     assert_eq!(ready.0, 503);
     assert_eq!(
         ready.2,
@@ -206,7 +195,6 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
         metrics.2
     );
 
-    // While it runs, the journal has one writer.
     assert!(FileJournal::open(&path).is_err());
 
     let pid = rustix::process::Pid::from_child(&child);
@@ -228,4 +216,67 @@ fn the_binary_replays_fails_the_hold_check_closed_serves_its_state_and_drains_on
         "the drain released the journal"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn start_on(port: &str, name: &str) -> std::process::Child {
+    let dir = std::env::temp_dir().join(format!("matching-port-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let nats = fake_nats();
+    Command::new(env!("CARGO_BIN_EXE_svc-matching"))
+        .env_clear()
+        .env("NODE_ENV", "test")
+        .env("SERVICE_NAME", "svc-matching")
+        .env(
+            "INTERNAL_SERVICE_SECRET",
+            "placeholder-matching-env-internal-secret-long",
+        )
+        .env("MATCHING_SNAPSHOT_EVERY", "0")
+        .env(
+            "MATCHING_OPERATOR_IDS",
+            "11111111-1111-4111-8111-111111111111,44444444-4444-4444-8444-444444444444",
+        )
+        .env("MATCHING_JOURNAL_PATH", dir.join("engine.ndjson"))
+        .env("NATS_URL", format!("nats://127.0.0.1:{nats}"))
+        .env("HTTP_HOST", "127.0.0.1")
+        .env("HTTP_PORT", port)
+        .env("LOG_LEVEL", "info")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// intafaced#11329: a port the test picked and let go can be taken by another before the binary binds it, and the
+/// binary exits "Address already in use". Given port 0 it binds a free one and its start-up line names it.
+#[test]
+fn a_taken_port_stops_the_binary_but_port_zero_listens_where_its_start_up_line_says() {
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken_port = taken.local_addr().unwrap().port();
+
+    let mut clash = start_on(&taken_port.to_string(), "taken");
+    let status = clash.wait().unwrap();
+    let mut err = String::new();
+    clash
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    assert_eq!(status.code(), Some(1), "{err}");
+    assert!(err.contains("Address already in use"), "{err}");
+
+    let mut child = start_on("0", "zero");
+    let port = spawned::bound_port(&mut child);
+    assert_ne!(port, taken_port);
+    let health = get(port, "/health");
+    child.kill().unwrap();
+    let _ = child.wait();
+    let (status, _, body) = health.expect("the binary answers on the port it logged");
+    assert_eq!(status, 200);
+    assert_eq!(
+        json::parse(&body).unwrap().get("service"),
+        Some(&Json::str("svc-matching"))
+    );
+    drop(taken);
 }

@@ -1,19 +1,8 @@
 import type { Sql } from 'postgres';
-import {
-  priceChoicesInputSchema,
-  priceChoicesSchema,
-  priceQuoteInputSchema,
-  priceQuoteSchema,
-  productListInputSchema,
-  productListSchema,
-} from '@intafaced/contracts/merchant-catalog';
-import { storeCreateInputSchema, storeListInputSchema, storeListSchema, storeSchema } from '@intafaced/contracts/merchant-stores';
-import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
-import { z } from 'zod';
+import { router } from '@intafaced/contracts/trpc';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
-import { ownMerchantRead } from '../own-merchant-read.js';
-import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
+import { teamMemberCheck } from '../team-member-write.js';
 import type { ProductImageRule } from './image-rules.js';
 import { MerchantStores } from '../stores/stores.js';
 import { ProductAvailabilities } from './availability.js';
@@ -40,24 +29,24 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+  PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from '@intafaced/contracts/pay-merchant-stores-procedures';
+import {
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
+} from '@intafaced/contracts/pay-merchant-stores-procedures';
 
 export interface CatalogMountDeps {
   readonly sql: Sql;
   readonly imageRule: ProductImageRule;
 }
 
-/**
- * `merchantCatalog.*`: the business's product catalogue and its prices (M-catalogue-01, M-catalogue-02,
- * M-adv-payments-core-20, the import, test catalogue, copy and availability of M-adv-payments-core-21) and its stores
- * (`merchantStores.*`, M-adv-org-access-05). The business is the caller's own, resolved
- * from the signed principal and never taken from the request. Reads take the merchant read scope; writes take
- * `pay:write`, or `pay:onboard` for an active member of a verified business (`teamMemberCheck`), and then the role
- * table (`products.manage`). Without a database every procedure refuses `pay.merchant_ops_unavailable`.
- */
 export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) {
   const catalog = deps ? new ProductCatalog(deps.sql, deps.imageRule) : null;
   const prices = deps ? new ProductPrices(deps.sql) : null;
@@ -70,18 +59,17 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
       throw new MerchantOpsError('pay.merchant_ops_unavailable', 'unavailable');
     return { catalog, prices, imports, copier, availability, stores, sql: deps.sql };
   };
-  const read = ownMerchantRead();
   const teamMember = teamMemberCheck(() => need().sql);
-  const write = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
     merchantCatalog: router({
       products: router({
-        list: read
-          .input(productListInputSchema)
-          .output(productListSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().catalog.list(await callerOf(ctx), input))),
+        list: mountRecord(
+          PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().catalog.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
         get: mountRecord(
           PAY_MERCHANT_CATALOG_PRODUCTS_GET,
           ({ ctx, input }) => wrapOps(async () => need().catalog.get(await callerOf(ctx), input.productId)),
@@ -144,14 +132,16 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
           ({ ctx, input }) => wrapOps(async () => need().prices.usage(await callerOf(ctx), input.priceId)),
           payRefusal,
         ),
-        choices: read
-          .input(priceChoicesInputSchema)
-          .output(priceChoicesSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().prices.choices(await callerOf(ctx), input))),
-        quote: read
-          .input(priceQuoteInputSchema)
-          .output(priceQuoteSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input))),
+        choices: mountRecord(
+          PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+          ({ ctx, input }) => wrapOps(async () => need().prices.choices(await callerOf(ctx), input)),
+          payRefusal,
+        ),
+        quote: mountRecord(
+          PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+          ({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input)),
+          payRefusal,
+        ),
       }),
       availability: router({
         get: mountRecord(
@@ -188,16 +178,17 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
         ),
       }),
     }),
-    // M-adv-org-access-05: the business's stores, where its products are sold (`merchantCatalog.availability`).
     merchantStores: router({
-      list: read
-        .input(storeListInputSchema)
-        .output(storeListSchema)
-        .query(({ ctx, input }) => wrapOps(async () => need().stores.list(await callerOf(ctx), input))),
-      create: write
-        .input(storeCreateInputSchema)
-        .output(z.object({ store: storeSchema, replayed: z.boolean() }).strict())
-        .mutation(({ ctx, input }) => wrapOps(async () => need().stores.create(await callerOf(ctx), input))),
+      list: mountRecord(
+        PAY_MERCHANT_STORES_LIST,
+        ({ ctx, input }) => wrapOps(async () => need().stores.list(await callerOf(ctx), input)),
+        payRefusal,
+      ),
+      create: mountRecord(
+        PAY_MERCHANT_STORES_CREATE,
+        ({ ctx, input }) => wrapOps(async () => need().stores.create(await callerOf(ctx), input)),
+        { refusalOf: payRefusal, checks: { teamMember } },
+      ),
       archive: mountRecord(
         PAY_MERCHANT_STORES_ARCHIVE,
         ({ ctx, input }) => wrapOps(async () => need().stores.setStatus(await callerOf(ctx), input.storeId, 'archived')),

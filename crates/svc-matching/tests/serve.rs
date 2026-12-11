@@ -1,20 +1,3 @@
-//! The `serve` slice's TypeScript tests, ported test for test: `health.router.test.ts`, `operation-latency.test.ts`,
-//! `metrics.test.ts` (through the server's routing), `replay-hold.test.ts` (the hold check, the startup publish and the
-//! ledger lookup), `replay-hold.boot-wrapper.test.ts`, `expiry-sweep.test.ts` and `shutdown.test.ts`, with `/ready`,
-//! which `index.ts` writes inline and no TypeScript test mounts.
-//!
-//! Not ported, and why:
-//! - `health.router.test.ts`'s halt-all and resume-all through the doors: those doors are the `venue` slice's. The
-//!   venue halt is read back from a journalled `halt_all` here instead, so `venueHalted` is still read live.
-//! - Its source check of `index.ts`, and `metrics.boot.e2e.test.ts`: they read the TypeScript entrypoint's text. Here
-//!   the door the binary serves keeps the scrape and the latency itself (`Door::metrics`, `MatchingDoor::decide`), so
-//!   there is no separate registration to forget.
-//! - `replay-hold.test.ts`'s "halts the market when the bad hold cannot be cancelled": it leaves an `in_flight` record
-//!   the journal never resolved, and a cold start stops on that (`PORT.md`: the `liquidity` slice's fence). The halt
-//!   is held here through a market in maintenance, where the pull's cancel is refused.
-//! - The startup publish tests' engine `startupSleep` is the same seam (`with_startup_sleep`).
-//! - `expiry-sweep.test.ts`'s "reports a failed pass and keeps running the next one" and the timer itself: the binary's
-//!   sweep is a loop over `expiry_tick` that logs a failed pass and goes on; the pass is tested here.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,14 +38,11 @@ const MAKER_ACCT: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const TAKER_ACCT: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const GTD: &str = "88888888-8888-4888-8888-888888888888";
 
-// ── harness ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 thread_local! {
     static TICK: Cell<i64> = const { Cell::new(0) };
     static NOW: Cell<i64> = const { Cell::new(0) };
 }
 
-/// `fixedClock`: one second later on every read, from 2026-01-01.
 fn ticking() -> i64 {
     TICK.with(|t| {
         t.set(t.get() + 1);
@@ -70,7 +50,6 @@ fn ticking() -> i64 {
     })
 }
 
-/// A clock the test moves.
 fn settable() -> i64 {
     NOW.with(Cell::get)
 }
@@ -111,13 +90,12 @@ fn order(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineO
 
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
 }
 
-/// A journal holding one resting buy of 1 at 100.
 fn resting_buy() -> MemoryJournal {
     let mut writer = engine_on(MemoryJournal::new());
     let r = writer
@@ -128,7 +106,6 @@ fn resting_buy() -> MemoryJournal {
     copy_journal(&writer)
 }
 
-/// A lookup that answers every read the same.
 struct Fixed(Result<Option<Hold>, HoldReadError>);
 
 impl ReplayHoldLookup for Fixed {
@@ -188,6 +165,7 @@ fn journal_kinds(engine: &MatchingEngine, kind: &str) -> Vec<Json> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some(kind))
         .map(|r| r.0.clone())
@@ -229,8 +207,6 @@ fn path<'a>(j: &'a Json, keys: &[&str]) -> &'a Json {
             .unwrap_or_else(|| panic!("no {k} in {}", at.compact()))
     })
 }
-
-// ── health.router.test.ts ─────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn health_on_a_fresh_engine_keeps_every_field_and_venue_halted_is_false() {
@@ -285,13 +261,10 @@ fn health_reads_the_venue_halt_live_from_the_engine() {
     let (_, halted) = get(&door, "/health");
     assert_eq!(halted.get("venueHalted"), Some(&Json::Bool(true)));
     assert!(matches!(halted.get("journalRecords"), Some(Json::Number(n)) if *n > 0.0));
-    // The board svc-execution and svc-ws read agrees.
     let (_, board) = get(&door, "/markets");
     assert_eq!(board.get("venueHalted"), halted.get("venueHalted"));
 }
 
-/// The `/health` body svc-edge's halt guard reads (`services/svc-edge/src/matching-health-contract.test.ts`), held to the
-/// fixtures that test reads: this door's real body, open and venue-halted, without its `metrics` (they move with time).
 #[test]
 fn health_bodies_edge_reads_are_the_fixtures_it_reads() {
     let body_of = |door: &MatchingDoor| {
@@ -328,7 +301,68 @@ fn health_bodies_edge_reads_are_the_fixtures_it_reads() {
     assert_eq!(body_of(&halted), fixture("health-venue-halted.json"));
 }
 
-// ── operation-latency.test.ts ─────────────────────────────────────────────────────────────────────────────────────
+/// #12973: every book write holds the engine's lock through its journal sync and its bus publish, and svc-edge reads
+/// `/health` before every new trade request with a 5 s limit, refusing it 503 `edge.venue_halt_unavailable` when the
+/// read fails. While a write holds the lock, `/health` still answers the venue halt, open and then halted by a live
+/// switch, from the engine's own flag and within the edge's limit; once the lock is free the full body is back.
+#[test]
+fn health_answers_the_venue_halt_while_a_book_write_holds_the_engine() {
+    use svc_matching::door::HEALTH_LOCK_WAIT;
+    use svc_matching::engine::venue::{Switch, SwitchCmd};
+
+    let door = Arc::new(door_over(engine_on(MemoryJournal::new()), ticking));
+    let while_held = |door: &Arc<MatchingDoor>| {
+        let engine = door.engine();
+        let (sent, answered) = std::sync::mpsc::channel();
+        let reader = Arc::clone(door);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let answer = get(&reader, "/health");
+            let _ = sent.send((started.elapsed(), answer));
+        });
+        let (elapsed, (status, body)) = answered.recv_timeout(Duration::from_secs(5)).expect(
+            "/health answers within the edge's 5 s read while a book write holds the engine",
+        );
+        drop(engine);
+        assert_eq!(status, 200);
+        assert!(
+            elapsed >= HEALTH_LOCK_WAIT,
+            "it waited for the lock first: {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "inside the edge's 5 s read: {elapsed:?}"
+        );
+        body
+    };
+
+    let open = while_held(&door);
+    assert_eq!(
+        open.compact(),
+        r#"{"ok":true,"service":"svc-matching","venueHalted":false,"engineBusy":true}"#
+    );
+
+    let halted = door.engine().switch(
+        Switch::HaltAll,
+        "",
+        &SwitchCmd {
+            operator_id: Some("ops-1".to_owned()),
+            confirm_operator_id: Some("ops-2".to_owned()),
+            evidence: Some("incident-42".to_owned()),
+            ..SwitchCmd::default()
+        },
+    );
+    assert!(halted.unwrap().accepted);
+    assert_eq!(
+        while_held(&door).compact(),
+        r#"{"ok":true,"service":"svc-matching","venueHalted":true,"engineBusy":true}"#
+    );
+
+    let (_, full) = get(&door, "/health");
+    assert_eq!(path(&full, &["venueHalted"]).compact(), "true");
+    assert!(full.get("engineBusy").is_none(), "{}", full.compact());
+    assert!(matches!(path(&full, &["restingOrders"]), Json::Number(_)));
+}
 
 #[test]
 fn a_fresh_engine_has_timed_nothing_counts_0_and_no_percentile_never_0_ms() {
@@ -474,8 +508,6 @@ fn the_bounds_are_the_scrape_buckets_in_whole_milliseconds() {
     assert_eq!(rounded, bounds_ms());
 }
 
-// ── /ready ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn ready_answers_503_while_the_engine_is_off_or_admission_is_closed_and_200_with_the_market_count_otherwise()
  {
@@ -501,8 +533,6 @@ fn ready_answers_503_while_the_engine_is_off_or_admission_is_closed_and_200_with
         )
     );
 }
-
-// ── metrics.test.ts, through the server's routing ─────────────────────────────────────────────────────────────────
 
 #[test]
 fn metrics_is_mounted_with_the_prometheus_content_type_and_counts_every_reply_under_local() {
@@ -534,15 +564,12 @@ fn metrics_is_mounted_with_the_prometheus_content_type_and_counts_every_reply_un
     );
     assert!(!after.contains("secret"), "no query string reaches a label");
     assert!(app.wire.metrics().size() > 0);
-    // The door's own /health and /ready, not the server's fixed ones.
     let health = app.route("GET", "/health", &[], "", "req-4");
     assert!(health.body.contains("\"admissionOpen\":true"));
     let ready = app.route("GET", "/ready", &[], "", "req-5");
     assert_eq!(ready.body, r#"{"ready":true,"sequence":0}"#);
     assert!(Door::metrics(&app.wire).is_some());
 }
-
-// ── replay-hold.test.ts: the hold check ───────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn pulls_a_resting_order_whose_hold_is_gone_and_never_matches_it() {
@@ -577,7 +604,6 @@ fn pulls_a_resting_order_whose_hold_is_gone_and_never_matches_it() {
     assert_eq!(resting_ids(&b.engine), [TAKER]);
 }
 
-/// A bus the test can read after the engine owns it.
 #[derive(Clone, Default)]
 struct SharedBus(Arc<Mutex<Vec<Published>>>);
 
@@ -678,7 +704,7 @@ fn opens_an_unchanged_book_when_every_resting_hold_covers_the_remaining_size() {
 
 fn copy_journal_of(journal: &MemoryJournal) -> MemoryJournal {
     let mut copy = MemoryJournal::new();
-    for r in journal.read() {
+    for r in journal.read().unwrap() {
         copy.append(&JournalCommand(r.0.clone())).unwrap();
     }
     copy
@@ -687,7 +713,6 @@ fn copy_journal_of(journal: &MemoryJournal) -> MemoryJournal {
 #[test]
 fn keeps_a_resting_futures_order_whose_margin_pot_holds_anything_margin_is_not_compared_with_notional()
  {
-    // Far below price × quantity: it is margin, not the order's value.
     let b = boot(
         resting_buy(),
         &mut Fixed(Ok(Some(Hold::FuturesMargin("5".to_owned())))),
@@ -742,7 +767,6 @@ fn keeps_the_market_closed_when_the_hold_service_is_unreachable() {
     assert_eq!(crossed.rejected.unwrap().code, "hold_check_unreachable");
     assert!(crossed.fills.is_empty());
     assert_eq!(resting_ids(&b.engine), [REST]);
-    // The door answers the same: /ready 503 with the reason, /health with it.
     let door = door_over(b.engine, ticking);
     assert_eq!(get(&door, "/ready").0, 503);
     let (_, health) = get(&door, "/health");
@@ -782,7 +806,6 @@ fn an_empty_book_opens_with_the_ledger_unwired() {
 
 #[test]
 fn halts_the_market_when_the_bad_hold_cannot_be_cancelled() {
-    // The pull's cancel is refused while the market is in maintenance: the market is then held halted.
     let mut journal = resting_buy();
     journal
         .append(&JournalCommand(Json::obj([
@@ -848,7 +871,6 @@ fn sizes_a_buy_hold_as_ceil_price_times_remaining_and_a_sell_hold_as_remaining()
         Some(parse_amount("2.5").unwrap())
     );
     assert_eq!(required_hold_amount(&subject(Side::Buy, "1", None)), None);
-    // Ceil, not half-up: the smallest unit over is still a unit.
     assert_eq!(
         required_hold_amount(&subject(Side::Buy, "0.000000000000000001", Some("0.5"))),
         Some(Amount::UNIT)
@@ -895,9 +917,6 @@ fn the_hold_check_reads_every_resting_order_by_market_then_sequence() {
     assert_eq!(g.checked, 3);
 }
 
-// ── replay-hold.test.ts: the startup publish ──────────────────────────────────────────────────────────────────────
-
-/// A journal whose replay prints one fill.
 fn filled_journal() -> MemoryJournal {
     let mut writer = engine_on(MemoryJournal::new());
     writer
@@ -920,7 +939,6 @@ fn filled_journal() -> MemoryJournal {
     copy_journal(&writer)
 }
 
-/// The first fill's publish times out once; the stream deduplicates by message id.
 #[derive(Clone, Default)]
 struct DedupingTimeoutOnce {
     attempts: Arc<Mutex<Vec<String>>>,
@@ -1012,8 +1030,6 @@ fn a_live_publish_after_the_boot_takes_no_startup_retry() {
     assert!(r.is_err());
     assert_eq!(*bus.0.lock().unwrap(), 1);
 }
-
-// ── replay-hold.test.ts: the ledger lookup ────────────────────────────────────────────────────────────────────────
 
 struct Ledger<F: Fn(&str, &str) -> Result<Vec<BalanceRow>, String>>(F);
 
@@ -1144,8 +1160,6 @@ fn the_balances_wire_keeps_each_purpose_and_refuses_a_body_that_does_not_read() 
     );
 }
 
-// ── replay-hold.boot-wrapper.test.ts ──────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn through_the_boot_a_pulled_order_leaves_its_market_open() {
     for (holds, verdict) in [
@@ -1163,8 +1177,6 @@ fn through_the_boot_a_pulled_order_leaves_its_market_open() {
         assert_eq!(b.engine.resting_order_count(), 0);
     }
 }
-
-// ── expiry-sweep.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
 
 fn rest_gtd(engine: &mut MatchingEngine) {
     let mut o = order(GTD, "desk", Side::Buy, "0.001", "100");
@@ -1186,7 +1198,6 @@ fn expires_a_due_gtd_rest_in_a_quiet_market_with_no_later_order_and_publishes_th
  {
     let bus = SharedBus::default();
     let mut engine = gtd_engine(bus.clone());
-    // Not due yet: the pass runs and the order stays.
     engine.expiry_tick().unwrap();
     assert_eq!(resting_ids(&engine), [GTD]);
     let cancels = |b: &SharedBus| -> Vec<(Json, Json)> {
@@ -1258,8 +1269,6 @@ fn the_sweep_refuses_without_the_engine_clock() {
     assert_eq!(r.rejected.unwrap().code, "engine_clock_missing");
 }
 
-// ── shutdown.test.ts ──────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_drain_disables_the_engine_and_dropping_the_door_releases_the_journal_lock() {
     let dir = std::env::temp_dir().join(format!("matching-shutdown-{}", std::process::id()));
@@ -1277,7 +1286,6 @@ fn the_drain_disables_the_engine_and_dropping_the_door_releases_the_journal_lock
         spread_fills: true,
     });
     let door = door_over(engine, ticking);
-    // While the process holds the journal, a second writer is refused.
     assert!(FileJournal::open(&path).is_err());
     door.engine().set_enabled(false);
     assert!(!door.engine().is_enabled());

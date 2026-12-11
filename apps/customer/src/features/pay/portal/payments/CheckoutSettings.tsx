@@ -24,7 +24,6 @@ import { ReceivingWallet } from './ReceivingWallet';
 import type { CheckoutSettings } from './schemas';
 import { walletCopy } from './wallet-copy';
 
-/** `/pay/checkout`: the checkout profile as the service holds it now, and a way for the owner to add a new one. */
 function CheckoutSettingsPage({
   portal,
   merchantId,
@@ -57,14 +56,13 @@ export function CheckoutSettingsView({
   retry: () => void;
   merchantId: string;
   authority: PayBusinessAuthority | null;
-  /** Reads and saves the checkout look. Without it (a static preview) that section is left out. */
   portal?: PortalApi;
 }) {
   return (
     <>
       {portal && <CheckoutLook portal={portal} id={SECTION.look} />}
       {portal && <CheckoutMethods portal={portal} ids={{ methods: SECTION.methods, preview: SECTION.preview }} />}
-      {portal && <ReceivingWallet portal={portal} id={SECTION.wallet} />}
+      {portal && <ReceivingWallet portal={portal} merchantId={merchantId} id={SECTION.wallet} />}
       <Section id={SECTION.current} title={c.t('cs_currentTitle')} description={c.t('cs_currentBody')}>
         <Gate resource={settings} retry={retry} rows={3}>
           {(s) =>
@@ -98,7 +96,6 @@ export function CheckoutSettingsView({
   );
 }
 
-/** Where the page's index links to. */
 const SECTION = {
   look: 'checkout-look',
   methods: 'checkout-methods',
@@ -108,7 +105,6 @@ const SECTION = {
   add: 'checkout-add',
 };
 
-/** `/pay/checkout` on the settings template: the index of its parts, what it means, and the page for the account. */
 export function CheckoutSettingsRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return (
     <SettingsRoom

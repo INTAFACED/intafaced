@@ -1,9 +1,4 @@
-import './position-mode.js';
-import { PositionService } from '../controls/test-admission.js';
-/**
- * Futures desk doors: partial close, flatten, reduce-only, margin summary,
- * position mode, and clientOpenId lookup. H8a PG-hard.
- */
+import { PositionService, layeredPositionService } from '../controls/test-admission.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,18 +10,23 @@ import {
   MemoryLedger,
   add,
   formatAmount,
+  insuranceFund,
   parseAmount as amt,
+  positionCollateralAccount,
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
-import { FuturesError } from './position-service.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { readTradePlanes } from './plane-capabilities.js';
+import { withPositionModeOpen } from './position-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -58,16 +58,10 @@ const BOB = '22222222-2222-4222-8222-222222222222';
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 
-/** A trader who is not asserted on anywhere: the loser whose realised loss fills the clearing pot. */
 const POT_LOSER = '99999999-9999-4999-8999-999999999999';
 
-/**
- * Fund the clearing pot (`futuresLossSink`, the account losers pay into and
- * winners are paid from) the way it fills in production: a loser's deposit,
- * margin lock and realised loss.
- */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -85,15 +79,6 @@ async function fundClearingPot(
     }),
   );
 }
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('futures desk money', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -147,7 +132,7 @@ describe('futures desk money', () => {
     `;
     ledger = new MemoryLedger();
     marks = memoryMarkBook();
-    positions = new PositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -189,6 +174,46 @@ describe('futures desk money', () => {
     feed('51000');
     const full = await positions.close(ALICE, other.id!);
     expect(full.realizedPnl).toBe('1000');
+  });
+
+  it('partial close at a loss exceeding slice margin draws position margin before insurance and updates margin_current (#12393)', async () => {
+    const seed = amt('5000');
+    await ledger.post(recipes.deposit({ userId: POT_LOSER, assetId: 'USDT', amount: seed, rail: 'test', railRef: 'ins-seed' }));
+    await ledger.post(
+      recipes.feeCharge({
+        chargeId: 'ins-fee',
+        userId: POT_LOSER,
+        module: 'trade',
+        mode: 'asset',
+        assetId: 'USDT',
+        amount: seed,
+      }),
+    );
+    await ledger.post(recipes.futuresInsuranceTopup({ topupId: 'ins-topup', assetId: 'USDT', amount: seed }));
+    expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('5000');
+
+    feed('1000');
+    const pos = await openAlice('desk-deep-loss', { size: amt('10') });
+    expect(pos.initialMargin).toBe('1000');
+    const availAfterOpen = await availableUsdt();
+
+    feed('850');
+    const partial = await positions.closeQuantity(ALICE, pos.id!, { quantity: amt('5'), clientCloseId: 'desk-deep-loss-1' });
+    expect(partial.realizedPnl).toBe('-750');
+    expect(partial.contracts).toBe('5');
+    expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('5000');
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('250');
+    expect(await availableUsdt()).toBe(availAfterOpen);
+    const [afterPartial] = await sql<{ margin_current: string }[]>`
+      SELECT margin_current::text FROM trade.positions WHERE id = ${pos.id}
+    `;
+    expect(formatAmount(amt(afterPartial!.margin_current))).toBe('250');
+
+    feed('1000');
+    await positions.closeQuantity(ALICE, pos.id!, { quantity: amt('5'), clientCloseId: 'desk-deep-loss-2' });
+    expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('5000');
+    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('0');
+    expect(await availableUsdt()).toBe(formatAmount(add(amt(availAfterOpen), amt('250'))));
   });
 
   it('replays a clientCloseId without a second post, and a failed ledger post rolls the row back', async () => {

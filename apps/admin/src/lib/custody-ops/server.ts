@@ -1,7 +1,6 @@
 import 'server-only';
 import { custodyApproverViewSchema, custodyTaskViewSchema } from '@intafaced/contracts/custody-approval-tasks';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -21,13 +20,10 @@ import {
   PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
-/**
- * Custody approval tasks, read and decided as the signed-in founder. `founderAdmin.custody.*` is behind svc-pay's own founder
- * authority: the service checks the caller is a live founder, records which one, and decides whether they are a registered
- * approver. This console adds no authority and holds no quorum or approver list of its own.
- */
 const LABELS: PartLabels = {
   service: 'svc-pay',
   forbiddenMessage: 'svc-pay did not accept your founder session for this read.',
@@ -74,15 +70,13 @@ export async function loadTask(ctx: FounderCallContext, taskId: string): Promise
   return founderRecordCall(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET, { taskId });
 }
 
-/** One decision. Approve and reject name the fingerprint the approver read; cancel is the initiator's own. */
-export async function decideTask(
-  ctx: FounderCallContext,
-  decision: Decision,
-  taskId: string,
-  payloadHash: string | null,
-): Promise<FounderCallResult<CustodyTask>> {
+export type DecisionAsk = { decision: Extract<Decision, 'cancel'> } | { decision: Exclude<Decision, 'cancel'>; payloadHash: string };
+
+export async function decideTask(ctx: FounderCallContext, ask: DecisionAsk, taskId: string): Promise<FounderCallResult<CustodyTask>> {
   const read = parseWith(custodyTaskViewSchema);
-  if (decision === 'cancel') return founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL, { taskId }, read);
-  const choice: 'approve' | 'reject' = decision;
-  return founderCall(ctx, 'pay', `founderAdmin.custody.tasks.${choice}`, 'POST', { taskId, payloadHash }, read);
+  if (ask.decision === 'cancel') return founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL, { taskId }, read);
+  const choice: 'approve' | 'reject' = ask.decision;
+  return choice === 'approve'
+    ? founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE, { taskId, payloadHash: ask.payloadHash }, read)
+    : founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT, { taskId, payloadHash: ask.payloadHash }, read);
 }

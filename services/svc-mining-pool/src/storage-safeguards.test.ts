@@ -5,14 +5,11 @@ import { serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { handleSubmitSharePost, submitShare } from './submit-share.js';
 import { payWindow } from './epoch-jobs.js';
 
-// Synthetic IDs and terms exercise storage only; these are not published emissions.
 const SECRET = 'test-internal-service-secret-32ch!!';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const base = { windowId: 'w', assetId: 'IFC', epoch: 7, reward: '10', feeBps: 100, shares: [{ shareId: 'a', minerId: ALICE, weight: 1n }] };
 const migration = (name: string) => readFileSync(new URL(`../drizzle/${name}`, import.meta.url), 'utf8');
 const initial = migration('0000_mining_pool_init.sql');
-// Shares now name their worker (0003) and carry their proof of work and mode (0004), so ingest needs the worker table (0002). 0001 stays out of the base so the tests
-// below still upgrade populated pre-0001 data to it and reverse it.
 const workers = [migration('0002_mining_reads.sql'), migration('0003_share_workers.sql'), migration('0004_pow_solo.sql')];
 
 describe('native mining storage safeguards', () => {
@@ -102,9 +99,9 @@ describe('native mining storage safeguards', () => {
       fee_bps: null,
     });
     expect((await db.sql`SELECT weight FROM mining_pool.shares WHERE share_id = 'blank'`)[0]).toEqual({ weight: null });
-    const ledger = { post: vi.fn() };
+    const ledger = { postRecipe: vi.fn() };
     await expect(payWindow(db.sql, ledger, 'blank')).rejects.toThrow('mining.emission_unpublished');
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
     await expect(
       db.sql.begin(async (tx) => {
         await tx.unsafe(down);
@@ -131,12 +128,12 @@ describe('native mining storage safeguards', () => {
       const blank = { windowId: 'fresh', assetId: 'IFC', shares: [{ shareId: 'fresh', minerId: ALICE, weight: '2' }] };
       expect((await post(blank, fresh.sql)).body).toMatchObject({ accepted: true, epoch: null, amount: null });
       expect((await fresh.sql`SELECT weight::text AS weight FROM mining_pool.shares`)[0]).toEqual({ weight: '2' });
-      const ledger = { post: vi.fn() };
+      const ledger = { postRecipe: vi.fn() };
       await expect(payWindow(fresh.sql, ledger, 'fresh')).rejects.toThrow('mining.emission_unpublished');
       await fresh.sql`INSERT INTO mining_pool.windows (window_id, epoch, asset_id, reward, fee_bps) VALUES ('weighted', 1, 'IFC', 10, 100)`;
       await fresh.sql`INSERT INTO mining_pool.shares (share_id, window_id, miner_id, weight) VALUES ('weighted', 'weighted', ${ALICE}, null)`;
       await expect(payWindow(fresh.sql, ledger, 'weighted')).rejects.toThrow('mining.emission_unpublished');
-      expect(ledger.post).not.toHaveBeenCalled();
+      expect(ledger.postRecipe).not.toHaveBeenCalled();
       await expect(
         fresh.sql`INSERT INTO mining_pool.windows (window_id, asset_id, reward, fee_bps) VALUES ('zero', 'IFC', 0, null)`,
       ).rejects.toThrow();

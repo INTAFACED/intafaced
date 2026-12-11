@@ -1,10 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * PTX-M26-R05 — follower pause / stop / detach.
- *
- * Pause stops new mirrors immediately. None of these doors invent a flatten.
- * Missing follow id refuses. Leader cannot force-resume.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -21,7 +15,7 @@ const SECRET = 'copy-pause-stop-detach-edge-secret-32b';
 const FOLLOWER = '11111111-1111-4111-8111-111111111111';
 const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
 
@@ -83,7 +77,6 @@ function wiredCopy(placeFollowerOrder: PlaceFollowerOrderPort, store: MemoryCopy
   });
 }
 
-/** Counts saves, so a refused control can be shown to save nothing. */
 class CountingStore extends MemoryCopyFollowStore {
   saves = 0;
   override async saveFollow(...args: Parameters<MemoryCopyFollowStore['saveFollow']>): Promise<void> {

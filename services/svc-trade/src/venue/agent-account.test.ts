@@ -20,9 +20,6 @@ import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-// J-agents-21 #1 #3 #4 #5 #13 #14 at the service, against the TEST venue simulator over loopback HTTP (every figure is
-// TEST). The person's wallet is a fixed TEST key signing the venue's own EIP-712 payloads.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c1';
 const principal = {
@@ -117,8 +114,8 @@ describe('the agent account on the TEST venue', () => {
       stepUp: su.check,
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      // Set so perpetual market opens are allowed under the slippage cap rule (J-derivatives-02 #5).
       slippageCapBps: 50,
+      closeSlippageBps: 1000,
       now: () => new Date(),
     });
     accounts = new AgentAccounts({
@@ -133,12 +130,10 @@ describe('the agent account on the TEST venue', () => {
   let topUps = 0;
   beforeEach(() => {
     build();
-    // Every test funds its own accounts from the same TEST wallet: a fresh TEST 1000 USDC each time.
     topUps += 1;
     sim.deposit(main(), 'USDC', a('1000'), `deposit:test:agent-account:top-up:${topUps}`);
   });
 
-  /** Sign and send every action the account asks for, as the person's wallet, until nothing is next. */
   async function signAll(view: AgentAccountView): Promise<AgentAccountView> {
     let v = view;
     for (let i = 0; v.next && i < 5; i += 1)
@@ -159,14 +154,11 @@ describe('the agent account on the TEST venue', () => {
   });
 
   it("#3: the agent permission's reach is told before anything is signed: the TEST venue keeps it to the agent account", async () => {
-    // Read with the terms, before the person presses Create, and on the account the create answers before its first
-    // signature.
     expect((await accounts.terms()).agentPermission).toEqual({ venue: sim.venue.displayName, reach: 'own_account_only' });
     let v = await create200();
     expect(v.next?.step).toBe('open_sub_account');
     expect(v.agentPermission).toEqual({ venue: sim.venue.displayName, reach: 'own_account_only' });
     v = await signAll(v);
-    // What the venue declared is what it does: the permission is on the agent account and not on the main account.
     const sub = { ...main(), subAccount: v.subAccount };
     expect((await sim.agents(sub)).value.map((x) => x.address)).toEqual([v.agentAddress]);
     expect((await sim.agents(main())).value.map((x) => x.address)).not.toContain(v.agentAddress);
@@ -188,6 +180,7 @@ describe('the agent account on the TEST venue', () => {
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => new Date(),
     });
     accounts = new AgentAccounts({
@@ -202,6 +195,44 @@ describe('the agent account on the TEST venue', () => {
     expect((await create200()).agentPermission.reach).toBe('owner_accounts');
   });
 
+  it("#3: the move in names the venue's own asset where it declares one (Hyperliquid: USDC-PERP); the cap stays in USDC", async () => {
+    const perpOnly = () =>
+      HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
+        (real) =>
+          new Proxy(real, {
+            get: (t, p, r) => (p === 'venue' ? { ...real.venue, subAccountTransferAssets: { USDC: 'USDC-PERP' } } : Reflect.get(t, p, r)),
+          }),
+      );
+    door = new UserVenueDoor({
+      connect: perpOnly,
+      appEnv: 'test',
+      store: actions,
+      stepUp: su.check,
+      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+    });
+    accounts = new AgentAccounts({
+      door,
+      store: new InMemoryAgentAccountStore(),
+      stepUp: su.check,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(),
+    });
+    const accountId = id();
+    let v = await create200(accountId);
+    for (let i = 0; v.next && v.next.step !== 'move_in' && i < 3; i += 1) {
+      v = await accounts.submit(principal, accountId, v.next.actionKey, await sign(v.next.prepared));
+    }
+    expect(v.next?.step).toBe('move_in');
+    expect(v.next?.prepared.intent).toMatchObject({ kind: 'sub_account_transfer', asset: 'USDC-PERP', direction: 'into_sub_account' });
+    expect(v.asset).toBe('USDC');
+    expect(formatAmount(v.room)).toBe('50');
+  });
+
   it('#3: terms still answer when the venue cannot be read, with the reach not known', async () => {
     door = new UserVenueDoor({
       connect: () => HttpUserVenue.connect({ baseUrl: 'http://127.0.0.1:1', timeoutMs: 500 }),
@@ -211,6 +242,7 @@ describe('the agent account on the TEST venue', () => {
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => new Date(),
     });
     accounts = new AgentAccounts({
@@ -230,7 +262,6 @@ describe('the agent account on the TEST venue', () => {
     const mainBefore = await usdc(main());
     const accountId = id();
     let v = await create200(accountId);
-    // Step-up names exactly the account, venue account, asset, cap and funding.
     expect(su.calls).toHaveLength(1);
     expect(su.calls[0]).toMatchObject({
       scope: 'trade.step_up.venue.agentAccount',
@@ -254,7 +285,6 @@ describe('the agent account on the TEST venue', () => {
     expect(formatAmount(v.cap)).toBe('200');
     expect(formatAmount(v.netFunding)).toBe('150');
     expect(formatAmount(v.room)).toBe('50');
-    // The agent permission is the derived key's, on the sub-account only.
     const agentAddress = agentAddressFor('intafaced unit TEST agent key seed', USER, accountId);
     expect((await sim.agents(sub)).value.map((x) => x.address)).toEqual([agentAddress]);
     expect((await sim.agents(main())).value.map((x) => x.address)).not.toContain(agentAddress);
@@ -276,23 +306,19 @@ describe('the agent account on the TEST venue', () => {
   it('#3: a rejected signature moves nothing and makes no account', async () => {
     const mainBefore = await usdc(main());
     const subsBefore = (await sim.subAccounts(main())).value.length;
-    // Rejected at the first signature: never submitted, then abandoned.
     const first = await create200();
     expect(first.next?.step).toBe('open_sub_account');
     const gone = await accounts.abandon(principal, first.accountId);
     expect(gone.status).toBe('abandoned');
     expect(gone.next).toBeNull();
-    // No account: none is listed.
     expect(await accounts.list(principal)).toEqual([]);
     expect((await sim.subAccounts(main())).value).toHaveLength(subsBefore);
     expect(await usdc(main())).toBe(mainBefore);
-    // Its prepared action can never be sent afterwards.
     await expect(
       accounts.submit(principal, first.accountId, first.next!.actionKey, await sign(first.next!.prepared)),
     ).rejects.toMatchObject({
       code: 'agents.account_not_open',
     });
-    // Rejected at the move: the sub-account was opened empty and the agent approved, but nothing moved; no account opens.
     let v = await create200();
     for (let i = 0; v.next && v.next.step !== 'move_in' && i < 5; i += 1)
       v = await accounts.submit(principal, v.accountId, v.next.actionKey, await sign(v.next.prepared));
@@ -302,7 +328,6 @@ describe('the agent account on the TEST venue', () => {
     expect(await usdc(main())).toBe(mainBefore);
     expect(await usdc({ ...main(), subAccount: v.subAccount })).toBe(a('0'));
     expect((await accounts.list(principal)).filter((x) => x.status === 'open')).toEqual([]);
-    // The sub-account the venue opened stays listed, ended, so the person sees it.
     expect((await accounts.list(principal)).map((x) => [x.accountId, x.status])).toEqual([[v.accountId, 'abandoned']]);
   });
 
@@ -315,11 +340,9 @@ describe('the agent account on the TEST venue', () => {
     expect(e.code).toBe('agents.account_cap_exceeded');
     expect(e.detail).toEqual({ room: '50' });
     expect(e.message).toContain('50 USDC of room');
-    // The wallet was never asked: no action is stored under the move's key, and no move was kept.
     expect(await actions.find(USER, `agent:move:${moveId}`)).toBeNull();
     expect((await accounts.advance(principal, v.accountId)).moves).toHaveLength(1);
     expect({ main: await usdc(main()), sub: await usdc(sub) }).toEqual(before);
-    // Within the room, it is prepared for the wallet.
     const ok = await accounts.fund(principal, v.accountId, { moveId: id(), amount: '50' });
     expect(ok.next?.step).toBe('move_in');
     expect(formatAmount(ok.room)).toBe('0');
@@ -331,7 +354,6 @@ describe('the agent account on the TEST venue', () => {
     expect(e.code).toBe('agents.account_cap_above_ceiling');
     expect(e.detail).toEqual({ ceiling: '500' });
     expect(formatAmount((await accounts.advance(principal, v.accountId)).cap)).toBe('200');
-    // At create too.
     const c = await refusedAs(
       accounts.create(principal, { accountId: id(), owner, asset: 'USDC', cap: '600', fund: '1', stepUpApprovalId: 'x' }),
     );
@@ -345,10 +367,8 @@ describe('the agent account on the TEST venue', () => {
     const set = await accounts.setLimits(principal, v.accountId, { maxOrderNotional: '50', maxLeverage: '2', maxDailyLoss: '25' });
     expect(set.limits).toEqual({ maxOrderNotional: a('50'), maxLeverage: '2', maxDailyLoss: a('25') });
     expect(formatAmount(set.cap)).toBe('200');
-    // A cap left out stays as it was.
     const one = await accounts.setLimits(principal, v.accountId, { maxLeverage: '3' });
     expect(one.limits).toEqual({ maxOrderNotional: a('50'), maxLeverage: '3', maxDailyLoss: a('25') });
-    // Setting them moves nothing and asks the wallet for nothing.
     expect(one.next).toBeNull();
     expect(one.moves).toHaveLength(1);
   });
@@ -398,19 +418,16 @@ describe('the agent account on the TEST venue', () => {
     const asked = await accounts.fund(principal, v.accountId, { moveId, amount: '20' });
     expect(asked.next?.actionKey).toBe(`agent:move:${moveId}`);
     const signature = await sign(asked.next!.prepared);
-    sim.switches.loseAnswers = 1; // applied, then answered as not definite
+    sim.switches.loseAnswers = 1;
     const lost = await accounts.submit(principal, v.accountId, `agent:move:${moveId}`, signature);
-    // Read back by the signed nonce: the venue's record shows it, so it is done, and nothing more is asked.
     expect(lost.moves.find((m) => m.moveId === moveId)?.state).toBe('done');
     expect(lost.next).toBeNull();
-    // A double press of the same move (same id) and a re-send of the same bytes move nothing more.
     await accounts.fund(principal, v.accountId, { moveId, amount: '20' });
     await expect(accounts.submit(principal, v.accountId, `agent:move:${moveId}`, signature)).rejects.toMatchObject({
       code: 'agents.account_not_open',
     });
     await door.submit(principal, `agent:move:${moveId}`, signature, { agentAccount: true });
     expect(await usdc(sub)).toBe(before + a('20'));
-    // The same move id with other terms is refused.
     await expect(accounts.fund(principal, v.accountId, { moveId, amount: '21' })).rejects.toMatchObject({
       code: 'agents.account_key_reused',
     });
@@ -428,8 +445,6 @@ describe('the agent account on the TEST venue', () => {
   it('#13 #14: close is refused naming the open perp; closed perp, balance moved back, the account closes', async () => {
     const v = await signAll(await create200());
     const sub: UserVenueAccount = { ...main(), subAccount: v.subAccount };
-    // A TEST perp on the sub-account, opened by the person's own wallet through the door (the assistant's orders are a
-    // later piece): builder fee approved and leverage set on the sub-account first.
     const run = async (intent: Parameters<UserVenueDoor['prepare']>[1]['intent'], actionKey: string | null = null) => {
       const p = await door.prepare(principal, {
         owner,
@@ -524,7 +539,6 @@ describe('the agent account on the TEST venue', () => {
 
   it('a close and a move asked at once: the close is judged under the same lock, so a move is never left on a closed account', async () => {
     const v = await signAll(await create200());
-    // Empty it first, so the close could pass.
     let back = await accounts.withdraw(principal, v.accountId, { moveId: id(), amount: '150' });
     back = await accounts.submit(principal, v.accountId, back.next!.actionKey, await sign(back.next!.prepared));
     const [fund, close] = await Promise.allSettled([
@@ -544,7 +558,6 @@ describe('the agent account on the TEST venue', () => {
     ).rejects.toMatchObject({
       code: 'scope.interactive_only',
     });
-    // Nor raise its own caps (#16).
     const v = await signAll(await create200());
     await expect(accounts.setLimits(keyPrincipal, v.accountId, { maxLeverage: '5' })).rejects.toMatchObject({
       code: 'scope.interactive_only',
@@ -591,7 +604,6 @@ describe('the agent account on the TEST venue', () => {
     it('opens one and moves into and out of it, each signed by the wallet on the main account; the venue records the move with its time', async () => {
       const name = `TEST own ${id()}`;
       const asked = await createOwn(name);
-      // A double press is the stored action: one wallet prompt.
       expect((await createOwn(name)).reused).toBe(true);
       const sent = await door.submit(principal, asked.actionKey, await sign(asked.prepared));
       const sub = (sent.outcome as { venueRef: string }).venueRef;
@@ -607,7 +619,6 @@ describe('the agent account on the TEST venue', () => {
       const record = (await sim.transfer(main(), into.prepared.nonce)).value!;
       expect(record).toMatchObject({ subAccount: sub, direction: 'into_sub_account', asset: 'USDC', amount: a('120'), status: 'done' });
       expect(record.settledAt).toBeInstanceOf(Date);
-      // Re-sent, the same bytes: the venue's first answer, nothing moves twice.
       await door.submit(principal, into.actionKey, await sign(into.prepared));
       expect(await usdc(subAccount())).toBe(a('120'));
       const out = await moveOwn(sub, '20', `own:move:${owner}:${id()}`, 'out_of_sub_account');
@@ -622,7 +633,6 @@ describe('the agent account on the TEST venue', () => {
       const moveKey = `own:move:${owner}:${id()}`;
       await expect(moveOwn(agentSub, '10', moveKey)).rejects.toMatchObject({ code: 'trade.venue_sub_account_not_own' });
       expect(await actions.find(USER, moveKey)).toBeNull();
-      // Nor one the venue never opened for this person at all.
       await expect(moveOwn('0x00000000000000000000000000000000000000ab', '10', `own:move:${owner}:${id()}`)).rejects.toMatchObject({
         code: 'trade.venue_sub_account_not_own',
       });
@@ -641,7 +651,6 @@ describe('the agent account on the TEST venue', () => {
         await expect(movePosition(v.subAccount!, direction, moveKey)).rejects.toMatchObject({ code: 'trade.venue_sub_account_not_own' });
         expect(await actions.find(USER, moveKey)).toBeNull();
       }
-      // A sub-account opened as the person's own passes that check: the venue is then asked, and this one moves no position.
       const own = await openOwn(`TEST own ${id()}`);
       await expect(movePosition(own, 'into_sub_account', `position-move:${owner}:${id()}`)).rejects.toMatchObject({
         refusal: { code: 'not_offered', detail: `${sim.venue.displayName} moves no open position between accounts` },
@@ -669,7 +678,6 @@ describe('the agent account on the TEST venue', () => {
         }),
       ).rejects.toMatchObject({ code: 'trade.venue_own_key_misused' });
       const sub = await openOwn(`TEST other ${id()}`);
-      // A move into your own sub-account under an own:sub-account key (the wrong one of the two), or under a plain key.
       await expect(moveOwn(sub, '1', `own:sub-account:${owner}:wrong`)).rejects.toMatchObject({ code: 'trade.venue_agent_account_only' });
       await expect(moveOwn(sub, '1', `move:${owner}:${id()}`)).rejects.toMatchObject({ code: 'trade.venue_agent_account_only' });
     });

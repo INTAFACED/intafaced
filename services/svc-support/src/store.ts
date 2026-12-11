@@ -28,95 +28,41 @@ import { checkTransition, isTerminal } from './lifecycle.js';
 import { claimTicket, type ClaimResult } from './operator-queue.js';
 import { checkSupportSettlement } from './settlement-refuse.js';
 
-/**
- * Ticket persistence — interface + memory + postgres.
- *
- * Tests use MemorySupportStore. Production boots PostgresSupportStore so two
- * replicas behind the edge share one ticket set and claims are exclusive.
- *
- * EVERY STATE CHANGE WRITES ITS OWN AUDIT ROW, IN THE SAME TRANSACTION.
- *
- * There is no `appendEvent` the mutators call afterwards and no
- * `recordAudit(...)` a caller can forget, because the version of this code that
- * had one would eventually grow a path that changed a ticket without recording
- * it — and that path is the only one that matters, since it is the one somebody
- * uses when they would rather there were no record. `create`, `setStatus` and
- * `claimTicket` each write ticket and trail together or write neither.
- *
- * `appendEvent` exists for the pure reads (`grounding_read`, `charts_lookup`) alone, with nothing
- * else to pair. Escalation is different: the case file and the `escalated`
- * trail row are two halves of one fact, so they go through
- * `putCaseFileWithEscalated` (same transaction). A path that wrote the case
- * file and then died before the trail row would leave the desk able to open a
- * file with no record that an escalation happened — which is the gap the trail
- * exists to close. That transaction locks the ticket first. A missing ticket
- * and a closed ticket write neither row. `resolved` is not terminal.
- */
-
 export type CreateTicketRow = {
   userId: string;
   category: SupportTicket['category'];
   subject: string;
   body: string;
-  /** Pasted headers of a reported message; only a `phishing` ticket carries them. */
   messageHeaders?: string;
 };
 
-/** A create that carries its caller's key, so a replay returns the first ticket. */
 export type CreateTicketOnceRow = CreateTicketRow & { clientRequestId: string };
 
 export type AddCommentInput = {
   ticketId: string;
   authorId: string;
   authorRole: 'user' | 'operator';
-  /**
-   * `internal` is a staff-only note (SP-tickets-05): only an operator writes one, it never reopens, resumes or touches the
-   * request (its `updatedAt` stays), and its key is kept apart from replies'. Absent is `public`.
-   */
   visibility?: 'public' | 'internal';
   body: string;
-  /** The caller's key: a replay answers the first comment and writes nothing. */
   clientRequestId?: string;
-  /**
-   * How many comments the requester may add to one request; checked under the ticket lock, after a replay. Null is the
-   * owner value left blank: a new requester comment refuses `cap_unset`. Operators pass none.
-   */
   userCap?: number | null;
-  /**
-   * The last trail row (`sequence`) the writer had read. A newer row written by someone else refuses `stale` (an account read changes nothing and does not count), checked
-   * under the ticket lock after a replay, and nothing is written. Absent: no check (the customer's own replies).
-   */
   expectedSequence?: number;
 };
 
-/**
- * Comment write + the lifecycle it may carry.
- *
- * A user reply on `resolved` must reopen the SAME ticket (`resolved → open`)
- * in this same transaction: the lifecycle table already names that edge as
- * the "not fixed" path, and a comment that lands while the ticket stays
- * `resolved` is a reply nobody will see in the shared queue.
- *
- * `closed` is terminal. A user comment there is refused rather than stored
- * as a ghost reply. Operator notes after close are allowed (no reopen).
- */
 export type AddCommentResult =
   | {
       readonly status: 'ok';
       readonly comment: SupportComment;
       readonly ticket: SupportTicket;
       readonly reopened: boolean;
-      /** True when the key was used before: the first comment, nothing written now. */
       readonly replay?: boolean;
     }
   | { readonly status: 'refuse'; readonly reason: 'not_found' | 'terminal' | 'cap_unset' | 'cap_reached' | 'idempotency_conflict' }
   | { readonly status: 'refuse'; readonly reason: 'stale'; readonly newer: readonly SupportTicketEvent[] };
 
-/** What a comment's key holds: the comment it made and what it was asked to say. */
 type CommentReceipt = { fingerprint: string; comment: SupportComment };
 
 function commentFingerprint(input: AddCommentInput): string {
-  // A public reply's fingerprint is as it was before notes existed, so a key stored then still answers its reply.
   const said =
     input.visibility === 'internal'
       ? [input.ticketId, input.authorRole, 'internal', input.body]
@@ -124,44 +70,27 @@ function commentFingerprint(input: AddCommentInput): string {
   return createHash('sha256').update(JSON.stringify(said)).digest('hex');
 }
 
-/** The receipt a comment's key is kept under: a note's apart from a reply's, so one key never answers the other. */
 const commentProcedure = (input: AddCommentInput) => (input.visibility === 'internal' ? 'support.note' : 'support.comment');
 
-/** A comment stored in a receipt before notes existed has no visibility: it was a public reply. */
 const receiptComment = (comment: SupportComment): SupportComment => ({ ...comment, visibility: comment.visibility ?? 'public' });
 
-/** Refuses a note by anyone but an operator before anything is read or written; the table's check refuses it too. */
 function assertNoteAuthor(input: AddCommentInput): void {
   if (input.visibility === 'internal' && input.authorRole !== 'operator') throw new Error('only an operator writes an internal note');
 }
 
 export type AppendEventInput = {
   ticketId: string;
-  /** Pure read only. Escalation uses `putCaseFileWithEscalated`. */
   kind: Extract<SupportTicketEventKind, 'grounding_read' | 'charts_lookup'>;
   actorId: string;
   actorRole: 'user' | 'operator';
   note?: string | null;
 };
 
-/**
- * The result of a lifecycle move. A discriminated union rather than
- * `SupportTicket | null`, because the old signature had exactly one failure
- * shape for three different failures — no such ticket, illegal transition, and
- * "it is already that status" — and the caller could only report the first.
- * `settle` means the move would imply a payout. The row stays put and no
- * trail row is written. There is no amount and no ledger entry.
- */
 export type SetStatusResult =
   | { readonly status: 'ok'; readonly ticket: SupportTicket }
   | { readonly status: 'refuse'; readonly reason: 'not_found' | 'illegal_transition' | 'same_status' | 'settle' }
   | { readonly status: 'refuse'; readonly reason: 'stale'; readonly newer: readonly SupportTicketEvent[] };
 
-/**
- * The trail rows after `expectedSequence` written by someone other than `actorId`, oldest first: what makes a write that
- * names `expectedSequence` stale. An account or charts read (`grounding_read`, `charts_lookup`) changes nothing and does not count.
- */
-/** Trail rows that record a read: they change nothing on the ticket. */
 const PURE_READS: ReadonlySet<SupportTicketEventKind> = new Set(['grounding_read', 'charts_lookup']);
 
 export function newerByOthers(events: readonly SupportTicketEvent[], expectedSequence: number, actorId: string): SupportTicketEvent[] {
@@ -170,10 +99,6 @@ export function newerByOthers(events: readonly SupportTicketEvent[], expectedSeq
     .sort((a, b) => a.sequence - b.sequence);
 }
 
-/**
- * Case file + escalated trail, or a refusal that wrote neither.
- * `terminal` is `closed` (`isTerminal`). `resolved` is not terminal.
- */
 export type PutCaseFileWithEscalatedResult =
   { readonly status: 'ok'; readonly caseFile: SupportCaseFile } | { readonly status: 'refuse'; readonly reason: 'not_found' | 'terminal' };
 
@@ -182,11 +107,9 @@ export type SetStatusInput = {
   status: SupportTicketStatus;
   operatorId: string;
   note?: string | null;
-  /** As on a comment: a newer trail row by someone else refuses `stale`, under the ticket lock, and nothing is written. */
   expectedSequence?: number;
 };
 
-/** A merge of a duplicate request (the source) into the one that stays (the survivor). One per source. */
 export type TicketMergeRecord = {
   sourceId: string;
   survivorId: string;
@@ -197,19 +120,14 @@ export type TicketMergeRecord = {
   mergedAt: string;
 };
 
-/** Both requests below resolved and held by the same requester account. Nothing else allows a merge. */
-export function mergeAllowed(
-  source: Pick<SupportTicket, 'status' | 'userId'>,
-  survivor: Pick<SupportTicket, 'status' | 'userId'>,
-): boolean {
+function mergeAllowed(source: Pick<SupportTicket, 'status' | 'userId'>, survivor: Pick<SupportTicket, 'status' | 'userId'>): boolean {
   const live = (status: SupportTicketStatus) => status === 'open' || status === 'pending' || status === 'on_hold';
   return live(source.status) && live(survivor.status) && source.userId === survivor.userId;
 }
 
-/** `not_allowed` covers a resolved or closed request, two accounts, and a source already merged elsewhere. */
 export type MergeTicketsResult =
   | { readonly status: 'ok'; readonly merge: TicketMergeRecord; readonly replay: boolean }
-  | { readonly status: 'refuse'; readonly reason: 'not_found' | 'not_allowed' };
+  | { readonly status: 'refuse'; readonly reason: 'not_found' | 'not_allowed' | 'settle' };
 
 export type MergePreviewResult =
   | {
@@ -227,108 +145,35 @@ export type MergeTicketsInput = { sourceId: string; survivorId: string; operator
 
 export interface SupportStore {
   createTicket(input: CreateTicketRow): Promise<SupportTicket>;
-  /**
-   * Idempotent create. The first call stores the ticket and its receipt together;
-   * a replay with the same key and the same content returns that ticket and writes
-   * nothing. The same key with different content throws `support.idempotency_conflict`.
-   */
   createTicketOnce(input: CreateTicketOnceRow): Promise<SupportTicket>;
-  /** Newest first. Omit `limit` for the full set (tests / internal dumps). */
   listByUser(userId: string, options?: { limit?: number }): Promise<SupportTicket[]>;
-  /** Ids only, never ticket text: the caller's requests that are not resolved or closed. */
   openIdsByUser(userId: string): Promise<string[]>;
-  /** Newest first. Omit `limit` for the full set (queue ranking). */
   listAll(options?: { limit?: number }): Promise<SupportTicket[]>;
   findById(ticketId: string): Promise<SupportTicket | null>;
   addComment(input: AddCommentInput): Promise<AddCommentResult>;
-  /**
-   * Oldest first. Omit `limit` for the full thread (escalation citations / tests). Internal notes are left out inside the
-   * query unless `withInternal` is true, so a customer read cannot list one by forgetting a filter (SP-tickets-05).
-   */
   listComments(ticketId: string, options?: { limit?: number; withInternal?: boolean }): Promise<SupportComment[]>;
-  /**
-   * Lifecycle move + its audit row, atomically. Refuses illegal transitions.
-   * Also refuses a settle, from the ticket category, the note, and every
-   * case-file reason, before the status write. Postgres does that read after
-   * `FOR UPDATE`. No ledger entry.
-   */
   setStatus(input: SetStatusInput): Promise<SetStatusResult>;
-  /**
-   * Exclusive operator claim — must be multi-replica safe.
-   * Memory: read-modify-write under single process.
-   * Postgres: single UPDATE … WHERE assignee free (or self re-claim).
-   * Writes an `assigned` audit row in the same transaction as a winning claim.
-   */
   claimTicket(input: { ticketId: string; operatorId: string }): Promise<ClaimResult>;
-  /** The current assignee returns the ticket to the queue. Anyone else is refused. */
   releaseTicket(input: { ticketId: string; operatorId: string }): Promise<ClaimResult>;
-  /** A lead moves the ticket onto a staff member. The service has already checked the role. */
   assignTicket(input: { ticketId: string; operatorId: string; assigneeId: string }): Promise<ClaimResult>;
-  /**
-   * Fold a duplicate into a survivor in ONE transaction: comments and files move, the source ends `closed`, a `merged` trail
-   * row lands on both. Keyed (source, survivor): a replay returns the stored merge and moves nothing. Both rows are locked
-   * (lower id first) so two merges cannot cross.
-   */
   mergeTickets(input: MergeTicketsInput): Promise<MergeTicketsResult>;
-  /** What a merge would move and what stays on the source. Reads only. */
   previewMerge(input: { sourceId: string; survivorId: string }): Promise<MergePreviewResult>;
-  /** The merge that closed this request into another, or null. */
   findMergeBySource(sourceId: string): Promise<TicketMergeRecord | null>;
-  /** Non-state-change trail row for a pure read: `grounding_read` or `charts_lookup`. */
   appendEvent(input: AppendEventInput): Promise<SupportTicketEvent>;
-  /** The trail, oldest first. Omit `limit` for the full trail (tests / internal dumps). */
   listEvents(ticketId: string, options?: { limit?: number }): Promise<SupportTicketEvent[]>;
-  /**
-   * Write a case file alone. Used by Postgres integrity tests that assert the
-   * immutability trigger. Production escalation uses `putCaseFileWithEscalated`.
-   */
   putCaseFile(caseFile: SupportCaseFile): Promise<SupportCaseFile>;
-  /**
-   * Case file + `escalated` trail row in ONE transaction. Either both land or
-   * neither does — a case file without its trail row is an incomplete desk.
-   * Locks the ticket first. Missing and terminal (`closed`) refuse.
-   */
   putCaseFileWithEscalated(input: { caseFile: SupportCaseFile; actorId: string; note: string }): Promise<PutCaseFileWithEscalatedResult>;
-  /** The most recent case file for a ticket, or null if never escalated. */
   latestCaseFile(ticketId: string): Promise<SupportCaseFile | null>;
-  /** Published articles only, never drafts. Omit `limit` for the full catalog (search / tests). */
-  /** `audiences` keeps only articles of those audiences, before the page; left out, all audiences. */
   listPublishedKb(options?: { limit?: number; audiences?: readonly SupportKbAudience[] }): Promise<SupportKbArticle[]>;
-  /** One published article, or null when missing / unpublished. */
   getPublishedKb(id: string): Promise<SupportKbArticle | null>;
-  /** Every stored version for an id (including after unpublish). Empty when the id never existed. */
   listKbVersions(id: string): Promise<SupportKbArticle[]>;
-  /**
-   * Insert (baseRevision 0) or update a row. Publish and unpublish both
-   * bump revision. Unpublish keeps the stored title and body and stays
-   * unpublished. Stale baseRevision refuses.
-   */
   putKbRevision(input: PutKbRevisionInput): Promise<PutKbRevisionResult>;
-  /**
-   * Change who may read an article. A new generation (revision + 1) that keeps the keys, the topic and the
-   * published flag; the same audience again changes nothing and writes no audit row.
-   */
   setKbAudience(input: SetKbAudienceStoreInput): Promise<SetKbAudienceResult>;
-  /**
-   * Save a draft (SP-kb-01): a new immutable version row above the live head, which readers never see. The base must be
-   * the newest version, draft or not; a draft keeps the live version's audience.
-   */
   saveKbDraft(input: SaveKbDraftInput): Promise<SaveKbDraftResult>;
-  /** One draft version, or null. */
   getKbDraft(id: string, revision: number): Promise<KbDraft | null>;
-  /** Every version of an article, drafts included, oldest first. */
   listKbHistory(id: string): Promise<KbHistoryRow[]>;
-  /**
-   * Publish a draft: a new non-draft version copying it, and the head moves there. Refused when any version is newer than
-   * the draft (it was edited or published since), so only the newest draft can go live.
-   */
   publishKbDraft(input: { id: string; revision: number }): Promise<PublishKbDraftResult>;
-  /** Audience changes for one article, oldest first. */
   listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]>;
-  /**
-   * Owner close. Replay of the same client request returns the stored ticket
-   * and writes nothing. A transition the lifecycle table refuses writes nothing.
-   */
   closeByOwner(input: { userId: string; ticketId: string; clientRequestId: string }): Promise<CloseByOwnerResult>;
   rateByOwner(input: {
     userId: string;
@@ -337,11 +182,8 @@ export interface SupportStore {
     note?: string | null;
     clientRequestId: string;
   }): Promise<RateByOwnerResult>;
-  /** Owner, or an operator when `asOperator` is set. Someone else's ticket is not_found. */
   readRating(input: { userId: string; ticketId: string; asOperator: boolean }): Promise<ReadRatingResult>;
-  /** Every stored rating, for the founder summary. */
   listRatings(): Promise<TicketRating[]>;
-  /** Ids of the caller's own tickets that carry a rating, so a list can tell rated from not yet rated. */
   listRatedTicketIdsFor(userId: string): Promise<string[]>;
   readReceipt(procedure: string, actorId: string, clientRequestId: string): Promise<unknown | null>;
   recordAttachment(input: {
@@ -352,36 +194,23 @@ export interface SupportStore {
     storeKey: string;
     contentType: string;
     byteLength: number;
-    /** The owner's file count for one request. A new file is refused once the request already holds this many. */
     maxCount: number;
-    /** The operator adding the file for the ticket's owner, or absent when the owner adds it. */
     operatorId?: string;
   }): Promise<RecordAttachmentResult>;
   readAttachment(input: { userId: string; attachmentId: string; asOperator: boolean }): Promise<ReadAttachmentResult>;
-  /**
-   * Records the scanner's answer for a file still `scanning`. A file that already left `scanning` is returned as it is and
-   * never changes again, so a late or repeated answer cannot turn a blocked file clean. Null when there is no such file.
-   */
   setAttachmentScanState(input: { attachmentId: string; state: 'clean' | 'blocked' }): Promise<AttachmentMeta | null>;
-  /** Files still `scanning`, oldest first, at most `limit`. */
   listScanningAttachments(limit: number): Promise<AttachmentMeta[]>;
-  /** Every file on one ticket, oldest first, at most `limit`. The caller has already been allowed to see the ticket. */
   listAttachmentsFor(ticketId: string, limit: number): Promise<AttachmentMeta[]>;
   recordKbFeedback(input: RecordKbFeedbackInput): Promise<RecordFeedbackResult>;
-  /** Helpful and unhelpful counts per article version. No reader id. */
   listKbFeedbackSummary(limit: number): Promise<KbFeedbackCount[]>;
-  /** A search that found nothing. The row has no reader. */
   recordSearchMiss(input: { query: string; at: string }): Promise<void>;
   listSearchMisses(limit: number): Promise<KbSearchMiss[]>;
   hasSearchClick(clientRequestId: string): Promise<boolean>;
-  /** One row per client request id. A repeat stores nothing more. No reader column. */
   recordSearchClick(input: { query: string; articleId: string; clientRequestId: string; at: string }): Promise<void>;
 }
 
-/** Text typed in the desk with its section (SP-kb-01). */
 export type PutKbRevisionText = { title: string; body: string; language: string; sectionId: string };
 
-/** A saved help-article draft (SP-kb-01): an immutable version row above the live head, not readable by the public. */
 export interface KbDraft {
   readonly id: string;
   readonly revision: number;
@@ -398,7 +227,6 @@ export interface KbDraft {
 
 export interface SaveKbDraftInput {
   readonly id: string;
-  /** The newest version the author read, draft or not; 0 for a new article. */
   readonly baseRevision: number;
   readonly authorId: string;
   readonly templateId: string | null;
@@ -411,17 +239,14 @@ export interface SaveKbDraftInput {
 
 export type SaveKbDraftResult = { status: 'ok'; draft: KbDraft } | { status: 'refuse'; reason: 'revision_stale' | 'section_unknown' };
 
-/** One row of an article's history, oldest first: every immutable version, drafts included. */
 export interface KbHistoryRow {
   readonly revision: number;
   readonly draft: boolean;
   readonly authorId: string | null;
   readonly title: string | null;
   readonly audience: SupportKbAudience;
-  /** True on the version public readers see now. */
   readonly live: boolean;
   readonly createdAt: string | null;
-  /** On a version published from a draft, that draft's revision. */
   readonly sourceRevision: number | null;
 }
 
@@ -437,7 +262,6 @@ export type PutKbRevisionInput =
       bodyKey: string;
       category?: string | null;
       tags?: readonly string[] | null;
-      /** Text typed in the desk, with its section (SP-kb-01). Left out for a catalogue-keyed article. */
       text?: PutKbRevisionText;
     }
   | {
@@ -446,11 +270,9 @@ export type PutKbRevisionInput =
       published: false;
     };
 
-/** Event-trail note bound (`supportTicketEventSchema.note`). A rating note uses the same bound. */
-export const RATING_NOTE_MAX = 500;
-/** No customer rating range exists on this service. Integers 1 through 5. */
-export const RATING_SCORE_MIN = 1;
-export const RATING_SCORE_MAX = 5;
+const RATING_NOTE_MAX = 500;
+const RATING_SCORE_MIN = 1;
+const RATING_SCORE_MAX = 5;
 
 export type TicketRating = {
   ticketId: string;
@@ -471,7 +293,6 @@ export type AttachmentMeta = {
   storeKey: string;
   createdAt: string;
   scanState: AttachmentScanState;
-  /** The operator who added the file for the owner, or null when the owner did. */
   uploadedBy: string | null;
 };
 
@@ -480,9 +301,7 @@ export type KbFeedbackVote = {
   version: number;
   userId: string;
   helpful: boolean;
-  /** Set only when this vote opened a request. Absent otherwise, never null. */
   ticketId?: string;
-  /** True when this account had already voted on this version: the first vote stands and nothing was written. */
   earlier?: true;
 };
 
@@ -495,7 +314,6 @@ export type RecordKbFeedbackInput = {
   clientRequestId: string;
   comment?: string | null;
   openRequest?: boolean;
-  /** Absent for a signed-in vote. `'unset'` writes nothing. */
   rate?: KbFeedbackRate | 'unset';
   now?: string;
 };
@@ -507,7 +325,6 @@ export type KbFeedbackCount = {
   unhelpful: number;
 };
 
-/** A search with no hit. `resultCount` is 0, and there is no reader. */
 export type KbSearchMiss = { query: string; at: string; resultCount: 0 };
 
 type StoredFeedback = {
@@ -585,13 +402,6 @@ function toIso(d: Date | string): string {
   return d.toISOString();
 }
 
-/**
- * Settlement before the status write. Callers pass every case-file reason,
- * not the newest one. `money_request` anywhere in that list refuses
- * `resolved` and `closed`. A payout note refuses. `deposit_withdraw` to
- * `resolved` refuses from the category. `closed` on `deposit_withdraw` with
- * no payout claim does not. No amount is invented.
- */
 function settlementRefusal(input: {
   toStatus: SupportTicketStatus;
   category: SupportTicket['category'];
@@ -637,7 +447,6 @@ type PgComment = z.infer<typeof PgComment>;
 
 type CreateReceipt = { fingerprint: string; ticket: SupportTicket };
 
-/** What makes two creates "the same submission": everything the caller chose except the key. */
 function createFingerprint(input: CreateTicketRow): string {
   return createHash('sha256')
     .update(JSON.stringify([input.category, input.subject, input.body, input.messageHeaders ?? null]))
@@ -713,7 +522,6 @@ function eventFromPg(row: PgEvent): SupportTicketEvent {
   };
 }
 
-/** `citations` and `grounding` are jsonb the service wrote from checked input; they are read back as stored. */
 const PgCaseFile = z.object({
   ticket_id: z.string(),
   escalated_by: z.string(),
@@ -737,7 +545,6 @@ function caseFileFromPg(row: PgCaseFile): SupportCaseFile {
   };
 }
 
-/** A head row; the version columns are there only when the query joins the head's version row (which may be missing). */
 const PgKb = z.object({
   id: z.string(),
   title_key: z.string(),
@@ -764,7 +571,6 @@ function topicOn(article: { category?: string | null; tags?: readonly string[] |
   };
 }
 
-/** The desk-typed text of a version row (0032), or nothing for a catalogue-keyed one. */
 function textOn(row: {
   title?: string | null;
   body?: string | null;
@@ -777,7 +583,6 @@ function textOn(row: {
   };
 }
 
-/** The text columns to copy into a new version row, from an article or a stored version. */
 function textColumns(article: Pick<SupportKbArticle, 'title' | 'body' | 'language' | 'sectionId'>) {
   return {
     title: article.title ?? null,
@@ -787,7 +592,6 @@ function textColumns(article: Pick<SupportKbArticle, 'title' | 'body' | 'languag
   };
 }
 
-/** The text fields an article already carries, copied onto its next version. */
 function textOf(article: SupportKbArticle): Pick<SupportKbArticle, 'title' | 'body' | 'language' | 'sectionId'> {
   return textOn({ title: article.title, body: article.body, language: article.language, section_id: article.sectionId });
 }
@@ -846,7 +650,6 @@ function kbFromVersionPg(row: PgKbVersion): SupportKbArticle {
   });
 }
 
-/** The number the next version row of an article takes: one past every row, draft or not. */
 async function pgNextKbVersion(tx: TransactionSql, id: string): Promise<number> {
   const [row] = NextVersionRow.array().parse(
     await tx`
@@ -856,7 +659,6 @@ async function pgNextKbVersion(tx: TransactionSql, id: string): Promise<number> 
   return Number(row!.next);
 }
 
-/** A draft row: the service writes its author, title, body, language and section on every draft, though the columns allow null. */
 const PgKbDraft = z.object({
   id: z.string(),
   version: z.number(),
@@ -892,7 +694,6 @@ function assertPersistable(
   article: Pick<SupportKbArticle, 'id' | 'titleKey' | 'bodyKey'>,
   text?: PutKbRevisionText,
 ): PutKbRevisionResult | null {
-  // The stored-text markers name text on the version itself: a publish that carries them carries the text too.
   const marked = article.titleKey === SUPPORT_KB_STORED_TITLE_KEY || article.bodyKey === SUPPORT_KB_STORED_BODY_KEY;
   if (marked !== Boolean(text)) return { status: 'refuse', reason: 'invalid' };
   try {
@@ -906,21 +707,6 @@ function assertPersistable(
   }
 }
 
-/**
- * Append one trail row, taking the next dense sequence for this ticket.
- *
- * The `SELECT COALESCE(MAX(sequence),0)+1` is a read-then-write and therefore
- * racy — and the unique index `ticket_events_ticket_sequence_idx` is what makes
- * that safe rather than what makes it a bug. Two concurrent writers pick the
- * same number and the second INSERT violates the index, aborting its
- * transaction and rolling back the state change it was recording. The failure
- * mode is a refused operation, never a ticket that moved without a trail row or
- * a trail whose ordering was silently invented.
- *
- * Takes the transaction handle rather than `this.sql` so a caller physically
- * cannot write the audit row outside the transaction it belongs to.
- */
-/** `newerByOthers` read inside a transaction that already holds the ticket's row lock. */
 async function pgNewerByOthers(
   tx: TransactionSql,
   ticketId: string,
@@ -950,9 +736,6 @@ async function insertEvent(
     note?: string | null;
   },
 ): Promise<SupportTicketEvent> {
-  // The next sequence is MAX + 1, so two writers on one ticket must not read MAX at once: the ticket row lock queues
-  // them (a grounding read and a charts lookup opened together each land, numbered in turn, instead of one failing the
-  // (ticket_id, sequence) unique index). A caller that already holds this ticket's row lock takes it again at no cost.
   await tx`SELECT 1 FROM support.tickets WHERE id = ${input.ticketId} FOR UPDATE`;
   const rows = PgEvent.array().parse(
     await tx`
@@ -974,7 +757,6 @@ async function insertEvent(
   return eventFromPg(rows[0]!);
 }
 
-/** The trail note for a merge: names the other request and the operator's reason, inside the 500 bound. */
 function mergeNote(direction: 'into' | 'absorbed', otherId: string, reason: string): string {
   return `${direction === 'into' ? 'merged into' : 'absorbed'} ${otherId}: ${reason}`;
 }
@@ -1002,10 +784,6 @@ function mergeFromPg(row: PgMerge): TicketMergeRecord {
   };
 }
 
-/**
- * In-memory store for unit tests — same claim/list semantics as Postgres
- * for a single process. Not multi-replica safe (that is why production uses PG).
- */
 export class MemorySupportStore implements SupportStore {
   private readonly tickets = new Map<string, SupportTicket>();
   private readonly comments = new Map<string, SupportComment[]>();
@@ -1036,7 +814,6 @@ export class MemorySupportStore implements SupportStore {
     }
   }
 
-  /** Dense per ticket — the array length IS the sequence, single process. */
   private record(input: {
     ticketId: string;
     kind: SupportTicketEventKind;
@@ -1131,8 +908,6 @@ export class MemorySupportStore implements SupportStore {
       if (prior.fingerprint !== fingerprint) return { status: 'refuse', reason: 'idempotency_conflict' };
       return { status: 'ok', comment: receiptComment(prior.comment), ticket, reopened: false, replay: true };
     }
-    // Closed is terminal for the owner. An operator note after close is a
-    // desk annotation, not a reopen, so it is allowed.
     if (ticket.status === 'closed' && input.authorRole === 'user') {
       return { status: 'refuse', reason: 'terminal' };
     }
@@ -1160,12 +935,9 @@ export class MemorySupportStore implements SupportStore {
     list.push(comment);
     this.comments.set(input.ticketId, list);
     if (key !== null) this.receipts.set(key, { fingerprint, comment } satisfies CommentReceipt);
-    // A note leaves the request as it was: no reopen, no resume, and no new `updatedAt` for the customer to read.
     if (input.visibility === 'internal') return { status: 'ok', comment, ticket, reopened: false };
 
     const reopened = ticket.status === 'resolved' && input.authorRole === 'user';
-    // A customer reply on a request the team had in progress or on hold puts it back in the open queue;
-    // whoever holds it keeps it.
     const resumed = (ticket.status === 'pending' || ticket.status === 'on_hold') && input.authorRole === 'user';
     const updated: SupportTicket = reopened
       ? { ...ticket, status: 'open', assigneeId: null, updatedAt: now }
@@ -1237,6 +1009,9 @@ export class MemorySupportStore implements SupportStore {
         : { status: 'refuse', reason: 'not_allowed' };
     }
     if (!mergeAllowed(source, survivor)) return { status: 'refuse', reason: 'not_allowed' };
+    const reasons = (this.cases.get(input.sourceId) ?? []).map((file) => file.reason);
+    const settle = settlementRefusal({ toStatus: 'closed', category: source.category, reasons });
+    if (settle) return settle;
 
     const now = new Date().toISOString();
     const moved = this.comments.get(input.sourceId) ?? [];
@@ -1326,9 +1101,6 @@ export class MemorySupportStore implements SupportStore {
     if (result.status === 'ok') {
       const alreadyMine = before?.assigneeId === input.operatorId;
       this.tickets.set(result.ticket.id, result.ticket);
-      // An idempotent self re-claim changed nothing, so it records nothing —
-      // a trail that grows on every refresh of an operator's screen is noise
-      // that hides the rows somebody will one day need to read.
       if (!alreadyMine) {
         this.record({
           ticketId: result.ticket.id,
@@ -1391,6 +1163,17 @@ export class MemorySupportStore implements SupportStore {
       note: `assign:${input.assigneeId}`,
       at: updated.updatedAt,
     });
+    if (ticket.status !== updated.status) {
+      this.record({
+        ticketId: ticket.id,
+        kind: 'status_changed',
+        actorId: input.operatorId,
+        actorRole: 'operator',
+        fromStatus: ticket.status,
+        toStatus: updated.status,
+        at: updated.updatedAt,
+      });
+    }
     return { status: 'ok', ticket: updated };
   }
 
@@ -1422,8 +1205,6 @@ export class MemorySupportStore implements SupportStore {
     actorId: string;
     note: string;
   }): Promise<PutCaseFileWithEscalatedResult> {
-    // Single-process memory: both writes or neither — match the PG transaction.
-    // No row lock to take; the status check still sits before either write.
     const ticket = this.tickets.get(input.caseFile.ticketId);
     if (!ticket) return { status: 'refuse', reason: 'not_found' };
     if (isTerminal(ticket.status)) return { status: 'refuse', reason: 'terminal' };
@@ -1472,7 +1253,6 @@ export class MemorySupportStore implements SupportStore {
     this.kbVersions.set(article.id, list);
   }
 
-  /** One past every version row of the article, draft or not (drafts sit above the head). */
   private nextKbVersion(id: string): number {
     const versions = (this.kbVersions.get(id) ?? []).map((a) => kbVersionOf(a));
     const drafts = (this.kbDrafts.get(id) ?? []).map((d) => d.revision);
@@ -1522,7 +1302,6 @@ export class MemorySupportStore implements SupportStore {
 
     if (!current) return { status: 'refuse', reason: 'invalid' };
     if (current.revision !== input.baseRevision) return { status: 'refuse', reason: 'revision_stale' };
-    // Same CAS as Postgres: hiding bumps revision so the old baseRevision cannot republish.
     const nextRevision = nextNumber;
     const hidden = toPublicKb({
       id: current.id,
@@ -1763,7 +1542,6 @@ export class MemorySupportStore implements SupportStore {
     const stored = this.receipts.get(this.receiptKey('support.attach', actor, input.clientRequestId));
     if (stored) {
       const first = (stored as { attachment: AttachmentMeta }).attachment;
-      // The receipt holds what was first answered; the file's state since is read live.
       return { status: 'ok', attachment: this.attachments.get(first.id) ?? first, replay: true };
     }
 
@@ -1896,7 +1674,6 @@ export class MemorySupportStore implements SupportStore {
   }
 }
 
-/** A stored jsonb receipt: an object the service wrote itself, read back as it was written. */
 function storedObject<T>() {
   return z.custom<T>((value) => typeof value === 'object' && value !== null);
 }
@@ -1912,6 +1689,7 @@ const RateReceiptRow = z.object({ result: storedObject<RateByOwnerResult>() });
 const FeedbackReceiptRow = z.object({ result: storedObject<RecordFeedbackResult>() });
 const AttachReceiptRow = z.object({ result: z.object({ attachment: storedObject<AttachmentMeta>() }) });
 const TicketOwnerStatusRow = z.object({ id: z.string(), user_id: z.string(), status: supportTicketStatusSchema });
+const TicketOwnerStatusCategoryRow = TicketOwnerStatusRow.extend({ category: supportTicketCategorySchema });
 const TicketStatusRow = z.object({ status: supportTicketStatusSchema });
 const TicketStatusCategoryRow = z.object({ status: supportTicketStatusSchema, category: supportTicketCategorySchema });
 const TicketOwnerRow = z.object({ user_id: z.string() });
@@ -1951,14 +1729,9 @@ const KbVoteRow = z.object({ helpful: z.boolean(), ticket_id: z.string().nullabl
 const KbFeedbackSummaryRow = z.object({ article_id: z.string(), version: z.number(), helpful: z.number(), unhelpful: z.number() });
 const SearchMissRow = z.object({ query: z.string(), created_at: z.date() });
 
-/**
- * Postgres store — shared across replicas. Claim is one UPDATE that only
- * succeeds when assignee is null or already self (idempotent re-claim).
- */
 export class PostgresSupportStore implements SupportStore {
   constructor(private readonly sql: Sql) {}
 
-  /** Ticket + its first trail row, atomically. `opened` is sequence 1, always. */
   async createTicket(input: CreateTicketRow): Promise<SupportTicket> {
     return this.sql.begin(async (tx) => insertTicketWithOpened(tx, input));
   }
@@ -1966,7 +1739,6 @@ export class PostgresSupportStore implements SupportStore {
   async createTicketOnce(input: CreateTicketOnceRow): Promise<SupportTicket> {
     const fingerprint = createFingerprint(input);
     return this.sql.begin(async (tx) => {
-      // Two submissions of one key serialise here; the second then reads the first's receipt.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`support.create:${input.userId.length}:${input.userId}:${input.clientRequestId}`}, 0))`;
       const prior = CreateReceiptRow.array().parse(
         await tx`
@@ -2069,7 +1841,6 @@ export class PostgresSupportStore implements SupportStore {
       const existing = ticketFromPg(locked[0]);
       const fingerprint = commentFingerprint(input);
       if (input.clientRequestId !== undefined) {
-        // One key used on two requests at once serialises here, not only on the ticket lock.
         await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`${procedure}:${input.authorId.length}:${input.authorId}:${input.clientRequestId}`}, 0))`;
         const prior = CommentReceiptRow.array().parse(
           await tx`
@@ -2087,7 +1858,6 @@ export class PostgresSupportStore implements SupportStore {
         return { status: 'refuse', reason: 'terminal' };
       }
       if (input.expectedSequence !== undefined) {
-        // A status move or claim takes this same ticket lock first, so none can land between this read and the insert below.
         const newer = await pgNewerByOthers(tx, input.ticketId, input.expectedSequence, input.authorId);
         if (newer.length > 0) return { status: 'refuse', reason: 'stale', newer };
       }
@@ -2115,7 +1885,6 @@ export class PostgresSupportStore implements SupportStore {
           VALUES (${procedure}, ${input.authorId}, ${input.clientRequestId}, ${tx.json(receipt as never)})
         `;
       }
-      // A note leaves the request as it was: no reopen, no resume, and no new `updated_at` for the customer to read.
       if (input.visibility === 'internal') return { status: 'ok', comment: commentFromPg(comments[0]!), ticket: existing, reopened: false };
 
       const reopened = existing.status === 'resolved' && input.authorRole === 'user';
@@ -2181,7 +1950,6 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async listComments(ticketId: string, options?: { limit?: number; withInternal?: boolean }): Promise<SupportComment[]> {
-    // The internal-note filter is in the query, before the limit: a customer's page is never cut short by notes it cannot see.
     const withInternal = options?.withInternal === true;
     const rows =
       options?.limit === undefined
@@ -2205,23 +1973,6 @@ export class PostgresSupportStore implements SupportStore {
     return rows.map(commentFromPg);
   }
 
-  /**
-   * Lifecycle move + audit row in ONE transaction.
-   *
-   * `SELECT … FOR UPDATE` and not a bare read: two operators resolving and
-   * closing the same ticket at the same instant would otherwise both pass their
-   * transition check against the same `open`, and the trail would claim two
-   * first moves out of one state. The row lock makes the second wait and then
-   * see what the first actually did — so it either refuses (`closed` is
-   * terminal) or records `resolved → closed` truthfully.
-   *
-   * Settlement is the same lock. After `FOR UPDATE`, re-read the ticket and
-   * every case-file reason and run `checkSupportSettlement` before the status
-   * update. A pre-read of `latestCaseFile` is not the authority: a later
-   * `technical` file must not hide an earlier `money_request`, and a
-   * `money_request` that commits while this transaction waits must be visible
-   * once the lock is held. No ledger write and no amount.
-   */
   async findMergeBySource(sourceId: string): Promise<TicketMergeRecord | null> {
     const rows = PgMerge.array().parse(
       await this.sql`
@@ -2264,11 +2015,10 @@ export class PostgresSupportStore implements SupportStore {
 
   async mergeTickets(input: MergeTicketsInput): Promise<MergeTicketsResult> {
     return this.sql.begin(async (tx): Promise<MergeTicketsResult> => {
-      // Lower id first, so two merges over the same pair in opposite directions cannot wait on each other.
       const ids = [input.sourceId, input.survivorId].sort();
-      const locked = TicketOwnerStatusRow.array().parse(
+      const locked = TicketOwnerStatusCategoryRow.array().parse(
         await tx`
-        SELECT id, user_id, status FROM support.tickets WHERE id IN (${ids[0]!}, ${ids[1]!}) ORDER BY id FOR UPDATE
+        SELECT id, user_id, status, category FROM support.tickets WHERE id IN (${ids[0]!}, ${ids[1]!}) ORDER BY id FOR UPDATE
       `,
       );
       const source = locked.find((r) => r.id === input.sourceId);
@@ -2289,6 +2039,13 @@ export class PostgresSupportStore implements SupportStore {
       if (!mergeAllowed({ status: source.status, userId: source.user_id }, { status: survivor.status, userId: survivor.user_id })) {
         return { status: 'refuse', reason: 'not_allowed' };
       }
+      const reasonRows = CaseReasonRow.array().parse(
+        await tx`
+        SELECT reason FROM support.case_files WHERE ticket_id = ${input.sourceId}
+      `,
+      );
+      const settle = settlementRefusal({ toStatus: 'closed', category: source.category, reasons: reasonRows.map((row) => row.reason) });
+      if (settle) return settle;
 
       const comments = await tx`UPDATE support.comments SET ticket_id = ${input.survivorId} WHERE ticket_id = ${input.sourceId}`;
       const files = await tx`UPDATE support.ticket_attachments SET ticket_id = ${input.survivorId} WHERE ticket_id = ${input.sourceId}`;
@@ -2332,7 +2089,6 @@ export class PostgresSupportStore implements SupportStore {
       const category = current[0]?.category;
       if (!from || !category) return { status: 'refuse', reason: 'not_found' };
       if (input.expectedSequence !== undefined) {
-        // Under the ticket lock taken above: no comment, claim or status move lands between this read and the update.
         const newer = await pgNewerByOthers(tx, input.ticketId, input.expectedSequence, input.operatorId);
         if (newer.length > 0) return { status: 'refuse', reason: 'stale', newer };
       }
@@ -2379,15 +2135,6 @@ export class PostgresSupportStore implements SupportStore {
     });
   }
 
-  /**
-   * Atomic claim: FOR UPDATE + one exclusive UPDATE, trail from the locked row.
-   *
-   * A pre-read outside the transaction (the previous shape) could see `open`,
-   * lose a race to `setStatus(pending)`, then write a trail row claiming
-   * `open → pending` when the live move was already recorded. The trail would
-   * lie. Locking the ticket row first makes `fromStatus` the status the claim
-   * actually moved from.
-   */
   async claimTicket(input: { ticketId: string; operatorId: string }): Promise<ClaimResult> {
     const operatorId = input.operatorId?.trim() ?? '';
     if (!operatorId) return { status: 'refuse', reason: 'invalid_operator' };
@@ -2410,7 +2157,6 @@ export class PostgresSupportStore implements SupportStore {
       if (existing.assigneeId && existing.assigneeId !== operatorId) {
         return { status: 'refuse', reason: 'already_claimed' };
       }
-      // Self re-claim: idempotent, no trail noise on every screen refresh.
       if (existing.assigneeId === operatorId) {
         return { status: 'ok', ticket: existing };
       }
@@ -2428,13 +2174,9 @@ export class PostgresSupportStore implements SupportStore {
         RETURNING id, user_id, category, subject, body, message_headers, status, assignee_id, created_at, updated_at
       `,
       );
-      // Holding FOR UPDATE, this should always return a row when the checks
-      // above passed. Zero rows means another writer slipped past — treat as
-      // lost claim rather than inventing trail.
       if (claimed.length === 0) return { status: 'refuse', reason: 'already_claimed' };
 
       await insertEvent(tx, { ticketId: input.ticketId, kind: 'assigned', actorId: operatorId, actorRole: 'operator' });
-      // fromStatus comes from the locked row, not a pre-transaction snapshot.
       if (existing.status !== claimed[0]!.status) {
         await insertEvent(tx, {
           ticketId: input.ticketId,
@@ -2516,15 +2258,20 @@ export class PostgresSupportStore implements SupportStore {
         actorRole: 'operator',
         note: `assign:${assigneeId}`,
       });
+      if (existing.status !== assigned[0].status) {
+        await insertEvent(tx, {
+          ticketId: input.ticketId,
+          kind: 'status_changed',
+          actorId: operatorId,
+          actorRole: 'operator',
+          fromStatus: existing.status,
+          toStatus: assigned[0].status,
+        });
+      }
       return { status: 'ok', ticket: ticketFromPg(assigned[0]) };
     });
   }
 
-  /**
-   * Trail rows that record a READ or a hand-off rather than a state change, so
-   * there is nothing to be atomic with. Still goes through `insertEvent`, so it
-   * takes the same dense sequence and hits the same unique index.
-   */
   async appendEvent(input: AppendEventInput): Promise<SupportTicketEvent> {
     return this.sql.begin(async (tx) =>
       insertEvent(tx, {
@@ -2537,7 +2284,6 @@ export class PostgresSupportStore implements SupportStore {
     );
   }
 
-  /** Ordered by `sequence`, not `occurred_at` — two rows can share a timestamp. */
   async listEvents(ticketId: string, options?: { limit?: number }): Promise<SupportTicketEvent[]> {
     const rows =
       options?.limit === undefined
@@ -2579,13 +2325,6 @@ export class PostgresSupportStore implements SupportStore {
     return caseFileFromPg(rows[0]!);
   }
 
-  /**
-   * Case file + escalated trail row, or neither. `SELECT … FOR UPDATE` before
-   * the insert, same as `setStatus`. escalate's `isTerminal` check is a
-   * pre-read: identity and KB work sit between it and this write, so a
-   * concurrent close can commit first. The locked status is the one that
-   * decides. `closed` refuses. `resolved` does not.
-   */
   async putCaseFileWithEscalated(input: {
     caseFile: SupportCaseFile;
     actorId: string;
@@ -2640,7 +2379,6 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async listPublishedKb(options?: { limit?: number; audiences?: readonly SupportKbAudience[] }): Promise<SupportKbArticle[]> {
-    // The audience filter and the page are one query, so a hidden article takes no place in a page.
     const audiences = options?.audiences ? [...options.audiences] : null;
     const rows = PgKb.array().parse(
       await this.sql`
@@ -2703,7 +2441,6 @@ export class PostgresSupportStore implements SupportStore {
         const tags = topic.tags ? tx.json(topic.tags) : null;
         const text = textColumns(input.text ?? {});
         if (input.text) {
-          // The section is read under a share lock in this transaction, so a retire cannot slip in before the version lands.
           const [open] = IdRow.array().parse(
             await tx`
             SELECT s.id FROM support.kb_sections s JOIN support.kb_categories c ON c.id = s.category_id
@@ -2713,7 +2450,6 @@ export class PostgresSupportStore implements SupportStore {
           );
           if (!open) return { status: 'refuse', reason: 'section_unknown' };
         }
-        // Drafts (SP-kb-01) sit above the head, so a new version takes the number after every row, draft or not.
         const next = await pgNextKbVersion(tx, input.id);
         if (!current) {
           if (input.baseRevision !== 0) return { status: 'refuse', reason: 'revision_stale' };
@@ -2749,7 +2485,6 @@ export class PostgresSupportStore implements SupportStore {
         );
         if (!rows[0]) return { status: 'refuse', reason: 'revision_stale' };
         const bumped = kbFromPg(rows[0]);
-        // A new body keeps who may read it; only setKbAudience changes that.
         const heldAudience = AudienceRow.array().parse(
           await tx`
           SELECT audience FROM support.kb_article_versions WHERE id = ${input.id} AND version = ${input.baseRevision}
@@ -2792,8 +2527,6 @@ export class PostgresSupportStore implements SupportStore {
       );
       if (!rows[0]) return { status: 'refuse', reason: 'revision_stale' };
       const hidden = kbFromPg(rows[0]);
-      // 0008 refuses a revision change that has no matching version row.
-      // Copy the stored keys and the stored topic; do not write a new title or body.
       await tx`
         INSERT INTO support.kb_article_versions
           (id, version, title_key, body_key, category, tags, audience, title, body, language, section_id)
@@ -2853,7 +2586,6 @@ export class PostgresSupportStore implements SupportStore {
       );
       if (!rows[0]) return { status: 'refuse', reason: 'revision_stale' };
       const bumped = kbFromPg(rows[0]);
-      // 0008 refuses a revision change that has no matching version row; the keys and topic are copied unchanged.
       await tx`
         INSERT INTO support.kb_article_versions
           (id, version, title_key, body_key, category, tags, audience, title, body, language, section_id)
@@ -2879,7 +2611,6 @@ export class PostgresSupportStore implements SupportStore {
   async saveKbDraft(input: SaveKbDraftInput): Promise<SaveKbDraftResult> {
     try {
       return await this.sql.begin(async (tx): Promise<SaveKbDraftResult> => {
-        // The head row, when there is one, is the article's lock; a draft-only article is held by the version key below.
         await tx`SELECT pg_advisory_xact_lock(hashtext(${'support.kb:' + input.id}))`;
         await tx`SELECT id FROM support.kb_articles WHERE id = ${input.id} FOR UPDATE`;
         const next = await pgNextKbVersion(tx, input.id);
@@ -2930,7 +2661,6 @@ export class PostgresSupportStore implements SupportStore {
         };
       });
     } catch (err) {
-      // Two first drafts of one new article race for version 1: the loser read a stale base.
       if ((err as { code?: string }).code === '23505') return { status: 'refuse', reason: 'revision_stale' };
       throw err;
     }
@@ -2974,7 +2704,6 @@ export class PostgresSupportStore implements SupportStore {
     try {
       return await this.pgPublishKbDraft(input);
     } catch (err) {
-      // Another write took the next version first: the caller re-reads the history to settle or refuse.
       if ((err as { code?: string }).code === '23505') return { status: 'refuse', reason: 'revision_stale' };
       throw err;
     }
@@ -2982,7 +2711,6 @@ export class PostgresSupportStore implements SupportStore {
 
   private pgPublishKbDraft(input: { id: string; revision: number }): Promise<PublishKbDraftResult> {
     return this.sql.begin(async (tx): Promise<PublishKbDraftResult> => {
-      // An article with only drafts has no head row to lock, so writes to one article take its advisory lock too.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${'support.kb:' + input.id}))`;
       const locked = PgKb.array().parse(
         await tx`
@@ -3274,7 +3002,6 @@ export class PostgresSupportStore implements SupportStore {
       `,
       );
       if (prior[0]) {
-        // The receipt holds what was first answered; the file's state since is read live.
         const [live] = PgAttachment.array().parse(
           await tx`
           SELECT id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
@@ -3285,7 +3012,6 @@ export class PostgresSupportStore implements SupportStore {
       }
       if (!locked[0] || locked[0].user_id !== input.userId) return { status: 'refuse', reason: 'not_found' };
       if (input.operatorId !== undefined && locked[0].assignee_id !== input.operatorId) return { status: 'refuse', reason: 'not_found' };
-      // The ticket row is locked, so two files racing for the last place cannot both be taken.
       const [held] = IntCountRow.array().parse(
         await tx`
         SELECT count(*)::int AS n FROM support.ticket_attachments
@@ -3338,7 +3064,6 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async setAttachmentScanState(input: { attachmentId: string; state: 'clean' | 'blocked' }): Promise<AttachmentMeta | null> {
-    // Only a file still scanning moves; the answer for any other is the row as it is.
     await this.sql`
       UPDATE support.ticket_attachments SET scan_state = ${input.state}
       WHERE id = ${input.attachmentId} AND scan_state = 'scanning'
@@ -3385,7 +3110,6 @@ export class PostgresSupportStore implements SupportStore {
       );
       if (prior[0]) return prior[0].result;
 
-      // One reader at a time, so two votes cannot both pass a rate check.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`support.kbFeedback:${input.userId}`}, 0))`;
 
       const head = KbHeadRow.array().parse(
@@ -3581,5 +3305,4 @@ function attachmentFromPg(row: PgAttachment): AttachmentMeta {
   };
 }
 
-/** The trail write every assignment makes, for another book in svc-support that assigns inside its own transaction (desk-routing). */
 export const insertTicketEvent = insertEvent;

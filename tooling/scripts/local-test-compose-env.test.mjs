@@ -1,7 +1,3 @@
-/**
- * Unit tests for the compose-env generator: no docker, no stack.
- * Run: node --test tooling/scripts/local-test-compose-env.test.mjs
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -47,7 +43,6 @@ test('fills only what the started services run with on the stack, never a value 
   assert.deepEqual(values, { EDGE_BODY_LIMIT_BYTES: '1048576', ...PARSE_ONLY }, 'svc-ws does not start, so its value never counts');
   assert.deepEqual(conflicts, []);
   assert.deepEqual(unfilled, []);
-  // Without the started set, two services running one variable differently refuse by name.
   assert.match(composeEnvValues({ services, stackEnvs, example }).conflicts[0], /EDGE_BODY_LIMIT_BYTES: svc-edge and svc-ws/);
 });
 
@@ -145,7 +140,6 @@ test('composeMarker: each LOCAL TEST port is the loopback port compose publishes
   assert.equal(m.custodyLayer, 'off');
   assert.deepEqual(m.ports, { postgres: 5433, edge: 4000, ledger: 4001, identity: 4002, trade: 4004, matching: 4005 });
   assert.deepEqual(m.database, { host: '127.0.0.1', port: 5433, name: 'intafaced' });
-  // A service published on every address, or not at all, is no loopback port: refused by name.
   assert.throws(
     () => composeMarker({ ...services, 'svc-trade': { ports: [{ host_ip: '0.0.0.0', target: 4004, published: '4004' }] } }, id),
     /no loopback port for svc-trade/,
@@ -156,7 +150,7 @@ test('composeMarker: each LOCAL TEST port is the loopback port compose publishes
   );
 });
 
-test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, never the host or a shared secret', () => {
+test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, never the host, a shared secret or the TEST age door', () => {
   const stack = {
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
     JWT_ACCESS_SECRET: 'the-stack-own-secret',
@@ -166,6 +160,7 @@ test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, ne
     EDGE_URL: 'http://127.0.0.1:14500',
     BREACHED: '/repo/tooling/data/breached.txt',
     OUTBOX: '/state/email-outbox.log',
+    TEST_AGE_DOOR: 'on',
   };
   const composeKeys = new Set(['JWT_ACCESS_SECRET', 'HTTP_PORT']);
   const opts = { root: '/repo', state: '/state' };

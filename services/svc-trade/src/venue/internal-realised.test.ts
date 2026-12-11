@@ -5,8 +5,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenueFill } from '@intafaced/venue-contracts';
 import { readRealised, registerInternalRealised, type RealisedDeps, type RealisedVenue } from './internal-realised.js';
 
-// J-bank-31 #2 #7: pay yourself moves what the person's trading realised, as the venue reports it on closing fills of
-// their main venue accounts; a failed read is never 0.
 const SECRET = 'test-internal-service-secret-at-least-32-characters';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const NOW = new Date('2026-11-17T10:30:00Z');
@@ -44,7 +42,7 @@ function deps(over: Partial<{ down: boolean; fills: UserVenueFill[] }> = {}) {
       return {
         asOf: NOW,
         value: over.fills ?? [
-          fill({ fillId: 'open' }), // opening: reports none
+          fill({ fillId: 'open' }),
           fill({ fillId: 'close', realisedPnl: parseAmount('300') }),
           fill({ fillId: 'loss', realisedPnl: parseAmount('-20.5') }),
           fill({ fillId: 'other-quote', symbol: 'TEST-BTC', realisedPnl: parseAmount('1') }),
@@ -81,7 +79,6 @@ describe('readRealised', () => {
       realised: '279.5',
       accounts: [{ owner: OWNER, realised: '279.5', asOf: NOW.toISOString() }],
     });
-    // A sub-account's result is not withdrawable from the main account, so it is never read.
     expect(asked).toEqual([OWNER]);
   });
 

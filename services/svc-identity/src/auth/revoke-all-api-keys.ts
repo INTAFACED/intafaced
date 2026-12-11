@@ -1,7 +1,3 @@
-/**
- * Revoke every live API key for one named user. Compromise kill switch.
- * Already-revoked keys stay revoked. Missing userId refuses. No other user.
- */
 import type { Queryable } from '@intafaced/db';
 import type { ApiKeyRevokedBy } from '@intafaced/contracts/api-keys';
 
@@ -25,10 +21,6 @@ export function requireUserId(value: string | null | undefined): string {
   return value.trim();
 }
 
-/**
- * Who a revoke door's caller is, as the key list says it: the person signed in on a device (`owner`), or one of the
- * account's API keys or sub-accounts (`delegate`), so a key that switches off its siblings never reads "Revoked by you".
- */
 export function revokeCauseOf(principal: {
   kid?: string | null | undefined;
   sub_account?: string | null | undefined;
@@ -36,11 +28,6 @@ export function revokeCauseOf(principal: {
   return principal.kid || principal.sub_account ? 'delegate' : 'owner';
 }
 
-/**
- * Every live key of the person: at their own request (panic, a recovery code, a passkey removed) recorded as `owner`,
- * as `delegate` when one of the account's keys or sub-accounts asked, or as `support` when our team's account recovery
- * does it.
- */
 export async function revokeAllApiKeys(
   sql: Queryable,
   principalUserId: string | null | undefined,
@@ -52,7 +39,6 @@ export async function revokeAllApiKeys(
   if (named !== principal) {
     return { userId: named, revoked: 0 };
   }
-  // The cause is written as a literal, one statement per cause, so the user id stays the statement's only value.
   const rows =
     cause === 'support'
       ? await sql<Array<{ id: string }>>`

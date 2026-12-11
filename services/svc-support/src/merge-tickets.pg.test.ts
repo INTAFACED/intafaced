@@ -5,12 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * SP-tickets-07 — the merge is one transaction on the real schema: the move, the source's close, the link and a trail row on
- * both requests land together or not at all; a replay moves nothing twice; two merges over one pair cannot both win.
- * Per-run database, like status-pair-enum.pg.test.ts.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -124,6 +118,30 @@ describe('mergeTickets on the real schema', () => {
       status: 'refuse',
       reason: 'not_found',
     });
+  });
+
+  it('refuses a source with a money_request case file as a settlement and changes nothing (#10353)', async () => {
+    const src = await ticket('merge-user-m');
+    const win = await ticket('merge-user-m');
+    await sql`
+      INSERT INTO support.case_files (ticket_id, escalated_by, reason, citations, grounding, summary)
+      VALUES (
+        ${src},
+        ${OP},
+        'money_request',
+        ${sql.json([{ kind: 'kb_article', ref: 'kb-deposit-withdraw-honest', digest: 'a'.repeat(64), readAt: '2026-08-09T10:00:00.000Z' }])},
+        ${sql.json({ status: 'unread', reason: 'plane_dark' })},
+        'Customer asked for a payout.'
+      )
+    `;
+    expect(await store.mergeTickets({ sourceId: src, survivorId: win, operatorId: OP, reason: 'dup' })).toEqual({
+      status: 'refuse',
+      reason: 'settle',
+    });
+    expect((await store.findById(src))?.status).toBe('open');
+    expect(await store.findMergeBySource(src)).toBeNull();
+    expect(await store.listEvents(src)).toHaveLength(1);
+    expect(await store.listEvents(win)).toHaveLength(1);
   });
 
   it('lets exactly one of two crossing merges win and leaves no stray rows', async () => {

@@ -1,12 +1,14 @@
 /**
- * TESTNET SEND — moves capped TEST USDC from the platform's funded TESTNET account to one address. Never mainnet.
+ * External: TESTNET SEND — moves capped TEST USDC from the platform's funded TESTNET account to one address. Never mainnet.
  *
  *   APP_ENV=test HL_TESTNET_FUNDER_KEY=0x… HL_SEND_TO=0x… HL_SEND_AMOUNT=100 \
  *     pnpm --filter @intafaced/venue-hyperliquid testnet:send
  *
  * Run by the dispatch-only workflow `.github/workflows/hl-testnet-send.yml`, which passes the funded account's key from
- * the `HL_TESTNET_TRADER_KEY` secret. Hyperliquid's testnet faucet pays only addresses that have deposited on mainnet,
- * so a fresh testnet address (a box's platform key, a tester's wallet: intafaced#10204) gets its TEST USDC this way.
+ * the `HL_TESTNET_TRADER_KEY` secret. Hyperliquid's testnet faucet (`claimDrip`, keyless) pays 1,000 once per address
+ * that exists on mainnet, so a fresh testnet address (a box's platform key, a tester's wallet: intafaced#10204) gets
+ * its TEST USDC this way. The funder qualified and spent its one claim on 19 Nov 2026; the faucet does not refill it
+ * (tooling/beta/beta-testnet.mjs, "How the funder refills").
  *
  * 1. Refuses before anything is sent (exit 2): a URL that isn't the testnet's, APP_ENV other than dev or test, a key
  *    that isn't 32-byte hex, a destination that isn't a 0x address or is the funder itself, an amount that isn't a
@@ -18,7 +20,9 @@
  *    A destination in the venue's default account mode keeps perps margin apart from spot, and only perps USDC margins
  *    an order or qualifies a builder; so to such a destination the USDC goes to its perps balance (`usdSend`, then
  *    `sendAsset` spot to perps), and to a unified one (one balance for both) to spot, as above.
- * 4. Reads the destination's USDC there again until it has risen by the amount, or a short wait runs out.
+ * 4. Reads the destination's USDC there again until it has risen by the amount, or a short wait runs out, for logging.
+ *    Once the venue has accepted the send (`status: "ok"`), the run exits 0 even if the recipient's free balance moved
+ *    during read-back, so callers never re-send an accepted transfer.
  * Prints only addresses, amounts and the venue's answers. The key is never printed, logged or written.
  */
 import { pathToFileURL } from 'node:url';
@@ -41,7 +45,6 @@ import {
 import { isHexKey } from './live-settings.js';
 import { postExchange } from './testnet-setup.js';
 
-/** The most one run may send. TEST USDC on the testnet only; the faucet pays 1,000 per mainnet-funded address. */
 export const MAX_SEND_USDC = parseAmount('500');
 
 export interface SendDeps {
@@ -54,19 +57,16 @@ export interface SendDeps {
   readonly err: (line: string) => void;
 }
 
-/** Exit codes: 0 sent and seen, 1 the venue refused, the funder is short, or the credit was not seen, 2 refused before anything was sent. */
 export type SendExit = 0 | 1 | 2;
 
 class Refusal extends Error {}
 
-/** The send's inputs, checked. Throws `Refusal` naming the one input that is wrong; never echoes the key. */
 export function readInputs(env: Readonly<Record<string, string | undefined>>): {
   key: `0x${string}`;
   to: string;
   amount: Amount;
   amountText: string;
 } {
-  // MetaMask exports a private key as 64 hex characters with no 0x; the secret holds it as pasted.
   const raw = (env.HL_TESTNET_FUNDER_KEY ?? '').trim();
   const key = /^[0-9a-fA-F]{64}$/.test(raw) ? `0x${raw}` : raw;
   if (!key) throw new Refusal("HL_TESTNET_FUNDER_KEY is not set: the funded TESTNET account's key (the HL_TESTNET_TRADER_KEY secret).");
@@ -95,7 +95,6 @@ async function info(fetchImpl: FetchLike, baseUrl: string, body: Record<string, 
   return JSON.parse(await res.text());
 }
 
-/** Free spot USDC (total minus hold) of `user` on the testnet. */
 export async function spotUsdcFree(fetchImpl: FetchLike, baseUrl: string, user: string): Promise<Amount> {
   const state = (await info(fetchImpl, baseUrl, { type: 'spotClearinghouseState', user })) as {
     balances?: { coin?: unknown; total?: unknown; hold?: unknown }[];
@@ -105,22 +104,16 @@ export async function spotUsdcFree(fetchImpl: FetchLike, baseUrl: string, user: 
   return sub(parseAmount(row.total), typeof row.hold === 'string' ? parseAmount(row.hold) : ZERO);
 }
 
-/** Free perps USDC (withdrawable) of `user` on the testnet. */
 export async function perpUsdcFree(fetchImpl: FetchLike, baseUrl: string, user: string): Promise<Amount> {
   const state = (await info(fetchImpl, baseUrl, { type: 'clearinghouseState', user })) as { withdrawable?: unknown };
   return typeof state.withdrawable === 'string' ? parseAmount(state.withdrawable) : ZERO;
 }
 
-/**
- * Whether `user`'s USDC must land in perps: true in the venue's default account mode, where spot USDC margins nothing.
- * A unified (or portfolio-margin) account margins from spot, so it gets spot USDC.
- */
 export async function wantsPerps(fetchImpl: FetchLike, baseUrl: string, user: string): Promise<boolean> {
   const mode = await info(fetchImpl, baseUrl, { type: 'userAbstraction', user });
   return mode === 'default' || mode === null || mode === undefined;
 }
 
-/** The venue's own name for spot USDC, `USDC:<tokenId>`, from spotMeta. */
 async function usdcToken(fetchImpl: FetchLike, baseUrl: string): Promise<string> {
   const meta = (await info(fetchImpl, baseUrl, { type: 'spotMeta' })) as { tokens?: { name?: unknown; tokenId?: unknown }[] };
   const usdc = meta.tokens?.find((t) => t.name === 'USDC');
@@ -140,7 +133,6 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
   let inputs: ReturnType<typeof readInputs>;
   try {
     baseUrl = assertTestnetUrl(env.HL_API_URL ?? HL_TESTNET_API_URL);
-    // The adapter's own refusal: APP_ENV must be exactly dev or test.
     new HyperliquidTestnetUserVenue({ appEnv: env.APP_ENV, baseUrl, fetch: fetchImpl });
     inputs = readInputs(env);
   } catch (error) {
@@ -175,7 +167,7 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
     return 1;
   }
 
-  // A unified account (one balance for spot and perps) refuses `spotSend`, and Hyperliquid's docs do not list which
+  // External: A unified account (one balance for spot and perps) refuses `spotSend`, and Hyperliquid's docs do not list which
   // transfer it allows. So each form is tried in turn, moving on only when the venue refuses it for the account mode,
   // and only after reading that the destination has not been credited: a refused form moves nothing.
   // `spotSend` lands in spot only, so a perps destination skips it; `sendAsset` names the destination's balance ('' is perps).
@@ -240,7 +232,6 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
     try {
       toAfter = await destination(inputs.to);
     } catch {
-      // read again below
     }
     if (compare(toAfter, want) >= 0) break;
     await sleep(1_000);
@@ -253,8 +244,9 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
   }
   out(`after: funder ${fromAfter} spot USDC free, destination ${formatAmount(toAfter)} ${where}`);
   if (compare(toAfter, want) < 0) {
-    err(`testnet send: the venue said ok but the destination shows ${formatAmount(toAfter)}, not ${formatAmount(want)}, after 10 reads.`);
-    return 1;
+    out(
+      `testnet send: the venue accepted the transfer, though the destination shows ${formatAmount(toAfter)} free (expected at least ${formatAmount(want)}; the recipient may have moved or locked funds during read-back).`,
+    );
   }
   return 0;
 }
@@ -263,7 +255,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   runSend({ env: process.env, out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) }).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      // A key never reaches an error message: only venue answers and our own words do.
       process.stderr.write(`testnet send stopped: ${(error as Error).message}\n`);
       process.exit(1);
     },

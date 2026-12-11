@@ -15,11 +15,6 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { UserVenueDoor, discountedBuilderFee, type BuilderFeeDiscounts, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-campaigns-09 #2 #3 (CM-vouchers-coupons-02): our builder fee on a venue order, less the larger of the person's rank
-// discount and their best fee-saver coupon. The coupon is taken once per order key and only when it wins; svc-campaigns
-// down leaves the order on the rank's rate (or the fee in force); an order keeps the fee it was signed with. TEST values:
-// a 0.5 bp builder fee, a 25 bps-of-the-fee rank, a coupon taking half of the fee.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
 const principal = {
@@ -50,8 +45,8 @@ async function sign(prepared: PreparedVenueAction) {
 
 describe('discountedBuilderFee', () => {
   it('takes a fraction of the fee and floors to the venue’s tenth of a basis point, never charging more than promised', () => {
-    expect(discountedBuilderFee(a('0.5'), 5000)).toBe(a('0.2')); // 0.25 → 0.2
-    expect(discountedBuilderFee(a('0.5'), 25)).toBe(a('0.4')); // 0.49875 → 0.4
+    expect(discountedBuilderFee(a('0.5'), 5000)).toBe(a('0.2'));
+    expect(discountedBuilderFee(a('0.5'), 25)).toBe(a('0.4'));
     expect(discountedBuilderFee(a('1'), 5000)).toBe(a('0.5'));
     expect(discountedBuilderFee(a('1'), 10_000)).toBe(0n);
     expect(discountedBuilderFee(a('0.5'), 0)).toBe(a('0.5'));
@@ -89,12 +84,12 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       stepUp: allowAll,
       builder: BUILDER,
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       ...(feeDiscounts ? { feeDiscounts } : {}),
     });
   }
-  // A spot sell resting above the TEST book: it carries our builder fee (a spot buy carries none).
   const sell = (over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent => ({
     kind: 'place_order',
     symbol: 'BTC-USDC',
@@ -121,6 +116,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       builder: BUILDER,
       builderFeesAt: async () => book,
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
@@ -128,12 +124,10 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(await d.builderFeeFor('BTC-PERP', 'sell')).toEqual({ carries: true, feeBps: a('0.3') });
     expect(await d.builderFeeFor('BTC-USDC', 'sell')).toEqual({ carries: true, feeBps: a('0.4') });
     expect(await d.builderFeeFor('BTC-USDC', 'buy')).toEqual({ carries: false });
-    // The preview carries the versioned builder fee rate (null on a spot buy, which carries none).
     const sellPreview = await d.preview(principal, owner, sell());
     expect(sellPreview.value.builderFeeBps).toBe(a('0.4'));
     const buyPreview = await d.preview(principal, owner, sell({ side: 'buy', price: a('50000') }));
     expect(buyPreview.value.builderFeeBps).toBeNull();
-    // The spot sell is prepared for signing at the spot rate.
     const prepared = await d.prepare(principal, { owner, signer, intent: sell() });
     expect(prepared.prepared.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('0.4') });
   });
@@ -152,6 +146,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       builderFeesAt: async (when) => (when < cutoff ? v1 : v2),
       feeDiscounts: { rankBps: async () => 25, coupons: new FixedFeeSaver(COUPON, 1) },
       slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => at,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
@@ -170,7 +165,6 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     const preview = await d.preview(principal, owner, intent);
     expect(preview.value.builderFeeBps).toBe(BUILDER.feeBps);
     expect(preview.value.feeDiscount).toEqual({ source: 'coupon', bps: 5000, code: 'TEST-SAVER', voucherId: COUPON.voucherId });
-    // A preview names the coupon and takes nothing.
     expect(coupons.calls.map((c) => c.mode)).toEqual(['quote']);
     const first = await d.prepare(principal, { owner, signer, intent });
     expect(first.prepared.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('0.2') });
@@ -185,7 +179,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     const coupons = new FixedFeeSaver(COUPON, 1);
     const d = door({ rankBps: async () => 6000, coupons });
     const prepared = await d.prepare(principal, { owner, signer, intent: sell() });
-    expect(prepared.prepared.builderFee?.feeBps).toBe(a('0.2')); // 0.5 × 0.4
+    expect(prepared.prepared.builderFee?.feeBps).toBe(a('0.2'));
     expect(coupons.calls.map((c) => c.mode)).toEqual(['quote']);
     expect(coupons.usesLeft).toBe(1);
   });
@@ -198,11 +192,9 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     const preview = await d.preview(principal, owner, sell());
     expect(preview.value.feeDiscount).toBeNull();
     expect(skipped).toEqual(['coupon', 'coupon']);
-    // The rank unreadable with svc-campaigns up and no coupon: the fee in force too, with the rank's skip logged.
     const none = door({ rankBps: async () => null, coupons: new FixedFeeSaver(null), skipped: (what) => skipped.push(what) });
     expect((await none.prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
     expect(skipped).toEqual(['coupon', 'coupon', 'rank']);
-    // Nothing wired at all: the builder fee in force.
     expect((await door(undefined).prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
   });
 
@@ -216,15 +208,66 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(coupons.usesLeft).toBe(0);
     const next = await d.prepare(principal, { owner, signer, intent: sell() });
     expect(next.prepared.builderFee?.feeBps).toBe(a('0.4'));
-    // The resting order, asked again under its key, is the stored one at its own rate.
     const replay = await d.prepare(principal, { owner, signer, intent: resting });
     expect(replay).toMatchObject({ reused: true, signed: true, prepared: { builderFee: { feeBps: a('0.2') } } });
+  });
+
+  it('#13295: a retry of the same signed order while the rank read fails returns the first order', async () => {
+    let rank: number | null = 6000;
+    const d = door({ rankBps: async () => rank, coupons: null });
+    const intent = sell();
+    const first = await d.prepare(principal, { owner, signer, intent });
+    expect(first.prepared.builderFee?.feeBps).toBe(a('0.2'));
+    const sent = await d.submit(principal, first.actionKey, await sign(first.prepared));
+    expect(sent.outcome).toMatchObject({ accepted: true });
+    rank = null;
+    const again = await d.prepare(principal, { owner, signer, intent });
+    expect(again).toMatchObject({ reused: true, signed: true, prepared: { digest: first.prepared.digest } });
+  });
+
+  it('#13295: a retry after the rank changed returns the stored order, signed or not, at the fee it was prepared with', async () => {
+    let rank = 6000;
+    const d = door({ rankBps: async () => rank, coupons: null });
+    const unsigned = sell();
+    const first = await d.prepare(principal, { owner, signer, intent: unsigned });
+    rank = 25;
+    const again = await d.prepare(principal, { owner, signer, intent: unsigned });
+    expect(again).toMatchObject({
+      reused: true,
+      signed: false,
+      prepared: { digest: first.prepared.digest, builderFee: { feeBps: a('0.2') } },
+    });
+    await expect(d.prepare(principal, { owner, signer, intent: { ...unsigned, price: a('91000') } })).rejects.toMatchObject({
+      code: 'idempotency.conflict',
+    });
+  });
+
+  it('#13295: our builder fee itself changed between two prepares of one key: still trade.venue_builder_fee_changed', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const intent = sell();
+    const first = await door({ rankBps: async () => 6000, coupons: null }, store).prepare(principal, { owner, signer, intent });
+    await door({ rankBps: async () => 6000, coupons: null }, store).submit(principal, first.actionKey, await sign(first.prepared));
+    const after = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+      appEnv: 'test',
+      store,
+      stepUp: allowAll,
+      builder: { address: BUILDER.address, feeBps: a('0.4') },
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      feeDiscounts: { rankBps: async () => 5000, coupons: null },
+    });
+    await expect(after.prepare(principal, { owner, signer, intent })).rejects.toMatchObject({
+      code: 'trade.venue_builder_fee_changed',
+      status: 409,
+    });
   });
 
   it('the venue charges the discounted builder fee on the fill, and its own fee unchanged', async () => {
     const coupons = new FixedFeeSaver(COUPON, 1);
     const d = door({ rankBps: async () => 25, coupons });
-    // A sell into the TEST bids fills now.
     const filled = await d.prepare(principal, { owner, signer, intent: sell({ price: a('50000'), timeInForce: 'IOC' }) });
     expect((await d.submit(principal, filled.actionKey, await sign(filled.prepared))).outcome).toMatchObject({ accepted: true });
     const venue = await d.venue();
@@ -233,7 +276,6 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
       (f) => f.venueClientOrderId === filled.prepared.venueClientOrderId,
     );
     expect(fills.length).toBeGreaterThan(0);
-    // 0.2 bps of each fill's quote notional: half our 0.5 bp, floored to a tenth.
     const owed = fills.reduce((s, f) => add(s, div(mul(mul(f.price, f.amount), a('0.2')), a('10000'))), 0n);
     expect(fills.reduce((s, f) => s + f.builderFee, 0n)).toBe(owed);
     expect(fills.every((f) => f.venueFee > 0n)).toBe(true);

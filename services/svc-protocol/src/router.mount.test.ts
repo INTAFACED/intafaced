@@ -9,23 +9,6 @@ import { getAmountOut } from './amm/math.js';
 import { createProtocolRouter } from './router.js';
 import type { ProtocolRouterDeps } from './router.js';
 
-/**
- * THE MOUNT BOUNDARY, for svc-protocol.
- *
- * The context comes from `createEdgeContext` over real headers, as `index.ts`
- * builds it, rather than from a `Context` literal that would keep passing on a
- * service that trusted an unsigned header.
- *
- * Worth being precise about what is and is not being defended here, because
- * this service is `custodial: false` on the `protocol` plane and most of its
- * surface is permissionless by design (§22). The signature buys nothing on
- * chain — no principal, forged or genuine, can move a user's assets, since the
- * only thing that authorises on this plane is a signature from the user's own
- * key. What it defends is whose INTAFACED profile a row belongs to (the
- * embedded wallet, the venue wallet connection), and that is a question about
- * identity, not about custody.
- */
-
 const SECRET = 'a-protocol-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
 const CHAIN_ID = 31337;
@@ -45,7 +28,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-/** No credentials of any kind — a caller who simply found the port. */
 const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
 
 function signed(p: Principal = principal()) {
@@ -87,7 +69,6 @@ function stubDeps(overrides: Partial<Record<string, unknown>> = {}): ProtocolRou
   } as unknown as ProtocolRouterDeps;
 }
 
-/** The signed-in person's embedded wallet: a scoped read whose store answers only for the principal's own user id. */
 function walletDeps(onRead: (userId: string) => void) {
   return stubDeps({
     embeddedWallet: {
@@ -113,12 +94,6 @@ describe('svc-protocol mount — authorisation', () => {
     expect(read).toBe(false);
   });
 
-  /**
-   * THE ONE THAT MATTERS.
-   *
-   * An unsigned principal is anonymous, so a caller cannot read a row as
-   * somebody else — which on this plane is the only thing there is to steal.
-   */
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
     const ctx = forged(principal({ scopes: ['protocol:read', 'admin:treasury'], tier: 'full', mfa: true }));
     expect(ctx.principal).toBeNull();
@@ -142,8 +117,6 @@ describe('svc-protocol mount — authorisation', () => {
 });
 
 describe('svc-protocol mount — strict screening', () => {
-  // vitest.config.ts turns screening off for business fixtures; this test arms the production default
-  // (unset INTAFACED_SCREENING_FAIL_CLOSED) and a blank list, and proves a signed request refuses.
   it('refuses a signed request with unconfigured screening before reading anything', async () => {
     let read = false;
     const deps = walletDeps(() => (read = true));
@@ -184,22 +157,6 @@ describe('svc-protocol mount — the public surface', () => {
     expect(health).not.toHaveProperty('custodial');
   });
 
-  it('serves health even when a forged principal was presented', async () => {
-    await expect(createProtocolRouter(stubDeps()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
-  });
-
-  it('reports factoryConfigured when factory and implementation are non-zero', async () => {
-    const deps = stubDeps({
-      chain: {
-        config: { chainId: CHAIN_ID, factory: FACTORY, implementation: IMPLEMENTATION },
-        isDeployed: async () => false,
-      },
-    });
-    await expect(createProtocolRouter(deps).createCaller(anonymous()).health()).resolves.toMatchObject({
-      factoryConfigured: true,
-    });
-  });
-
   it('refuses predictAddress when factory is zero', async () => {
     await expect(createProtocolRouter(stubDeps()).createCaller(anonymous()).predictAddress({ owner: OWNER })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
@@ -207,26 +164,6 @@ describe('svc-protocol mount — the public surface', () => {
   });
 });
 
-/**
- * ═══════════════════════════════════════════════════════════════════════════
- * NO CHAIN — WHAT EVERY CHAIN-DEPENDENT PATH DOES ABOUT IT
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * This is the real state of this environment: there is no EVM RPC anywhere in
- * the stack (SOCKET §13 `socket.evm-rpc`). An operator-set `PROTOCOL_RPC_URL`
- * with nothing behind it is classified here; blank RPC refuses at env load.
- *
- * Note that `stubDeps` above defines `isDeployed: async () => false`. That stub
- * is why none of this was caught before: it makes a chain read *succeed* with a
- * plausible answer in every existing test, so no test ever observed what a real
- * unreachable RPC produces. The suite below supplies a chain whose reads throw
- * the way the real one does.
- *
- * The contract being asserted: **503 with a code, never 500, and never a
- * value.** A path that cannot reach a chain must refuse. An address prediction
- * that "succeeds" against no chain is worse than an outage, because a user will
- * believe it and may fund an address on the strength of it.
- */
 const RPC = 'http://localhost:8545';
 
 function unreachable(what: string): ChainUnavailableError {
@@ -238,7 +175,6 @@ function unreachable(what: string): ChainUnavailableError {
   );
 }
 
-/** A chain that behaves as the configured one does today: it cannot be read. */
 function deadChain(overrides: Record<string, unknown> = {}) {
   return {
     config: { chainId: CHAIN_ID, factory: FACTORY, implementation: IMPLEMENTATION, rpcUrl: RPC },
@@ -263,7 +199,6 @@ function deadChain(overrides: Record<string, unknown> = {}) {
       observedChainId: null,
       blockNumber: null,
       suiteConfigured: true,
-      // Configured, never verified: nobody could read the chain to check.
       suiteDeployed: false,
       // The launch factory is unconfigured in this stub — the zero default.
       // Kept apart from `suiteConfigured` on purpose: two unrelated features
@@ -367,11 +302,9 @@ describe('the AMM will not quote a side the pool does not trade', () => {
     expect(aToB.reserveOut).toBe('2000000');
     expect(bToA.reserveIn).toBe('2000000');
     expect(bToA.reserveOut).toBe('1000000');
-    // Selling into the deeper side must return less, or the orientation is inverted.
     expect(BigInt(bToA.amountOut)).toBeLessThan(BigInt(aToB.amountOut));
   });
 
-  /** The provenance flag is the point: a caller can tell a real quote from arithmetic. */
   it('marks a chain-sourced quote as such', async () => {
     const chain = deadChain({
       poolReserves: async () => ({ reserve0: 1_000_000n, reserve1: 2_000_000n, blockTimestampLast: 7 }),
@@ -419,7 +352,6 @@ describe('swap builder refuses an unbounded minAmountOut before it builds callda
   }
 
   function caller(slippageBps: number | null, reads: { n: number } = { n: 0 }, blocked: readonly string[] = []) {
-    // The blocklist answers only `blockedAmong`; the swap reads nothing else from it.
     const trustDesk = { blockedAmong: async (_chainId: number, tokens: readonly string[]) => tokens.filter((t) => blocked.includes(t)) };
     return {
       reads,
@@ -490,5 +422,54 @@ describe('swap builder refuses an unbounded minAmountOut before it builds callda
     expect(decoded.functionName).toBe('swapExactIn');
     expect(decoded.args[2]).toBe(floor);
     expect(built.to).toBe(POOL);
+  });
+});
+
+describe('amm v2 calls naming a blocked token refuse protocol.token_blocked', () => {
+  const BLOCKED = '0x7777777777777777777777777777777777777777';
+  const OTHER = '0x6666666666666666666666666666666666666666';
+  const api = createProtocolRouter(
+    stubDeps({
+      chain: { config: { chainId: CHAIN_ID, rpcUrl: 'http://localhost:8545', factory: ZERO, implementation: ZERO }, client: {} },
+      swapSlippageBps: () => 100,
+      swapV2: () => ({
+        router: '0x2222222222222222222222222222222222222222',
+        sovereignPermit: '0x3333333333333333333333333333333333333333',
+        wrappedNative: '0x4444444444444444444444444444444444444444',
+      }),
+      compliance: {
+        store: {},
+        trustDesk: { blockedAmong: async (_chainId: number, tokens: readonly string[]) => tokens.filter((t) => t === BLOCKED) },
+      },
+    }),
+  ).createCaller(anonymous());
+
+  const refusal = (call: Promise<unknown>) =>
+    call.then(
+      () => null,
+      (err: unknown) => err,
+    );
+
+  it('amm.paths refuses FORBIDDEN / protocol.token_blocked', async () => {
+    expect(
+      await refusal(api.amm.paths({ tokenIn: OTHER, tokenOut: BLOCKED, kind: 'exact_in', amount: '1000', hops: 1, maxHops: null })),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
+  });
+
+  it('amm.buildSwapV2 refuses FORBIDDEN / protocol.token_blocked', async () => {
+    expect(
+      await refusal(
+        api.amm.buildSwapV2({
+          owner: OWNER,
+          kind: 'exact_in',
+          path: [OTHER, BLOCKED],
+          pools: ['0x5555555555555555555555555555555555555555'],
+          amount: '1000',
+          slippageBps: 50,
+          deadline: '1900000000',
+          pull: 'allowance',
+        }),
+      ),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
   });
 });

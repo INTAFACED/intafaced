@@ -24,10 +24,6 @@ import { lookMessages } from './payments/look-copy';
 import { methodsMessages } from './payments/methods-copy';
 import { walletMessages } from './payments/wallet-copy';
 
-/**
- * The portal's catalogues, so the check below covers a package's own copy file the day it is listed. The word rules for
- * these catalogues are the lint rule `garden/pay-portal-copy` (tooling/lint/oxlint-plugin-garden/copy-rules.js).
- */
 const catalogs: Record<string, Record<string, string>> = {
   'pay.portal': portalMessages,
   'pay.portal.w3c': w3cMessages,
@@ -71,17 +67,17 @@ describe('unused portal copy', () => {
       if (statSync(full).isDirectory()) return sources(full);
       return /\.(ts|tsx)$/.test(name) && !/copy\.ts$|copy-lint\.test|copy-ownership\.test/.test(name) ? [full] : [];
     });
-  const text = sources(root)
-    .map((file) => readFileSync(file, 'utf8'))
-    .join('\n');
-  // Keys built from a prefix or suffix (`block_${reason}`, `${status}Tip`) count as used by anything that starts or ends that way.
+  const contracts = fileURLToPath(new URL('../../../../../../packages/contracts/src/', import.meta.url));
+  const schemaHomes = readdirSync(contracts)
+    .filter((name) => /^customer-pay-portal-.*\.ts$/.test(name))
+    .map((name) => join(contracts, name));
+  const text = [...sources(root), ...schemaHomes].map((file) => readFileSync(file, 'utf8')).join('\n');
   const prefixes = [...text.matchAll(/`([A-Za-z0-9_]+)\$\{/g)].map((m) => m[1]!);
   const suffixes = [...text.matchAll(/\$\{[^}]*\}([A-Za-z0-9_]+)`/g)].map((m) => m[1]!);
   const used = (key: string) =>
     new RegExp(`['"\`]${key}['"\`]`).test(text) ||
     prefixes.some((prefix) => key.startsWith(prefix)) ||
     suffixes.some((suffix) => key.endsWith(suffix));
-  // Reads every portal source file, which takes longer than the default on a shared CI runner.
   it('has no key that nothing refers to', () => {
     const dead = entries.map(([id]) => id).filter((id) => !used(id.split('.').slice(-1)[0]!));
     expect(dead).toEqual([]);

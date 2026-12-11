@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { KitRead, Section, Waiting } from './volt-parts';
 import { KitDetails } from './volt-action';
@@ -35,11 +35,9 @@ import { ACADEMY_CERT_PATHS } from '@intafaced/contracts/academy-cert-paths-proc
 
 const param = (name: string) => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get(name) ?? ''));
 
-/** Certificates tab: every published certificate with its real state, the printable document, and the verify box. */
 export function CertificateShelf() {
   const overview = useAcademyTracking();
   const [reference, setReference] = useState(param('verify'));
-  // The verify box needs only the code, so a failed or empty tracking read never hides it.
   return (
     <div className="lt-stack">
       <KitRead resource={overview.resource} retry={overview.reload}>
@@ -102,10 +100,6 @@ function Shelf({
   );
 }
 
-/**
- * Every learning path with no published certificate design, as Academy lists it with its typed refusal. A failed read
- * shows the refusal it got, never "unpublished".
- */
 function UnpublishedPaths() {
   const api = useApi();
   const answer = useResource((signal) => api.call(ACADEMY_CERT_PATHS, undefined, { signal }), 'cert-paths');
@@ -182,7 +176,6 @@ function CertificateCardView({ card, lessons, onView }: { card: CertificateCard;
   );
 }
 
-/** How a certificate not yet held is issued: after the owner's wait (with the time), or the moment the course is complete. */
 function IssueLine({ progress }: { progress: CertificateCard['progress'] }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
@@ -303,7 +296,6 @@ function CertificateSheet({
   );
 }
 
-/** The design revision the certificate was issued under, as staff wrote it: every line is theirs, in its own language. */
 function SheetDesign({ design }: { design: NonNullable<CertGrant['design']> }) {
   const { t } = copy.useCopy();
   return (
@@ -338,10 +330,6 @@ function SheetDesign({ design }: { design: NonNullable<CertGrant['design']> }) {
   );
 }
 
-/**
- * What this certificate did to the holder's rank, from the XP Academy publishes for it. Perks come from the rank in
- * identity, never from the certificate, so none is named here. A failed read shows its refusal, never a number.
- */
 function CertificateXp({ certId }: { certId: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
@@ -361,10 +349,6 @@ function CertificateXp({ certId }: { certId: string }) {
   );
 }
 
-/**
- * Share a certificate. No share targets are set by the owner, so the ways offered are the certificate's public link and
- * print; no partner is named. Copying says whether it worked, and shows the link when the browser refused.
- */
 function ShareCertificate({ code }: { code: string | null }) {
   const { t } = copy.useCopy();
   const [copied, setCopied] = useState<'idle' | 'copied' | 'refused'>('idle');
@@ -396,10 +380,6 @@ function ShareCertificate({ code }: { code: string | null }) {
   );
 }
 
-/**
- * `/academy/certificates/verify/<code>`: the page a shared certificate link opens, signed in or not. It shows exactly what
- * Academy's public check answers for the code (valid or revoked, with the issue date) or its typed refusal.
- */
 export function CertificateVerifyPage({ code }: { code: string | undefined }) {
   const { t } = copy.useCopy();
   const parsed = parseVerifyCode(code ?? '');
@@ -431,8 +411,7 @@ function VerifyAnswer({ code }: { code: string }) {
   return <VerifyResult code={code} certificate={answer.resource.data} />;
 }
 
-/** The holder as the public check shows it: the name only when the holder agreed to share it. Nothing is shown while that is unknown. */
-export function SheetHolder({ code }: { code: string }) {
+function SheetHolder({ code }: { code: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
   const holder = useResource((signal) => verifyCertificate(api, code, signal), `sheet-holder:${code}`);
@@ -452,8 +431,7 @@ const VERIFY_FIELD = 'academy-verify-code';
 type Lookup =
   { status: 'idle' } | { status: 'checking'; code: string } | { status: 'done'; code: string; result: ApiResult<VerifiedCertificate> };
 
-/** What Academy says about one verification code. Every field is the service's answer. */
-export function VerifyResult({ code, certificate }: { code: string; certificate: VerifiedCertificate }) {
+function VerifyResult({ code, certificate }: { code: string; certificate: VerifiedCertificate }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();
   const revoked = certificate.status === 'revoked';
@@ -487,10 +465,6 @@ export function VerifyResult({ code, certificate }: { code: string; certificate:
   );
 }
 
-/**
- * Check a certificate by its verification code with Academy's public lookup (certVerify). Nothing is matched against
- * this account: the answer is what anyone with the code would see. Malformed and unknown codes get the same refusal.
- */
 export function VerifyPanel({ reference, onReference }: { reference: string; onReference: (value: string) => void }) {
   const api = useApi();
   const { t, Copy } = copy.useCopy();
@@ -508,21 +482,30 @@ export function VerifyPanel({ reference, onReference }: { reference: string; onR
     if (mine.signal.aborted) return;
     setLookup({ status: 'done', code, result });
   }
-  // A link such as /academy/certificates?verify=<code> checks the code it carries.
-  useEffect(() => {
-    const first = parseVerifyCode(param('verify'));
-    if (first.kind === 'code') void check(first.code);
-    return () => controller.current?.abort();
-  }, []);
+  const [arrival] = useState(() => parseVerifyCode(param('verify')));
+  const arrivalRead = useResource(
+    (signal) => (arrival.kind === 'code' ? verifyCertificate(api, arrival.code, signal) : held<never>()),
+    `academy-certificate-verify:${arrival.kind === 'code' ? arrival.code : ''}`,
+  );
+  const shown: Lookup =
+    lookup.status !== 'idle' || arrival.kind !== 'code'
+      ? lookup
+      : arrivalRead.resource.status === 'loading'
+        ? { status: 'checking', code: arrival.code }
+        : {
+            status: 'done',
+            code: arrival.code,
+            result: arrivalRead.resource.status === 'ready' ? { ok: true, data: arrivalRead.resource.data } : arrivalRead.resource.failure,
+          };
 
-  const reason = lookup.status === 'checking' ? t('verifyChecking') : parsed.kind === 'code' ? null : t('verifyNeedCode');
+  const reason = shown.status === 'checking' ? t('verifyChecking') : parsed.kind === 'code' ? null : t('verifyNeedCode');
   return (
     <Section title={t('verifyTitle')}>
       <form
         className="lt-stack"
         onSubmit={(event) => {
           event.preventDefault();
-          if (parsed.kind === 'code' && lookup.status !== 'checking') void check(parsed.code);
+          if (parsed.kind === 'code' && shown.status !== 'checking') void check(parsed.code);
         }}
       >
         <p className="lt-muted">
@@ -548,9 +531,9 @@ export function VerifyPanel({ reference, onReference }: { reference: string; onR
         <GuardedButton type="submit" reasonId="academy-verify-reason" reason={reason}>
           {t('verifyAction')}
         </GuardedButton>
-        {lookup.status === 'checking' && <Waiting label={t('verifyChecking')} />}
-        {lookup.status === 'done' && !lookup.result.ok && <AcademyRefusal failure={lookup.result} retry={() => void check(lookup.code)} />}
-        {lookup.status === 'done' && lookup.result.ok && <VerifyResult code={lookup.code} certificate={lookup.result.data} />}
+        {shown.status === 'checking' && <Waiting label={t('verifyChecking')} />}
+        {shown.status === 'done' && !shown.result.ok && <AcademyRefusal failure={shown.result} retry={() => void check(shown.code)} />}
+        {shown.status === 'done' && shown.result.ok && <VerifyResult code={shown.code} certificate={shown.result.data} />}
       </form>
     </Section>
   );

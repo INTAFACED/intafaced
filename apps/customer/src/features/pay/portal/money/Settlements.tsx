@@ -52,11 +52,9 @@ export const settlementHref = (id: string) => `/pay/settlements/${encodeURICompo
 type Words = ReturnType<typeof mc.useCopy>['t'];
 export const settlementName = (t: Words, locale: string, s: Pick<Settlement, 'createdAt'>) =>
   s.createdAt ? t('settlementName', { when: shortDay(s.createdAt, locale) }) : t('settlementNameBare');
-/** A line that needs attention, and one that only informs. */
 const WARN_LOOK = 'lt-stale';
 const NOTE_LOOK = 'lt-hint';
 
-/** `/pay/settlements` on the record-list template, for the business the access resolved. */
 export function SettlementsRoom({ portal }: { portal: PortalApi }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -65,7 +63,6 @@ export function SettlementsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** `/pay/settlements/:id` on the record-list template: one settlement's own page. */
 export function SettlementRoom({ portal, settlementId }: { portal: PortalApi; settlementId: string }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -74,7 +71,6 @@ export function SettlementRoom({ portal, settlementId }: { portal: PortalApi; se
   );
 }
 
-/** `/pay/settlements`: the statements that gather paid-in money into your balance, with fees taken. */
 function Settlements({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -83,7 +79,6 @@ function Settlements({ portal, merchantId }: { portal: PortalApi; merchantId: st
   const query = useListQuery(filters);
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
   const snapshot = useResource((s) => portal.snapshot(merchantId, 'rolling_30d', s), `money:settle-snapshot:${merchantId}`);
-  // The counts and the state on each row come from the one payout derivation (Payouts and Balances use it too).
   const picture = usePayoutPicture(portal, merchantId);
   const list = useServerList(
     (f, cursor, signal) =>
@@ -101,7 +96,6 @@ function Settlements({ portal, merchantId }: { portal: PortalApi; merchantId: st
     const c = pictureCount(pic, state);
     return c.newest ? t('mnCountNewest', { n: c.n }) : String(c.n);
   };
-  /** A finalised settlement is shown by where its payout stands; every other settlement by its own status. */
   const statusOf = (s: Settlement) =>
     s.status === 'posted' && pic ? (
       <StatusChip entity="payout" value={payoutRowState(s, approvals)} />
@@ -248,11 +242,8 @@ function Settlements({ portal, merchantId }: { portal: PortalApi; merchantId: st
   );
 }
 
-// ---- detail -------------------------------------------------------------------------------------------
-
 const layerWords = { global: 'feeLayerGlobal', tier: 'feeLayerTier', merchant: 'feeLayerMerchant' } as const;
 
-/** `/pay/settlements/:id`: what came in, the fees as they were recorded, and where the money went. */
 function SettlementDetailPage({ portal, merchantId, settlementId }: { portal: PortalApi; merchantId: string; settlementId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -267,7 +258,6 @@ function SettlementDetailPage({ portal, merchantId, settlementId }: { portal: Po
     `money:lifecycle:${settlementId}`,
   );
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
-  // A finalised settlement is "ready" only if nobody has asked for, or been given, an approval on it.
   const approvals = useResource(async (s) => {
     const read = await portal.approvalPage(merchantId, {}, undefined, s);
     return read.ok
@@ -296,7 +286,6 @@ function SettlementDetailPage({ portal, merchantId, settlementId }: { portal: Po
           const ties = statementTies(s);
           const snap = s.pricingSnapshot ?? null;
           const full = snap && 'ruleId' in snap ? (snap as FullSnapshot) : null;
-          // The flat fee is charged once per payment, so it is shown as the sum it made once every payment is in view.
           const flatCount = lines.state.status === 'ready' && !lines.state.hasMore ? lines.state.items.length : null;
           const events = [
             ...(s.createdAt ? [{ at: s.createdAt, title: t('stlEvCreated') }] : []),

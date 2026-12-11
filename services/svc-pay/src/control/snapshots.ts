@@ -3,7 +3,6 @@ import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { PricingQuote, ResolvedRule, ReserveQuote } from './pricing.js';
 
-/** Frozen pricing for one payment or settlement. One row per subject; a second write is a no-op. */
 export async function writePricingSnapshot(
   q: Queryable,
   input: {
@@ -40,14 +39,6 @@ export async function writePricingSnapshot(
   `;
 }
 
-/**
- * The snapshot row as stored, or null when this payment or settlement has none.
- *
- * This SELECT is the whole read. It does not call the pricing engine, so a
- * rule edited later cannot change what a merchant is shown for an old payment.
- * A row that is not a safe decimal shape is returned as null rather than a
- * recomputed fee.
- */
 export interface StoredPricingSnapshot {
   readonly fee: string;
   readonly assetCode: string;
@@ -61,25 +52,14 @@ export interface StoredPricingSnapshot {
   readonly bookedFee: string | null;
   readonly reserveAmount: string | null;
   readonly recordedAt: string;
-  /**
-   * The stored fee in its parts, as the snapshot row recorded them when the fee was decided: the percentage part, the
-   * flat part, and what a minimum added or a maximum took off. Null when the row's parts do not add up to its fee
-   * exactly (or a part is not stored), so the page says the split is not recorded instead of showing parts that lie.
-   */
   readonly parts: readonly FeePart[] | null;
 }
 
-/** One part of a stored fee. A `maximum` part is taken off; every other part is added. Amounts are unsigned decimals. */
 export interface FeePart {
   readonly kind: 'percent' | 'flat' | 'minimum' | 'maximum';
   readonly amount: string;
 }
 
-/**
- * The parts of a stored fee, or null when they do not add up to it exactly. `bpsFee` and `feeBeforeClamp` are the row's
- * stored figures (bps_fee and fee_before_clamp); the clamp is the difference between what the band gave and the fee.
- * Nothing is recomputed from a rule: a part that was not stored makes the whole split unknown.
- */
 export function feeParts(row: {
   fee: string;
   bpsFee: string | null;
@@ -98,13 +78,10 @@ export function feeParts(row: {
   }
   if (fee < 0n || bps < 0n || flat < 0n || before < 0n) return null;
   if (bps + flat !== before) return null;
-  // A 0% band shows no percentage part beside its flat part; a fee with neither keeps its 0 percentage part, so the
-  // split is never empty (the contract's parts hold at least one).
   const parts: FeePart[] = bps > 0n || flat === 0n ? [{ kind: 'percent', amount: formatAmount(bps) }] : [];
   if (flat > 0n) parts.push({ kind: 'flat', amount: formatAmount(flat) });
   if (fee > before) parts.push({ kind: 'minimum', amount: formatAmount(fee - before) });
   if (fee < before) parts.push({ kind: 'maximum', amount: formatAmount(before - fee) });
-  // percent + flat is the fee before the clamp, and the clamp part is what it moved, so the parts make the fee exactly.
   return parts;
 }
 

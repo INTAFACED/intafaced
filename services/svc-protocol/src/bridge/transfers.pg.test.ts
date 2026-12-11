@@ -19,6 +19,8 @@ const sql: Sql | null = db?.sql ?? null;
 const A = getAddress('0x00000000000000000000000000000000000b41d1');
 const B = getAddress('0x00000000000000000000000000000000000b41d2');
 const BURN = `0x${'ab'.repeat(32)}` as const;
+const C = getAddress('0x00000000000000000000000000000000000b41d3');
+const CAP = 5;
 const row = (wallet: typeof A, key: string) => ({
   wallet,
   key,
@@ -29,6 +31,13 @@ const row = (wallet: typeof A, key: string) => ({
   amountUnits: 1_500_000n,
 });
 
+/** Inserts under a cap no test reaches, and answers the stored row. */
+async function stored(store: PostgresBridgeTransferStore, r: ReturnType<typeof row>) {
+  const out = await store.insert(r, 1_000);
+  if (out === 'full') throw new Error('unexpected: the wallet is full');
+  return out;
+}
+
 if (!sql) {
   describe.skip('bridge transfer store (Postgres unavailable)', () => {
     it('skipped', () => undefined);
@@ -36,7 +45,7 @@ if (!sql) {
 } else {
   describe('bridge transfer store (Postgres)', () => {
     const cleanup = async () => {
-      await sql!`DELETE FROM protocol.bridge_transfers WHERE wallet IN (${A.toLowerCase()}, ${B.toLowerCase()})`;
+      await sql!`DELETE FROM protocol.bridge_transfers WHERE wallet IN (${A.toLowerCase()}, ${B.toLowerCase()}, ${C.toLowerCase()})`;
     };
     beforeAll(async () => {
       await assertTestDatabase(sql!, 'svc-protocol transfers.pg.test');
@@ -51,7 +60,7 @@ if (!sql) {
 
     it('stores one transfer per wallet and key, even when the same start arrives twice at once', async () => {
       const store = new PostgresBridgeTransferStore(sql!);
-      const [first, second] = await Promise.all([store.insert(row(A, 'bridge-pg-0001')), store.insert(row(A, 'bridge-pg-0001'))]);
+      const [first, second] = await Promise.all([stored(store, row(A, 'bridge-pg-0001')), stored(store, row(A, 'bridge-pg-0001'))]);
       expect(second.id).toBe(first.id);
       expect(first).toMatchObject({ wallet: A, state: 'awaiting_burn', burnTx: null, amountUnits: 1_500_000n });
       expect(first.createdAt).toBeInstanceOf(Date);
@@ -66,7 +75,7 @@ if (!sql) {
 
     it('moves a row on only from the state it was read in, and the table refuses a state without its burn or attestation', async () => {
       const store = new PostgresBridgeTransferStore(sql!);
-      const t = await store.insert(row(A, 'bridge-pg-0002'));
+      const t = await stored(store, row(A, 'bridge-pg-0002'));
       const next = { state: 'burn_submitted' as const, burnTx: BURN, attestation: null };
       const raced = await Promise.all([store.advance(t.id, 'awaiting_burn', next), store.advance(t.id, 'awaiting_burn', next)]);
       expect(raced.filter(Boolean)).toHaveLength(1);
@@ -76,7 +85,18 @@ if (!sql) {
       expect(await store.advance(t.id, 'burn_submitted', { state: 'mint_ready', burnTx: BURN, attestation: `0x${'11'.repeat(65)}` })).toBe(
         true,
       );
-      await expect(store.insert({ ...row(B, 'bridge-pg-0003'), amountUnits: 0n })).rejects.toThrow();
+      await expect(store.insert({ ...row(B, 'bridge-pg-0003'), amountUnits: 0n }, CAP)).rejects.toThrow();
+    });
+
+    it('keeps a wallet at its waiting cap when two new starts arrive at once, and a stored key still answers its row (#10030)', async () => {
+      const store = new PostgresBridgeTransferStore(sql!);
+      for (let i = 0; i < CAP - 1; i++) await stored(store, row(C, `bridge-pg-fill-${i}`));
+      const raced = await Promise.all([store.insert(row(C, 'bridge-pg-tab-1'), CAP), store.insert(row(C, 'bridge-pg-tab-2'), CAP)]);
+      expect(raced.filter((r) => r === 'full')).toHaveLength(1);
+      expect(await store.countWaiting(C)).toBe(CAP);
+      // At the cap, a start under a key already stored answers that row; a new key is refused.
+      expect(await store.insert(row(C, 'bridge-pg-fill-0'), CAP)).toMatchObject({ key: 'bridge-pg-fill-0' });
+      expect(await store.insert(row(C, 'bridge-pg-tab-3'), CAP)).toBe('full');
     });
   });
 }

@@ -1,0 +1,54 @@
+import '../../../../shared/styles.css';
+import '../../../../app/public-styles';
+import '../../../../app/redesign.css';
+import '../../../../app/lit-look-styles';
+import './harness-tokens.css';
+import { StrictMode, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { SessionProvider, useSession } from '../../../session';
+import { usePreferences } from '../../../../shared/preferences';
+import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
+import Home from '../index';
+
+function SignedIn({ children }: { children: ReactNode }) {
+  const { session, commit } = useSession();
+  useHarnessSignIn(commit);
+  return session ? <>{children}</> : null;
+}
+
+function Page() {
+  const { hideBalances } = usePreferences();
+  return (
+    <HideBalancesProvider hidden={hideBalances}>
+      <TooltipProvider>
+        <div className="if-app">
+          <nav data-testid="harness-bar" className="harness-bar" aria-label="Harness stand-in for the top bar">
+            <a href="/home">intafaced</a>
+            <a href="/home" aria-current="page">
+              Home
+            </a>
+            <a href="/money">Money</a>
+            <a href="/trade">Trade</a>
+            <a href="/pay">Pay</a>
+            <a href="/more">More</a>
+            <span>harness stand-in for the top bar</span>
+          </nav>
+          <main id="main">
+            <Home />
+          </main>
+        </div>
+      </TooltipProvider>
+    </HideBalancesProvider>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <SessionProvider>
+      <SignedIn>
+        <Page />
+      </SignedIn>
+    </SessionProvider>
+  </StrictMode>,
+);

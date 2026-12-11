@@ -1,29 +1,14 @@
-/**
- * Plain-English words for typed refusals (UI-SPEC §4.3).
- *
- * Rules for every string here: money words only, no internal terms. The list of
- * banned words (UI-SPEC §4.3) is enforced by `refusals.test.ts`, which greps this
- * file. Raw codes are sorted in `refusal-codes.ts`; the customer sees the code
- * only as small support text.
- */
 import { classifyRefusal, type RefusalKind } from './refusal-codes';
 import type { RefusalCopy } from './types';
 
-/** Facts a screen may know, used to fill the blanks in a message. */
 export interface RefusalContext {
   asset?: string;
-  /** Exact decimal string of what the user can use, already formatted for display. */
   available?: string;
-  /** Who the money was meant for (a handle or name). */
   recipient?: string;
-  /** Market in URL form, e.g. "BTC-USDT", for the "Use Spot" link. */
   pair?: string;
-  /** Pass the Help route only when Help is live (registry); adds "Contact support". */
   helpHref?: string;
-  /** A price band's edges, already formatted for display. */
   low?: string;
   high?: string;
-  /** An open-order cap and how many orders are open now. */
   cap?: string;
   open?: string;
 }
@@ -127,6 +112,10 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     title: 'That order is over the zone cap',
     body: 'An order in the higher-risk zone may be worth at most the cap shown on the market. Lower the amount or the price. Nothing was held.',
   },
+  equityLicenceUnset: {
+    title: 'Not available: licence not named',
+    body: 'This market is a tokenized equity, and no order is taken on one until its licence is named. Nothing was held.',
+  },
   optionUnsupported: { title: "That option isn't offered", body: "This order option isn't offered on spot orders. Nothing was held." },
   requestExpired: {
     title: 'That request expired',
@@ -162,13 +151,11 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   expiryInvalid: { title: 'Check the expiry', body: 'The expiry time has already passed. Choose a time in the future. Nothing was held.' },
   selfTrade: { title: 'You would trade with yourself', body: 'Change the price so it does not match one of your own orders.' },
   accountOnHold: { title: 'Your account is on hold', body: 'Money cannot move right now. Contact support to find out why.' },
-  // Trading only: money still moves and orders can still be cancelled, so it never reads as the whole account on hold.
   tradingOnHold: {
     title: 'Trading is on hold on your account',
     body: "New orders can't be placed, and this one wasn't. You can still cancel orders and move money. Contact support to find out why.",
     action: { label: 'See your account status', href: '/uc/account' },
   },
-  // The person's own freeze: what was refused, why, where their funds are and where the lift is (J-wallet-13 #2).
   frozenByYou: {
     title: 'You froze this account',
     body: 'INTAFACED takes no action for you while your account is frozen, so this was not done. Your funds stay in your own wallet and venue account, which only your wallet controls.',
@@ -320,7 +307,6 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   },
 };
 
-/** What a customer can quote to support instead of the raw service code (UI-SPEC 4.3: no internal terms on screen). */
 const REFERENCE: Readonly<Partial<Record<RefusalKind, string>>> = {
   screening: 'SCR-1',
   region: 'REG-1',
@@ -383,11 +369,6 @@ function words(kind: RefusalKind, context: RefusalContext): Words {
   }
 }
 
-/**
- * Words for a typed refusal code. `bank.dest_user_missing` reads as "we couldn't
- * find that account" unless the screen already resolved the recipient (pass
- * `recipient`), in which case the real cause is that they have no account in the asset.
- */
 export function refusalCopy(code: string, context: RefusalContext = {}): RefusalCopy {
   let kind = classifyRefusal(code);
   if (kind === 'destMissing' && context.recipient) kind = 'recipientNoAccount';
@@ -398,7 +379,6 @@ export function refusalCopy(code: string, context: RefusalContext = {}): Refusal
   return withReference;
 }
 
-/** The code, trimmed for the small support line under the message. */
 export function refusalSupportCode(code: string): string {
   return code.trim().slice(0, 80);
 }

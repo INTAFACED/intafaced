@@ -1,0 +1,290 @@
+/*
+ * Account, Security, Verification, Display: the docked settings panel, drawn as the desk's settings window. Only the
+ * kit's role tokens (--lit-*) and its spacing and motion steps (--if-space-*, --if-t-*, --if-ease) live here.
+ *
+ * The frame is in `@layer components`. Older unlayered sheets beat every layer, so wherever a rule there has to win over
+ * one of theirs (page padding, the page heading) it carries `!important`. That is the only reason any `!important` is in
+ * this file. The rules that reshape the kit's own sections come last, unlayered (see there).
+ */
+@layer theme, base, components, utilities;
+@layer components {
+  /* One docked settings panel: a header bar with the title, the section list inside behind a hairline, and the room beside it. */
+  .acct {
+    display: grid;
+    grid-template-columns: 13.75rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    justify-content: center;
+    gap: 0;
+    width: min(var(--if-container-max), calc(100% - 3.5rem));
+    margin-inline: auto;
+    margin-block: var(--if-space-6) var(--if-space-16);
+    padding: 0;
+    /* A desk tile (issue 14308): the panel's fill on the page's ground, with no edge of its own and the tile's corners. */
+    border: 1px solid transparent;
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
+    overflow: clip;
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
+  }
+  .acct * {
+    box-sizing: border-box;
+  }
+  /* Reserve the scrollbar's width on every settings page. A short page (Display) has no scrollbar and a long one
+     (Security) does, which narrowed the viewport and slid the centred sub-nav sideways between sections. */
+  html:has(.acct) {
+    scrollbar-gutter: stable;
+  }
+  .acct .acct-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* Header bar and section list: 13.75rem wide, links one row high */
+  .acct-nav {
+    display: contents;
+  }
+  .acct-nav__title {
+    grid-column: 1 / -1;
+    margin: 0;
+    /* The desk's settings window head (perps overlays.css): its height, its small bold title and one line under it. */
+    padding-block: 0.6429rem;
+    padding-inline: 1.1429rem;
+    border-block-end: 1px solid var(--lit-line);
+    background: none;
+    font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
+  }
+  /* The desk's settings rail (.lo-settings-nav): no line beside it, its links short pills in text 2. */
+  .acct-nav ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding-block: 1.1429rem 1.7143rem;
+    padding-inline: 1.1429rem 0.5714rem;
+    list-style: none;
+  }
+  .acct-nav a {
+    display: flex;
+    align-items: center;
+    height: 1.7143rem;
+    padding: 0 0.6429rem;
+    border-radius: var(--lit-radius-control);
+    color: var(--lit-text-2);
+    font: 400 var(--lit-type-body-size) / 1.7143rem var(--lit-font-ui);
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background-color var(--if-t-fast) var(--if-ease),
+      color var(--if-t-fast) var(--if-ease);
+  }
+  .acct-nav a:hover {
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+  }
+  /* The open section is the desk's open item (.lo-nav-btn.is-active): a raised pill, no bar or underline. */
+  .acct-nav a[aria-current='page'] {
+    background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
+    color: var(--lit-text-1);
+  }
+  .acct-nav a:focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 2px;
+  }
+
+  /* Content column: the docked panel is the one frame */
+  .acct-body {
+    min-width: 0;
+    padding: 1.7143rem 1.7143rem 1.4286rem;
+    color: var(--lit-text-1);
+  }
+  .acct-body .page {
+    display: flex !important;
+    flex-direction: column;
+    gap: var(--if-space-4);
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .acct-body .page-heading {
+    margin-block-end: var(--if-space-2) !important;
+  }
+  .acct-body .page-heading h1 {
+    margin: 0 !important;
+    font: var(--lit-type-title-weight) var(--lit-type-title-size) / var(--lit-type-title-line) var(--lit-font-ui) !important;
+    letter-spacing: var(--lit-type-title-tracking) !important;
+    color: var(--lit-text-1) !important;
+  }
+  .acct-body .page-heading p {
+    max-width: none;
+    margin: var(--if-space-1) 0 0 !important;
+    font: 400 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui) !important;
+    color: var(--lit-text-2) !important;
+  }
+  /* A dialog's title keeps the desk window's own type (the end of this file). */
+  .acct-body h2:not(.lt-sheet-title) {
+    font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui) !important;
+    letter-spacing: var(--lit-type-heading-tracking) !important;
+    color: var(--lit-text-1) !important;
+  }
+  .acct-body h3 {
+    font: 600 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui) !important;
+    color: var(--lit-text-1) !important;
+  }
+  .acct-body :is(.muted, small, .eyebrow) {
+    color: var(--lit-text-2) !important;
+  }
+  .acct-body .eyebrow {
+    font: var(--lit-type-label-weight) var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui) !important;
+    letter-spacing: 0.04em !important;
+  }
+
+  /* A form's parts and a section's actions keep the kit's gap: a button never touches the field or the words beside it. */
+  .acct-body form:not([class]) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--lit-gap-item);
+  }
+  .acct-body form:not([class]) > button {
+    align-self: flex-start;
+  }
+  .acct-body header + form:not([class]) {
+    margin-block-start: var(--lit-gap-item);
+  }
+  .acct-body header > .lt-actions {
+    margin-block: var(--lit-gap-item);
+  }
+
+  /* Phone and narrow windows: the docked panel keeps its header bar, with the sections as a wrapped row under it. */
+  @media (max-width: 1023px) {
+    .acct {
+      grid-template-columns: minmax(0, 1fr);
+      width: calc(100% - 1rem);
+      margin-block-start: var(--if-space-2);
+    }
+    /* Every section stays in sight on a phone: the row wraps rather than hiding Verification and Display past the edge; pills, the open one raised, as the desk's layout tabs. */
+    .acct-nav ul {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: var(--if-space-1);
+      padding: var(--if-space-2) var(--if-space-3);
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .acct-body {
+      padding: var(--if-space-4) var(--if-space-2);
+    }
+    /* The docked panel is the frame: the room inside adds no second one. */
+    .acct-body .lt-room {
+      padding-inline: 0 !important;
+    }
+  }
+}
+
+/*
+ * The desk's settings window: inside the docked panel the sections are plain rows behind a hairline, not cards inside
+ * the panel, and a list's rows put the words at the start and the actions at the end. These sit outside the layer:
+ * the kit's template sheet is unlayered, so they win over its section cards by being unlayered too and more specific.
+ */
+.acct-body .lt-grid-settings .lt-region[data-region='sections'] {
+  gap: 0;
+}
+.acct-body
+  .lt-grid-settings
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :is(section, form, article, div:not([class])):not(:empty) {
+  padding: var(--lit-gap-item) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.acct-body
+  .lt-grid-settings
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :is(section, form, article, div:not([class])):not(:empty)
+  + :is(section, form, article, div:not([class])):not(:empty) {
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* A list of passkeys, devices or sign-ins: each row's words at the start, its buttons at the end, one row high. */
+.acct-body [data-testid='security__rows'] {
+  position: relative; /* the hidden reference spans are absolute: without this they escape the list and stretch the page */
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) > li:has(> button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--if-space-2) var(--if-space-3);
+  min-block-size: var(--lit-row-h);
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) > li {
+  margin: 0;
+  padding-block: var(--if-space-2);
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) > li + li {
+  border-block-start: 1px solid var(--lit-line);
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) > li:has(> button) > :first-child:not(button) {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.acct-body [data-testid='security__rows']:not(.lt-rows) > li:has(> button) > :is(form, dialog) {
+  flex-basis: 100%;
+}
+.acct-body [data-testid='security__rows'] [data-testid='security__ref'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/*
+ * The rooms' own panels inside the desk's tile (issue 14308): the desk's settings window draws its parts straight on the
+ * panel, and its tiles have no rim. So a room's section (Verification's level, request and requests panels) keeps the
+ * kit's content fill, the panel's, with no rim and the tile's corners, and a card inside one (each level's) is the kit's
+ * raised tile. Set through the kit's own tokens on the room's wrapper.
+ */
+.acct-body {
+  --lit-solid-rim: transparent;
+  --lit-solid-rim-dim: transparent;
+  --lit-radius-panel: var(--lit-radius-tile);
+}
+
+/* A dialog a room opens (Verification's review): the desk's settings window (perps overlays.css), glass with no edge, the window's corners,
+   its head behind one line and its small bold title. */
+.acct-body .lt-dialog {
+  padding: 0;
+  overflow: hidden;
+  border-color: transparent;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+}
+.acct-body .lt-dialog > .lt-sheet-head {
+  min-block-size: 2.5714rem;
+  padding-block: 0;
+  padding-inline: 1.1429rem 0.5714rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.acct-body .lt-dialog .lt-sheet-title {
+  margin: 0;
+  font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+  color: var(--lit-text-1);
+}
+.acct-body .lt-dialog > .lt-sheet-body {
+  padding: 1.1429rem;
+}

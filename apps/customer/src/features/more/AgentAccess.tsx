@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
-import { useVenueMode, venueApi, VenueFrame, WalletBar, useOwner } from '../trade';
+import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
 import type { Failed } from './AgentGuardrails';
 import {
@@ -27,13 +27,7 @@ import {
   AGENTS_OWN_POLICY_REQUIRE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
-
-/**
- * An own agent's Access page (AG-spend-02, J-agents-08 #1 #2): the person's allow and deny rules by action and account,
- * what svc-agents decides from them for each action on the main account, and which of the person's venue sub-accounts
- * the agent may act on until when. Every decision shown is the service's own; the page never works one out. Nothing here
- * moves money.
- */
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const KNOWN = new Set([
   'agents.policy_rule_not_found',
@@ -69,16 +63,14 @@ export function AccessPage({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/**
- * Which of the person's venue sub-accounts the agent may act on (J-agents-08 #2). The sub-accounts are the venue's own
- * list for the connected wallet; the grant and its end are svc-agents'. With the venue off, the section says so.
- */
 function AccountAccess({ agent }: { agent: OwnAgent }) {
   const { t } = agentAccessCopy.useCopy();
   const mode = useVenueMode();
   return (
     <section role="region" aria-label={t('accountAccessTitle')}>
-      <h3>{t('accountAccessTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('accountAccessTitle')}
+      </Text>
       <p className="lt-muted">{t('accountAccessIntro')}</p>
       {mode.mode === 'on' ? (
         <VenueFrame mode={mode}>
@@ -97,7 +89,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const api = useApi();
   const { t } = agentAccessCopy.useCopy();
   const venue = useMemo(() => venueApi(api), [api]);
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const subs = useResource(
     (signal) => (owner ? venue.subAccounts(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `venue-subs:${owner ?? 'none'}`,
@@ -106,7 +98,6 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const [access, setAccess] = useState<OwnAgentAccess | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [endsIn, setEndsIn] = useState('');
-  // One key per grant the person is writing: a retried press is the same grant; a new one starts after an answer.
   const [grantKey, setGrantKey] = useState(() => crypto.randomUUID());
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
@@ -153,20 +144,19 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
           }}
         >
           {listed.value.map((sub) => (
-            <label key={sub.subAccount} className="lt-field">
-              <input
-                type="checkbox"
-                checked={chosen.has(sub.subAccount)}
-                disabled={busy}
-                onChange={(event) => {
-                  const next = new Set(chosen);
-                  if (event.target.checked) next.add(sub.subAccount);
-                  else next.delete(sub.subAccount);
-                  setChosen(next);
-                }}
-              />
-              <span>{sub.name}</span>
-            </label>
+            <Checkbox
+              key={sub.subAccount}
+              checked={chosen.has(sub.subAccount)}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                const next = new Set(chosen);
+                if (checked) next.add(sub.subAccount);
+                else next.delete(sub.subAccount);
+                setChosen(next);
+              }}
+            >
+              {sub.name}
+            </Checkbox>
           ))}
           <Field
             label={t('endsIn')}
@@ -188,7 +178,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             <tr key={g.id}>
               <td>{g.name}</td>
               <td data-testid="access-ends">
-                <time dateTime={g.endsAt}>{new Date(g.endsAt).toLocaleString()}</time>
+                <time dateTime={g.endsAt}>{localeDateTime(new Date(g.endsAt))}</time>
               </td>
             </tr>
           ))}
@@ -210,7 +200,6 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
   const [scope, setScope] = useState<OwnAgentPolicyScope>('all');
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  // The tick shows the person's choice at once; the service's answer then sets it, or a refusal puts it back.
   const [required, setRequired] = useState(stored.rulesRequired);
   async function send(procedure: AppProcedure, input: Record<string, unknown>) {
     setBusy(true);
@@ -286,21 +275,18 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
       ) : (
         <p className="lt-muted">{t('noRules')}</p>
       )}
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="lt-field" htmlFor={requiredId}>
-        <input
-          id={requiredId}
-          type="checkbox"
-          checked={required}
-          disabled={busy}
-          aria-describedby={`${requiredId}-hint`}
-          onChange={(event) => {
-            setRequired(event.target.checked);
-            void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: event.target.checked });
-          }}
-        />
-        <span>{t('required')}</span>
-      </label>
+      <Checkbox
+        id={requiredId}
+        checked={required}
+        disabled={busy}
+        aria-describedby={`${requiredId}-hint`}
+        onCheckedChange={(checked) => {
+          setRequired(checked);
+          void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: checked });
+        }}
+      >
+        {t('required')}
+      </Checkbox>
       <p className="lt-muted" id={`${requiredId}-hint`}>
         {t('requiredHint')}
       </p>

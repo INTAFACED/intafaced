@@ -27,7 +27,8 @@ export function linkPath(href, origin) {
 
 /**
  * Breadth first from `roots`, at most `limit` pages. `open(path)` shows the page and resolves to the path it landed on
- * (a guard or an alias may move it); `links()` gives the hrefs the page holds, its menus opened. `roomOf(path)` names the
+ * (a guard or an alias may move it), or to `{ at, problem }` when the page opened with a problem (a room that never
+ * finished loading): the problem is recorded as an error on `at`, and the page is still read; `links()` gives the hrefs the page holds, its menus opened. `roomOf(path)` names the
  * room a path opens (null: no room). A room is opened once. Returns { edges: [[from, to]], opened: [[path, landed]],
  * errors, partial, left }.
  */
@@ -53,7 +54,9 @@ export async function crawlFrom(roots, { open, links, roomOf, origin, limit = 50
     const path = queue.shift();
     let at;
     try {
-      at = await open(path);
+      const shown = await open(path);
+      at = typeof shown === 'string' ? shown : shown.at;
+      if (typeof shown !== 'string' && shown.problem) errors.push({ path: at, error: shown.problem });
     } catch (e) {
       errors.push({
         path,
@@ -127,27 +130,45 @@ export async function pageLinks(page, { menus = false } = {}) {
   return [...hrefs].filter(Boolean);
 }
 
+/** What a room shows while it loads: an `aria-busy` region (the kit's frame, a desk's skeleton) or the app's room skeleton. */
+const LOADING = '[aria-busy="true"], .room-loading';
+/** How long a crawl waits for one room to finish loading: 327 rooms took 209 s on 7 Dec 2026, inside two 8-minute crawls. */
+const SETTLE_MS = 8_000;
+
 /**
- * Waits until the page's links stop changing: the count of `a[href]` held for half a second, at most `timeout`. A move
- * by the history API leaves the load state as it was, so the load events can't say when a room's links have rendered.
+ * Waits until the page has finished loading and its links stop changing: no shown loading marker (LOADING) and the count
+ * of `a[href]` held for half a second, at most `timeout`. A move by the history API leaves the load state as it was, so
+ * the load events can't say when a room's links have rendered, and a room's skeleton holds a steady count (the top bar's
+ * links) while its own links are still to come. Resolves to null once settled, or to the problem when the room still
+ * showed it was loading at the bound (it is read as it stands then). Links still moving at the bound are read as they are.
  */
-export async function settled(page, timeout = 3_000) {
-  await page
+export async function settled(page, timeout = SETTLE_MS) {
+  const done = await page
     .waitForFunction(
-      () => {
+      (loading) => {
         const n = document.querySelectorAll('a[href]').length;
+        const busy = [...document.querySelectorAll(loading)].some((e) => e.checkVisibility());
         const now = performance.now();
         const w = (window.__menuCrawlSettle ??= { n: -1, since: now });
-        if (n !== w.n) {
-          w.n = n;
+        if (busy || n !== w.n) {
+          w.n = busy ? -1 : n;
           w.since = now;
           return false;
         }
         return now - w.since >= 500;
       },
-      null,
+      LOADING,
       { polling: 100, timeout },
     )
-    .catch(() => {});
+    .then(
+      () => true,
+      () => false,
+    );
+  const busy = done
+    ? false
+    : await page
+        .evaluate((loading) => [...document.querySelectorAll(loading)].some((e) => e.checkVisibility()), LOADING)
+        .catch(() => false);
   await page.evaluate(() => delete window.__menuCrawlSettle).catch(() => {});
+  return busy ? `still loading after ${timeout / 1000} s; read as it stood` : null;
 }

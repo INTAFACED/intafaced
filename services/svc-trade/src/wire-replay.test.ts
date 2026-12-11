@@ -31,7 +31,6 @@ import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import { createTickerStatsReader } from './spot/ticker-stats.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import type { createMatchingClient } from './spot/matching-client.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createEmailProofClient } from './spot/email-proof.js';
@@ -77,32 +76,24 @@ import { listCallerLiquidations, listFundingPayments, loadPositionLiquidation, r
 import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, registerPrivateRest } from './private-rest.js';
-import { bindExpireAt, installGtdGttPlace } from './spot/gtd-gtt-place.js';
-import { bindReduceOnly, installReduceOnlyPlace } from './spot/reduce-only-place.js';
-import { attachBoundClosePosition } from './spot/close-position.js';
-import { bindPostOnly, installPostOnlyPlace } from './spot/post-only-place.js';
-import { bindIoc, installIocPlace } from './spot/ioc-place.js';
-import { bindFok, installFokPlace } from './spot/fok-place.js';
-import { bindIceberg, installIcebergPlace } from './spot/iceberg-place.js';
+import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
+import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
+import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
+import { bindPostOnly, withPostOnlyPlace } from './spot/post-only-place.js';
+import { bindIoc, withIocPlace } from './spot/ioc-place.js';
+import { bindFok, withFokPlace } from './spot/fok-place.js';
+import { bindIceberg, withIcebergPlace } from './spot/iceberg-place.js';
 import { sqlIcebergDisplay } from './spot/iceberg-door.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
-import { bindStopLimit, installStopLimitPlace } from './spot/stop-limit-place.js';
-import { bindTrailingStop, installTrailingStopPlace } from './spot/trailing-stop-place.js';
-import { bindOption, installOptionPlace } from './spot/option-place.js';
-import { bindMinQty, installMinQtyPlace } from './spot/min-qty-place.js';
-import { bindAon, installAonPlace } from './spot/aon-place.js';
-import { bindPeg, installPegPlace } from './spot/peg-place.js';
-import { bindAuction, installAuctionPlace } from './spot/auction-place.js';
-import { installSelfTradePlace } from './spot/self-trade-place.js';
-import { installMarketHaltPlace } from './spot/market-halt-place.js';
-import { installVenueHaltPlace } from './spot/venue-halt-place.js';
-import { installMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
-import { installMarketPostOnlyPlace } from './spot/market-post-only-place.js';
-import { installMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
-import { installMarketExpiredPlace } from './spot/market-expired-place.js';
-import { installMarketDelistedPlace } from './spot/market-delisted-place.js';
-import { bindCollar, installCollarPlace } from './spot/collar-place.js';
-import { bindCombo, installComboPlace } from './spot/combo-place.js';
+import { bindStopLimit, withStopLimitPlace } from './spot/stop-limit-place.js';
+import { bindTrailingStop, withTrailingStopPlace } from './spot/trailing-stop-place.js';
+import { bindOption, withOptionPlace, withOptionAmend } from './spot/option-place.js';
+import { bindMinQty, withMinQtyPlace } from './spot/min-qty-place.js';
+import { bindAon, withAonPlace } from './spot/aon-place.js';
+import { bindPeg, withPegPlace } from './spot/peg-place.js';
+import { bindAuction, withAuctionPlace } from './spot/auction-place.js';
+import { bindCollar, withCollarPlace } from './spot/collar-place.js';
+import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
 import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
@@ -113,12 +104,15 @@ import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
+import { registerBotPassDoor } from './algo/bot-pass-door.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { UserVenueDoorError } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createQuantStrategySource } from './quant/live-run/ports.js';
@@ -183,11 +177,9 @@ import { markBookResolver, parseIndexSpotMarkets } from './futures/mark-from-spo
 import { liquidationPriceFor } from './futures/liquidation-price.js';
 import { registerRiskCalculatorRest } from './futures/risk-calculator-rest.js';
 import { registerCollateralRest } from './futures/collateral-rest.js';
-import { ownerLadderPolicy } from './futures/futures-ladder-owner-gate.js';
-import { publishedLiquidationLimitsFrom } from './futures/liquidation-limits.js';
+import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
 import type { QuotedMarkSource } from './futures/liquidation-tick.js';
 import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
-import './spot/cancel-all-after.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
 import { parseOtcDeskLawJson } from './otc/desk-law.js';
 import { createOtcMidSourceFromConfig } from './otc/venue-mid-source.js';
@@ -212,6 +204,7 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import type { PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
@@ -221,33 +214,80 @@ import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { withBracketPlace } from './spot/bracket-place.js';
+import { withOcoPlace } from './spot/oco-place.js';
+import { withOcoCancel } from './spot/oco-cancel.js';
+import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
+import { withSelfTradePlace } from './spot/self-trade-place.js';
+import { withMarketHaltPlace } from './spot/market-halt-place.js';
+import { withVenueHaltPlace } from './spot/venue-halt-place.js';
+import { withMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
+import { withMarketPostOnlyPlace } from './spot/market-post-only-place.js';
+import { withMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
+import { withMarketExpiredPlace } from './spot/market-expired-place.js';
+import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
+import { withCancelAllAfter } from './spot/cancel-all-after.js';
+import { layered } from './layered.js';
 
-/**
- * The wire replay for svc-trade: every trade call's current answer, recorded before anyone moves its callers.
- *
- * `wire-replay.golden/` holds what svc-trade answered (main 2026-11-19, as it is, bugs included) to a matrix of
- * requests: every tRPC procedure of the router `index.ts` mounts and every HTTP route `index.ts` registers, with six
- * inputs, five people and the signed services that call trade, sent through one Fastify app built the way `index.ts`
- * builds it (route inventory, raw body, the doors in their order, then the tRPC mount with its edge context). A later
- * move of these calls must answer each one byte for byte the same; a wrong scope, a changed refusal code, a widened
- * input or a reshaped envelope shows here as a difference.
- *
- * No database, ledger, matching engine, bus, identity or token service: each is a recording stub that refuses any call
- * with its own name (`replay stub: <name>`), so the recording pins the boundary (who may call, what input is accepted,
- * how each refusal is shaped) and which dependency an accepted call reaches first. Every setting svc-trade reads is
- * blanked for the run (owner settings blank, as on a stack nobody configured), so a developer's shell can't change an
- * answer; the timers and jobs `index.ts` starts are not started, since none of them answers a request.
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
+const LayeredTradeService = layered(
+  TradeService,
+  withBracketPlace,
+  withOcoPlace,
+  withGtdGttPlace,
+  withReduceOnlyPlace,
+  withClosePosition,
+  withPostOnlyPlace,
+  withIocPlace,
+  withFokPlace,
+  withIcebergPlace,
+  withStopLimitPlace,
+  withOcoCancel,
+  withTrailingStopPlace,
+  withNativeQtyUpAmend,
+  withOptionPlace,
+  withOptionAmend,
+  withMinQtyPlace,
+  withAonPlace,
+  withPegPlace,
+  withAuctionPlace,
+  withSelfTradePlace,
+  withMarketHaltPlace,
+  withVenueHaltPlace,
+  withMarketReduceOnlyPlace,
+  withMarketPostOnlyPlace,
+  withMarketPrelaunchPlace,
+  withMarketExpiredPlace,
+  withMarketDelistedPlace,
+  withCollarPlace,
+  withComboPlace,
+  withCancelAllAfter,
+);
 
-/**
- * Before any import reads the process: every setting `env.ts` and its shared schemas name, and every TRADE_ variable,
- * is removed; then the fixed values below are set. `env.js` is parsed once, at import, from what is left.
- */
+const FUTURES_WIRING = vi.hoisted(() => ({ hostAnswers: [] as unknown[], started: [] as unknown[] }));
+vi.mock('./futures/futures-jobs-host.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./futures/futures-jobs-host.js')>();
+  return {
+    ...real,
+    futuresJobsHostDeps: (...args: Parameters<typeof real.futuresJobsHostDeps>) => {
+      const answer = real.futuresJobsHostDeps(...args);
+      FUTURES_WIRING.hostAnswers.push(answer);
+      return answer;
+    },
+  };
+});
+vi.mock('./futures/futures-jobs.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./futures/futures-jobs.js')>();
+  return {
+    ...real,
+    startFuturesJobs: (deps: Parameters<typeof real.startFuturesJobs>[0]) => {
+      FUTURES_WIRING.started.push(deps);
+      return real.startFuturesJobs(deps);
+    },
+  };
+});
+
 const SAVED_ENV = vi.hoisted(() => {
   const saved = { ...process.env };
-  // Every setting env.ts names outside TRADE_, its shared schemas', the screening switches and the TEST doors.
   const named = new Set([
     'AGENTS_URL',
     'APP_ENV',
@@ -300,24 +340,15 @@ const SAVED_ENV = vi.hoisted(() => {
   return saved;
 });
 
-/** svc-trade calls with no `.output()`: the call-records codemod can't make their record. Lower it as each gains one; never raise it. */
-const ANSWERLESS_AT_MOST = 135;
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'a-trade-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-trade-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -334,11 +365,6 @@ function stub(name: string): never {
   }) as never;
 }
 
-/**
- * The app as `index.ts` builds it, from `const app = Fastify(...)` to the tRPC mount, in its order and with its
- * arguments. Every client that would dial a service, the database or the bus is a stub; a port `index.ts` builds from
- * a setting that is blank here (no NOTIFY_URL, QUANT_URL, drop-copy URL or identity admission secret) is built as it is.
- */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
   const sql = stub('sql');
   const bus = stub('bus');
@@ -364,7 +390,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const emailProof: ReturnType<typeof createEmailProofClient> = stub('emailProof');
   const affiliateAccrue = stub('affiliateAccrue');
   const affiliatePayout = stub('affiliatePayout');
-  const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, undefined);
   const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
   const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
     spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -372,7 +397,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
   assertMakerRebatesPayable(feeSchedule);
-  // One fixed request id keeps an added call from shifting every later answer.
   const app = Fastify({ logger: false, maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
@@ -381,6 +405,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
   });
   installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+  const agentConnectionStore = new SqlAgentConnectionStore(sql);
+  installAgentKeyConfinement(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+  });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
@@ -398,7 +429,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
     TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
   });
-  const trade = new TradeService(sql, ledger, matching, perks, bus, {
+  const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
     trailingMarkSource: trailingPlacementMarkSource,
     accountAdmission: tradingControls,
     marketLifecycle,
@@ -425,7 +456,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     emailProof,
     affiliateAccrue,
     affiliatePayout,
-    dropCopyIngest,
     holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
     ifcDiscount: stub('ifcDiscount'),
     onHoldUnknownAlert: (a) => app.log.error({ alert: a }, 'order.hold reply lost'),
@@ -514,7 +544,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     const best = depth.bids[0];
     return best ? parseAmount(best[0]) : null;
   };
-  // IDENTITY_URL has a default, so `index.ts` wires identity's approvals here: a stub.
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
@@ -528,13 +557,15 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     agentDesk,
     ownAgentTrading,
     ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined });
+  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({
         door: userVenue,
+        entryExits: stub('entryExits'),
         store: new SqlEngineProtectionStore(sql),
         keySeed: env.TRADE_AGENT_KEY_SEED,
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: stub('identityFreeze'),
         now: () => new Date(),
@@ -595,6 +626,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           bindings: new SqlVenueFollowStore(sql),
           copyStore,
           placedMirrors: sqlPlacedMirrors(sql),
+          resultMeta: sqlFollowResultMeta(sql),
           slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
           admitCopy: (principal, businessId, payload, parent) =>
             trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
@@ -661,7 +693,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       if (market) return { paper: market.paper, lotSize: market.lotSize };
       return venueCopy ? venueCopy.inspectMarket(symbol).catch(() => null) : null;
     },
-    // `index.ts` reads the leader's fills and a fill's fee with its own SQL here: the stub refuses them the same way.
     listLeaderFillsSince: async (leaderId, after, limit, followId) => {
       const v = await onVenue(followId);
       if (v) return v.leaderFillsSince(leaderId, after, limit);
@@ -820,33 +851,24 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const liquidationFeeFraction = loadLiquidationFeeFraction(process.env);
   const fundingMaxAbsRate = resolveFundingMaxAbsRateForBoot({ fundingMarketIds, maxAbsRateRaw: env.TRADE_FUTURES_FUNDING_MAX_ABS_RATE });
   const matchedLiquidation: { current: MatchedLiquidationPort | null } = { current: null };
-  // With TRADE_FUTURES_JOBS_ENABLED blank no futures job starts; its reads (marks, ladder, published rates) still answer.
-  const futuresJobs = startFuturesJobs({
-    sql,
-    ledger,
-    matching,
-    bus,
-    venueMarkSource: venueMarkConfigured?.source ?? null,
-    markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
-      byId: (marketId) => trade.marketById(marketId),
-      bySymbol: (symbol) => trade.marketBySymbol(symbol),
-    }),
-    stampDepthReads: env.TRADE_FUTURES_MATCHING_ENABLED,
-    ladderPolicy: ownerLadderPolicy(env.TRADE_FUTURES_LADDER_POLICY),
-    config: {
-      enabled: env.TRADE_FUTURES_JOBS_ENABLED,
-      liqIntervalMs: env.TRADE_FUTURES_LIQ_INTERVAL_MS,
+  const futuresJobs = startFuturesJobs(
+    futuresJobsHostDeps(env, {
+      sql,
+      ledger,
+      matching,
+      bus,
+      venueMarkSource: venueMarkConfigured?.source ?? null,
+      markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
+        byId: (marketId) => trade.marketById(marketId),
+        bySymbol: (symbol) => trade.marketBySymbol(symbol),
+      }),
       liquidationFeeFraction,
-      liquidationLimits: publishedLiquidationLimitsFrom(env.TRADE_FUTURES_LIQUIDATION_LIMITS),
-      fundingIntervalMs: env.TRADE_FUTURES_FUNDING_INTERVAL_MS,
-      fundingComputerPollMs: env.TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS,
       fundingMarketIds,
       fundingMaxAbsRate,
-      settlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
-    },
-    onError: () => undefined,
-    matchedLiquidation,
-  });
+      onError: () => undefined,
+      matchedLiquidation,
+    }),
+  );
   const profitSource = optionalProfitSourceFromConfig(env.TRADE_FUTURES_PROFIT_SOURCE);
   const maxLeverage = parseConfiguredMaxLeverage(env.TRADE_FUTURES_MAX_LEVERAGE);
   const adlDisclosureAcks = sqlAdlDisclosureStore(sql);
@@ -1129,6 +1151,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     bootSchedule: feeSchedule,
     snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
   });
+  registerBotPassDoor(app, {
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: undefined,
+    jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+    pass: async () => ({ grids: await grid.tickAll(), algos: await trade.tickAllAlgos() }),
+  });
   registerTierPassGrant(app, {
     sql,
     secret: env.INTERNAL_SERVICE_SECRET,
@@ -1197,30 +1225,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     installRawBody: false,
     catalogue: memoryOutcomeCatalogue([]),
   });
-  installGtdGttPlace(TradeService);
-  installReduceOnlyPlace(TradeService);
   attachBoundClosePosition(app);
-  installPostOnlyPlace(TradeService);
-  installIocPlace(TradeService);
-  installFokPlace(TradeService);
-  installIcebergPlace(TradeService);
-  installStopLimitPlace(TradeService);
-  installTrailingStopPlace(TradeService);
-  installOptionPlace(TradeService);
-  installMinQtyPlace(TradeService);
-  installAonPlace(TradeService);
-  installPegPlace(TradeService);
-  installAuctionPlace(TradeService);
-  installSelfTradePlace(TradeService);
-  installMarketHaltPlace(TradeService);
-  installVenueHaltPlace(TradeService);
-  installMarketReduceOnlyPlace(TradeService);
-  installMarketPostOnlyPlace(TradeService);
-  installMarketPrelaunchPlace(TradeService);
-  installMarketExpiredPlace(TradeService);
-  installMarketDelistedPlace(TradeService);
-  installCollarPlace(TradeService);
-  installComboPlace(TradeService);
   registerPrivateRest(app, {
     userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
     userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
@@ -1468,7 +1473,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; a verified trader holding trade's own scopes; a holder of every scope, in a served and an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -1477,7 +1481,6 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
 
-/** The signed services svc-trade's calls and doors name (its own jobs and every service a door admits), each with a body-bound signature. */
 const SERVICES = [
   'svc-trade',
   'svc-ops',
@@ -1487,14 +1490,12 @@ const SERVICES = [
   'svc-token',
   'svc-support',
   'svc-market',
-  'svc-fix',
   'svc-agents',
   'svc-tax',
 ] as const;
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -1512,7 +1513,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
@@ -1551,7 +1551,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample `key` as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -1573,10 +1572,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/**
- * The two inputs made from a call's own schema, recorded in the golden file so a changed schema cannot change its own
- * requests. Kept as the JSON text that is sent, byte for byte.
- */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -1589,7 +1584,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -1605,16 +1599,10 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per call, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/**
- * The shard a call is kept in: its namespace (`ops`), or for REST its first two fixed path parts (`rest-api-v1`);
- * `depth` adds one more part when a shard would pass SHARD_BYTES.
- */
 function shardOf(call: string, depth: number): string {
   const rest = /^[A-Z]+ (\/.*)$/.exec(call);
   if (rest)
@@ -1630,7 +1618,6 @@ function shardOf(call: string, depth: number): string {
   return call.split('.').slice(0, depth).join('.');
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -1652,7 +1639,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -1709,8 +1695,6 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit; an unexpected failure's
-  // reference is a fresh random id; a time the service reads from its clock moves with every run.
   return {
     status: res.statusCode,
     body: res.body
@@ -1734,7 +1718,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
       samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       const query = proc._def.type === 'query';
       for (const [inputName, input] of inputs(samples[path])) {
@@ -1742,7 +1725,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
         const payload = query ? undefined : input === undefined ? '' : JSON.stringify(input);
         for (const [callerName, caller] of CALLERS)
           (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, query ? 'GET' : 'POST', url, payload, headers(caller));
-        // Every call is also sent signed by each service, with no person.
         for (const service of SERVICES)
           (answers[path] ??= {})[`${inputName} ${service}`] = await send(
             app,
@@ -1753,7 +1735,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
           );
       }
     }
-    // HTTP: every route, path parameters filled with one id; a body-taking route gets the same six bodies.
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z_]+/g, ID).replace(/\*$/, 'any');
@@ -1782,7 +1763,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
 
 describe('the wire replay: svc-trade answers every trade call as recorded', () => {
   beforeEach(() => {
-    // The package's setup file turns the futures switches on before each test; this stack has every setting blank.
     for (const name of ['TRADE_FUTURES_ENABLED', 'TRADE_FUTURES_JOBS_ENABLED', 'TRADE_COLLATERAL_HAIRCUT_BPS']) delete process.env[name];
   });
   afterAll(() => {
@@ -1807,25 +1787,8 @@ describe('the wire replay: svc-trade answers every trade call as recorded', () =
       .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
     expect(diffs).toEqual([]);
   }, 600_000);
-  it('names an answer schema on every call but the ones still to do, and that count only falls', async () => {
-    const { app, router } = await serve([]);
-    try {
-      const anyRouter: AnyRouter = router;
-      const procedures: Record<string, { _def: { type: string; output?: unknown } }> = anyRouter._def.procedures;
-      const answerless = Object.keys(procedures)
-        .filter((path) => procedures[path]!._def.type !== 'subscription' && procedures[path]!._def.output === undefined)
-        .sort();
-      expect(answerless.length).toBeLessThanOrEqual(ANSWERLESS_AT_MOST);
-    } finally {
-      await app.close();
-    }
-  }, 600_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

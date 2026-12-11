@@ -14,14 +14,12 @@ vi.mock('../session', async (original) => ({
   ...(await original<typeof import('../session')>()),
   useSession: () => ({ userId: 'u1', api: {} }),
 }));
-// The funding notice banner reads on its own; FundingNotices.render.test.tsx covers it.
 vi.mock('./funding-notices-reads', async (original) => ({
   ...(await original<typeof import('./funding-notices-reads')>()),
   readFundingNotices,
 }));
 vi.mock('./deposit-reads', async (original) => ({
   ...(await original<typeof import('./deposit-reads')>()),
-  // The address list under an issued address loads on its own; DepositAddresses.render.test.tsx covers it.
   createDepositReads: () => ({ address, addresses: () => new Promise(() => undefined) }),
 }));
 import { DepositAddressPanel, DepositNetworkPicker } from './DepositFunding';
@@ -43,7 +41,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// TEST figures, not published settings.
 const catalogue: DepositCatalogue = {
   assets: [
     {
@@ -124,7 +121,6 @@ describe('deposit address panel', () => {
     expect(host.textContent).toContain('Send only USDT on Ethereum to this address.');
     expect(button('Copy')).toBeDefined();
     expect(document.querySelector('[data-testid="pay-qr"]')).not.toBeNull();
-    // Under it, the person's other addresses for this pair (W-deposit-02).
     expect(document.querySelector('[data-testid="deposit-addresses"]')).not.toBeNull();
     expect(host.textContent).not.toContain('Memo or tag');
   });
@@ -178,6 +174,22 @@ describe('deposit network picker', () => {
     expect(host.textContent).toContain('No networks are published for BTC.');
   });
 
+  it('marks each switched-off network option data-halted, and no open one (J-wallet-01-custodial reads the mark)', async () => {
+    const withOff = {
+      status: 'ready',
+      data: {
+        assets: catalogue.assets,
+        halted: [{ assetId: 'USDT', networkId: 'base', label: 'Base', haltNote: null, blockedBy: 'registry', assetState: 'halted' }],
+      },
+    };
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={withOff as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    const options = [...host.querySelector('select')!.options];
+    expect(options.filter((o) => o.dataset.halted === 'true').map((o) => o.value)).toEqual(['base']);
+    expect(options.filter((o) => o.value && o.dataset.halted === undefined).map((o) => o.value)).toEqual(['ethereum', 'tron']);
+  });
+
   it('with custody unset keeps the old blocker reason and offers no retry; a failed read offers one', async () => {
     await mount(
       <DepositNetworkPicker asset="USDT" catalogue={unset as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
@@ -208,7 +220,6 @@ describe('deposit network picker', () => {
       'USDT is retired from the supported asset list',
     );
     expect(host.querySelector('a[href="/uc/assets"]')).not.toBeNull();
-    // The owner's "switched back on" promise is not made for a registry closure.
     expect(host.textContent).not.toContain('credited after deposits are switched back on');
     expect(button('Show my deposit address')).toBeUndefined();
     await act(async () => root!.render(<DepositAddressPanel asset="USDT" catalogue={off('halted') as never} networkId="tron" />));

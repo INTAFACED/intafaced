@@ -55,11 +55,9 @@ const INTERNAL: &str = "bank-own-moves-internal-secret-long-enough";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const SID: &str = "33333333-3333-4333-8333-333333333333";
-// Well-known public development keys (the first two accounts of common local EVM chains). They hold nothing; TEST only.
 const KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const WALLET: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 const STRANGER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
-/// The owner's list the TypeScript's suite sets: one LOCAL TEST address, not the wallet.
 const LIST: &str = "*:0x00000000000000000000000000000000005a1c7d";
 
 fn tx(n: usize) -> String {
@@ -74,7 +72,6 @@ fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
 
-/// What a wallet's `personal_sign` returns: the EIP-191 digest signed, as `r || s || v` with v 27/28.
 fn personal_sign(message: &str, key_hex: &str) -> String {
     let bytes: Vec<u8> = (0..key_hex.len())
         .step_by(2)
@@ -87,7 +84,6 @@ fn personal_sign(message: &str, key_hex: &str) -> String {
     format!("0x{hex}{:02x}", id.to_byte() + 27)
 }
 
-/// `ask`: a move of `amount` USDC to the wallet, signed by `key`.
 #[derive(Clone)]
 struct Ask {
     move_id: String,
@@ -117,7 +113,6 @@ struct SendState {
     fail_next: bool,
 }
 
-/// `payinSim`'s `deliver` as the TypeScript's suite gives it: a send per key, the same key answered with its transfer.
 #[derive(Clone, Default)]
 struct Sends(Arc<Mutex<SendState>>);
 
@@ -146,14 +141,12 @@ impl Delivery for Sends {
     }
 }
 
-/// `OwnMoveDepositReader`: confirms one transfer, and records every ask.
 #[derive(Clone)]
 struct Chain {
     on_chain: String,
     asked: Arc<Mutex<Vec<DepositAsk>>>,
 }
 
-/// One ask of the chain: the transfer, the wallet, the asset and the amount.
 type DepositAsk = (String, String, String, Amount);
 
 impl DepositReader for Chain {
@@ -202,7 +195,6 @@ struct Identity {
     asked: Arc<Mutex<Vec<ConsumeAsk>>>,
 }
 
-/// One consume identity was asked: the approval, the action, the payload's hash and the session.
 type ConsumeAsk = (String, String, String, String);
 
 impl Approvals for Identity {
@@ -243,7 +235,6 @@ impl Approvals for Identity {
     }
 }
 
-/// svc-ledger: refuses everything, and counts what it was asked (an own move asks it nothing).
 #[derive(Clone, Default)]
 struct Journal(Arc<Mutex<usize>>);
 
@@ -286,9 +277,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
 struct Bank {
     door: BankDoor,
     sends: Sends,
@@ -318,7 +306,6 @@ impl Default for Options {
     }
 }
 
-/// `wired`: the TEST partner holding ADA's (and BOB's) money, ADA funded TEST 1000 USDC.
 fn wired(db: &TestDb, o: Options) -> Bank {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -418,7 +405,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone, PartialEq)]
 struct Answer(u16, Json);
 
@@ -431,7 +417,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), `ok`, or `opaque` for the guard's opaque failure.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -489,9 +474,7 @@ fn to_wallet_input(a: &Ask, approval: Option<&str>) -> String {
     Json::Object(f).compact()
 }
 
-/// `ownMoves.toWallet` through the door with a fresh approval of the person's own.
 fn to_wallet(b: &Bank, user: &str, a: &Ask) -> Answer {
-    // Unique across the suite's doors on one database: `bank.step_up_uses` keeps every approval used.
     let approval = format!("approval-{}", uuid());
     call(
         b,
@@ -524,7 +507,6 @@ fn list(b: &Bank, user: &str) -> Json {
     call(b, user, "ownMoves.list", r#"{"limit":10}"#).ok()
 }
 
-/// The partner's figure for an account.
 fn balance_of(b: &Bank, account: &AccountRef) -> Option<Amount> {
     b.door
         .partner()
@@ -549,13 +531,9 @@ fn field(j: &Json, k: &str) -> Json {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// own moves: spending to trading (J-derivatives-25 #2 #3)
 
 #[test]
 fn sends_the_amount_from_the_main_balance_to_the_wallet_once_and_the_ledger_posts_nothing() {
@@ -575,7 +553,6 @@ fn sends_the_amount_from_the_main_balance_to_the_wallet_once_and_the_ledger_post
         b.sends.all(),
         vec![(own_move_key(&id), WALLET.to_owned(), "600".to_owned())]
     );
-    // Invariant: the main balance lost exactly the amount, the partner's own chain-out account holds it, nothing posted.
     assert_eq!(balance(&b), Some(amt("400")));
     assert_eq!(
         balance_of(&b, &partner_chain_out_account("USDC")),
@@ -610,7 +587,6 @@ fn above_what_the_partner_reports_free_refuses_naming_its_figure_nothing_kept_no
         to_wallet(&b, ADA, &ask("1000.01")).code(),
         "bank.own_move_above_free"
     );
-    // The refusal's own words, as the service gives them (the door shows the table's copy).
     let a = ask("1000.01");
     let refused = b.door.automations_deps(b.door.now(), |d| {
         own_moves::to_wallet(
@@ -704,9 +680,7 @@ fn a_send_cut_off_after_the_partner_moved_is_finished_by_asking_again_moved_once
         },
     );
     let input = ask("600");
-    // The partner did not deliver: a thrown error, the guard's opaque failure.
     assert_eq!(to_wallet(&b, ADA, &input).code(), "opaque");
-    // The partner moved it out of the main balance under the key; the row still reads opening, with nothing sent.
     assert_eq!(balance(&b), Some(amt("400")));
     let open = get(&b, ADA, &input.move_id);
     assert_eq!(field(&open, "status"), Json::str("opening"));
@@ -874,8 +848,6 @@ fn a_deposit_leg_reads_confirmed_only_when_the_chain_read_finds_this_moves_own_t
     assert_eq!(by_id[&Json::str(other_id).compact()], Json::Bool(false));
 }
 
-// the door
-
 #[test]
 fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_is_sent() {
     let Some(db) = db() else { return };
@@ -887,11 +859,9 @@ fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_i
         },
     );
     let input = ask("600");
-    // No approval: refused before identity is asked.
     let none = call(&b, ADA, "ownMoves.toWallet", &to_wallet_input(&input, None));
     assert_eq!(none.code(), "bank.step_up_required");
     assert!(b.identity.asked.lock().unwrap().is_empty());
-    // An approval identity does not consume: refused, and what was asked is bound to the person, the session and the move.
     let refused = call(
         &b,
         ADA,
@@ -935,10 +905,8 @@ fn with_the_approval_sends_once_and_answers_the_move() {
     assert_eq!(field(&m, "partner"), Json::str("TEST partner bank"));
     assert_eq!(b.sends.count(), 1);
     assert_eq!(list(&b, ADA), Json::Array(vec![m.clone()]));
-    // The same move with the same approval replays: nothing more is sent.
     assert_eq!(call(&b, ADA, "ownMoves.toWallet", &input).ok(), m);
     assert_eq!(b.sends.count(), 1);
-    // `ownMoves.message` gives the words the wallet signs, as the TypeScript writes them.
     let words = call(
         &b,
         ADA,

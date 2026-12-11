@@ -3,35 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * KILL-SWITCH REACHABILITY — §14.6, machine-checked.
- *
- * The DoD gate listed "Kill-switch verified reachable from `apps/admin`" as a
- * MANUAL sign-off item. Manual is how it stayed false for so long: every piece
- * of the platform's kill-switch machinery existed and was correct, and none of
- * it was connected to anything.
- *
- *   · `packages/config/src/flags.ts` modelled `disabledModules` from the start.
- *   · `svc-protocol` exported `setRelayEnabled`, `svc-indexer` exported
- *     `setIngestEnabled`, both commented "the kill-switch surface `apps/admin`
- *     reaches" — module-scope functions callable from no other process.
- *   · `svc-ledger` built the money-plane freeze properly: a durable
- *     `posting_freeze` row, an `actor` column, a `posting_freeze_attributed_ck`
- *     constraint, and `admin:treasury` on the procedures. Then never mounted the
- *     router, so nothing could call them.
- *   · `apps/admin` printed "Staged changes are held in this browser session and
- *     have not been sent anywhere", and `operator-commands.ts` said of the
- *     ledger controls: "They do NOT call them."
- *
- * A checkbox cannot catch that. Each assertion below is one specific way the
- * wire can be cut again, chosen because it HAS been cut that way.
- *
- * Deliberately structural rather than behavioural: the behaviour is proved by
- * `services/svc-edge/src/control-plane.e2e.test.ts`, which pulls the switch over
- * real HTTP and watches the platform refuse. This script's job is to fail if
- * that proof stops existing.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const failures = [];
 
@@ -40,20 +11,6 @@ const read = (...parts) => {
   return existsSync(file) ? readFileSync(file, 'utf8') : null;
 };
 
-/**
- * Is `name(app…)` actually CALLED, rather than merely mentioned?
- *
- * The first version of this script tested the raw source with a regex, and a
- * negative test caught it out immediately: commenting the call out left the
- * text on the line, the regex still matched, and the gate reported the switch
- * wired while it was not. Which is precisely the class of failure this whole
- * file exists to catch — a control that looks present and is not.
- *
- * So comment lines are dropped before the test. Block comments are handled the
- * same way; both files this is used on are ordinary TypeScript with
- * conventional formatting, and the check is deliberately narrow rather than a
- * parser.
- */
 const callsWithApp = (source, name) => {
   let inBlock = false;
   const code = source
@@ -71,23 +28,11 @@ const callsWithApp = (source, name) => {
       return !(line.startsWith('//') || line.startsWith('*'));
     })
     .join('\n');
-  // Matched over the comment-stripped SOURCE, not line by line. Prettier puts
-  // `app` on its own line once a call gains a fourth argument (325e91a43 did
-  // exactly that to svc-ledger's `registerOperatorHttp`), and a per-line test
-  // then reported a mounted surface as unmounted. `\s*` spans the newline.
   return new RegExp(`(^|[^\\w.])${name}\\s*\\(\\s*app\\b`, 'm').test(code);
 };
 
-// Read once, up here: assertions 1b and 4 both need it.
 const adminApi = read('services', 'svc-edge', 'src', 'admin-api.ts');
 
-// ── 1 · No route can be un-killable ─────────────────────────────────────────
-//
-// `/api/v1` is the public CCXT REST contract and forwards to svc-trade, but the
-// prefix does not spell "trade". A kill-switch map derived from the prefix
-// STRING left it unmapped, so halting `trade` refused the tRPC order path while
-// `POST /api/v1/orders` kept taking new risk — with the console showing
-// "trade: killed" throughout.
 const routes = read('services', 'svc-edge', 'src', 'routes.ts');
 if (!routes) {
   failures.push('services/svc-edge/src/routes.ts is missing — the edge route table is where killability is decided');
@@ -106,20 +51,6 @@ if (!routes) {
   }
 }
 
-// ── 1b · No module can be ARMED that the edge cannot ENFORCE ────────────────
-//
-// Assertion 1 proves every edge ROUTE names a module. It says nothing about the
-// other direction, and that is where the hole was: `admin-api.ts` accepted a
-// kill for every one of the 23 `MODULE_IDS`, while the edge can only refuse the
-// 13 that have a prefix in the route table.
-//
-// So an operator could halt `ws`, receive 200, and read `disabledModules:
-// ["ws"]` back from `/admin/status` while svc-ws kept serving — svc-ws publishes
-// 4014 and the browser connects to it directly. A halt that returns 200, lands
-// in the audit trail and refuses nothing is exactly the failure this file exists
-// to catch, and the gate printed "every route killable" throughout.
-//
-// The invariant: {modules the console can arm} ⊆ {modules the edge can enforce}.
 if (adminApi && (!/ENFORCEABLE_MODULES/.test(adminApi) || !/OUTSIDE_THE_DOOR/.test(adminApi))) {
   failures.push(
     'svc-edge/src/admin-api.ts does not restrict kill-switch toggles to modules the edge can enforce — ' +
@@ -128,24 +59,10 @@ if (adminApi && (!/ENFORCEABLE_MODULES/.test(adminApi) || !/OUTSIDE_THE_DOOR/.te
   );
 }
 
-// ── 1c · Nothing is deployed OUTSIDE the door without being recorded ────────
-//
-// "Enforced at the door" only holds if the door is the only way in. The
-// kill-switch is an `onRequest` hook on svc-edge, so it can refuse exactly what
-// svc-edge serves; a service the browser reaches on its own published port is
-// not behind the hook and no amount of edge code can stop it.
-//
-// This is the check that makes the property survive the NEXT service. Publish a
-// host port, and the gate fails until that service either goes behind the edge
-// or is consciously recorded in `OUTSIDE_THE_DOOR` with a reason — at which
-// point the control plane refuses to pretend it can be halted.
 const compose = read('docker-compose.apps.yml');
 if (!compose) {
   failures.push('docker-compose.apps.yml is missing — the gate cannot tell which services are reachable outside the edge');
 } else if (routes) {
-  // Parsed line-wise rather than with one big regex. A `[\s\S]*?` spanning a
-  // YAML block is exactly how a scan starts matching the NEXT service's `ports:`
-  // and reports the wrong container.
   const published = [];
   let current = null;
   let inServices = false;
@@ -155,7 +72,6 @@ if (!compose) {
       continue;
     }
     if (!inServices) continue;
-    // A non-indented line ends the `services:` block (`volumes:`, `networks:`…).
     if (/^[A-Za-z]/.test(line)) {
       inServices = false;
       continue;
@@ -175,19 +91,16 @@ if (!compose) {
     );
   }
 
-  // The `module:` values actually present in the route table.
   const routed = new Set([...routes.matchAll(/\bmodule:\s*'([^']+)'/g)].map(([, m]) => m));
-  // `OUTSIDE_THE_DOOR` keys, read from the object literal rather than assumed.
   const block = /OUTSIDE_THE_DOOR[^=]*=\s*\{([\s\S]*?)\n\};/.exec(routes);
   const outside = new Set(block ? [...block[1].matchAll(/^ {2}([a-z][a-z0-9-]*):/gm)].map(([, m]) => m) : []);
 
   for (const container of published) {
-    // `web`, `admin` and `vendor-shell` are browser pages, not platform modules.
     if (!container.startsWith('svc-')) continue;
     const module = container.slice('svc-'.length);
-    if (module === 'edge') continue; // the door itself
-    if (routed.has(module)) continue; // behind the door, therefore killable
-    if (outside.has(module)) continue; // consciously recorded as a known gap
+    if (module === 'edge') continue;
+    if (routed.has(module)) continue;
+    if (outside.has(module)) continue;
     failures.push(
       `${container} publishes a host port but has no prefix in svc-edge/src/routes.ts. The kill-switch is an onRequest ` +
         `hook on the edge, so it cannot refuse traffic that never crosses the edge — "${module}" is UNKILLABLE (§14.6). ` +
@@ -196,7 +109,6 @@ if (!compose) {
   }
 }
 
-// ── 2 · The switch is enforced at the door, and fails closed ────────────────
 const controlPlane = read('services', 'svc-edge', 'src', 'control-plane.ts');
 if (!controlPlane) {
   failures.push('services/svc-edge/src/control-plane.ts is missing — nothing enforces the operator kill-switch');
@@ -206,8 +118,6 @@ if (!controlPlane) {
       'the kill-switch is not an `onRequest` hook in control-plane.ts — a guard inside one handler protects that handler, not the door',
     );
   }
-  // Fail closed. This is the assertion that matters most: a safety control which
-  // opens when its own check errors is worse than no control at all.
   if (!/catch[\s\S]{0,200}refused:\s*true/.test(controlPlane)) {
     failures.push('control-plane.ts does not refuse when the kill-switch check throws — a safety control MUST fail closed (§14.6)');
   }
@@ -216,10 +126,6 @@ if (!controlPlane) {
   }
 }
 
-// ── 3 · The edge actually registers both, from the same module ──────────────
-//
-// If `index.ts` re-implemented the routes inline, the e2e suite would verify a
-// parallel copy of the rule and the deployed process would run an unverified one.
 const edgeIndex = read('services', 'svc-edge', 'src', 'index.ts');
 if (!edgeIndex) {
   failures.push('services/svc-edge/src/index.ts is missing');
@@ -231,9 +137,6 @@ if (!edgeIndex) {
   }
 }
 
-// ── 4 · The operator control plane is authorised ────────────────────────────
-//
-// An operator control any authenticated user can reach is not a control.
 if (!adminApi) {
   failures.push('services/svc-edge/src/admin-api.ts is missing — the control plane has no authorisation');
 } else {
@@ -249,13 +152,6 @@ if (!adminApi) {
   }
 }
 
-// ── 5 · The money-plane freeze is mounted ───────────────────────────────────
-//
-// svc-ledger had `freeze`/`unfreeze` behind `admin:treasury` on a router that
-// was exported for its TYPE and served on no port. Correct code, reachable by
-// nothing.
-// svc-ledger is the Rust crate: its door serves every route in `ROUTES` (door/mod.rs), and the freeze slice answers
-// the two switches (door/freeze.rs). Both must stay, behind `admin:treasury` (`Treasury`).
 const ledgerRoutes = read('crates', 'svc-ledger', 'src', 'door', 'mod.rs');
 const ledgerFreeze = read('crates', 'svc-ledger', 'src', 'door', 'freeze.rs');
 if (!ledgerRoutes || !ledgerFreeze) {
@@ -273,7 +169,6 @@ if (!ledgerRoutes || !ledgerFreeze) {
   }
 }
 
-// ── 6 · apps/admin can reach it ─────────────────────────────────────────────
 if (!read('apps', 'admin', 'src', 'lib', 'control-plane-client.ts')) {
   failures.push('apps/admin has no control-plane client — §14.6 requires the kill-switch be reachable FROM apps/admin');
 }
@@ -283,11 +178,6 @@ for (const route of ['kill-switch', 'ledger-freeze']) {
   }
 }
 
-// ── 7 · The behavioural proof still exists ──────────────────────────────────
-//
-// The asymmetry is the whole point: halting a market stops new risk, it does not
-// confiscate positions, and a user must always be able to get out. Both halves
-// must be asserted or the test proves half a control.
 const e2e = read('services', 'svc-edge', 'src', 'control-plane.e2e.test.ts');
 if (!e2e) {
   failures.push('services/svc-edge/src/control-plane.e2e.test.ts is missing — the kill-switch has no end-to-end proof');
@@ -298,10 +188,8 @@ if (!e2e) {
     ['edge.kill_switch_undecidable', 'that an errored switch check behaves as engaged'],
     ['admin:treasury', 'that the money-plane freeze needs its own authority'],
     ['previous:', 'that the audit trail records the prior state'],
-    // D26-P2-10 — every money module killable from the same surface, proven.
     ['money modules — same kill surface (D26-P2-10)', 'that every live money module is armed from /admin/kill-switches'],
     ['REFUSES each money module sample door once killed', 'that pay/bank/p2p/token/market/trade refuse under kill'],
-    // Deepen: residual doors (convert/withdraw/loans/agents) — not just first-pass samples.
     ['/api/trade/trpc/convert.execute', 'that convert is proved under the shared kill surface'],
     ['/api/agents/trpc/run.complete', 'that agents metering is killable from the same surface'],
   ];
@@ -311,7 +199,6 @@ if (!e2e) {
     }
   }
 
-  // Named unit matrix over MONEY_PUBLIC_DOORS — structural twin of the e2e suite.
   const moneyUnit = read('services', 'svc-edge', 'src', 'money-routes.kill-switch.test.ts');
   if (!moneyUnit) {
     failures.push(
@@ -348,15 +235,6 @@ if (!e2e) {
     }
   }
 
-  /**
-   * …and it must actually RUN.
-   *
-   * Every assertion above is satisfied by a file whose suites are skipped: the
-   * strings are still there, the gate still greps them, and the behaviour is
-   * proved by nothing. `describe.skip`, `it.todo` or a `skipIf` on an env var
-   * that is unset in CI would all leave this gate green over a kill-switch no
-   * one has pulled since it was written — which is the state §14.6 started in.
-   */
   const skipped = e2e.match(/\b(?:describe|it|test)\.(?:skip|todo|skipIf|runIf|concurrent\.skip)\b/g);
   if (skipped) {
     failures.push(
@@ -366,13 +244,6 @@ if (!e2e) {
   }
 }
 
-// ── 8 · A new money route without a kill mapping fails this gate (D26-P2-10) ─
-//
-// Assertion 1 proves every prefix *names* a module. That is not a kill mapping:
-// `/api/pay/v2` can say `module: 'pay'` and still be absent from MONEY_PUBLIC_DOORS,
-// so the prove suite never walks it and an operator cannot show the door refuses.
-// Catalogue rows are opt-in until this check: parse live UPSTREAMS, require every
-// money-module prefix to have at least one catalogue path under it.
 {
   const moneySurface = read('packages', 'config', 'src', 'money-kill-surface.ts');
   if (!moneySurface) {
@@ -391,7 +262,6 @@ if (!e2e) {
     if (custodial.size === 0) {
       failures.push('modules.ts custodial ids could not be parsed — money-route mapping would skip every prefix');
     }
-    // agents bills via ledger recipes — same kill surface even though custodial:false.
     const moneyModules = new Set([...custodial, 'agents']);
 
     const doorRows = [...moneySurface.matchAll(/\{\s*id:\s*'([^']+)',\s*module:\s*'([^']+)',\s*method:\s*'[^']+',\s*path:\s*'([^']+)'/g)];
@@ -435,25 +305,12 @@ if (!e2e) {
   }
 }
 
-// ── Report ──────────────────────────────────────────────────────────────────
-
 if (failures.length > 0) {
   console.log('✖ kill-switch reachability (§14.6)');
   for (const f of failures) console.log(`    · ${f}`);
   process.exit(1);
 }
 
-/**
- * The message says what was CHECKED, not what we would like to be true.
- *
- * The previous line read "every route killable, enforced at the door, fails
- * closed, reachable from apps/admin" — while the script checked none of those
- * end to end. It greps structure; the behaviour is proved by
- * `control-plane.e2e.test.ts` under `pnpm test`, which assertion 7 now also
- * requires to actually run. "Every route killable" was the outright false half:
- * the console could arm ten modules the edge cannot enforce, and svc-ws was
- * serving the browser on its own port the whole time.
- */
 console.log('✓ kill-switch reachability (§14.6, structural)');
 console.log('    · every edge route names a module; only enforceable modules can be armed');
 console.log('    · guard is an onRequest hook wired into the running edge, with a fail-closed catch');

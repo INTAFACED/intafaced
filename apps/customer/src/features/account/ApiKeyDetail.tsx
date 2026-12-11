@@ -22,14 +22,13 @@ import {
   setDeveloperKeyExpiry,
   type Factor,
 } from './developer-keys-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** The key id in `/uc/safe/api-keys/:keyId`, or null when the path names none. */
 export function keyIdFromPath(path: string): string | null {
   const match = /^\/uc\/safe\/api-keys\/([0-9a-fA-F-]{36})$/.exec(path.split('?')[0] ?? '');
   return match?.[1]?.toLowerCase() ?? null;
 }
 
-/** The new end date: an earlier one saves with no factor, a later one with a passkey or a code (the service decides). */
 function ExpiryForm({ detail, onSaved }: { detail: Detail; onSaved: (next: Detail) => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -98,18 +97,13 @@ function ExpiryForm({ detail, onSaved }: { detail: Detail; onSaved: (next: Detai
   );
 }
 
-/**
- * One API key (`/uc/safe/api-keys/:keyId`, DV-keys-03, J-developer-03 #9): its permissions, its end date, the owner's
- * idle expiry (`not set` while the owner has set none, never a default) and its IP policy, and a form to change the end
- * date while the key is live. A key can never change its own end date: the service refuses a key's own call.
- */
 export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const { t, languageFor, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readDeveloperKey(api, keyId, signal), `developer-key:${userId}:${keyId}`);
   const [updated, setUpdated] = useState<Detail | null>(null);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
@@ -190,16 +184,16 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
               ]}
             />
           </section>
-          <KeyUsage keyId={detail.key.id} />
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
-              <RotationRequest keyId={detail.key.id} />
               <RotateKey keyId={detail.key.id} onRotated={() => undefined} />
               <ExpiryForm detail={detail} onSaved={setUpdated} />
+              <RotationRequest keyId={detail.key.id} />
             </>
           ) : (
             <p className="lt-hint">{t('notLive')}</p>
           )}
+          <KeyUsage keyId={detail.key.id} />
           <KeyCallLog keyId={detail.key.id} />
         </>
       )}

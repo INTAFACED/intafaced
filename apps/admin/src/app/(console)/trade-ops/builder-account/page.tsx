@@ -5,11 +5,6 @@ import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { BuilderAccount } from '@/components/trade-ops/builder-account';
 import { readBuilderAccount } from '@/lib/trade-ops/builder-account';
 
-/**
- * Builder account (J-ops-console-28): our builder address's account mode at each venue, beside the mode the venue requires
- * for collecting builder fees, and the alerts to the owner's named contact. Every mode is the venue's own figure; opening
- * the page is one more check. Nothing here moves money or changes a mode.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function BuilderAccountPage() {

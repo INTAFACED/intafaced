@@ -5,8 +5,6 @@ import { MemoryViewBook, type ViewCaps } from './desk-views.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/** SP-desk-01 — saved views, filters, sort and search. The queue screen already calls listQueue. */
-
 const authConfig = {
   secret: 'a-support-desk-views-test-secret-long-enough-xx',
   issuer: 'intafaced',
@@ -292,5 +290,22 @@ describe('saved views: retries, stale tabs and dates (SP-desk-01 review)', () =>
     const spelled = `${at.toISOString().slice(0, 19)}${at.getUTCMilliseconds() ? `.${String(at.getUTCMilliseconds()).padStart(3, '0')}` : ''}+00:00`;
     const listed = await d.lead.listAll({ limit: 50, filter: { field: 'created', op: 'eq', value: spelled } });
     expect(listed.map((row) => row.id)).toEqual([ticket.id]);
+  });
+
+  it('orders ascending by the actual queue score including recovery weight', async () => {
+    const d = await desk();
+    const recovery = await d.ticket(CUSTOMER, 'Order needs recovery');
+    const withdrawal = await d.support.createTicket({
+      userId: CUSTOMER,
+      category: 'deposit_withdraw',
+      subject: 'Withdrawal pending',
+      body: 'Please check this request',
+    });
+    d.support.useRecoveryLinks(async () => new Set([recovery.id]));
+    const queue = await d.lead.listQueue({ limit: 10, sort: { key: 'score', dir: 'asc' } });
+    expect(queue).toMatchObject({
+      status: 'ok',
+      entries: [{ ticketId: withdrawal.id }, { ticketId: recovery.id }],
+    });
   });
 });

@@ -1,16 +1,14 @@
-/**
- * KYC cases (I-kyc-compliance-01, J-identity-08 #6). A case is one verification request and what was decided on it.
- * It opens with its pending `kyc_records` row and moves with that row, in the caller's transaction, so the record and
- * its case never disagree. Each transition appends one `kyc_case_events` row; the relay publishes `kycSubmitted` and
- * `kycRejected` from those rows after commit (approval keeps its own `kycApproved`).
- *
- * The reject reasons are the owner's list (`IDENTITY_KYC_REJECT_REASONS`, NO DEFAULT): a code, the reason the customer
- * reads and what to do about it. Unset, a reject is refused (`kyc.reason_codes_unset`), never sent without a reason.
- */
 import type { Queryable } from '@intafaced/db';
 import type { EventBus } from '@intafaced/events';
-import { kycReasonCodeSchema, type KycCase, type KycCaseState } from '@intafaced/contracts/identity-kyc-cases';
+import {
+  kycCaseStateSchema,
+  kycReasonCodeSchema,
+  type KycCase,
+  type KycCaseState,
+  type KycStaffCase,
+} from '@intafaced/contracts/identity-kyc-cases';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 
 export type KycCaseErrorCode = 'kyc.reason_codes_unset' | 'kyc.reason_code_unknown' | 'kyc.case_state';
 
@@ -31,13 +29,6 @@ export interface KycRejectReason {
 }
 export type KycRejectReasons = ReadonlyMap<string, KycRejectReason>;
 
-/**
- * `IDENTITY_KYC_REJECT_REASONS`: a JSON array of `{ "code", "reason", "guidance" }`. A code is lower case with
- * underscores; `reason` (up to 200 characters) is what the customer reads, `guidance` (up to 500) what to do next.
- * Unset or blank is an empty list. An empty array, a repeated code or a malformed entry stops the service. The capability
- * switch-off reasons (`IDENTITY_KYC_CAPABILITY_REASONS`, I-kyc-compliance-07) have the same shape and are parsed here
- * under their own name.
- */
 export function parseKycRejectReasons(raw: string | undefined, setting = 'IDENTITY_KYC_REJECT_REASONS'): KycRejectReasons {
   const out = new Map<string, KycRejectReason>();
   if (raw === undefined || raw.trim() === '') return out;
@@ -64,7 +55,6 @@ export function parseKycRejectReasons(raw: string | undefined, setting = 'IDENTI
   return out;
 }
 
-/** The owner's reason for `code`, or a typed refusal. Checked before anything is spent or written. */
 export function requireRejectReason(reasons: KycRejectReasons, code: string, list = 'reject reasons'): KycRejectReason {
   if (reasons.size === 0) throw new KycCaseError(`The owner has not published a list of ${list}`, 'kyc.reason_codes_unset');
   const reason = reasons.get(code);
@@ -72,17 +62,12 @@ export function requireRejectReason(reasons: KycRejectReasons, code: string, lis
   return reason;
 }
 
-/** What a reject tells the customer: the listed code, the reviewer's note and whether the customer sees it. */
 export interface KycRejectDecision {
   readonly reasonCode: string;
   readonly customerNote: string | null;
   readonly noteVisible: boolean;
 }
 
-/**
- * The fields the four-eyes approval of `kyc.reject` binds: the record and everything the customer will read, so the
- * second operator approves the reason, the note and whether it shows, not only the record.
- */
 export function kycRejectApprovalFields(input: { recordId: string } & KycRejectDecision): Record<string, string> {
   return {
     recordId: input.recordId,
@@ -92,7 +77,6 @@ export function kycRejectApprovalFields(input: { recordId: string } & KycRejectD
   };
 }
 
-/** The same reject again (code, note and visibility), which returns the stored result instead of refusing. */
 function sameReject(row: { reason_code: string | null; customer_note: string | null; note_visible: boolean }, d: KycRejectDecision) {
   return row.reason_code === d.reasonCode && row.customer_note === d.customerNote && row.note_visible === d.noteVisible;
 }
@@ -118,10 +102,6 @@ interface CaseRow {
   note_visible: boolean;
 }
 
-/**
- * Open the case for a record just inserted as pending. A resubmission follows the person's newest rejected case at the
- * same level that no other case follows yet. Writes history version 1, to be published as `kycSubmitted`.
- */
 export async function openKycCase(tx: Queryable, record: { id: string; userId: string; tier: string; createdAt: Date }): Promise<string> {
   const [previous] = await tx<Array<{ id: string }>>`
     SELECT c.id FROM kyc_cases c JOIN kyc_records r ON r.id = c.record_id
@@ -136,7 +116,6 @@ export async function openKycCase(tx: Queryable, record: { id: string; userId: s
   return opened!.id;
 }
 
-/** The record a case moves with, as the transition's caller read it under its own lock. */
 export interface KycCaseRecord {
   readonly id: string;
   readonly userId: string;
@@ -145,10 +124,6 @@ export interface KycCaseRecord {
   readonly reviewedAt: Date | null;
 }
 
-/**
- * The record's case, locked. A record that has none (made before cases, or by a test fixture) gets one here in the
- * record's own state, its history marked published so it is never announced late.
- */
 async function lockCase(tx: Queryable, record: KycCaseRecord): Promise<CaseRow> {
   const state: KycCaseState = record.status === 'pending' ? 'submitted' : record.status;
   const decided = state === 'submitted' ? null : (record.reviewedAt ?? record.createdAt);
@@ -170,10 +145,6 @@ async function lockCase(tx: Queryable, record: KycCaseRecord): Promise<CaseRow> 
   return row!;
 }
 
-/**
- * Move the record's case to approved, with its history row, and return the case id. Approval announces itself through
- * `kycApproved`.
- */
 export async function approveKycCase(tx: Queryable, record: KycCaseRecord, decision: { by: string; at: Date }): Promise<string> {
   const row = await lockCase(tx, record);
   if (row.state === 'approved') return row.id;
@@ -185,12 +156,6 @@ export async function approveKycCase(tx: Queryable, record: KycCaseRecord, decis
   return row.id;
 }
 
-/**
- * Move the record's case to rejected with a listed reason, with its history row (published as `kycRejected`). Pass
- * the record as the caller read it under its lock, before it moved. The same reject again (code, note and visibility)
- * is the same decision and returns; anything else on a rejected case is refused (`kyc.case_state`), so a retry never
- * rewrites what the customer read, nor reports a note as sent that never was. Returns the case id.
- */
 export async function rejectKycCase(
   tx: Queryable,
   record: KycCaseRecord,
@@ -212,11 +177,6 @@ export async function rejectKycCase(
   return row.id;
 }
 
-/**
- * Before a reject spends its four-eyes approval: a record that is no longer pending would be refused afterwards, so it
- * is refused here first (`kyc.case_state`). The same reject again passes, to return the stored result. The decision's
- * own transaction checks again under its lock.
- */
 export async function assertRejectable(sql: Sql, recordId: string, decision: KycRejectDecision): Promise<void> {
   const [row] = await sql<
     Array<{ status: string; reason_code: string | null; customer_note: string | null; note_visible: boolean | null }>
@@ -231,60 +191,81 @@ export async function assertRejectable(sql: Sql, recordId: string, decision: Kyc
   throw new KycCaseError(`This request is ${row.status}; only a pending request can be rejected`, 'kyc.case_state');
 }
 
-/**
- * A person's cases, newest first, with their history and the owner's current text for each reason, read in one
- * statement so a case and its steps always agree. An approval whose level has lapsed (`kyc_records.expires_at` passed)
- * reads as expired, with an expired step at the lapse time; nothing is written for it.
- */
+const KycCaseListRow = z.object({
+  id: z.string(),
+  record_id: z.string(),
+  tier: z.enum(['none', 'basic', 'full', 'institutional']),
+  jurisdiction: z.string(),
+  state: kycCaseStateSchema,
+  version: z.number(),
+  previous_case_id: z.string().nullable(),
+  created_at: z.date(),
+  decided_at: z.date().nullable(),
+  expires_at: z.date().nullable(),
+  lapsed: z.boolean(),
+  reason_code: z.string().nullable(),
+  customer_note: z.string().nullable(),
+  note_visible: z.boolean(),
+  history: z.array(z.object({ version: z.number(), state: kycCaseStateSchema, at: z.string() })),
+});
+type KycCaseListRow = z.infer<typeof KycCaseListRow>;
+const KycStaffCaseListRow = KycCaseListRow.extend({ screening_held: z.boolean() });
+
+function toKycCase(c: KycCaseListRow, reasons: KycRejectReasons): KycCase {
+  const listed = c.reason_code ? reasons.get(c.reason_code) : undefined;
+  const history = c.history.map((e) => ({ version: e.version, state: e.state, at: new Date(e.at).toISOString() }));
+  if (c.lapsed && c.expires_at) history.push({ version: c.version + 1, state: 'expired', at: c.expires_at.toISOString() });
+  return {
+    id: c.id,
+    recordId: c.record_id,
+    tier: c.tier,
+    jurisdiction: c.jurisdiction,
+    state: c.lapsed ? 'expired' : c.state,
+    version: c.lapsed ? c.version + 1 : c.version,
+    followsCaseId: c.previous_case_id,
+    submittedAt: c.created_at.toISOString(),
+    decidedAt: c.decided_at?.toISOString() ?? null,
+    expiresAt: c.expires_at?.toISOString() ?? null,
+    reason: c.reason_code ? { code: c.reason_code, text: listed?.reason ?? null, guidance: listed?.guidance ?? null } : null,
+    note: c.note_visible && c.customer_note ? c.customer_note : null,
+    history,
+  };
+}
+
 export async function listKycCases(sql: Sql, userId: string, limit: number, reasons: KycRejectReasons): Promise<KycCase[]> {
-  const rows = await sql<
-    Array<{
-      id: string;
-      record_id: string;
-      tier: KycCase['tier'];
-      jurisdiction: string;
-      state: KycCaseState;
-      version: number;
-      previous_case_id: string | null;
-      created_at: Date;
-      decided_at: Date | null;
-      expires_at: Date | null;
-      lapsed: boolean;
-      reason_code: string | null;
-      customer_note: string | null;
-      note_visible: boolean;
-      history: Array<{ version: number; state: KycCaseState; at: string }>;
-    }>
-  >`
-    SELECT c.id, c.record_id, r.tier, r.jurisdiction, c.state, c.version, c.previous_case_id, c.created_at, c.decided_at,
-           r.expires_at, (c.state = 'approved' AND r.expires_at IS NOT NULL AND r.expires_at <= now()) AS lapsed,
-           c.reason_code, c.customer_note, c.note_visible,
-           COALESCE((SELECT json_agg(json_build_object('version', e.version, 'state', e.state, 'at', e.at) ORDER BY e.version)
-                     FROM kyc_case_events e WHERE e.case_id = c.id), '[]'::json) AS history
-    FROM kyc_cases c JOIN kyc_records r ON r.id = c.record_id
-    WHERE c.user_id = ${userId}
-    ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit}`;
-  return rows.map((c) => {
-    const listed = c.reason_code ? reasons.get(c.reason_code) : undefined;
-    const history = c.history.map((e) => ({ version: e.version, state: e.state, at: new Date(e.at).toISOString() }));
-    if (c.lapsed && c.expires_at) history.push({ version: c.version + 1, state: 'expired', at: c.expires_at.toISOString() });
-    return {
-      id: c.id,
-      recordId: c.record_id,
-      tier: c.tier,
-      jurisdiction: c.jurisdiction,
-      state: c.lapsed ? 'expired' : c.state,
-      // A lapsed approval's last step is the expired one, so the case reads at that step's version.
-      version: c.lapsed ? c.version + 1 : c.version,
-      followsCaseId: c.previous_case_id,
-      submittedAt: c.created_at.toISOString(),
-      decidedAt: c.decided_at?.toISOString() ?? null,
-      expiresAt: c.expires_at?.toISOString() ?? null,
-      reason: c.reason_code ? { code: c.reason_code, text: listed?.reason ?? null, guidance: listed?.guidance ?? null } : null,
-      note: c.note_visible && c.customer_note ? c.customer_note : null,
-      history,
-    };
-  });
+  const rows = KycCaseListRow.array().parse(
+    await sql`
+      SELECT c.id, c.record_id, r.tier, r.jurisdiction, c.state, c.version, c.previous_case_id, c.created_at, c.decided_at,
+             r.expires_at, (c.state = 'approved' AND r.expires_at IS NOT NULL AND r.expires_at <= now()) AS lapsed,
+             c.reason_code, c.customer_note, c.note_visible,
+             COALESCE((SELECT json_agg(json_build_object('version', e.version, 'state', e.state, 'at', e.at) ORDER BY e.version)
+                       FROM kyc_case_events e WHERE e.case_id = c.id), '[]'::json) AS history
+      FROM kyc_cases c JOIN kyc_records r ON r.id = c.record_id
+      WHERE c.user_id = ${userId}
+      ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit}`,
+  );
+  return rows.map((c) => toKycCase(c, reasons));
+}
+
+export async function listKycCasesForStaff(
+  sql: Sql,
+  input: { userId: string; limit: number; reasons: KycRejectReasons },
+): Promise<KycStaffCase[]> {
+  const rows = KycStaffCaseListRow.array().parse(
+    await sql`
+      SELECT c.id, c.record_id, r.tier, r.jurisdiction, c.state, c.version, c.previous_case_id, c.created_at, c.decided_at,
+             r.expires_at, (c.state = 'approved' AND r.expires_at IS NOT NULL AND r.expires_at <= now()) AS lapsed,
+             c.reason_code, c.customer_note, c.note_visible,
+             (tc.user_id IS NOT NULL AND (c.record_id = tc.record_id OR c.state = 'submitted')) AS screening_held,
+             COALESCE((SELECT json_agg(json_build_object('version', e.version, 'state', e.state, 'at', e.at) ORDER BY e.version)
+                       FROM kyc_case_events e WHERE e.case_id = c.id), '[]'::json) AS history
+      FROM kyc_cases c
+      JOIN kyc_records r ON r.id = c.record_id
+      LEFT JOIN trading_checks tc ON tc.user_id = c.user_id AND tc.outcome = 'held'
+      WHERE c.user_id = ${input.userId}
+      ORDER BY c.created_at DESC, c.id DESC LIMIT ${input.limit}`,
+  );
+  return rows.map((c) => ({ ...toKycCase(c, input.reasons), screeningHeld: c.screening_held }));
 }
 
 export interface KycCaseRelayDeps {
@@ -293,13 +274,6 @@ export interface KycCaseRelayDeps {
   readonly now: () => Date;
 }
 
-/**
- * Publish the history rows not yet published, case by case, oldest first. One case per short transaction: a try-lock
- * on the case id is the claim (it never waits on, or holds, the row a decision locks), its rows go out in version
- * order, and each is marked only after its publish returns, so a crash in between publishes again with the same
- * business key and never loses one, and a case's events never pass each other. A case whose publish throws is left for
- * the next run and the other cases still go out; the first error is thrown once the run is over.
- */
 export async function relayKycCaseEvents(deps: KycCaseRelayDeps, limit = 50): Promise<number> {
   const due = await deps.sql<Array<{ case_id: string }>>`
     SELECT case_id FROM kyc_case_events WHERE published_at IS NULL GROUP BY case_id ORDER BY min(at), case_id LIMIT ${limit}`;
@@ -318,11 +292,8 @@ export async function relayKycCaseEvents(deps: KycCaseRelayDeps, limit = 50): Pr
 
 async function relayCase(deps: KycCaseRelayDeps, caseId: string): Promise<number> {
   return deps.sql.begin(async (tx) => {
-    // The claim is a lock on the case id, not on its row: a decision locks the row, and a slow publish here must never
-    // hold up a reviewer whose approval is already spent. Rows a decision appends meanwhile go out on the next run.
     const [claim] = await tx<Array<{ claimed: boolean }>>`
       SELECT pg_try_advisory_xact_lock(hashtextextended('identity.kyc_case_relay:' || ${caseId}, 0)) AS claimed`;
-    // Another run holds it: the next run sends what is still due.
     if (!claim?.claimed) return 0;
     const [held] = await tx<Array<{ user_id: string; previous_case_id: string | null }>>`
       SELECT user_id, previous_case_id FROM kyc_cases WHERE id = ${caseId}`;

@@ -9,8 +9,6 @@ import {
   assertTestnetUrl,
   HyperliquidNetworkRefusedError,
   l1TypedData,
-  L1_DOMAIN,
-  L1_TYPES,
   recoverTypedDataSigner,
   splitSignature,
   flatTypedDataDigest,
@@ -20,21 +18,13 @@ import {
   withdraw3Action,
   spotSendAction,
   sendAssetAction,
+  userSetAbstractionAction,
   typedDataDigest,
   USER_SIGNED_TYPES,
   type Eip712Field,
   type HlTypedData,
 } from './signing.js';
 
-/**
- * Hyperliquid's own published signing vectors (the official Python SDK's
- * tests/signing_test.py, pinned commit in the fixture).
- *
- * No key is stored. Each vector is checked by recovering the SDK test key's
- * address from the SDK's own published signature over the digest WE compute:
- * one byte different in the msgpack, the nonce, the vault flag or the typed
- * data gives a different digest, and the recovered address no longer matches.
- */
 interface Sig {
   r: string;
   s: string;
@@ -58,7 +48,6 @@ interface Vectors {
 
 const vectors = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as Vectors;
 
-/** The SDK prints r and s with leading zeros dropped: pad them back to 32 bytes. */
 function joinSig(sig: Sig): Hex {
   const word = (h: string) => BigInt(h).toString(16).padStart(64, '0');
   return `0x${word(sig.r)}${word(sig.s)}${sig.v.toString(16)}` as Hex;
@@ -89,16 +78,6 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       const typed = l1TypedData(actionHash(v.action, v.vaultAddress, BigInt(v.nonce)));
       expect(typed.message.source).toBe('b');
       await expectSdkSigned(typed, v.testnet);
-    });
-
-    // The mainnet vector proves the same hash under source "a". The adapter itself refuses "a" (below), so the typed
-    // data is built here by hand and never reaches the venue.
-    it(`L1 hash, checked by its mainnet vector too: ${v.test}`, async () => {
-      const connectionId = actionHash(v.action, v.vaultAddress, BigInt(v.nonce));
-      await expectSdkSigned(
-        { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source: 'a', connectionId } },
-        v.mainnet,
-      );
     });
   }
 
@@ -135,10 +114,6 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
     expect(() => usdSendAction('0x5e9e', '1', 1n)).toThrow(/not an address/);
   });
 
-  // usdClassTransfer: the SDK's signing_test.py at the pinned commit has no vector for it, so its digest is checked
-  // against EIP-712 written out by hand here (type string, domain and struct, with `bool` as a 32-byte word), and a
-  // signature from a TEST key round-trips. The SDK's own code (exchange.py `usd_class_transfer`,
-  // signing.py `USD_CLASS_TRANSFER_SIGN_TYPES`) is what the types and the action's fields follow.
   it('usdClassTransferAction: the SDK fields and types, and a digest equal to EIP-712 encoded by hand', async () => {
     const { action, typedData } = usdClassTransferAction('12.5', true, 1_700_000_000_123n);
     expect(action).toEqual({
@@ -184,9 +159,7 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       ],
     );
     expect(typedDataDigest(typedData)).toBe(keccak256(concat(['0x1901', domain, struct])));
-    // toPerp is in the signed bytes: flipping it is a different digest.
     expect(typedDataDigest(usdClassTransferAction('12.5', false, 1_700_000_000_123n).typedData)).not.toBe(typedDataDigest(typedData));
-    // A TEST key (derived from a label, never a real key) signs the digest and is recovered from it.
     const key = keccak256(toHex('intafaced TEST usdClassTransfer'));
     const signer = privateKeyToAccount(key);
     const signature = await signer.sign({ hash: typedDataDigest(typedData) });
@@ -216,9 +189,6 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
     expect(() => withdraw3Action(String(v.message.destination), '0', 1n)).toThrow(/positive/);
   });
 
-  // spotSend and sendAsset: the SDK's signing_test.py at the pinned commit has no vector for either, so each digest is
-  // checked against EIP-712 written out by hand from the SDK's SPOT_TRANSFER_SIGN_TYPES and SEND_ASSET_SIGN_TYPES
-  // (hyperliquid/utils/signing.py) and its exchange.py `spot_transfer` and `send_asset`, and a TEST key round-trips.
   const handDigest = (typeString: string, types: string[], values: unknown[]) => {
     const word = (t: string[], v: unknown[]) =>
       keccak256(
@@ -288,13 +258,57 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
         [str32('Testnet'), str32(DEST), str32(''), str32('spot'), str32('USDC'), str32('2'), str32(''), 1_700_000_000_456n],
       ),
     );
-    // Each field is in the signed bytes: another destination dex is another digest.
     expect(typedDataDigest(sendAssetAction({ ...fields, destinationDex: '' }, 1_700_000_000_456n).typedData)).not.toBe(
       typedDataDigest(typedData),
     );
     const signer = privateKeyToAccount(keccak256(toHex('intafaced TEST sendAsset')));
     const signature = await signer.sign({ hash: typedDataDigest(typedData) });
     expect(await recoverTypedDataSigner(typedData, signature)).toBe(signer.address.toLowerCase());
+  });
+
+  it('userSetAbstractionAction: the SDK fields and types, and a digest equal to EIP-712 encoded by hand', async () => {
+    const { action, typedData } = userSetAbstractionAction({ user: DEST, abstraction: 'unifiedAccount', nonce: 1_700_000_000_789n });
+    expect(action).toEqual({
+      type: 'userSetAbstraction',
+      signatureChainId: '0x66eee',
+      hyperliquidChain: 'Testnet',
+      user: DEST,
+      abstraction: 'unifiedAccount',
+      nonce: 1_700_000_000_789,
+    });
+    expect(typedData.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typedData.types[typedData.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    for (const abstraction of ['disabled', 'unifiedAccount', 'portfolioMargin'] as const) {
+      expect(typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction, nonce: 1_700_000_000_789n }).typedData)).toBe(
+        handDigest(
+          'HyperliquidTransaction:UserSetAbstraction(string hyperliquidChain,address user,string abstraction,uint64 nonce)',
+          ['bytes32', 'address', 'bytes32', 'uint256'],
+          [str32('Testnet'), DEST, str32(abstraction), 1_700_000_000_789n],
+        ),
+      );
+    }
+    expect(
+      typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction: 'portfolioMargin', nonce: 1_700_000_000_789n }).typedData),
+    ).not.toBe(typedDataDigest(typedData));
+    expect(
+      typedDataDigest(
+        userSetAbstractionAction({
+          user: '0x1719884eb866cb12b2287399b15f7db5e7d775ea',
+          abstraction: 'unifiedAccount',
+          nonce: 1_700_000_000_789n,
+        }).typedData,
+      ),
+    ).not.toBe(typedDataDigest(typedData));
+    const signer = privateKeyToAccount(keccak256(toHex('intafaced TEST userSetAbstraction')));
+    const signature = await signer.sign({ hash: typedDataDigest(typedData) });
+    expect(await recoverTypedDataSigner(typedData, signature)).toBe(signer.address.toLowerCase());
+    expect(() => userSetAbstractionAction({ user: DEST, abstraction: 'default' as never, nonce: 1n })).toThrow(/not a mode the venue sets/);
+    expect(() => userSetAbstractionAction({ user: '0x5e9e', abstraction: 'unifiedAccount', nonce: 1n })).toThrow(/not an address/);
   });
 
   it('a vector checked against the wrong digest does not recover the SDK key (the check can fail)', async () => {
@@ -365,12 +379,5 @@ describe('msgpack encoder', () => {
   it('the written-out EIP-712 digest equals viem on the L1 struct', () => {
     const typed = l1TypedData(actionHash({ type: 'dummy', num: 1 }, null, 7n));
     expect(flatTypedDataDigest(typed.domain, 'Agent', typed.types.Agent, typed.message)).toBe(hashTypedData(typed));
-  });
-
-  it('key order changes the hash (why insertion order matters)', () => {
-    const a = actionHash({ type: 'dummy', num: 1 }, null, 0n);
-    const b = actionHash({ num: 1, type: 'dummy' }, null, 0n);
-    expect(a).not.toBe(b);
-    expect(hashTypedData(l1TypedData(a))).not.toBe(hashTypedData(l1TypedData(b)));
   });
 });

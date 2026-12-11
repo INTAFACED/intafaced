@@ -2,21 +2,13 @@ import 'server-only';
 import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
 import { toolById, type OperatorTool, type ToolAuthority } from '@/lib/operator-tools-catalog';
 
-/**
- * Server-side hop from apps/admin to svc-edge `/api/<module>/trpc/<procedure>`.
- *
- * Tokens never leave this process. A missing EDGE_URL / authority token is a
- * 503 with a named variable — never a synthetic success body for money ops.
- */
-
 const TIMEOUT_MS = 15_000;
 
-export type WireStatus = 'wired' | 'not-wired';
+type WireStatus = 'wired' | 'not-wired';
 
 export interface ToolWireState {
   readonly toolId: string;
   readonly wire: WireStatus;
-  /** Variable names that would make this tool live. Empty when wired. */
   readonly missing: readonly string[];
   readonly detail: string | null;
   readonly authority: ToolAuthority;
@@ -27,11 +19,8 @@ export interface ToolWireState {
 export interface InvokeResult {
   readonly ok: boolean;
   readonly status: number;
-  /** Always present when !ok; null only on ok. */
   readonly detail: string | null;
-  /** True only when this process sent a request to the edge. */
   readonly delivered: boolean;
-  /** tRPC / upstream payload when anything parseable came back. */
   readonly data: unknown;
   readonly toolId: string;
   readonly procedure: string;
@@ -61,7 +50,7 @@ function configFor(
   return { edgeUrl: status.edgeUrl, token: (process.env[state.tokenVar] ?? '').trim() };
 }
 
-export function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireState {
+function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireState {
   const cfg = configFor(tool, interactiveToken);
   if ('reason' in cfg) {
     return {
@@ -89,11 +78,7 @@ export function listToolWireStates(tools: readonly OperatorTool[], interactiveTo
   return tools.map((tool) => wireStateFor(tool, interactiveToken));
 }
 
-/**
- * Coerce form values into the shape the procedure expects.
- * Empty strings for optional fields are dropped; JSON fields are parsed.
- */
-export function coerceToolInput(tool: OperatorTool, raw: Record<string, unknown>): { input: unknown } | { error: string } {
+function coerceToolInput(tool: OperatorTool, raw: Record<string, unknown>): { input: unknown } | { error: string } {
   const out: Record<string, unknown> = {};
 
   for (const field of tool.fields) {
@@ -143,11 +128,9 @@ export function coerceToolInput(tool: OperatorTool, raw: Record<string, unknown>
       continue;
     }
 
-    // string | uuid
     out[field.name] = String(value).trim();
   }
 
-  // Procedures with optional empty object input (e.g. mintEpoch {}) keep {}.
   return { input: out };
 }
 
@@ -155,10 +138,6 @@ function edgePath(tool: OperatorTool): string {
   return `/api/${tool.edgeModule}/trpc/${tool.procedure}`;
 }
 
-/**
- * Unwrap tRPC HTTP response. Services in this monorepo return either a bare
- * result, `{ result: { data } }`, or `{ result: { data: { json } } }`.
- */
 function unwrapTrpc(body: unknown): { data: unknown; error: string | null } {
   if (body == null) return { data: null, error: null };
   if (typeof body !== 'object') return { data: body, error: null };
@@ -240,8 +219,6 @@ export async function invokeOperatorTool(
   try {
     let res: Response;
     if (tool.kind === 'query') {
-      // No transformer on platform services — GET input is the bare object
-      // (see services/svc-pay/scripts/card-sandbox-e2e.mjs).
       const hasKeys = input != null && typeof input === 'object' && Object.keys(input as object).length > 0;
       const qs = hasKeys ? `?input=${encodeURIComponent(JSON.stringify(input))}` : '';
       res = await fetch(`${urlBase}${qs}`, {
@@ -258,7 +235,6 @@ export async function invokeOperatorTool(
           'content-type': 'application/json',
           accept: 'application/json',
         },
-        // Bare input object — matches card-sandbox e2e; edge also accepts { json }.
         body: JSON.stringify(input ?? {}),
         cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT_MS),

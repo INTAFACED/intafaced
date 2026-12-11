@@ -1,5 +1,4 @@
 import { MerchantOpsError } from './errors.js';
-import { limitInput, cursorInput } from '@intafaced/contracts/pay-founder-admin-procedures';
 
 export interface Page<T> {
   readonly items: T[];
@@ -38,11 +37,9 @@ export function decodeCursor(cursor: string | undefined): { ts: string; key: str
   throw new MerchantOpsError('pay.cursor_invalid', 'bad_request');
 }
 
-/** Take one page from `limit + 1` fetched rows. */
 export function toPage<R, T>(rows: R[], limit: number, map: (row: R) => T, cursorOf: (row: R) => string): Page<T> {
   const hasMore = rows.length > limit;
   const kept = hasMore ? rows.slice(0, limit) : rows;
   const last = kept[kept.length - 1];
   return { items: kept.map(map), nextCursor: hasMore && last ? cursorOf(last) : null };
 }
-export { limitInput, cursorInput };
