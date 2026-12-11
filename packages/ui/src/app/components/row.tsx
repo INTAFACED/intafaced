@@ -4,10 +4,6 @@ import { Icon } from './icon.js';
 export type Trend = 'gain' | 'loss' | 'flat';
 const trendClass = (t: Trend | undefined) => (t === 'gain' ? ' app-gain' : t === 'loss' ? ' app-down' : '');
 
-/**
- * A row: 52 for one line, 60 for two, 64 for a card. A gain is lime and a loss the down colour; nothing else in a
- * row is coloured. With neither an address nor a press it is a plain line, not greyed.
- */
 export function Row({
   lead,
   name,
@@ -75,7 +71,6 @@ export function Row({
   return <div className={cls}>{inside}</div>;
 }
 
-/** Rows divided by hairlines. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <ul className="app-rows" aria-label={label}>
@@ -84,7 +79,6 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-/** A small line chart in a row, in the gain or down colour by its trend. */
 export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
   const lo = Math.min(...points);
   const hi = Math.max(...points);

@@ -78,7 +78,6 @@ describe('trade limit', () => {
       guard.admit({ principal, venue, account, intent: order(reduceOnly), kindOf: async () => 'perpetual' });
 
     await set('advisory');
-    // Three opening orders since T0 (min 1, 10, 20): the fourth is past the hour's cap of 3, and fits once min 1's is an hour old.
     expect(await admit(false)).toEqual([
       expect.objectContaining({ code: 'trade.trade_limit_reached', reached: 'hour', count: 3, limit: 3, clearsAt: min(61).toISOString() }),
     ]);

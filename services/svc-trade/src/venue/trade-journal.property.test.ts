@@ -4,27 +4,14 @@ import type { Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueFill } from '@intafaced/venue-contracts';
 import { roundTrips, type RoundTrip, type TripPart } from './trade-journal.js';
 
-/*
- * The journal's closed trades, as a property (the defect class journal-history-projection): from a venue's fills on
- * several markets, roundTrips pairs every round trip the fills open and close, flat to flat or through a flip, with
- * each of its fills once, in the order the venue executed them, and nothing else. The rules it holds:
- *   - one order's pieces filled in one millisecond may reach the journal in any order (the venue's trade ids are not in
- *     execution order): each names the position before it, and every trade they fall in is still a row;
- *   - a position read taken at another moment than the fills (startPosition) shifts nothing: the position the venue
- *     names on each fill wins, and a fill the read left out drops only the trade it falls in;
- *   - fills that name no position pair from the read's start, in the order they filled.
- */
-
-const UNIT = 10n ** 15n; // 0.001 of a contract
-const FEE_UNIT = 10n ** 14n; // fee per 0.001 contract, in steps of 0.0001
+const UNIT = 10n ** 15n;
+const FEE_UNIT = 10n ** 14n;
 const units = (n: number): Amount => BigInt(n) * UNIT;
 const T0 = Date.parse('2026-12-05T19:00:00.000Z');
 
-/** One market's run: its position before the first fill, then its position after each fill (each a move). */
 interface MarketRun {
   readonly start: number;
   readonly path: readonly number[];
-  /** Per fill: filled in the same millisecond as the fill before it on this market (honoured only on the same side). */
   readonly tied: readonly boolean[];
   readonly gaps: readonly number[];
   readonly venueFee: readonly number[];
@@ -55,7 +42,6 @@ const market: fc.Arbitrary<MarketRun> = fc
 
 const SYMBOLS = ['ETH-PERP', 'BTC-PERP', 'SOL-PERP'] as const;
 
-/** Every fill as the venue executed it (with the position before it), and the round trips it closed, worked by hand. */
 function executed(runs: readonly MarketRun[]): { fills: UserVenueFill[]; trips: { trip: RoundTrip; fillIds: Set<string> }[] } {
   const fills: UserVenueFill[] = [];
   const trips: { trip: RoundTrip; fillIds: Set<string> }[] = [];
@@ -64,7 +50,6 @@ function executed(runs: readonly MarketRun[]): { fills: UserVenueFill[]; trips: 
     let before = run.start;
     let at = T0 + run.offset;
     let prevSide: 'buy' | 'sell' | null = null;
-    // The trip in progress: null while one opened before the first fill is still open.
     let open: { side: 'long' | 'short'; parts: TripPart[]; largest: number; fillIds: Set<string> } | null = null;
     run.path.forEach((after, i) => {
       const side = after > before ? 'buy' : 'sell';
@@ -152,7 +137,6 @@ const byClose = (a: RoundTrip, b: RoundTrip) => a.closedAt.getTime() - b.closedA
 const scenario = fc
   .record({
     runs: fc.array(market, { minLength: 1, maxLength: SYMBOLS.length }),
-    // false: the venue names no position on its fills, so the read's own start and the fills' order are all there is.
     named: fc.boolean(),
     stale: fc.array(fc.option(position, { nil: undefined }), { minLength: SYMBOLS.length, maxLength: SYMBOLS.length }),
     gap: fc.option(fc.nat(), { nil: undefined }),
@@ -172,15 +156,11 @@ describe('trade journal: round trips from the venue fills, as a property (journa
         let startPosition: Map<string, Amount>;
         let wanted = trips;
         if (s.named) {
-          // The venue hands the fills over in any order; the position read may be taken at another moment than the fills.
           given = fills
             .map((f, i) => ({ f, k: order[i]! }))
             .sort((x, y) => x.k - y.k)
             .map(({ f }) => f);
           startPosition = new Map(s.runs.flatMap((_, m) => (s.stale[m] === undefined ? [] : [[SYMBOLS[m]!, units(s.stale[m]!)] as const])));
-          // A fill the read left out, of those filled alone in their millisecond on their market. (One missing from a
-          // millisecond's pieces leaves the rest unchainable, and main then keeps them in the order given: the trade
-          // after it can drop too. Not claimed here.)
           const alone = fills.filter(
             (f) => fills.filter((o) => o.symbol === f.symbol && o.filledAt.getTime() === f.filledAt.getTime()).length === 1,
           );

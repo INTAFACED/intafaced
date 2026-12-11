@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// The phone desk cold ceiling (project-state#4696): the desk the pull request's stack serves, opened cold at phone size
-// by main's bench (tooling/bench/desk-phone-bench.mjs as desk-bench.yml runs it: Lighthouse's mobile throttling, over
-// HTTP/2, five opens), keeps its usable median (the chart's live price, project-state#4710) under main's ceiling.
-// CI's Phone desk cold job runs it: node tooling/ci/phone-cold.mjs --app <the pull request's checkout> --ceilings <file>
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,7 +35,6 @@ function main(argv) {
   const [app, file] = ['--app', '--ceilings'].map(arg);
   const c = JSON.parse(readFileSync(file, 'utf8')).numbers?.[NAME];
   if (!c) return void console.log(`${file} holds no ${NAME} ceiling yet: nothing to judge by`);
-  // Main's bench, run beside the pull request's stack scripts, so it reads that stack's addresses and state.
   for (const f of BENCH) copyFileSync(fileURLToPath(new URL(`../bench/${f}`, import.meta.url)), join(app, 'tooling/bench', f));
   const json = join(mkdtempSync(join(tmpdir(), 'phone-cold-')), 'report.json');
   try {

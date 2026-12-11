@@ -6,7 +6,6 @@ import { scoreRead } from './brief-cases.mjs';
 const VERDICTS = ['FAITHFUL', 'WEAK', 'MISMATCH'];
 const PICTURES = ['SHOWN', 'NOT SHOWN', 'BROKEN', 'NOT READ'];
 
-// A step name as a case writes it and as the reader may echo it back: the same journey and step, spaced either way.
 const step = fc
   .record({ journey: fc.constantFrom('J-cex-spot-03', 'J-bank-31', 'J-x-01'), n: fc.integer({ min: 1, max: 30 }) })
   .chain(({ journey, n }) =>

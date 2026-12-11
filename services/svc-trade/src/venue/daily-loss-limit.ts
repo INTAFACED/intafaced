@@ -46,7 +46,6 @@ export function loosens(from: DailyLossTerms | null, to: DailyLossTerms | null):
   return compare(to.limit, from.limit) > 0 || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
-/** A rule the person set on their own venue account: the terms in force, and a loosening waiting out its 24 hours. */
 export interface RuleRecord<T> {
   readonly active: T | null;
   readonly pending: { readonly terms: T | null; readonly effectiveAt: Date } | null;
@@ -58,7 +57,6 @@ export function inForce<R extends RuleRecord<unknown>>(rec: R, now: Date): R {
   return { ...rec, active: rec.pending.terms, pending: null };
 }
 
-/** A rule's change: a tightening applies at once, a loosening waits LOOSENING_WAIT_MS (J-derivatives-35 #5, #9). */
 export function changedBy<T>(loosen: (from: T | null, to: T | null) => boolean) {
   return <R extends RuleRecord<T>>(rec: R, to: T | null, now: Date): R => {
     const current = inForce(rec, now);

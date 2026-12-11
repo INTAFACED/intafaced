@@ -3,10 +3,6 @@ import { Amount } from './figure.js';
 import { Icon } from './icon.js';
 import type { Trend } from './row.js';
 
-/**
- * The one hero figure of a screen: 40, regular, its cents a step down. The eye key hides every figure on the
- * screen, the chart's shape too (it tells the balance).
- */
 export function BalanceHero({
   label,
   value,

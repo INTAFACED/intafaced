@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { DEMO_NOW, RECORDING, demoAnswer } from './index.mjs';
 
-// The demo world stands in for svc-identity's preferences.get: a read answers the record of the namespace asked, never
-// another namespace's record, and a namespace the recording never stored reads as nothing stored (version 0, no value).
-
 type Answer = { status: number; json?: { result?: { data?: { namespace?: unknown; version?: unknown; value?: unknown } } } } | null;
 
 const GET = '/api/identity/trpc/preferences.get';
