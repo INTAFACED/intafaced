@@ -75,12 +75,21 @@ export function backtestRoutes(core: QuantCore) {
    * One bar backtest of a saved version, as `backtest.start` runs it. A search variant passes its own averages and the
    * number of trials it counts for: every variant of one search counts all of the search's trials (J-algo-dev-02 #8).
    */
-  async function startOne(
-    accountId: string,
-    input: QuantBacktestInput,
-    search: { readonly searchKey: string; readonly fast: string; readonly slow: string } | null = null,
-    trials: number | null = null,
-  ): Promise<QuantBacktestResult> {
+  /** A key's call sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4). */
+  const claimKey = (ctx: unknown, accountId: string, procedure: string, input: unknown) =>
+    claimKeyIdempotency(ctx as QuantContext, accountId, procedure, input, keyIdempotency, new Date(now()));
+
+  async function startOne({
+    accountId,
+    input,
+    search = null,
+    trials = null,
+  }: {
+    readonly accountId: string;
+    readonly input: QuantBacktestInput;
+    readonly search?: { readonly searchKey: string; readonly fast: string; readonly slow: string } | null;
+    readonly trials?: number | null;
+  }): Promise<QuantBacktestResult> {
     const found = await strategies.get({ accountId, id: input.strategyId });
     const version = found && !found.deletedAt ? found.versions.find((row) => row.version === input.strategyVersion) : undefined;
     if (!found || !version) missingStrategy();
@@ -92,12 +101,12 @@ export function backtestRoutes(core: QuantCore) {
         modules: version.modules,
         risk: version.risk,
         equityStop: await equityStopOf(accountId, found.id),
+        search,
       },
       fees,
       now(),
       // The owner's out-of-sample criteria as they stand now: an operator's stored value wins over the boot one.
       { ...judgement, criteria: verdictCriteriaOf(await lifecycle.criteria(), judgement.criteria) },
-      search,
     );
     // What this request sent that only the service may set is named on the answer, also when it replays a run.
     const withRun = async (result: StoredBacktest) => {
@@ -287,8 +296,8 @@ export function backtestRoutes(core: QuantCore) {
           try {
             const accountId = accountOf(ctx, input.accountId);
             // A key sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4).
-            await claimKeyIdempotency(ctx as QuantContext, accountId, 'backtest.start', input, keyIdempotency, new Date(now()));
-            return await startOne(accountId, input);
+            await claimKey(ctx, accountId, 'backtest.start', input);
+            return await startOne({ accountId, input });
           } catch (err) {
             toTrpc(err);
           }
@@ -307,7 +316,7 @@ export function backtestRoutes(core: QuantCore) {
         withQuantSpan('quant.backtest.search', { language: 'rules' }, async () => {
           try {
             const accountId = accountOf(ctx, input.accountId);
-            await claimKeyIdempotency(ctx as QuantContext, accountId, 'backtest.search', input, keyIdempotency, new Date(now()));
+            await claimKey(ctx, accountId, 'backtest.search', input);
             const { grid, ...run } = input;
             const pairs = searchPairs(grid);
             const found = await strategies.get({ accountId, id: input.strategyId });
@@ -329,7 +338,7 @@ export function backtestRoutes(core: QuantCore) {
               .slice(0, 12);
             const variants: QuantSearchResult['variants'] = [];
             for (const pair of pairs) {
-              const result = await startOne(accountId, run, { searchKey, ...pair }, before + pairs.length);
+              const result = await startOne({ accountId, input: run, search: { searchKey, ...pair }, trials: before + pairs.length });
               variants.push({
                 runId: result.runId,
                 ...pair,

@@ -328,11 +328,13 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
     const s: Amount | null = slow[i] ?? null;
     const pf: Amount | null = i > 0 ? (fast[i - 1] ?? null) : null;
     const ps: Amount | null = i > 0 ? (slow[i - 1] ?? null) : null;
+    // Asked at every close, whatever happens next, so a seeded signal draws the same numbers on every run.
     const given = input.signal ? input.signal(i, qty > 0n) : null;
-    const averaged = f !== null && s !== null && pf !== null && ps !== null;
-    if (pending === null && (given !== null || averaged)) {
-      const crossedUp: boolean = given !== null ? given === 1 : pf! <= ps! && f! > s!;
-      const crossedDown: boolean = given !== null ? given === -1 : pf! >= ps! && f! < s!;
+    const averaged = f === null || s === null || pf === null || ps === null ? null : pf <= ps && f > s ? 1 : pf >= ps && f < s ? -1 : 0;
+    const cross = input.signal ? given : averaged;
+    if (pending === null && cross !== null) {
+      const crossedUp: boolean = cross === 1;
+      const crossedDown: boolean = cross === -1;
       const side: 'buy' | 'sell' | null = crossedUp && qty === 0n ? 'buy' : crossedDown && qty > 0n ? 'sell' : null;
       if (side === 'buy' && reduceOnly) {
         rejected.push({ ts: new Date(bar.openTimeMs).toISOString(), side, reason: 'reduce_only' });

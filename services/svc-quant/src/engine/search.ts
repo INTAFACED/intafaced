@@ -1,5 +1,7 @@
 import type { QuantBacktestResult, QuantChanceTogether } from '@intafaced/contracts/quant-algo';
 import { QUANT_CHANCE_CHECKS } from '@intafaced/contracts/quant-algo';
+
+const CHANCE = new Set<string>(QUANT_CHANCE_CHECKS);
 import { QUANT_SEARCH_VARIANTS_MAX } from '@intafaced/contracts/quant-backtest-procedures';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { QUANT_SEARCH_INVALID, QuantError } from '../errors.js';
@@ -12,12 +14,11 @@ import { holm, pText } from './chance.js';
 export function searchPairs(grid: { readonly fast: readonly string[]; readonly slow: readonly string[] }) {
   const fast = grid.fast.map((bars) => String(Number(bars)));
   const slow = grid.slow.map((bars) => String(Number(bars)));
-  for (const [name, list] of [
-    ['fast', fast],
-    ['slow', slow],
-  ] as const) {
+  const repeats = (name: string, list: readonly string[]) => {
     if (new Set(list).size !== list.length) throw new QuantError(QUANT_SEARCH_INVALID, `search — the ${name} list repeats a bar count`);
-  }
+  };
+  repeats('fast', fast);
+  repeats('slow', slow);
   const pairs = fast.flatMap((f) => slow.filter((s) => Number(f) < Number(s)).map((s) => ({ fast: f, slow: s })));
   if (!pairs.length)
     throw new QuantError(QUANT_SEARCH_INVALID, 'search — no fast average is shorter than a slow one, so nothing would run');
@@ -36,23 +37,21 @@ export function searchPairs(grid: { readonly fast: readonly string[]; readonly s
  */
 export function chanceTogether(results: readonly QuantBacktestResult[], maxPValue: string): QuantChanceTogether {
   const pValues = results.map((result) => {
-    const tests = result.checks.filter((check) => (QUANT_CHANCE_CHECKS as readonly string[]).includes(check.name));
+    const tests = result.checks.filter((check) => CHANCE.has(check.name));
     return Math.max(...tests.map((check) => Number(check.evidence.pValue ?? '1')));
   });
   const corrected = holm(pValues);
   const limit = parseAmount(maxPValue);
+  const rows = results.map((result, i) => ({ result, p: pValues[i] ?? 1, holmP: corrected[i] ?? 1 }));
   return {
     maxPValue,
-    rows: results.map((result, i) => {
-      const holmPValue = pText(corrected[i]!);
-      return {
-        runId: result.runId,
-        strategyId: result.strategyId,
-        strategyVersion: result.strategyVersion,
-        pValue: pText(pValues[i]!),
-        holmPValue,
-        distinguishable: parseAmount(holmPValue) <= limit,
-      };
-    }),
+    rows: rows.map(({ result, p, holmP }) => ({
+      runId: result.runId,
+      strategyId: result.strategyId,
+      strategyVersion: result.strategyVersion,
+      pValue: pText(p),
+      holmPValue: pText(holmP),
+      distinguishable: parseAmount(pText(holmP)) <= limit,
+    })),
   };
 }

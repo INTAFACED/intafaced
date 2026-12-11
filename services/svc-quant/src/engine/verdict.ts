@@ -14,6 +14,8 @@ type Sections = { readonly inSample: QuantSampleSection; readonly outOfSample: Q
 
 const CRITERIA: readonly Criterion[] = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent', 'maxPValue'];
 
+const CHANCE = new Set<string>(QUANT_CHANCE_CHECKS);
+
 /** How a result fared against chance (J-algo-dev-02 #8): the chance tests it failed, and whether any was not run. */
 export interface Chance {
   readonly failed: readonly string[];
@@ -22,7 +24,7 @@ export interface Chance {
 
 /** The chance tests among a result's checks: a warning is a failure; one that was not made is named as not run. */
 export function chanceOf(checks: readonly QuantCheck[]): Chance {
-  const chance = checks.filter((check) => (QUANT_CHANCE_CHECKS as readonly string[]).includes(check.name));
+  const chance = checks.filter((check) => CHANCE.has(check.name));
   return {
     failed: chance.filter((check) => check.status === 'warning').map((check) => check.name),
     notRun: chance.some((check) => check.status === 'not_applicable'),
@@ -78,8 +80,8 @@ export function verdictOf(
   const unset = CRITERIA.filter((name) => criteria[name] == null);
   // A result that fails any chance test is not distinguishable from chance, and never reads passed (J-algo-dev-02 #8).
   const luck = chance.failed.length ? ['not_distinguishable_from_chance'] : [];
-  const judged = (status: QuantBacktestResult['verdict']['status'], reasons: string[]) => ({
-    status: status === 'passed' && luck.length ? ('failed' as const) : status,
+  const judged = (status: QuantBacktestResult['verdict']['status'], reasons: string[]): QuantBacktestResult['verdict'] => ({
+    status: status === 'passed' && luck.length ? 'failed' : status,
     reasons: [...reasons, ...luck],
     unset,
     criteria,

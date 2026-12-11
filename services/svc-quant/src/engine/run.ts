@@ -114,6 +114,8 @@ export interface StrategyAtVersion {
   readonly risk: { readonly maxDrawdown: string; readonly maxNotional: string; readonly kill: string };
   /** The strategy's risk screen floor (AL-risk-01), the same for every version; null when it is blank. */
   readonly equityStop?: EquityStop | null;
+  /** A search variant's own averages, run in place of the version's (J-algo-dev-02 #8); absent for the version as saved. */
+  readonly search?: PreparedBacktest['search'];
 }
 
 /** Everything that decides a result, checked, with the derived run key (ENGINE BT-1). */
@@ -235,8 +237,8 @@ export async function prepareBacktest(
   fees: FeePort,
   now: number,
   judgement: Judgement = NO_JUDGEMENT,
-  search: PreparedBacktest['search'] = null,
 ): Promise<PreparedBacktest> {
+  const search = strategy.search ?? null;
   if (!strategy.modules) {
     throw new QuantError(QUANT_BACKTEST_RULES_REQUIRED, 'a bar backtest runs signal rules; this version trades by order blocks');
   }
@@ -451,7 +453,7 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
       ...more,
     });
   const ran = simulate(bars);
-  const chance = chanceRunsOf(prepared, bars, ran, simulate);
+  const chance = chanceRunsOf({ prepared, bars, ran, simulate });
   // The sensitivity run: the same rules and costs from the window's second traded bar, by position, so a window that
   // opens in a gap still starts one bar later. Under two bars left, there is none.
   const later = bars.slice(1);
@@ -516,12 +518,17 @@ type Simulate = (
  * at the same costs, acting as often as the strategy did; the strategy again one bar late at twice the fee rate and
  * slippage; and, when the run filled an exit inside a bar, the strategy again with each such exit at the next bar's open.
  */
-export function chanceRunsOf(
-  prepared: PreparedBacktest,
-  bars: readonly Bar[],
-  ran: SimulationResult,
-  simulate: Simulate,
-): Pick<StoredBacktest, 'controls' | 'stressRun' | 'nextOpenRun'> {
+export function chanceRunsOf({
+  prepared,
+  bars,
+  ran,
+  simulate,
+}: {
+  readonly prepared: PreparedBacktest;
+  readonly bars: readonly Bar[];
+  readonly ran: SimulationResult;
+  readonly simulate: Simulate;
+}): Pick<StoredBacktest, 'controls' | 'stressRun' | 'nextOpenRun'> {
   const summary = (run: SimulationResult) => ({ returnPercent: returnOf(run.totals), trades: run.trades.length });
   // How often the strategy acted: its signal fills over the closes it could act on.
   const acted = ran.trades.filter((trade) => trade.reason === 'signal').length;
