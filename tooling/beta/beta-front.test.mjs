@@ -1405,6 +1405,7 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
         }
       }
       const field = new Input('code');
+      const asked = [];
       const store = new Map();
       const world = {
         document: { querySelectorAll: (sel) => (sel.includes('name="code"') ? [field] : []) },
@@ -1416,9 +1417,10 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
         navigator: { sendBeacon() {} },
         location: { pathname: '/register', origin: 'https://beta.intafaced.com', reload() {} },
         Event: class {},
-        fetch: async (url) => {
-          const r = await ask(url, aliceAccess);
-          return { ok: r.status === 200, json: async () => JSON.parse(r.text) };
+        fetch: (url) => {
+          const answer = ask(url, aliceAccess).then((r) => ({ ok: r.status === 200, json: async () => JSON.parse(r.text) }));
+          asked.push(answer);
+          return answer;
         },
       };
       vm.runInNewContext(WATCH_SCRIPT, world);
@@ -1427,7 +1429,9 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
         field,
         tick: async () => {
           for (const fn of intervals) fn();
-          for (let i = 0; i < 20; i += 1) await new Promise((r) => setTimeout(r, 5));
+          // Each read the page made has answered; then the script's own steps after it run (microtasks only).
+          await Promise.all(asked);
+          for (let i = 0; i < 10; i += 1) await Promise.resolve();
         },
       };
     };
