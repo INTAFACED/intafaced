@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sleep } from '@intafaced/contracts/sleep';
 import { test, expect } from './journey.mjs';
 import { HOME_NOTICE_TITLE } from '../../../../tooling/scripts/local-test-home.mjs';
 import { ROOT } from './stack.mjs';
@@ -15,8 +16,7 @@ import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
 // (run 44963812809), so the run waited on its shard. The same step, unchanged, on its own compose project and state folder,
 // which nothing else in the shard shares.
 const J = 'J-home-ia-11';
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** Why a compose up that pulls failed: Docker Hub's own fault named as the outside blocker it is (#15195). */
+/** Why a compose up that pulls failed: Docker Hub's own fault named as the outside blocker it is. */
 const registryWhy = (res) => (res.registry ? ' (Docker Hub failed the image pull on every try: an outside fault, not ours)' : '');
 
 test.describe.configure({ mode: 'default' });
@@ -99,10 +99,12 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     // or, for a one-shot job (migrate, nats-streams), exited 0.
     const needs = [...seed.block.matchAll(/^ {6}([a-z0-9-]+):\n {8}condition: service_healthy$/gm)].map((m) => m[1]);
     expect(needs.length, `the seed service waits for no healthy service:\n${seed.block}`).toBeGreaterThan(0);
-    // Docker Hub answering a pull 5xx is the registry's fault, not the stack's: compose up runs again after a wait (#15195).
+    // Docker Hub answering a pull 5xx is the registry's fault, not the stack's: compose up runs again after a wait, a real
+    // one, since nothing of ours can say when the registry answers again.
     const deps = await untilRegistryAnswers(
       () => compose(['up', '--build', '--detach', '--wait', ...needs], env, { timeout: 25 * 60_000 }),
-      { wait },
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outside registry's recovery has no door to await
+      { wait: sleep },
     );
     const depsWhy = deps.status === 0 ? '' : notHealthyLogs(env);
     const depsTail = deps.out.trim().split('\n').slice(-40).join('\n');
@@ -128,7 +130,8 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
         compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
           timeout: 25 * 60_000,
         }),
-      { wait },
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outside registry's recovery has no door to await
+      { wait: sleep },
     );
     // Compose names only the service that stopped the run; that service's own last lines say why, so the red carries them.
     const why = up.status === 0 ? '' : notHealthyLogs(env);

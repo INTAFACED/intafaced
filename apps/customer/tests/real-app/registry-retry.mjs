@@ -1,7 +1,7 @@
 /**
  * `docker compose up --build` pulls its images (and the build's base images) from Docker Hub. When the registry itself
- * fails, answering a 5xx or timing out, the pull refuses and nothing of ours ran: J-home-ia-11 #1 went red twice in a
- * row on PR #15183 when registry-1.docker.io answered nats' manifest with a 500 (#15195). Compose's own start is safe to
+ * fails, answering a 5xx or timing out, the pull refuses and nothing of ours ran (registry-1.docker.io
+ * answering nats' manifest with a 500 failed J-home-ia-11 #1's compose up). Compose's own start is safe to
  * run again (it starts what is missing and leaves the rest), so a step does what a person would: waits and runs it
  * again, up to `tries` runs in all. Any other failure, and the last registry fault, comes back as it is.
  */

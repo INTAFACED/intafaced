@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { registryFault, untilRegistryAnswers } from './registry-retry.mjs';
 
-// J-home-ia-11 #1's `docker compose up --build --detach --wait` on PR #15183 (run 48865823756, attempts 1 and 2):
-// Docker Hub answered nats' manifest with a 500 and the step went red as `BLOCKED compose_seed` (#15195). Replayed below.
+// What J-home-ia-11 #1's `docker compose up --build --detach --wait` printed when Docker Hub answered nats' manifest
+// with a 500 and the step went red as `BLOCKED compose_seed`. Replayed below.
 const HUB_500 = {
   status: 1,
   out: [
@@ -26,7 +26,7 @@ function hub(faults, answer = UP) {
 }
 
 describe('untilRegistryAnswers', () => {
-  it("runs compose up again after Docker Hub's 500 and returns the healthy run, as #15195 needed", async () => {
+  it("runs compose up again after Docker Hub's 500 and returns the healthy run", async () => {
     const h = hub(2);
     await expect(untilRegistryAnswers(h.attempt, { wait: h.wait })).resolves.toEqual(UP);
     expect(h.seen).toEqual({ runs: 3, waits: [15_000, 30_000] });
