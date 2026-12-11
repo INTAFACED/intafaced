@@ -7,7 +7,9 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   howTitle: 'How this is worked out',
   spendableTotal: '{amount} USD',
   spendableNoTotalTitle: 'No total',
-  spendableNoTotalBody: 'A source below couldn’t be read, so nothing is added up.',
+  spendableNoTotalBody: 'No source below could be read, so there is nothing to add up.',
+  spendableNotCounted: 'Not counted, because it couldn’t be read: {names}.',
+  partNotCounted: 'Couldn’t be read right now, so not counted.',
   spendableNote:
     'Only money that is yours to spend today: your partner balance, what the venue lets you withdraw, and stablecoins in your wallet.',
   partPartner: 'At {name}',

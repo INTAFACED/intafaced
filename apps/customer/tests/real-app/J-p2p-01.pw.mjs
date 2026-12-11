@@ -245,13 +245,13 @@ test('J-p2p-01 #2 the ad board shows each ad’s price, limits, method and maker
   // Coin, fiat, method and a 20 EUR amount, dearest first: the cheap ad (30 USDT minimum) drops out.
   await page.getByText('Filters', { exact: true }).click();
   const filters = page.locator('form[data-testid="pay-filters"]');
-  await filters.getByLabel('Asset', { exact: true }).fill('USDT');
+  await filters.getByLabel('Asset', { exact: true }).selectOption('USDT');
   await filters.getByLabel('Amount in fiat').fill('20');
   await filters.getByRole('button', { name: /Apply/ }).click();
   await expect(page.getByText('Choose a fiat currency to search by amount.')).toBeVisible();
-  await filters.locator('select').nth(0).selectOption('EUR');
-  await filters.locator('select').nth(2).selectOption(METHOD);
-  await filters.locator('select').nth(3).selectOption('price_desc');
+  await filters.getByLabel('Fiat currency', { exact: true }).selectOption('EUR');
+  await filters.getByLabel('Payment method', { exact: true }).selectOption(METHOD);
+  await filters.getByLabel('Sort', { exact: true }).selectOption('price_desc');
   await filters.getByRole('button', { name: /Apply/ }).click();
   await expect(rows).toHaveCount(2);
   expect(await order()).toEqual([dear, first]);

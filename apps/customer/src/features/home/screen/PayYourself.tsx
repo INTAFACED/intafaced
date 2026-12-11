@@ -39,6 +39,7 @@ import {
   spendableNow,
   venueFigures,
   type PayInCredit,
+  type SourceFigure,
   type PayMove,
   type PayYourselfSummary,
 } from './pay-yourself';
@@ -102,6 +103,12 @@ export default function PayYourself({
   const howId = useId();
 
   const partnerName = partner.state === 'read' ? partner.label : t('partPartnerUnnamed');
+  const partName = (id: SourceFigure['id']): string =>
+    id === 'partner'
+      ? t('partPartner', { name: partnerName })
+      : id === 'venue'
+        ? t('partVenue', { name: status.venue.displayName })
+        : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
   const { withdrawable } = venueFigures(venueRows);
   const parts = spendableNow([
@@ -250,7 +257,14 @@ export default function PayYourself({
           <h2>{t('spendableTitle')}</h2>
         )}
         {parts.total !== null ? (
-          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+          <>
+            <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+            {parts.notCounted.length > 0 ? (
+              <p className="lt-hint" data-testid="spendable-not-counted">
+                {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
+              </p>
+            ) : null}
+          </>
         ) : (
           // No figure to add up: the kit's empty state says why, never a bare line of text.
           <div data-testid="spendable-no-total">
@@ -267,13 +281,7 @@ export default function PayYourself({
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>
-              <span data-part-name>
-                {part.id === 'partner'
-                  ? t('partPartner', { name: partnerName })
-                  : part.id === 'venue'
-                    ? t('partVenue', { name: status.venue.displayName })
-                    : t('partWallet')}
-              </span>{' '}
+              <span data-part-name>{partName(part.id)}</span>{' '}
               {part.state === 'read' ? (
                 <>
                   <strong data-part-amount>{displayAmount(part.amount)} USD</strong>{' '}
@@ -283,7 +291,7 @@ export default function PayYourself({
                   </span>
                 </>
               ) : (
-                <span className="lt-hint">{part.state === 'reading' ? t('partReading') : t('partUnread')}</span>
+                <span className="lt-hint">{part.state === 'reading' ? t('partReading') : t('partNotCounted')}</span>
               )}
             </li>
           ))}

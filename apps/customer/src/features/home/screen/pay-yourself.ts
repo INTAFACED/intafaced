@@ -26,8 +26,13 @@ export interface SourceFigure {
 
 export interface Spendable {
   readonly parts: readonly SourceFigure[];
-  /** The sum of every part read; null while any part is reading or unread (no total is made of a gap). */
+  /**
+   * The sum of every part read; null while any part is still reading, or when no part could be read. A part that could
+   * not be read is left out and named in `notCounted`, as Est. total value leaves out what it can’t value.
+   */
   readonly total: string | null;
+  /** The sources left out of the total because they could not be read. */
+  readonly notCounted: readonly SourceFigure['id'][];
 }
 
 const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
@@ -45,10 +50,12 @@ export function sourceFigure(
 /** "Spendable now": the partner balance, the venue's withdrawable figure and wallet stablecoins. */
 export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   const shown = parts.filter((p) => p.state !== 'none');
-  const total = shown.every((p) => p.state === 'read')
-    ? formatAmount(shown.reduce((sum, p) => sum + parseAmount(p.amount ?? '0'), 0n))
-    : null;
-  return { parts: shown, total };
+  const read = shown.filter((p) => p.state === 'read');
+  const total =
+    read.length > 0 && !shown.some((p) => p.state === 'reading')
+      ? formatAmount(read.reduce((sum, p) => sum + parseAmount(p.amount ?? '0'), 0n))
+      : null;
+  return { parts: shown, total, notCounted: shown.filter((p) => p.state === 'unread').map((p) => p.id) };
 }
 
 /** The venue's figures for the pay asset: what can be withdrawn (free) and what is locked in trades. */

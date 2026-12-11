@@ -23,6 +23,8 @@ import { MyAdsLifecycle, StateSince, closeRefusal } from './personal/p2p-my-ads'
 import { myAdsCopy } from './personal/p2p-my-ads-copy';
 import { OfferSharing } from './personal/p2p-share';
 import { BulkAds, MerchantPresence } from './personal/p2p-console';
+import { betaHidden, blockedFeatureFor } from '../../app/feature-registry';
+import { waitsForCopy } from '../../app/waits-for-copy';
 import { CounterpartyLink, offerReturn, p2pReturn, closeReturnedOffer, consumeMarketArrival, type P2PReturn } from './p2p-return';
 
 /** Only the owner-key/reference names are enumerated. Opaque originals are
@@ -56,6 +58,45 @@ const offerMethods = (offer: Offer) =>
 /** P-disputes-security-09: a details row for an ad's non-instant methods, or none when they are all instant. */
 const settlementRow = (offer: Offer): [string, ReactNode][] =>
   offer.nonInstantMethods?.length ? [[settlementCopy.t('label'), <OfferSettlement offer={offer} label={(methodId) => methodId} />]] : [];
+/** The assets a first-time trader looks for, offered in the Asset filter; one arriving in the address is kept. */
+const BOARD_ASSETS = ['USDT', 'USDC'] as const;
+function boardAssetOptions(chosen: string, all: string): { value: string; label: string }[] {
+  const assets: string[] = [...BOARD_ASSETS];
+  if (chosen && !assets.includes(chosen)) assets.push(chosen);
+  return [{ value: '', label: all }, ...assets.map((asset) => ({ value: asset, label: asset }))];
+}
+
+const CREATE_OFFER = '/uc/ad/create';
+
+/**
+ * An empty offer board says what to do next: post an offer, or fund another way. Where the beta keeps
+ * posting off, its link draws nothing (beta-links.ts), so the board names what posting waits for instead.
+ */
+function EmptyBoard() {
+  const reasons = waitsForCopy.useCopy();
+  const postingWaits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
+  return (
+    <PayNotice title={p2pDepth.t('offersNoneBoardTitle')}>
+      {p2pDepth.t('offersNoneBoardBody')}
+      <span className="lt-stack" data-testid="p2p-empty-next">
+        {postingWaits ? (
+          <span>{p2pDepth.t('offersNonePostWaits', { reason: reasons.t(postingWaits) })}</span>
+        ) : (
+          <a className="lt-link" href={CREATE_OFFER}>
+            {p2pDepth.t('offersNonePost')}
+          </a>
+        )}
+        <a className="lt-link" href="/wallet/venue">
+          {p2pDepth.t('offersNoneDeposit')}
+        </a>
+        <a className="lt-link" href="/trade/convert">
+          {p2pDepth.t('offersNoneConvert')}
+        </a>
+      </span>
+    </PayNotice>
+  );
+}
+
 function OfferLimits({ offer }: { offer: Offer }) {
   return (
     <span>
@@ -337,11 +378,11 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 });
               }}
             >
-              <Field
+              <Select
                 label={payCopy.t('asset')}
                 value={asset}
-                onChange={(event) => setAsset(event.target.value.toUpperCase())}
-                maxLength={16}
+                onChange={setAsset}
+                options={boardAssetOptions(asset, p2pDepth.t('anyAsset'))}
               />
               <Select
                 label={<PayCopy k="fiatCurrency" />}
@@ -478,7 +519,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                         <PayCopy k="increaseTheWindowOrChooseFiltersTo" />
                       </PayNotice>
                     ) : (
-                      <PayNotice title={p2pDepth.t('offersNoneBoardTitle')}>{p2pDepth.t('offersNoneBoardBody')}</PayNotice>
+                      <EmptyBoard />
                     )}
                     {filter.fiatAmount ? <p className="lt-hint">{t('fiatAmountFloats')}</p> : null}
                   </>
