@@ -59,7 +59,8 @@ describe('usePolled, as a property', () => {
   it('hands back the same reply and the same reload until a read answers something new', async () => {
     await fc.assert(
       fc.asyncProperty(level, fc.array(step, { minLength: 1, maxLength: 8 }), (first, steps) => play(first, steps)),
-      { numRuns: 60, includeErrorInReport: true },
+      // A seed of its own: fast-check's default seed reads the real clock, which this app's year-ahead run forbids.
+      { numRuns: 60, includeErrorInReport: true, seed: Math.floor(Math.random() * 2 ** 31) },
     );
   });
 });
