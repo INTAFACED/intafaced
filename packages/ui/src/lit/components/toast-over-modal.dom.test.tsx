@@ -82,16 +82,17 @@ it('a modal taken out before the toast region is drawn into it leaves the room s
   const { showPopover } = HTMLElement.prototype;
   const Observer = globalThis.MutationObserver;
   const notices: (() => void)[] = [];
-  globalThis.MutationObserver = class {
+  class HeldObserver implements MutationObserver {
     constructor(private readonly look: MutationCallback) {}
     observe() {
-      notices.push(() => this.look([], this as unknown as MutationObserver));
+      notices.push(() => this.look([], this));
     }
     disconnect() {}
-    takeRecords() {
+    takeRecords(): MutationRecord[] {
       return [];
     }
-  } as unknown as typeof MutationObserver;
+  }
+  globalThis.MutationObserver = HeldObserver;
   HTMLElement.prototype.showPopover = function (this: HTMLElement) {
     if (!this.isConnected) throw new DOMException("Failed to execute 'showPopover': disconnected", 'InvalidStateError');
     showPopover?.call(this);
