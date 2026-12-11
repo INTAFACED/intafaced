@@ -1,4 +1,3 @@
-// volt-room: /bank/ramps/new
 import { useRef, useState } from 'react';
 import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { useEventListener, useMounted } from '../../../shared/outside';

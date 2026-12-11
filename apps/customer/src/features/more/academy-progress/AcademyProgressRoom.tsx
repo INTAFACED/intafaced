@@ -1,4 +1,3 @@
-// volt-room: /academy/progress
 import { ACADEMY_CERT_DEFINITIONS } from '@intafaced/contracts/academy-learner-procedures';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';

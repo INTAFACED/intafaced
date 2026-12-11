@@ -1,7 +1,3 @@
-// volt-room: /support
-// volt-room: /support/tickets
-// volt-room: /support/tickets/:ticketId
-// volt-room: /support/new
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';

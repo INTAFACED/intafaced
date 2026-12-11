@@ -1,4 +1,3 @@
-// volt-room: /trade/buy
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';

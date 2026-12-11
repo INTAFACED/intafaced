@@ -1,4 +1,3 @@
-// volt-room: /money/pnl
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Col, Door, Grid, Icon, Key, Skel, Switch, Tag } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';

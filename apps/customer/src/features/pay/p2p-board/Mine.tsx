@@ -1,5 +1,3 @@
-// volt-room: /uc/ad
-// Your offers, in the APP design system: the same board parts as /p2p, for the offers you posted.
 import { Col, Grid, PageHead } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { payCopy } from '../copy';

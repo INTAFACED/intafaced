@@ -1,5 +1,3 @@
-// volt-room: /pay/network
-// volt-room: portal:network
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../../../../shared/resource';

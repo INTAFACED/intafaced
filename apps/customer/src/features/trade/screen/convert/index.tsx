@@ -1,4 +1,3 @@
-// volt-room: /trade/convert
 import { useMemo, useRef, useState } from 'react';
 import { Door, Held, Icon, Key, Seg, SheetFootEnd, TextField, What } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';

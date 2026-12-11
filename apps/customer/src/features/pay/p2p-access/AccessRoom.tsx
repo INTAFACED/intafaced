@@ -1,4 +1,3 @@
-// volt-room: /p2p/access
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { payCopy } from '../copy';

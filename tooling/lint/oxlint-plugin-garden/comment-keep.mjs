@@ -197,7 +197,7 @@ function markupComments(s) {
 const SUPPRESSION =
   /^[\s*/#-]*(?:(?:oxlint|eslint)-disable|@ts-(?:expect-error|ignore|nocheck)\b|biome-ignore|noqa\b|type:\s*ignore|shellcheck\s+disable|c8\s+ignore|v8\s+ignore|istanbul\s+ignore|prettier-ignore|deno-lint-ignore)/u;
 const DIRECTIVE =
-  /^[\s*/#-]*(?:(?:oxlint|eslint)-(?:enable|env|globals?)|[@#]__(?:PURE|NO_SIDE_EFFECTS|INLINE|NOINLINE|KEY)__|@vite-|[#@]\s*source(?:Mapping)?URL|webpack[A-Z]|@jsx|\/?\s*<reference\b|#(?:end)?region\b|@(?:vitest|jest)-environment\b|@ts-check\b|@refresh\b|falls?\s?through\b|#\s*sourceMappingURL|@license\b|@preserve\b|syntax=|yaml-language-server:|look-drift-allow:|shape-not-a-call:|Catches:|regression:|quarantine:|@generated\b|rustfmt::|language=|(?:World|Market|Stack|Source|volt-room|tooling-tests):|[a-z]+(?:-[a-z]+)*-(?:ok|allow|exempt):)/u;
+  /^[\s*/#-]*(?:(?:oxlint|eslint)-(?:enable|env|globals?)|[@#]__(?:PURE|NO_SIDE_EFFECTS|INLINE|NOINLINE|KEY)__|@vite-|[#@]\s*source(?:Mapping)?URL|webpack[A-Z]|@jsx|\/?\s*<reference\b|#(?:end)?region\b|@(?:vitest|jest)-environment\b|@ts-check\b|@refresh\b|falls?\s?through\b|#\s*sourceMappingURL|@license\b|@preserve\b|syntax=|yaml-language-server:|look-drift-allow:|shape-not-a-call:|Catches:|regression:|quarantine:|@generated\b|rustfmt::|language=|(?:World|Market|Stack|Source|tooling-tests):|[a-z]+(?:-[a-z]+)*-(?:ok|allow|exempt):)/u;
 const EXTERNAL = /^[\s*/#-]*External:/u;
 const OWNER_SETTING_FILE = /(?:^|\/)src\/env\.ts$/u;
 const OWNER_SETTING = /NO DEFAULT|Never invent|_unset/u;
