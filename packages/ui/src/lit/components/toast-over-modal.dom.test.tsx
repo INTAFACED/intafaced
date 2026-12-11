@@ -75,3 +75,51 @@ it('a toast raised under an open modal sheet is drawn inside it, as a popover ov
   expect(back.getAttribute('role')).toBe('status');
   expect(back.textContent, 'with the toast still shown').toContain('Filled on the venue.');
 });
+
+// Catches: the room crashing when its modal is taken out before the region's portal into it commits: a browser
+// throws on showPopover() for a disconnected element; the other tests see the modal's notices in step, never late.
+it('a modal taken out before the toast region is drawn into it leaves the room standing, the region back in its place', async () => {
+  const { showPopover } = HTMLElement.prototype;
+  const Observer = globalThis.MutationObserver;
+  const notices: (() => void)[] = [];
+  globalThis.MutationObserver = class {
+    constructor(private readonly look: MutationCallback) {}
+    observe() {
+      notices.push(() => this.look([], this as unknown as MutationObserver));
+    }
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  } as unknown as typeof MutationObserver;
+  HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+    if (!this.isConnected) throw new DOMException("Failed to execute 'showPopover': disconnected", 'InvalidStateError');
+    showPopover?.call(this);
+  };
+  try {
+    act(() =>
+      root!.render(
+        <ToastProvider closeLabel="Dismiss">
+          <Grab />
+        </ToastProvider>,
+      ),
+    );
+    const notice = () => notices.forEach((n) => n());
+    const sheet = document.createElement('dialog');
+    document.body.append(sheet);
+    act(() => {
+      sheet.showModal();
+      notice();
+      sheet.remove();
+    });
+    act(() => notice());
+    act(() => void api!.add({ title: 'Filled on the venue.' }));
+    await flush();
+    const region = document.querySelector('[data-slot="toast-region"]')!;
+    expect(region.isConnected).toBe(true);
+    expect(region.textContent).toContain('Filled on the venue.');
+  } finally {
+    HTMLElement.prototype.showPopover = showPopover;
+    globalThis.MutationObserver = Observer;
+  }
+});

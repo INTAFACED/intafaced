@@ -131,7 +131,7 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const host = useModalHost();
   React.useLayoutEffect(() => {
     const el = region.current;
-    if (!host || !el?.showPopover || el.matches(':popover-open')) return;
+    if (!host || !el?.showPopover || !el.isConnected || el.matches(':popover-open')) return;
     el.showPopover();
   }, [host]);
   const next = React.useRef(0);
