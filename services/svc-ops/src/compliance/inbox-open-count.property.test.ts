@@ -68,6 +68,9 @@ const caseState = fc.record({
 });
 
 describe('compliance inbox openCount, as a property', () => {
+  // Catches: an inbox's openCount computed with a different filter than the case list it opens (the inbox says 3 open,
+  // the list shows 2); the example cases check a few fixed filters and miss the filter and case mixes a property
+  // generates.
   it("equals compliance.cases.list's total for every inbox, whatever its filter and its cases", async () => {
     // One router for the whole run (building it is the slow part); each case of the property gets a fresh store behind it.
     let store: ComplianceStore = createMemoryComplianceStore();
