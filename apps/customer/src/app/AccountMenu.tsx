@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
@@ -12,6 +12,8 @@ import { useResource } from '../shared/resource';
 import { accountMenuCopy } from './account-menu-copy';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
+import { shellCopy } from './shell-copy';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import { callAs } from '../shared/api';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
@@ -123,6 +125,27 @@ function Profiles({ close }: { close: () => void }) {
   );
 }
 
+/** Simple or Pro, kept here at every width while Home still has both layouts, so Pro can always be left. */
+function ModeRow() {
+  const { t: tp } = proCopy.useCopy();
+  const { t } = shellCopy.useCopy();
+  const { layoutMode } = usePreferences();
+  return (
+    <li className="tb-account-mode">
+      <span className="tb-account-mode__label">{tp('Switch name')}</span>
+      <Segmented
+        label={tp('Switch name')}
+        value={layoutMode}
+        onChange={(value) => savePreferences({ layoutMode: value })}
+        options={[
+          { value: 'simple', label: t('Simple') },
+          { value: 'pro', label: t('Pro') },
+        ]}
+      />
+    </li>
+  );
+}
+
 export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSignOut: () => void }) {
   const { t } = accountMenuCopy.useCopy();
   const { theme } = usePreferences();
@@ -147,6 +170,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       <li className="tb-account-divider" role="separator" />
       <Profiles close={close} />
       <li className="tb-account-divider" role="separator" />
+      <ModeRow />
       <li className="tb-account-language">
         <LanguageMenu keptIn={status === 'not-saved' ? 'not-saved' : 'account'} onSelect={(next) => savePreferences({ language: next })} />
       </li>

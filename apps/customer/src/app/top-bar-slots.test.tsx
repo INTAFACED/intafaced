@@ -40,6 +40,7 @@ it("draws the logo menu and the account in a room's own bar while there is one, 
   expect(own().querySelector('.tb-signup')?.getAttribute('href')).toBe('/register');
   expect(own().querySelector('.tb-signup')?.textContent).toBe('Sign up');
   act(() => own().querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
+  expect(own().querySelector('button[aria-label="Main navigation"]')?.getAttribute('aria-expanded')).toBe('true');
   expect(
     [...own().querySelectorAll('nav a')].map((a) => a.getAttribute('href')),
     "a visitor's logo menu",

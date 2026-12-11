@@ -277,6 +277,17 @@
     float: inline-end;
     color: var(--lit-text-2);
   }
+  .tb-account-mode {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1-5);
+    padding: var(--if-space-2-5) var(--if-space-3);
+  }
+  .tb-account-mode__label {
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    color: var(--lit-text-2);
+  }
   .tb-account-divider {
     block-size: 1px;
     margin: var(--if-space-1) 0;

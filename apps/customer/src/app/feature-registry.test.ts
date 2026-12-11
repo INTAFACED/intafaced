@@ -125,7 +125,7 @@ describe('path matching', () => {
   });
 });
 
-describe("the app's menus link rooms that open", () => {
+describe('top-bar menus link rooms that open', () => {
   it('open the four places, Home, the desk, Money and the Account hub, in that order, and Help from the desk', () => {
     expect(APP_LINKS).toEqual({ home: '/home', trade: '/trade/futures', money: '/money', account: '/uc/account' });
     expect(appMenuLinks()).toEqual(['/home', '/trade/futures', '/money', '/uc/account', '/help']);
@@ -146,7 +146,7 @@ describe("the app's menus link rooms that open", () => {
     expect(findRoom('/bank')?.door).toBe('Money');
     expect(findRoom('/money')?.door).toBe('Money');
   });
-  it('reaches every room the Trade menu listed by search, and the Trade tab never opens the empty spot desk (#13943)', () => {
+  it('points the Trade tab at the desk in Simple and in Pro, never the empty spot desk, and finds the Trade menu rooms by search', () => {
     const found = (words: string) => searchRooms(words, 'Personal').map((room) => room.path);
     expect(found('markets')).toContain('/trade');
     expect(found('positions')).toContain('/trade/positions');

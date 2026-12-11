@@ -78,6 +78,18 @@ async function mock(page, overrides = {}) {
   };
 }
 const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
+const simple = (page) =>
+  page.addInitScript(
+    (key) => localStorage.getItem(key) ?? localStorage.setItem(key, JSON.stringify({ layoutMode: 'simple' })),
+    PREFERENCES_KEY,
+  );
+/** The Simple or Pro choice, in the account menu: the one place it lives once the top bar has no switch. */
+const layoutChoice = async (page) => {
+  const group = page.getByRole('group', { name: 'Simple or Pro layout', exact: true });
+  if (!(await group.isVisible())) await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+  await expect(group).toBeVisible();
+  return group;
+};
 const open = async (page, query = '') => {
   await page.goto(`/pro.html${query}`);
   await page.getByTestId('tb').waitFor();
@@ -287,6 +299,91 @@ test('ready state at 1440x900: summary, assets, markets, words, numbers', async 
     await compare.screenshot({ path: join(shots, 'side-by-side-okx-markets.png') });
     await compare.close();
   }
+});
+
+test('the Simple / Pro choice in the account menu changes Home at once, is remembered, and is reached by keyboard', async ({ page }) => {
+  await mock(page);
+  await simple(page);
+  await open(page);
+  await expect(page.getByTestId('if-home')).toBeVisible();
+  await expect(page.getByTestId('if-home-pro')).toHaveCount(0);
+
+  let group = await layoutChoice(page);
+  await expect(group).toContainText('Simple');
+  await expect(group).toContainText('Pro');
+  await expect(group.getByRole('button', { name: 'Simple', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await group.getByRole('button', { name: 'Pro', exact: true }).click();
+  await expect(page.getByTestId('if-home-pro')).toBeVisible();
+  await expect(page.getByTestId('if-home')).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'Pro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).layoutMode, PREFERENCES_KEY)).toBe('pro');
+
+  await page.reload();
+  await page.getByTestId('if-home-pro').waitFor();
+  group = await layoutChoice(page);
+  await expect(group.getByRole('button', { name: 'Pro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await group.getByRole('button', { name: 'Simple', exact: true }).click();
+  await expect(page.getByTestId('if-home')).toBeVisible();
+  await expect(page.getByTestId('if-home-pro')).toHaveCount(0);
+
+  group = await layoutChoice(page);
+  await group.getByRole('button', { name: 'Simple', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  const ring = await page.evaluate(() => {
+    const style = getComputedStyle(document.activeElement);
+    return { name: document.activeElement.textContent, ring: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}` };
+  });
+  expect(ring.name).toBe('Pro');
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.activeElement).outlineColor))
+    .toBe(await tokenColour(page, '--lit-focus'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('if-home-pro')).toBeVisible();
+});
+
+test('the choice also changes the Trade list: Buy in Simple, Trade in Pro', async ({ page }) => {
+  await mock(page);
+  await simple(page);
+  await open(page, '?screen=trade');
+  const row = page
+    .getByRole('grid', { name: 'Markets', exact: true })
+    .getByRole('row', { name: /BTC\/USDT/ })
+    .first();
+  await expect(row.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible();
+  await (await layoutChoice(page)).getByRole('button', { name: 'Pro', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Trade BTC/USDT', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Buy BTC', exact: true })).toHaveCount(0);
+  await (await layoutChoice(page)).getByRole('button', { name: 'Simple', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible();
+});
+
+test('the top bar has no Simple / Pro switch at any width; the account menu has it at every width', async ({ page }) => {
+  await mock(page);
+  for (const width of [390, 768, 999, 1000, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page);
+    await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toBeVisible();
+  }
+});
+
+test('at every width the account menu holds the switch, so Pro can always be left (review M2)', async ({ page }) => {
+  await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pro(page);
+  await open(page);
+  await expect(page.getByTestId('if-home-pro')).toBeVisible();
+  const group = await layoutChoice(page);
+  await expect(group.getByRole('button', { name: 'Pro', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await group.getByRole('button', { name: 'Simple', exact: true }).click();
+  await expect(page.getByTestId('if-home')).toBeVisible();
+  await group.getByRole('button', { name: 'Pro', exact: true }).click();
+  await expect(page.getByTestId('if-home-pro')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole('group', { name: 'Simple or Pro layout', exact: true })).toHaveCount(1);
 });
 
 test('hidden balances show bullets and prices stay', async ({ page }) => {

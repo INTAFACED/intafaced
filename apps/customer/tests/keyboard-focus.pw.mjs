@@ -190,7 +190,7 @@ test('pointer focus and mobile navigation keep native scroll and destinations', 
   await expect(summary).toBeFocused();
   const doors = page.locator('.app-tabbar a');
   const hrefs = await doors.evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  expect(hrefs).toEqual(['/money', '/exchange', '/pay', '/more']);
+  expect(hrefs).toEqual(['/home', '/trade/futures', '/money', '/uc/account']);
   await doors.first().focus();
   await page.keyboard.press('Tab');
   await expect(doors.nth(1)).toBeFocused();
