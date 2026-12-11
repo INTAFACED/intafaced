@@ -1,3 +1,4 @@
+// screening-content-ok: ships empty. List content is counsel + Nitro human (§24 Lane A, Class X); this file is the mechanism only.
 import { hasLocalTestMarker } from './app-env.js';
 
 export const SANCTIONS_REGIONS_ENV = 'INTAFACED_SANCTIONS_REGIONS';

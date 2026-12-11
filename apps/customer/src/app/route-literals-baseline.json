@@ -43,7 +43,7 @@
   "apps/customer/src/features/trade/screen/perps/markets-logic.test.ts": 1,
   "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx": 1,
   "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx": 3,
-  "apps/customer/src/features/trade/venue-reconnecting.render.test.tsx": 2,
+  "apps/customer/src/features/trade/venue-reconnecting.render.test.tsx": 1,
   "apps/customer/tests/real-app/J-charts-desk-12.pw.mjs": 1,
   "apps/customer/tests/real-app/J-derivatives-01-hl-orders-venue.pw.mjs": 1,
   "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs": 1,
