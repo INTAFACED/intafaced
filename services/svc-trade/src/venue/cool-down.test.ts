@@ -30,6 +30,7 @@ const fill = (id: string, at: Date, realised: string | null, fee = '0.05'): User
 });
 
 describe('cool down after a loss', () => {
+  // Catches: an opening fill (no realised result, a fee) or a winning close starting the cool-down, or a close that lost only on its fees not starting it; types miss it, every fill has the same shape.
   it('starts only at a close that lost after its fees, and runs for its minutes from the newest one', () => {
     const fills = [fill('open', min(0), null), fill('won', min(1), '2'), fill('lost-on-fees', min(2), '0.01'), fill('lost', min(3), '-1')];
     expect(coolingSince(fills, 30, min(4))?.fillId).toBe('lost');
@@ -38,6 +39,7 @@ describe('cool down after a loss', () => {
     expect(coolingSince(fills, 30, min(33))).toBeNull();
   });
 
+  // Catches: a shorter cool-down or "Warn me" in place of "Stop new trades" applying at once, so a person can loosen their own rule mid-tilt; types miss it, both directions are valid terms.
   it('a shorter cool-down, warn in place of stop, or off waits 24 hours; a longer or stricter one applies at once', () => {
     const adv = (minutes: number) => ({ mode: 'advisory' as const, minutes });
     expect(coolDownLoosens(adv(30), adv(10))).toBe(true);
@@ -53,6 +55,7 @@ describe('cool down after a loss', () => {
     });
   });
 
+  // Catches: a reduce-only close held by the cool-down, or a warned opening order left unrecorded so the journal counts it on the rules line; types miss it, both paths return the same shape.
   it('warns and records an opening order inside it, refuses one when set to stop, and never holds a reduce-only close', async () => {
     const store = new InMemoryCoolDownStore();
     let now = min(5);
