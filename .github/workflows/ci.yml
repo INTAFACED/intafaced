@@ -33,6 +33,16 @@ on:
       - '.agents/**'
       - '.cursor/rules/**'
   workflow_dispatch:
+    # Proof only (project-state#4566): inputs that stand in for "a same-tree green PR run exists". Push and PR runs never read them.
+    inputs:
+      reuse_tests:
+        description: "Skip the Tests jobs, as main would when a PR's CI passed the same tree"
+        type: boolean
+        default: false
+      reuse_gates:
+        description: 'Skip Doctrine gates too (beyond the yes)'
+        type: boolean
+        default: false
 
 # CONCURRENCY — main vs PR (law 2026-08-09, Denon+Nitro greenlit)
 #
@@ -80,6 +90,7 @@ env:
 jobs:
   gates:
     name: Doctrine gates
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.reuse_gates) }}
     runs-on: ubuntu-24.04
     # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov). The guards that judge by
     # main's rules run in the Rules from main job below, never beside this job's run of the pull request's code.
@@ -827,7 +838,7 @@ jobs:
     # dependents and the readers in tooling/ci/test-read-edges.json. The seal reads the matrix as one job (green only
     # when every shard is) and fails a skipped one unless the classifier said there was nothing to test.
     name: Tests (${{ matrix.shard }})
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true'
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.reuse_tests) && (needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true') }}
     needs: [changes]
     strategy:
       fail-fast: false # a red shard must not hide what the others found
