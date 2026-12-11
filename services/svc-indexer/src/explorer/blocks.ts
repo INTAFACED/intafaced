@@ -4,7 +4,7 @@
  * are listed with a reason, never hidden.
  */
 export const INDEXER_EXPLORER_LIST_LIMIT_UNSET = 'indexer.explorer_list_limit_unset' as const;
-export const INDEXER_EXPLORER_LIST_LIMIT_MAX = 200;
+const INDEXER_EXPLORER_LIST_LIMIT_MAX = 200;
 
 export interface ExplorerBlockFact {
   chainId: number;
@@ -64,7 +64,7 @@ export const PROTOCOL_NOT_FOUND = 'protocol.not_found' as const;
  * `allAt` is set when the first `limit` rows all share one height and more
  * rows follow at it: the caller must fetch every row at that height.
  */
-export function pageRows(
+function pageRows(
   rows: readonly ExplorerBlockFact[],
   limit: number,
 ): { rows: ExplorerBlockFact[]; nextCursor: number | null; allAt?: number } {

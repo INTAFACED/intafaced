@@ -33,26 +33,26 @@ import { DEFAULT_WORKER, WORKER_NAME, WORKER_NAME_INVALID } from './window-store
  * port, window length and asset are all published; otherwise it stays closed and says so by `mining.stratum_unset`.
  */
 
-export const STRATUM_UNSET = 'mining.stratum_unset';
-export const STRATUM_MALFORMED = 'mining.stratum_malformed';
-export const STRATUM_UNAUTHORIZED = 'mining.stratum_unauthorized';
-export const STRATUM_METHOD_UNKNOWN = 'mining.stratum_method_unknown';
-export const ACCOUNT_INVALID = 'mining.account_invalid';
-export const JOB_STALE = 'mining.job_stale';
-export const STRATUM_INVALID_LIMIT = 'mining.stratum_invalid_limit';
+const STRATUM_UNSET = 'mining.stratum_unset';
+const STRATUM_MALFORMED = 'mining.stratum_malformed';
+const STRATUM_UNAUTHORIZED = 'mining.stratum_unauthorized';
+const STRATUM_METHOD_UNKNOWN = 'mining.stratum_method_unknown';
+const ACCOUNT_INVALID = 'mining.account_invalid';
+const JOB_STALE = 'mining.job_stale';
+const STRATUM_INVALID_LIMIT = 'mining.stratum_invalid_limit';
 
 /** One line of the protocol, in bytes. A longer line closes the connection. */
-export const LINE_MAX = 4_096;
+const LINE_MAX = 4_096;
 /** Lines one connection may have waiting; past this the door stops reading it until they are handled. */
-export const PENDING_MAX = 16;
+const PENDING_MAX = 16;
 /**
  * Shares one connection may send that fail the proof-of-work check, each one rejection row; at this count the door
  * refuses `mining.stratum_invalid_limit` and closes the connection. A protocol bound like `LINE_MAX`, not an account
  * limit.
  */
 const INVALID_SHARES_MAX = 32;
-export const WINDOW_SECONDS_MIN = 60;
-export const WINDOW_SECONDS_MAX = 2_678_400;
+const WINDOW_SECONDS_MIN = 60;
+const WINDOW_SECONDS_MAX = 2_678_400;
 const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export type StratumTerms = { readonly port: number; readonly windowSeconds: number; readonly assetId: string };

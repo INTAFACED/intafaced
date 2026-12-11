@@ -11,7 +11,7 @@ export interface StoredLevel {
   readonly updatedBy: string | null;
 }
 
-export const NEVER_SET: StoredLevel = { values: UNSET_PREFERENCES, revision: 0, updatedAt: null, updatedBy: null };
+const NEVER_SET: StoredLevel = { values: UNSET_PREFERENCES, revision: 0, updatedAt: null, updatedBy: null };
 
 /** The subject of a level: '' for the organisation, the founder's user id for a person. */
 export type LevelRef = { readonly level: WritablePreferenceLevel; readonly subject: string };

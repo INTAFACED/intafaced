@@ -1,23 +1,12 @@
-//! svc-agents' database: the `agents` schema in Postgres, through one bounded pool (`service_kit::pg`) made once in the
-//! binary and passed to every slice (`docs/agents/shape.md` rule 5).
-//!
-//! Every connection is opened as `index.ts` opens its `postgres(...)` pool: `search_path` `agents,public` and the
-//! service's `application_name`, at most `DATABASE_POOL_MAX` connections. [`transaction`] runs a closure in one
-//! transaction at an isolation level; [`with_client`] runs one outside a transaction.
-
 use postgres::{Client, IsolationLevel, Transaction};
 
 use service_kit::outbox::Outbox;
 use service_kit::pg::{DbError, Pool, db_message};
 
-/// svc-agents' events (`agents.event_outbox`): each one is written in the transaction of the change it announces, then
-/// relayed to the bus (`service_kit::outbox`). Nothing here publishes any other way.
 pub const OUTBOX: Outbox = Outbox::new("agents");
 
-/// How many owed events one timer pass relays.
 pub const RELAY_BATCH: usize = 100;
 
-/// A database failure: the driver's message and, when the server sent one, its SQLSTATE.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
     pub message: String,
@@ -66,16 +55,12 @@ impl From<DbError> for StoreError {
     }
 }
 
-/// Where the agents' tables live.
 pub enum Store {
-    /// The real database.
     Pool(Pool),
-    /// A database that refuses every query with this message (a door built without one, as the replay builds it).
     Down(String),
 }
 
 impl Store {
-    /// The pool, or the refusal a store that cannot serve answers with.
     pub fn pool(&self) -> Result<&Pool, StoreError> {
         match self {
             Store::Pool(p) => Ok(p),
@@ -83,7 +68,6 @@ impl Store {
         }
     }
 
-    /// `sql.end()`.
     pub fn end(&self) {
         if let Store::Pool(p) = self {
             p.end();
@@ -91,10 +75,8 @@ impl Store {
     }
 }
 
-/// `DATABASE_URL` with the session settings `index.ts` gives every connection.
 pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, String> {
     let mut url = url::Url::parse(database_url).map_err(|e| format!("DATABASE_URL: {e}"))?;
-    // The driver decodes `%XX` but not form encoding's `+`, so each value is percent-encoded in full.
     let enc = |v: &str| {
         url::form_urlencoded::byte_serialize(v.as_bytes())
             .collect::<String>()
@@ -113,9 +95,6 @@ pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, 
     Ok(url.into())
 }
 
-/// The pool `index.ts` opens: `DATABASE_POOL_MAX` connections at most, each with the agents' session settings.
-/// `DATABASE_SSL=true` (`ssl: 'require'`) is refused: the kit's pool speaks plain TCP only, and a service that silently
-/// dropped TLS would be worse than one that does not start.
 pub fn open(
     database_url: &str,
     service_name: &str,
@@ -134,7 +113,6 @@ pub fn open(
     )))
 }
 
-/// One transaction at `isolation`: committed when `f` succeeds, rolled back when it fails.
 pub fn transaction<T>(
     pool: &Pool,
     isolation: IsolationLevel,
@@ -151,8 +129,6 @@ pub fn transaction<T>(
     Ok(out)
 }
 
-/// A transaction body's error that may carry a database failure, so a serialization failure or a deadlock can be
-/// told apart from the body's own refusal.
 pub trait Retryable {
     fn store(&self) -> Option<&StoreError>;
 }
@@ -163,9 +139,6 @@ impl Retryable for StoreError {
     }
 }
 
-/// `transaction(sql, fn, { isolation, maxAttempts })` (`@intafaced/db`): `f` in one transaction, run again from the
-/// start on a serialization failure (40001) or a deadlock (40P01), at most `attempts` times; any other failure, and
-/// the body's own refusals, end it at once. Rolled back whenever `f` fails.
 pub fn transaction_retrying<T, E: Retryable + From<StoreError>>(
     pool: &Pool,
     isolation: IsolationLevel,
@@ -200,7 +173,6 @@ pub fn transaction_retrying<T, E: Retryable + From<StoreError>>(
     }
 }
 
-/// One statement or query outside a transaction.
 pub fn with_client<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Client) -> Result<T, StoreError>,

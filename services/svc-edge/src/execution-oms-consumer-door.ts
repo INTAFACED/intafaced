@@ -10,7 +10,7 @@ import { statusForAuthError } from './admin-api.js';
 
 export const EXECUTION_OMS_CONSUMER_PATH = '/execution/oms/consumer' as const;
 
-export function describeExecutionOmsConsumerDoor() {
+function describeExecutionOmsConsumerDoor() {
   return {
     path: EXECUTION_OMS_CONSUMER_PATH,
     upstreamTrpcBase: '/api/execution/trpc',

@@ -11,9 +11,9 @@ export const MARKET_LISTING_PIN_UNSET = 'market.listing_pin_unset' as const;
 export const MARKET_LISTING_PIN_IEEE = 'market.listing_pin_ieee' as const;
 export const MARKET_LISTING_SET_UNSET = 'market.listing_set_unset' as const;
 
-export const MARKET_LISTING_PIN_UNSET_MESSAGE = 'MARKET_LISTING_PIN is unset — empty catalogue; listing which assets is owner SOCKET';
-export const MARKET_LISTING_PIN_IEEE_MESSAGE = 'MARKET_LISTING_PIN must be an owner pin string — IEEE number refused on the wire';
-export const MARKET_LISTING_SET_UNSET_MESSAGE = 'owner listing pin is not a live-market set — empty catalogue; do not invent listed assets';
+const MARKET_LISTING_PIN_UNSET_MESSAGE = 'MARKET_LISTING_PIN is unset — empty catalogue; listing which assets is owner SOCKET';
+const MARKET_LISTING_PIN_IEEE_MESSAGE = 'MARKET_LISTING_PIN must be an owner pin string — IEEE number refused on the wire';
+const MARKET_LISTING_SET_UNSET_MESSAGE = 'owner listing pin is not a live-market set — empty catalogue; do not invent listed assets';
 
 function present(raw: unknown): boolean {
   if (raw === undefined || raw === null) return false;

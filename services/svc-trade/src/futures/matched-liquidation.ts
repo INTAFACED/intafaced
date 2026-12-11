@@ -62,14 +62,14 @@ import type { IncreasingOrderBook, LiquidationPositionRow, LiquidationTickDeps, 
 import type { DatedSettlementRestingOrders } from './dated-futures-settlement.js';
 
 /** The engine took the IOC but did not say what happened: never sent again, the rung waits for the engine's events. */
-export const LIQUIDATION_SUBMIT_UNKNOWN = 'trade.futures_submit_unknown' as const;
+const LIQUIDATION_SUBMIT_UNKNOWN = 'trade.futures_submit_unknown' as const;
 /** A live matched rung, but this process has no matched-order port to work it with. */
-export const LIQUIDATION_MATCHED_UNWIRED = 'trade.liquidation_matched_unwired' as const;
+const LIQUIDATION_MATCHED_UNWIRED = 'trade.liquidation_matched_unwired' as const;
 /** The remainder is still being paired by ADL; the rung stays live and the next tick goes on. */
-export const LIQUIDATION_ADL_CONTINUING = 'trade.liquidation_adl_continuing' as const;
+const LIQUIDATION_ADL_CONTINUING = 'trade.liquidation_adl_continuing' as const;
 
 /** How many ADL pairs one drive of a rung plans before it leaves the rest to the next tick. A batch size, not a limit. */
-export const LIQUIDATION_ADL_PAIRS_PER_DRIVE = 16;
+const LIQUIDATION_ADL_PAIRS_PER_DRIVE = 16;
 
 export interface LiquidationBookInput {
   readonly rungId: string;

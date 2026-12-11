@@ -1,8 +1,3 @@
-//! svc-trade's public tickers and markets (`httpTickerSource` in `portfolio-service.ts`): a read of another stream's
-//! public surface, nothing written back. Both calls go out at once, each with a 3 s timeout and `?limit=500`
-//! (svc-trade's cap; the limit is required). Any failure, a non-2xx answer or a wrong-shaped body refuses
-//! `bank.prices_unavailable` in the service.
-
 use std::collections::{HashMap, HashSet};
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -11,12 +6,10 @@ use service_kit::money::parse_amount;
 
 use super::valuation::{PriceBook, TickerQuote};
 
-/// The port: current prices. An `Err` is any failure; its words are for the log only.
 pub trait TickerSource: Send + Sync {
     fn prices(&self) -> Result<PriceBook, String>;
 }
 
-/// Nothing wired: every read fails.
 pub struct NoTickers;
 
 impl TickerSource for NoTickers {
@@ -25,12 +18,9 @@ impl TickerSource for NoTickers {
     }
 }
 
-/// `DEFAULT_TICKER_TIMEOUT_MS`.
 pub const TIMEOUT_MS: u64 = 3_000;
-/// `TICKER_LIMIT`.
 pub const LIMIT: u32 = 500;
 
-/// `httpTickerSource`.
 pub struct HttpTickers {
     base: String,
     fetch: Box<dyn Fetch>,
@@ -65,7 +55,6 @@ impl HttpTickers {
     }
 }
 
-/// `amountOrNull`.
 fn amount_or_null(v: Option<&Json>) -> Option<service_kit::money::Amount> {
     match v {
         Some(Json::String(s)) => parse_amount(s).ok(),
@@ -73,8 +62,6 @@ fn amount_or_null(v: Option<&Json>) -> Option<service_kit::money::Amount> {
     }
 }
 
-/// The two answers as a price book: tickers by upper-case symbol (an entry that is not an object is skipped), and the
-/// listed spot markets (a market marked inactive, or of another type, is not listed).
 pub fn book_of(tickers: &Json, markets: &Json) -> Result<PriceBook, String> {
     let Json::Object(tickers) = tickers else {
         return Err("svc-trade tickers is not an object".to_owned());

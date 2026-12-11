@@ -64,12 +64,3 @@ export interface ReserveLedgerPort {
   hold(input: { settlementId: string; merchantId: string; assetCode: string; amount: string }): Promise<void>;
   release(input: { settlementId: string; merchantId: string; assetCode: string; amount: string }): Promise<void>;
 }
-
-export const unwiredReserveLedger: ReserveLedgerPort = {
-  async hold() {
-    throw new ControlError('pay.reserve_ledger_unwired', 'no ledger recipe books a merchant rolling reserve yet');
-  },
-  async release() {
-    throw new ControlError('pay.reserve_ledger_unwired', 'no ledger recipe books a merchant rolling reserve yet');
-  },
-};

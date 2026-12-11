@@ -106,7 +106,7 @@ export const AFFILIATE_PAYOUT_RESIDUAL =
  * that card is "this multi-tier graph", not the global freeze ledger.
  * Matches members roster honesty (`frozenInList` among listed edges only).
  */
-export function countFrozenTreeParticipants(parent: ReadonlyMap<string, string>, frozenIds?: ReadonlySet<string> | null): number {
+function countFrozenTreeParticipants(parent: ReadonlyMap<string, string>, frozenIds?: ReadonlySet<string> | null): number {
   if (!frozenIds || frozenIds.size === 0 || parent.size === 0) return 0;
   const participants = new Set<string>();
   for (const [userId, referrerId] of parent.entries()) {

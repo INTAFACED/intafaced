@@ -23,7 +23,7 @@ import type { TickerHub, TickerRow } from './ticker-hub.js';
  */
 
 /** The newest two buckets: the open one, and the one before it so a rollover can finalise it. */
-export const CANDLE_POLL_BUCKETS = 2;
+const CANDLE_POLL_BUCKETS = 2;
 
 /**
  * The `limit` a candle read asks for: the two buckets plus one. svc-trade refuses a read whose `since`→now covers

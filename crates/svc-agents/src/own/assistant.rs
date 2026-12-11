@@ -1,8 +1,3 @@
-//! Drafting an agent with the assistant (`services/svc-agents/src/own/assistant.ts`; AG-builder-03, J-agents-03 #6).
-//! Blank `AGENTS_OWN_ASSISTANT_MODEL`: the owner has not chosen, and drafting refuses `owner.decision`. `test-engine`
-//! is the TEST engine, which drafts by rule from the person's words and calls no model. Any other model has no adapter
-//! yet and refuses `agents.assistant.engine_unavailable`. A draft is never saved here.
-
 use service_kit::json::Json;
 use service_kit::s2s::js_length;
 use service_kit::schema::js_trim;
@@ -11,10 +6,8 @@ use super::catalog::{DraftInput, INSTRUCTIONS_MAX, NAME_MAX, own_tool, validate_
 use super::{OwnError, OwnRefusal};
 use service_kit::trpc::TrpcError;
 
-/// The model value that selects the TEST engine.
 pub const ASSISTANT_TEST_ENGINE: &str = "test-engine";
 
-/// `assistantEngine`: `None` while the owner has not chosen, `test` or `live`.
 pub fn assistant_engine(model: Option<&str>) -> Option<&'static str> {
     let value = js_trim(model.unwrap_or(""));
     if value.is_empty() {
@@ -27,7 +20,6 @@ pub fn assistant_engine(model: Option<&str>) -> Option<&'static str> {
     })
 }
 
-/// Words that lead the TEST engine to a tool. A money tool is here so the validator's refusal of it shows.
 const TOOL_WORDS: [(&str, &[&str]); 10] = [
     (
         "support.kb.search",
@@ -70,7 +62,6 @@ const TOOL_WORDS: [(&str, &[&str]); 10] = [
     ),
 ];
 
-/// The first `n` UTF-16 units of `s` (`String.prototype.slice(0, n)`), never splitting a character.
 fn js_prefix(s: &str, n: usize) -> &str {
     let mut units = 0;
     for (i, c) in s.char_indices() {
@@ -82,7 +73,6 @@ fn js_prefix(s: &str, n: usize) -> &str {
     s
 }
 
-/// `/^TEST:\s*/i` removed once from the start.
 fn strip_test_prefix(text: &str) -> &str {
     let head = text.get(..5);
     if head.is_some_and(|h| h.eq_ignore_ascii_case("test:")) {
@@ -98,9 +88,7 @@ fn is_space(c: char) -> bool {
     u16::try_from(u32::from(c)).is_ok_and(service_kit::jsregex::is_js_space)
 }
 
-/// `.replace(/\s+\S*$/, '')`: the last run of space and whatever follows it, when the rest holds no space.
 fn drop_last_word(s: &str) -> &str {
-    // The tail after the last space must have no space; the match starts at the first space of the last space run.
     let Some(last_space) = s.char_indices().rev().find(|(_, c)| is_space(*c)) else {
         return s;
     };
@@ -115,7 +103,6 @@ fn drop_last_word(s: &str) -> &str {
     &s[..start]
 }
 
-/// `testEngineDraft`: a draft by rule from the person's words.
 pub fn test_engine_draft(description: &str) -> Result<Json, OwnRefusal> {
     let text = js_trim(description);
     if text.is_empty() {
@@ -171,7 +158,6 @@ pub fn test_engine_draft(description: &str) -> Result<Json, OwnRefusal> {
     ]))
 }
 
-/// `draftAgent`: on the owner's chosen engine. `owner.decision` is `PRECONDITION_FAILED`, a refusal `BAD_REQUEST`.
 pub fn draft_agent(engine: Option<&str>, description: &str) -> Result<Json, OwnError> {
     match engine {
         None => Err(OwnError::Trpc(TrpcError::plain(

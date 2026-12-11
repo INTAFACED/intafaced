@@ -19,7 +19,7 @@ export type AlertEventName =
   | 'coreOpsReconciliationAlertAccepted';
 export type AlertEventPayload<K extends AlertEventName> = PayloadOf<K>;
 
-export const alertEventKey = (alertId: string, sequence: number): string => `ops:reconciliation-alert:${alertId}:${sequence}`;
+const alertEventKey = (alertId: string, sequence: number): string => `ops:reconciliation-alert:${alertId}:${sequence}`;
 
 /**
  * Queues one transition event in the caller's transaction. The payload is checked against the catalog here, so a payload

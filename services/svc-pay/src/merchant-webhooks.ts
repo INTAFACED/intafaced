@@ -197,7 +197,7 @@ function isTimeout(err: unknown): boolean {
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
 /** The disabled reason an endpoint gets when its receiver answers 410 Gone. */
-export const WEBHOOK_GONE_REASON = 'receiver_gone';
+const WEBHOOK_GONE_REASON = 'receiver_gone';
 
 export function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
   if (type === 'payment.refunded') {

@@ -39,12 +39,12 @@ export type PreviewRoom = keyof typeof PREVIEW_ACTIONS;
 export type PreviewActInput = z.infer<typeof previewActInputSchema>;
 
 /** The engine a validated room and action needs. */
-export function previewEngineOf(input: PreviewActInput): string {
+function previewEngineOf(input: PreviewActInput): string {
   return (PREVIEW_ACTIONS[input.room] as Record<string, string>)[input.action]!;
 }
 
 /** Always throws the typed Preview refusal for a validated room and action: PRECONDITION_FAILED, nothing written. */
-export function refusePreviewAct(input: PreviewActInput): never {
+function refusePreviewAct(input: PreviewActInput): never {
   const refusal = previewRefusal(previewEngineOf(input), input.action);
   throw new TRPCError({
     code: 'PRECONDITION_FAILED',

@@ -10,7 +10,7 @@ import {
 /** Published byte cap for one run result. Not read from the environment. */
 export const RUN_RESULT_MAX_BYTES = 262_144;
 
-export const OPS_RUNS_LIMIT_CAP = 50;
+const OPS_RUNS_LIMIT_CAP = 50;
 
 /** Blank is refused. 262144 is not assumed when the caller omits the cap. */
 export function assertRunResultCap(cap: number | null | undefined): number {

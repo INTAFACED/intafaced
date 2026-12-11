@@ -25,7 +25,7 @@ export interface AnnouncementDeskDeps {
 }
 
 /** The row id follows from the business key, so a save sent twice can only ever name one row. */
-export function announcementIdFor(key: string): string {
+function announcementIdFor(key: string): string {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }

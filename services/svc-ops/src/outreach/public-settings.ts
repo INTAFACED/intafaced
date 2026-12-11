@@ -59,7 +59,7 @@ const sameValues = (a: PublicValues, b: PublicValues): boolean =>
   a.joinUrl === b.joinUrl && a.partnerTerms === b.partnerTerms && a.appStoreUrl === b.appStoreUrl;
 
 /** What identifies one change: the fields it sets, in a fixed order, and the reason. The actor and the time are not part of it. */
-export function publicFingerprint(changes: Partial<PublicValues>, reason: string): string {
+function publicFingerprint(changes: Partial<PublicValues>, reason: string): string {
   const parts = OUTREACH_PUBLIC_SETTINGS.map((setting) => (changes[setting] === undefined ? null : [setting, changes[setting]]));
   return createHash('sha256')
     .update(JSON.stringify([parts, reason]))

@@ -12,7 +12,7 @@ export interface EquitySource {
   equity(userId: string, asset: string): Promise<{ venueId: string; asOf: string; equity: string } | { unread: string }>;
 }
 
-export const EQUITY_UNREAD = 'campaigns.equity_unread';
+const EQUITY_UNREAD = 'campaigns.equity_unread';
 
 const equitySchema = z.object({
   venueId: z.string().min(1),

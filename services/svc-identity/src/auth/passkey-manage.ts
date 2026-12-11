@@ -9,7 +9,7 @@ import { passkeyKind, type PasskeyKind, type StoredPasskey } from './enroll-pass
 import { AuthError } from './auth-service.js';
 import { purposesOf, type PasskeyPurpose } from './passkey-purposes.js';
 
-export const PASSKEY_LABEL_MAX = 64;
+const PASSKEY_LABEL_MAX = 64;
 
 export class PasskeyManageError extends Error {
   constructor(

@@ -47,7 +47,7 @@ export const BUYER_TIMEOUT_REASON = 'timeout.payment_window_elapsed';
 const DECIMAL = /^\d{1,20}(\.\d{1,18})?$/;
 const PAIR = /^[A-Z0-9]{2,16}\/[A-Z]{3}$/;
 
-export function pairKey(asset: string, fiat: string): string {
+function pairKey(asset: string, fiat: string): string {
   return `${asset.toUpperCase()}/${fiat.toUpperCase()}`;
 }
 

@@ -10,7 +10,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { CopyError } from './errors.js';
 
 /** The sizing modes a follow may ask for. Only fixed amount and smart sync are offered. */
-export const COPY_SIZING_MODES = ['fixed_amount', 'smart_sync', 'multiplier'] as const;
+const COPY_SIZING_MODES = ['fixed_amount', 'smart_sync', 'multiplier'] as const;
 export type CopySizingModeInput = (typeof COPY_SIZING_MODES)[number];
 export type CopySizingMode = Exclude<CopySizingModeInput, 'multiplier'>;
 

@@ -134,8 +134,7 @@ async function main() {
       const json = await r.json();
       if (CARRIES_TOKEN.test(JSON.stringify(json))) return;
       (trpc ? calls.trpc : calls[phase])[callKey('GET', u.pathname + u.search)] = { status: r.status(), json };
-    } catch {
-    }
+    } catch {}
   });
   const settle = async () => {
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});

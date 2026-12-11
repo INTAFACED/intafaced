@@ -11,7 +11,7 @@ import type { OmsDrainChild } from './oms-drain.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
-export const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
+const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
 export const MATCHING_SERVICE_NAME = 'svc-execution';
 
 /** This service's own key and the mode it runs in. Absent leaves the matching calls on the shared secret alone. */
@@ -28,7 +28,7 @@ export function matchingCallSigner(secret: string, s2s?: OmsMatchingS2s) {
 }
 
 /** The secret a matching call needs. A keypair-only service sends no shared secret, so a blank one is not a refusal. */
-export function readMatchingCallSecret(
+function readMatchingCallSecret(
   raw: string | undefined,
   s2s?: OmsMatchingS2s,
 ): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
@@ -62,7 +62,7 @@ function refuse(reason: OmsKillParentMatchingRefuseReason, detail: string): OmsK
   return { ok: false, reason, detail };
 }
 
-export function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
+function readInternalServiceSecret(raw: string | undefined): { ok: true; secret: string } | OmsKillParentMatchingRefusal {
   const secret = raw ?? '';
   if (secret.length < MIN_SERVICE_SECRET_LENGTH) {
     return refuse(

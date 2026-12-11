@@ -41,7 +41,7 @@ export interface NativeL3UnavailableFrame {
  * Not `depth.l3_unavailable`, not `depth.engine_unavailable`, and not a
  * snapshot — a snapshot with empty bids and asks would be a live zero book.
  */
-export const DEPTH_L3_NO_RESTING = 'depth.l3_no_resting' as const;
+const DEPTH_L3_NO_RESTING = 'depth.l3_no_resting' as const;
 
 export interface NativeL3NoRestingFrame {
   readonly type: 'status';
@@ -49,17 +49,17 @@ export interface NativeL3NoRestingFrame {
   readonly marketId: string;
 }
 
-export function nativeL3Frame(queue: NativeL3Queue): string {
+function nativeL3Frame(queue: NativeL3Queue): string {
   const frame: NativeL3Frame = { ...queue, type: 'snapshot', transport: DEPTH_TRANSPORT_POLL };
   return JSON.stringify(frame);
 }
 
-export function nativeL3UnavailableFrame(marketId: string): string {
+function nativeL3UnavailableFrame(marketId: string): string {
   const frame: NativeL3UnavailableFrame = { type: 'status', code: DEPTH_L3_UNAVAILABLE, marketId };
   return JSON.stringify(frame);
 }
 
-export function nativeL3NoRestingFrame(marketId: string): string {
+function nativeL3NoRestingFrame(marketId: string): string {
   const frame: NativeL3NoRestingFrame = { type: 'status', code: DEPTH_L3_NO_RESTING, marketId };
   return JSON.stringify(frame);
 }

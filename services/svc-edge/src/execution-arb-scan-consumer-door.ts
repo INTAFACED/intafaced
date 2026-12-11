@@ -11,7 +11,7 @@ import { statusForAuthError } from './admin-api.js';
 
 export const EXECUTION_ARB_SCAN_CONSUMER_PATH = '/execution/arb/scan-consumer' as const;
 
-export function describeExecutionArbScanConsumerDoor() {
+function describeExecutionArbScanConsumerDoor() {
   return {
     path: EXECUTION_ARB_SCAN_CONSUMER_PATH,
     upstreamTrpc: '/api/execution/trpc/execution.arb.scan',

@@ -5,7 +5,7 @@
 **Shape owner (this document):** Denon.
 **Board:** `DENON-HARD-PARALLEL-BOARD-2026-08-09.md` (removed) **D26-P0-08** (shape) → **D26-P1-P10** (implement after seal).
 **Law cited:** `DIRECTION-2026-07-31.md` (removed) §3 item 2 · §8 item 4; harvest `PAY-LANE-HARVEST-AND-BUILD-PLAN-2026-08-08.md` (removed) §1.1.
-**A2 grantor freeze (pointer, 2026-08-15):** [`2026-08-15-pay-write-grantor-refuse-until-named.md`](2026-08-15-pay-write-grantor-refuse-until-named.md) — `issueMerchantPayScopes` stays refuse-closed until the owner names grantor, predicates, and revocation; no auto-grant on KYB approved. **Layer B below is not rewritten.**
+**A2 grantor freeze (pointer, 2026-08-15):** `2026-08-15-pay-write-grantor-refuse-until-named.md` — `issueMerchantPayScopes` stays refuse-closed until the owner names grantor, predicates, and revocation; no auto-grant on KYB approved. **Layer B below is not rewritten.**
 
 ---
 

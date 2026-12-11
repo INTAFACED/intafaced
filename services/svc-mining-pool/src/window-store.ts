@@ -7,9 +7,9 @@ import type { PplnsInput } from './pplns.js';
 export const EPOCH_UNSET = 'mining.epoch_unset';
 export const EMISSION_UNPUBLISHED = 'mining.emission_unpublished';
 export const PG_UNAVAILABLE = 'mining.pg_unavailable';
-export const WINDOW_PAID = 'mining.window_paid';
+const WINDOW_PAID = 'mining.window_paid';
 export const WINDOW_CONFLICT = 'mining.window_conflict';
-export const SHARE_DUPLICATE = 'mining.share_duplicate';
+const SHARE_DUPLICATE = 'mining.share_duplicate';
 export const WORKER_NAME_INVALID = 'mining.worker_name_invalid';
 /** The worker a share with no name goes to. */
 export const DEFAULT_WORKER = 'default';

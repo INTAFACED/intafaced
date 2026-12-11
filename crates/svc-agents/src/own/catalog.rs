@@ -1,7 +1,3 @@
-//! What a person's own agent may be built from (`services/svc-agents/src/own/catalog.ts`): the templates, the
-//! attachable tools with their declared shapes and refusals, the money tools offered only so their refusal shows, the
-//! draft's validator and the findings that stop publishing. A blank spend cap stays blank.
-
 use service_kit::json::Json;
 use service_kit::money::Amount;
 use service_kit::money::{format_amount, parse_amount};
@@ -11,15 +7,12 @@ use service_kit::schema::js_trim;
 use super::OwnRefusal;
 use crate::runtime::guardrails::{FLEET_HARD_MONEY_WRITE_TOOLS, PRODUCT_AGENT_IDS};
 
-/// One tool a draft may be offered (`OwnTool`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnTool {
     pub name: String,
     pub module: String,
     pub moves_money: bool,
-    /// `own_data`, `market_data`, `draft_write` or `live_write`; none for a money tool.
     pub data_class: Option<&'static str>,
-    /// The declared input and output fields, in their order; none when not declared.
     pub shape: Option<Shape>,
     pub refusals: Vec<String>,
 }
@@ -31,7 +24,6 @@ pub struct Shape {
 }
 
 impl OwnTool {
-    /// The tool as the catalogue answers it (`ownAgentToolSchema`'s order).
     pub fn to_json(&self) -> Json {
         let fields = |f: &[(&str, &str)]| {
             Json::Object(
@@ -58,7 +50,6 @@ impl OwnTool {
         ])
     }
 
-    /// A write tool: one that acts in the person's name.
     pub fn writes(&self) -> bool {
         matches!(self.data_class, Some("live_write" | "draft_write"))
     }
@@ -311,13 +302,9 @@ fn money_tool(name: &str) -> OwnTool {
     }
 }
 
-/// The tools whose door a person's own agent can reach today; every other attachable tool refuses
-/// `agents.tool_not_wired`.
 pub const OWN_TOOL_DOORS: [&str; 1] = ["support.kb.search"];
-/// The tools whose door only an approval reaches (AG-approvals-01).
 pub const OWN_APPROVAL_DOORS: [&str; 1] = ["support.ticket.comment"];
 
-/// What any call of an attachable tool may meet before its door: consent, the baseline, a rule.
 const GATE_REFUSALS: [&str; 3] = [
     "agents.consent_required",
     "agents.baseline_value_unset",
@@ -337,7 +324,6 @@ fn gated(mut t: OwnTool) -> OwnTool {
     t
 }
 
-/// `OWN_TOOLS`: the read and write tools, gated, then the money tools.
 pub fn own_tools() -> Vec<OwnTool> {
     let mut all: Vec<OwnTool> = read_tools()
         .into_iter()
@@ -349,12 +335,10 @@ pub fn own_tools() -> Vec<OwnTool> {
     all
 }
 
-/// One tool of the catalogue by name.
 pub fn own_tool(name: &str) -> Option<OwnTool> {
     own_tools().into_iter().find(|t| t.name == name)
 }
 
-/// `OWN_TEMPLATES`, in their order.
 pub const OWN_TEMPLATES: [(&str, &[&str]); 2] = [
     (
         "service-starter",
@@ -367,7 +351,6 @@ pub const OWN_TEMPLATES: [(&str, &[&str]); 2] = [
     ("blank", &[]),
 ];
 
-/// The template's tools.
 pub fn template_tools(id: &str) -> &'static [&'static str] {
     OWN_TEMPLATES
         .iter()
@@ -375,13 +358,10 @@ pub fn template_tools(id: &str) -> &'static [&'static str] {
         .map_or(&[], |(_, tools)| tools)
 }
 
-/// `OWN_TEMPLATE_IDS`.
 pub fn template_ids() -> Vec<&'static str> {
     OWN_TEMPLATES.iter().map(|(id, _)| *id).collect()
 }
 
-/// `parseOwnTemplates(AGENTS_OWN_TEMPLATES)`: unset or blank offers every template; `blank` is always offered; an id
-/// that is not a template stops the boot.
 pub fn parse_own_templates(value: Option<&str>) -> Result<Vec<&'static str>, String> {
     let ids: Vec<&str> = value
         .unwrap_or("")
@@ -405,7 +385,6 @@ pub fn parse_own_templates(value: Option<&str>) -> Result<Vec<&'static str>, Str
         .collect())
 }
 
-/// Words the Agents room uses in its own addresses, and the product agents' ids.
 pub fn reserved_names() -> Vec<&'static str> {
     let mut names = vec![
         "new",
@@ -423,19 +402,15 @@ pub fn reserved_names() -> Vec<&'static str> {
 
 pub const NAME_MAX: usize = 64;
 pub const INSTRUCTIONS_MAX: usize = 4000;
-/// How many agents one person may keep.
 pub const OWN_AGENTS_MAX: i64 = 50;
 
-/// A draft as the person wrote it.
 pub struct DraftInput<'a> {
     pub name: &'a str,
     pub instructions: &'a str,
     pub tools: Vec<&'a str>,
-    /// Blank or absent is unset.
     pub per_session_cap: Option<&'a str>,
 }
 
-/// A draft's checked fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftFields {
     pub name: String,
@@ -444,7 +419,6 @@ pub struct DraftFields {
     pub per_session_cap: Option<String>,
 }
 
-/// `validateDraft`: refuses the first thing it cannot store, with its reason.
 pub fn validate_draft(input: &DraftInput<'_>) -> Result<DraftFields, OwnRefusal> {
     if input.name.contains('\0') || input.instructions.contains('\0') {
         return Err(OwnRefusal::new("agents.own.text_invalid"));
@@ -512,7 +486,6 @@ fn parse_cap(cap: Option<&str>) -> Result<Option<String>, OwnRefusal> {
     }
 }
 
-/// `protectionFindings`: what stops the draft being published.
 pub fn protection_findings(name: &str, per_session_cap: Option<&str>) -> Vec<&'static str> {
     let mut findings = Vec::new();
     if per_session_cap.is_none() {
@@ -524,7 +497,6 @@ pub fn protection_findings(name: &str, per_session_cap: Option<&str>) -> Vec<&'s
     findings
 }
 
-/// The findings as an answer carries them: each blocks publishing.
 pub fn findings_json(findings: &[&str]) -> Json {
     Json::Array(
         findings
@@ -544,7 +516,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     use super::*;
 
-    // `catalog.test.ts`, case for case where it reads the catalogue and the validator.
     #[test]
     fn a_money_tool_is_listed_and_refused_on_a_draft() {
         let t = own_tool("ledger.transfer").unwrap();

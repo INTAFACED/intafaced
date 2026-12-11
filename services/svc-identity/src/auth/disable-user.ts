@@ -14,7 +14,7 @@ import { requireUserId } from './revoke-all-api-keys.js';
 import { PrivilegedDualControlError, requirePrivilegedDualControl, type PrivilegedApprovalCmd } from './privileged-dual-control.js';
 import type { ActionApprovalService } from './action-approval-service.js';
 
-export class DisableUserError extends Error {
+class DisableUserError extends Error {
   constructor(
     message: string,
     readonly code: 'auth.user_id_missing' | 'auth.not_found' | 'identity.account_archived' | PrivilegedDualControlError['code'],

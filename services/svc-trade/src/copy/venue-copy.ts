@@ -161,7 +161,7 @@ export class SqlVenueFollowStore implements VenueFollowStore {
 }
 
 /** A leader's venue fill as the copy desk names it: the leader's venue account, the fill's time and the venue's id. */
-export function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
+function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
   return `venue:${owner.toLowerCase()}:${filledAt.getTime()}:${venueFillId}`;
 }
 

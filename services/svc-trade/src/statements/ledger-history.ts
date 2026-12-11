@@ -141,7 +141,7 @@ export class LedgerRangeTooLargeError extends Error {
  * The most pages one walk reads (40 000 lines at the page cap). The ledger's history door has no time filter, so a range
  * far in the past costs every line posted since; past this the walk refuses instead of holding the request open.
  */
-export const LEDGER_WALK_PAGES_MAX = 200;
+const LEDGER_WALK_PAGES_MAX = 200;
 
 /**
  * Every ledger line posted in [from, to), oldest first. The ledger pages newest first (by posting sequence) with no time

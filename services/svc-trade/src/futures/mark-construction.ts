@@ -19,7 +19,7 @@ import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import type { MarkRequest, MarkSource, QuotedMarkSource } from './liquidation-tick.js';
 import { DEFAULT_FUTURES_MARK_POLICY, acceptableForLiquidation, type FuturesQuotedMark, type MarkPolicy } from './mark-policy.js';
 
-export const MARK_CONSTRUCTIONS = ['index_plus_basis', 'median_of_three'] as const;
+const MARK_CONSTRUCTIONS = ['index_plus_basis', 'median_of_three'] as const;
 export type MarkConstruction = (typeof MARK_CONSTRUCTIONS)[number];
 
 /** Index plus basis. `basis` is signed. A non-positive result is not a price and is null. */

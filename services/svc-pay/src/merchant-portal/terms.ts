@@ -15,8 +15,8 @@ import { PortalError } from './errors.js';
  * Never invent a version: the text is a legal document the owner publishes. A version labelled TEST (the local test
  * stack's) is honoured only when APP_ENV is exactly `dev` or `test`, so a TEST placeholder never reaches a merchant.
  */
-export const TERMS_VERSION_ENV = 'PAY_MERCHANT_TERMS_VERSION';
-export const TERMS_URL_ENV = 'PAY_MERCHANT_TERMS_URL';
+const TERMS_VERSION_ENV = 'PAY_MERCHANT_TERMS_VERSION';
+const TERMS_URL_ENV = 'PAY_MERCHANT_TERMS_URL';
 
 export interface MerchantTermsConfig {
   readonly version: string;

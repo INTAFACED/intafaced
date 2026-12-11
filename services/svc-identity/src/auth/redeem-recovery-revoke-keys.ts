@@ -10,7 +10,7 @@ import type { Sql } from 'postgres';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoveryRevokeKeysError extends Error {
+class RedeemRecoveryRevokeKeysError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -22,7 +22,7 @@ export class RedeemRecoveryRevokeKeysError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRevokeKeysError(message, code);
 
-export function recoveryCodeRevokesAllKeys(code: unknown): void {
+function recoveryCodeRevokesAllKeys(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

@@ -160,7 +160,7 @@ export function staticBandInForce(staticBand: Amount, reason: BandReason, max: A
 }
 
 /** How long a working stays good: two cadences, or two runs of the job that works it when those are longer. */
-export function staleAfterMs(settings: PriceRangeSettings, jobIntervalMs: number): number {
+function staleAfterMs(settings: PriceRangeSettings, jobIntervalMs: number): number {
   return 2 * Math.max(settings.cadenceSeconds * 1000, jobIntervalMs);
 }
 

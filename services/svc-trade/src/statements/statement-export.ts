@@ -17,14 +17,14 @@ import { ledgerLinesInRange, LedgerRangeTooLargeError, type LedgerLine, type Led
  */
 
 /** Database-protection bounds, not commercial limits: a year per file, and at most this many rows of each kind. */
-export const STATEMENT_WINDOW_MAX_MS = 366 * 24 * 60 * 60 * 1000;
+const STATEMENT_WINDOW_MAX_MS = 366 * 24 * 60 * 60 * 1000;
 export const STATEMENT_ROWS_MAX = 10_000;
 /**
  * How long a range must have been over. A fill or a ledger line is stamped when its transaction starts and is seen only
  * once it commits; a ledger call is bounded at 25s (LEDGER_CALL_DEADLINE_MS), so a minute after the range ends every row
  * stamped inside it has landed, and a file built then cannot be missing one.
  */
-export const STATEMENT_SETTLE_MS = 60_000;
+const STATEMENT_SETTLE_MS = 60_000;
 /** New statement jobs one person may start in a day: a database-protection bound (each keeps its file). */
 export const STATEMENT_JOBS_PER_DAY = 50;
 
@@ -307,7 +307,7 @@ class StatementTooLarge extends Error {}
 const amount = (v: string | null) => (v === null ? '' : formatAmount(parseAmount(v)));
 
 /** The file: a header, then orders, trades and ledger lines, each oldest first. */
-export function statementCsv(
+function statementCsv(
   orders: readonly OrderLine[],
   fills: readonly FillLine[],
   lines: readonly LedgerLine[],

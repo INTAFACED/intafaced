@@ -1,15 +1,3 @@
-//! `loans/prices.ts`: marks, where a wrong number becomes someone else's liquidation.
-//!
-//! §8.1 asks for "marks from svc-trade index prices", but svc-trade has no index price: its ticker gives best bid,
-//! best ask and LAST TRADE from one in-memory book. A book marked off `last` inherits every property of `last`: one
-//! small print on a thin market marks every loan on that asset down (or up) at once. This file does not pretend to
-//! fix that. It makes the mark an explicit port (`PriceSource`), so an index price is one adapter; it refuses marks
-//! that are stale, non-positive or moved further in one interval than a real market does; and it keeps what a mark is
-//! good enough FOR apart: a margin call on a questionable mark costs a notification, a liquidation costs the
-//! collateral, and they never share a threshold. Until svc-trade has an index, `TickerPriceSource` reads mid-of-book
-//! where a two-sided quote exists, falls back to `last`, and labels which, so `MarkPolicy` refuses to liquidate on the
-//! weaker one.
-
 use std::collections::BTreeMap;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -23,19 +11,14 @@ use crate::partner::refuse;
 
 const ONE: Amount = Amount::whole(1);
 
-/// `MarkQuality`: how the mark was derived. The liquidation gate cares which.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkQuality {
-    /// Mid of a two-sided quote. The best this platform can currently produce.
     Mid,
-    /// Last trade. One print moves it.
     Last,
-    /// A real index feed. Nothing produces this yet; the branch exists so the adapter has somewhere to land.
     Index,
 }
 
 impl MarkQuality {
-    /// The TypeScript's string: `mid`, `last`, `index`.
     pub fn as_str(self) -> &'static str {
         match self {
             MarkQuality::Mid => "mid",
@@ -45,7 +28,6 @@ impl MarkQuality {
     }
 }
 
-/// `QuotedMark`: a `Mark` and its quality.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuotedMark {
     pub mark: Mark,
@@ -76,32 +58,22 @@ impl AsRef<Mark> for QuotedMark {
     }
 }
 
-/// The marks a source answers, by asset id.
 pub type Marks = BTreeMap<String, QuotedMark>;
 
-/// `PriceSource`: the port. One method, because a mark is one question. Marks are in the quote asset; a missing asset
-/// is omitted, never defaulted, so `risk.rs` refuses to value a holding whose mark is absent.
 pub trait PriceSource: Send + Sync {
     fn marks(&self, asset_ids: &[String], quote_asset_id: &str) -> Marks;
 }
 
-/// `MarkPolicy`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkPolicy {
-    /// Older than this and the mark is not a price, it is a memory.
     pub max_age_seconds: i64,
     /// The staleness limit for a liquidation, tighter than a warning's on purpose: refusing to warn leaves the
     /// borrower uninformed; refusing to sell on the same mark leaves them their collateral.
     pub liquidation_max_age_seconds: i64,
-    /// A circuit breaker, not a price opinion: a mark that moved further than this from the last accepted one is no
-    /// liquidation basis. A genuine crash liquidates one interval later; a spoofed print never does.
     pub max_deviation_bps: i64,
-    /// Mark qualities a liquidation may be based on.
     pub liquidation_qualities: Vec<MarkQuality>,
 }
 
-/// `DEFAULT_MARK_POLICY`. `last` is deliberately absent: a market with no two-sided quote cannot be liquidated at all,
-/// the loan sits in margin call and an operator looks at it. An illiquid book is where a forced sale does most damage.
 pub fn default_mark_policy() -> MarkPolicy {
     MarkPolicy {
         max_age_seconds: 300,
@@ -111,7 +83,6 @@ pub fn default_mark_policy() -> MarkPolicy {
     }
 }
 
-/// `MarkCheck`: `ok` with no reason, or the reason it is not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkCheck {
     pub ok: bool,
@@ -134,12 +105,10 @@ impl MarkCheck {
     }
 }
 
-/// `Math.round(ms / 1000)`: half up, toward +∞.
 fn round_seconds(ms: i64) -> i64 {
     ms.saturating_add(500).div_euclid(1_000)
 }
 
-/// `acceptableForMarking`: is this mark fit to warn a borrower on?
 pub fn acceptable_for_marking(mark: &QuotedMark, now: Instant, policy: &MarkPolicy) -> MarkCheck {
     let m = &mark.mark;
     if m.price <= Amount::ZERO {
@@ -159,8 +128,6 @@ pub fn acceptable_for_marking(mark: &QuotedMark, now: Instant, policy: &MarkPoli
         ));
     }
     if age_ms < -30_000 {
-        // A mark from the future is a clock problem, and clock problems are how a stale price passes a staleness
-        // check.
         return MarkCheck::no(format!(
             "{}: mark is dated {}s in the future",
             m.asset_id,
@@ -170,9 +137,6 @@ pub fn acceptable_for_marking(mark: &QuotedMark, now: Instant, policy: &MarkPoli
     MarkCheck::ok()
 }
 
-/// `acceptableForLiquidation`: is this mark fit to SEIZE COLLATERAL on? A strictly higher bar. `previous` is the
-/// last mark this loan was accepted against; `None` skips the breaker, which is safe for a loan's first mark because
-/// `plan_liquidation` also needs an already-open margin call.
 pub fn acceptable_for_liquidation(
     mark: &QuotedMark,
     previous: Option<Amount>,
@@ -217,7 +181,6 @@ pub fn acceptable_for_liquidation(
         } else {
             previous - m.price
         };
-        // Integer bps, rounded up so a move exactly on the breaker trips it.
         let deviation_bps = ratio_of(delta, previous, 10_000, Rounding::Ceil);
         if deviation_bps > i128::from(policy.max_deviation_bps) {
             return MarkCheck::no(format!(
@@ -232,7 +195,6 @@ pub fn acceptable_for_liquidation(
     MarkCheck::ok()
 }
 
-/// `assertAcceptableForLiquidation`: refuses `bank.mark_unusable`.
 pub fn assert_acceptable_for_liquidation(
     mark: &QuotedMark,
     previous: Option<Amount>,
@@ -252,12 +214,8 @@ pub fn assert_acceptable_for_liquidation(
     ))
 }
 
-// ── Adapters ─────────────────────────────────────────────────────────────────
-
-/// A source's clock: `Date#getTime()` now.
 pub type Clock = Box<dyn Fn() -> Instant + Send + Sync>;
 
-/// The wall clock, in whole milliseconds.
 pub fn system_clock() -> Instant {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -265,16 +223,12 @@ pub fn system_clock() -> Instant {
     Instant(ms)
 }
 
-/// `fixedPriceSource`: a mark that is always the same, for the identity case and for tests. `clock` exists because
-/// the staleness guards compare `as_of` against the caller's `now`, and a source that stamps wall-clock time hands a
-/// test working at a fixed instant marks from the future.
 pub struct FixedPriceSource {
     prices: BTreeMap<String, (Amount, MarkQuality)>,
     clock: Clock,
 }
 
 impl FixedPriceSource {
-    /// `fixedPriceSource({})`: no marks for anything.
     pub fn empty() -> FixedPriceSource {
         FixedPriceSource {
             prices: BTreeMap::new(),
@@ -282,8 +236,6 @@ impl FixedPriceSource {
         }
     }
 
-    /// `prices` is `(asset, decimal price, quality)`, quality `mid` when `None`. A malformed price is `parseAmount`'s
-    /// error here, where the TypeScript throws it from `marks`.
     pub fn new(
         prices: &[(&str, &str, Option<MarkQuality>)],
         clock: Clock,
@@ -308,8 +260,6 @@ impl PriceSource for FixedPriceSource {
         let now = (self.clock)();
         for asset_id in asset_ids {
             if asset_id == quote_asset_id {
-                // The quote asset is worth one of itself: not a price lookup, so the book never depends on a market
-                // that need not exist.
                 out.insert(
                     asset_id.clone(),
                     QuotedMark::new(asset_id.clone(), ONE, now, MarkQuality::Index),
@@ -328,9 +278,6 @@ impl PriceSource for FixedPriceSource {
     }
 }
 
-/// `tickerPriceSource`: svc-trade's public ticker (`GET /api/v1/ticker/<asset>/<quote>`), read over HTTP. Mid where a
-/// two-sided quote exists, `last` where it does not, labelled either way. A read of another stream's public surface:
-/// no import of svc-trade, no shared table.
 pub struct TickerPriceSource {
     base_url: String,
     fetch: Box<dyn Fetch>,
@@ -339,7 +286,6 @@ pub struct TickerPriceSource {
 }
 
 impl TickerPriceSource {
-    /// `timeout_ms` is 3000 when `None`, as in the TypeScript.
     pub fn new(
         base_url: impl Into<String>,
         fetch: Box<dyn Fetch>,
@@ -378,13 +324,10 @@ impl TickerPriceSource {
         if !res.ok() {
             return None;
         }
-        // Any throw the TypeScript catches (a bad body, a malformed amount) omits the mark: a missing mark is not a
-        // zero mark.
         let body = json::parse(&res.body).ok()?;
         if !matches!(body, Json::Object(_)) {
             return None;
         }
-        // No stated time, no mark: stamping "now" on a quote of unknown age would let a stale price pass.
         let Some(Json::Number(ts)) = body.get("timestamp") else {
             return None;
         };
@@ -396,7 +339,6 @@ impl TickerPriceSource {
             let bid = amount_of(bid)?;
             let ask = amount_of(ask)?;
             if bid > Amount::ZERO && ask > Amount::ZERO {
-                // Floor of the mid: half a unit in the direction collateral rounds.
                 let mid = bid / 2 + ask / 2 + (bid.rem_count(2) + ask.rem_count(2)) / 2;
                 return Some(QuotedMark::new(asset_id, mid, as_of, MarkQuality::Mid));
             }
@@ -412,7 +354,6 @@ impl TickerPriceSource {
 }
 
 impl PriceSource for TickerPriceSource {
-    /// One request per asset, in parallel, as the TypeScript's `Promise.all`.
     fn marks(&self, asset_ids: &[String], quote_asset_id: &str) -> Marks {
         let found: Vec<QuotedMark> = std::thread::scope(|s| {
             let handles: Vec<_> = asset_ids
@@ -431,7 +372,6 @@ impl PriceSource for TickerPriceSource {
     }
 }
 
-/// A JavaScript-truthy JSON value, or `None`.
 fn truthy(v: Option<&Json>) -> Option<&Json> {
     match v? {
         Json::Null | Json::Bool(false) => None,
@@ -441,7 +381,6 @@ fn truthy(v: Option<&Json>) -> Option<&Json> {
     }
 }
 
-/// `parseAmount` of a ticker field: only a decimal string is an amount (anything else throws there).
 fn amount_of(v: &Json) -> Option<Amount> {
     match v {
         Json::String(s) => parse_amount(s).ok(),
@@ -449,7 +388,6 @@ fn amount_of(v: &Json) -> Option<Amount> {
     }
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -464,7 +402,6 @@ fn encode_uri_component(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    //! `loans.test.ts` §3 (mark acceptability), and the adapters.
     use super::*;
     use service_kit::http::{FetchError, HttpResponse};
 

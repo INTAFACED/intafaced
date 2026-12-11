@@ -3,15 +3,15 @@ import { div, formatAmount, parseAmount, sum } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { MarketError } from '../vendor-service.js';
 
-export const MARKET_REVIEWS_LIST_LIMIT_UNSET = 'market.reviews_list_limit_unset' as const;
-export const MARKET_REVIEWS_CURSOR_INVALID = 'market.reviews_cursor_invalid' as const;
-export const MARKET_REVIEW_NOT_BUYER = 'market.review_not_buyer' as const;
-export const MARKET_REVIEW_NOT_SETTLED = 'market.review_not_settled' as const;
-export const MARKET_REVIEW_EXISTS = 'market.review_exists' as const;
-export const MARKET_REVIEW_SCORE_INVALID = 'market.review_score_invalid' as const;
-export const MARKET_REVIEW_TEXT_INVALID = 'market.review_text_invalid' as const;
-export const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
-export const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
+const MARKET_REVIEWS_LIST_LIMIT_UNSET = 'market.reviews_list_limit_unset' as const;
+const MARKET_REVIEWS_CURSOR_INVALID = 'market.reviews_cursor_invalid' as const;
+const MARKET_REVIEW_NOT_BUYER = 'market.review_not_buyer' as const;
+const MARKET_REVIEW_NOT_SETTLED = 'market.review_not_settled' as const;
+const MARKET_REVIEW_EXISTS = 'market.review_exists' as const;
+const MARKET_REVIEW_SCORE_INVALID = 'market.review_score_invalid' as const;
+const MARKET_REVIEW_TEXT_INVALID = 'market.review_text_invalid' as const;
+const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
+const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
 
 const CONTROL = /[\u0000-\u001F\u007F]/u;
 
@@ -103,7 +103,7 @@ function toPublicReview(row: ReviewPublicRow): ReviewPublic {
   };
 }
 
-export function assertReviewsListLimit(limit: number | undefined): number {
+function assertReviewsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_REVIEWS_LIST_LIMIT_UNSET, MARKET_REVIEWS_LIST_LIMIT_UNSET);
   }

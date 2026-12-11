@@ -1,15 +1,9 @@
-//! `act` for a tool whose own error is not a [`RunError`].
-//!
-//! The guarded call itself is the runtime's one [`super::act`]; this only carries a tool's own error back to its caller
-//! after the runtime has written the failed row.
-
 use service_kit::json::Json;
 
 pub use super::{ActInput, ActResult};
 use super::{Rt, RunError};
 use crate::db::StoreError;
 
-/// What `act` fails with: the runtime's refusal or fault, or the tool's own error, after its failure row is written.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActError<E> {
     Run(RunError),
@@ -32,8 +26,6 @@ impl<E> From<postgres::Error> for ActError<E> {
     }
 }
 
-/// `act` with the tool's own error type: the runtime's [`super::act`], the tool's error returned as it was once its
-/// failed row is written; a failure to write that row replaces it, as there.
 pub fn act<E>(
     x: &Rt<'_>,
     input: &ActInput<'_>,

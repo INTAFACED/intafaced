@@ -14,7 +14,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 export type OmsWriteS2s = { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
 
 export const OMS_WRITE_CALLER = 'svc-execution' as const;
-export const OMS_WRITE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
+const OMS_WRITE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
 const MIN_SECRET_LENGTH = 32;
 
 export type OmsWriteHmacOk = { readonly ok: true; readonly service: typeof OMS_WRITE_CALLER };
@@ -28,7 +28,7 @@ export function installOmsWriteRawBody(app: FastifyInstance): void {
   retainRawBody(app);
 }
 
-export function readOmsWriteSecret(explicit?: string | null): string | undefined {
+function readOmsWriteSecret(explicit?: string | null): string | undefined {
   const fromDep = explicit?.trim() ?? '';
   if (fromDep.length >= MIN_SECRET_LENGTH) return fromDep;
   const fromEnv = process.env[OMS_WRITE_SECRET_ENV]?.trim() ?? '';

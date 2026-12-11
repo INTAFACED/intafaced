@@ -15,7 +15,7 @@ export const QUOTA_RESOURCES = QUANT_QUOTA_RESOURCES;
 export type QuotaResource = QuantQuotaResource;
 
 /** What each resource counts, in the words a refusal names it with. */
-export const QUOTA_RESOURCE_NAMES: Record<QuotaResource, string> = {
+const QUOTA_RESOURCE_NAMES: Record<QuotaResource, string> = {
   strategies: 'saved strategies',
   versions: 'versions per strategy',
   concurrent_runs: 'concurrent runs',

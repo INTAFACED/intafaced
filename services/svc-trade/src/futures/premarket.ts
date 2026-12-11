@@ -12,7 +12,7 @@ import type { Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { TradeError, type Market } from '../spot/types.js';
 
-export const PREMARKET_PARAMS_UNSET = 'trade.premarket_params_unset' as const;
+const PREMARKET_PARAMS_UNSET = 'trade.premarket_params_unset' as const;
 
 export interface PremarketParams {
   readonly version: string;

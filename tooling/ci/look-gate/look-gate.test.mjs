@@ -9,6 +9,7 @@ import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo
 import { decodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
+  DESK_STATES,
   GENERATED_ID,
   HIDE_TEXT_CSS,
   LOADING,
@@ -489,5 +490,21 @@ test('the perp desk is drawn as a new tester too: signed in, with no wallet inst
   assert.equal(
     venueTargets(['/money'], node).some((t) => t.path === '/trade/futures'),
     false,
+  );
+});
+
+// Catches: a desk state no room's first load draws going unjudged until after merge (#14753: on a phone the Scanner layout,
+// two presses away, drew its headlines under the dock). Each DESK_STATES row is its own room, opened by those presses.
+test('the desk is drawn in each desk state as its own room, opened by the presses a trader makes', () => {
+  const node = 'http://127.0.0.1:1/demo-node';
+  const scanner = venueTargets(['/trade/futures'], node).find((t) => t.name === 'venue scanner /trade/futures');
+  assert.ok(scanner, 'no Scanner layout room');
+  assert.deepEqual(scanner.venue, { signedIn: true, node, wallet: true, presses: ['perps-layout-add', 'perps-preset-scanner'] });
+  assert.equal(scanner.room, 'venue-scanner-trade-futures');
+  assert.deepEqual(placeOf(scanner.name), { surface: 'customer', room: 'venue-scanner-trade-futures' });
+  assert.deepEqual(
+    DESK_STATES.map((s) => s.path).filter((p) => !DEMO_ROOMS.some((r) => r.path === p && r.signedIn)),
+    [],
+    'a desk state opens on a signed-in demo room',
   );
 });

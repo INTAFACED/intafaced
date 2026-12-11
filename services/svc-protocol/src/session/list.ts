@@ -17,7 +17,7 @@ import { getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } f
 /** Blocks per getLogs call. */
 const SESSION_LOG_BLOCKS = 10_000n;
 /** SessionKeyLib.MAX_SESSION_DURATION: no key can still act once granted longer ago than this. */
-export const MAX_SESSION_SECONDS = 30 * 86_400;
+const MAX_SESSION_SECONDS = 30 * 86_400;
 const LOG_CONCURRENCY = 4;
 
 const granted = parseAbiItem(

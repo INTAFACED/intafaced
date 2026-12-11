@@ -18,11 +18,11 @@ import { INTERNAL_RAIL } from '../../withdrawals/internal.js';
  * `off` must be set explicitly, and any other value fails boot so a typo never turns it off. The boot (index.ts) resolves
  * the mode from the environment and passes it to `buildPayGuards`.
  */
-export const PAY_CUSTODY_POLICY_MODE_ENV = 'PAY_CUSTODY_POLICY';
-export const GUARD_CUSTODY_POLICY_UNSET = 'pay.guard_custody_policy_unset' as const;
+const PAY_CUSTODY_POLICY_MODE_ENV = 'PAY_CUSTODY_POLICY';
+const GUARD_CUSTODY_POLICY_UNSET = 'pay.guard_custody_policy_unset' as const;
 export const GUARD_CUSTODY_POLICY_BLOCKED = 'pay.guard_custody_policy_blocked' as const;
-export const GUARD_CUSTODY_POLICY_NO_MATCH = 'pay.guard_custody_policy_no_match' as const;
-export const GUARD_CUSTODY_POLICY_APPROVAL_UNWIRED = 'pay.guard_custody_policy_approval_unwired' as const;
+const GUARD_CUSTODY_POLICY_NO_MATCH = 'pay.guard_custody_policy_no_match' as const;
+const GUARD_CUSTODY_POLICY_APPROVAL_UNWIRED = 'pay.guard_custody_policy_approval_unwired' as const;
 
 export type CustodyPolicyMode = 'off' | 'required';
 

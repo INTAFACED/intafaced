@@ -1,17 +1,3 @@
-//! Part `portfolio` of the activity slice: `portfolio.*` (`router/portfolio.router.ts`, `portfolio/`), the seven reads
-//! of the person's own holdings. Every call is read only and self only: the owner is the verified principal and no
-//! input names anyone else.
-//!
-//! - `valuation`: the one total-value rule and the holdings projection.
-//! - `allocation`: the priced holdings by class and by available / locked.
-//! - `candles`: svc-trade's public candles and the close at a moment.
-//! - `history`: value over time, holdings change, their grid, and svc-ledger's `holdingsHistory`.
-//! - `tickers`: svc-trade's public tickers and markets.
-//! - `service`: `PortfolioService` over its ports.
-//!
-//! Every call but `balanceEntries` answers through the main router's guard (`guard`); `balanceEntries` answers through
-//! the activity feed's own mapping (`activityFailure`).
-
 pub mod allocation;
 pub mod candles;
 pub mod history;
@@ -39,9 +25,6 @@ use service::{
     EntriesInput, Fail, FeeReads, Named, PartnerHoldings, Service, SpaceLister, SummaryInput,
 };
 
-/// What the door holds for this part (`index.ts`'s `portfolio` options): svc-trade's tickers and candles, and
-/// svc-ledger's holdings history. The balances and the asset registry are svc-ledger's reads slice `spaces` holds;
-/// the entries behind a balance read `historyPage` through the slice's `entry_pages`.
 pub struct Wiring {
     pub tickers: Box<dyn tickers::TickerSource>,
     pub history: Box<dyn history::HoldingsHistory>,
@@ -49,7 +32,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// Nothing wired: every price, history and candle read fails, as an unreachable source would.
     pub fn none() -> Wiring {
         Wiring {
             tickers: Box::new(tickers::NoTickers),
@@ -59,8 +41,6 @@ impl Wiring {
     }
 }
 
-/// This part's wiring from the environment: `httpTickerSource` and `httpCloseSeries` at `TRADE_URL`,
-/// `createLedgerHoldingsHistory` at `LEDGER_URL`, each signed or bounded as `index.ts` builds it.
 pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
     let trade = b.env.str("TRADE_URL").unwrap_or("http://localhost:4004");
     Ok(Wiring {
@@ -74,8 +54,6 @@ pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
     })
 }
 
-/// svc-bank's own Spaces (`SpaceService.namedSpaces`, `allNamedSpaces`): a funded archived Space's balance is the
-/// ledger's, or the partner's when it holds the person's money.
 struct StoreSpaces<'a> {
     store: &'a Store,
     money: &'a Money<'a>,
@@ -106,7 +84,6 @@ impl SpaceLister for StoreSpaces<'_> {
     }
 }
 
-/// The partner bank's figures and record for a person whose money it holds (#11940).
 struct PartnerHeld<'a>(&'a Money<'a>);
 
 impl PartnerHoldings for PartnerHeld<'_> {
@@ -122,8 +99,6 @@ impl PartnerHoldings for PartnerHeld<'_> {
     }
 }
 
-/// `PersonalPayService.feesFor`: a posted personal send the person is either side of charged no fee ("0"); svc-bank's
-/// own table, read as the TypeScript reads it.
 struct StoreFees<'a>(&'a Store);
 
 impl FeeReads for StoreFees<'_> {
@@ -156,7 +131,6 @@ fn text<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
     v.get(key).as_str()
 }
 
-/// `throwBankProcedure`'s status for the codes `balanceEntries` can meet; any other is `BAD_REQUEST`.
 fn procedure_status(code: &str) -> &'static str {
     match code {
         "portfolio.entries_do_not_sum" | "bank.activity_lookup_bounded" => "PRECONDITION_FAILED",
@@ -164,8 +138,6 @@ fn procedure_status(code: &str) -> &'static str {
     }
 }
 
-/// `activityFailure`, as `balanceEntries` meets it: a `BankError` as `throwBankProcedure` throws it (the operator's
-/// sentence and its code), the bounded lookup, the unavailable history, and anything else as the feed's opaque failure.
 fn activity_failure(f: Fail) -> TrpcError {
     const BOUNDED: &str = "Activity lookup stopped before the end of your history. Try again.";
     match f {
@@ -197,7 +169,6 @@ fn guard(r: Refusal) -> TrpcError {
     })
 }
 
-/// This part's answer to one of its calls; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
     let path = ctx.call.path;
     if !path.starts_with("portfolio.") {

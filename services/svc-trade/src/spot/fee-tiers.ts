@@ -47,7 +47,7 @@ export interface VipTrialRules {
 }
 
 /** The longest trial the owner may publish, in days. */
-export const VIP_TRIAL_MAX_DAYS = 366;
+const VIP_TRIAL_MAX_DAYS = 366;
 
 /**
  * One tier's row of the owner's benefits table. A null cell is not set, and the page says so: nothing is assumed. The
@@ -68,7 +68,7 @@ export interface FeeTierBenefits {
 const BENEFIT_KEYS = ['tierId', 'prioritySupport', 'vipPortal', 'ambassador', 'subAccountCap', 'withdrawalLimit24h'] as const;
 
 /** The days a snapshot looks back over. */
-export const TIER_VOLUME_DAYS = 30;
+const TIER_VOLUME_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 const SNAPSHOT_TIME = /^([01][0-9]|2[0-3]):([0-5][0-9])$/;
@@ -302,7 +302,7 @@ export function nextSnapshotInstant(program: FeeTierProgram, since: Date | null,
 }
 
 /** "2026-10-24T07:00Z": the minute of a snapshot, as its business key names it. */
-export const snapshotMinute = (instant: Date): string => `${instant.toISOString().slice(0, 16)}Z`;
+const snapshotMinute = (instant: Date): string => `${instant.toISOString().slice(0, 16)}Z`;
 
 /** The business key of one account's row in one snapshot: a re-run of the snapshot writes nothing new. */
 export const tierSnapshotKey = (instant: Date, userId: string): string => `tier-snapshot:${snapshotMinute(instant)}:${userId}`;

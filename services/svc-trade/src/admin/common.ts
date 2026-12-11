@@ -9,7 +9,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import type { Sql, TransactionSql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 
-export const OPERATOR_PERMISSION = 'admin:read' as const;
+const OPERATOR_PERMISSION = 'admin:read' as const;
 export const OPERATOR_WRITE_PERMISSION = 'admin:write' as const;
 
 export class TradeOpsError extends Error {
@@ -50,7 +50,7 @@ export function exactInteger(value: string, label: string): string {
   return trimmed;
 }
 
-export function canonicalJson(value: unknown): string {
+function canonicalJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
@@ -224,7 +224,7 @@ export function decodeCursor(cursor: string | null | undefined): { at: string; i
 }
 
 /** Spreadsheet formula injection: a cell that starts with = + - or @ is prefixed. */
-export function csvCell(value: string): string {
+function csvCell(value: string): string {
   const neutral = /^[=+\-@]/.test(value) ? `'${value}` : value;
   if (/[",\n\r]/.test(neutral)) return `"${neutral.replaceAll('"', '""')}"`;
   return neutral;
@@ -245,14 +245,6 @@ export function readExportCap(): number | null {
 export function readExportSigningKey(): string | null {
   const raw = process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY?.trim() ?? '';
   return raw === '' ? null : raw;
-}
-
-export function reconcileJobsEnabled(): boolean {
-  const raw = process.env.TRADE_RECONCILE_JOBS_ENABLED;
-  if (typeof raw !== 'string') return false;
-  const text = raw.trim().toLowerCase();
-  if (text === '') return false;
-  return text === '1' || text === 'true' || text === 'on' || text === 'yes';
 }
 
 const EXPORT_TTL_SECONDS = 120;

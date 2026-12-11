@@ -72,7 +72,7 @@ export interface RiskAgreementStore {
   recordAcceptance(row: AgreementAcceptance): Promise<{ acceptance: AgreementAcceptance; created: boolean }>;
 }
 
-export class AgreementError extends Error {
+class AgreementError extends Error {
   readonly status: number;
 
   constructor(
@@ -89,7 +89,7 @@ export class AgreementError extends Error {
 }
 
 /** The text a region is shown, or the typed refusal that says why there is none. */
-export function resolveAgreementText(
+function resolveAgreementText(
   version: AgreementVersion | null,
   kind: AgreementKind,
   region: string | null,

@@ -18,9 +18,6 @@ type PlaceWithTrail = PlaceOrderInput & {
   mark?: Amount | null;
 };
 
-export const TRAIL_MISSING = 'missing_trail' as const;
-export const MARK_MISSING = 'missing_mark' as const;
-
 function wantsTrailing(rec: Record<string, unknown>): boolean {
   return rec.trail !== undefined;
 }
@@ -35,14 +32,14 @@ function readMark(rec: { readonly mark?: Amount | null }): Amount | null {
   return null;
 }
 
-export function trailRefuse(trail: Amount | null): TradeError | null {
+function trailRefuse(trail: Amount | null): TradeError | null {
   if (trail === null || trail <= (0n as Amount)) {
     return new TradeError('a trailing stop requires a trail; trade does not invent a distance', 'trade.missing_trail');
   }
   return null;
 }
 
-export function markRefuse(mark: Amount | null): TradeError | null {
+function markRefuse(mark: Amount | null): TradeError | null {
   if (mark === null || mark <= (0n as Amount)) {
     return new TradeError('a trailing stop walks with the mark; trade does not invent a mark', 'trade.missing_mark');
   }

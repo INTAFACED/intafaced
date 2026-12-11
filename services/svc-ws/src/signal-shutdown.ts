@@ -28,7 +28,7 @@ const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 
-export async function runSignalShutdown(steps: SignalShutdownSteps, exit: (code: number) => void, reason: string): Promise<void> {
+async function runSignalShutdown(steps: SignalShutdownSteps, exit: (code: number) => void, reason: string): Promise<void> {
   try {
     steps.disable();
     steps.stopPoller();

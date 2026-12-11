@@ -29,23 +29,14 @@ import { venueFeeShareFundKey, venueFeeShareOweKey } from './venue-fee-share.js'
  */
 
 /** The reconcile windows finance chooses from. There is no default: a blank window refuses. */
-export const SETTLEMENT_WINDOWS = { '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000, '30d': 30 * 24 * 3_600_000 } as const;
+const SETTLEMENT_WINDOWS = { '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000, '30d': 30 * 24 * 3_600_000 } as const;
 export type SettlementWindow = keyof typeof SETTLEMENT_WINDOWS;
 
 /** The newest shares the oversight lists at once. */
-export const SETTLEMENT_LIST_LIMIT = 200;
+const SETTLEMENT_LIST_LIMIT = 200;
 
 export type SettlementHeldReason =
   'settle_unfinished' | 'ledger_post_missing' | 'ledger_amount_differs' | 'venue_not_reported' | 'venue_fee_differs';
-
-/** The words a held row shows for each reason. */
-export const HELD_REASON_TEXT: Record<SettlementHeldReason, string> = {
-  settle_unfinished: 'The settle started and did not finish, so nothing is owed on it.',
-  ledger_post_missing: 'The ledger has no post under the key.',
-  ledger_amount_differs: 'The ledger post is a different amount from the share.',
-  venue_not_reported: 'The venue reports no builder fee for this fill.',
-  venue_fee_differs: 'The venue reports a different builder fee from the fee the share is of.',
-};
 
 export interface StoredShareRow {
   readonly followId: string;
@@ -177,7 +168,7 @@ export interface SettlementCounts {
   readonly byReason: Readonly<Record<SettlementHeldReason, number>>;
 }
 
-export function countSettlements(rows: readonly SettlementRow[]): SettlementCounts {
+function countSettlements(rows: readonly SettlementRow[]): SettlementCounts {
   const byReason: Record<SettlementHeldReason, number> = {
     settle_unfinished: 0,
     ledger_post_missing: 0,

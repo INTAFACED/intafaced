@@ -9,7 +9,7 @@ import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
 import type { ClosureBalance, ClosureBlocker, ClosureCheckResult } from '../closure/closure-client.js';
 
-export const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
+const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export type SubAccountDeleteCode =

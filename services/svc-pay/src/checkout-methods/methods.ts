@@ -36,7 +36,7 @@ interface MethodsRow {
  * not read (a method the catalogue no longer has, a repeat, a bad amount) is not guessed at: the default stands in its
  * place, which offers only what the platform can take.
  */
-export function savedRules(raw: unknown): CheckoutMethodRule[] | null {
+function savedRules(raw: unknown): CheckoutMethodRule[] | null {
   if (!Array.isArray(raw)) return null;
   const rules: CheckoutMethodRule[] = [];
   for (const item of raw) {
@@ -58,7 +58,7 @@ async function savedRulesOf(sql: Sql, merchantId: string): Promise<CheckoutMetho
 }
 
 /** The rules a business's checkout runs on: its saved ones, or the default. */
-export async function rulesOf(sql: Sql, merchantId: string, rails: MethodRails): Promise<CheckoutMethodRule[]> {
+async function rulesOf(sql: Sql, merchantId: string, rails: MethodRails): Promise<CheckoutMethodRule[]> {
   return (await savedRulesOf(sql, merchantId)) ?? defaultRules(rails);
 }
 

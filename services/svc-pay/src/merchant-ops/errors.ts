@@ -29,8 +29,6 @@ const TRPC_CODE = {
   unavailable: 'SERVICE_UNAVAILABLE',
 } as const satisfies Record<MerchantOpsErrorKind, string>;
 
-export const notFound = (code: `pay.${string}`) => new MerchantOpsError(code, 'not_found');
-
 /** Run a service call and turn its typed refusal into the tRPC error the wire carries. */
 export async function wrapOps<T>(fn: () => Promise<T> | T): Promise<T> {
   try {

@@ -9,10 +9,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { CopyError } from './errors.js';
 import type { CopyFollow } from './follows.js';
 
-export const COPY_SESSION_KEY_MISSING_RESIDUAL =
+const COPY_SESSION_KEY_MISSING_RESIDUAL =
   'copy.placeMirror needs a granted unrevoked auto-mirror session-key — hashed at rest; never invent a key';
 
-export const COPY_SESSION_KEY_REVOKED_RESIDUAL = 'copy auto-mirror session-key is revoked — place refuses; follow may remain';
+const COPY_SESSION_KEY_REVOKED_RESIDUAL = 'copy auto-mirror session-key is revoked — place refuses; follow may remain';
 
 export type StoredCopySessionKey = {
   readonly id: string;
@@ -55,10 +55,6 @@ export function overlayFollowSessionKey(follow: CopyFollow): CopyFollow {
 
 export function dropFollowSessionKey(followId: string): void {
   copySessionKeyByFollow.delete(followId);
-}
-
-export function peekFollowSessionKey(followId: string): StoredCopySessionKey | undefined {
-  return copySessionKeyByFollow.get(followId);
 }
 
 /** Place gate: follow must carry an unrevoked hashed grant. Raw is never re-read. */

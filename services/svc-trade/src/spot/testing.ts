@@ -17,9 +17,7 @@ import type {
 } from './matching-client.js';
 import { massCancelSessionRefuse, readSessionId } from './matching-client.js';
 import type { RankPerksSource } from './rank-perks.js';
-import type { SubAccountOwnershipSource } from './sub-account-ownership.js';
 import type { EmailProofSource } from './email-proof.js';
-import type { SubAccountOwnership } from '@intafaced/contracts';
 import { TradeError } from './types.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import type { Market } from './types.js';
@@ -544,49 +542,6 @@ export class CancelTimeoutMatching extends StubMatching {
   }
 }
 
-/** An engine that cannot be reached. Used to test the indeterminate-submit branch. */
-export class UnreachableMatching implements MatchingClient {
-  readonly submitted: EngineSubmitRequest[] = [];
-
-  async submit(_marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
-    this.submitted.push(request);
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async cancel(_marketId: string, orderId: string): Promise<EngineCancelResult> {
-    // A cancel for an order the engine never took.
-    return { cancelled: false, orderId, sequence: null, cancellation: null };
-  }
-
-  async massCancel(_marketId: string, _request: EngineMassCancelRequest): Promise<EngineMassCancelResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async amend(_marketId: string, _orderId: string, _request: EngineAmendRequest): Promise<EngineAmendResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async depth(): Promise<EngineDepth> {
-    return { bids: [], asks: [], sequence: 0 };
-  }
-
-  async listOrders(_marketId: string): Promise<import('./matching-client.js').EngineLiveOrders> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async listMarkets(): Promise<import('./matching-client.js').EngineMarketList> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async reconcile(): Promise<import('./matching-client.js').ReconcileReport> {
-    throw new Error('svc-matching is unreachable');
-  }
-
-  async markTrailingStops(): Promise<import('./matching-client.js').EngineMarkResult> {
-    throw new Error('svc-matching is unreachable');
-  }
-}
-
 export class StubPerks implements RankPerksSource {
   readonly discounts = new Map<string, number>();
   /** Set to make the perk source fail, exercising the fail-closed branch. */
@@ -595,28 +550,6 @@ export class StubPerks implements RankPerksSource {
   async perksOf(userId: string): Promise<RankPerks> {
     if (this.unavailable) throw new Error('svc-identity is unreachable');
     return { ...BASE_PERKS, feeDiscountBps: this.discounts.get(userId) ?? 0 };
-  }
-}
-
-/** Scriptable identity S2S for sub-account ownership on placeOrder. */
-export class StubSubAccounts implements SubAccountOwnershipSource {
-  readonly rows = new Map<string, SubAccountOwnership>();
-  /** When true, get() throws the same fail-closed code as a down identity. */
-  unavailable = false;
-  /** Observed lookups — proves the gate runs before hold. */
-  readonly lookedUp: string[] = [];
-
-  seed(row: SubAccountOwnership): this {
-    this.rows.set(row.id, row);
-    return this;
-  }
-
-  async get(subAccountId: string): Promise<SubAccountOwnership | null> {
-    this.lookedUp.push(subAccountId);
-    if (this.unavailable) {
-      throw new TradeError('svc-identity is unreachable', 'trade.sub_account_unavailable');
-    }
-    return this.rows.get(subAccountId) ?? null;
   }
 }
 

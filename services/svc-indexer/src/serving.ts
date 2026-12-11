@@ -14,7 +14,7 @@ import { userCopy } from './user-copy.js';
  * Transient mid-read races (`indexer.parent_unlink`) stay off this list:
  * the last canonical projection is still the last block we actually read.
  */
-export const SERVING_REFUSE_CODES = new Set([
+const SERVING_REFUSE_CODES = new Set([
   'indexer.chain_not_configured',
   'indexer.venue_unset',
   'indexer.chain_unreachable',

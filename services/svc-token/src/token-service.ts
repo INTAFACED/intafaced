@@ -348,7 +348,7 @@ export function assertStakesListLimit(limit: number | undefined): number {
 }
 
 /** Page size for owner history reads. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertHistoryListLimit(limit: number | undefined): number {
+function assertHistoryListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new TokenError('History list limit is unset', 'token.history_list_limit_unset');
   }
@@ -360,7 +360,7 @@ export function assertHistoryListLimit(limit: number | undefined): number {
 }
 
 /** How many epochs `emissionSchedule` projects. Blank refuses. Never invent a length. */
-export function assertEmissionScheduleCount(count: number | undefined): number {
+function assertEmissionScheduleCount(count: number | undefined): number {
   if (count === undefined || typeof count !== 'number' || !Number.isFinite(count)) {
     throw new TokenError('Emission schedule length is unset', 'token.emission_schedule_count_unset');
   }
@@ -379,11 +379,11 @@ export interface HistoryCursor {
 }
 
 /** Opaque keyset cursor. `at` is the database microsecond timestamp, not a JS Date. */
-export function encodeHistoryCursor(at: string, key: string): string {
+function encodeHistoryCursor(at: string, key: string): string {
   return Buffer.from(JSON.stringify({ v: 1, at, key }), 'utf8').toString('base64url');
 }
 
-export function decodeHistoryCursor(raw: string): HistoryCursor {
+function decodeHistoryCursor(raw: string): HistoryCursor {
   if (raw.length < 1 || raw.length > 512 || !/^[A-Za-z0-9_-]+$/.test(raw)) {
     throw new TokenError('History cursor is not valid', 'token.history_cursor_invalid');
   }
@@ -643,7 +643,7 @@ export interface TokenServiceOptions {
 }
 
 /** One day. Epoch length is owner-decided (2026-10-14); reward / cap / halving stay unset. */
-export const DEFAULT_EMISSION_EPOCH_MS = 86_400_000;
+const DEFAULT_EMISSION_EPOCH_MS = 86_400_000;
 
 /** "1d 2h 3m 4s" — whole units, largest non-zero first, for refusal copy. */
 function describeDuration(ms: number): string {

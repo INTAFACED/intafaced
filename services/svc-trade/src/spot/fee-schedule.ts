@@ -474,7 +474,7 @@ export interface PublicFeeGroup {
 }
 
 /** The flat schedule's one group: every listed market at the regular tier. */
-export const FLAT_PAIR_GROUP = 'all' as const;
+const FLAT_PAIR_GROUP = 'all' as const;
 
 /**
  * The published spot schedule by pair group and tier, for the public fee page and the fee API.

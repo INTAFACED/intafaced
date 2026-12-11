@@ -21,7 +21,7 @@ export interface OptionsDoorConfig {
   readonly jobsEnabled?: boolean;
 }
 
-export function optionsDoorCode(config: OptionsDoorConfig): OptionsDoorRefusal['code'] {
+function optionsDoorCode(config: OptionsDoorConfig): OptionsDoorRefusal['code'] {
   if (config.settlementAssetLaw.trim().length === 0) return OPTIONS_SETTLEMENT_LAW_UNSET;
   if (config.settlementFixing.trim().length === 0) return OPTIONS_FIXING_UNCONFIGURED;
   return TRADE_OPTIONS_MODEL_UNSET;

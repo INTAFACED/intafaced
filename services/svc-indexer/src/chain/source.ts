@@ -249,14 +249,14 @@ export class ChainDataError extends Error {
 const HASH_RE = /^0x[0-9a-f]{64}$/;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
-export function assertBlockHash(value: string, what: string): BlockHash {
+function assertBlockHash(value: string, what: string): BlockHash {
   if (!HASH_RE.test(value)) {
     throw new ChainDataError(`${what} must be 0x + 64 lowercase hex, got "${value}"`, 'indexer.bad_hash');
   }
   return value;
 }
 
-export function assertAddress(value: string, what: string): string {
+function assertAddress(value: string, what: string): string {
   if (!ADDRESS_RE.test(value)) {
     throw new ChainDataError(`${what} must be a 20-byte hex address, got "${value}"`, 'indexer.bad_address');
   }

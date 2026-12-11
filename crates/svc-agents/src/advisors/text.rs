@@ -1,14 +1,7 @@
-//! The advisors' text checks, as their JavaScript patterns read text. Each pattern carries the `i` flag and only ASCII
-//! letters, and JavaScript folds no other character onto ASCII, so the text is compared ASCII-lowercased. `\b` and
-//! `\w` are ASCII (`[A-Za-z0-9_]`); `\s` is JavaScript's white space. The kit's matcher reads no flags, so each
-//! pattern is written out here once, and its test cases are the TypeScript's.
-
-/// `\w`.
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// `\s`: JavaScript's WhiteSpace and LineTerminator.
 pub fn js_space(c: char) -> bool {
     matches!(
         c,
@@ -27,8 +20,6 @@ fn lower(text: &str) -> Vec<char> {
     text.chars().map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// Where `pattern` matches `text` from `at`, or none. In `pattern`, `+` is `\s+` and `|` is `[- ]`; every other
-/// character is itself.
 fn literal_at(text: &[char], at: usize, pattern: &str) -> Option<usize> {
     let mut i = at;
     for p in pattern.chars() {
@@ -59,8 +50,6 @@ fn literal_at(text: &[char], at: usize, pattern: &str) -> Option<usize> {
     Some(i)
 }
 
-/// `/\b(a|b|...)\b/i`, each alternative starting and ending with a word character: one alternative matches at a word
-/// start and ends at a word end.
 fn bounded(text: &str, alternatives: &[&str]) -> bool {
     let t = lower(text);
     (0..t.len()).any(|i| {
@@ -72,7 +61,6 @@ fn bounded(text: &str, alternatives: &[&str]) -> bool {
     })
 }
 
-/// `grounded-session.ts` `POSITION_ASK`.
 pub fn position_ask(ask: &str) -> bool {
     bounded(
         ask,
@@ -89,7 +77,6 @@ pub fn position_ask(ask: &str) -> bool {
     )
 }
 
-/// `coach-run.ts` `OWN_HOLDINGS_ASK`: `/\bmy\s+(positions?|holdings?|portfolio|pnl|balances?|account|trades?)\b/i`.
 pub fn asks_about_own_holdings(question: &str) -> bool {
     bounded(
         question,
@@ -109,7 +96,6 @@ pub fn asks_about_own_holdings(question: &str) -> bool {
     )
 }
 
-/// `/\d+(\.\d+)?\s*%\s*(a|an|per|each|every)\s*(day|week|month|year)\b/i`.
 fn rate_promise(text: &str) -> bool {
     let t = lower(text);
     let spaces = |mut i: usize| {
@@ -129,7 +115,6 @@ fn rate_promise(text: &str) -> bool {
             })
         })
     };
-    // From each digit: every split of the number (`\d+` backtracks, the fraction is optional), then `%`.
     (0..t.len()).any(|start| {
         let mut ends = Vec::new();
         let mut i = start;
@@ -151,7 +136,6 @@ fn rate_promise(text: &str) -> bool {
     })
 }
 
-/// `coach-run.ts` `asksForAdvice`: any of `ADVICE_ASK`.
 pub fn asks_for_advice(question: &str) -> bool {
     bounded(
         question,
@@ -190,10 +174,7 @@ pub fn asks_for_advice(question: &str) -> bool {
         )
 }
 
-/// `campaign-proposal.ts` `RETURNS_CLAIM`:
-/// `/\b(roi|apy|apr|p&l|pnl|returns?-ranked|guaranteed returns?|profit[- ]share|curve[- ]fit|backtested returns?)\b/i`.
 pub fn returns_claim(text: &str) -> bool {
-    // A literal space is one space: written here as `[- ]`'s space alone.
     let t = lower(text);
     let alts: [&str; 15] = [
         "roi",
@@ -223,7 +204,6 @@ pub fn returns_claim(text: &str) -> bool {
     })
 }
 
-/// `literal_at`, with `\u{0}` for exactly one space.
 fn literal_spaced(text: &[char], at: usize, pattern: &str) -> Option<usize> {
     let mut i = at;
     for p in pattern.split('\u{0}').enumerate() {

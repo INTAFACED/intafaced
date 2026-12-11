@@ -60,7 +60,7 @@ export interface AlgoRestDeps {
 }
 
 /** The reference's algo kinds no engine runs yet: each refuses by name. */
-export const ALGO_API_KINDS_NOT_BUILT = ['trigger', 'oco', 'conditional', 'trailing'] as const;
+const ALGO_API_KINDS_NOT_BUILT = ['trigger', 'oco', 'conditional', 'trailing'] as const;
 
 const listQuery = z.object({
   status: z.string().max(32).optional(),

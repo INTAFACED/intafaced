@@ -25,7 +25,7 @@ export function collectionMethodOf(path: string): CollectionMethod {
  * every other blocker uses. The PayError code stays `pay.mandate_rail_absent`,
  * the one the card path already refuses with.
  */
-export class NotLiveCardRefusal extends PayError {
+class NotLiveCardRefusal extends PayError {
   readonly blockers = [{ code: 'rail.card' }] as const;
   constructor() {
     super('Card charging is not connected yet. The collection method was not changed.', 'pay.mandate_rail_absent', {

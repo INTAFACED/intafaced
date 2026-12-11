@@ -3,7 +3,7 @@ import type { Sql } from 'postgres';
 import { MiningError } from './errors.js';
 
 /** The miner door refuses a missing, unissued or wrong secret with this one code, so it never says which. */
-export const STRATUM_SECRET_INVALID = 'mining.stratum_secret_invalid';
+const STRATUM_SECRET_INVALID = 'mining.stratum_secret_invalid';
 
 /** A secret as the room shows it: a fixed prefix and 32 random bytes, base64url. */
 const SECRET = /^msk_[A-Za-z0-9_-]{43}$/;
