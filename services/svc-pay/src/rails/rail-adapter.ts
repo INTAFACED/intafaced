@@ -177,7 +177,7 @@ export interface RailVoidRequest {
   readonly voidId?: string;
 }
 
-export const RAIL_DISPUTE_STATUSES = ['opened', 'evidence_required', 'under_review', 'won', 'lost', 'accepted', 'expired'] as const;
+const RAIL_DISPUTE_STATUSES = ['opened', 'evidence_required', 'under_review', 'won', 'lost', 'accepted', 'expired'] as const;
 export type RailDisputeStatus = (typeof RAIL_DISPUTE_STATUSES)[number];
 
 export interface RailDispute {
@@ -234,82 +234,6 @@ export interface RailFxQuote {
   readonly rateScaled: Amount;
   readonly quotedAt: Date;
   readonly expiresAt: Date;
-}
-
-export class RailOperationUnsupportedError extends Error {
-  readonly code = 'pay.rail_operation_unsupported';
-
-  constructor(
-    readonly railId: string,
-    readonly operation: RailCapability,
-    readonly declared: readonly RailCapability[],
-  ) {
-    super(
-      `Rail "${railId}" cannot ${operation}. NOTHING WAS ATTEMPTED and nothing needs unwinding.\n\n` +
-        `Declared capabilities: ${declared.join(', ') || '(none)'}\n\n` +
-        `This is not a decline. A decline is a real answer from a real counterparty and it arrives ` +
-        `as a RailResult with ok: false, so a caller can retry it, route around it, or tell the ` +
-        `merchant what the issuer said. This is the absence of an implementation, and it is thrown ` +
-        `precisely so no caller can mistake it for the former — an execution port that answers ` +
-        `plausibly while doing nothing reports movements that never happened.\n\n` +
-        `IF THE RAIL SHOULD BE ABLE TO DO THIS: the adapter must both declare "${operation}" in its ` +
-        `capabilities AND implement the corresponding method, then pass the conformance kit ` +
-        `(services/svc-pay/src/rails/conformance.ts). Declaring without implementing is caught here ` +
-        `rather than at the call site, because "declared but missing" is a half-finished deployment ` +
-        `and it must read like one.\n\n` +
-        `IF NO RAIL HERE CAN DO THIS: for card operations — partial capture, void, 3DS/SCA, disputes ` +
-        `— the missing piece is a sponsor bank and an acquiring BIN. §13 lists that as socket ` +
-        `"psp-partners" because it is a commercial relationship, not code: no library closes it, and ` +
-        `the 2026-08-04 ADR settled that an orchestrator does not either.`,
-    );
-    this.name = 'RailOperationUnsupportedError';
-  }
-}
-
-export function requireRailOperation(adapter: RailAdapter, operation: RailCapability, method: keyof RailAdapter): void {
-  if (!supports(adapter, operation) || typeof adapter[method] !== 'function') {
-    throw new RailOperationUnsupportedError(adapter.id, operation, adapter.capabilities);
-  }
-}
-
-export async function capturePartial(adapter: RailAdapter, request: RailCaptureRequest): Promise<RailResult> {
-  requireRailOperation(adapter, 'capture.partial', 'capturePartial');
-  return adapter.capturePartial!(request);
-}
-
-export async function voidAuthorization(adapter: RailAdapter, request: RailVoidRequest): Promise<RailResult> {
-  requireRailOperation(adapter, 'void', 'voidAuthorization');
-  return adapter.voidAuthorization!(request);
-}
-
-export async function fetchDispute(adapter: RailAdapter, disputeId: string): Promise<RailDispute | null> {
-  requireRailOperation(adapter, 'dispute', 'fetchDispute');
-  return adapter.fetchDispute!(disputeId);
-}
-
-export async function submitDisputeEvidence(adapter: RailAdapter, evidence: RailDisputeEvidence): Promise<RailDispute> {
-  requireRailOperation(adapter, 'dispute', 'submitDisputeEvidence');
-  return adapter.submitDisputeEvidence!(evidence);
-}
-
-export async function acceptDispute(adapter: RailAdapter, disputeId: string): Promise<RailDispute> {
-  requireRailOperation(adapter, 'dispute', 'acceptDispute');
-  return adapter.acceptDispute!(disputeId);
-}
-
-export async function createMandate(adapter: RailAdapter, request: RailMandateRequest): Promise<RailMandate> {
-  requireRailOperation(adapter, 'mandate', 'createMandate');
-  return adapter.createMandate!(request);
-}
-
-export async function revokeMandate(adapter: RailAdapter, mandateRef: string): Promise<RailMandate> {
-  requireRailOperation(adapter, 'mandate', 'revokeMandate');
-  return adapter.revokeMandate!(mandateRef);
-}
-
-export async function quoteFx(adapter: RailAdapter, request: RailFxQuoteRequest): Promise<RailFxQuote> {
-  requireRailOperation(adapter, 'fx', 'quoteFx');
-  return adapter.quoteFx!(request);
 }
 
 export type PartnerNotKnown = { readonly known: false };
@@ -398,10 +322,6 @@ export function isSandbox(adapter: RailAdapter): boolean {
   return adapter.mode === 'sandbox';
 }
 
-export function isAbsent(adapter: RailAdapter): boolean {
-  return adapter.mode === 'absent';
-}
-
 export const VALUE_LEAVING_CAPABILITIES: readonly RailCapability[] = ['payout', 'refund'];
 
 export const RAIL_HEALTH_MAX_STALENESS_MS = 30_000;
@@ -428,11 +348,7 @@ export function railReasonCode(reason: string): string {
   return 'rail.unhealthy';
 }
 
-export function railUnusableReason(
-  adapter: RailAdapter,
-  now: Date = new Date(),
-  maxStalenessMs = RAIL_HEALTH_MAX_STALENESS_MS,
-): string | null {
+function railUnusableReason(adapter: RailAdapter, now: Date = new Date(), maxStalenessMs = RAIL_HEALTH_MAX_STALENESS_MS): string | null {
   const health = adapter.health();
   const ageMs = now.getTime() - health.lastUpdate.getTime();
   if (Number.isFinite(ageMs) && ageMs > maxStalenessMs) return railHealthStaleReason(ageMs);

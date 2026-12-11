@@ -355,15 +355,6 @@ function reapDecision(
   return { reaped: false };
 }
 
-export function shouldReapDelivery(
-  record: Pick<DeliveryRecord, 'status' | 'attempts' | 'leaseUntil' | 'updatedAt'>,
-  maxAttempts: number,
-  now: Date,
-  stuckGraceMs: number = STUCK_PENDING_GRACE_MS,
-): boolean {
-  return reapDecision(record, maxAttempts, now, stuckGraceMs).reaped;
-}
-
 export class MemoryTargetStore implements TargetStore {
   private readonly rows = new Map<string, ChannelTarget & { verifyTokenHash: string | null; verifyExpiresAt: Date | null }>();
 

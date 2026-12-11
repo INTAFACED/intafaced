@@ -1,6 +1,6 @@
 /*
  * The way in and help family's parts (project-state design/new-look/app-2026-12-11/system/app/parts-wayin.css, #15110):
- * Help and its answers. Built only from --app- tokens, like parts.css; load after it. A raw number is a layout fact.
+ * Help and its answers. Built only from --app- tokens, like parts.css; load after it and parts-shared.css (fields, notes and links are there). A raw number is a layout fact.
  */
 
 /* ── a screen's columns: one on a phone; eight and four of twelve on a laptop ── */
@@ -16,50 +16,6 @@
   min-inline-size: 0;
 }
 
-/* ── a field: its label, the box and a quiet line under it ── */
-.app-field {
-  display: grid;
-  gap: 6px;
-  min-inline-size: 0;
-  align-content: start;
-}
-.app-field__k {
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-}
-.app-field__in {
-  min-block-size: var(--app-field-h);
-  inline-size: 100%;
-  padding: 0 var(--app-sp-3);
-  border: 0;
-  border-radius: var(--app-r-field);
-  background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
-  outline: none;
-  font-size: var(--app-t-body);
-  line-height: var(--app-lh-body);
-  color: var(--app-text-1);
-  transition: box-shadow var(--app-m-quick) var(--app-ease);
-}
-select.app-field__in {
-  appearance: none;
-  cursor: pointer;
-}
-.app-field__in::placeholder {
-  color: var(--app-text-3);
-}
-.app-field__in:hover {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
-}
-.app-field__in:focus {
-  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control);
-}
-.app-field__hint {
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-3);
-}
 .app-inline {
   display: flex;
   align-items: end;
@@ -72,26 +28,6 @@ select.app-field__in {
   display: flex;
   flex-wrap: wrap;
   gap: var(--app-sp-2);
-}
-
-/* ── a notice inside a panel: what happened, in words ── */
-.app-note {
-  display: grid;
-  gap: var(--app-sp-1);
-  padding: var(--app-sp-3);
-  border-radius: var(--app-r-field);
-  background: var(--app-e0);
-  box-shadow: var(--app-e-sunk);
-  font-size: var(--app-t-label);
-  line-height: var(--app-lh-label);
-  color: var(--app-text-2);
-}
-.app-note p {
-  margin: 0;
-}
-.app-note--quiet {
-  background: transparent;
-  box-shadow: var(--app-hair-inset);
 }
 
 /* ── the one designed empty or refused state: its mark, a title, a line, its keys ── */
@@ -221,16 +157,6 @@ select.app-field__in {
   font-size: var(--app-t-label);
   color: var(--app-text-2);
 }
-.app-link {
-  color: var(--app-text-1);
-  font-weight: var(--app-w-body);
-  text-decoration: underline;
-  text-decoration-color: var(--app-line-2);
-  text-underline-offset: 3px;
-}
-.app-link:hover {
-  text-decoration-color: currentColor;
-}
 .app-art__words {
   display: grid;
   gap: var(--app-sp-3);
@@ -347,4 +273,9 @@ select.app-field__in {
 }
 .app-pre-line {
   white-space: pre-line;
+}
+/* a key held while its field has nothing to judge: shown, not pressable (a hidden one would read as missing) */
+.app-key[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: not-allowed;
 }

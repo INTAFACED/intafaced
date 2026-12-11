@@ -45,6 +45,8 @@
     },
     "./app/app.css": "./src/app/app.css",
     "./app/parts.css": "./src/app/components/parts.css",
+    "./app/parts-shared.css": "./src/app/components/parts-shared.css",
+    "./app/parts-money.css": "./src/app/components/parts-money.css",
     "./app/parts-wayin.css": "./src/app/components/parts-wayin.css"
   },
   "scripts": {

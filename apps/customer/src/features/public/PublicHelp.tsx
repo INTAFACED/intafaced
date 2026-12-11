@@ -2,12 +2,13 @@
 // volt-room: /helpdetail
 // volt-room: /help/mule-policy
 // volt-room: /help/official-channels
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
-import { DeadEnd, Field, Icon, Key, Panel, SelectBox } from '@intafaced/ui/app';
+import { DeadEnd, FIELD_INPUT, Field, Icon, Key, Panel } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { useLocation } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
@@ -56,7 +57,9 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
   const selection = at ? ({ kind: 'browse' } as const) : helpSelection(location.pathname, location.search);
   const mounted = useMounted(),
     heading = useRef<HTMLHeadingElement | null>(null),
-    part = useRef<HTMLHeadingElement | null>(null);
+    part = useRef<HTMLHeadingElement | null>(null),
+    searchId = useId(),
+    languageId = useId();
   useFocusStep([at], () => part.current);
   const [query, setQuery] = useState({ actor, text: '' }),
     [submitted, setSubmitted] = useState({ actor, text: '' });
@@ -249,13 +252,21 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
           <p>{published(article)} </p>
           {offered && reading && (
             <>
-              <SelectBox
-                label={t('articleLanguage')}
-                name="help-language"
-                value={reading}
-                onChange={(code) => setPicked({ id: article.id, code })}
-                options={offered.map((row) => ({ value: row.code, label: languageName(row.code, row.code), lang: row.code }))}
-              />
+              <Field label={t('articleLanguage')} htmlFor={languageId}>
+                <select
+                  id={languageId}
+                  className={FIELD_INPUT}
+                  name="help-language"
+                  value={reading}
+                  onChange={(event) => setPicked({ id: article.id, code: event.target.value })}
+                >
+                  {offered.map((row) => (
+                    <option key={row.code} value={row.code} lang={row.code}>
+                      {languageName(row.code, row.code)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
               {instead && (
                 <p role="status" data-testid="help-language-fallback">
                   {t('languageFallback', {
@@ -343,14 +354,18 @@ export function PublicHelp({ at }: { at?: HelpPart } = {}) {
         setSubmitted({ actor, text: queryText });
       }}
     >
-      <Field
-        label={t('searchLabel')}
-        name="help-search"
-        placeholder={t('searchPlaceholder')}
-        maxLength={200}
-        value={queryText}
-        onChange={(text) => setQuery({ actor, text })}
-      />
+      <Field label={t('searchLabel')} htmlFor={searchId}>
+        <input
+          id={searchId}
+          className={FIELD_INPUT}
+          type="text"
+          name="help-search"
+          placeholder={t('searchPlaceholder')}
+          maxLength={200}
+          value={queryText}
+          onChange={(event) => setQuery({ actor, text: event.target.value })}
+        />
+      </Field>
       <Key variant="grey" type="submit">
         {t('search')}
       </Key>

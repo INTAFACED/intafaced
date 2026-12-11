@@ -3,6 +3,7 @@ import { chatCopy, supportMailto, useSupportContact } from '../../more';
 import { contactCopy } from '../contact-copy';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 
 export function ContactSupport({ context = 'general' }: { context?: 'general' | 'recovery' }) {

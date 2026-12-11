@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { fmtUsd, refusalCopy } from '../deps';
 import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
-import { Amount, ErrorNote } from './parts';
+import { Amount, Card, ErrorNote, TableBox } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine } from './time-line';
 import { stamp } from '../../../../shared/time';
 import {
@@ -53,28 +53,30 @@ function ValueRows({ data, hidden, copy }: { data: BankValueOverTime; hidden: bo
   const { t } = copy;
   const { timeZone } = usePreferences();
   return (
-    <details>
+    <details className="app-pnl-points">
       <summary>{t('Value points table')}</summary>
-      <table data-testid="money-table" className="lt-table" aria-label={t('Value points table')}>
-        <thead>
-          <tr>
-            <th scope="col">{t('Pnl point time')}</th>
-            <th scope="col" data-align="end">
-              {t('Value point total')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.points.map((point) => (
-            <tr key={point.at} data-value-point={point.at} data-usd={point.valueUsd ?? 'missing'}>
-              <th scope="row">{stamp(point.at, timeZone)}</th>
-              <td data-label={t('Value point total')} data-align="end">
-                {point.valueUsd === null ? t('Pnl point missing') : <Amount value={fmtUsd(point.valueUsd)} hidden={hidden} />}
-              </td>
+      <TableBox>
+        <table data-testid="money-table" className="app-table" aria-label={t('Value points table')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('Pnl point time')}</th>
+              <th scope="col" data-align="end">
+                {t('Value point total')}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.points.map((point) => (
+              <tr key={point.at} data-value-point={point.at} data-usd={point.valueUsd ?? 'missing'}>
+                <th scope="row">{stamp(point.at, timeZone)}</th>
+                <td data-label={t('Value point total')} data-align="end">
+                  {point.valueUsd === null ? t('Pnl point missing') : <Amount value={fmtUsd(point.valueUsd)} hidden={hidden} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableBox>
     </details>
   );
 }
@@ -84,9 +86,9 @@ function ValueMissing({ data, copy }: { data: BankValueOverTime; copy: Copy }) {
   const missing = valueMissingOf(data.points);
   if (missing.count === 0) return null;
   return (
-    <div data-testid="money-note" className="lt-hint" data-label="value-missing" data-count={missing.count}>
-      <p>{t('Pnl missing points', { count: String(missing.count) })}</p>
-      <ul>
+    <div data-testid="money-note" data-label="value-missing" data-count={missing.count}>
+      <p className="app-pline">{t('Pnl missing points', { count: String(missing.count) })}</p>
+      <ul className="app-pnl-list">
         {missing.coins.map((assetId) => (
           <li key={assetId} data-asset={assetId} data-reason="no_price">
             {t('Missing no price', { asset: assetId })}
@@ -102,56 +104,52 @@ function BridgeCard({ result, hidden, copy }: { result: ValueRead; hidden: boole
   const { timeZone } = usePreferences();
   if (result.status !== 'ready') {
     return (
-      <section data-testid="money-card" aria-label={t('Bridge')}>
-        <header data-testid="money-card__head">
-          <h2>{t('Bridge')}</h2>
-        </header>
+      <Card label={t('Bridge')}>
         {result.note}
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Bridge rule')}
         </p>
-      </section>
+      </Card>
     );
   }
   const { data } = result;
   const { bridge } = data;
   return (
-    <section data-testid="money-card" aria-label={t('Bridge')}>
-      <header data-testid="money-card__head">
-        <h2>{t('Bridge')}</h2>
-      </header>
-      <p data-testid="money-note" className="lt-hint">
+    <Card label={t('Bridge')}>
+      <p data-testid="money-note" className="app-pline">
         {t('Bridge range', { from: stamp(data.from, timeZone), to: stamp(data.to, timeZone) })}
       </p>
-      <table data-testid="money-table" className="lt-table" data-bridge="value">
-        <tbody>
-          {BRIDGE_LEGS.map(({ leg, sign }) => {
-            const value = bridgeValue(bridge, leg);
-            const shown = signedLine(value, sign);
-            return (
-              <tr key={leg} data-leg={leg} data-usd={value ?? 'unknown'}>
-                <th scope="row">{t(LEG_COPY[leg])}</th>
-                <td data-align="end">
-                  {shown === null ? (
-                    t('Not known')
-                  ) : (
-                    <Amount value={fmtUsd(shown, { showPlus: sign !== 0 && leg !== 'opening' })} hidden={hidden} />
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <TableBox>
+        <table data-testid="money-table" className="app-table" data-bridge="value">
+          <tbody>
+            {BRIDGE_LEGS.map(({ leg, sign }) => {
+              const value = bridgeValue(bridge, leg);
+              const shown = signedLine(value, sign);
+              return (
+                <tr key={leg} data-leg={leg} data-usd={value ?? 'unknown'}>
+                  <th scope="row">{t(LEG_COPY[leg])}</th>
+                  <td data-align="end">
+                    {shown === null ? (
+                      t('Not known')
+                    ) : (
+                      <Amount value={fmtUsd(shown, { showPlus: sign !== 0 && leg !== 'opening' })} hidden={hidden} />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableBox>
       {bridge.missing.length > 0 ? (
-        <p data-testid="money-note" className="lt-hint" data-label="bridge-missing">
+        <p data-testid="money-note" className="app-pline" data-label="bridge-missing">
           {t('Bridge unknown', { assets: bridge.missing.map((item) => item.assetId).join(', ') })}
         </p>
       ) : null}
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Bridge rule')}
       </p>
-    </section>
+    </Card>
   );
 }
 
@@ -186,7 +184,7 @@ export function ValueOverTimeCards({
     read = {
       status: 'other',
       note: (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Range invalid')}
         </p>
       ),
@@ -195,13 +193,13 @@ export function ValueOverTimeCards({
     read = {
       status: 'other',
       note: (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Value all needs a start')}
         </p>
       ),
     };
   } else if (result.status === 'loading') {
-    read = { status: 'other', note: <Skeleton shape="chart" /> };
+    read = { status: 'other', note: <Skel rows={2} label={t('Value over time')} /> };
   } else if (result.status === 'error') {
     read = {
       status: 'other',
@@ -213,7 +211,7 @@ export function ValueOverTimeCards({
     read = {
       status: 'other',
       note: (
-        <p data-testid="money-note" className="lt-hint" data-refused={result.code}>
+        <p data-testid="money-note" className="app-pline" data-refused={result.code}>
           {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
         </p>
       ),
@@ -224,10 +222,7 @@ export function ValueOverTimeCards({
 
   return (
     <>
-      <section data-testid="money-card" aria-label={t('Value over time')}>
-        <header data-testid="money-card__head">
-          <h2>{t('Value over time')}</h2>
-        </header>
+      <Card label={t('Value over time')}>
         {picker ? <RangePicker key={search} search={search} offset={offset} copy={copy} /> : null}
         {read.status === 'ready' ? (
           <>
@@ -242,7 +237,7 @@ export function ValueOverTimeCards({
               copy={copy}
             />
             <ValueMissing data={read.data} copy={copy} />
-            <p data-testid="money-note" className="lt-hint" data-value-interval={read.data.interval}>
+            <p data-testid="money-note" className="app-pline" data-value-interval={read.data.interval}>
               {t(INTERVAL_COPY[read.data.interval])}
             </p>
             <ValueRows data={read.data} hidden={hidden} copy={copy} />
@@ -250,10 +245,10 @@ export function ValueOverTimeCards({
         ) : (
           read.note
         )}
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Value over time rule')}
         </p>
-      </section>
+      </Card>
       <BridgeCard result={read} hidden={hidden} copy={copy} />
     </>
   );

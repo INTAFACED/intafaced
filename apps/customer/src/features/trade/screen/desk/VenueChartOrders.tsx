@@ -40,7 +40,7 @@ const LIVE = new Set(['open', 'partially_filled']);
 const isLineOrder = (order: VenueOrder, symbol: string) =>
   order.symbol === symbol && order.type === 'limit' && LIVE.has(order.status) && !!order.venueClientOrderId && !order.trigger;
 
-export function chartOrderRefusal(market: VenueMarket, venueName: string, t: T): string | null {
+function chartOrderRefusal(market: VenueMarket, venueName: string, t: T): string | null {
   const at = { symbol: market.symbol, venue: venueName };
   if (market.status === 'halted') return t('Off halted', at);
   if (market.status === 'cancel_only') return t('Off cancel only', at);

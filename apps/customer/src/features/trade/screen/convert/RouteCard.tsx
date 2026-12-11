@@ -1,70 +1,78 @@
 import { useMemo, useState } from 'react';
-import { AssetIcon, Button } from '@intafaced/ui/lit';
-import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { Key } from '@intafaced/ui/app';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
+import { buyCopy } from '../buy/copy';
+import { typedDecimal } from '../kit-parts';
+import { AmountEntry, CoinMark, PickRow, SheetBody, SheetFrame, SheetHead, SheetLine, SheetNotice, TradeTabs } from '../sheet-parts';
 import { convertCopy } from './copy';
 import { useConvertRoute } from './use-pairs';
 
 export function RouteCard({ from, to }: { from: string; to: string }) {
   const { t } = convertCopy.useCopy();
+  const bt = buyCopy.useCopy().t;
   const { api } = useSession();
   const tools = useMemo(() => createToolApi(api), [api]);
   const route = useConvertRoute(tools, from, to);
   const [amount, setAmount] = useState('');
 
   return (
-    <section data-testid="cvt-card" className="lt-stack" aria-label={t('Convert')}>
-      <div data-testid="cvt-card__head" className="lt-toolbar">
-        <h2>{t('Convert')}</h2>
-      </div>
-      <div className="lt-stack">
-        <div className="lt-stack" data-testid="from-field">
-          <span className="lt-hint">{t('From')}</span>
-          <div className="lt-toolbar">
-            <span className="lt-toolbar">
-              <AssetIcon asset={from} size="md" />
-              <span>{from}</span>
-            </span>
-            <div className="lt-field">
-              <DecimalInput aria-label={t('Amount to convert')} value={amount} onValueChange={setAmount} precision={2} placeholder="0" />
-            </div>
+    <SheetFrame testId="cvt-card" label={t('Convert')}>
+      <SheetHead testId="cvt-card__head" title={bt('Trade')} />
+      <TradeTabs chosen="convert" label={bt('Buy or sell')} words={{ buy: bt('Buy'), sell: bt('Sell'), convert: t('Convert') }} />
+      <SheetBody>
+        <div className="app-stack" data-testid="from-field">
+          <div className="app-box lt-field">
+            <ul className="app-rows app-route">
+              <li>
+                <PickRow lead={<CoinMark asset={from} />} sub={t('From')} name={from} />
+              </li>
+            </ul>
+          </div>
+          <AmountEntry
+            label={t('Amount to convert')}
+            unit={from}
+            value={amount}
+            onChange={(raw) => {
+              const next = typedDecimal(raw, 2);
+              if (next !== null) setAmount(next);
+            }}
+          />
+        </div>
+        <div className="app-stack" data-testid="to-field">
+          <div className="app-box lt-field">
+            <ul className="app-rows app-route">
+              <li>
+                <PickRow lead={<CoinMark asset={to} />} sub={t('To')} name={to} />
+              </li>
+            </ul>
           </div>
         </div>
-        <div className="lt-stack" data-testid="to-field">
-          <span className="lt-hint">{t('To')}</span>
-          <div className="lt-toolbar">
-            <span className="lt-toolbar">
-              <AssetIcon asset={to} size="md" />
-              <span>{to}</span>
-            </span>
-          </div>
-        </div>
-      </div>
-      {route.status === 'loading' ? (
-        <p className="lt-hint" role="status">
-          {t('Route checking', { from, to })}
-        </p>
-      ) : null}
-      {route.status === 'refused' ? (
-        <div className="lt-refusal" data-refusal="refused" role="alert" data-testid="cvt-route-refused" data-code={route.code}>
-          <p className="lt-refusal-body">
-            <strong>{route.code === 'trade.convert_two_leg_unbuilt' ? t('Two leg title') : t('Route unlisted title')}.</strong>{' '}
+        {route.status === 'loading' ? <SheetLine role="status">{t('Route checking', { from, to })}</SheetLine> : null}
+        {route.status === 'refused' ? (
+          <SheetNotice
+            role="alert"
+            testId="cvt-route-refused"
+            marks={{ 'data-refusal': 'refused', 'data-code': route.code }}
+            title={route.code === 'trade.convert_two_leg_unbuilt' ? t('Two leg title') : t('Route unlisted title')}
+          >
             {route.code === 'trade.convert_two_leg_unbuilt' ? t('Two leg body', { from, to }) : t('Route unlisted body', { from, to })}
-          </p>
-        </div>
-      ) : null}
-      {route.status === 'unread' ? (
-        <p className="lt-refusal" data-refusal="unreachable" role="alert">
-          {t('Route unread', { from, to })}
-        </p>
-      ) : null}
-      <Button tone="primary" size="lg" block disabled>
-        {t('Preview conversion')}
-      </Button>
-      <a className="lt-link" href="/trade/convert" data-testid="cvt-route-other">
-        {t('Choose other coins')}
-      </a>
-    </section>
+          </SheetNotice>
+        ) : null}
+        {route.status === 'unread' ? (
+          <SheetNotice role="alert" marks={{ 'data-refusal': 'unreachable' }}>
+            {t('Route unread', { from, to })}
+          </SheetNotice>
+        ) : null}
+        <a className="app-link" href="/trade/convert" data-testid="cvt-route-other">
+          {t('Choose other coins')}
+        </a>
+      </SheetBody>
+      <div className="app-sheet__foot">
+        <Key variant="lime" disabled>
+          {t('Preview conversion')}
+        </Key>
+      </div>
+    </SheetFrame>
   );
 }

@@ -66,7 +66,7 @@ function statusOf(rows: readonly RfqBoardRow[], now: Date): RfqBoardStatus {
   return 'expired';
 }
 
-export function buildRfqBoard(rows: readonly RfqBoardRow[], now: Date, more = false): RfqBoard {
+function buildRfqBoard(rows: readonly RfqBoardRow[], now: Date, more = false): RfqBoard {
   const byRfq = new Map<string, RfqBoardRow[]>();
   for (const row of rows) {
     const list = byRfq.get(row.rfq_id);

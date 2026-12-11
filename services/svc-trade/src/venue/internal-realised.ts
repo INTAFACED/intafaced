@@ -31,7 +31,7 @@ export interface RealisedDeps {
   readonly now: () => Date;
 }
 
-export async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
+async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
