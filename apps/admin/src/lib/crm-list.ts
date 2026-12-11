@@ -74,7 +74,7 @@ export function amountCell(value: { amount: string; currency: string } | null): 
   }
 }
 
-export function compareDecimal(a: string, b: string): number {
+function compareDecimal(a: string, b: string): number {
   const [wholeA = '0', fractionA = ''] = a.split('.');
   const [wholeB = '0', fractionB = ''] = b.split('.');
   if (wholeA.length !== wholeB.length) return wholeA.length < wholeB.length ? -1 : 1;

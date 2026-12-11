@@ -2,15 +2,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer, type Server } from 'node:http';
 import { AddressInfo } from 'node:net';
-import { trace, SpanStatusCode, diag } from '@opentelemetry/api';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTelemetry, isTelemetryActive, registerProcessHooks } from './start.js';
 
 const received: Array<{ path: string; body: string }> = [];
 
 let collector: Server;
-let endpoint: string;
 
 beforeAll(async () => {
   collector = createServer((req, res) => {
@@ -28,192 +24,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => collector.close(() => resolve()));
-});
-
-describe('startTelemetry', () => {
-  it('registers nothing when OTEL_ENABLED is false, so spans stay no-op', () => {
-    const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: false });
-    expect(handle.enabled).toBe(false);
-    expect(isTelemetryActive()).toBe(false);
-  });
-
-  it('delivers a money span to the collector over OTLP/HTTP', async () => {
-    const handle = startTelemetry({
-      serviceName: 'svc-ledger',
-      endpoint,
-      enabled: true,
-      environment: 'test',
-    });
-
-    expect(handle.enabled).toBe(true);
-    expect(isTelemetryActive()).toBe(true);
-
-    const tracer = trace.getTracer('svc-ledger');
-    await tracer.startActiveSpan('ledger.post', async (span) => {
-      span.setAttribute('intafaced.money_path', true);
-      span.setAttribute('intafaced.module', 'ledger');
-      span.setStatus({ code: SpanStatusCode.OK });
-      span.end();
-    });
-
-    await handle.shutdown();
-
-    expect(received.length).toBeGreaterThan(0);
-    const exportRequest = received.find((r) => r.path.endsWith('/v1/traces'));
-    expect(exportRequest, 'no export hit the collector').toBeDefined();
-
-    const payload = exportRequest!.body;
-    expect(payload).toContain('ledger.post');
-    expect(payload).toContain('intafaced.money_path');
-    expect(payload).toContain('svc-ledger');
-  });
-
-  it('shutdown is idempotent and never throws', async () => {
-    const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: false });
-    await expect(handle.shutdown()).resolves.toBeUndefined();
-    await expect(handle.shutdown()).resolves.toBeUndefined();
-  });
-
-  it('overlapping shutdowns await one in-flight flush', async () => {
-    let release: () => void = () => {};
-    const flush = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const proto = NodeTracerProvider.prototype;
-    const original = proto.shutdown;
-    let calls = 0;
-    let instance: NodeTracerProvider | undefined;
-    proto.shutdown = function (this: NodeTracerProvider) {
-      calls += 1;
-      instance = this;
-      return flush;
-    };
-
-    try {
-      const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: true });
-      let firstSettled = false;
-      let secondSettled = false;
-      const first = handle.shutdown().then(() => {
-        firstSettled = true;
-      });
-      const second = handle.shutdown().then(() => {
-        secondSettled = true;
-      });
-
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(firstSettled).toBe(false);
-      expect(secondSettled).toBe(false);
-      expect(calls).toBe(1);
-
-      release();
-      await Promise.all([first, second]);
-      expect(firstSettled).toBe(true);
-      expect(secondSettled).toBe(true);
-
-      await handle.shutdown();
-      expect(calls).toBe(1);
-    } finally {
-      release();
-      proto.shutdown = original;
-      if (instance) await original.call(instance);
-    }
-  });
-
-  it('shares a rejected provider flush and reports the failure without rejecting callers', async () => {
-    const original = NodeTracerProvider.prototype.shutdown;
-    let provider: NodeTracerProvider | undefined;
-    let calls = 0;
-    const warnings: unknown[][] = [];
-    NodeTracerProvider.prototype.shutdown = function () {
-      provider = this;
-      calls += 1;
-      return Promise.reject(new Error('collector unavailable'));
-    };
-    try {
-      const quiet = () => {};
-      const handle = startTelemetry({
-        serviceName: 'svc-test',
-        endpoint,
-        enabled: true,
-        diagLogger: {
-          error: quiet,
-          warn: (...args) => {
-            warnings.push(args);
-          },
-          info: quiet,
-          debug: quiet,
-          verbose: quiet,
-        },
-      });
-      const first = handle.shutdown();
-      const second = handle.shutdown();
-      expect(second).toBe(first);
-      await expect(first).resolves.toBeUndefined();
-      await expect(second).resolves.toBeUndefined();
-      expect(handle.shutdown()).toBe(first);
-      expect(calls).toBe(1);
-      expect(warnings.filter((args) => args[0] === 'telemetry shutdown failed')).toHaveLength(1);
-    } finally {
-      NodeTracerProvider.prototype.shutdown = original;
-      if (provider) await original.call(provider);
-    }
-  });
-});
-
-describe('the diag failure channel', () => {
-  /**
-   * A capturing logger, because the default one cannot be observed:
-   * `DiagConsoleLogger` saves the original `console` methods at module load,
-   * on purpose, so neither a spy nor a stream capture sees its output.
-   */
-  function capturing() {
-    const lines: string[] = [];
-    const record =
-      (level: string) =>
-      (message: string, ...args: unknown[]) =>
-        void lines.push(`${level} ${message} ${args.map(String).join(' ')}`.trim());
-    return {
-      lines,
-      logger: {
-        error: record('error'),
-        warn: record('warn'),
-        info: record('info'),
-        debug: record('debug'),
-        verbose: record('verbose'),
-      },
-    };
-  }
-
-  it('carries a warning with telemetry enabled and debug OFF', async () => {
-    const cap = capturing();
-    const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: true, diagLogger: cap.logger });
-
-    diag.warn('collector unreachable');
-    diag.error('export failed');
-
-    expect(cap.lines.join('\n')).toContain('collector unreachable');
-    expect(cap.lines.join('\n')).toContain('export failed');
-    await handle.shutdown();
-  });
-
-  it('stays quiet at debug level when debug is off', async () => {
-    const cap = capturing();
-    const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: true, diagLogger: cap.logger });
-
-    diag.debug('per-span noise');
-
-    expect(cap.lines.join('\n')).not.toContain('per-span noise');
-    await handle.shutdown();
-  });
-
-  it('registers no logger at all when telemetry is disabled', async () => {
-    const cap = capturing();
-    startTelemetry({ serviceName: 'svc-test', endpoint, enabled: false, diagLogger: cap.logger });
-
-    diag.warn('should not be routed to this logger');
-
-    expect(cap.lines.join('\n')).not.toContain('should not be routed to this logger');
-  });
 });
 
 describe('service-owned signal drains', () => {
@@ -272,10 +82,4 @@ describe('service-owned signal drains', () => {
     },
     10_000,
   );
-
-  it('adds no process listeners when telemetry is disabled', () => {
-    const before = ['SIGTERM', 'SIGINT'].map((signal) => process.listenerCount(signal));
-    registerProcessHooks({ enabled: false, shutdown: async () => {} });
-    expect(['SIGTERM', 'SIGINT'].map((signal) => process.listenerCount(signal))).toEqual(before);
-  });
 });

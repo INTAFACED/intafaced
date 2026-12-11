@@ -57,7 +57,7 @@ export async function loadViemAccounts() {
   return import(pathToFileURL(req.resolve('viem/accounts')).href);
 }
 
-export function refuseTestProviderOutsideTest(appEnv) {
+function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
     throw new Error(`the TEST wallet provider runs only with APP_ENV=dev or test (got ${JSON.stringify(appEnv ?? null)})`);
 }

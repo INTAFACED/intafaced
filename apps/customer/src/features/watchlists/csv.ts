@@ -58,7 +58,7 @@ export function exportFileName(name: string): string {
 }
 
 /** One field of a CSV line, with quotes read the way RFC 4180 writes them. */
-export function splitCsvLine(line: string): string[] {
+function splitCsvLine(line: string): string[] {
   const out: string[] = [];
   let field = '';
   let quoted = false;

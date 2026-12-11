@@ -2,7 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { createTranslator } from '@intafaced/i18n';
 import type { DeliveryReceipt, NotificationChannel, OutboundMessage, RefusalCode } from '../channels/channel.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import type { NotifySeverity } from '../preferences/mute.js';
@@ -30,10 +29,10 @@ import type { NotifySeverity } from '../preferences/mute.js';
  * "1", a directory is set, and the email gateway URL and token are both blank.
  */
 
-export const MERCHANT_PAY_EVENT_NAMES = ['payment.refunded', 'rail_refused', 'dispute_due', 'invited'] as const;
+const MERCHANT_PAY_EVENT_NAMES = ['payment.refunded', 'rail_refused', 'dispute_due', 'invited'] as const;
 export type MerchantPayEventName = (typeof MERCHANT_PAY_EVENT_NAMES)[number];
 
-export const EMAIL_PROVIDER_UNSET = 'notify.email_provider_unset' as const;
+const EMAIL_PROVIDER_UNSET = 'notify.email_provider_unset' as const;
 
 const idSchema = z
   .string()
@@ -162,26 +161,6 @@ function copyParams(event: MerchantPayEvent): Record<string, string> {
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/** Plain text and HTML from the same catalog strings. The mailbox is not copied in. */
-export function renderMerchantEmail(event: MerchantPayEvent): RenderedMerchantEmail {
-  const spec = COPY[event.name];
-  const t = createTranslator('en', undefined, { mode: 'prod' });
-  const params = copyParams(event);
-  const subject = t.tUnsafe(spec.titleKey, params);
-  const body = t.tUnsafe(spec.bodyKey, params);
-  const href = portalPath(event);
-  const text = `${subject}\n\n${body}\n\nOpen the portal: ${href}\n`;
-  const html = [
-    '<!DOCTYPE html>',
-    '<html><body>',
-    `<p>${escapeHtml(subject)}</p>`,
-    `<p>${escapeHtml(body)}</p>`,
-    `<p><a href="${escapeHtml(href)}">${escapeHtml(href)}</a></p>`,
-    '</body></html>',
-  ].join('');
-  return { subject, text, html, href };
 }
 
 /**

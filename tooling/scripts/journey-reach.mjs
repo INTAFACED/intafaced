@@ -49,10 +49,10 @@ import { TICK_MS } from './service-reach.mjs';
 
 export const REACH_ATTACHMENT = 'journey-reach';
 const REACH_VERSION = 2;
-export const POSITIONS_SUFFIX = '.positions.json';
+const POSITIONS_SUFFIX = '.positions.json';
 
 /** The only reasons a record may give for being incomplete. */
-export const INCOMPLETE = {
+const INCOMPLETE = {
   popup: 'the app opened a page by itself that asked the customer app for something before its coverage started',
   closed: 'a page closed before its coverage was read',
   detached: 'a page lost its coverage session before it was read',
@@ -71,7 +71,7 @@ const BUILT_SCRIPT = /^\/assets\/[A-Za-z0-9._-]{1,120}\.js$/;
 const REPO_SOURCE = /^(apps|packages|services)\/[A-Za-z0-9._@/-]{1,300}$/;
 
 /** Edge's route prefixes (`/api/bank`), read from its route table: the only path text a record may hold. */
-export function routeTable(root) {
+function routeTable(root) {
   try {
     const text = readFileSync(path.join(root, 'services/svc-edge/src/routes.ts'), 'utf8');
     return [...new Set([...text.matchAll(/prefix:\s*'(\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)'/g)].map((m) => m[1]))].sort(
@@ -83,7 +83,7 @@ export function routeTable(root) {
 }
 
 /** The longest route prefix a path is under, or null. */
-export const routeOf = (routes, pathname) => {
+const routeOf = (routes, pathname) => {
   const p = String(pathname ?? '');
   return routes.find((r) => p === r || p.startsWith(`${r}/`)) ?? null;
 };
@@ -94,7 +94,7 @@ const method = (m) => {
 };
 
 /** `<port> <METHOD>[ <route>]` for a URL on the stack (loopback), or null for anything else. */
-export function requestKey(routes, url, m = 'GET') {
+function requestKey(routes, url, m = 'GET') {
   let u;
   try {
     u = new URL(String(url));
@@ -113,7 +113,7 @@ export function requestKey(routes, url, m = 'GET') {
 const B64_VAL = new Map([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].map((c, i) => [c, i]));
 
 /** A source map's `mappings`, decoded: per generated line, [genCol, srcIndex, srcLine (0-based)] sorted by genCol. */
-export function decodeMappings(mappings) {
+function decodeMappings(mappings) {
   const lines = [];
   let src = 0;
   let srcLine = 0;
@@ -254,7 +254,7 @@ export function originalAt(script, offset) {
  * several modules (scope hoisting) counts in each, and a function that starts before its line's first segment still
  * counts by the segments inside it; a span no segment maps (bundler code) counts in none.
  */
-export function spanSources(script, start, end) {
+function spanSources(script, start, end) {
   const out = {};
   const note = (seg) => {
     const source = script.sources[seg[1]];
@@ -286,7 +286,7 @@ export function spanSources(script, start, end) {
  * run count with it (more reach, never less). The script's own top level (the unnamed function at offset 0) means the
  * chunk loaded; it is `loaded`, not a range.
  */
-export function executedRanges(script, functions) {
+function executedRanges(script, functions) {
   const out = {};
   let loaded = false;
   for (const f of functions ?? []) {
@@ -302,7 +302,7 @@ export function executedRanges(script, functions) {
 }
 
 /** Line ranges, sorted and merged where they overlap or touch. */
-export function mergeRanges(ranges) {
+function mergeRanges(ranges) {
   const s = [...ranges].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const out = [];
   for (const [a, b] of s) {

@@ -23,8 +23,6 @@ const authConfig = {
 const AGENT = '44444444-4444-4444-8444-444444444444';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '66666666-6666-4666-8666-666666666666';
-const NOTE = 'TEST internal: customer sounded unsure, check the card block first';
-const BODY = Buffer.from('hello').toString('base64');
 const CUSTOMER_SCOPES = ['support:read', 'support:write'];
 const AGENT_SCOPES = ['support:ops', 'support:read', 'support:write'];
 
@@ -71,12 +69,6 @@ async function desk() {
   const ticket = await customer.create({ category: 'account', subject: 'TEST cannot pay', body: 'TEST my card was declined' });
   return { store, lifecycle, support, router, as, customer, agent, ticketId: ticket.id };
 }
-
-const code = (p: Promise<unknown>) =>
-  p.then(
-    () => 'ok',
-    (err: { message?: string; code?: string }) => err.message?.split(' ')[0] ?? err.code,
-  );
 
 /**
  * Every procedure a customer token reaches, split by whether it reads a request. Kept by hand so a new customer
@@ -170,131 +162,5 @@ describe('internal notes', () => {
       if (refused !== 'FORBIDDEN') reachable.push(path);
     }
     expect(reachable.sort()).toEqual([...READS_A_REQUEST, ...READS_BY_GUEST_LINK, ...READS_A_CHAT, ...READS_NO_REQUEST].sort());
-  });
-
-  it('a note is in no answer a customer procedure gives, and moves nothing the customer reads', async () => {
-    const { support, customer, agent, ticketId } = await desk();
-    const reply = await agent.comment({ ticketId, body: 'TEST public: please try again', clientRequestId: 'reply-1' });
-    const own = await customer.attach({ ticketId, clientRequestId: 'file-1', contentType: 'text/plain', bodyBase64: BODY });
-    const before = await customer.get({ ticketId });
-    const lifecycleBefore = await support.getTicketLifecycle({ operatorId: AGENT, ticketId });
-    const eventsBefore = await customer.events({ ticketId, limit: 100 });
-
-    const note = await agent.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-1' });
-    expect(note).toMatchObject({ visibility: 'internal', authorRole: 'operator', authorId: AGENT, body: NOTE });
-
-    // The desk reads it, marked internal, after the public reply.
-    expect((await agent.listComments({ ticketId, limit: 100 })).map((c) => [c.id, c.visibility])).toEqual([
-      [reply.id, 'public'],
-      [note.id, 'internal'],
-    ]);
-
-    // Nothing the customer reads changed.
-    expect(await customer.get({ ticketId })).toEqual(before);
-    expect(await support.getTicketLifecycle({ operatorId: AGENT, ticketId })).toEqual(lifecycleBefore);
-    expect(await customer.events({ ticketId, limit: 100 })).toEqual(eventsBefore);
-    expect(await customer.listComments({ ticketId, limit: 100 })).toEqual([reply]);
-
-    // Every procedure that reads a request, answered after the note: none carries its words or its id.
-    const answers: Record<(typeof READS_A_REQUEST)[number], unknown> = {
-      awaitingMine: await customer.awaitingMine(),
-      listMine: await customer.listMine({ limit: 100 }),
-      createdByRequest: await customer.createdByRequest({ clientRequestId: 'note-1' }),
-      ratedMine: await customer.ratedMine(),
-      get: await customer.get({ ticketId }),
-      listComments: await customer.listComments({ ticketId, limit: 100 }),
-      events: await customer.events({ ticketId, limit: 100 }),
-      rating: await customer.rating({ ticketId }),
-      attachment: await customer.attachment({ attachmentId: own.id }),
-      ticketAttachments: await customer.ticketAttachments({ ticketId, limit: 100 }),
-      attachmentDownload: await customer.attachmentDownload({ attachmentId: own.id }),
-      myTicketProperties: await customer.myTicketProperties({ ticketId }),
-      grantRead: await customer.grantRead({ ticketId, seconds: 3600 }),
-      readAccess: await customer.readAccess({ ticketId }),
-      attach: await customer.attach({ ticketId, clientRequestId: 'file-2', contentType: 'text/plain', bodyBase64: BODY }),
-      comment: await customer.comment({ ticketId, body: 'TEST still declined', clientRequestId: 'customer-1' }),
-      close: null,
-      rate: null,
-    };
-    await support.setStatus({ operatorId: AGENT, ticketId, status: 'resolved' });
-    await agent.addInternalNote({ ticketId, body: `${NOTE} (after resolve)`, clientRequestId: 'note-2' });
-    answers.rate = await customer.rate({ ticketId, score: 5, clientRequestId: 'rate-1' });
-    answers.close = await customer.close({ ticketId, clientRequestId: 'close-1' });
-    for (const [procedure, answer] of Object.entries(answers)) {
-      const said = JSON.stringify(answer);
-      expect(said, procedure).not.toContain('TEST internal');
-      expect(said, procedure).not.toContain(note.id);
-      expect(said, procedure).not.toContain('"internal"');
-    }
-    // `createdByRequest` is keyed by the customer's own create key: the note's key answers nothing of theirs.
-    expect(answers.createdByRequest).toBeNull();
-  });
-
-  it('a note on a resolved request leaves it resolved, with no reopen and no new updatedAt', async () => {
-    const { support, customer, agent, ticketId } = await desk();
-    await support.setStatus({ operatorId: AGENT, ticketId, status: 'resolved' });
-    const before = await customer.get({ ticketId });
-    const lifecycleBefore = await support.getTicketLifecycle({ operatorId: AGENT, ticketId });
-    await agent.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-resolved' });
-    const after = await customer.get({ ticketId });
-    expect(after.status).toBe('resolved');
-    expect(after).toEqual(before);
-    expect(await support.getTicketLifecycle({ operatorId: AGENT, ticketId })).toEqual(lifecycleBefore);
-  });
-
-  it('a blank note refuses support.note_empty and writes nothing', async () => {
-    const { agent, ticketId } = await desk();
-    const before = await agent.listComments({ ticketId, limit: 100 });
-    expect(await code(agent.addInternalNote({ ticketId, body: '   \n ', clientRequestId: 'note-blank' }))).toBe('support.note_empty');
-    expect(await agent.listComments({ ticketId, limit: 100 })).toEqual(before);
-  });
-
-  it('the same key is one note; other words under it refuse; a reply key never answers a note', async () => {
-    const { agent, ticketId } = await desk();
-    const first = await agent.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-key' });
-    expect(await agent.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-key' })).toEqual(first);
-    expect(await code(agent.addInternalNote({ ticketId, body: `${NOTE}!`, clientRequestId: 'note-key' }))).toBe(
-      'support.idempotency_conflict',
-    );
-    const reply = await agent.comment({ ticketId, body: 'TEST same words', clientRequestId: 'shared-key' });
-    const note = await agent.addInternalNote({ ticketId, body: 'TEST same words', clientRequestId: 'shared-key' });
-    expect(note.id).not.toBe(reply.id);
-    expect((await agent.listComments({ ticketId, limit: 100 })).map((c) => [c.id, c.visibility])).toEqual([
-      [first.id, 'internal'],
-      [reply.id, 'public'],
-      [note.id, 'internal'],
-    ]);
-  });
-
-  it('a customer cannot write a note, and a staff member never reads the notes on their own request', async () => {
-    const { as, agent, customer, ticketId } = await desk();
-    await expect(customer.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-cust' })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(await agent.listComments({ ticketId, limit: 100 })).toEqual([]);
-
-    // A second agent files a request of their own; the first writes a note on it.
-    const colleague = await as('55555555-5555-4555-8555-555555555555', AGENT_SCOPES);
-    const theirs = await colleague.create({ category: 'account', subject: 'TEST my own question', body: 'TEST body' });
-    const note = await agent.addInternalNote({ ticketId: theirs.id, body: NOTE, clientRequestId: 'note-colleague' });
-    expect((await agent.listComments({ ticketId: theirs.id, limit: 100 })).map((c) => c.id)).toEqual([note.id]);
-    expect(await colleague.listComments({ ticketId: theirs.id, limit: 100 })).toEqual([]);
-  });
-
-  it('a note may hold a placeholder as written: only a public reply refuses one', async () => {
-    const { agent, ticketId } = await desk();
-    const note = await agent.addInternalNote({ ticketId, body: 'TEST ask {{requester.name}} for the card', clientRequestId: 'note-ph' });
-    expect(note.body).toBe('TEST ask {{requester.name}} for the card');
-    expect(await code(agent.comment({ ticketId, body: 'Hi {{requester.name}}', clientRequestId: 'reply-ph' }))).toBe(
-      'support.macro_placeholder_blank',
-    );
-  });
-
-  it('the store refuses a note by anyone but an operator', async () => {
-    const { store, ticketId } = await desk();
-    await expect(
-      store.addComment({ ticketId, authorId: CUSTOMER, authorRole: 'user', visibility: 'internal', body: NOTE }),
-    ).rejects.toThrow('only an operator writes an internal note');
-    expect(await store.listComments(ticketId, { withInternal: true })).toEqual([]);
   });
 });

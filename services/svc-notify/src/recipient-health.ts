@@ -67,7 +67,7 @@ export interface RecipientHealthStore {
 }
 
 /** `a***@example.com`, `+44*****0000`: enough to recognise, not enough to use. */
-export function maskAddress(address: string): string {
+function maskAddress(address: string): string {
   const at = address.indexOf('@');
   if (at > 0) return `${address.slice(0, 1)}***${address.slice(at)}`;
   if (address.length <= 6) return '***';

@@ -41,20 +41,20 @@ function load() {
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }
 
-export const RECORDING = load();
+const RECORDING = load();
 
 /** The time every demo picture is drawn at: when the recording was made, so its "as of" lines read as fresh. */
 export const DEMO_NOW = Date.parse(RECORDING.at);
 
 /** A call's key, as record-demo.mjs writes it: the method, the path, and its query in name order. */
-export function callKey(method, href) {
+function callKey(method, href) {
   const u = new URL(href, 'http://x');
   const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
   return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
 }
 
 /** The recorded answer for one read, signed in or out: exact, else the same read at another depth or length. */
-export function recordedAnswer(href, method, { signedIn }) {
+function recordedAnswer(href, method, { signedIn }) {
   if (method !== 'GET') return null;
   // Signed in, a public read the recording made only signed out (the fee page) answers too.
   const calls = signedIn ? { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn } : RECORDING.calls.signedOut;

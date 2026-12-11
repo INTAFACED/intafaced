@@ -108,7 +108,7 @@ export type RefusalKind =
   | 'proofDone'
   | 'unknown';
 
-export const EXACT: Readonly<Record<string, RefusalKind>> = {
+const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_spread_unset': 'convertSpreadUnset',
   'trade.slippage_cap_unset': 'slippageCapUnset',
   'trade.spread_limit_unset': 'slippageCapUnset',
@@ -340,7 +340,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.candles_range_point_cap': 'chartRange',
 };
 
-export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
+const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
   ['denied.kyc', 'verify'],
   ['denied.region', 'region'],
   ['denied.screening', 'screening'],
@@ -362,7 +362,7 @@ export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind
   ['trade.fx_', 'marketNotOpen'],
 ];
 
-export const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
+const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
   ['.tier_required', 'verify'],
   ['_unset', 'notSetUp'],
   ['_unwired', 'notSetUp'],

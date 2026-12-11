@@ -51,7 +51,7 @@ export function overBalanceProblem(resource: Resource<AccountTerms>, from: { bal
   return rule ? `${over} ${rule}` : over;
 }
 
-export function PlanRuleText({ resource, reload }: { resource: Resource<AccountTerms>; reload?: () => void }) {
+function PlanRuleText({ resource, reload }: { resource: Resource<AccountTerms>; reload?: () => void }) {
   planRuleCopy.useCopy();
   if (resource.status === 'loading') return <Loading />;
   const parts = ruleParts(resource);

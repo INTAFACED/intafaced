@@ -79,13 +79,6 @@ const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 let market: LiveMarket = liveMarket;
 
-/** A test's own live market; returns the one it replaced. */
-export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
-  const was = market;
-  market = next;
-  return was;
-}
-
 /**
  * Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams.
  * A read that was refused is tried again after `retryMs`: a slow read passes a shorter one, so a short hold at the venue

@@ -77,7 +77,7 @@ export function apiEncoding(method, status, headers, acceptEncoding) {
 }
 
 /** A stream that compresses one answer in `encoding` ('br' or 'gzip'). */
-export function apiEncoder(encoding) {
+function apiEncoder(encoding) {
   return encoding === 'br'
     ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: API_BROTLI } })
     : zlib.createGzip({ level: 6 });

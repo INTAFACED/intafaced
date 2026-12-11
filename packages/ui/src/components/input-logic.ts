@@ -53,7 +53,7 @@ export interface KeyStep {
   ticks: number;
 }
 
-export function keyToStep(key: string, shift = false): KeyStep | null {
+function keyToStep(key: string, shift = false): KeyStep | null {
   switch (key) {
     case 'ArrowUp':
       return { direction: 1, ticks: shift ? 10 : 1 };
