@@ -531,7 +531,6 @@ export const venueAccountSummarySchema = z.object({
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
-  /** The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10); absent: it reports none. */
   withdrawable: decimalSchema.optional(),
   crossAvailable: maybeKnown(signedDecimalSchema).optional(),
   cross: z

@@ -46,10 +46,7 @@ function watchUse(onUse: (at: number) => void, now: () => number = Date.now): ()
 }
 
 export type RefreshOutcome =
-  | { kind: 'session'; session: Session }
-  | { kind: 'signed_out'; code?: string }
-  | { kind: 'refused' }
-  | { kind: 'unavailable' };
+  { kind: 'session'; session: Session } | { kind: 'signed_out'; code?: string } | { kind: 'refused' } | { kind: 'unavailable' };
 
 export type LockManagerLike = { request: <T>(name: string, callback: () => Promise<T>) => Promise<T> };
 
@@ -155,7 +152,6 @@ export type SessionState = {
   session: Session | null;
   restoring: boolean;
   restoreFailed: boolean;
-  /** Set when the server ended the session on purpose (sign-in used elsewhere, account frozen). */
   notice: SessionNotice | null;
   subAccountWaiting?: boolean;
 };
@@ -192,8 +188,7 @@ function browserTabMemory(): TabMemory {
         if (typeof sessionStorage === 'undefined') return;
         if (choice) sessionStorage.setItem(TAB_SUBACCOUNT_KEY, JSON.stringify(choice));
         else if (sessionStorage.getItem(TAB_SUBACCOUNT_KEY) !== null) sessionStorage.removeItem(TAB_SUBACCOUNT_KEY);
-      } catch {
-      }
+      } catch {}
     },
   };
 }
@@ -288,8 +283,7 @@ export function createSessionController(
   function tell(message: z.infer<typeof channelMessage>) {
     try {
       channel?.postMessage(message);
-    } catch {
-    }
+    } catch {}
   }
   function disarm() {
     if (timer !== undefined) clearTimeout(timer);

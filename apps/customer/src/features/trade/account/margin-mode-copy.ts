@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account's margin mode (J-derivatives-25 #5 #6). English source; curly apostrophes on purpose. The venue is
 export const marginModeCopy = defineCopy('trade.margin-mode', {
   title: 'Margin mode',
   modeLine: 'Margin mode: {mode}',

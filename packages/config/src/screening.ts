@@ -1,138 +1,14 @@
 import { hasLocalTestMarker } from './app-env.js';
 
-/**
- * SANCTIONS / REGION SCREENING LIST — §24 Lane A, as configuration.
- *
- *   "Sanctions-screening on the hosted front-end per applicable law; the
- *    contracts themselves are permissionless infrastructure."
- *
- * WHY THIS FILE EXISTS
- *
- * `checkAccess` has always been able to refuse a region. Nothing has ever told
- * it which regions to refuse, so it refused none — and a decision that screened
- * nothing was byte-for-byte identical to a decision that screened a real list
- * and cleared you. Every call site, every test and every log line saw the same
- * `allowed`. The mechanism was green because it was empty.
- *
- * This file makes the states different things:
- *
- *   `unset`          → NO list was consulted. Not "clean", *unknown*.
- *   `listed`         → a list exists, and this region is not on it.
- *   `reviewed-empty` → somebody with standing reviewed it and recorded that no
- *                      region is screened out. A decision, not a default.
- *
- * and `assertScreeningConfigured` (jurisdiction.ts) refuses to let a
- * production-like process boot in the first state.
- *
- * THIS FILE IS ONE AUTHORITY. THE JURISDICTION MATRIX IS A DIFFERENT ONE.
- *
- * A `ScreeningList` is COUNSEL-SUPPLIED CONTENT: who may not be served, for
- * legal reasons, under a named governance record.
- *
- * A `JURISDICTION_MATRIX` entry is BUSINESS CONFIGURATION: which markets we have
- * decided to open, at what tier, with what limits — edited by ordinary
- * contributors in ordinary PRs, for licensing, commercial or product reasons.
- *
- * They used to share this type. `JURISDICTION_MATRIX` blocks were folded into a
- * `ScreeningList` and merged with the env list, so ONE commercially-blocked
- * region flipped the production boot guard from "refuse to start" to
- * "satisfied" while the sanctions list was still empty and nobody in counsel had
- * supplied anything. That is exactly what the pay spec forbids — "nobody can
- * loosen a sanctions check while tuning something else" — arriving through the
- * jurisdiction matrix instead of through fraud.
- *
- * So: nothing in this file may be constructed from the matrix. A matrix block is
- * a `BusinessBlock` (jurisdiction.ts), it still refuses the region, and it
- * cannot satisfy this authority's guard. Where the two cannot be told apart —
- * a `blocked: true` entry whose reason nobody wrote down — the ambiguous case
- * REFUSES in both directions: the region stays blocked, and the boot guard stays
- * unsatisfied.
- *
- * THE SANCTIONED LIST ROWS — the owner's launch default, UNSIGNED until he signs
- *
- * The owner decided the contents (project-state OWNER 258 (1)): "use
- * Hyperliquid's own restricted list as the launch default, signed by you, with
- * counsel reviewing at launch prep. Until a list exists, the live app lets
- * nobody in." `SANCTIONED_LIST_ROWS` below is that list as rows: one per
- * jurisdiction, with its ISO 3166 code, the reason, the source link, and a mark
- * that the row is the agents' reading of the sanctioned territories (Hyperliquid
- * terms 1.6 (b); citizens of the same rows, 1.6 (c)), not Hyperliquid's text.
- *
- * Each row carries a `signature` that is `null` until the owner signs. Which
- * list a process screens with (`envScreeningList`):
- *
- *   1. `INTAFACED_SANCTIONS_REGIONS` set (non-blank) → the env value, as below.
- *      The operator's override: an env list REPLACES the rows, and `none` keeps
- *      its attribution rule. On APP_ENV `dev` or `test` the unsigned rows are
- *      added to it (unless switched off, as in 3), so a TEST list on a test stack
- *      never serves a country the launch default blocks.
- *   2. Otherwise, rows all signed                   → the rows, everywhere.
- *   3. Otherwise, APP_ENV exactly `dev` or `test`    → the unsigned rows, so a
- *      test stack screens with real content (unless
- *      `INTAFACED_UNSIGNED_SANCTIONS_ROWS=off`, which keeps it `unset`).
- *   4. Otherwise                                     → `unset`, and the boot guard
- *      refuses: "the live app lets nobody in" until the owner signs.
- *
- * WHAT THIS FILE DELIBERATELY DOES NOT CONTAIN: a signed list. A production-like
- * process ships empty (`UNSET_SCREENING_LIST`) until the owner signs every row
- * or the operator supplies the env list, and an agent never writes a signature. These rows are screening content,
- * never business blocks: nothing here is built from `JURISDICTION_MATRIX`.
- *
- * THE CONFIGURED SHAPE — one variable, three answers
- *
- *   INTAFACED_SANCTIONS_REGIONS
- *     Unset or blank      → the rows (signed, or unsigned on dev/test), else
- *                           `unset`. Boot guard refuses on `unset`.
- *     `none`              → `reviewed-empty`. See below; requires attribution.
- *     A list of codes     → `listed`.
- *
- *     A list is comma-separated. Each item is an ISO 3166-1 alpha-2 country
- *     code or an ISO 3166-2 subdivision code (`AA-01`: a region listed without
- *     its country), optionally followed by `:` and the reason an operator (or a
- *     refused user) should see. A listed country covers its subdivisions; a
- *     listed subdivision covers only itself. Whitespace around items is ignored; codes are case-insensitive.
- *
- *       INTAFACED_SANCTIONS_REGIONS="AA:UNSC resolution ref,BB:programme ref"
- *
- *     A reason is not required, but supply one. It is what the refusal says,
- *     what the audit log carries, and what tells the next operator whether an
- *     entry is still current or a leftover from a lifted programme.
- *
- *     ONE VARIABLE, NOT TWO, on purpose: "reviewed and deliberately empty" is an
- *     answer to the same question a list answers, so it lives in the same place.
- *     A second variable would create a state where both are set and contradict
- *     each other, and there is no honest way to resolve that.
- *
- *   INTAFACED_SANCTIONS_LIST_SOURCE
- *     Free-text provenance for the answer above — the governance record, ticket,
- *     or published list revision it came from. Recorded on every screening
- *     decision so "who decided this, and when" is answerable from a log line
- *     rather than from someone's memory.
- *
- *       INTAFACED_SANCTIONS_LIST_SOURCE="counsel-memo-2026-08-01"
- *
- *     OPTIONAL for a list, MANDATORY for `none`. Not an inconsistency: a
- *     populated list is self-evidencing — someone typed region codes and reasons,
- *     and the content itself is the act. `none` has no content. Attribution is
- *     then the ONLY evidence that a review happened rather than somebody
- *     silencing a boot failure, so without it there is nothing to distinguish
- *     the two and the parser refuses.
- */
-
 export const SANCTIONS_REGIONS_ENV = 'INTAFACED_SANCTIONS_REGIONS';
 
 export const SANCTIONS_SOURCE_ENV = 'INTAFACED_SANCTIONS_LIST_SOURCE';
 
 export const SCREENING_REVIEWED_EMPTY = 'none';
 
-export type BlockAuthority =
-  | 'screening'
-  | 'business';
+export type BlockAuthority = 'screening' | 'business';
 
-export type ScreeningDeclaration =
-  | 'unset'
-  | 'listed'
-  | 'reviewed-empty';
+export type ScreeningDeclaration = 'unset' | 'listed' | 'reviewed-empty';
 
 export interface ScreenedRegion {
   readonly region: string;

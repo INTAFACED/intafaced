@@ -1,14 +1,3 @@
-/**
- * Live OTC mid feed — SOCKET §13 `socket.otc-mid-feed`.
- *
- * `createConfigOtcMidSource` stamps a fixed boot map (asOf = boot). That is
- * not a live feed: after owner `maxMidAgeSeconds` the desk goes dark on purpose.
- *
- * Closing this socket: `createVenueOtcMidSource` refreshes asOf from the venue
- * snapshot's observedAt when TRADE_OTC_MID_FROM_VENUE is on and a public adapter
- * exists. Default remains OFF. Never invent mids; unmapped / dark book → null.
- */
-
 import { logRefusalSpec } from '../refusal-spec-log.js';
 
 export const OTC_MID_FEED_SOCKET = 'socket.otc-mid-feed' as const;

@@ -1,10 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/**
- * Authored copy for the Protocol rooms (/chain, /dex, /protocol). English only for now; other languages fall back to it.
- * Blocker sentences (`blk_*`) are keyed by `BlockerCode` in blockers.ts. Each one names the real blocker and never
- * claims INTACHAIN, mainnet or an audit.
- */
 const en = {
   titleChain: 'Chain',
   titleDex: 'DEX',

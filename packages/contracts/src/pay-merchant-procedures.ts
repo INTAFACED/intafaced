@@ -86,13 +86,6 @@ export const PAY_MERCHANT_ME = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * What we owe this merchant but have not settled, and the settled proceeds
- * they can pay out. Not the owner's trading balance. Both read from the
- * LEDGER, not from svc-pay's tables —
- * the two are independent on purpose, which is what makes reconciliation
- * meaningful (Doctrine §0.6).
- */
 export const PAY_MERCHANT_BALANCES = defineProcedure({
   ...base,
   name: 'pay.merchant.balances',

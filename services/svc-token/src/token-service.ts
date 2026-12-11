@@ -315,10 +315,7 @@ export type VoteHistoryItem = {
   readonly votingType: VotingType;
   readonly weight: string;
   readonly castAt: string;
-} & (
-  | { readonly choice: 'for' | 'against' | 'abstain'; readonly ballot: null }
-  | { readonly choice: null; readonly ballot: Ballot }
-);
+} & ({ readonly choice: 'for' | 'against' | 'abstain'; readonly ballot: null } | { readonly choice: null; readonly ballot: Ballot });
 
 export interface VoteHistoryPage {
   readonly items: VoteHistoryItem[];
@@ -1501,21 +1498,6 @@ export class TokenService {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
-    // No existing recipe books tokensBought onto the ledger. Do not post
-    // `burn(toBurn)` from the fee-funded engine (that is not a buy). Do not
-    // settle because two consecutive `balance` reads happened to sum to the
-    // operator figure (paper-settle — a concurrent yield/mint/burn can mint a
-    // `buybackExecuted` this run never posted). A future buyback recipe posts
-    // here, then settles only against *this run's* posted keys.
-    //
-    // Do not restore `this.bus.publish('buybackExecuted', …)` here. Nothing
-    // posted — the burn leg does not run — so the event would lie. Doctrine
-    // event-wiring is red for that missing publisher on purpose. The repo
-    // pattern is a WIRING_SOCKETS missing-publisher row in
-    // packages/events/src/catalog.ts ("publisher waits on a buyback recipe").
-    // This service does not add it here (that file is a shared package).
-    // Clear the gate with a packages/events change, or restore
-    // the publisher here only after a recipe actually posts.
     return this.refuseUnbookedBuyback(claimed.id, input.runId, input.tokensBought, { fresh: claimed.fresh });
   }
 
@@ -1746,8 +1728,6 @@ export class TokenService {
       return await transaction(
         this.sql,
         async (tx) => {
-          // Global on purpose: nested/partial overlaps do not share from/to, so
-          // a per-window lock would still race the exclusion constraint.
           await tx`SELECT pg_advisory_xact_lock(hashtext(${'token.buyback'})::bigint)`;
 
           const overlapping = await tx<Held[]>`
@@ -2076,30 +2056,6 @@ export class TokenService {
           throw new TokenError('Emission would exceed max supply', 'token.supply_exhausted');
         }
 
-        /**
-         * THE CEILING HAS TO BE MEASURED AGAINST THE BOOK, NOT AGAINST THE PLAN.
-         *
-         * The guard above asks the CURVE what should have been emitted by this
-         * epoch. The curve lives in `token_params.emission_curve` and
-         * `token_params.total_supply`, both of which are editable — §4.3 hands
-         * parameter control to governance on purpose, and the README's whole
-         * argument for the kill-switch is that a curve can be MIS-TUNED and
-         * retuned.
-         *
-         * So the plan can be rewritten under an already-minted supply. Mint
-         * epochs 0..k under a generous curve, then lower `initialEpochReward`
-         * (or lower `total_supply`) — and `cumulativeEmission(k+1)` recomputes
-         * small, passes the cap, and mints again. What was already emitted is
-         * nowhere in that comparison. Nothing else catches it either:
-         * `emission_epochs_mined_within_scheduled_ck` bounds one ROW against its
-         * own schedule, never the total against the cap.
-         *
-         * The book cannot be retuned. `SUM(mined_amount)` is what this service
-         * has claimed or closed — open claims reserve supply the same way a
-         * closed row does — and it is the only figure the ceiling can honestly
-         * be measured against — "inflation cannot be un-minted" is precisely
-         * why this must refuse BEFORE the post.
-         */
         const [emitted] = await tx<Array<{ total: string }>>`
           SELECT COALESCE(SUM(mined_amount), 0) AS total FROM token.emission_epochs
         `;

@@ -167,9 +167,7 @@ export async function orderHistory(
                  : svc.sql``
        }
        ${sinceDate ? svc.sql`AND created_at >= ${sinceDate}` : svc.sql``}
-       ${
-         untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``
-       }
+       ${untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``}
        ${
          input.before !== undefined
            ? svc.sql`AND (created_at, id) < (SELECT c.created_at, c.id FROM trade.orders c WHERE c.id = ${input.before})`
@@ -288,17 +286,6 @@ export async function marketById(svc: TradeServiceInternal, marketId: string): P
   return row ? toMarket(row) : null;
 }
 
-/**
- * Public trade tape for a market (CCXT `fetchTrades`).
- *
- * One print per match — the taker leg only — so the tape is not doubled.
- * User ids and order ids are intentionally omitted; this is the public print,
- * not `myFills`. Empty market → empty array (honest 200, not an error).
- * Optional `sinceMs` filters `fills.ts >= since` in SQL (timestamptz via Date).
- *
- * Limit is required — same inner door as HTTP trades. Missing / non-integer /
- * out of 1..500 refuses (never invent 100). Owner/HTTP may pass 100 explicitly.
- */
 export async function publicTape(svc: TradeServiceInternal, marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]> {
   const capped = publishedPublicTapeLimit(limit);
   const sinceDate = sinceMs !== undefined ? new Date(sinceMs) : undefined;

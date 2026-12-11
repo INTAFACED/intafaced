@@ -1,9 +1,4 @@
-export type IsolationDenialReason =
-  | 'not_owner'
-  | 'anonymous'
-  | 'no_actor_merchant'
-  | 'out_of_scope'
-  | 'absent';
+export type IsolationDenialReason = 'not_owner' | 'anonymous' | 'no_actor_merchant' | 'out_of_scope' | 'absent';
 
 export interface IsolationDenial {
   readonly reason: IsolationDenialReason;
@@ -24,7 +19,5 @@ export function setIsolationDenialSink(next: IsolationDenialSink | null): void {
 export function logIsolationDenial(denial: IsolationDenial): void {
   try {
     sink(denial);
-  } catch {
-    // swallowed on purpose
-  }
+  } catch {}
 }

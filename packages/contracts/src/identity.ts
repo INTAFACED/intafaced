@@ -254,11 +254,6 @@ export type AgentKeyCalls = z.infer<typeof agentKeyCallsSchema>;
 export const SECURITY_LOCK_UNLOCK_STEP_UP_SCOPE = 'identity.step_up.security_lock_unlock' as const;
 export const SECURITY_LOCK_UNLOCK_STEP_UP_PURPOSE = 'account.securityLock.unlock' as const;
 
-/**
- * The perk table other services query (§4.1). Machine-readable on purpose:
- * svc-trade reads `feeDiscountBps` and applies it without knowing what a rank
- * means, which is why rank can be re-tuned without touching a second service.
- */
 export const rankPerksSchema = z.object({
   feeDiscountBps: z.number().int().min(0).max(10_000),
   p2pLimitMultiplier: z.number().min(1),

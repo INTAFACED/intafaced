@@ -143,8 +143,6 @@ function decodeVenueLog(log: RawLog): ChainEvent | null {
         logIndex,
         market: marketFromBytes32(args.market, 'position market'),
         account: addressOf(args.account),
-        // Signed on purpose: negative is short. It mirrors a number in a
-        // contract; it is not a balance this service holds (§0.6).
         size: amountString(args.size, 'position size'),
         entryPrice: amountString(args.entryPrice, 'position entry price'),
       };

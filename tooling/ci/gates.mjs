@@ -502,14 +502,6 @@ export function gateAnnotation(gate) {
   return `::error title=${esc(gate.id).replaceAll(':', '%3A').replaceAll(',', '%2C')}::Doctrine gate ${esc(gate.id)} failed: ${esc(gate.doctrine)}`;
 }
 
-/**
- * Gates that run with nothing beside them. `tooling-tests` runs first: it keeps the runner's cores busy itself, four
- * files at once, and gates beside it only slowed it (#14751: 220 → 244 and 267 s). `money-property-mutation` runs last:
- * it rewrites packages/ledger-client/src/money.ts in the checkout while it runs, and a gate reading the tree beside it
- * (brand, secrets, fabricated-money, dead-code…) could read a mutant. Every other gate only reads the checkout (a gate
- * writes into it only behind `--write`, which `pnpm gates` never passes; the rest write in their own temporary folders),
- * so they run GATES_AT_ONCE at a time between the two: one at a time they took 44 s on main's run 48112037674.
- */
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */

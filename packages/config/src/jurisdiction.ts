@@ -30,10 +30,7 @@ export function tierSatisfies(held: KycTier, required: KycTier): boolean {
   return TIER_ORDER[held] >= TIER_ORDER[required];
 }
 
-export type RuleStatus =
-  | 'open'
-  | 'restricted'
-  | 'blocked';
+export type RuleStatus = 'open' | 'restricted' | 'blocked';
 
 export interface JurisdictionRule {
   readonly status: RuleStatus;
@@ -133,15 +130,6 @@ const BY_REGION = new Map(JURISDICTION_MATRIX.map((e) => [e.region.toUpperCase()
 
 export const BUSINESS_BLOCK_SOURCE = 'JURISDICTION_MATRIX';
 
-/**
- * A region the BUSINESS refuses to serve. Deliberately not a `ScreenedRegion`.
- *
- * Two types rather than one flag on a shared type, because a shared type is
- * what let a matrix entry be counted as counsel's work. These cannot be
- * assigned into each other's collections, so re-merging them is a change
- * somebody has to write on purpose and defend in review — not a one-line
- * `filter().map()` that nobody reads again.
- */
 export interface BusinessBlock {
   readonly region: RegionCode;
   readonly reason?: string;
@@ -217,14 +205,6 @@ export function businessBlockFor(
   return undefined;
 }
 
-/**
- * Regions this file refuses for commercial or licensing reasons.
- *
- * Surfaced separately from `screeningStatus().blockedRegions` on purpose: an
- * operator counting "regions we block" must be able to see which of them are a
- * legal control and which are a business choice, because only one of those is
- * counsel's to change.
- */
 export function businessBlockedRegions(business: readonly BusinessBlock[] = SHIPPED_BUSINESS_BLOCKS): readonly RegionCode[] {
   return business.map((b) => b.region);
 }
@@ -602,17 +582,6 @@ export interface ScreeningStatus {
   readonly summary: string;
 }
 
-/**
- * The state of the screening control, for logs, `/ready` payloads, and the
- * admin console.
- *
- * Exists because "how many regions are we blocking" and "are we blocking
- * anything on purpose" are different questions, and the answer to both used to
- * be an indistinguishable zero.
- *
- * `business` is a parameter so the rule can be tested against a matrix that
- * actually has a `blocked: true` entry in it; production callers pass neither.
- */
 export function screeningStatus(
   screening: ScreeningList = activeScreeningList(),
   business: readonly BusinessBlock[] = SHIPPED_BUSINESS_BLOCKS,
@@ -711,17 +680,6 @@ export class UnscreenedJurisdictionError extends Error {
   }
 }
 
-/**
- * APP_ENVs where an unconfigured blocklist is a boot failure.
- *
- * `staging` is included on purpose: it is a production-like posture that can be
- * reachable by real users, and an environment that lets the empty state through
- * is where the empty state gets normalised before it reaches prod. `dev` and
- * `test` stay frictionless — nobody should need a sanctions list to run a unit
- * test or open the app locally. This list is descriptive, not exhaustive:
- * every raw APP_ENV other than exactly `dev` or `test` is enforced, including
- * absent, blank and unknown names.
- */
 export const SCREENING_ENFORCED_ENVS = ['staging', 'prod'] as const;
 
 export function assertScreeningConfigured(

@@ -555,8 +555,7 @@ async function prepare(page, target = {}) {
       ([key, view]) => {
         try {
           if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(view));
-        } catch {
-        }
+        } catch {}
       },
       ['intafaced.customer.view.v1', world.VIEW],
     );
@@ -788,8 +787,6 @@ export const CLIPPED_COPY = (generatedId) => {
   };
   const out = new Map();
   for (const own of document.querySelectorAll('[data-look-gate-copy]')) {
-    // The kit gallery's picture of a page (scaled down, cut by its frame on purpose) is not copy a person reads there.
-    // Only that marker counts: inert content anywhere else is still read, so cut copy there is still a finding.
     if (own.closest('[inert][data-look-gate-picture]')) continue;
     let el = own;
     while (el.parentElement && ['inline', 'contents'].includes(getComputedStyle(el).display)) el = el.parentElement;

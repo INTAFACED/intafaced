@@ -949,10 +949,7 @@ export class PayService {
     return methods.length === 1 ? methods[0] : undefined;
   }
 
-  private selectCheckoutRail(
-    input: { geoCountry?: string; method?: string; riskBand?: string },
-    onlyRails?: readonly string[],
-  ) {
+  private selectCheckoutRail(input: { geoCountry?: string; method?: string; riskBand?: string }, onlyRails?: readonly string[]) {
     if (this.checkoutRails.length === 0) {
       throw new PublicCheckoutUnavailable(null, 'none-configured');
     }
@@ -2199,10 +2196,7 @@ export class PayService {
     return settlement.prepareSettlement(this.internal, input);
   }
 
-  async releasePendingSettlement(input: {
-    settlementId: string;
-    reason: string;
-  }): Promise<SettlementRecord> {
+  async releasePendingSettlement(input: { settlementId: string; reason: string }): Promise<SettlementRecord> {
     return settlement.releasePendingSettlement(this.internal, input);
   }
 
@@ -2418,16 +2412,6 @@ export class PayService {
     return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded, customerRef: totals.customerRef };
   }
 
-  /**
-   * One gate, every money-moving surface that should refuse a non-active
-   * merchant: createPayment, openCheckout, createPaymentLink, authorize,
-   * capture, settleWindow (post), prepareSettlement (new freeze),
-   * payoutSettlement. Refund is intentionally not on this list (payer return).
-   *
-   * `status` is the operational cut-off (`suspended` / `closed` / `pending`).
-   * Layer B also reads `kybStatus`: `rejected` never pays; `live-only` requires
-   * approved KYB (`pay.kyb_required`). Does not invent `pay:*` scopes.
-   */
   private assertMerchantActive(merchant: MerchantRecord): void {
     if (merchant.status !== 'active') {
       throw new PayError(`Merchant ${merchant.id} is ${merchant.status}`, 'pay.merchant_inactive');

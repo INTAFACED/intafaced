@@ -1,14 +1,3 @@
-/**
- * Payer-visible copy on hosted invoice / checkout.
- *
- * Resolves through `@intafaced/i18n` — same catalog as notify/support. Mode is
- * `prod` on purpose: a missing key must not throw on an anonymous checkout.
- * The translator returns the dotted key name, never invented English.
- *
- * Catalog keys used here already exist on tip. Pay-specific keys are not added
- * in this slice (`packages/i18n` is owned elsewhere).
- */
-
 import { DEFAULT_LOCALE, createTranslator, type ParamValue, type Translator } from '@intafaced/i18n';
 
 const cache = new Map<string, Translator>();

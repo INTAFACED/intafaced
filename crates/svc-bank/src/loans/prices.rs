@@ -67,8 +67,6 @@ pub trait PriceSource: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkPolicy {
     pub max_age_seconds: i64,
-    /// The staleness limit for a liquidation, tighter than a warning's on purpose: refusing to warn leaves the
-    /// borrower uninformed; refusing to sell on the same mark leaves them their collateral.
     pub liquidation_max_age_seconds: i64,
     pub max_deviation_bps: i64,
     pub liquidation_qualities: Vec<MarkQuality>,

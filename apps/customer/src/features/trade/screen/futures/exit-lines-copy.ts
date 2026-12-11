@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// other languages fall back to English. Curly apostrophes on purpose. Money words only, no service codes.
 export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop line': 'Stop {price} · {result} · {r}',
   'Target line': 'Target {price} · {result} · {r}',
