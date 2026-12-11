@@ -11,8 +11,7 @@ export function makeScreens(customer) {
   const note = (page, url) => {
     try {
       if (now && own(page) && customer(url)) now.add(new URL(url).pathname);
-    } catch {
-    }
+    } catch {}
   };
   return {
     enter(next) {
@@ -58,8 +57,7 @@ export function makeFileContexts() {
         open.delete(context);
         try {
           await close(context);
-        } catch {
-        }
+        } catch {}
       }
       return left.length;
     },

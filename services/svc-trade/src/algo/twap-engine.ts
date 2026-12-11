@@ -878,10 +878,7 @@ export class TwapEngine {
     const onChange = this.onChange;
     if (!onChange) return Promise.resolve();
     const plan = this.plans.get(parent.id) ?? [];
-    const write = (this.saves.get(parent.id) ?? Promise.resolve())
-      .then(() => onChange(parent, plan))
-      .catch(() => {
-      });
+    const write = (this.saves.get(parent.id) ?? Promise.resolve()).then(() => onChange(parent, plan)).catch(() => {});
     this.saves.set(parent.id, write);
     void write.then(() => {
       if (this.saves.get(parent.id) === write) this.saves.delete(parent.id);

@@ -132,8 +132,7 @@ export function saveDraft(
   try {
     storage.setItem(keyFor(input.enquiryId), JSON.stringify(envelope));
     storage.setItem(RESUME_KEY, JSON.stringify({ enquiryId: input.enquiryId, userId: input.userId }));
-  } catch {
-  }
+  } catch {}
 }
 
 export function clearDraft(storage: DraftStorage | null, enquiryId: string): void {
@@ -141,8 +140,7 @@ export function clearDraft(storage: DraftStorage | null, enquiryId: string): voi
   try {
     storage.removeItem(keyFor(enquiryId));
     if (readPointer(storage)?.enquiryId === enquiryId) storage.removeItem(RESUME_KEY);
-  } catch {
-  }
+  } catch {}
 }
 
 export function clearAllDrafts(storage: DraftStorage | null): void {
@@ -155,8 +153,7 @@ export function clearAllDrafts(storage: DraftStorage | null): void {
     }
     for (const key of keys) storage.removeItem(key);
     storage.removeItem(RESUME_KEY);
-  } catch {
-  }
+  } catch {}
 }
 
 export function loadDraft(
@@ -201,8 +198,7 @@ function readPointer(storage: DraftStorage): Pointer | null {
     const value = JSON.parse(text) as Partial<Pointer> | null;
     if (value && typeof value === 'object' && isEnquiryId(value.enquiryId) && typeof value.userId === 'string' && value.userId)
       return { enquiryId: value.enquiryId, userId: value.userId };
-  } catch {
-  }
+  } catch {}
   return null;
 }
 

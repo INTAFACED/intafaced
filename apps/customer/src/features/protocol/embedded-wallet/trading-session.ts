@@ -88,8 +88,7 @@ export async function freshKey(userId: string, store: Storage | null = storage()
 export function dropKey(userId: string, store: Storage | null = storage()): void {
   try {
     store?.removeItem(storeKey(userId));
-  } catch {
-  }
+  } catch {}
 }
 
 export function keyFor(current: TradingSessionView | null, held: HeldKey | null): 'use' | 'pending' | 'drop' | 'none' {

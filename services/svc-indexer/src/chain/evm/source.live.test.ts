@@ -45,8 +45,7 @@ async function recordingProxy(target: string): Promise<{ url: string; calls: Rec
             calls.push({ method: call.method, params: Array.isArray(call.params) ? call.params : [] });
           }
         }
-      } catch {
-      }
+      } catch {}
       void fetch(target, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
         .then(async (upstream) => {
           const text = await upstream.text();

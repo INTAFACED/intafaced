@@ -17,8 +17,7 @@ export function createMarketMaintenanceReader(options: {
     if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) {
       base = url.href.replace(/\/$/, '');
     }
-  } catch {
-  }
+  } catch {}
   const ttl = options.ttlMs ?? 5_000;
   const now = options.now ?? Date.now;
   let cached: { at: number; read: MarketMaintenanceRead | null } | null = null;

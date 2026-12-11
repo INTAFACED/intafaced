@@ -64,8 +64,7 @@ export function createReversalLedger(options: {
     const url = new URL(options.ledgerUrl ?? '');
     if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash)
       base = url.href.replace(/\/$/, '');
-  } catch {
-  }
+  } catch {}
   if (base === null || !credentialed) return undefined;
   const sign = serviceCallSigner({ service: 'svc-ops', audience: 'svc-ledger', legacySecret: options.secret ?? '', s2s: options.s2s });
   const target = `${base}${LEDGER_OPERATOR_REVERSE.path}`;

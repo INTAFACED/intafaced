@@ -1,9 +1,4 @@
-export type IsolationDenialReason =
-  | 'not_owner'
-  | 'anonymous'
-  | 'no_actor_merchant'
-  | 'out_of_scope'
-  | 'absent';
+export type IsolationDenialReason = 'not_owner' | 'anonymous' | 'no_actor_merchant' | 'out_of_scope' | 'absent';
 
 export interface IsolationDenial {
   readonly reason: IsolationDenialReason;
