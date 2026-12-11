@@ -1,11 +1,9 @@
-// volt-room: /uc/safe/staff-access
-import { useMemo } from 'react';
+import { useMemo, type Ref } from 'react';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { type StaffAccessRow } from '@intafaced/contracts/staff-access';
 import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
-import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { useSession } from '../session';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
@@ -26,7 +24,6 @@ const copy = defineCopy('staff-access', {
   empty: 'No staff member has looked at or acted on your trading account.',
   refresh: 'Refresh',
   loading: 'Reading who accessed your account…',
-  back: 'Security',
   link: 'Staff access: who looked at your trading account',
   explain: 'Each row is one time our staff looked at or acted on your trading account, newest first, up to the latest 100.',
 });
@@ -53,7 +50,7 @@ function kindWords(t: T, kind: string): string {
   return t('kind_other', { kind });
 }
 
-export function StaffAccess() {
+export function StaffAccessPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource(
@@ -66,61 +63,46 @@ export function StaffAccess() {
   );
   const rows: readonly StaffAccessRow[] | null = resource.status === 'ready' ? resource.data.rows : null;
   return (
-    <SettingsTemplate
-      title={t('title')}
-      state={{ kind: 'ready' }}
-      roomAction={
-        <a className="lt-link" href="/uc/safe">
-          {t('back')}
-        </a>
-      }
-      sections={
-        <section data-testid="staff-access" aria-labelledby="staff-access-title">
-          <h2 id="staff-access-title">{t('title')}</h2>
-          <p className="lt-hint">{t('lead')}</p>
-          {resource.status === 'loading' && <Loading label={t('loading')} />}
-          {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
-          {rows && rows.length === 0 && <p className="lt-hint">{t('empty')}</p>}
-          {rows && rows.length > 0 && (
-            <table className="lt-table" aria-labelledby="staff-access-title">
-              <thead>
-                <tr>
-                  <th scope="col">{t('colAt')}</th>
-                  <th scope="col">{t('colWhat')}</th>
-                  <th scope="col">{t('colWho')}</th>
-                  <th scope="col">{t('colOn')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    data-testid="staff-access-row"
-                    data-access-id={row.id}
-                    data-kind={row.kind}
-                    data-object-id={row.objectId}
-                  >
-                    <td>
-                      <time dateTime={row.occurredAt}>{`${when.format(new Date(row.occurredAt))} UTC`}</time>
-                    </td>
-                    <td>{kindWords(t, row.kind)}</td>
-                    <td data-testid="staff-access-operator">
-                      <code lang="und">{row.operatorId}</code>
-                    </td>
-                    <td>
-                      <code lang="und">{row.objectId}</code>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <Button tone="secondary" onClick={reload} disabled={resource.status === 'loading'}>
-            {t('refresh')}
-          </Button>
-        </section>
-      }
-      explain={<p>{t('explain')}</p>}
-    />
+    <section id="staff-access" data-testid="staff-access" aria-labelledby="staff-access-title">
+      <h2 id="staff-access-title" ref={headingRef} tabIndex={-1}>
+        {t('title')}
+      </h2>
+      <p className="lt-hint">{t('lead')}</p>
+      <p className="lt-hint">{t('explain')}</p>
+      {resource.status === 'loading' && <Loading label={t('loading')} />}
+      {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
+      {rows && rows.length === 0 && <p className="lt-hint">{t('empty')}</p>}
+      {rows && rows.length > 0 && (
+        <table className="lt-table" aria-labelledby="staff-access-title">
+          <thead>
+            <tr>
+              <th scope="col">{t('colAt')}</th>
+              <th scope="col">{t('colWhat')}</th>
+              <th scope="col">{t('colWho')}</th>
+              <th scope="col">{t('colOn')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} data-testid="staff-access-row" data-access-id={row.id} data-kind={row.kind} data-object-id={row.objectId}>
+                <td>
+                  <time dateTime={row.occurredAt}>{`${when.format(new Date(row.occurredAt))} UTC`}</time>
+                </td>
+                <td>{kindWords(t, row.kind)}</td>
+                <td data-testid="staff-access-operator">
+                  <code lang="und">{row.operatorId}</code>
+                </td>
+                <td>
+                  <code lang="und">{row.objectId}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <Button tone="secondary" onClick={reload} disabled={resource.status === 'loading'}>
+        {t('refresh')}
+      </Button>
+    </section>
   );
 }
