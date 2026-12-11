@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { draftSaved } from './agent-builder.mjs';
+import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The builder's save answer on planted pages in a real Chromium, as J-agents-02 #6 met it on main in run 45279452197:
 // the "Tool shapes" group still loading, its own status beside "Draft saved." in the same form. Playwright's own
@@ -7,13 +8,8 @@ import { draftSaved } from './agent-builder.mjs';
 let browser = null;
 let why = '';
 beforeAll(async () => {
-  try {
-    const { chromium } = await import('@playwright/test');
-    browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
-  } catch (error) {
-    why = String(error?.message ?? error).split('\n')[0];
-  }
-});
+  ({ browser, why } = await launchTestBrowser());
+}, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());
 
 const LOADING = `<section role="group" aria-label="Tool shapes"><h3>Tool shapes</h3><p role="status">Loading information…</p></section>`;
@@ -27,12 +23,12 @@ async function builderOf(inside) {
   return { builder: page.getByRole('form', { name: 'Agent builder' }), close: () => page.close() };
 }
 
-describe('the agent builder save answer', () => {
+describe('the agent builder save answer', { timeout: BROWSER_TEST_TIMEOUT }, () => {
   it('finds "Draft saved." while the tool shapes still load, where the form\'s one status is ambiguous', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { builder, close } = await builderOf(LOADING + SAVED);
     // The fault, as the helper stood before: two statuses in the form, so the strict locator throws.
-    await expect(builder.getByRole('status').textContent({ timeout: 1_000 })).rejects.toThrow(/strict mode violation/);
+    await expect(builder.getByRole('status').textContent({ timeout: BROWSER_TEST_TIMEOUT })).rejects.toThrow(/strict mode violation/);
     expect(await draftSaved(builder).count()).toBe(1);
     await close();
   });

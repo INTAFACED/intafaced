@@ -9,9 +9,9 @@
  * or below a **named** maintenance threshold. There is no product default of
  * 50% — omitted `maintenanceBps` is D3 unset, not an invented table.
  */
-import { formatAmount, mul, mulBps, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
-
-const SCALE = 10n ** 18n;
+import { mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 
 export interface LiquidationPosition {
   positionId: string;
@@ -47,16 +47,12 @@ export interface LiquidationPlan {
   fromMargin: Amount;
   fromInsurance: Amount;
   residualRelease: Amount;
-  recipes: PostRequest[];
+  /** The ledger legs, named on the ledger's `postRecipe` door: the ledger builds each post. */
+  calls: PostRecipeCall[];
   reason: string;
 }
 
 export type LiquidationDecision = LiquidationPlan | { liquidate: false; equity: Amount; unrealizedPnl: Amount; reason: string };
-
-/** Quote notional: size * price / SCALE. */
-export function notionalAt(size: Amount, price: Amount): Amount {
-  return mul(size, price, 'floor');
-}
 
 /**
  * Unrealized PnL in quote: long (mark-entry)*size/SCALE; short (entry-mark)*size/SCALE.
@@ -157,10 +153,10 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
   const fromInsurance = loss > position.margin ? loss - position.margin : 0n;
   const residualRelease = position.margin - fromMargin;
 
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
   if (fromMargin > 0n || fromInsurance > 0n) {
-    posts.push(
-      recipes.futuresRealizeLoss({
+    calls.push(
+      futuresLossCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
@@ -171,13 +167,13 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
     );
   }
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: residualRelease,
-        sequence: 1,
+        releaseId: 1,
       }),
     );
   }
@@ -190,12 +186,7 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
     reason,
   };
-}
-
-export function summarizeLiquidation(d: LiquidationDecision): string {
-  if (!d.liquidate) return `skip equity=${formatAmount(d.equity)} (${d.reason})`;
-  return `liquidate loss=${formatAmount(d.loss)} margin=${formatAmount(d.fromMargin)} insurance=${formatAmount(d.fromInsurance)} release=${formatAmount(d.residualRelease)} (${d.reason})`;
 }

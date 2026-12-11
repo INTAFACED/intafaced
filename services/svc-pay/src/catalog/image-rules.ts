@@ -14,7 +14,7 @@ export interface ProductImageRule {
  * (EDGE_BODY_LIMIT_BYTES, 1 MiB on the stack) and svc-pay (Fastify's 1 MiB default) stop larger bodies with a bare 413.
  * 700 000 bytes is 933 336 base64 characters, which leaves room for the envelope under 1 MiB.
  */
-export const PRODUCT_IMAGE_MAX_BYTES_CEILING = 700_000;
+const PRODUCT_IMAGE_MAX_BYTES_CEILING = 700_000;
 
 /** A whole number of bytes from 1 to the ceiling, or blank. Anything else refuses to boot. */
 export function readProductImageRule(env: Record<string, string | undefined>): ProductImageRule {

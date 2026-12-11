@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
+import { useHydrated } from '@/lib/use-hydrated';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { fetchGroupLog, fetchGroups, postSupportAction, type ActionReply } from '@/lib/support/browser';
@@ -36,7 +38,7 @@ export interface GroupsForm {
   readonly logGroup: string;
 }
 
-export const emptyGroupsForm: GroupsForm = {
+const emptyGroupsForm: GroupsForm = {
   editing: '',
   name: '',
   memberGroup: '',
@@ -63,7 +65,7 @@ export interface GroupsPanelViewProps {
   readonly onRefresh: () => void;
 }
 
-export function GroupsPanelView(p: GroupsPanelViewProps) {
+function GroupsPanelView(p: GroupsPanelViewProps) {
   const groups = p.view?.groups.kind === 'ok' ? p.view.groups.data : null;
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const me = roster?.find((m) => m.userId === p.view?.meId) ?? null;
@@ -430,21 +432,19 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
   const lock = useRef(false);
   const key = useRef('');
   const seq = useRef(0);
+  const hydrated = useHydrated();
 
-  useEffect(() => {
+  useResource(async (signal) => {
     if (!form.logGroup) {
       setLog(null);
       return;
     }
-    const controller = new AbortController();
     setLoadingLog(true);
-    void fetchGroupLog(form.logGroup, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setLog(next);
-      setLoadingLog(false);
-    });
-    return () => controller.abort();
-  }, [form.logGroup, logTick]);
+    const next = await fetchGroupLog(form.logGroup, signal);
+    if (signal.aborted) return;
+    setLog(next);
+    setLoadingLog(false);
+  }, `support-group-log:${form.logGroup}:${logTick}`);
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -498,24 +498,26 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
   }
 
   return (
-    <GroupsPanelView
-      view={view}
-      loading={loading}
-      form={form}
-      armed={armed}
-      busy={busy}
-      outcome={outcome}
-      log={log}
-      loadingLog={loadingLog}
-      onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
-      onArm={(step) => {
-        if (busy) return;
-        // One key per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
-        if (step === 'save') key.current = `group:${crypto.randomUUID()}`;
-        setArmed(step);
-      }}
-      onSend={() => void send()}
-      onRefresh={() => void load()}
-    />
+    <fieldset className="dk-fieldset" disabled={!hydrated} data-testid="groups-panel-controls">
+      <GroupsPanelView
+        view={view}
+        loading={loading}
+        form={form}
+        armed={armed}
+        busy={busy}
+        outcome={outcome}
+        log={log}
+        loadingLog={loadingLog}
+        onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
+        onArm={(step) => {
+          if (busy) return;
+          // One key per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
+          if (step === 'save') key.current = `group:${crypto.randomUUID()}`;
+          setArmed(step);
+        }}
+        onSend={() => void send()}
+        onRefresh={() => void load()}
+      />
+    </fieldset>
   );
 }

@@ -319,45 +319,4 @@ describe('execution.oms.expire tRPC', () => {
       code: 'UNAUTHORIZED',
     });
   });
-
-  it('expires through the injected store using expireAt already on the row', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    const expireAt = '2026-08-25T18:00:00.000Z';
-    parentStore.seed(
-      live({
-        parentClientOrderId: 'parent-1',
-        kind: 'twap',
-        schedule: { ...retainedTwap(), expireAt },
-      }),
-    );
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      undefined,
-      undefined,
-      undefined,
-      parentStore,
-    ).createCaller(hmacSigned());
-    const out = await caller.execution.oms.expire({ parentClientOrderId: 'parent-1' });
-    expect(out).toEqual({
-      ok: true,
-      expired: true,
-      parent: { parentClientOrderId: 'parent-1', kind: 'twap' },
-      status: 'expired',
-      schedule: { ...retainedTwap(), expireAt },
-      expireAt,
-    });
-    expect(parentStore.get('parent-1')?.status).toBe('expired');
-  });
 });

@@ -94,6 +94,13 @@ describe('More room sections and records (MC-order-01)', () => {
     expect(page('/agents/a/b')).toContain('This destination has no customer route');
   });
 
+  it('links Connect your assistant (/agents/connect) directly from /agents on load (J-agents-21)', () => {
+    const html = page('/agents');
+    expect(html).toContain('data-template="catalogue"');
+    expect(html).toContain('href="/agents/connect"');
+    expect(html).toContain('Connect your assistant');
+  });
+
   it('keeps the honest "no customer route" panel for a path that is not a section or record', () => {
     expect(page('/market/a/b/c')).toContain('href="/more"');
   });
@@ -121,6 +128,18 @@ describe('More room sections and records (MC-order-01)', () => {
     }
     // Signed out, /launch is the public catalogue with the shared sign-in panel above it (J-more-catalogue-01 #6).
     expect(page('/launch')).toContain('Sign in to continue');
+  });
+
+  it("draws the launch rooms' section tabs in the room's section slot, full width, never inside a narrow step or reading column (#11454)", () => {
+    for (const path of ['/launch/new', '/launch/check', '/launch/requirements']) {
+      const html = page(path);
+      const slot = html.indexOf('class="lt-room-section"');
+      const tabs = html.indexOf('aria-label="Launch sections"');
+      const firstRegion = html.indexOf('data-region=');
+      expect(slot, path).toBeGreaterThan(-1);
+      expect(tabs, path).toBeGreaterThan(slot);
+      expect(tabs, path).toBeLessThan(firstRegion);
+    }
   });
 
   it('keeps the hooks J-more-catalogue-15 #1 finds /predict by, and its blockers word for word', () => {

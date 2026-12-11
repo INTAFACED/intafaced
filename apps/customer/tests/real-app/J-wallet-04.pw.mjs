@@ -20,6 +20,7 @@ import {
   totpLib,
   withBankSetting,
 } from './withdraw-addresses.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-wallet-04, in the running app (docs/roadmap/journeys.json): I save a withdrawal address. One test per step, titled
 // "J-wallet-04 #<n>", run in order on one verified TEST account with an authenticator app, because saving and removing
@@ -78,9 +79,6 @@ async function saveWithCode(page, { label, network, address, tag }) {
   const res = await answer;
   return { status: res.status(), body: await res.json().catch(() => null) };
 }
-
-/** The refusal code in a tRPC error answer. */
-const codeOf = (body) => body?.error?.data?.code ?? body?.error?.json?.data?.code ?? body?.error?.message ?? JSON.stringify(body);
 
 test(`${J} #1 opens the address book from Withdraw: empty, with only the assets and networks the registry publishes`, async ({ page }) => {
   test.setTimeout(180_000);
@@ -253,7 +251,7 @@ test(`${J} #1 (the listed book): each entry shows its asset, network, tag and st
   expect([lookalike.assetId, lookalike.network, lookalike.tag, lookalike.state]).toEqual(['USDT', 'base', 'TEST-MEMO-7', 'pending']);
   await expect(savedRows(page).filter({ hasText: 'TEST look-alike' }).locator('td').nth(2)).toHaveText('USDT · base · TEST-MEMO-7');
   await expect(savedRows(page).filter({ hasText: 'TEST cold wallet' }).locator('td').nth(6)).toHaveText('Waiting for approval');
-  await expect(page.locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
+  await expect(page.getByTestId('address-table').locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
 });
 
 test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing one needs a fresh confirmation, and it is gone after a reload`, async ({
@@ -280,6 +278,7 @@ test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing 
     const away = await other.newPage();
     await away.goto(link);
     await away.getByRole('link', { name: 'Sign in' }).last().click();
+    await usePassword(away);
     await expect(away).toHaveURL(/\/login\?redirect=/);
     const state = account();
     const { totp } = await totpLib();

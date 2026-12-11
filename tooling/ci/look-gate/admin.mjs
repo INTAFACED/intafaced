@@ -13,8 +13,8 @@ import http from 'node:http';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ADMIN_COOKIE = '__Host-intafaced-admin';
-export const FOUNDER = '00000000-0000-4000-8000-0000000000f1';
+const ADMIN_COOKIE = '__Host-intafaced-admin';
+const FOUNDER = '00000000-0000-4000-8000-0000000000f1';
 const REFUSAL = {
   error: { message: 'The look gate renders rooms without services.', data: { code: 'look_gate.no_services', httpStatus: 503 } },
 };
@@ -64,7 +64,7 @@ export function edgeAnswer(path) {
 }
 
 /** How many times the console is started again after its port was briefly held by another socket. */
-export const ADMIN_REBINDS = 4;
+const ADMIN_REBINDS = 4;
 
 /** Whether the console's output says its port was taken (and nothing else stopped it). */
 export function isAddressInUse(log) {

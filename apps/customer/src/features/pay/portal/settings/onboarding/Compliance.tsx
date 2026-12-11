@@ -48,7 +48,7 @@ function Compliance({ portal, merchantId, role }: { portal: PortalApi; merchantI
   );
 }
 
-export function ComplianceView({
+function ComplianceView({
   current,
   activation,
   retryActivation,
@@ -168,7 +168,7 @@ export function ComplianceView({
 }
 
 /** Confirmed with the recorded time, or "Unconfirmed" with why. Never a screening outcome, never inferred from verification. */
-export function ActivationFacts({ activation }: { activation: MerchantActivation }) {
+function ActivationFacts({ activation }: { activation: MerchantActivation }) {
   return (
     <>
       <dl data-testid="pp-activation" className="lt-kv">

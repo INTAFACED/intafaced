@@ -7,7 +7,7 @@
  * number on the way. Unknown input (null, undefined, malformed) renders "—",
  * never 0.
  */
-import { formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
+import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
 import { dec, decOrNull, fractionDigits, ratio, roundScaled, toFixedString, type Scaled } from './decimal';
 import type { Decimal } from './types';
@@ -27,6 +27,19 @@ const COMPACT_UNITS = ['', 'K', 'M', 'B', 'T'] as const;
 
 function split(value: Scaled): { negative: boolean; abs: Scaled } {
   return value < 0n ? { negative: true, abs: -value } : { negative: false, abs: value };
+}
+
+/** A magnitude of at least 1,000 as "12.3K": one decimal, rounded half-up, 999.95K rolling over to 1.0M. */
+function compactText(abs: Scaled, locale: string): string {
+  let unit = 1;
+  let tenths = 0n;
+  for (; unit < COMPACT_UNITS.length; unit += 1) {
+    const divisor = SCALE * 10n ** BigInt(3 * unit);
+    tenths = (abs * 10n + divisor / 2n) / divisor;
+    if (tenths < 10000n || unit === COMPACT_UNITS.length - 1) break;
+  }
+  const short = formatNumber(`${tenths / 10n}.${tenths % 10n}`, locale, { minFractionDigits: 1, maxFractionDigits: 1 });
+  return `${short}${COMPACT_UNITS[unit]}`;
 }
 
 function signPrefix(negative: boolean, showPlus: boolean, isZero: boolean): string {
@@ -49,22 +62,12 @@ export function fmtUsd(value: Maybe, options: UsdOptions = {}): string {
   const parsed = dec(value);
   if (parsed === null) return UNKNOWN;
   const { negative, abs } = split(parsed);
-  const locale = options.locale ?? 'en';
+  const locale = options.locale ?? displayLocale();
   const plus = options.showPlus ?? false;
 
-  if (options.compact && abs >= 1000n * SCALE) {
-    let unit = 1;
-    let tenths = 0n;
-    for (; unit < COMPACT_UNITS.length; unit += 1) {
-      const divisor = SCALE * 10n ** BigInt(3 * unit);
-      tenths = (abs * 10n + divisor / 2n) / divisor;
-      if (tenths < 10000n || unit === COMPACT_UNITS.length - 1) break; // 999.95K rolls over to 1.0M
-    }
-    const whole = formatNumber((tenths / 10n).toString(), locale, { maxFractionDigits: 0 });
-    return `${signPrefix(negative, plus, false)}$${whole}.${tenths % 10n}${COMPACT_UNITS[unit]}`;
-  }
+  if (options.compact && abs >= 1000n * SCALE) return `${signPrefix(negative, plus, false)}$${compactText(abs, locale)}`;
 
-  if (abs === 0n) return `$${formatMoney('0', 'USD', locale, { display: 'none', minFractionDigits: 2, maxFractionDigits: 2 })}`;
+  if (abs === 0n) return formatMoney('0', 'USD', locale, { minFractionDigits: 2, maxFractionDigits: 2 });
 
   if (abs < SCALE) {
     const rounded = roundScaled(abs, USD_SMALL_PLACES);
@@ -93,7 +96,7 @@ export function fmtUsdChange(value: Maybe, options: LocaleOption = {}): string {
 export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = {}): string {
   const parsed = dec(value);
   if (parsed === null) return UNKNOWN;
-  const locale = options.locale ?? 'en';
+  const locale = options.locale ?? displayLocale();
   const { negative, abs } = split(parsed);
   const places = fractionDigits(tickSize) ?? Math.min(8, fractionDigits(value) ?? 2);
   const rounded = roundScaled(abs, places);
@@ -110,6 +113,8 @@ export interface AmountOptions extends LocaleOption {
   fixed?: boolean;
   /** `down` never shows more than the user holds. Default half-up. */
   round?: 'half-up' | 'down';
+  /** "12.3K" from 1,000 up: only for volumes, where a short figure matters more than every digit. */
+  compact?: boolean;
 }
 
 /**
@@ -120,9 +125,10 @@ export interface AmountOptions extends LocaleOption {
 export function fmtAmount(value: Maybe, options: AmountOptions = {}): string {
   const parsed = dec(value);
   if (parsed === null) return UNKNOWN;
-  const locale = options.locale ?? 'en';
+  const locale = options.locale ?? displayLocale();
   const places = Math.max(0, Math.min(18, options.places ?? 8));
   const { negative, abs } = split(parsed);
+  if (options.compact && abs >= 1000n * SCALE) return `${negative ? MINUS : ''}${compactText(abs, locale)}`;
   let rounded = roundScaled(abs, places, options.round ?? 'half-up');
   let minimum = options.fixed ? places : 0;
   let maximum = places;
@@ -146,7 +152,7 @@ export interface PctOptions extends LocaleOption {
 export function fmtPct(ratio: Maybe, options: PctOptions = {}): string {
   const parsed = dec(ratio);
   if (parsed === null) return UNKNOWN;
-  const locale = options.locale ?? 'en';
+  const locale = options.locale ?? displayLocale();
   const places = options.places ?? 2;
   const { negative, abs } = split(parsed);
   // Percent shown to `places` decimals is the ratio rounded to places + 2.

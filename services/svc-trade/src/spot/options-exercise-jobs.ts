@@ -7,7 +7,8 @@
  * (no approved options settlement recipe — PX-S08-O02).
  */
 import type { Sql } from 'postgres';
-import { parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { createJobHost, type JobHost } from '../futures/job-host.js';
 import {
   runOptionsExerciseJob,
@@ -49,7 +50,7 @@ export interface OptionsExerciseJobsConfig {
 
 export interface OptionsExerciseJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post'>;
+  ledger: RecipePoster;
   config: OptionsExerciseJobsConfig;
   now?: () => Date;
   onError?: (name: string, err: unknown) => void;
@@ -166,7 +167,7 @@ async function resolveNamed(
  * refuses, last trade / mark are never read. Blank law stamp or blank
  * settlement asset refuses `trade.options_settlement_law_unset`.
  */
-export async function runOptionsExerciseScan(input: {
+async function runOptionsExerciseScan(input: {
   readonly now: Date;
   readonly settlementAssetLawConfigured: string | null | undefined;
   readonly settlementFixingConfigured: string | null | undefined;
@@ -176,7 +177,7 @@ export async function runOptionsExerciseScan(input: {
   readonly markPrice?: string | null;
   readonly markets: OptionsExerciseMarkets;
   readonly positions: OptionsExercisePositions;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  readonly ledger: RecipePoster;
 }): Promise<readonly OptionsExerciseJobResult[]> {
   void input.lastTradePrice;
   void input.markPrice;

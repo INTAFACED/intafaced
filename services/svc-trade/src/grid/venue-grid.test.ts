@@ -9,7 +9,8 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@i
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { UserVenueDoor } from '../venue/user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from '../venue/user-venue-door.js';
+import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { GridError } from './errors.js';
@@ -70,8 +71,12 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   );
 
   let door: UserVenueDoor;
+  let listings: MemoryVenueListingStore;
   let grid: VenueGrid;
   let freeze: MemoryFreezeRead;
+  // The person's wallet is connected to the account; a test that lets the connection expire connects it again.
+  const connection = new MemoryWalletConnectionGate();
+  connection.connect(USER, owner);
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
@@ -122,7 +127,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       body: JSON.stringify({ symbol: SYM, baseAsset: BASE, quoteAsset: 'USDC', maxOrderQty: null, maxOrderNotional: null }),
     });
     expect(added.status).toBe(200);
-    const listings = new MemoryVenueListingStore();
+    listings = new MemoryVenueListingStore();
     await listings.appendListing({
       venueId,
       symbol: SYM,
@@ -147,7 +152,9 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       listings: new StoreVenueRoutingGate(listings),
       ordersPageMax: 100,
       slippageCapBps: 500,
+      closeSlippageBps: 1000,
       spreadLimitBps: 5000,
+      walletConnection: connection,
       now: () => new Date(),
     } as never);
     freeze = new MemoryFreezeRead();
@@ -261,6 +268,32 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     expect(await ourOpen()).toEqual([]);
   });
 
+  it('a bot waiting for its permission still opens while the wallet connection has expired; asking to sign needs the connection (#12887)', async () => {
+    await approveBuilder();
+    const made = await create();
+    expect(made.status).toBe('signing');
+    connection.expired.add(`${USER}:${owner}`);
+    try {
+      // The read answers the bot as it is, with no permission to sign until the wallet connects again.
+      const read = await grid.get(person, made.botId);
+      expect([read.botId, read.status, read.next]).toEqual([made.botId, 'signing', null]);
+      expect(read.venue.agentAddress).toBe(made.venue.agentAddress);
+      // Asking for the permission is refused as starting a bot is, so the room asks for the connection first.
+      const refusal = await grid.get(person, made.botId, { prepare: true }).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(refusal).toBeInstanceOf(UserVenueDoorError);
+      expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
+    } finally {
+      connection.connect(USER, owner);
+    }
+    // Connected again, the same permission is asked for, and nothing was placed meanwhile.
+    const fresh = await grid.get(person, made.botId, { prepare: true });
+    expect(fresh.next?.actionKey).toBe(made.next?.actionKey);
+    expect(await ourOpen()).toEqual([]);
+  });
+
   it('once signed, places one buy per level below the mark under the agent permission; the same key returns the same bot', async () => {
     await approveBuilder();
     const key = `grid-${id('k')}`;
@@ -292,6 +325,54 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     const second = await create({ lowerPrice: '101', upperPrice: '109', gridCount: 9, investment: '100' });
     expect(second.status).not.toBe('signing');
     expect(second.next).toBeNull();
+  });
+
+  it('a level order our own door refuses (routing stopped) is never shown open: the bot stops with the reason in words', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    await outsideCancel(maker, bidKey);
+    // A seller takes our top buy (104) whole: its sell one level up (105) is due on the next pass.
+    const top = made.orders.find((o) => o.price === '104')!;
+    await outside(taker, {
+      symbol: SYM,
+      side: 'sell',
+      type: 'limit',
+      amount: a(top.qty),
+      price: a('104'),
+      timeInForce: 'IOC',
+      clientOrderKey: `order:taker:${id('s')}`,
+    });
+    // An operator stops routing new orders to the market before that pass.
+    expect(
+      await listings.appendListing({
+        venueId,
+        symbol: SYM,
+        version: 2,
+        change: 'routing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'stop',
+        approvalId: `test-routing-stop:${venueId}:${SYM}`,
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture routing stop',
+        recordedAt: new Date(),
+      }),
+    ).toBe('written');
+    await grid.tickAll();
+    const stopped = await grid.get(person, made.botId);
+    expect(stopped).toMatchObject({ status: 'stopped', statusReason: `INTAFACED stopped routing new orders to ${SYM}` });
+    // The sell never reached the venue and is not shown open; the bot's other buys were cancelled there.
+    const sell = stopped.orders.find((o) => o.side === 'sell')!;
+    expect(sell).toMatchObject({ price: '105', status: 'cancelled' });
+    expect(await door.stored(person, sell.clientOrderId)).toBeNull();
+    expect(stopped.orders.filter((o) => o.status === 'open')).toEqual([]);
+    expect(await ourOpen()).toEqual([]);
+    // A stopped bot places nothing on later passes.
+    await grid.tickAll();
+    expect(await ourOpen()).toEqual([]);
+    expect((await grid.get(person, made.botId)).orders).toHaveLength(stopped.orders.length);
   });
 
   it('closes two level pairs from the venue’s fills: grid profit is their sum net of the venue’s fee and our builder fee', async () => {

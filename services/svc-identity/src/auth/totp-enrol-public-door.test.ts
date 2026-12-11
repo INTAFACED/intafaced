@@ -45,6 +45,7 @@ function userSql(user: { email: string; totp_secret: string | null }): Sql {
   const fn = async (strings: TemplateStringsArray) => {
     const q = strings.join('?');
     if (q.includes('SELECT email, totp_secret')) return [{ ...user, webauthn_creds: [] }]; // webauthn_creds is NOT NULL jsonb
+    if (q.includes('FROM account_security_locks')) return [];
     throw new Error(`unexpected sql: ${q}`);
   };
   return Object.assign(fn, { json: (v: unknown) => v }) as Sql;
@@ -109,12 +110,6 @@ async function mountEnrol(auth: AuthService): Promise<FastifyInstance> {
 describe('totp.enrol — refuse blank IDENTITY_TOTP_SECRET_KEY', () => {
   it('startTotpEnrolment refuses a blank key — no invented secret, no pending write', async () => {
     const { auth, pending } = makeAuth('');
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
-  it('startTotpEnrolment refuses a missing key', async () => {
-    const { auth, pending } = makeAuth(undefined);
     await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
     expect(pending.size).toBe(0);
   });

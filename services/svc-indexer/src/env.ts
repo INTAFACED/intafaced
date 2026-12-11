@@ -1,8 +1,5 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
-import { DEV_VENUE_ADDRESS, ZERO_VENUE_ADDRESS } from './clob-honesty.js';
-
-export { DEV_VENUE_ADDRESS, ZERO_VENUE_ADDRESS };
 
 /**
  * Environment for svc-indexer.
@@ -259,5 +256,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
   }),
 );
 
+export { schema };
 export const env = loadEnv(schema);
 export type Env = typeof env;

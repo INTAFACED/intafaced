@@ -334,6 +334,7 @@ impl State {
                 moved_at: now,
                 label: LABEL,
                 payees: None,
+                sent_to: None,
             },
         );
         let back = Return {

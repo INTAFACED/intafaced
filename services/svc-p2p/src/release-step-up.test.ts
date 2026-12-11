@@ -28,6 +28,7 @@ import {
   unwiredReleaseStepUp,
   type ReleaseStepUp,
 } from './release-step-up.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-07 and -16: a release is confirmed with a fresh passkey or authenticator code. Identity's single-use
@@ -139,7 +140,7 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -368,7 +369,7 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
     await stillHeld(off);
 
     // A TEST rail that sees this order's exact payment.
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -485,7 +486,7 @@ describe('svc-p2p release confirmation (P-trade-orders-07, -16)', () => {
   });
 
   it('an unpublished fee has no schedule: the read refuses p2p.fee_bps_unset, never a made-up rate', async () => {
-    const unset = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments });
+    const unset = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments });
     const c = createP2pRouter(unset, instruments, undefined, {}).createCaller(
       createEdgeContext({ secret: SECRET, serviceName: 'svc-p2p' })({ headers: {}, id: 'req-fee' }),
     );

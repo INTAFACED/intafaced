@@ -77,8 +77,29 @@ ${body}
 test('a process records each window, the files whose functions ran in it, and its end when it exits', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'svc-reach-'));
   const out = path.join(dir, 'x.jsonl');
-  const r = spawnSync(process.execPath, [child(dir, out, 'await new Promise((r) => setTimeout(r, 250)); work();')], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
+  // Wait until the recorder's ticks have written the import window and an empty window after it, then run work()
+  // in beforeExit so no interval tick can land between work() and the exit handler's final read.
+  const body = `
+const { readFileSync } = await import('node:fs');
+await new Promise((resolve) => {
+  const poll = setInterval(() => {
+    const ws = readFileSync(${JSON.stringify(out)}, 'utf8')
+      .split('\\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((l) => 'from' in l);
+    if (ws.length >= 2 && ws.slice(1).some((w) => !w.files)) {
+      clearInterval(poll);
+      resolve();
+    }
+  }, 20);
+});
+process.once('beforeExit', () => {
+  work();
+});
+`;
+  const r = spawnSync(process.execPath, [child(dir, out, body)], { encoding: 'utf8', timeout: 15_000 });
+  assert.equal(r.status, 0, r.stderr || r.error?.message);
   const got = lines(out);
   assert.ok(Number.isFinite(got[0].start), 'its first line is its start');
   assert.ok(Number.isFinite(got.at(-1).end), 'its last line is its end');

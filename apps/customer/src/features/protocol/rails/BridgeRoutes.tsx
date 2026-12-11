@@ -13,6 +13,7 @@ import { Button, Tag } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Failure, Field, Loading, Panel } from '../volt/parts';
 import { protocolCopy as copy } from '../copy';
 import { useWallet, type Sequence } from '../wallet/WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
@@ -335,7 +336,7 @@ function TransfersTable({
                 </Button>
               )}
             </td>
-            <td>{new Date(row.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(row.createdAt))}</td>
           </tr>
         ))
       )}

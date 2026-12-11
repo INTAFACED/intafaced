@@ -58,17 +58,5 @@ export const controlConfigureResultSchema = z
   .strict();
 export type ControlConfigureResult = z.infer<typeof controlConfigureResultSchema>;
 
-// ── merchant-facing extras ──────────────────────────────────────────────────
-
-/** A founder decision on an above-founder-threshold payout; the first and the second founder both call this. */
-export const founderApprovalDecideInputSchema = z
-  .object({
-    approvalId: z.string().guid(),
-    decision: z.enum(['approve', 'reject']),
-    expectedPayloadHash: z.string().regex(/^sha256:[a-f0-9]{64}$/),
-    reason: payReasonSchema,
-  })
-  .strict();
-
 export { payoutApprovalSchema };
 export { tierDefinitionSchema };

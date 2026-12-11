@@ -37,6 +37,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
+use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use support::TestDb;
 use svc_agents::db::{self, Store};
@@ -53,6 +54,8 @@ use svc_agents::own::automation::{
     AutoRuns, Cadence, Pause, TriggerEvent, deliver_trigger_event, schedule_run_key, tick_schedules,
 };
 use svc_agents::own::background::{self, Settings};
+use svc_agents::own::schedule_pass::{self, SchedulePass};
+use svc_agents::own::test_age;
 use svc_agents::runtime::{Rt, Runtime};
 use svc_agents::self_freeze::{
     OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading, SelfFreezeRead, Unavailable,
@@ -625,6 +628,58 @@ fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_t
         p.schedules(OTHER, &id).refused(),
         ("NOT_FOUND".to_owned(), "agents.own.not_found".to_owned())
     );
+}
+
+/// Runs `between` once, after the tick's first worker has read what is due and before the second reads.
+struct Between<F: Fn() + Sync> {
+    between: F,
+    done: Mutex<bool>,
+}
+
+impl<F: Fn() + Sync> Pause for Between<F> {
+    fn worker_woke(&self, worker: u32) {
+        let mut done = self.done.lock().unwrap();
+        if worker == 0 && !*done {
+            *done = true;
+            (self.between)();
+        }
+    }
+}
+
+/// "two workers waking together make one run" when the schedule is created while they read what is due (#10991): both
+/// wake for its first occurrence on the same tick, never only the second.
+#[test]
+fn a_schedule_created_while_the_workers_read_what_is_due_is_woken_for_by_both() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
+    let id = p.agent(&w, true);
+    let created = Mutex::new(None);
+    let between = Between {
+        between: || {
+            let s = p
+                .schedule(&id, "sched:between:1", "repeat", "60", "0.1")
+                .data();
+            *created.lock().unwrap() = Some(text(&s, "id"));
+        },
+        done: Mutex::new(false),
+    };
+    let deps = auto_runs(&w, &rt, CADENCE, Some(&between));
+    tick_schedules(&deps, 2).unwrap();
+    let sched = created
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the schedule was created between the reads");
+    tick_schedules(&deps, 2).unwrap();
+    let schedules = p.schedule_list(&id);
+    let recent = list(get(by_id(&schedules, &sched), "recent"));
+    assert_eq!(recent.len(), 1);
+    assert_eq!(num(&recent[0], "ordinal"), 1);
+    assert_eq!(text(&recent[0], "state"), "ran");
+    assert_eq!(num(&recent[0], "runs"), 1);
+    assert_eq!(num(&recent[0], "wakes"), 2);
+    assert_eq!(w.completions(), 1);
 }
 
 /// "skips with the person's caps for the agent unset, and runs nothing".
@@ -1250,7 +1305,7 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
         ("id", Json::str("0b8f6a1e-0000-4000-8000-0000000000bb")),
         ("subject", Json::str(FILL_SETTLED.subject())),
         ("version", Json::int(1)),
-        ("occurredAt", Json::str(now.clone())),
+        ("occurredAt", Json::str("2026-11-22T00:00:00.000Z")),
         ("producer", Json::str("svc-trade")),
         ("idempotencyKey", Json::str(format!("fill:{fill_id}"))),
         (
@@ -1298,4 +1353,268 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
     // The same envelope delivered again is the same delivery: one row, and the run row stood between it and a second run.
     assert_eq!(list(get(&listed[0], "deliveries")).len(), 1);
     assert_eq!(w.completions(), 1);
+}
+
+/// #10090: a create replay and a cancel answer with their own row, however many newer schedules or triggers exist;
+/// they never search the newest-50 listing for it.
+#[test]
+fn automation_mutations_return_rows_older_than_the_listing_page() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let id = p.agent(&w, true);
+    let schedule = p.schedule(&id, "sched:old", "repeat", "1", "0.1").data();
+    let trigger = p.trigger(&id, "trigger:old", "trade.fill.settled").data();
+    for table in ["own_agent_schedules", "own_agent_triggers"] {
+        w.sql(
+            &format!("UPDATE agents.{table} SET created_at = now() - interval '1 hour'"),
+            &[],
+        );
+    }
+    for n in 0..50 {
+        p.schedule(&id, &format!("sched:new:{n}"), "once", "", "0.1")
+            .data();
+        p.trigger(&id, &format!("trigger:new:{n}"), "trade.fill.settled")
+            .data();
+    }
+
+    let cancel = || {
+        p.mutate(
+            USER,
+            "own.schedules.cancel",
+            &Json::obj([
+                ("id", Json::str(id.clone())),
+                ("scheduleId", Json::str(text(&schedule, "id"))),
+            ]),
+        )
+    };
+    let answers = (
+        p.schedule(&id, "sched:old", "repeat", "1", "0.1"),
+        p.trigger(&id, "trigger:old", "trade.fill.settled"),
+        cancel(),
+        cancel(),
+    );
+    assert!(
+        matches!(&answers, (
+            Answer::Data(s), Answer::Data(t), Answer::Data(c), Answer::Data(r)
+        ) if text(s, "id") == text(&schedule, "id")
+            && text(t, "id") == text(&trigger, "id")
+            && text(c, "state") == "cancelled"
+            && c == r),
+        "{answers:?}"
+    );
+}
+
+// ── The schedule pass door (J-agents-07 #4) ─────────────────────────────────
+
+/// `POST /internal/jobs/schedule-pass`, signed as `service` (none: unsigned): its status and body.
+fn schedule_pass(p: &People, service: Option<&str>) -> (u16, Json) {
+    let body = "{}";
+    let mut headers = service.map_or_else(Vec::new, |s| {
+        CallSigner::new(s, "svc-agents", SERVICE_SECRET, None)
+            .sign(body, "POST", schedule_pass::PATH, "application/json")
+            .unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = p.door.handle(&Request {
+        method: "POST",
+        url: schedule_pass::PATH,
+        headers: &headers,
+        body,
+    });
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+/// The door answers only the stack's own signed caller, refuses while the timer is off, and runs nothing either way.
+#[test]
+fn the_schedule_pass_door_answers_only_the_stack_and_only_while_the_timer_runs() {
+    let w = world_or_skip!();
+    let off = w.open();
+    let id = off.agent(&w, true);
+    off.schedule(&id, "sched:door:off", "repeat", "1", "0.1")
+        .data();
+    let (status, body) = schedule_pass(&off, Some("local-test-stack"));
+    assert_eq!(status, 409, "{}", body.compact());
+    assert_eq!(text(&body, "code"), "agents.schedule_workers_off");
+    let on = People {
+        door: w
+            .open()
+            .door
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let (status, body) = schedule_pass(&on, None);
+    assert_eq!(status, 401, "{}", body.compact());
+    assert_eq!(text(&body, "code"), "agents.unauthenticated");
+    for other in ["svc-edge", "svc-agents", "svc-trade"] {
+        let (status, body) = schedule_pass(&on, Some(other));
+        assert_eq!(status, 403, "{other}: {}", body.compact());
+        assert_eq!(text(&body, "code"), "agents.schedule_pass_forbidden");
+    }
+    // Nothing ran: the schedule's first occurrence, due since it was made, is still unclaimed.
+    assert_eq!(
+        w.count("SELECT count(*)::bigint FROM agents.own_agent_auto_runs"),
+        0
+    );
+    assert_eq!(w.completions(), 0);
+}
+
+/// One pass runs one whole tick of the workers and names what it claimed; after a cancel, a pass past when the next
+/// occurrence was due claims none of the schedule's (#4).
+#[test]
+fn a_schedule_pass_names_the_occurrences_it_claimed_and_none_of_a_cancelled_schedule() {
+    let w = world_or_skip!();
+    let p = People {
+        door: w
+            .open()
+            .door
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let id = p.agent(&w, true);
+    let schedule = p.schedule(&id, "sched:door:1", "repeat", "1", "0.1").data();
+    let sid = text(&schedule, "id");
+    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(status, 200, "{}", body.compact());
+    assert_eq!(get(&body, "ok"), &Json::Bool(true));
+    assert_eq!(
+        list(get(&body, "runs")),
+        &[Json::str(schedule_run_key(&sid, 1))]
+    );
+    // The pass ran it before answering: one run, settled.
+    let recent = list(get(&p.schedule_list(&id)[0], "recent")).to_vec();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(text(&recent[0], "state"), "ran");
+    assert_eq!(w.completions(), 1);
+    // Its next occurrence comes due, and it is cancelled before the next pass.
+    w.sql(
+        "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 second'",
+        &[],
+    );
+    let cancelled = p
+        .mutate(
+            USER,
+            "own.schedules.cancel",
+            &Json::obj([
+                ("id", Json::str(id.clone())),
+                ("scheduleId", Json::str(sid.clone())),
+            ]),
+        )
+        .data();
+    assert_eq!(get(&cancelled, "nextDueAt"), &Json::Null);
+    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(status, 200, "{}", body.compact());
+    assert_eq!(list(get(&body, "runs")), &[] as &[Json]);
+    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 1);
+    assert_eq!(w.completions(), 1);
+}
+
+/// `POST /internal/test/age`, signed as `service` (none: unsigned): its status and body.
+fn age(p: &People, service: Option<&str>, body: &str) -> (u16, Json) {
+    let mut headers = service.map_or_else(Vec::new, |s| {
+        CallSigner::new(s, "svc-agents", SERVICE_SECRET, None)
+            .sign(body, "POST", test_age::PATH, "application/json")
+            .unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = p.door.handle(&Request {
+        method: "POST",
+        url: test_age::PATH,
+        headers: &headers,
+        body,
+    });
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+/// The TEST age door ages a schedule's own times together: an active schedule's next occurrence comes due and the next
+/// pass runs it; a cancelled one keeps no next due time and the next pass runs nothing of it (J-agents-07 #4). Closed,
+/// unsigned, svc-edge's, a wrong subject and an unknown id are refused and age nothing.
+#[test]
+fn the_test_age_door_ages_a_schedule_and_a_cancelled_one_still_runs_nothing() {
+    let w = world_or_skip!();
+    let closed = w.open();
+    let id = closed.agent(&w, true);
+    let schedule = closed
+        .schedule(&id, "sched:age:1", "repeat", "60", "0.1")
+        .data();
+    let sid = text(&schedule, "id");
+    let body = |subject: &str, id: &str, ms: i64| {
+        Json::obj([
+            ("subject", Json::str(subject)),
+            ("id", Json::str(id)),
+            ("ms", Json::int(ms)),
+        ])
+        .compact()
+    };
+    let (status, res) = age(
+        &closed,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 1000),
+    );
+    assert_eq!(status, 403, "{}", res.compact());
+    assert_eq!(text(&res, "error"), "test_age.door_closed");
+    let p = People {
+        door: w
+            .open()
+            .door
+            .with_test_age(true)
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let next_of = || {
+        w.pg_time(&format!(
+            "(SELECT next_due_at FROM agents.own_agent_schedules WHERE id = '{sid}')"
+        ))
+    };
+    let before = next_of();
+    for (who, code) in [(None, 401), (Some("svc-edge"), 401)] {
+        let (status, res) = age(&p, who, &body("schedule", &sid, 1000));
+        assert_eq!(status, code, "{who:?}: {}", res.compact());
+    }
+    let (status, res) = age(&p, Some("local-test-stack"), &body("invite", &sid, 1000));
+    assert_eq!(status, 400, "{}", res.compact());
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", "00000000-0000-0000-0000-000000000000", 1000),
+    );
+    assert_eq!(status, 404, "{}", res.compact());
+    assert_eq!(next_of(), before, "a refused call ages nothing");
+
+    // The first occurrence runs; the next is an hour away, so a pass runs nothing until the schedule is aged past it.
+    let (_, first) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&first, "runs")).len(), 1);
+    let (_, idle) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&idle, "runs")), &[] as &[Json]);
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(num(&res, "occurrences"), 1);
+    assert_ne!(get(&res, "nextDueAt"), &Json::Null);
+    let (_, due) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(
+        list(get(&due, "runs")),
+        &[Json::str(schedule_run_key(&sid, 2))]
+    );
+
+    // Cancelled, then aged past when its next occurrence would have been due: no next due time, and nothing runs.
+    p.mutate(
+        USER,
+        "own.schedules.cancel",
+        &Json::obj([
+            ("id", Json::str(id.clone())),
+            ("scheduleId", Json::str(sid.clone())),
+        ]),
+    )
+    .data();
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(get(&res, "nextDueAt"), &Json::Null);
+    assert_eq!(num(&res, "occurrences"), 2);
+    let (_, after) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&after, "runs")), &[] as &[Json]);
+    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 2);
 }

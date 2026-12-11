@@ -302,10 +302,11 @@ export class PoolService {
 
   /** One pass over every live pool: each ended day not settled yet is settled, oldest first; a day that waits stops its pool. */
   async tick(): Promise<void> {
-    const rows = await this.sql<{ id: string }[]>`
-      SELECT id FROM campaigns.campaigns WHERE type = 'pool' AND state IN ('active', 'paused', 'ended', 'closed')
-      ORDER BY id LIMIT 100`;
     const now = this.now();
+    const rows = await this.sql<{ id: string }[]>`
+      SELECT id FROM campaigns.campaigns WHERE type = 'pool' AND state IN ('scheduled', 'active', 'paused', 'ended', 'closed')
+        AND (state <> 'scheduled' OR starts_at <= ${now})
+      ORDER BY id LIMIT 100`;
     for (const { id } of rows) {
       try {
         const row = await this.row(id);

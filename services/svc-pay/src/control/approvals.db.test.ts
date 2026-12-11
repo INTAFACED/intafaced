@@ -36,6 +36,7 @@ import {
   TEST_GLOBAL_RULE,
   TEST_TIER,
 } from './control.testkit.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * Maker-checker on payouts, through the real payout path.
@@ -82,7 +83,7 @@ describe('payout maker-checker', () => {
     ]);
     clock = new Date();
     setBeforePayoutApprovalRequestLock(undefined);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
       checkoutRiskBand: 'low',
@@ -305,7 +306,7 @@ describe('payout maker-checker', () => {
     const r3 = await approvals.request(maker(), { merchantId, settlementId: s.id, railId: 'crypto-native' });
     expect((await approvals.decide(finance(), decideInput(r3))).status).toBe('approved');
     clock = new Date(Date.now() + (TEST_TIER.approvalTtlSeconds + 5) * 1000);
-    const late = new PayService(sql, ledger, rails, {
+    const late = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       guards: composeGuards(createControlGuards({ sql, mode: 'required', now: () => clock })),
       checkoutRiskBand: 'low',

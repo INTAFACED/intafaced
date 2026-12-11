@@ -4,7 +4,7 @@
  * (`edge.explorer_live_write_refused`). Nothing here holds a key.
  */
 export const EXPLORER_HEADER = 'x-api-explorer';
-export const SANDBOX_KEY_PREFIX = 'ifc_test_';
+const SANDBOX_KEY_PREFIX = 'ifc_test_';
 
 export type ExplorerRoute = {
   id: 'balance' | 'payments' | 'payment-create';

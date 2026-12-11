@@ -1,6 +1,6 @@
 // volt-room: /academy/rooms/discussion/:courseSlug
 // volt-room: /academy/rooms/discussion/:courseSlug/:postId
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ACADEMY_DISCUSSION_GENERAL_TOPIC,
   type AcademyDiscussionAuthor,
@@ -24,6 +24,7 @@ import {
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource, type Resource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { useApi, useSession } from '../session';
 import { academyCodeOf, academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
@@ -66,11 +67,9 @@ const newRequest = (kind: string) => `${kind}:${crypto.randomUUID()}`;
  * outcome of what they sent. A different key (another topic or post) shows nothing until its own answer lands.
  */
 function useSteady<T>(resource: Resource<T>, key: string): T | null {
-  const [last, setLast] = useState<{ key: string; data: T } | null>(null);
   const ready = resource.status === 'ready' ? resource.data : null;
-  useEffect(() => {
-    if (ready !== null) setLast({ key, data: ready });
-  }, [ready, key]);
+  const answer = useMemo(() => (ready !== null ? { key, data: ready } : null), [ready, key]);
+  const last = useKept(answer);
   return ready ?? (last?.key === key ? last.data : null);
 }
 

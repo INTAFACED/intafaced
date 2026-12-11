@@ -23,7 +23,6 @@ const authConfig = {
 const AGENT = '44444444-4444-4444-8444-444444444444';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '66666666-6666-4666-8666-666666666666';
-const BODY = Buffer.from('hello').toString('base64');
 const CUSTOMER_SCOPES = ['support:read', 'support:write'];
 const AGENT_SCOPES = ['support:ops', 'support:read', 'support:write'];
 
@@ -108,5 +107,40 @@ describe('a comment holding a secret is refused and nothing is stored', () => {
         'support.comment_secret_refused',
       );
     expect(await customer.listMine({ limit: 50 })).toHaveLength(before);
+  });
+
+  it('refuses an article feedback comment holding one, and keeps no vote and opens no request (#10355)', async () => {
+    const support = new SupportService(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      null,
+      { feedbackRateLimit: 10, feedbackRateWindowSeconds: 3600 },
+    );
+    await support.publishKb({
+      id: 'kb-secret',
+      titleKey: 'support.kb.kb-secret.title',
+      bodyKey: 'support.kb.kb-secret.body',
+      baseRevision: 0,
+    });
+    const customer = createSupportRouter(support).createCaller(await ctx(CUSTOMER, CUSTOMER_SCOPES));
+    for (const comment of [CARD, PHRASE])
+      expect(
+        await code(
+          customer.kbFeedback({ id: 'kb-secret', helpful: false, comment, openRequest: true, clientRequestId: `fb:${comment.length}` }),
+        ),
+      ).toBe('support.comment_secret_refused');
+    expect(await customer.listMine({ limit: 50 })).toHaveLength(0);
+    expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
   });
 });

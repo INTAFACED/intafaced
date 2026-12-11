@@ -11,7 +11,7 @@ use service_kit::json::Json;
 use service_kit::schema::js_trim;
 use service_kit::time::Instant;
 
-use super::{num, refuse, sha256_hex};
+use super::{num, refuse};
 use crate::errors::Refusal;
 use crate::settings::Settings;
 
@@ -225,6 +225,7 @@ impl Default for HttpObjectBytes {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(60)))
+            .tls_config(service_kit::http::tls_config())
             .build()
             .new_agent();
         HttpObjectBytes { agent }
@@ -255,11 +256,6 @@ impl ObjectBytes for HttpObjectBytes {
             .map_err(|e| e.to_string())?;
         Ok((status, bytes))
     }
-}
-
-/// The sha256 of bytes, hex.
-pub fn sha256_of(bytes: &[u8]) -> String {
-    sha256_hex(bytes)
 }
 
 #[cfg(test)]

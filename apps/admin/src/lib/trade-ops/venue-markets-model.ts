@@ -23,7 +23,7 @@ export const CHANGE_LABEL: Readonly<Record<VenueChange, string>> = {
   limits: 'Our largest routed order',
   delisting: 'Schedule a delisting',
 };
-export const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
+const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
   trading: 'Trading',
   halted: 'Halted',
   cancel_only: 'Cancel only',
@@ -32,7 +32,7 @@ export const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
 export const venueStatusText = (status: string | null): string =>
   status === null ? 'Not reported by the venue' : (VENUE_STATUS_LABEL[status] ?? status);
 
-export interface VenueListingRow {
+interface VenueListingRow {
   readonly version: number;
   readonly change: string;
   readonly opensAt: string;
@@ -45,11 +45,11 @@ export interface VenueListingRow {
   readonly reason: string;
   readonly recordedAt: string;
 }
-export interface VenueCurrentListing extends VenueListingRow {
+interface VenueCurrentListing extends VenueListingRow {
   readonly open: boolean;
   readonly delisted: boolean;
 }
-export interface VenueLimitRow {
+interface VenueLimitRow {
   readonly version: number;
   readonly maxOrderQty: string;
   readonly maxOrderNotional: string;

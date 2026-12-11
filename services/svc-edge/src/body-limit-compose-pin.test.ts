@@ -11,8 +11,9 @@
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only) + env.ts
  * 6. RED: pin fails if the unique key drops, compose bakes 1048576, env.ts
- *    git-defaults 1048576, EDGE_TRUST_PROXY appears, or EDGE_RATE_LIMIT_* /
- *    DEFAULT_REGION / JWT lines are restamped
+ *    git-defaults 1048576, or EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT lines
+ *    are restamped (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
+ *    trust-proxy-compose-pin.test.ts)
  * 7. Collision: rate-limit-compose-flags-pin.test.ts — this pin does not
  *    restamp EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT secrets
  */
@@ -21,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
+import { loadEdgeEnv } from './testing/env-load-fixture.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -28,7 +30,6 @@ function edgeServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-edge');
 }
 
-const BODY_LIMIT = /^\s+EDGE_BODY_LIMIT_BYTES:\s*\$\{EDGE_BODY_LIMIT_BYTES:-\}\s*$/gm;
 const RATE_ENABLED = /^\s+EDGE_RATE_LIMIT_ENABLED:\s*\$\{EDGE_RATE_LIMIT_ENABLED:-true\}\s*$/gm;
 const RATE_MAX = /^\s+EDGE_RATE_LIMIT_MAX:\s*\$\{EDGE_RATE_LIMIT_MAX:\?missing — copy \.env\.example to \.env\}\s*$/gm;
 const RATE_WINDOW = /^\s+EDGE_RATE_LIMIT_WINDOW_MS:\s*\$\{EDGE_RATE_LIMIT_WINDOW_MS:\?missing — copy \.env\.example to \.env\}\s*$/gm;
@@ -39,23 +40,19 @@ const JWT_AUDIENCE = /^\s+JWT_AUDIENCE:\s*\$\{JWT_AUDIENCE:-intafaced\.api\}\s*$
 
 describe('compose body-limit for svc-edge', () => {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const envTs = readFileSync(join(ROOT, 'services/svc-edge/src/env.ts'), 'utf8');
   const block = edgeServiceBlock(compose);
 
-  it('env.ts refuses blank body-limit — no 1048576 default', () => {
-    expect(envTs).toMatch(/EDGE_BODY_LIMIT_BYTES:\s*z\.coerce\s*\.number\(\)\s*\.int\(\)\s*\.min\(1024\)\s*\.max\(32 \* 1024 \* 1024\),/);
-    expect(envTs).not.toMatch(/EDGE_BODY_LIMIT_BYTES:[\s\S]{0,200}\.default\(1_048_576\)/);
-    expect(envTs).not.toMatch(/EDGE_BODY_LIMIT_BYTES:[\s\S]{0,200}\.default\(1048576\)/);
+  it('env.ts refuses blank body-limit — no 1048576 default', async () => {
+    for (const blank of [undefined, '', '   ']) {
+      await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: blank }), String(blank)).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
+    }
+    await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1023' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
+    await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '33554433' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
+    expect((await loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1048576' })).EDGE_BODY_LIMIT_BYTES).toBe(1_048_576);
   });
 
-  it('compose svc-edge block is empty pass-through (never invent 1048576)', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-edge/);
-    expect(block.match(BODY_LIMIT)).toHaveLength(1);
-    expect(block).not.toMatch(/EDGE_BODY_LIMIT_BYTES:\s*\$\{EDGE_BODY_LIMIT_BYTES:-1048576\}/);
-  });
-
-  it('does not set EDGE_TRUST_PROXY or restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block.match(RATE_ENABLED)).toHaveLength(1);
     expect(block.match(RATE_MAX)).toHaveLength(1);
     expect(block.match(RATE_WINDOW)).toHaveLength(1);

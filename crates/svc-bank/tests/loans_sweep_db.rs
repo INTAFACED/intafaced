@@ -889,7 +889,7 @@ fn finishes_a_pending_rung_that_already_has_a_ledger_tx_while_the_loan_is_liquid
 // Reconciliation
 
 #[test]
-fn the_reserve_identity_holds_funded_minus_bad_debt_equals_reserve_plus_outstanding_independent() {
+fn the_reserve_identity_holds_funded_equals_reserve_plus_outstanding_independent() {
     let Some(k) = kit() else { return };
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -919,6 +919,30 @@ fn reconcile_reserve_reports_independent_drift_when_funding_table_and_ledger_dis
     assert_eq!(fmt(r.funded), "50000");
     assert_eq!(fmt(r.reserve_balance), "49000");
     assert_eq!(fmt(r.drift), "1000");
+}
+
+/// Insurance puts a covered shortfall back into the reserve (`loanBadDebt`), and the loan's outstanding principal
+/// already nets it out: a healthy reserve after a covered liquidation shortfall shows no drift (#10062).
+#[test]
+fn a_shortfall_insurance_covered_is_not_reported_as_reserve_drift() {
+    let Some(k) = kit() else { return };
+    k.fund_reserve("USDT", "100000");
+    k.fund(BORROWER, "BTC", "1");
+    k.ledger.seed_market_maker("USDT", "100000");
+    k.ledger.seed_insurance("USDT", "10000");
+    let p = k.product_with(|p| p.policy = policy(|q| q.max_tranche_bps = 10_000));
+    let id = k.open(&p.id, "1", "5000").unwrap().loan.id;
+    // Gap crash: the whole BTC sells for 1 USDT and insurance covers the rest of the principal.
+    k.prices.btc("1");
+    assert_eq!(sweep_at(&k, k.now).liquidated, 1);
+    assert!(tx_id(&k, &format!("bank.loan.baddebt:{id}")).is_some());
+
+    let r = k.d(|d| service::reconcile_reserve(d, "USDT")).unwrap();
+    assert!(r.bad_debt > Amount::ZERO);
+    assert_eq!(fmt(r.funded), "100000");
+    assert_eq!(fmt(r.reserve_balance), "100000");
+    assert_eq!(fmt(r.outstanding_principal), "0");
+    assert_eq!(fmt(r.drift), "0");
 }
 
 #[test]
@@ -972,4 +996,48 @@ fn marks_a_portfolio_reporting_the_aggregate_and_each_loan_on_its_own() {
     // and never authority to reach across to another loan's collateral.
     assert_eq!(mark.portfolio_ltv_bps, 3_000);
     assert!(mark.loans.iter().any(|l| l.ltv_bps == 5_000));
+}
+
+#[test]
+fn repeated_batches_mark_and_accrue_loans_beyond_the_oldest_batch() {
+    // A batch of one and two open loans: every run must still mark and charge the newer loan, not only the oldest.
+    let Some(k) = kit() else { return };
+    let (product, old) = k.opened();
+    k.fund(OTHER, "BTC", "1");
+    let new = k
+        .open_as(OTHER, &uuid(), &product.id, "1", "4000")
+        .unwrap()
+        .loan;
+    k.sql(&format!(
+        "UPDATE bank.loans SET opened_at = opened_at - interval '1 day' WHERE id = '{}'",
+        old.loan.id
+    ));
+
+    for day in 1..=3 {
+        let at = plus(k.now, day * DAY);
+        k.prices.stamp(at);
+        k.at(at, |d| {
+            assert!(
+                sweep::run_risk_sweep(d, at, Some(1.0))
+                    .unwrap()
+                    .refused
+                    .is_empty()
+            );
+            assert!(
+                service::accrue_all(d, at, Some(1.0))
+                    .unwrap()
+                    .failures
+                    .is_empty()
+            );
+        });
+    }
+
+    let marked = k.count(&format!(
+        "SELECT count(*) FROM bank.loans WHERE id = '{}' AND last_marked_at IS NOT NULL",
+        new.id
+    )) == 1;
+    assert_eq!(
+        (marked, k.debt(&new.id).interest > Amount::ZERO),
+        (true, true)
+    );
 }

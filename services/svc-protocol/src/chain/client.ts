@@ -322,8 +322,6 @@ export class ProtocolChain {
     });
   }
 
-  // ── launch.token-factory (§8.4) ──────────────────────────────────────────
-
   /**
    * The factory's own answer for where a token will land.
    *
@@ -440,6 +438,17 @@ export class ProtocolChain {
         if (isExecutionRevert(err)) return true;
         throw err;
       }
+    });
+  }
+
+  /**
+   * Whether a configured paymaster contract is deployed on this chain and holds a positive native float (D-swap-06,
+   * ScopedPaymaster: an empty paymaster is not a pretend sponsor).
+   */
+  async paymasterFunded(address: Address): Promise<boolean> {
+    return this.#read('paymasterFunded', 'chain.paymasterFunded', async () => {
+      const [code, balance] = await Promise.all([this.client.getCode({ address }), this.client.getBalance({ address })]);
+      return Boolean(code && code !== '0x' && balance > 0n);
     });
   }
 

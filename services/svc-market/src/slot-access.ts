@@ -8,7 +8,7 @@ import type { VendorStatus } from './vendor-service.js';
  * many they already hold. No I/O, so the rule is one function that the claim
  * path, the slot read and the tests below cannot drift apart on.
  *
- * ── THE ORDER OF THE CHECKS IS DELIBERATE ───────────────────────────────────
+ * ── THE ORDER OF THE CHECKS IS DELIBERATE
  *
  * The GATE is checked before the SLOT COUNT, the same inversion
  * svc-academy's seat rule (`crates/svc-academy/src/lobbies/seat.rs`) makes and for the same
@@ -16,7 +16,7 @@ import type { VendorStatus } from './vendor-service.js';
  * sends them away to wait for capacity they could not have used. Telling them to
  * stake first is something they can act on.
  *
- * ── NO STAKE NUMBER APPEARS IN THIS FILE ────────────────────────────────────
+ * ── NO STAKE NUMBER APPEARS IN THIS FILE
  *
  * `capacity` arrives as a number that svc-token computed from its own tier table
  * (`economics/staking.ts`, `vendorSlots`). There is no threshold here, no tier
@@ -116,7 +116,7 @@ export function decideVendorSlot(entitlement: SlotEntitlement, request: SlotRequ
  * How many of a vendor's open slots are USABLE right now — DoD clause 5,
  * "suspended / under-staked vendors cannot present as listed".
  *
- * ── WHY A DERIVED NUMBER RATHER THAN A RELEASE JOB ──────────────────────────
+ * ── WHY A DERIVED NUMBER RATHER THAN A RELEASE JOB
  *
  * A slot is released when a vendor is suspended, because svc-market records that
  * transition itself and can act on it in the same transaction (`vet`). Unstaking

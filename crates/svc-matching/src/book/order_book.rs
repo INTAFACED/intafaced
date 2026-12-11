@@ -30,10 +30,11 @@ use super::types::{
 use crate::journal::replay::js_sort_cmp;
 
 mod combo;
+mod durable;
 mod option;
 mod spread_book;
 
-pub use combo::{ComboRest, ComboRestLeg, combo_identity, combo_intent_refuse, wants_combo};
+pub use combo::{combo_identity, combo_intent_refuse, wants_combo};
 pub use option::wants_option;
 pub use spread_book::{outright_on_spread_refuse, spread_amend_refuse, spread_order_refuse};
 
@@ -519,15 +520,16 @@ pub struct OrderBook {
     positions: HashMap<String, Amount>,
     /// Open self-trade cases: evidence only, never a fine and never closed here.
     surveillance_cases: Vec<SurveillanceCase>,
-    /// The option layer's rows (`option.ts`): not part of the durable state.
+    /// The option layer's rows (`option.ts`): not part of `to_state`, as in the TypeScript; the durable snapshot holds them.
     option: option::OptionState,
-    /// The combo layer's resting combos (`combo-book.ts`): not part of the durable state.
+    /// The combo layer's resting combos (`combo-book.ts`): not part of `to_state`; the durable snapshot holds them.
     combo: combo::ComboState,
     /// The identity of the spread listing this book trades, once it took a spread order (`spread-book.ts`). Not part of
-    /// the durable state: a book restored from it takes no spread order (`spread_book_outright_refused`).
+    /// `to_state`: a book restored from it takes no spread order (`spread_book_outright_refused`). The durable snapshot
+    /// holds it.
     spread_mark: Option<String>,
-    /// What the trigger wrappers remember beside the book and never snapshot (`bracket.ts`'s and
-    /// `trailing-stop.ts`'s `WeakMap`s): a restored or rehearsal book starts without it, as the TypeScript's does.
+    /// What the trigger wrappers remember beside the book (`bracket.ts`'s and `trailing-stop.ts`'s `WeakMap`s): not part
+    /// of `to_state`, so a rehearsal book starts without it, as the TypeScript's does. The durable snapshot holds it.
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -768,7 +770,11 @@ impl OrderBook {
             if effective.tif == Tif::Moc && viability.code == "moc_would_take" {
                 self.accepted_ids.insert(order.order_id.clone());
             }
-            return SubmitResult::refused(viability);
+            // Orders that expired in this step left the book: their holds are released with the refusal (#10359).
+            return SubmitResult {
+                cancellations: expired,
+                ..SubmitResult::refused(viability)
+            };
         }
 
         let displaced = self.displace_reduce_only(&order);
@@ -981,6 +987,21 @@ impl OrderBook {
                 ),
             );
         }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != resting.remaining
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(resting.remaining),
+                        format_amount(expected_remaining),
+                    ),
+                ),
+            );
+        }
         if cmd.stop_price.is_some() {
             return AmendResult::refused(
                 id,
@@ -1116,6 +1137,21 @@ impl OrderBook {
                 Reject::new(
                     "version_mismatch",
                     format!("order {id} is at version {}", stop.version),
+                ),
+            );
+        }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != stop.qty
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(stop.qty),
+                        format_amount(expected_remaining),
+                    ),
                 ),
             );
         }
@@ -2697,26 +2733,6 @@ impl OrderBook {
             Side::Buy => last >= stop_price,
             Side::Sell => last <= stop_price,
         })
-    }
-
-    /// Note a futures position for reduce-only; zero is flat. The fill net does not move.
-    pub fn note_futures_position(&mut self, account_id: &str, qty: Amount) {
-        self.futures_positions.insert(account_id.to_owned(), qty);
-    }
-
-    /// The same structural refusal as a submit, without resting, filling or recording a position.
-    pub fn preview(&self, incoming: &EngineOrder) -> SubmitResult {
-        if let Some(r) = peg_intent_refuse(incoming) {
-            return SubmitResult::refused(r);
-        }
-        let order = bind_peg_relative(incoming);
-        if let Some(r) = self.validate(&order, None) {
-            return SubmitResult::refused(r);
-        }
-        SubmitResult {
-            accepted: true,
-            ..SubmitResult::default()
-        }
     }
 
     /// A mark or index price. None, or not positive, is a feed that is down: no stop fires and last is not copied in.

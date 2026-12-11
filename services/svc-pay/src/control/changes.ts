@@ -149,8 +149,6 @@ export class ChangeService {
     return (this.options.now ?? (() => new Date()))();
   }
 
-  // ── planning ──────────────────────────────────────────────────────────────
-
   private async pricingVersion(tx: Queryable, layer: string, scopeId: string): Promise<bigint> {
     if (layer === 'merchant') {
       const rows = await tx<Array<{ version: string }>>`SELECT version FROM pay.control_merchant_profiles WHERE merchant_id = ${scopeId}`;
@@ -425,8 +423,6 @@ export class ChangeService {
       },
     };
   }
-
-  // ── submit / confirm ──────────────────────────────────────────────────────
 
   private result(
     row: { request_id: string; scope: ChangeOutcome['scope']; scope_id: string; merchant_id: string | null; expected_version: string },

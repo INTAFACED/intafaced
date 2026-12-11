@@ -40,7 +40,7 @@ const UNKNOWN: HaltReply = {
 };
 
 /** Strict: anything that is not exactly a known answer is "outcome unknown", never a success. */
-export function readHaltReply(raw: unknown): HaltReply {
+function readHaltReply(raw: unknown): HaltReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === false && isRecord(raw.refusal)) {
     const r = raw.refusal;

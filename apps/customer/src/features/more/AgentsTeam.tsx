@@ -1,16 +1,6 @@
 // volt-room: /agents/team
 import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { Children, cloneElement, isValidElement, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { AGENTS_TEAM_ROLES, type AgentsTeamRole, type AgentsTeamView } from '@intafaced/contracts/agents-team';
 import { AGENTS_OWN_LIST } from '@intafaced/contracts/agents-own-procedures';
 import {
@@ -30,7 +20,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { isVerifyFirst, type ApiResult, type RefusalReason } from '../../shared/api';
 import { uiCopy } from '../../shared/ui-copy';
 import { verifyFirstRefusal } from '../../shared/verify-first';
-import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, EmptyState, Field, Select, Text } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
 import { useApi, useSession } from '../session';
@@ -188,7 +178,9 @@ export function AgentsTeam() {
   if (businesses.resource.status === 'ready' && businessId) {
     const picker = (
       <section>
-        <h2>{t('businessTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('businessTitle')}
+        </Text>
         <Select
           label={t('businessPick')}
           value={businessId}
@@ -267,10 +259,9 @@ function TeamOf({ businessId, picker }: { businessId: string; picker: ReactNode 
   const team = useResource((signal) => api.call(AGENTS_TEAM_VIEW, { businessId }, { signal }), `agents-team:${userId}:${businessId}`);
   // The last team read stays on screen while it is read again, so a form keeps what was typed.
   const [shown, setShown] = useState<Team | null>(null);
-  useEffect(() => {
-    if (team.resource.status === 'ready') setShown(team.resource.data);
-    if (team.resource.status === 'failed') setShown(null);
-  }, [team.resource]);
+  const answer = team.resource.status === 'ready' ? team.resource.data : null;
+  if (answer && answer !== shown) setShown(answer);
+  if (team.resource.status === 'failed' && shown !== null) setShown(null);
 
   if (team.resource.status === 'failed')
     return (
@@ -389,7 +380,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   return (
     <>
       <section id="agents-team-members">
-        <h2>{t('membersTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('membersTitle')}
+        </Text>
         <p className="lt-hint">
           <Copy k="membersNote" /> <a href="/bank/business">{t('manageMembers')}</a>
         </p>
@@ -443,9 +436,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
         </Grid>
         <NoteLine note={rolesNote} />
         <form aria-label={t('grantTitle')} onSubmit={grantToAccount}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="grantTitle" />
-          </h3>
+          </Text>
           <div className="lt-toolbar">
             <Field label={t('grantAccount')} value={grantTo} disabled={locked} onChange={(e) => setGrantTo(e.target.value)} />
             <Select
@@ -462,7 +455,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-pool">
-        <h2>{t('poolTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('poolTitle')}
+        </Text>
         <p className="lt-hint">
           <Copy k="poolNote" />
         </p>
@@ -503,7 +498,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-projects">
-        <h2>{t('projectsTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('projectsTitle')}
+        </Text>
         {team.projects.length ? (
           <Grid label={t('projectsTitle')} headers={[t('colProject'), t('colLimit'), t('colMembers')]}>
             {team.projects.map((p) => (
@@ -518,9 +515,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
           <EmptyState title={t('projectsEmpty')} />
         )}
         <form aria-label={t('newProject')} onSubmit={createProject}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="newProject" />
-          </h3>
+          </Text>
           <Field label={t('projectName')} value={projectName} disabled={locked} onChange={(e) => setProjectName(e.target.value)} />
           <Field
             label={t('projectLimit')}
@@ -552,7 +549,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-limits">
-        <h2>{t('limitsTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('limitsTitle')}
+        </Text>
         <Grid label={t('limitsTitle')} headers={[t('colMember'), t('colAccount'), t('colAllocation'), t('colUsed'), t('colProjectLimits')]}>
           {team.members.map((m) => {
             const projects = team.projects.filter((p) => p.memberUserIds.includes(m.userId));
@@ -638,7 +637,9 @@ function TeamRuns({ businessId, onRun }: { businessId: string; onRun: () => void
 
   return (
     <section id="agents-team-runs" aria-label={t('runsTitle')}>
-      <h2>{t('runsTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('runsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="runsNote" />
       </p>
@@ -734,7 +735,9 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
 
   return (
     <section id="agents-team-approvals" aria-label={t('approvalsTitle')}>
-      <h2>{t('approvalsTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('approvalsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="approvalsNote" />
       </p>
@@ -771,9 +774,9 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
       )}
       {agent ? (
         <form aria-label={t('proposeTitle')} onSubmit={propose}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="proposeTitle" />
-          </h3>
+          </Text>
           <div className="lt-toolbar">
             <Select
               label={t('runsAgent')}
@@ -803,7 +806,9 @@ function TeamUsage({ team, name }: { team: Team; name: (userId: string) => strin
   );
   return (
     <section id="agents-team-usage" aria-label={t('usageTitle')}>
-      <h2>{t('usageTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('usageTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="usageNote" />
       </p>
@@ -842,7 +847,9 @@ function UsageTable({ data, name }: { data: ProcedureOutput<typeof AGENTS_TEAM_U
       <p>
         <Copy k="usageTotal" /> <span data-testid="usage-total">{`${data.sealedTotal} ${data.assetId}`}</span>
       </p>
-      <h3>{t('windowsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('windowsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="windowsNote" />
       </p>

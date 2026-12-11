@@ -86,8 +86,6 @@ export class WithdrawalQuoteService {
     };
   }
 
-  // ── owner policy ───────────────────────────────────────────────────────────
-
   async policy(): Promise<PolicyView> {
     const [row] = await this.deps.sql<PolicyRow[]>`
       SELECT fee_mode, ttl_seconds, set_by, set_at FROM pay.withdrawal_quote_policy_events ORDER BY seq DESC LIMIT 1`;
@@ -102,8 +100,6 @@ export class WithdrawalQuoteService {
       VALUES (${input.feeMode}, ${input.ttlSeconds}, ${actor})`;
     return this.policy();
   }
-
-  // ── quote ──────────────────────────────────────────────────────────────────
 
   async quote(userId: string, input: QuoteInput): Promise<QuoteView> {
     const at = this.now();
@@ -212,8 +208,6 @@ export class WithdrawalQuoteService {
     return this.view(row, this.now());
   }
 
-  // ── accept ─────────────────────────────────────────────────────────────────
-
   /**
    * Mark a quote used by one client reference. The same reference again returns the accepted quote (a retry, even
    * after expiry). Another reference on the same quote, or this reference on another quote, is a conflict.
@@ -246,8 +240,6 @@ export class WithdrawalQuoteService {
     if (inserted.length === 0) return this.accept(userId, input);
     return this.view({ ...row, accepted_by: input.clientRef }, at);
   }
-
-  // ── founder-ops read ───────────────────────────────────────────────────────
 
   async list(input: ListInput): Promise<AdminQuoteView[]> {
     const at = this.now();

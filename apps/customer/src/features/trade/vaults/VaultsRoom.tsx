@@ -7,11 +7,13 @@ import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Venue vaults (`/trade/vaults`, J-derivatives-31): the vaults the venue lists, each with its lock-up, leader profit share,
@@ -28,6 +30,7 @@ const DAY_S = 86_400;
 export function VaultsRoom() {
   const { t } = vaultsCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -37,7 +40,7 @@ export function VaultsRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -68,7 +71,7 @@ export function VaultsRoom() {
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
 /** A whole number of basis points as a percent with two places, sign kept (`-35` → `-0.35`). */
@@ -81,9 +84,8 @@ function bpsPercent(bps: number): string {
 /** A lock-up in seconds in words: whole days, else whole hours; `null` is not published. */
 function lockUpText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -142,7 +144,7 @@ function Room({ status }: { status: VenueUp }) {
                 <td data-cell="return" data-value={v.pastReturn ? `${v.pastReturn.bps}/${v.pastReturn.days}` : ''}>
                   {v.pastReturn === null
                     ? t('notPublished')
-                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), days: String(v.pastReturn.days) })}
+                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), count: String(v.pastReturn.days) })}
                 </td>
                 <td>
                   {owner ? (
@@ -222,7 +224,7 @@ function Positions({
                   {t('valueOf', { amount: displayAmount(p.equity, 2), asset: p.asset })}
                 </td>
                 <td data-cell="ends" data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {localeDateTime(new Date(p.lockUpEndsAt))}
                 </td>
                 <td>
                   {vault ? (
@@ -383,7 +385,7 @@ function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="vault-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="vault-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -418,7 +420,7 @@ function Done({
           amount: stage.amount,
           vault: vault.name,
           position: stage.after.position ?? '0',
-          ends: stage.after.ends ? new Date(stage.after.ends).toLocaleString() : t('asOfUnknown'),
+          ends: stage.after.ends ? localeDateTime(new Date(stage.after.ends)) : t('asOfUnknown'),
           before: stage.before.free,
           after: stage.after.free,
           venue,

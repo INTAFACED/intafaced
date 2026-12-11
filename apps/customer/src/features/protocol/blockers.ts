@@ -32,7 +32,6 @@ export {
   networkLabel,
   plainReason,
   PROTOCOL_ACTIONS,
-  standingBlockers,
 };
 export type { Blocker, BlockerCode, ProtocolAction, ProtocolSnapshot, Source };
 
@@ -63,9 +62,6 @@ export const SUBNAV: Record<Slug, readonly SubTab[]> = {
     { id: 'rails', actions: ['bridge'] },
   ],
 };
-export function protocolSubnav(slug: Slug): readonly string[] {
-  return SUBNAV[slug].map((tab) => tab.id);
-}
 export function tabFromSubPath(slug: Slug, subPath: string | undefined): string {
   const parts = (subPath ?? '').split('/').filter(Boolean);
   const first = parts[0] === slug ? parts[1] : parts[0];

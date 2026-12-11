@@ -22,8 +22,8 @@
  * the edge reads these headers and sends them with the key exchange, and
  * identity judges them inside the owner's window, which it publishes as
  * `requestSigningPolicy` (blank refuses `auth.request_window_unset`). The
- * verifier below, with its fixed window, is this module's reference for its
- * own tests, not the window a caller is held to.
+ * reference verifier below takes the window as an argument; no signing window
+ * constant is exported from this module.
  *
  * Unsigned is accepted only when the key has not opted in. A key that
  * requires a signature and has no secret refuses (fail closed).
@@ -31,8 +31,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 export const REQUEST_SIGN_VERSION = 'INTAFACED-REQ-V1';
-/** The reference verifier's window (tests only). The live window is the owner's, from identity. */
-export const REQUEST_SIGN_WINDOW_SECONDS = 300;
+/** Module-private retention fallback for `MemoryNonceStore` in vector tests; never exported. */
+const REFERENCE_SIGN_WINDOW_SECONDS = 300;
 
 export const REQUEST_TIMESTAMP_HEADER = 'x-intafaced-request-timestamp';
 export const REQUEST_NONCE_HEADER = 'x-intafaced-request-nonce';
@@ -55,12 +55,14 @@ export interface NonceStore {
 }
 
 /** Retain through the last second the signature is still acceptable (age === window). */
-export function nonceRetainUntil(signedAtSeconds: number): Date {
-  return new Date((signedAtSeconds + REQUEST_SIGN_WINDOW_SECONDS + 1) * 1000);
+function nonceRetainUntil(signedAtSeconds: number, windowSeconds: number): Date {
+  return new Date((signedAtSeconds + windowSeconds + 1) * 1000);
 }
 
 export class MemoryNonceStore implements NonceStore {
   private readonly seen = new Map<string, number>();
+
+  constructor(private readonly windowSeconds: number = REFERENCE_SIGN_WINDOW_SECONDS) {}
 
   consume(keyId: string, nonce: string, now: Date, signedAt: Date = now): boolean {
     const cutoff = now.getTime();
@@ -69,7 +71,7 @@ export class MemoryNonceStore implements NonceStore {
     }
     const id = `${keyId}\0${nonce}`;
     if (this.seen.has(id)) return false;
-    const retainUntil = nonceRetainUntil(Math.floor(signedAt.getTime() / 1000)).getTime();
+    const retainUntil = nonceRetainUntil(Math.floor(signedAt.getTime() / 1000), this.windowSeconds).getTime();
     this.seen.set(id, retainUntil);
     return true;
   }
@@ -166,6 +168,7 @@ export async function assessRequestSignature(input: {
   readonly now: Date;
   readonly keyId: string;
   readonly nonceStore: NonceStore;
+  readonly windowSeconds: number;
 }): Promise<{ ok: true } | { ok: false; reason: RequestSignReason }> {
   if (!input.requireSignature) return { ok: true };
   const material = input.material;
@@ -194,8 +197,11 @@ export async function assessRequestSignature(input: {
   if (signedAt === null || !signaturesEqual(material.signature, expected)) {
     return { ok: false, reason: signedAt === null ? 'stale' : 'tampered' };
   }
+  if (!Number.isSafeInteger(input.windowSeconds) || input.windowSeconds < 1) {
+    return { ok: false, reason: 'stale' };
+  }
   const age = Math.abs(Math.floor(input.now.getTime() / 1000) - signedAt);
-  if (age > REQUEST_SIGN_WINDOW_SECONDS) return { ok: false, reason: 'stale' };
+  if (age > input.windowSeconds) return { ok: false, reason: 'stale' };
   const fresh = await input.nonceStore.consume(input.keyId, material.nonce, input.now, new Date(signedAt * 1000));
   if (!fresh) return { ok: false, reason: 'replay' };
   return { ok: true };

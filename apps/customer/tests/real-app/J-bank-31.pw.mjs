@@ -257,7 +257,11 @@ async function openHome(page) {
   return wallet;
 }
 const part = (page, id) => page.getByTestId('spendable-now').locator(`li[data-spendable="${id}"]`);
-const amountOf = async (locator) => (await locator.innerText()).replace(/,/g, '').replace(/ USDC?$/, '');
+const amountOf = async (locator) =>
+  (await locator.innerText())
+    .trim()
+    .replace(/,/g, '')
+    .replace(/ USDC?$/, '');
 const review = (page, line) => page.getByTestId('pay-review').locator(`dd[data-review="${line}"]`);
 const track = (page, line) => page.getByTestId('pay-tracker').locator(`dd[data-track="${line}"]`);
 
@@ -363,6 +367,7 @@ test(`${J} #2 closes a winning TEST trade: the realised profit as the venue repo
     const close = row.getByTestId('venue-close');
     await close.getByRole('textbox').fill('100');
     await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+    await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
     await continueInWallet(page);
     await expect.poll(async () => await positionOf(owner, BTC), { timeout: 20_000 }).toBeNull();
   } finally {
@@ -530,13 +535,34 @@ test(`${J} #5 asks for more than the venue reports withdrawable: refused naming 
 
 test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with where the money was as the last source reported; not counted in Spendable now`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
-  const { userId, networkFee } = state();
+  const { owner, userId, networkFee } = state();
   const wallet = await openHome(page);
-  await expect.poll(async () => (await part(page, 'partner').locator('[data-part-amount]').count()) > 0, { timeout: 30_000 }).toBe(true);
-  const partnerBefore = await amountOf(part(page, 'partner').locator('[data-part-amount]'));
-  const creditedBefore = payIns(await partnerMoves(userId)).length;
+  for (const id of ['partner', 'venue', 'wallet']) {
+    await expect.poll(async () => (await part(page, id).locator('[data-part-amount]').count()) > 0, { timeout: 30_000 }).toBe(true);
+  }
+  await expect(page.getByTestId('spendable-total')).toHaveText(/^[0-9,]+(?:\.[0-9]+)? USD$/, { timeout: 30_000 });
+  const venueBefore = (await venueBalance(owner, 'USDC')).free;
+  const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
+  expect(terms.fee.known, 'the TEST venue publishes its withdrawal fee').toBe(true);
+  const venueFee = terms.fee.value;
+  const movesBefore = payIns(await partnerMoves(userId));
+  const creditedBefore = movesBefore.length;
+  const partnerBefore = fromUnits(toUnits(PARTNER_USDC) + movesBefore.reduce((sum, m) => sum + toUnits(m.amount), 0n));
+  const walletBefore = '100';
+  expect(fromUnits(toUnits(await amountOf(part(page, 'partner').locator('[data-part-amount]'))))).toBe(partnerBefore);
+  expect(fromUnits(toUnits(await amountOf(part(page, 'wallet').locator('[data-part-amount]'))))).toBe(walletBefore);
+  const expectedBefore = fromUnits(toUnits(partnerBefore) + toUnits(venueBefore) + toUnits(walletBefore));
+  await expect
+    .poll(async () => sameDecimal(await amountOf(page.getByTestId('spendable-total')), expectedBefore), { timeout: 30_000 })
+    .toBe(true);
+  const spendableBefore = fromUnits(toUnits(await amountOf(page.getByTestId('spendable-total'))));
+  expect(spendableBefore).toBe(expectedBefore);
+  const arrives = fromUnits(toUnits('10') - toUnits(networkFee));
+  const expectedHeld = fromUnits(toUnits(spendableBefore) - toUnits('10') - toUnits(venueFee));
+  const expectedAfterCredit = fromUnits(toUnits(expectedHeld) + toUnits(arrives));
   await bankPost('testPartner.set', { custody: 'off', payIn: 'held' });
   try {
     await page.getByTestId('pay-yourself').getByLabel('Amount (USDC)', { exact: true }).fill('10');
@@ -544,10 +570,11 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
     await expect(review(page, 'amount')).toHaveText('10 USDC');
     await approveAndSign(page, wallet);
     await expect(track(page, 'venue').locator('[data-track-state]')).toHaveText('Done', { timeout: 60_000 });
+    const venueAfter = (await venueBalance(owner, 'USDC')).free;
+    expect(fromUnits(toUnits(venueBefore) - toUnits(venueAfter))).toBe(fromUnits(toUnits('10') + toUnits(venueFee)));
     // Past its confirmations: only the partner's held answer keeps it from the balance.
     const required = (await bankGet('payYourself.summary')).payIn.confirmations;
     for (let i = 0; i < required; i += 1) await mine();
-    const arrives = fromUnits(toUnits('10') - toUnits(networkFee));
     const way = page.getByTestId('on-its-way');
     await expect(way).toContainText(
       `${arrives} USDC: the venue sent it, and ${PARTNER_BANK} is holding its answer, so it is not in your balance.`,
@@ -559,17 +586,34 @@ test(`${J} #6 the partner's answer is held (TEST switch): "On its way", with whe
     await expect(way.locator('time')).toHaveAttribute('dateTime', /^\d{4}-/);
     await expect(track(page, 'venue').locator('[data-track-state]')).toHaveText('Done');
     await expect(track(page, 'partner').locator('[data-track-state]')).toHaveText('On its way');
-    // Not counted: the partner's figure is what it was, and the partner has credited nothing.
+    // Wait for Home's venue figure to reflect the withdrawal before checking Spendable now.
+    await expect
+      .poll(async () => sameDecimal(await amountOf(part(page, 'venue').locator('[data-part-amount]')), venueAfter), {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    // Not counted: neither the partner's figure nor the Spendable now total counts the held pay-in.
     // oxlint-disable-next-line garden/no-wait-for-timeout -- proving the held pay-in is not counted over a few reads
     await page.waitForTimeout(3_000);
-    expect(sameDecimal(await amountOf(part(page, 'partner').locator('[data-part-amount]')), partnerBefore)).toBe(true);
+    expect(fromUnits(toUnits(await amountOf(part(page, 'partner').locator('[data-part-amount]'))))).toBe(fromUnits(toUnits(partnerBefore)));
+    expect(expectedHeld).toBe(fromUnits(toUnits(partnerBefore) + toUnits(venueAfter) + toUnits(walletBefore)));
+    const spendableHeld = fromUnits(toUnits(await amountOf(page.getByTestId('spendable-total'))));
+    expect(spendableHeld, `Spendable now total while held (${spendableHeld}) must exclude the in-flight ${arrives} USDC`).toBe(
+      expectedHeld,
+    );
     expect(payIns(await partnerMoves(userId)).length).toBe(creditedBefore);
+    await stepPicture();
   } finally {
     await bankPost('testPartner.set', { custody: 'off', payIn: 'answered' });
   }
-  // The partner answers again: credited once.
+  // The partner answers again: credited once, and Spendable now includes it only now.
   await expect.poll(async () => payIns(await partnerMoves(userId)).length, { timeout: 30_000 }).toBe(creditedBefore + 1);
   await expect(page.getByTestId('on-its-way')).toHaveCount(0, { timeout: 30_000 });
+  await expect
+    .poll(async () => sameDecimal(await amountOf(page.getByTestId('spendable-total')), expectedAfterCredit), {
+      timeout: 30_000,
+    })
+    .toBe(true);
 });
 
 test(`${J} #7 sets "every Friday, the week's realised profit, up to TEST 500": on Friday a prepared move waiting for one signature; without the signature nothing moves; a week with no profit prepares nothing`, async ({

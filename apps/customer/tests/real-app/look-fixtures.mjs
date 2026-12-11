@@ -11,9 +11,17 @@
  * The gate calls each one with Date.now() at its frozen time; read the time only through Date.now(), never `new Date()`.
  * Then dispatch the look gate on the branch and add the changed rooms' baselines in their own commit.
  */
-import { activityPage1, activityPage2, closedOrders, fills, openOrders, spaces, summary } from '../../src/screens/money/money.fixtures.mjs';
-import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/screens/home/home.fixtures.mjs';
-import { apiKeys, kyc, kycRecord, owner, passkeys, perks, rank, sessions } from '../../src/screens/account/account.fixtures.mjs';
+import {
+  activityPage1,
+  activityPage2,
+  closedOrders,
+  fills,
+  openOrders,
+  spaces,
+  summary,
+} from '../../src/features/money/screen/money.fixtures.mjs';
+import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
+import { apiKeys, kyc, kycRecord, owner, passkeys, perks, rank, sessions } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
@@ -51,7 +59,7 @@ export const TRPC = {
   'notify:notify.alerts': () => alertList(),
   // bank
   'bank:portfolio.summary': () => summary(),
-  // TEST: what the fixture person held a week ago and now (src/screens/money/money.pw.mjs, J-portfolio-06 #3).
+  // TEST: what the fixture person held a week ago and now (src/features/money/screen/money.pw.mjs, J-portfolio-06 #3).
   'bank:portfolio.holdingsChange': (input = {}) => ({
     from: input.from,
     to: '2026-10-20T12:00:00.000Z',
@@ -154,6 +162,10 @@ export const TRPC = {
   },
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // pay: a personal account with no business yet (matches `bank:business.list: () => []`), so business rooms show their
+  // no-business state with one "Open a business account" menu entry and `/pay/onboarding` opens on the first setup step.
+  'pay:merchant.myAccess': () => ({ memberships: [] }),
+  'pay:merchant.me': () => null,
 };
 
 export const REST = {
@@ -164,12 +176,32 @@ export const REST = {
   'account/trades': () => fills(),
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
+  'venue/status': () => ({ enabled: false }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({
     venueId: 'test-venue',
     asOf: new Date(Date.now()).toISOString(),
     value: [{ asset: 'USDC', free: '25', locked: '0', total: '25' }],
   }),
+};
+
+/**
+ * The REST reads the TEST account's deployment refuses, each with its typed answer: the venue door is off here, so the
+ * venue's market states refuse as off and the Markets list and /status read their own markets (J-cex-spot-14 #1 #2).
+ */
+export const REST_REFUSED = {
+  'venue/market-states': {
+    status: 404,
+    json: { code: 'NotFound', message: 'the user-venue door is off on this deployment', intafacedCode: 'trade.user_venue_off' },
+  },
+  'venue/chart-markets': {
+    status: 404,
+    json: { code: 'NotFound', message: 'the user-venue door is off on this deployment', intafacedCode: 'trade.user_venue_off' },
+  },
+  'venue/analytics': {
+    status: 404,
+    json: { code: 'NotFound', message: 'the user-venue door is off on this deployment', intafacedCode: 'trade.user_venue_off' },
+  },
 };
 
 /** The TEST wallet's connection, as svc-protocol records it: live for a month from the frozen time, never holding a key. */

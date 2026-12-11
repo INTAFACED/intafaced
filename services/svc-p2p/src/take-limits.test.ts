@@ -10,6 +10,7 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { parseActiveOrderCap, parseBuyerCancelLimit, parsePairLimits, pairLimitRefusal, type TakeLimits } from './take-limits.js';
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-03 and P-disputes-security-15: a take over the ongoing-order cap, outside the pair's bounds, or over
@@ -82,7 +83,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     takeLimits: (Omit<TakeLimits, 'buyerCancels'> & Partial<Pick<TakeLimits, 'buyerCancels'>>) | undefined,
     verificationLimits?: VerificationLimitConfig,
   ) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

@@ -1,20 +1,33 @@
 // volt-room: /support/guest/request
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
+import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { ReadingTemplate, ServiceOffNotice, TextAreaField } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../../data/hooks';
-import { writeContract, type ContractData } from '../../../shared/contract-call';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../../shared/api';
 import { serviceOffCopy } from '../../../shared/service-off';
-import { customerStatus } from '../support-desk';
+import { held, useResource } from '../../../shared/resource';
+import { canReply, customerStatus } from '../support-desk';
 import { deskCopy } from '../support-desk-copy';
 import { guestCopy } from '../support-guest-copy';
-import { guestRefusalWords, guestReply, guestThread, keptToken, refusalCode } from '../support-guest';
+import { guestRefusalWords, keptToken, refusalCode } from '../support-guest';
+import { supportRefusalKey, type RefusalKey } from '../support-refusal';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-type Thread = ContractData<typeof guestThread>;
+type Thread = ProcedureOutput<typeof SUPPORT_GUEST_THREAD>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
+/** What the last send said: sent, a failure whose outcome is unknown (the same key may be sent again), or a refusal in words. */
+type ReplyNote = { kind: 'replySent' } | { kind: 'replyFailed' } | { kind: 'refused'; key: RefusalKey; code: string | null };
+
+/** The reply's own refusals that read differently from the desk's other actions. */
+const REPLY_REFUSALS: Readonly<Record<string, RefusalKey>> = {
+  'support.comment.terminal': 'refuseReplyClosed',
+  'support.idempotency_conflict': 'refuseReplyChanged',
+};
+const LINK_DEAD = new Set(['support.guest_link_invalid', 'support.guest_link_expired']);
 
 /** Whose turn a request is, as the desk says it, with a tag's tone: waiting on you reads accent, solved reads up. */
 const STATUS_KEY = { awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
@@ -27,9 +40,9 @@ function RequestStatus({ row }: { row: Thread['ticket'] }) {
 }
 
 /** The plain sentence for a refusal of the guest path; every code is also shown as it is. */
-function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
+function GuestRefusal({ refusal, t, onRetry }: { refusal: Refusal; t: GuestT; onRetry: () => void }) {
   const off = serviceOffCopy.useCopy();
-  const words = guestRefusalWords(refusal);
+  const words = guestRefusalWords(refusal, 'readFailed');
   if (words.kind === 'not-connected')
     return (
       <div role="alert" data-testid="support-guest-not-connected" className="lt-stack">
@@ -42,9 +55,18 @@ function GuestRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
     );
   const sentence = words.key === 'unset' ? t('unset', { setting: words.setting }) : t(words.key);
   return (
-    <p role="alert" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
-      {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
-    </p>
+    <div role="alert" className="lt-stack" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
+      <p>
+        {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
+      </p>
+      {words.kind === 'failed' && words.retry ? (
+        <div className="lt-actions">
+          <Button onClick={onRetry} data-testid="support-guest-retry">
+            {t('retry')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -62,37 +84,73 @@ export function GuestRequestRoom() {
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<'replySent' | 'replyFailed' | null>(null);
+  const [note, setNote] = useState<ReplyNote | null>(null);
   const replyKey = useRef(`guest-reply:${crypto.randomUUID()}`);
 
-  async function load() {
-    if (!access) return;
-    const answer = await writeContract(api, guestThread, { access, limit: 100 });
-    if (answer.ok) setThread(answer.data);
-    else setRefusal(answer);
+  const read = useResource(
+    (signal) =>
+      access
+        ? api.call(SUPPORT_GUEST_THREAD, { access, limit: 100 }).then((answer) => {
+            if (!signal.aborted) {
+              if (answer.ok) setThread(answer.data);
+              else setRefusal(answer);
+            }
+            return answer;
+          })
+        : held<Thread>(),
+    'support-guest-thread',
+  );
+
+  function retry() {
+    setRefusal(null);
+    read.reload();
   }
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (busy || !reply.trim()) return;
     setBusy(true);
     setNote(null);
-    const answer = await writeContract(api, guestReply, { access, body: reply.trim(), clientRequestId: replyKey.current });
+    const answer = await api.call(SUPPORT_GUEST_REPLY, { access, body: reply.trim(), clientRequestId: replyKey.current });
     setBusy(false);
     if (answer.ok) {
       replyKey.current = `guest-reply:${crypto.randomUUID()}`;
       setReply('');
-      setNote('replySent');
-      await load();
-    } else setNote('replyFailed');
+      setNote({ kind: 'replySent' });
+      read.reload();
+      return;
+    }
+    const refused = refusalCode(answer);
+    // A link that died while the page was open says so the way opening it would.
+    if (refused && LINK_DEAD.has(refused)) {
+      setRefusal(answer);
+      return;
+    }
+    // Only an outcome the app could not confirm keeps "Try again": the same key is sent again, so it can never double.
+    const key = supportRefusalKey(answer, REPLY_REFUSALS);
+    if (!key) {
+      setNote({ kind: 'replyFailed' });
+      return;
+    }
+    // A refusal wrote nothing, so the next send is a new reply with its own key.
+    replyKey.current = `guest-reply:${crypto.randomUUID()}`;
+    setNote({ kind: 'refused', key, code: refused });
+    // A request closed while the page was open is read again, so the reply box gives way to the closed note.
+    if (key === 'refuseReplyClosed') read.reload();
   }
 
+  const noteLine = note ? (
+    <p
+      role={note.kind === 'replySent' ? 'status' : 'alert'}
+      data-testid="support-guest-reply-note"
+      data-code={note.kind === 'refused' ? (note.code ?? undefined) : undefined}
+    >
+      {note.kind === 'refused' ? copy.t(note.key) : t(note.kind)}
+    </p>
+  ) : null;
+
   const code = refusal ? refusalCode(refusal) : null;
-  if (!access || code === 'support.guest_link_invalid' || code === 'support.guest_link_expired')
+  if (!access || (code && LINK_DEAD.has(code)))
     return (
       <div data-testid="support-guest-request">
         <ReadingTemplate
@@ -130,7 +188,7 @@ export function GuestRequestRoom() {
               {t('notASignIn')}
             </p>
             {refusal ? (
-              <GuestRefusal refusal={refusal} t={t} />
+              <GuestRefusal refusal={refusal} t={t} onRetry={retry} />
             ) : !thread ? (
               <p role="status">{t('loading')}</p>
             ) : (
@@ -156,27 +214,32 @@ export function GuestRequestRoom() {
                   ))}
                 </ol>
                 {thread.comments.length === 0 ? <p className="lt-hint">{t('noReplies')}</p> : null}
-                <form className="lt-stack" onSubmit={(event) => void send(event)}>
-                  <TextAreaField
-                    label={t('replyField')}
-                    lang="und"
-                    value={reply}
-                    onChange={setReply}
-                    maxLength={10000}
-                    rows={4}
-                    hint={copy.t('characters', { count: reply.length, max: 10000 })}
-                  />
-                  <div className="lt-actions">
-                    <Button type="submit" tone="primary" disabled={busy || !reply.trim()}>
-                      {t('replySend')}
-                    </Button>
-                  </div>
-                  {note ? (
-                    <p role={note === 'replySent' ? 'status' : 'alert'} data-testid="support-guest-reply-note">
-                      {t(note)}
+                {canReply(thread.ticket.status) ? (
+                  <form className="lt-stack" onSubmit={(event) => void send(event)}>
+                    <TextAreaField
+                      label={t('replyField')}
+                      lang="und"
+                      value={reply}
+                      onChange={setReply}
+                      maxLength={10000}
+                      rows={4}
+                      hint={copy.t('characters', { count: reply.length, max: 10000 })}
+                    />
+                    <div className="lt-actions">
+                      <Button type="submit" tone="primary" disabled={busy || !reply.trim()}>
+                        {t('replySend')}
+                      </Button>
+                    </div>
+                    {noteLine}
+                  </form>
+                ) : (
+                  <>
+                    <p className="lt-hint" data-testid="support-guest-closed">
+                      {copy.t('closedNote')}
                     </p>
-                  ) : null}
-                </form>
+                    {noteLine}
+                  </>
+                )}
               </>
             )}
           </div>

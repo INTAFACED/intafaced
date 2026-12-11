@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useLinkToken } from '../../shared/link-token';
 import { Button, Page } from '../../shared/ui';
 import { useSession } from '../session';
 import { date } from './components';
@@ -28,16 +29,12 @@ const DEAD = {
 export function ApproveAddress({ search }: { search: string }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(search).get('token')?.trim() ?? '').current;
+  // The token stays out of the address bar and history once read.
+  const token = useLinkToken('search', search);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<Destination | null>(null);
   const [dead, setDead] = useState<(typeof DEAD)[keyof typeof DEAD] | 'apNoToken' | null>(token ? null : 'apNoToken');
   const answered = useRef<Destination | null>(null);
-
-  useEffect(() => {
-    // The token stays out of the address bar and history once read.
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-  }, []);
 
   const label = (row: Destination) => row.label ?? shortenAddress(row.ref);
   return (

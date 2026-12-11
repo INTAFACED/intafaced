@@ -5,7 +5,6 @@ import { defineCopy } from '../../../shared/i18n';
  * for now. Nothing here promises recovery, claims an audit or names a vendor.
  */
 const en = {
-  // Accounts
   subAccountsTitle: 'Sub-accounts',
   subAccountsNote:
     'This wallet, its smart account on this network, and its own sub-accounts on the trading venue. Your wallet signs for all of them; we hold no key.',
@@ -35,7 +34,6 @@ const en = {
   multisigCreate: 'Create a multi-signature account',
   multisigBlocked:
     'The multi-signature contract is not deployed on this network, so a shared account cannot be made. How many signers it may have is also waiting for a decision.',
-  // Safety
   safetyTitle: 'Stay safe',
   safetyNote: 'Habits that keep a wallet safe. Each one opens the control it is about.',
   lesson_address: 'Check an address before you send: look it up and read its risk card.',

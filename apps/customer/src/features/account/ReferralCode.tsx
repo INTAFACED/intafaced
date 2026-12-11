@@ -10,7 +10,6 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
 // The person's short referral code beside the invitation link (CM-referral-01, J-campaigns-05 #1). The code is made on
 // the first press and the same code comes back on every later one; a blank owner length refuses by name.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 
 export function ReferralCode() {
   const { userId } = useSession();

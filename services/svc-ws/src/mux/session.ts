@@ -40,7 +40,7 @@ import {
  *
  *     { "ch": "book", "market": "<id>", "data": <DepthSnapshot | DepthDelta | status> }
  *
- * ── Limits (all enforced here, all owner-published) ─────────────────────────
+ * ── Limits (all enforced here, all owner-published)
  *
  *   · `maxSubscriptions`  channels per connection. Over it, that channel is
  *     refused with `subscription_limit`; the connection and its other channels
@@ -58,7 +58,7 @@ import {
  * Blank = unpublished = refused, like every other ceiling in this service:
  * the socket is closed 1008 with the `*_unset` name, never run on a guess.
  *
- * ── Backpressure ────────────────────────────────────────────────────────────
+ * ── Backpressure
  *
  * The hubs keep no per-client queue; each applies its own degrade-then-drop
  * policy against THIS socket's buffer (`bufferedBytes` is shared by every
@@ -267,8 +267,6 @@ export class MuxSession {
     this.#releaseAll();
   }
 
-  // ── Budget ───────────────────────────────────────────────────────────────
-
   /**
    * `ok` spends `cost` tokens, one per listed channel.
    * `over_channel_count` means the operation lists more channels than one
@@ -288,8 +286,6 @@ export class MuxSession {
     this.#tokens -= price;
     return 'ok';
   }
-
-  // ── Operations ───────────────────────────────────────────────────────────
 
   async #run(op: Extract<ParsedOp, { ok: true }>, receivedAt: number): Promise<void> {
     const results: Result[] = [];
@@ -452,8 +448,6 @@ export class MuxSession {
     }
   }
 
-  // ── Sinks ────────────────────────────────────────────────────────────────
-
   #sinkFor(key: string, spec: ChannelSpec, marketId: string | null): DepthSink {
     const head =
       `{"ch":${JSON.stringify(spec.ch)}` +
@@ -523,8 +517,6 @@ export class MuxSession {
     this.#subs.clear();
     this.#aliases.clear();
   }
-
-  // ── Frames out ───────────────────────────────────────────────────────────
 
   #sendError(code: MuxErrorCode, message: string, id: string | undefined, receivedAt: number): void {
     this.#sendControl(

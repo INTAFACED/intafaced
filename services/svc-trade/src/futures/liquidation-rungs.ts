@@ -11,8 +11,9 @@
  * idempotency key, and the key does not carry the amounts (soon the ledger will
  * refuse a reused key with a different body). Amounts come from the live mark. A
  * rung that posted and crashed before the row moved, re-planned on the next tick,
- * would present the same key with different money. So the recipes are persisted
- * first and a replay posts those exact bodies.
+ * would present the same key with different money. So the rung's door calls (each
+ * recipe's name and inputs, amounts included) are persisted first and a replay names
+ * those exact calls on the ledger's `postRecipe` door, which builds the same body.
  *
  * WHY THE RUNG ID IS IN EVERY KEY. A position row can regrow to an earlier size
  * (the trader adds size back) and meet the same mark. Keys derived from
@@ -52,6 +53,8 @@
  * replays it, so both post identical bodies.
  */
 import { type Amount, type EntryInput, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 
 /**
  * `matched` (futures ADR slice 7): the tranche is worked by one reduce-only IOC order in the book and whatever the book
@@ -63,8 +66,13 @@ export type RungState = 'planned' | 'posted' | 'applied' | 'abandoned' | 'resolv
 
 /** What the rung committed to, fixed before its first post. */
 export interface RungPlan {
-  /** Exactly what posts, idempotency keys included. */
-  recipes: PostRequest[];
+  /** Exactly what posts: each leg named on the ledger's `postRecipe` door, its business key and amounts included. */
+  calls: PostRecipeCall[];
+  /**
+   * The keys of stored bodies (a rung planned before rungs kept door calls) that no door call rebuilds exactly. A rung
+   * that still has to post one is never replayed: it refuses with {@link RUNG_BODY_NOT_A_CALL} for an operator.
+   */
+  bodiesNotCalls?: string[];
   /** Leaves the position (a partial rung) — the whole row on a closing rung. */
   sizeClosed: Amount;
   /** What `margin_current` becomes. Zero on a closing rung. Informational: a partial rung applies `marginTaken` as a delta. */
@@ -209,13 +217,21 @@ export interface LiquidationRungStore {
 /** A mint of rung ids. Injected so tests can pin them; production uses `crypto.randomUUID`. */
 export type RungIdFactory = () => string;
 
-// ── jsonb codec ──────────────────────────────────────────────────────────────
-
-/** {@link RungPlan} as it sits in jsonb: every amount a decimal-integer string, because JSON cannot hold a bigint. */
+/** {@link RungPlan} as it sits in jsonb: every amount a decimal string, because JSON cannot hold a bigint. */
 export interface EncodedRungPlan {
-  recipes: (Omit<PostRequest, 'entries'> & {
+  /** The door calls, as they go on the wire. When present they are what posts, and `recipes` beside them is not read. */
+  calls?: PostRecipeCall[];
+  /**
+   * The bodies the door builds from `calls`, written beside them so the previous release (which reads only `recipes`
+   * and posts each body as stored) can still read every rung this code writes: a rollback against the same database
+   * finishes a rung instead of throwing on it. A rung stored with no `calls` holds only these: {@link decodeRungPlan}
+   * turns each back into the door call that builds exactly that body, and a body no call rebuilds refuses.
+   */
+  recipes?: (Omit<PostRequest, 'entries'> & {
     entries: { account: EntryInput['account']; direction: EntryInput['direction']; amount: string }[];
   })[];
+  /** See {@link RungPlan.bodiesNotCalls}: kept through a re-encode, so the rung is never replayed. */
+  bodiesNotCalls?: string[];
   sizeClosed: string;
   marginRemaining: string;
   marginTaken: string;
@@ -233,14 +249,17 @@ export interface EncodedRungPlan {
   plannedFee?: string;
 }
 
+/** A stored rung whose built body no door call rebuilds exactly: it is not replayed, an operator reconciles it. */
+export const RUNG_BODY_NOT_A_CALL = 'trade.liquidation_rung_body_not_a_call' as const;
+
 export function encodeRungPlan(plan: RungPlan): EncodedRungPlan {
-  // Named locals: the recipe live-path scanner reads `recipes.<name>` as a call on the ledger recipe book.
-  const legs = plan.recipes;
   return {
-    recipes: legs.map((r) => ({
-      ...r,
-      entries: r.entries.map((e) => ({ account: e.account, direction: e.direction, amount: e.amount.toString() })),
-    })),
+    calls: [...plan.calls],
+    recipes: plan.calls.map((c) => {
+      const built = postRecipeRequest(c).request;
+      return { ...built, entries: built.entries.map((e) => ({ account: e.account, direction: e.direction, amount: e.amount.toString() })) };
+    }),
+    ...(plan.bodiesNotCalls?.length ? { bodiesNotCalls: [...plan.bodiesNotCalls] } : {}),
     sizeClosed: plan.sizeClosed.toString(),
     marginRemaining: plan.marginRemaining.toString(),
     marginTaken: plan.marginTaken.toString(),
@@ -256,13 +275,18 @@ export function encodeRungPlan(plan: RungPlan): EncodedRungPlan {
   };
 }
 
-export function decodeRungPlan(encoded: EncodedRungPlan): RungPlan {
-  const legs = encoded.recipes;
+/**
+ * `ownerId` is the position's owner. A stored body names its user only in a user-owned entry, and a loss drawn wholly
+ * from insurance has none (two house entries), so without the owner that body cannot be named as a call and refuses.
+ */
+export function decodeRungPlan(encoded: EncodedRungPlan, ownerId?: string): RungPlan {
+  const stored = encoded.calls
+    ? []
+    : (encoded.recipes ?? []).map((body) => ({ key: body.idempotencyKey, call: callOfStoredBody(body, encoded.marginAsset, ownerId) }));
+  const notCalls = [...(encoded.bodiesNotCalls ?? []), ...stored.flatMap((s) => (s.call ? [] : [s.key]))];
   return {
-    recipes: legs.map((r) => ({
-      ...r,
-      entries: r.entries.map((e) => ({ account: e.account, direction: e.direction, amount: BigInt(e.amount) })),
-    })),
+    calls: encoded.calls ?? stored.flatMap((s) => (s.call ? [s.call] : [])),
+    ...(notCalls.length > 0 ? { bodiesNotCalls: notCalls } : {}),
     sizeClosed: BigInt(encoded.sizeClosed),
     marginRemaining: BigInt(encoded.marginRemaining),
     marginTaken: BigInt(encoded.marginTaken),
@@ -278,7 +302,68 @@ export function decodeRungPlan(encoded: EncodedRungPlan): RungPlan {
   };
 }
 
-// ── memory store ─────────────────────────────────────────────────────────────
+type StoredBody = NonNullable<EncodedRungPlan['recipes']>[number];
+
+/** A body as canonical text: every amount a decimal string, keys in order. */
+function canonical(body: StoredBody | PostRequest): string {
+  const sorted = (v: unknown): unknown =>
+    typeof v === 'bigint'
+      ? v.toString()
+      : Array.isArray(v)
+        ? v.map(sorted)
+        : v !== null && typeof v === 'object'
+          ? Object.fromEntries(
+              Object.entries(v)
+                .filter(([, x]) => x !== undefined)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([k, x]) => [k, sorted(x)]),
+            )
+          : v;
+  return JSON.stringify(sorted(body));
+}
+
+/**
+ * The door call that builds exactly this stored body (a rung planned before rungs kept door calls): its loss or its
+ * release, read from the body's key, meta and entries, then rebuilt by the door and compared whole. Null when the door
+ * does not rebuild it exactly, so a replay never books a different body under the stored key.
+ */
+function callOfStoredBody(body: StoredBody, assetId: string, ownerId: string | undefined): PostRecipeCall | null {
+  const amountOf = (direction: 'credit' | 'debit', kind: string): bigint | undefined => {
+    const e = body.entries.find((x) => x.direction === direction && x.account.kind === kind);
+    return e ? BigInt(e.amount) : undefined;
+  };
+  const user = body.entries.find((e) => e.account.ownerType === 'user')?.account.ownerId ?? ownerId;
+  const positionId = typeof body.meta?.positionId === 'string' ? body.meta.positionId : undefined;
+  let call: PostRecipeCall | undefined;
+  try {
+    if (user !== undefined && positionId !== undefined) {
+      if (body.reason === 'futures.loss.realized' && body.idempotencyKey.startsWith('futures.loss:')) {
+        call = futuresLossCall({
+          lossId: body.idempotencyKey.slice('futures.loss:'.length),
+          positionId,
+          userId: user,
+          assetId,
+          fromMargin: amountOf('credit', 'collateral') ?? 0n,
+          fromInsurance: BigInt(String(body.meta?.fromInsurance ?? '0')),
+        });
+      }
+      const releasePrefix = `futures.margin.release:${positionId}:`;
+      if (body.reason === 'futures.margin.release' && body.idempotencyKey.startsWith(releasePrefix)) {
+        call = futuresReleaseCall({
+          releaseId: body.idempotencyKey.slice(releasePrefix.length),
+          positionId,
+          userId: user,
+          assetId,
+          amount: amountOf('debit', 'available') ?? 0n,
+        });
+      }
+    }
+    if (call && canonical(postRecipeRequest(call).request) === canonical(body)) return call;
+  } catch {
+    // the door refuses these inputs: not a call
+  }
+  return null;
+}
 
 /**
  * The position rows a memory rung store locks. In production these are
@@ -286,7 +371,7 @@ export function decodeRungPlan(encoded: EncodedRungPlan): RungPlan {
  * the test treats as "the row".
  */
 export interface RungRowBook {
-  read(positionId: string): { status: 'open' | 'closed' | 'liquidated' | 'closing'; size: Amount; margin: Amount } | null;
+  read(positionId: string): { status: 'open' | 'closed' | 'liquidated' | 'closing'; size: Amount; margin: Amount; userId?: string } | null;
   /** Called only for a row that is open and larger than `sizeClosed`; `newMargin` is already `max(margin - marginTaken, 0)`. */
   reduce(positionId: string, sizeClosed: Amount, newMargin: Amount): void;
   close(positionId: string): void;
@@ -306,7 +391,7 @@ export interface RungRowBook {
 export function memoryLiquidationRungStore(rows: RungRowBook): LiquidationRungStore & { all(): RungRecord[] } {
   type Entry = { rec: Omit<RungRecord, 'plan'>; plan: EncodedRungPlan; announced: boolean };
   const rungs = new Map<string, Entry>();
-  const view = (e: Entry): RungRecord => ({ ...e.rec, plan: decodeRungPlan(e.plan) });
+  const view = (e: Entry): RungRecord => ({ ...e.rec, plan: decodeRungPlan(e.plan, rows.read(e.rec.positionId)?.userId) });
   const live = (positionId: string) =>
     [...rungs.values()].find((e) => e.rec.positionId === positionId && (e.rec.state === 'planned' || e.rec.state === 'posted'));
 

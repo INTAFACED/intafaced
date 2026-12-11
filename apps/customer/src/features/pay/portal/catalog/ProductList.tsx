@@ -56,24 +56,6 @@ const addButtons = (label: string, importLabel: string, mode: Mode) => (
   </div>
 );
 
-/**
- * One catalogue (Catalogue › Live or Test), active products first. Copy to live or Copy to test sits above it. An archived
- * product is listed only under Show › Archived products; an empty active list says whether archived products exist, so
- * "No products yet" is said only of a catalogue that has none. Every region in one column: the parts the room hands its
- * template.
- */
-export function ProductList({ portal }: { portal: PortalApi }) {
-  const slots = useProductSlots(portal);
-  return (
-    <div className="lt-stack">
-      {slots.filters}
-      {slots.tools}
-      {slots.summary}
-      {slots.list}
-    </div>
-  );
-}
-
 /** The regions of the products list for the record-list template. */
 function useProductSlots(portal: PortalApi): RecordListSlots {
   const { t } = c.useCopy();
@@ -82,7 +64,7 @@ function useProductSlots(portal: PortalApi): RecordListSlots {
   const [mode, setMode] = useCatalogMode();
   const status = shown === 'archived' ? 'archived' : 'active';
   const list = useServerList(
-    (f, cursor, signal) => portal.products(f.status, cursor, signal, f.mode),
+    (f, cursor, signal) => portal.products(f.status === 'archived' ? 'archived' : 'active', cursor, signal, f.mode),
     { status, mode },
     (p: MerchantProduct) => p.id,
   );

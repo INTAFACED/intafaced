@@ -1,7 +1,9 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -103,8 +105,24 @@ export const profiles = identity.table('profiles', {
   version: integer('version').notNull().default(0),
   /** Set by svc-blueprint in Phase 4. Null until then. */
   blueprintId: uuid('blueprint_id'),
+  /** Authoritative event timestamp watermark for blueprint lifecycle ordering. */
+  blueprintEventAt: tstz('blueprint_event_at'),
   updatedAt: updatedAt(),
 });
+
+export const blueprintLifecycle = identity.table(
+  'blueprint_lifecycle',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blueprintId: uuid('blueprint_id').notNull(),
+    createdAt: tstz('created_at'),
+    deletedAt: tstz('deleted_at'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blueprintId] }), index('blueprint_lifecycle_user_idx').on(t.userId)],
+);
 
 export const kycRecords = identity.table(
   'kyc_records',
@@ -143,6 +161,11 @@ export const kycRecords = identity.table(
     index('kyc_user_idx').on(t.userId, t.status),
     /** The operator queue: every record waiting on a human, oldest first. */
     index('kyc_pending_idx').on(t.status, t.createdAt),
+    /** Every non-pending write names its reviewing operator and timestamp (NOT VALID in migration for historical rows). */
+    check(
+      'kyc_reviewed_by_ck',
+      sql`${t.status} = 'pending' OR (${t.reviewedAt} IS NOT NULL AND ${t.reviewedBy} IS NOT NULL AND btrim(${t.reviewedBy}) <> '')`,
+    ),
   ],
 );
 
@@ -408,6 +431,18 @@ export const emailConfirmationAttempts = identity.table(
   (t) => [index('email_confirmation_attempts_user_created_idx').on(t.userId, t.createdAt)],
 );
 
+/** Per-source sliding-window attempt log for mail-sending doors. Keyed HMAC only, never raw IP. */
+export const mailSourceAttempts = identity.table(
+  'mail_source_attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    door: text('door').notNull(),
+    sourceHash: text('source_hash').notNull(),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('mail_source_attempts_door_source_created_idx').on(t.door, t.sourceHash, t.createdAt)],
+);
+
 /** Requested, confirmed, or refused. No token, code, or link column. */
 export const emailConfirmationAudit = identity.table(
   'email_confirmation_audit',
@@ -617,6 +652,26 @@ export const organizationMembers = identity.table(
   (t) => [uniqueIndex('organization_members_pk').on(t.orgId, t.userId), index('organization_members_user_idx').on(t.userId)],
 );
 
+/** Pending organization seat invitations; a seat moves to `organization_members` only when the invitee accepts it. */
+export const organizationMemberInvites = identity.table(
+  'organization_member_invites',
+  {
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id),
+    secondApproverId: uuid('second_approver_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('organization_member_invites_pk').on(t.orgId, t.userId), index('organization_member_invites_user_idx').on(t.userId)],
+);
+
 /** Which product tier an account is on (J-ops-console-04 #11); the tiers themselves are the IDENTITY_ACCOUNT_TIERS owner setting. */
 export const accountTierAssignments = identity.table('account_tier_assignments', {
   userId: uuid('user_id')
@@ -739,6 +794,7 @@ export const schema = {
   customerDetailReviews,
   customerDetailEvents,
   profiles,
+  blueprintLifecycle,
   kycRecords,
   rankState,
   xpEvents,
@@ -755,6 +811,7 @@ export const schema = {
   waitlistEntries,
   organizations,
   organizationMembers,
+  organizationMemberInvites,
   actionApprovals,
   actionApprovalVotes,
 };

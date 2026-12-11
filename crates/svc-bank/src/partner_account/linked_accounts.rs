@@ -15,7 +15,6 @@ use postgres::Row;
 use service_kit::json::Json;
 use service_kit::money::{is_js_whitespace, js_trim};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use service_kit::time::Instant;
 
 use super::{Deps, refuse};
@@ -483,11 +482,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             .map(|id| Json::obj([("accountId", Json::str(id)), ("removed", Json::Bool(true))])),
         _ => return None,
     })
-}
-
-/// This part has no job door of its own: the partner's verify comes through the cash-out part's.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

@@ -187,7 +187,7 @@ export function createReplayPayRouter() {
       catalog: { sql, imageRule: readProductImageRule(ENV) },
       checkoutBranding: { sql, logoRule: readCheckoutLogoRule(ENV) },
       checkoutMethods: { sql, rails: stub('checkoutMethodRails') },
-      receivingWallet: { sql },
+      receivingWallet: { sql, approvals: actionApprovals, holdSeconds: null },
       limits: { sql, approvals: actionApprovals, reader: stub('withdrawalLimitReader') },
       custody: {
         sql,

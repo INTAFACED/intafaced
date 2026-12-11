@@ -49,7 +49,7 @@ export class SurveyCapError extends Error {
 }
 
 /** The owner cap on how many surveys exist. Blank (null) allows only the first survey ("a blank cap: a second survey refuses"). */
-export function checkSurveyCap(cap: number | null, existing: number): void {
+function checkSurveyCap(cap: number | null, existing: number): void {
   if (cap === null) {
     if (existing >= 1) throw new SurveyCapError(SUPPORT_SURVEY_CAP_UNSET);
   } else if (existing >= cap) throw new SurveyCapError(SUPPORT_SURVEY_CAP_REACHED);

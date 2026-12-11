@@ -12,7 +12,6 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 export type BulkKind = 'status' | 'priority' | 'assign';
-export const BULK_KINDS: readonly BulkKind[] = ['status', 'priority', 'assign'];
 
 /** What the bar holds. `priority: 'none'` clears the priority; `''` is not chosen yet. */
 export interface BulkForm {
@@ -45,7 +44,7 @@ export interface BulkPolicyView {
   readonly cap: number | null;
 }
 
-export type BulkOutcome = 'changed' | 'unchanged' | 'refused';
+type BulkOutcome = 'changed' | 'unchanged' | 'refused';
 
 export interface BulkRow {
   readonly ticketId: string;

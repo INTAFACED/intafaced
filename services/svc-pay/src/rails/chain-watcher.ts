@@ -247,6 +247,11 @@ export interface ChainWatcherChain {
   refresh(): Promise<void>;
   drainFinalized(): readonly FinalizedInbound[];
   markFinalizedEmitted(address: string): void;
+  /**
+   * The position of every inbound this chain has seen and not yet marked delivered, finalized or not, in a receipt this
+   * refresh or not. The saved cursor never passes one of them: a restart skips everything at or before the cursor.
+   */
+  undeliveredInbound(): readonly ChainWatcherCursor[];
   /** Every re-read inbound with its depth, for the deposit record's progress. Optional: a chain without it has no progress. */
   observedInbound?(): readonly FinalizedInbound[];
 }
@@ -331,11 +336,10 @@ export class CryptoChainWatcher {
       await this.reportObserved();
       const cursor = await this.cursors.load(this.watcherId);
       const finalized = [...this.options.chain.drainFinalized()].sort((a, b) => compareChainWatcherCursor(cursorOf(a), cursorOf(b)));
-      // One failed delivery blocks only its own address (the chain marks per address, earliest first, so a later
-      // inbound there must wait) and freezes the cursor, so a restart retries it. Everyone else carries on; an
-      // inbound delivered past the frozen cursor is deduped at the book by its delivery id if a restart repeats it.
+      // One failed delivery blocks only its own address (the chain marks per address, earliest first). The cursor never
+      // passes an inbound the chain still holds undelivered, a failed delivery or a missed receipt read alike, so a
+      // restart retries it; one delivered past it is deduped at the book by its delivery id if a restart repeats it.
       const blocked = new Set<string>();
-      let cursorFrozen = false;
       for (const item of finalized) {
         const addressKey = item.address.toLowerCase();
         if (blocked.has(addressKey)) continue;
@@ -355,13 +359,13 @@ export class CryptoChainWatcher {
           handled = await this.deadLetterIfDue(item, id, attempts, result);
         }
         if (!handled) {
-          // Do not advance the cursor or mark: next tick retries this position (M226-03).
+          // Not marked: it stays undelivered and holds the cursor; next tick retries this position (M226-03).
           blocked.add(addressKey);
-          cursorFrozen = true;
           continue;
         }
         this.attempts.delete(id);
-        if (!cursorFrozen) await this.cursors.save(this.watcherId, position);
+        const earlierPending = this.options.chain.undeliveredInbound().some((p) => compareChainWatcherCursor(p, position) < 0);
+        if (!earlierPending) await this.cursors.save(this.watcherId, position);
       }
       return finalized.length;
     } catch (err) {

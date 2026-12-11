@@ -1,9 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
 import { unenrollLastRemainingPasskey } from './last-passkey-unenroll.js';
+
+// The step it reuses, and the WebAuthn library, watched: each still runs for real.
+vi.mock('./unenroll-one-of-two.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./unenroll-one-of-two.js')>();
+  return { ...real, unenrollOneOfTwo: vi.fn(real.unenrollOneOfTwo) };
+});
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
 
 /** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
@@ -16,8 +23,10 @@ type KeyRow = { id: string; user_id: string; revoked: boolean };
 function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[]) {
   let sessionWrites = 0;
   let keyWrites = 0;
+  const statements: string[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
+    statements.push(text.replace(/\s+/g, ' ').trim());
     // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
@@ -35,6 +44,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     }
     if (text.includes('from wallet_identities') || text.includes('from social_identities') || text.includes('from signin_phones'))
       return [];
+    if (text.includes('from account_security_locks')) return [];
     if (text.includes('select') && text.includes('webauthn_creds')) {
       const userId = values[0];
       return users.filter((u) => u.id === userId).map((u) => ({ webauthn_creds: u.webauthn_creds }));
@@ -125,19 +135,19 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     users,
     sessions,
     keys,
+    statements,
   }) as Parameters<typeof unenrollLastRemainingPasskey>[0] & {
     sessionWrites: number;
     keyWrites: number;
     users: UserRow[];
     sessions: SessionRow[];
     keys: KeyRow[];
+    statements: string[];
   };
 }
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const enrolled = { credentialId: 'cred-1' };
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'last-passkey-unenroll.ts'), 'utf8');
 
 function liveSeats() {
   return [
@@ -148,13 +158,6 @@ function liveSeats() {
 }
 
 describe('unenrollLastRemainingPasskey — last remaining passkey unenrolled', () => {
-  it('reuses unenrollOneOfTwo; no invented challenge, session, or key ids', () => {
-    expect(src).toMatch(/unenrollOneOfTwo/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT INTO sessions/i);
-    expect(src).not.toMatch(/INSERT INTO api_keys/i);
-  });
-
   it('last remaining cred revokes sessions and keys so PlaceDoor refuses', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
     const before = factorNotices.length;

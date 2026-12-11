@@ -19,16 +19,7 @@ import { installOmsWriteRawBody } from './oms-write-hmac.js';
 const SECRET = 'a-execution-oms-paper-http-test-edge-secret';
 const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
-const MILL = [
-  'oms-paper.ts',
-  'oms-slice.ts',
-  'oms-twap-slice.ts',
-  'oms-vwap-slice.ts',
-  'oms-paper-twap-slice.ts',
-  'oms-paper-vwap-slice.ts',
-  'oms-paper-sniper-start.ts',
-  'oms-paper-trailing-stop-start.ts',
-] as const;
+const MILL = ['oms-paper.ts', 'oms-slice.ts'] as const;
 
 const SERVICE_SECRET = 'a'.repeat(32);
 

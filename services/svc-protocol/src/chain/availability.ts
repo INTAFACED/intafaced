@@ -13,9 +13,7 @@
  * "the chain is not there" from "svc-protocol has a bug", and a 500 invites a
  * retry that can never succeed.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO PREVENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `ContractFunctionZeroDataError`. viem raises it when a `view` call is made to
  * an address holding no code: the EVM returns `0x`, and there is nothing to

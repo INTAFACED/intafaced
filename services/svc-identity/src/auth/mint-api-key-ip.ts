@@ -18,9 +18,10 @@ export type ApiKeyMinter = {
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
+    executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox' }>;
   /** `cause` is `system` when undoing a key that was never handed over; the person's own revoke leaves it out. */
-  revokeApiKey(userId: string, keyId: string, cause?: ApiKeyRevokedBy): Promise<boolean>;
+  revokeApiKey(userId: string, keyId: string, cause?: ApiKeyRevokedBy, executor?: Queryable): Promise<boolean>;
 };
 
 export async function mintApiKeyWithIpAllowlist(

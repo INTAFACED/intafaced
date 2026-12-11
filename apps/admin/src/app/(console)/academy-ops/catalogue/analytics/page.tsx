@@ -70,10 +70,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       <section className="dk-stack" aria-labelledby="h-summaries">
         <h2 id="h-summaries">Learner summaries</h2>
         <form className="dk-row" aria-label="Filter learner summaries" method="get">
-          <label>
-            Learner tag (blank for every learner)
-            <input name="tag" defaultValue={tag ?? ''} aria-label="Learner tag" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="analytics-tag">Learner tag (blank for every learner)</label>
+            <input id="analytics-tag" className="adm-input" name="tag" defaultValue={tag ?? ''} aria-label="Learner tag" />
+          </div>
           <button type="submit" className="adm-btn">
             Show summaries
           </button>

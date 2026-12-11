@@ -1,5 +1,5 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { tokenProposalClosedSchema, tokenProposalViewSchema, tokenTallySchema } from '@intafaced/contracts/token-governance';
 import {
@@ -13,12 +13,16 @@ import {
 } from '@intafaced/contracts/token-procedures';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
+import { useEventListener, useNow } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { currentPreferences, usePreferences } from '../../shared/preferences';
 import { Button, DataTable, EmptyState, Panel, Tabs } from '../../shared/ui';
 import { TokenHoldings } from './TokenHoldings';
 import { Details, Limit, Read, Select, presentActionFailure, useAction } from './common';
+import { Details as KitDetails, formatBpsPercent } from './catalogue-parts';
+import type { KitAction } from './volt-action';
 import { governanceCopy as G } from './token-governance-copy';
 import { GovernanceDelegation, GovernanceProposals, GovernanceSpace, GovernanceTreasury } from './GovernanceRoom';
 import { BuybackRuns } from './BuybackRuns';
@@ -46,6 +50,7 @@ import {
   type VoteChoice,
 } from './token-ballot';
 import './token-governance.css';
+import { Text as KitText } from '@intafaced/ui/lit';
 /** The stake statuses `listStakes` filters by. */
 const STAKE_STATUSES = ['all', 'active', 'pending', 'closed'] as const;
 const proposalSchema = tokenProposalViewSchema.extend({ id: proposalIdSchema });
@@ -80,23 +85,15 @@ function ballotFor(actor: string | null): SavedBallot {
     return { status: 'unreadable' };
   }
 }
-function useSavedBallot(actor: string | null) {
+export function useSavedBallot(actor: string | null) {
   const [, update] = useState(0);
-  useEffect(() => {
-    const storage = (event: StorageEvent) => {
-      if (actor && (event.key === ballotKey(actor) || event.key === `intafaced:more:pending:${actor}:token` || event.key === null))
-        update((revision) => revision + 1);
-    };
-    const changed = (event: Event) => {
-      if (actor && (event as CustomEvent<string>).detail === actor) update((revision) => revision + 1);
-    };
-    window.addEventListener('storage', storage);
-    window.addEventListener('intafaced:token:ballot-updated', changed);
-    return () => {
-      window.removeEventListener('storage', storage);
-      window.removeEventListener('intafaced:token:ballot-updated', changed);
-    };
-  }, [actor]);
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (actor && (event.key === ballotKey(actor) || event.key === `intafaced:more:pending:${actor}:token` || event.key === null))
+      update((revision) => revision + 1);
+  });
+  useEventListener(pageWindow(), 'intafaced:token:ballot-updated', (event) => {
+    if (actor && (event as CustomEvent<string>).detail === actor) update((revision) => revision + 1);
+  });
   return ballotFor(actor);
 }
 function saveBallot(ballot: Ballot) {
@@ -104,17 +101,13 @@ function saveBallot(ballot: Ballot) {
   // Notify after the shared action has handled its journal, including after a route remount.
   setTimeout(() => window.dispatchEvent(new CustomEvent('intafaced:token:ballot-updated', { detail: ballot.actor })), 0);
 }
-function useOriginalProposal(actor: string | null) {
+export function useOriginalProposal(actor: string | null) {
   const [state, setState] = useState(() => ({ actor, id: selectedFor(actor), saved: true, revision: 0 }));
-  useEffect(() => {
-    setState({ actor, id: selectedFor(actor), saved: true, revision: 0 });
-    const changed = (event: StorageEvent) => {
-      if (actor && event.key === selectionKey(actor))
-        setState((current) => ({ actor, id: selectedFor(actor), saved: true, revision: current.revision + 1 }));
-    };
-    window.addEventListener('storage', changed);
-    return () => window.removeEventListener('storage', changed);
-  }, [actor]);
+  if (state.actor !== actor) setState({ actor, id: selectedFor(actor), saved: true, revision: 0 });
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (actor && event.key === selectionKey(actor))
+      setState((current) => ({ actor, id: selectedFor(actor), saved: true, revision: current.revision + 1 }));
+  });
   return {
     id: state.actor === actor ? state.id : '',
     saved: state.actor !== actor || state.saved,
@@ -135,13 +128,13 @@ function authoredTitle(p: z.infer<typeof proposalSchema>) {
   if (p.title?.trim()) return p.title;
   return typeof p.body.title === 'string' && p.body.title.trim() ? p.body.title : null;
 }
-function proposalTitle(p: z.infer<typeof proposalSchema>) {
+export function proposalTitle(p: z.infer<typeof proposalSchema>) {
   return authoredTitle(p) ?? G.t(p.kind);
 }
-function titleLanguage(p: z.infer<typeof proposalSchema>) {
+export function titleLanguage(p: z.infer<typeof proposalSchema>) {
   return authoredTitle(p) ? 'und' : currentPreferences().language;
 }
-function activeWindow(p: z.infer<typeof governanceProposal>, now: number) {
+export function activeWindow(p: z.infer<typeof governanceProposal>, now: number) {
   return p.status === 'open' && Date.parse(p.opensAt) <= now && now < Date.parse(p.closesAt);
 }
 // Object-key order is not a proposal term. Opaque scalar values and array order are preserved.
@@ -193,6 +186,13 @@ export type TokenTab = 'Staking' | 'Governance' | 'Economy' | 'Burn';
  * The staking view's reads: my token access, my stakes by status within `limit`, and the recorded burned supply. Shared
  * by this room and the /token room on the kit (`token-room/TokenRoom.tsx`).
  */
+/** Shared burned-supply read for `/token/burn`. */
+export function useTokenBurned() {
+  const api = useApi(),
+    { userId } = useSession();
+  return useResource((signal) => api.call(TOKEN_BURNED_SUPPLY, undefined, { signal }), `token-burn:${userId}`);
+}
+
 export function useTokenReads(status: string, limit: number) {
   const api = useApi(),
     { userId } = useSession();
@@ -209,7 +209,7 @@ export function useTokenReads(status: string, limit: number) {
         ),
       `token-stakes:${userId}:${status}:${limit}`,
     ),
-    burned = useResource((signal) => api.call(TOKEN_BURNED_SUPPLY, undefined, { signal }), `token-burn:${userId}`);
+    burned = useTokenBurned();
   return { access, stakes, burned };
 }
 
@@ -253,7 +253,7 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
                           : copyText('token.asset.identity.unavailable.2', { amount: displayAmount(a.staked) }),
                       ],
                       [copyText('token.access.tier'), tierLabel(a.tier)],
-                      [copyText('token.fee.discount'), copyText('token.basis.points', { bps: a.feeDiscountBps })],
+                      [copyText('token.fee.discount'), copyText('token.basis.points', { bps: formatBpsPercent(a.feeDiscountBps) })],
                     ]}
                   />
                 )}
@@ -315,9 +315,6 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
             <p className="lt-muted">
               <Text k="token.the.token.asset.is.deployment.configurable.stake" />
             </p>
-            <p className="lt-muted">
-              <Text k="token.your.existing.stake.records.remain.readable.a" />
-            </p>
             {action.feedback}
           </Panel>
         </div>
@@ -378,7 +375,7 @@ export function Token({ tab: first }: { tab?: TokenTab } = {}) {
     </div>
   );
 }
-function timeValue(value: string) {
+export function timeValue(value: string) {
   return new Date(value).toISOString().replace('T', ' · ').replace('Z', ' UTC');
 }
 function BallotContext({ saved, choose }: { saved: SavedBallot; choose: (id: string) => void }) {
@@ -424,20 +421,17 @@ function BallotContext({ saved, choose }: { saved: SavedBallot; choose: (id: str
     </div>
   );
 }
-function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeof useAction>; ballot: SavedBallot }) {
+/** Shared proposal detail, voting power, vote staging and closure logic for `/token/governance` and `Token`. */
+export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'disabled'>, ballot: SavedBallot) {
   const api = useApi(),
     { userId } = useSession();
-  const [now, setNow] = useState(Date.now);
+  const now = useNow(1000);
   const [version, setVersion] = useState(0);
   const [ballotOutcome, setBallotOutcome] = useState<BallotOutcome>(null);
   const [preflight, setPreflight] = useState<{
     detail: Resource<z.infer<ReturnType<typeof proposalDetailSchema>>>;
     power: Resource<ProposalPower>;
   } | null>(null);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
   const detail = useResource(
     (signal) => api.call(TOKEN_GET_PROPOSAL, { proposalId: id }, { signal, accept: detailReads(id) }),
     `proposal:${userId}:${id}`,
@@ -477,9 +471,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
       success: () => G.t('recorded'),
       reference: id,
       content: () => (
-        <div className="token-ballot-review">
+        <div className="lt-stack">
           <strong lang={titleLanguage(p)}>{proposalTitle(p)}</strong>
-          <Details
+          <KitDetails
             items={[
               [G.t('proposal'), <code lang="zxx">{id}</code>],
               [G.t('requestedChoice'), G.t(choice)],
@@ -575,6 +569,48 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
       done: refresh,
     });
   }
+  function stageClose() {
+    action.stage({
+      title: copyText('token.close.proposal.after.voting'),
+      confirm: copyText('token.close.proposal'),
+      success: copyText('token.proposal.closure.received'),
+      reference: id,
+      content: (
+        <p>
+          <Text k="token.the.service.applies.its.published.quorum.and" />
+        </p>
+      ),
+      run: () =>
+        api.call(
+          TOKEN_CLOSE_PROPOSAL,
+          { proposalId: id },
+          {
+            accept: (closed) =>
+              tokenProposalClosedSchema.extend({ id: proposalIdSchema, tally }).safeParse(closed).success && closed.id === id,
+          },
+        ),
+      done: refresh,
+    });
+  }
+  return {
+    now,
+    version,
+    ballotOutcome,
+    setBallotOutcome,
+    power,
+    detailView,
+    powerView,
+    blocked,
+    canWeigh,
+    refresh,
+    stageVote,
+    stageClose,
+  };
+}
+
+function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeof useAction>; ballot: SavedBallot }) {
+  const { now, version, ballotOutcome, setBallotOutcome, power, detailView, powerView, blocked, canWeigh, refresh, stageVote, stageClose } =
+    useProposalPane(id, action, ballot);
   return (
     <Panel title={G.t('selected')}>
       <div className="token-governance-heading">
@@ -614,7 +650,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               ]}
             />
             <section className="token-proposal-section">
-              <h3>{G.t('body')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('body')}
+              </KitText>
               <pre className="token-proposal-body" lang="und">
                 {JSON.stringify(p.body, null, 2)}
               </pre>
@@ -624,7 +662,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               <ChoiceTallyView choices={p.choices} tally={p.choiceTally} closedRanked={p.status === 'closed_ranked'} />
             )}
             <section className="token-proposal-section" hidden={p.votingType !== 'basic'}>
-              <h3>{G.t('tally')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('tally')}
+              </KitText>
               <dl className="token-tally">
                 {[
                   ['for', p.tally.forWeight],
@@ -682,30 +722,7 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
                 <Button
                   variant="secondary"
                   disabled={action.disabled || p.status !== 'open' || Date.parse(p.closesAt) > Date.now()}
-                  onClick={() =>
-                    action.stage({
-                      title: copyText('token.close.proposal.after.voting'),
-                      confirm: copyText('token.close.proposal'),
-                      success: copyText('token.proposal.closure.received'),
-                      reference: id,
-                      content: (
-                        <p>
-                          <Text k="token.the.service.applies.its.published.quorum.and" />
-                        </p>
-                      ),
-                      run: () =>
-                        api.call(
-                          TOKEN_CLOSE_PROPOSAL,
-                          { proposalId: id },
-                          {
-                            accept: (closed) =>
-                              tokenProposalClosedSchema.extend({ id: proposalIdSchema, tally }).safeParse(closed).success &&
-                              closed.id === id,
-                          },
-                        ),
-                      done: refresh,
-                    })
-                  }
+                  onClick={stageClose}
                 >
                   <Text k="token.close.voting" />
                 </Button>

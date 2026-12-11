@@ -78,13 +78,16 @@ pub fn template(
     name
 }
 
-/// Makes `name` a fresh copy of `template`, dropping any database already under that name.
+/// Makes `name` a fresh copy of `template`, dropping any database already under that name. `FILE_COPY` copies the
+/// template's files and checkpoints, instead of writing every page to the WAL (Postgres 15's default, `WAL_LOG`): on
+/// a test server that skips durability (tooling/ci/postgres-skip-durability.sh) the checkpoint costs little, and
+/// svc-ledger's 598 tests took 171 s instead of 199 s, median of 4 turns (project-state#4566).
 pub fn copy(admin: &str, name: &str, template: &str) {
     let mut a = Client::connect(admin, NoTls).unwrap();
     a.batch_execute(&format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"))
         .unwrap();
     a.batch_execute(&format!(
-        "CREATE DATABASE \"{name}\" TEMPLATE \"{template}\""
+        "CREATE DATABASE \"{name}\" TEMPLATE \"{template}\" STRATEGY FILE_COPY"
     ))
     .unwrap();
 }

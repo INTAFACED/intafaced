@@ -172,12 +172,12 @@ fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     for r in records {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
-    assert_eq!(journal.read(), records);
+    assert_eq!(journal.read().unwrap(), records);
     journal
 }
 
 fn records(engine: &MatchingEngine) -> Vec<JournalRecord> {
-    engine.journal().read().to_vec()
+    engine.journal().read().unwrap().to_vec()
 }
 
 fn journal_len(engine: &MatchingEngine) -> usize {
@@ -1590,6 +1590,8 @@ mod property {
             for (market, fill) in &replayed.fills {
                 expect_whole_spread(fill, &instruments[market.as_str()]);
             }
+            // #11465: so does a cold start from a durable snapshot after any record, then the records after it.
+            crate::snapshot_oracle::holds(&built.engine, fixed_clock);
         }
     }
 }

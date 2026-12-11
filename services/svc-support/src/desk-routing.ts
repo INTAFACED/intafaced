@@ -24,9 +24,9 @@ import { SupportError } from './support-service.js';
 export type RoutingMode = (typeof SUPPORT_ROUTING_MODES)[number];
 
 /** The actor named on an automatic assignment's audit row: the routing worker's fixed id (a trail row's actor is an id). */
-export const ROUTING_ACTOR = SUPPORT_ROUTING_ACTOR_ID;
+const ROUTING_ACTOR = SUPPORT_ROUTING_ACTOR_ID;
 /** Skills are short tags; the same rule binds an agent's skills and a request's need. */
-export const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface GroupRouting {
   readonly groupId: string;
@@ -87,7 +87,7 @@ export interface RoutingLogEntry {
 }
 
 /** True when this person may take a request now: online, fresh within the window, room under a set capacity, the skill. */
-export function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, heartbeatWindowSeconds: number | null): boolean {
+function eligible(c: Candidate, requiredSkill: string | null, nowMs: number, heartbeatWindowSeconds: number | null): boolean {
   if (c.availability !== 'online') return false;
   if (heartbeatWindowSeconds !== null) {
     const beat = c.lastHeartbeatAt ? Date.parse(c.lastHeartbeatAt) : Number.NEGATIVE_INFINITY;
@@ -102,7 +102,7 @@ export function eligible(c: Candidate, requiredSkill: string | null, nowMs: numb
  * The agent the next request goes to, or null. Candidates are taken in user id order. In turn: the first eligible one
  * after the cursor, wrapping round. Least loaded: the lowest load, ties broken in turn from the cursor.
  */
-export function chooseAgent(
+function chooseAgent(
   candidates: readonly Candidate[],
   input: {
     mode: 'round_robin' | 'load_balanced';

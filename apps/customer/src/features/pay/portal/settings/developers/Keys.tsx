@@ -49,7 +49,7 @@ export function KeyRevoke({ api, apiKey, onDone }: { api: Pick<SettingsBApi, 'ke
   );
 }
 
-export function KeysView({
+function KeysView({
   resource,
   reload,
   api,
@@ -184,7 +184,7 @@ const ipsLine = (k: ApiKey, t: T): string =>
   k.ipAllowlist.length === 0 ? t('protIpsNone') : k.ipAllowlist.length === 1 ? t('protIpsOne') : t('protIps', { n: k.ipAllowlist.length });
 
 /** The saved signing and allowed-address state of one key, as shown on its row. */
-export function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
+function KeyProtection({ apiKey }: { apiKey: ApiKey }) {
   const { t } = c.useCopy();
   if (apiKey.revoked) return <span className="lt-hint">{t('protRevoked')}</span>;
   return (
@@ -206,7 +206,7 @@ export function ModeChip({ mode }: { mode: 'live' | 'sandbox' }) {
   return <ToneChip tone="progress" label={mode === 'sandbox' ? t('modeTest') : t('modeLive')} />;
 }
 
-export function CreateKey({
+function CreateKey({
   api,
   scopes,
   onCreated,

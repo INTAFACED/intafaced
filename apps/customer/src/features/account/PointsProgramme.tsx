@@ -69,7 +69,7 @@ export function PromotionPoints() {
   );
 }
 
-export function PointsProgramme() {
+function PointsProgramme() {
   const api = useApi();
   const { t } = pointsProgrammeCopy.useCopy();
   const programme = useResource((signal) => api.call(CAMPAIGNS_POINTS_PROGRAMME, undefined, { signal }), 'points-programme');

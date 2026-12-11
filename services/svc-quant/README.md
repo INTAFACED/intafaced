@@ -233,6 +233,7 @@ every order's events in order: `new`, `accepted`, `filled`, `rejected`, `cancel_
   `insufficient cash`, with `notional`, `fee` and `cash` on the event; a sell is checked against the position less what
   resting sells hold (`exceeds position`); a sell with nothing held is `no short rule` (spot paper has none).
 - Pyramiding `n` refuses an entry past the `n`th in one position with `limit hit`; a flat position counts from one again.
+  A resting limit buy counts as an entry from the moment it rests until it fills or is cancelled.
 - A reversal is two legs, each checked on its own: the close, then the open on the other side.
 - After the script, resting limits meet a TEST price path once (`TEST_TICKS`, returned as `ticks` labelled TEST): a
   buy fills at a tick at or below its limit, a sell at or above. It is a fixture, never a feed.

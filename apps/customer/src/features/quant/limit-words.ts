@@ -1,6 +1,8 @@
 // A plan limit's value in the words a developer reads: time in seconds, sizes in KB or MB, counts with their thousands
 // grouped. The stored value stays the exact whole number (`data-value`); only the words change.
 
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+
 /** "1234567" → "1,234,567". A value that is not a whole number is returned as it is. */
 export function grouped(value: string): string {
   return /^\d+$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value;
@@ -43,5 +45,5 @@ export function limitText(value: string, unit: LimitUnit, words: LimitWords): st
 export function readTime(iso: string, locale: string, seconds = false): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' }).format(at);
+  return dateTimeFormatter({ dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' }, locale).format(at);
 }

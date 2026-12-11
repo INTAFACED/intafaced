@@ -158,8 +158,14 @@ export class HandleSettingsService {
             { used: row.handle_changes, cap },
           );
         }
-        // Another account's retired handle is taken for good; saying "taken" leaks nothing a sign-up would not.
+        // Another account's retired handle or sign-in email is taken for good; saying "taken" leaks nothing a sign-up would not.
         if (await handleRetiredByOther(tx, next, actor.userId)) {
+          throw new HandleSettingsError('identity.handle_taken', 'That handle is taken');
+        }
+        const emailClash = await tx`
+          SELECT 1 AS one FROM users WHERE email = ${next} AND id <> ${actor.userId} LIMIT 1
+        `;
+        if (emailClash.length > 0) {
           throw new HandleSettingsError('identity.handle_taken', 'That handle is taken');
         }
         const updated = await tx<Row[]>`

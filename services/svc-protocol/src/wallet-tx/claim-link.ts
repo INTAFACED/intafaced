@@ -18,7 +18,7 @@ export class WalletTxRefusal extends Error {
   }
 }
 
-export const CLAIM_ESCROW_ABI = parseAbi([
+const CLAIM_ESCROW_ABI = parseAbi([
   'function minExpirySeconds() view returns (uint64)',
   'function maxExpirySeconds() view returns (uint64)',
   'function links(address id) view returns (address sender, address token, uint256 amount, uint64 expiresAt, uint8 state)',

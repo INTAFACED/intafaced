@@ -128,6 +128,27 @@ export const PAY_SETTLEMENT_LIFECYCLE = defineProcedure({
   ],
 });
 
+/** Settle one window of a merchant's captured payments in one asset. */
+export const PAY_SETTLEMENT_RUN = defineProcedure({
+  ...base,
+  name: 'pay.settlement.run',
+  kind: 'mutation',
+  path: 'settlement.run',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {
+    'pay.fee_bps_unset': 'PRECONDITION_FAILED',
+    'pay.fee_exceeds_gross': 'BAD_REQUEST',
+    'pay.merchant_not_found': 'NOT_FOUND',
+    'pay.webhook_invalid': 'UNAUTHORIZED',
+  },
+  input: z.object({ merchantId: z.string().guid(), window: z.string().min(1), assetId: assetIdSchema }),
+  output: paySettlementViewSchema,
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111', window: '2026-11-30', assetId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 /** Value leaves the book here, so it carries its own scope. */
 export const PAY_SETTLEMENT_PAYOUT = defineProcedure({
   ...base,

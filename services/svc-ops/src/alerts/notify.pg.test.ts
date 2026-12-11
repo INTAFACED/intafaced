@@ -471,7 +471,7 @@ if (!available) {
       }
     });
 
-    it('refuses a key another desk action used with a typed conflict, and replays a sent group after a silence', async () => {
+    it('refuses a key another desk action used with a typed conflict, replays a sent group after a silence, and refuses that key for another rule and labels', async () => {
       const database = await createTestDatabase({ service: 'ops' });
       const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
       try {
@@ -509,7 +509,7 @@ if (!available) {
           key: 'route-key-0002',
           ...who,
         });
-        const input = { ruleId: 'rule-1', labels: { team: 'ops' }, key: 'group-key-0002', ...who };
+        const input = { ruleId: 'rule-1', labels: { team: 'ops', env: 'test' }, key: 'group-key-0002', ...who };
         const first = await store.groupingSend(input);
         expect(first).toMatchObject({ code: VENDOR_EMAIL, suppressed: null });
         await store.createSilence({
@@ -520,6 +520,18 @@ if (!available) {
           ...who,
         });
         expect(await store.groupingSend(input)).toEqual(first);
+        const reused = await store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } }).then(
+          (receipt) => ({ receipt }),
+          (error: unknown) => ({ error }),
+        );
+        expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
+        expect(await store.groupingSend(input)).toEqual(first);
+        // The same labels in another key order are the same change and replay.
+        const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
+          (receipt) => ({ receipt }),
+          (error: unknown) => ({ error }),
+        );
+        expect(reordered).toEqual({ receipt: first });
       } finally {
         await sql.end();
         await database.drop();

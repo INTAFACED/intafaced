@@ -9,7 +9,7 @@ import {
   parseAmount,
   recipes,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { UserVenueFill } from '@intafaced/venue-contracts';
@@ -17,6 +17,7 @@ import type { BuilderFeeClaim, BuilderFeeClaimReader } from '../builder-fee/buil
 import type { FeeShareAttribution } from './fee-share.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw } from './fee-share-law.js';
 import { feeShareState } from './my-copy-fees.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import {
   runVenueFeeShares,
   venueFeeShareFundKey,
@@ -202,7 +203,7 @@ async function claim(claimId: string, amount: string, at = new Date(T0.getTime()
 const reader = (): BuilderFeeClaimReader => ({ venueId: VENUE, claims: async () => claims });
 const deps = (over: Partial<VenueFeeShareDeps> = {}): VenueFeeShareDeps => ({
   law: LAW,
-  ledger,
+  ledger: tradeLedgerOver(ledger),
   store,
   copyFills: async () => fills,
   claims: reader(),
@@ -357,13 +358,13 @@ describe('runVenueFeeShares', () => {
     await earn(c);
     await claim('claim-1', '0.0009');
     let refuse = true;
-    const short: Pick<LedgerClient, 'post' | 'getTxByKey'> = {
+    const short = tradeLedgerOver<Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>>({
       getTxByKey: (k) => ledger.getTxByKey(k),
       post: async (req: PostRequest) => {
         if (refuse && req.reason === 'trade.fee_share.owed') throw new LedgerError('Insufficient USDC', 'ledger.insufficient_funds');
         return ledger.post(req);
       },
-    };
+    });
     const run = await runVenueFeeShares(deps({ ledger: short }));
     expect(run).toMatchObject({ funded: 1, owed: 0, budgetShort: 1 });
     expect(rowOf(c).settled).toBe(false);
@@ -377,13 +378,13 @@ describe('runVenueFeeShares', () => {
     const c = copyFill('sim-fill-1', '0.0009');
     await earn(c);
     await claim('claim-1', '0.0009');
-    const frozen: Pick<LedgerClient, 'post' | 'getTxByKey'> = {
+    const frozen = tradeLedgerOver<Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>>({
       getTxByKey: (k) => ledger.getTxByKey(k),
       post: async (req: PostRequest) => {
         if (req.reason === 'trade.fee_share.owed') throw new LedgerError('postings frozen', 'ledger.frozen');
         return ledger.post(req);
       },
-    };
+    });
     await expect(runVenueFeeShares(deps({ ledger: frozen }))).rejects.toMatchObject({ code: 'ledger.frozen' });
     expect(rowOf(c).settled).toBe(false);
     expect(await runVenueFeeShares(deps())).toMatchObject({ owed: 1 });

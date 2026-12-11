@@ -273,10 +273,34 @@ pub fn health_body(
             ),
         ),
     ];
+    // Only once a cut has failed, so a healthy answer keeps the shape the TypeScript service gave (`wire_replay`).
+    if let (failed @ 1.., last_error) = engine.failed_cuts() {
+        fields.push((
+            "snapshotCut".to_owned(),
+            Json::obj([
+                (
+                    "failed",
+                    Json::int(i64::try_from(failed).unwrap_or(i64::MAX)),
+                ),
+                ("lastError", last_error.map_or(Json::Null, Json::str)),
+            ]),
+        ));
+    }
     if let Some(l) = latency {
         fields.push(("metrics".to_owned(), l.read(now, &markets)));
     }
     Json::Object(fields)
+}
+
+/// `/health` while a book write holds the engine's lock: the process is alive, the venue halt is read from the
+/// engine's own flag, and `engineBusy` says the book's counts were not read. Nothing is invented for them.
+pub fn busy_health_body(service: &str, venue_halted: bool) -> Json {
+    Json::obj([
+        ("ok", Json::Bool(true)),
+        ("service", Json::str(service)),
+        ("venueHalted", Json::Bool(venue_halted)),
+        ("engineBusy", Json::Bool(true)),
+    ])
 }
 
 /// `GET /ready`: stricter than liveness. A disabled engine is alive (it still serves depth and health) but must not

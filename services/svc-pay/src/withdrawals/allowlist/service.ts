@@ -91,14 +91,14 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
 const GENERIC = /^[A-Za-z0-9:_.-]{14,128}$/;
 
 /** EVM addresses compare case-insensitively; every other form compares as written. Null when the text is not an address. */
-export function normalizeAddress(address: string): string | null {
+function normalizeAddress(address: string): string | null {
   const trimmed = address.trim();
   if (EVM.test(trimmed)) return trimmed.toLowerCase();
   return GENERIC.test(trimmed) ? trimmed : null;
 }
 
 /** A digest of exactly what a change does, for one user. A changed address is a different hash and so a new request. */
-export function requestHashOf(userId: string, op: ChangeOp, entryId: string | null, subject: Record<string, unknown>): string {
+function requestHashOf(userId: string, op: ChangeOp, entryId: string | null, subject: Record<string, unknown>): string {
   const sorted = Object.fromEntries(Object.entries(subject).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return createHash('sha256')
     .update(JSON.stringify([userId, op, entryId, sorted]))
@@ -167,8 +167,6 @@ export class AllowlistService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── owner settings ────────────────────────────────────────────────────────
-
   async setQuorum(actor: string, input: SetQuorumInput): Promise<QuorumView> {
     const [row] = await this.deps.sql<Array<{ team_account_id: string; required_approvals: number; set_by: string; set_at: Date }>>`
       INSERT INTO pay.allowlist_quorum_events (user_id, team_account_id, required_approvals, set_by)
@@ -181,8 +179,6 @@ export class AllowlistService {
     const row = await this.latestQuorum(this.deps.sql, userId);
     return row ? quorumView(userId, row) : null;
   }
-
-  // ── the switch and the policy ─────────────────────────────────────────────
 
   async mode(userId: string): Promise<ModeView> {
     const row = await latestModeRow(this.deps.sql, userId);
@@ -237,8 +233,6 @@ export class AllowlistService {
     return this.submit(userId, input.clientRef, 'onetime_policy', null, subject);
   }
 
-  // ── entries: add and delete are requests ──────────────────────────────────
-
   async proposeAdd(userId: string, input: ProposeAddInput): Promise<ChangeView> {
     const norm = normalizeAddress(input.address);
     if (!norm) throw new AllowlistError('allowlist.address_invalid', 'that is not a withdrawal address the list can hold');
@@ -257,8 +251,6 @@ export class AllowlistService {
       label: entry.label,
     });
   }
-
-  // ── decide ────────────────────────────────────────────────────────────────
 
   async approve(approverId: string, changeId: string, requestHash: string): Promise<ChangeView> {
     const change = await this.load(changeId);
@@ -333,8 +325,6 @@ export class AllowlistService {
     return this.view(userId, (await this.byId(this.deps.sql, changeId))!);
   }
 
-  // ── operator ──────────────────────────────────────────────────────────────
-
   /** An operator suspends an entry: it refuses like an unlisted address until resumed. */
   async suspend(actor: string, entryId: string, reason: string): Promise<EntryView> {
     return this.setEntryState(actor, entryId, 'suspended', reason);
@@ -343,8 +333,6 @@ export class AllowlistService {
   async resume(actor: string, entryId: string): Promise<EntryView> {
     return this.setEntryState(actor, entryId, 'active', null);
   }
-
-  // ── reads ─────────────────────────────────────────────────────────────────
 
   async get(viewerId: string, changeId: string): Promise<ChangeView> {
     const change = await this.byId(this.deps.sql, changeId);
@@ -412,8 +400,6 @@ export class AllowlistService {
       throw new AllowlistError('pay.destination_not_allowlisted', 'allowlist-only mode is on and this address is not on the list');
     }
   }
-
-  // ── internals ─────────────────────────────────────────────────────────────
 
   private async submit(
     userId: string,

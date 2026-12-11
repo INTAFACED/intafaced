@@ -1,7 +1,7 @@
 import { dec } from '../../data/decimal';
 
 /** Most quick-size buttons the desk shows. */
-export const QUICK_SIZES_MAX = 6;
+const QUICK_SIZES_MAX = 6;
 
 export type QuickSizes = { ok: true; sizes: string[] } | { ok: false; reason: 'tooMany' | 'invalid' };
 

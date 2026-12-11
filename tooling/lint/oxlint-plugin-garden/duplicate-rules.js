@@ -14,11 +14,10 @@ const repoPath = (context) => {
 // The scan's walk: services and packages (apps were never counted), no test files, none of its skipped folders.
 const SKIP_DIRS = /\/(?:node_modules|dist|\.next|\.turbo|coverage|build|target|\.git|drizzle|testing|tests|vendored)\//u;
 const TEST = /\.(?:test|spec|fixture)\.(?:[cm]?[jt]sx?)$/u;
-export const inDuplicateScope = (path) =>
-  !!path && /^(?:services|packages)\//u.test(path) && !SKIP_DIRS.test(`/${path}`) && !TEST.test(path);
+const inDuplicateScope = (path) => !!path && /^(?:services|packages)\//u.test(path) && !SKIP_DIRS.test(`/${path}`) && !TEST.test(path);
 
 /** boundary-scan's stripComments, keeping every offset (comments become spaces), so a count has a line to report. */
-export function blankComments(src) {
+function blankComments(src) {
   const blank = (m) => m.replace(/[^\n]/gu, ' ');
   return src.replace(/\/\*[\s\S]*?\*\//gu, blank).replace(/(^|[^:'"`\\])(\/\/[^\n]*)/gu, (_, a, b) => a + blank(b));
 }

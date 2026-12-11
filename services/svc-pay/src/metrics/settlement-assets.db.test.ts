@@ -21,6 +21,7 @@ import { SubMerchantService } from '../submerchants.js';
 import { createFounderAuthority } from '../founder-authority.js';
 import { createPayNamespaces } from '../namespaces/index.js';
 import { createMetricsRuntime, MetricsProjector } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * J-merchant-07 #1: `merchantMetrics.settlementAssets` lists every asset a business can settle in (svc-pay's own
@@ -105,7 +106,7 @@ describe('merchantMetrics.settlementAssets', { timeout: 30_000 }, () => {
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) => ({ ...p, successRate: '0.90' })),

@@ -12,7 +12,8 @@
  *   POST /api/v1/venue/agent-accounts/:id/cap               { cap }
  *   POST /api/v1/venue/agent-accounts/:id/limits            { maxOrderNotional?, maxLeverage?, maxDailyLoss? } (#16)
  *   POST /api/v1/venue/agent-accounts/:id/close
- *   GET  /api/v1/venue/agent-accounts/connections           the person's agent keys and the agent account each trades
+ *   GET  /api/v1/venue/agent-accounts/connections           the person's agent keys and the agent account each trades, and
+ *                                                             each revoked one whose venue revoke still waits on the wallet
  *   POST /api/v1/venue/agent-accounts/:id/connections       { keyId, stepUpApprovalId }: bind an own agent key (#6)
  *   POST /api/v1/venue/agent-accounts/connections/:keyId/revoke   {} or { actionKey, signature }: revoke the assistant (#12):
  *                                                             its connection ends, its resting orders are cancelled once,
@@ -40,11 +41,12 @@ import { privateRead, privateWrite } from '../route-inventory.js';
 import { AgentAccountError, type AgentAccounts } from './agent-account.js';
 import { AgentVenueRefusal, type AgentOrders } from './agent-orders.js';
 import { activityCsv, type AgentActivity } from './agent-order-calls.js';
+import { AGENT_ORDERS_PATH } from './agent-key-confinement.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
 export const AGENT_ACCOUNTS_PATH = '/api/v1/venue/agent-accounts';
-export const AGENT_ORDERS_PATH = '/api/v1/venue/agent/orders';
+export { AGENT_ORDERS_PATH };
 
 export function agentAccountReply(reply: FastifyReply, err: unknown) {
   if (err instanceof AgentAccountError) {
@@ -93,11 +95,9 @@ export function attachAgentAccountRoutes(
   orders: AgentOrders | null = null,
   activity: AgentActivity | null = null,
 ): void {
-  /** `assistant`: the assistant's own order route, the one route a connected agent key may call (#9). */
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope, assistant = false): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    if (!assistant && (await refusedAgentKey(reply, principal, deps))) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {
@@ -162,7 +162,10 @@ export function attachAgentAccountRoutes(
   app.get(`${AGENT_ACCOUNTS_PATH}/connections`, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
-    return answerOrders(reply, async (o) => ({ connections: await o.connections(principal) }));
+    return answerOrders(reply, async (o) => ({
+      connections: await o.connections(principal),
+      revokesWaiting: await o.revokesWaiting(principal),
+    }));
   });
 
   app.post<Id>(`${AGENT_ACCOUNTS_PATH}/:id/connections`, privateWrite, async (req, reply) => {
@@ -230,7 +233,7 @@ export function attachAgentAccountRoutes(
   // The assistant's order: an agent API key connected to an agent account (agent-orders.ts). An answer that is not
   // definite is 202: retry the same clientOrderId, which reads the venue's record first and never signs again.
   app.post(AGENT_ORDERS_PATH, privateWrite, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write', true);
+    const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
     const named = (req.body as { clientOrderId?: unknown } | null)?.clientOrderId;
     const clientOrderId = typeof named === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(named.trim()) ? named.trim() : null;

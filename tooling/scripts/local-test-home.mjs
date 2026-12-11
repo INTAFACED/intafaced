@@ -36,7 +36,6 @@ export {
   HOME_VENUE_ASSET,
   HOME_VENUE_AMOUNT,
   HOME_NOTICE_TITLE,
-  HOME_NOTICE_BODY,
   HOME_NOTICE_DAYS,
 };
 /** svc-notify's inbox row for a person-to-person payment received (services/svc-notify/src/events.ts). */
@@ -56,6 +55,60 @@ const data = (res, what) => {
   if (row === undefined) throw new Error(`${what} refused (${res.status}): ${res.text.slice(0, 300)}`);
   return row;
 };
+
+const refusalCode = (res) => res.json?.error?.data?.cause?.code ?? res.json?.error?.data?.intafacedCode ?? null;
+
+/**
+ * Confirms founder b's TEST payment when svc-bank requires money-out step-up (BANK_STEP_UP_MONEY_OUT=required):
+ * stepUp.begin bound to the exact fields svc-bank hashes, then stepUp.complete with a fresh TOTP step. One
+ * `auth.mfa_invalid` (spent/skewed step) advances past any step identity can hold and retries once on the same
+ * pending challenge. Never runs when the bank already accepted the send (so step-up off spends no TOTP step).
+ */
+async function confirmTransferStepUp(home, transfer, assetId) {
+  if (typeof home.sender.totp !== 'function') {
+    throw new Error(`${home.sender.handle} cannot confirm bank transfers.toUser step-up without a second factor`);
+  }
+  const began = data(
+    await home.edge.mutate(
+      'identity',
+      'stepUp.begin',
+      {
+        scope: 'bank.step_up.transfers.toUser',
+        purpose: 'transfers.toUser',
+        target: transfer.toUserId,
+        amount: transfer.amount,
+        fields: {
+          transferId: transfer.transferId,
+          fromSpaceId: transfer.fromSpaceId,
+          toUserId: transfer.toUserId,
+          assetId,
+          amount: transfer.amount,
+        },
+      },
+      home.sender.token,
+    ),
+    'identity stepUp.begin',
+  );
+  if (began.totp !== true) {
+    throw new Error(`identity stepUp.begin offered no authenticator confirmation for ${home.sender.handle}`);
+  }
+  let completed = await home.edge.mutate(
+    'identity',
+    'stepUp.complete',
+    { challengeId: began.challengeId, totpCode: await home.sender.totp() },
+    home.sender.token,
+  );
+  if (completed.json?.result?.data === undefined && refusalCode(completed) === 'auth.mfa_invalid' && home.sender.totpRefused) {
+    home.sender.totpRefused();
+    completed = await home.edge.mutate(
+      'identity',
+      'stepUp.complete',
+      { challengeId: began.challengeId, totpCode: await home.sender.totp() },
+      home.sender.token,
+    );
+  }
+  return data(completed, 'identity stepUp.complete').stepUpApprovalId;
+}
 
 /** The transfer-received rows in founder a's inbox that svc-notify filed for the seeded payment. */
 async function receivedRows(home) {
@@ -140,15 +193,18 @@ export async function applyHome(home, { noticeMs = NOTICE_WINDOW_MS } = {}) {
   await partnerFunded(home, home.sender, HOME_FUND_IDS.b, HOME_SENDER_AMOUNT);
   const from = await mainSpace(home, home.sender);
   if (!from) throw new Error(`${home.sender.handle} has no ${HOME_PARTNER_ASSET} main space after the TEST partner paid in`);
-  const paid = data(
-    await home.edge.mutate(
-      'bank',
-      'transfers.toUser',
-      { transferId: HOME_TRANSFER_ID, fromSpaceId: from.id, toUserId: home.founder.userId, amount: HOME_TRANSFER_AMOUNT },
-      home.sender.token,
-    ),
-    'bank transfers.toUser',
-  );
+  const transfer = {
+    transferId: HOME_TRANSFER_ID,
+    fromSpaceId: from.id,
+    toUserId: home.founder.userId,
+    amount: HOME_TRANSFER_AMOUNT,
+  };
+  let sent = await home.edge.mutate('bank', 'transfers.toUser', transfer, home.sender.token);
+  if (sent.json?.result?.data === undefined && refusalCode(sent) === 'bank.step_up_required') {
+    const stepUpApprovalId = await confirmTransferStepUp(home, transfer, from.assetId);
+    sent = await home.edge.mutate('bank', 'transfers.toUser', { ...transfer, stepUpApprovalId }, home.sender.token);
+  }
+  const paid = data(sent, 'bank transfers.toUser');
   if (paid.ledgerTxId !== null || !paid.partnerMove) {
     throw new Error(
       `the TEST payment to ${home.founder.handle} was not a partner move (ledger ${paid.ledgerTxId ?? 'none'}), so Home is not seeded`,

@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  anvilArgs,
   anvilBin,
   CHAIN_PORTS,
   installTestBridge,
@@ -89,6 +90,7 @@ test('svc-protocol reads the TEST chain through its gate, with the seeded factor
   const env = protocol(ctx(() => ({ rpcUrl: GATE_URL, factory, router: '0x1' }))).env();
   assert.equal(env.PROTOCOL_RPC_URL, GATE_URL);
   assert.equal(env.PROTOCOL_AMM_FACTORY_ADDRESS, factory);
+  assert.equal('PROTOCOL_SWAP_PAYMASTER_ADDRESS' in env, false, 'swap paymaster stays blank by default');
 });
 
 test('anvilBin: the named binary only if it exists, else anvil on PATH, else none', () => {
@@ -106,8 +108,9 @@ test('anvilBin: the named binary only if it exists, else anvil on PATH, else non
   }
 });
 
-// Run with no stack chain on this machine (nothing on the control port), as on a CI runner before the stack starts.
-const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+// Run in slot 2, which no stack may take (stack-slots.json), so a stack running on this machine is never the one answering.
+const run = (...args) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, LOCAL_STACK_SLOT: '2' } });
 
 test('with no TEST chain: status says absent, gate is a no-op, fund refuses by name', () => {
   assert.deepEqual(JSON.parse(run('status').stdout), { chain: 'absent' });
@@ -157,4 +160,13 @@ test('installTestBridge waits for an anvil that starts listening late, and names
   }
   const silent = await free();
   await assert.rejects(installTestBridge({ ports: [silent], waitMs: 1000 }), new RegExp(`anvil on port ${silent} never answered`));
+});
+
+test('anvilArgs keeps every block unless LOCAL_STACK_CHAIN_HISTORY names how many past states to keep', () => {
+  const base = ['--host', '127.0.0.1', '--port', '1', '--chain-id', '84532', '--accounts', '1', '--silent'];
+  assert.deepEqual(anvilArgs(1, 84532, undefined), base);
+  assert.deepEqual(anvilArgs(1, 84532, ''), base);
+  assert.deepEqual(anvilArgs(1, 84532, '3600'), [...base, '--prune-history', '3600']);
+  for (const bad of ['0', '-1', '1.5', 'all'])
+    assert.throws(() => anvilArgs(1, 84532, bad), /LOCAL_STACK_CHAIN_HISTORY/, `refused: ${bad}`);
 });

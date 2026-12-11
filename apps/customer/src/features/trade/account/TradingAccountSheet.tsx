@@ -1,0 +1,407 @@
+import { useState } from 'react';
+import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
+import { Button, StateBlock } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
+import { ScrollTable, Waiting } from '../../more';
+import { displayAmount } from '../../../shared/money';
+import { useSession } from '../../session';
+import { usePolled } from '../../protocol';
+import type { VenueUp } from '../venue-api';
+import { VENUE_POLL_MS } from '../venue/poll';
+import { useVenueApi } from '../venue/VenueKit';
+import { TestMark } from '../venue/volt/VoltVenue';
+import { tradingAccountCopy } from './trading-account-copy';
+import { AccountModePanel } from './AccountMode';
+import { MarginModePanel } from './MarginMode';
+import { percentOf } from '../positions/positions-math';
+import { CrossCollateral, CrossPositions } from './CrossAccount';
+import { TradingStatement } from './TradingStatement';
+import { MoveOut } from './MoveOut';
+import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
+import { partnerFreeOf } from './move-route';
+import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
+import { localeTime } from '@intafaced/i18n/display';
+
+/**
+ * The trading account, the desk's move-money sheet (J-derivatives-25): Deposit in the desk's Account panel opens it, and so
+ * does the old address `/trade/account`, which opens the desk with it open (`?open=account`). Two named groups, each with its
+ * own source and time. Trading is the person's own venue accounts, free and locked as each venue reports them; spending is
+ * their partner bank account and card, as the partner reports them. Nothing is added into one INTAFACED balance, and
+ * INTAFACED holds neither.
+ *
+ * A move from spending to trading is two legs, each sent once (#2): the partner's transfer from the main balance to the
+ * person's own wallet (svc-bank `ownMoves.toWallet`, after a fresh second factor and the wallet's signature naming the
+ * move), then the wallet's own signed deposit to the venue's deposit address, which svc-bank records against the move.
+ * Sending the same move again sends nothing and shows the first result. A move above what the partner reports free is
+ * refused by the bank with its figure, and nothing is sent (#3). A move back out to spending is the venue's withdrawal to
+ * the wallet, then the wallet's send to the partner account (`MoveOut`, #10 #11). A move between spot and perps is the
+ * account mode's own (`AccountMode`). The ledger posts nothing for any of it. The desk around the sheet holds the wallet
+ * bar and the wallet itself, so the sheet draws neither.
+ */
+
+const READ_EVERY_MS = 3_000;
+
+type T = ReturnType<typeof tradingAccountCopy.useCopy>['t'];
+
+export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onClose: () => void }) {
+  const { t } = tradingAccountCopy.useCopy();
+  const { userId } = useSession();
+  return (
+    <Sheet open title={t('title')} description={t('lead')} onClose={onClose} closeLabel={t('close')} testId="trading-account-sheet">
+      <div className="lt-stack">
+        <TestMark test={status.test} />
+        <p data-testid="liquidation-line">{t('liquidationLine')}</p>
+        {!userId ? (
+          <StateBlock
+            kind="empty"
+            title={t('signedOutTitle')}
+            body={t('signedOutBody')}
+            action={{ label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` }}
+          />
+        ) : !status.available ? (
+          <StateBlock kind="refused" title={t('title')} body={t('venueOff')} />
+        ) : (
+          <Owned>{(owner) => <Room owner={owner} status={status} />}</Owned>
+        )}
+        <p className="lt-hint">{t('ledgerNote')}</p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** One connected venue, as its status names it. */
+interface Venue {
+  readonly id: string | undefined;
+  readonly name: string;
+  /** The chain it pays a withdrawal on, as it declares it; null when it declares none. */
+  readonly withdrawalChainId: number | null;
+}
+
+function venuesOf(status: VenueUp): Venue[] {
+  const listed = (status.venues ?? []).filter((v): v is typeof v & { venueId: string } => v.venueId !== null);
+  if (listed.length === 0) return [{ id: undefined, name: status.venue.displayName, withdrawalChainId: status.withdrawalChainId ?? null }];
+  return listed.map((v) => ({ id: v.venueId, name: v.displayName ?? v.venueId, withdrawalChainId: v.withdrawalChainId ?? null }));
+}
+
+function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
+  if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
+}
+
+function Room({ owner, status }: { owner: string; status: VenueUp }) {
+  const venues = venuesOf(status);
+  const primary = venues[0]!;
+  const [revision, setRevision] = useState(0);
+  const spaces = useSpendingSpaces(revision);
+  const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
+  const primarySummary = useAccountSummary(owner, primary, revision);
+  // A margin call's one action (J-derivatives-26 #2): the person's own move, opened at its amount; nothing moves until they sign.
+  const openMoveIn = () => {
+    const amount = document.getElementById(MOVE_AMOUNT_ID);
+    amount?.scrollIntoView({ block: 'center' });
+    amount?.focus();
+  };
+  return (
+    <>
+      <div className="lt-grid" data-revision={revision}>
+        <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
+          {venues.map((venue) => (
+            <VenueAccount
+              key={venue.id ?? 'venue'}
+              owner={owner}
+              venue={venue}
+              test={status.test}
+              revision={revision}
+              onMoveIn={openMoveIn}
+            />
+          ))}
+          {/* The trading account's statement, from the venue's own records: its liquidations and fees too (J-derivatives-26 #7). */}
+          <TradingStatement status={status} owner={owner} />
+        </section>
+        <SpendingGroup revision={revision} spaces={spaces} />
+      </div>
+      <MoveIn
+        owner={owner}
+        venue={primary}
+        partner={partner}
+        spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+        onMoved={() => setRevision((n) => n + 1)}
+      />
+      <MoveOut
+        owner={owner}
+        venue={primary}
+        summary={primarySummary.data?.value ?? null}
+        partner={partner}
+        onMoved={() => setRevision((n) => n + 1)}
+      />
+    </>
+  );
+}
+
+function VenueAccount({
+  owner,
+  venue,
+  test,
+  revision,
+  onMoveIn,
+}: {
+  owner: string;
+  venue: Venue;
+  test: boolean;
+  revision: number;
+  onMoveIn: () => void;
+}) {
+  const { t } = tradingAccountCopy.useCopy();
+  const api = useVenueApi();
+  const balances = usePolled(
+    (signal) => api.balances(owner, signal, undefined, venue.id),
+    `trading:${owner}:${venue.id ?? ''}:${revision}`,
+    VENUE_POLL_MS,
+  );
+  const rows = balances.data?.value ?? null;
+  const summary = useAccountSummary(owner, venue, revision);
+  return (
+    <div data-testid="trading-venue" data-venue={venue.name}>
+      <h2>
+        {t('tradingTitle')} <TestMark test={test} />
+      </h2>
+      <p className="lt-hint" data-testid="trading-source">
+        {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
+      </p>
+      {balances.failure && !balances.data ? (
+        <p className="lt-refusal" role="alert">
+          {t('readFailed', { detail: balances.failure.message })}
+        </p>
+      ) : rows === null ? (
+        <Waiting label={t('tradingTitle')} />
+      ) : rows.length === 0 ? (
+        <p data-testid="trading-empty">{t('tradingEmpty')}</p>
+      ) : (
+        <ScrollTable label={t('tradingTitle')} headers={[t('hAsset'), t('hFree'), t('hLocked'), t('hTotal')]}>
+          {rows.map((b) => (
+            <tr key={b.asset} data-asset={b.asset}>
+              <td>{b.asset}</td>
+              <td className="lt-mono" data-cell="free">
+                {displayAmount(b.free, 2)}
+              </td>
+              <td className="lt-mono" data-cell="locked">
+                {displayAmount(b.locked, 2)}
+              </td>
+              <td className="lt-mono" data-cell="total">
+                {displayAmount(b.total, 2)}
+              </td>
+            </tr>
+          ))}
+        </ScrollTable>
+      )}
+      <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
+      <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
+      <FreeMargin summary={summary} venue={venue} />
+      <CrossCollateral summary={summary.data} venue={venue} />
+      <CrossMargin owner={owner} summary={summary} venue={venue} revision={revision} onMoveIn={onMoveIn} />
+      <Liquidations owner={owner} venue={venue} revision={revision} />
+    </div>
+  );
+}
+
+/**
+ * The venue account's cross margin as the venue judges it (J-derivatives-26 #1 #2): its equity, maintenance requirement,
+ * margin ratio and liquidation level, exact decimals as the venue reports them, with their time. While the venue calls
+ * for margin, one alert names the trading account, with one action: the person's own move into it. Nothing moves from
+ * spending unless they sign that move.
+ */
+function CrossMargin({
+  owner,
+  summary,
+  venue,
+  revision,
+  onMoveIn,
+}: {
+  owner: string;
+  summary: ReturnType<typeof useAccountSummary>;
+  venue: Venue;
+  revision: number;
+  onMoveIn: () => void;
+}) {
+  const { t } = tradingAccountCopy.useCopy();
+  const s = summary.data?.value ?? null;
+  const cross = s?.cross ?? null;
+  if (!s || !cross) return null;
+  return (
+    <div className="lt-stack" data-testid="cross-margin" data-state={cross.state}>
+      {cross.state === 'margin_call' ? (
+        <div role="alert" className="lt-refusal" data-testid="margin-call">
+          <p>{t('marginCall', { venue: venue.name })}</p>
+          <Button onClick={onMoveIn}>{t('marginCallAction')}</Button>
+        </div>
+      ) : null}
+      <h3>{t('crossTitle')}</h3>
+      <p className="lt-hint">
+        {t('tradingSource', { venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
+      </p>
+      <dl className="lt-kv">
+        <CrossLine name="equity" label={t('crossEquity')} value={`${cross.equity} ${s.asset}`} />
+        <CrossLine name="maintenance" label={t('crossMaintenance')} value={`${cross.maintenanceMargin} ${s.asset}`} />
+        <CrossLine
+          name="ratio"
+          label={t('crossRatio')}
+          value={cross.marginRatio.known ? `${percentOf(cross.marginRatio.value)}%` : t('notReported')}
+          raw={cross.marginRatio.known ? cross.marginRatio.value : ''}
+        />
+        <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.liquidationEquity} ${s.asset}`} />
+      </dl>
+      <p className="lt-hint" data-line="cross-rule">
+        {cross.rule}
+      </p>
+      {/* The cross positions, under this one margin ratio and liquidation level (J-derivatives-25 #8). */}
+      <CrossPositions owner={owner} venue={venue} asset={s.asset} revision={revision} />
+    </div>
+  );
+}
+
+/**
+ * The account's free margin, beside its cross figures, as the venue reports it with its time (J-derivatives-25 #9): shown
+ * with or without a cross position open, so a close that realises a profit shows what it freed.
+ */
+function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountSummary>; venue: Venue }) {
+  const { t } = tradingAccountCopy.useCopy();
+  const s = summary.data?.value ?? null;
+  if (!s) return null;
+  return (
+    <p data-testid="free-margin" data-value={s.free}>
+      {t('freeMargin', { amount: s.free, asset: s.asset, venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
+    </p>
+  );
+}
+
+/** The venue account's margin summary as the venue reports it, read for the account's cross figures and its move out. */
+function useAccountSummary(owner: string, venue: Venue, revision: number) {
+  const api = useVenueApi();
+  return usePolled(
+    (signal) => api.accountSummary(owner, signal, venue.id),
+    `trading:summary:${owner}:${venue.id ?? ''}:${revision}`,
+    VENUE_POLL_MS,
+  );
+}
+
+function CrossLine({ name, label, value, raw }: { name: string; label: string; value: string; raw?: string }) {
+  return (
+    <div data-line={name} data-value={raw ?? value.split(' ')[0]}>
+      <dt>{label}</dt>
+      <dd className="lt-mono">{value}</dd>
+    </div>
+  );
+}
+
+/** Every liquidation the venue reports on the account, each part with its size, price, fee and the venue's id (#3). */
+function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue; revision: number }) {
+  const { t } = tradingAccountCopy.useCopy();
+  const api = useVenueApi();
+  const read = usePolled(
+    (signal) => api.liquidations(owner, signal, venue.id),
+    `trading:liquidations:${owner}:${venue.id ?? ''}:${revision}`,
+    VENUE_POLL_MS,
+  );
+  const parts = (read.data?.value ?? []).flatMap((l) => l.parts.map((part) => ({ l, part })));
+  if (parts.length === 0) return null;
+  return (
+    <div data-testid="trading-liquidations">
+      <h3>{t('liquidationsTitle')}</h3>
+      <p className="lt-hint">
+        {t('liquidationsSource', { venue: venue.name })} · <AsOf iso={read.data?.asOf} t={t} />
+      </p>
+      <ScrollTable label={t('liquidationsTitle')} headers={[t('hMarket'), t('hSize'), t('hPrice'), t('hFee'), t('hVenueId')]}>
+        {parts.map(({ l, part }) => (
+          <tr key={part.partId} data-part={part.partId} data-liquidation={l.liquidationId}>
+            <td>
+              {l.symbol} · {t(l.side === 'long' ? 'sideLong' : 'sideShort')}
+            </td>
+            <td className="lt-mono" data-cell="size">
+              {part.size}
+            </td>
+            <td className="lt-mono" data-cell="price">
+              {part.price}
+            </td>
+            <td className="lt-mono" data-cell="fee">
+              {part.fee} {part.feeAsset}
+            </td>
+            <td data-cell="id">{part.partId}</td>
+          </tr>
+        ))}
+      </ScrollTable>
+    </div>
+  );
+}
+
+/** The person's bank spaces, each with where the partner holds it: read once for the room, by the spending group and the move. */
+function useSpendingSpaces(revision: number) {
+  const { api, userId } = useSession();
+  return usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `spending:${userId}:${revision}`, READ_EVERY_MS);
+}
+
+function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnType<typeof useSpendingSpaces> }) {
+  const { t } = tradingAccountCopy.useCopy();
+  const { api, userId } = useSession();
+  const cards = usePolled(
+    async (signal) => {
+      const listed = await api.call(BANK_CARDS_LIST, { limit: 50 }, { signal });
+      if (!listed.ok) return listed;
+      const open = listed.data.filter((c) => c.status !== 'closed');
+      const held = await Promise.all(
+        open.map(async (card) => {
+          const read = await api.call(BANK_CARDS_PARTNER_HELD, { cardId: card.id, limit: 1 }, { signal });
+          return { card, held: read.ok ? read.data : null };
+        }),
+      );
+      return { ok: true as const, data: held };
+    },
+    `spending:cards:${userId}:${revision}`,
+    READ_EVERY_MS,
+  );
+  const held = (spaces.data ?? []).filter((s) => s.heldAt);
+  const partner = held[0]?.heldAt?.label ?? null;
+  return (
+    <section className="lt-stack" aria-label="Spending" data-testid="group-spending">
+      <h2>{t('spendingTitle')}</h2>
+      {spaces.failure && !spaces.data ? (
+        <p className="lt-refusal" role="alert">
+          {t('spendingUnread')}
+        </p>
+      ) : !spaces.data ? (
+        <Waiting label={t('spendingTitle')} />
+      ) : held.length === 0 ? (
+        <p className="lt-hint">{t('spendingNone')}</p>
+      ) : (
+        <>
+          <p className="lt-hint" data-testid="spending-source">
+            {t('spendingSource', { partner: partner ?? '' })} · <AsOf iso={held[0]?.heldAt?.asOf} t={t} />
+          </p>
+          <ScrollTable label={t('spendingTitle')} headers={[t('hAccount'), t('hBalance')]}>
+            {held.map((space) => (
+              <tr key={space.id} data-space={space.kind === 'primary' ? `main:${space.assetId}` : space.id}>
+                <td>{space.kind === 'primary' ? t('mainAccount', { asset: space.assetId }) : space.name}</td>
+                <td className="lt-mono" data-cell="balance">
+                  {displayAmount(space.balance, 2)} {space.assetId}
+                </td>
+              </tr>
+            ))}
+          </ScrollTable>
+          <ul className="lt-stack">
+            {(cards.data ?? []).map(({ card, held: figures }) => (
+              <li key={card.id} data-card={card.id} data-testid="spending-card">
+                {figures?.figures?.available
+                  ? t('cardLine', {
+                      last4: card.panTail,
+                      amount: displayAmount(figures.figures.available, 2),
+                      asset: figures.figures.assetId,
+                      partner: partner ?? '',
+                    })
+                  : t('cardLineUnknown', { last4: card.panTail })}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

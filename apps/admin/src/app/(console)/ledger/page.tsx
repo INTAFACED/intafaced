@@ -3,13 +3,14 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { LedgerOps } from '@/components/ledger-ops';
 import { LedgerLookup } from '@/components/ledger-lookup';
+import '@/components/desk.css';
 import { LedgerDesk } from '@/components/ledger-desk';
 import { ReconciliationControls } from '@/components/reconciliation-controls';
 import { PayHaltsDesk } from '@/components/pay-halts-desk';
 import { readConsoleStatus } from '@/lib/console-status';
 import { readFreeze } from '@/lib/control-plane-client';
 import { loadPayHalts } from '@/lib/pay-halts/server';
-import { treasuryParked } from '@/lib/ledger/reconciliation-server';
+import { treasuryUnconfigured } from '@/lib/ledger/reconciliation-server';
 import { ledgerQueryFromParams } from '@/lib/search/cross-search';
 
 /**
@@ -43,7 +44,7 @@ export default async function LedgerOpsPage({ searchParams }: { searchParams: Pr
       <LedgerOps treasury={status.treasury} initialFreeze={initialFreeze} initialReadAt={initialReadAt} userId={founder.session.userId} />
       <LedgerDesk userId={founder.session.userId} />
       <LedgerLookup key={initial ? JSON.stringify(initial) : ''} initial={initial} userId={founder.session.userId} />
-      <ReconciliationControls treasuryParked={treasuryParked()} userId={founder.session.userId} />
+      <ReconciliationControls treasuryParked={treasuryUnconfigured()} userId={founder.session.userId} />
       <PayHaltsDesk initial={halts} userId={founder.session.userId} />
       <p>
         <Link href="/restore">Joint restore</Link>

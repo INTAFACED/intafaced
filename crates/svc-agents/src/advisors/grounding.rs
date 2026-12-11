@@ -71,18 +71,6 @@ impl Curriculum for NoCurriculum {
     }
 }
 
-/// A fixed spine (`FixedAcademyCurriculumSource`): tests. The licensed library stays false.
-pub struct FixedCurriculum(pub Vec<Lesson>);
-
-impl Curriculum for FixedCurriculum {
-    fn load(&self) -> Result<Grounding, String> {
-        Ok(Grounding {
-            items: self.0.clone(),
-            licensed_library_imported: false,
-        })
-    }
-}
-
 /// `ACADEMY_INTERNAL_CURRICULUM`'s path.
 pub const ACADEMY_CURRICULUM_PATH: &str = "/internal/curriculum";
 

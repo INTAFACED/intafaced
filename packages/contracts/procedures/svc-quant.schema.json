@@ -212,7 +212,7 @@
           },
           "reason": {
             "type": "string",
-            "maxLength": 500
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           },
           "accountId": {
             "type": "string",
@@ -9250,8 +9250,7 @@
           },
           "profile": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
@@ -9259,8 +9258,7 @@
           },
           "idempotencyKey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["accountId", "profile", "reason", "idempotencyKey"]
@@ -9317,8 +9315,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           }
         },
         "required": ["profile"]
@@ -9432,8 +9429,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "limit": {
             "type": "string",
@@ -9456,8 +9452,7 @@
           },
           "idempotencyKey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["profile", "limit", "value", "reason", "idempotencyKey"]
@@ -9527,8 +9522,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "resource": {
             "type": "string",
@@ -9561,8 +9555,7 @@
           },
           "idempotencyKey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["profile", "resource", "limit", "reason", "idempotencyKey"]
@@ -9642,8 +9635,7 @@
         "properties": {
           "profile": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           }
         },
         "required": ["profile"]
@@ -18203,8 +18195,7 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "releaseNote": {
             "type": "string",
@@ -18374,8 +18365,7 @@
           },
           "memberId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,62}\\S)\\s*$"
           },
           "role": {
             "type": "string",

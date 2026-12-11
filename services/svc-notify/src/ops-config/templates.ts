@@ -14,7 +14,7 @@ import type { ChannelStatus } from '../channels/registry.js';
 import { ChannelRefusal, type OutOfAppChannel, type OutboundMessage, type NotificationChannel } from '../channels/channel.js';
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
-import { OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
 import { TEMPLATE_KEYS } from '@intafaced/contracts/notify-call-schemas';
 
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
@@ -23,7 +23,7 @@ const COMMON_FIELDS = ['brand', 'antiPhishingCode'] as const;
 const CODE_FIELDS = ['code', 'expiresInMinutes'] as const;
 
 /** Fields each template may use. The code-bearing ones must carry `{{code}}`. */
-export const TEMPLATE_FIELDS: Readonly<Record<TemplateKey, readonly string[]>> = {
+const TEMPLATE_FIELDS: Readonly<Record<TemplateKey, readonly string[]>> = {
   recovery_code: [...COMMON_FIELDS, ...CODE_FIELDS],
   verification_code: [...COMMON_FIELDS, ...CODE_FIELDS],
   login_code: [...COMMON_FIELDS, ...CODE_FIELDS],
@@ -40,8 +40,8 @@ const REQUIRED_FIELDS: Readonly<Partial<Record<TemplateKey, readonly string[]>>>
   kyc_decision: ['decision'],
 };
 
-export const TEMPLATE_SUBJECT_MAX = 200;
-export const TEMPLATE_BODY_MAX = 5000;
+const TEMPLATE_SUBJECT_MAX = 200;
+const TEMPLATE_BODY_MAX = 5000;
 
 export type TemplateRow = {
   readonly key: TemplateKey;
@@ -122,7 +122,7 @@ function isKey(value: string): value is TemplateKey {
 }
 
 /** Refuses an unknown key, an undeclared field, a stray brace, empty copy, or a code message with no code. */
-export function validateTemplateCopy(key: string, subject: string, body: string): { key: TemplateKey; subject: string; body: string } {
+function validateTemplateCopy(key: string, subject: string, body: string): { key: TemplateKey; subject: string; body: string } {
   if (!isKey(key)) throw new OpsConfigError('notify.template_key_unknown');
   const s = subject.trim();
   const b = body.trim();
@@ -147,7 +147,7 @@ export function validateTemplateCopy(key: string, subject: string, body: string)
 export type RenderedTemplate = { readonly version: number; readonly subject: string; readonly body: string };
 
 /** Fill one stored version. Every field it uses must be supplied: a blank is never guessed. */
-export function renderTemplateRow(row: TemplateRow, values: Readonly<Record<string, string | number>>): RenderedTemplate {
+function renderTemplateRow(row: TemplateRow, values: Readonly<Record<string, string | number>>): RenderedTemplate {
   const fill = (text: string): string =>
     text.replace(FIELD_RE, (_all, name: string) => {
       const value = values[name];
@@ -158,7 +158,7 @@ export function renderTemplateRow(row: TemplateRow, values: Readonly<Record<stri
 }
 
 /** Labelled TEST values for a preview or a test-send. Never a real code or address. */
-export function sampleValues(key: TemplateKey): Record<string, string> {
+function sampleValues(key: TemplateKey): Record<string, string> {
   const samples: Record<string, string> = {
     brand: 'TEST brand',
     antiPhishingCode: 'TEST-APC',
@@ -220,6 +220,7 @@ export class MessageTemplates {
     const copy = validateTemplateCopy(input.key, input.subject, input.body);
     const version = (await this.store.history(copy.key)).length;
     return {
+      actionType: OPS_CONFIG_ACTION,
       targetId: copy.key,
       expectedVersion: String(version),
       payloadHash: payloadHashOf({ key: copy.key, subject: copy.subject, body: copy.body, version }),

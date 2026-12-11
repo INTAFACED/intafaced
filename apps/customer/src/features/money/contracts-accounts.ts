@@ -13,7 +13,7 @@ const detailSetSchema = z.object({
   partnerBank: z.string(),
   restrictions: z.array(z.string()),
 });
-export const accountDetailsRowSchema = z.object({
+const accountDetailsRowSchema = z.object({
   currency: z.string(),
   state: z.enum(['unavailable', 'pending_user', 'requirements_fulfilled', 'done']),
   blocker: z.literal('rail.bank').nullable(),
@@ -21,7 +21,7 @@ export const accountDetailsRowSchema = z.object({
 });
 export type AccountDetailsRow = z.infer<typeof accountDetailsRowSchema>;
 export type AccountDetailSet = z.infer<typeof detailSetSchema>;
-export const eligibilitySchema = z.object({
+const eligibilitySchema = z.object({
   rules: z.object({
     countries: z.array(z.string()),
     entityTypes: z.array(z.string()),
@@ -156,10 +156,6 @@ const incomingLineSchema = z.object({
 export type IncomingLine = z.infer<typeof incomingLineSchema>;
 /** The caller's own stricter answer for incoming payments' `activity.list` read: only the kinds it asked for. */
 export const incomingPageSchema = z.object({ items: z.array(incomingLineSchema), nextCursor: z.string().nullable() });
-export const currencyWrites = {
-  add: accountCurrencySchema,
-  remove: z.object({ assetId: z.string(), removed: z.literal(true) }),
-};
 /** A ledger balance of a dead owner's account, as the heir's claim room shows it (RC-identity-08). */
 const recoveryAccountSchema = z.object({
   ownerType: z.enum(['user', 'subaccount']),
@@ -201,18 +197,6 @@ const recoverySweepSchema = z.object({
   refusalCode: z.string().nullable(),
 });
 export type RecoverySweep = z.infer<typeof recoverySweepSchema>;
-export const recoveryWrites = {
-  open: recoveryClaimSchema.extend({
-    ownerUserId: z.string(),
-    handle: z.string(),
-    threshold: z.number().int(),
-    liveKeys: z.number().int(),
-    message: z.string(),
-  }),
-  execute: z.object({ claim: recoveryClaimSchema, round: z.number().int().nullable(), sweeps: z.array(recoverySweepSchema) }),
-};
-
-/** This area's reads of svc-bank `bank.*`, composed into `bankReads` in contracts.ts. */
 /** `bank.salary.*` (J-bank-30): the details salary is paid to, the employer form, and the salary credits. */
 const salaryCreditSchema = z.object({
   networkId: z.string(),
@@ -239,5 +223,3 @@ const salaryCreditSchema = z.object({
   ),
 });
 export type SalaryCredit = z.infer<typeof salaryCreditSchema>;
-
-export const accountsReads = {} as const;

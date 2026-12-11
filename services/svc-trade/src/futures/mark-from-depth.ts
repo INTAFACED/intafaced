@@ -7,9 +7,7 @@
  *
  * Does not call matching itself; inject depth reader (svc-matching port).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE MID USED TO BE SIZE-BLIND
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `bestFromDepth` read `depth.bids[0]?.[0]` and `depth.asks[0]?.[0]` — the PRICE
  * at each best level — and threw away the QUANTITY at index 1 entirely. So one
@@ -41,9 +39,7 @@
  * dust through the real order path of a market whose floor permits it, so that the
  * refusal being tested is this one and not a listing parameter standing in for it.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * SO: A BOOK TOO THIN TO BE WORTH ANYTHING IS NOT A QUOTE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * A side whose best level carries less than `minBestLevelNotional` is treated as
  * ABSENT, not as cheap. One side absent makes the book one-sided, and a
@@ -66,9 +62,7 @@
  * the answer this codebase has already chosen twice for the same shape of
  * problem.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * AN ABSOLUTE FLOOR CANNOT GATE AN UNBOUNDED PAYOUT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Every paragraph above is still true and all of them together were still
  * insufficient, and the gap was measured: **190,000 USDT out of the profit pot
@@ -87,7 +81,7 @@
  * which the same arithmetic works, and makes ordinary markets unquotable on the
  * way past.
  *
- * ── THE RELATIONSHIP, AND THE ARGUMENT FOR IT ───────────────────────────────
+ * ── THE RELATIONSHIP, AND THE ARGUMENT FOR IT
  *
  * **A best level may back a mark that authorises a payout on a position of size
  * S only if that level carries at least `minBestLevelBpsOfNotional` of S.**
@@ -149,9 +143,7 @@
  * the same reason: it MEASURES depth for the ladder, it does not authorise a
  * payout, so it runs the absolute floor only.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE NUMBERS ARE RISK PARAMETERS AND THEY ARE THE OWNER'S
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `docs/adr/2026-08-05-futures-risk-and-mark-law.md` reserves "any leverage or
  * margin parameter beyond §1's stated defaults" to the owner (`DIRECTION` §8
@@ -237,7 +229,7 @@ export const DEFAULT_MIN_BEST_LEVEL_NOTIONAL = '100';
  * sits and an operator looks at it), but a real cost, and the reason
  * per-market risk parameters are a table the owner owns.
  */
-export const DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL = 100;
+const DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL = 100;
 
 /** Basis-point denominator. Integer arithmetic only — no floats in this path. */
 const BPS = 10_000n;
@@ -311,7 +303,7 @@ const SCALE = 10n ** 18n;
  * from somebody else's matching engine. One threshold, one fallback, one place
  * for the owner's ruling to land.
  */
-export function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): Amount {
+function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): Amount {
   try {
     return parseAmount(policy.minBestLevelNotional);
   } catch {
@@ -327,7 +319,7 @@ export function minBestLevelNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QU
  * does. Zero is honoured, because zero is a value an operator can only get by
  * typing it.
  */
-export function minBestLevelBpsOfNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): number {
+function minBestLevelBpsOfNotional(policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY): number {
   const raw = policy.minBestLevelBpsOfNotional;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) return DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL;
   return raw;
@@ -481,7 +473,7 @@ export function bestFromDepth(
  * and an operator look at it, which is what this codebase already does with a
  * missing mark.
  */
-export function sideDepthNotional(
+function sideDepthNotional(
   depth: EngineDepth | null | undefined,
   side: 'long' | 'short',
   policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY,

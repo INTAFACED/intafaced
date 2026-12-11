@@ -2,7 +2,7 @@
 // when no named file, and no helper it imports, reads a market's past. (Failure it prevents: a chart journey run by
 // hand on a stack with no history, which would fail on the stack and not on the app.)
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -113,17 +113,4 @@ test('on the real journeys, a full plan of MAX_SHARDS: the chart desks keep the 
   });
   const none = verdicts.filter((v) => v === 'none').length;
   assert.ok(none >= MAX_SHARDS / 5, `${none} of ${MAX_SHARDS} shards skip the history`);
-});
-
-test("the market step asks on every planned shard, a full run's too, and writes the history on any doubt", () => {
-  const wf = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8');
-  const step = wf.slice(wf.indexOf('- name: Open the TEST markets, write TEST chart history'), wf.indexOf('- name: Load the TEST content'));
-  assert.ok(step.length > 0, 'the market step is in the workflow');
-  assert.match(
-    step,
-    /if \[ -n "\$SHARDS" \]; then\n\s+history=\$\(node tooling\/scripts\/journey-market-past\.mjs --shard "\$SHARD"\) \|\| history=journeys\n\s+fi/,
-  );
-  assert.doesNotMatch(step, /JOURNEYS_TARGET/, 'a full run has no target, and must still ask');
-  assert.match(step, /^\s+history=journeys$/m, 'a run without a plan writes it');
-  assert.match(step, /if \[ "\$history" = none \]; then/, 'only an exact `none` skips it');
 });

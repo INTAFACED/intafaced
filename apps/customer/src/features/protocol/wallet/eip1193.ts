@@ -5,7 +5,7 @@
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 
 export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
-export { discoverWallets, type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
+export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
 
 /** The chain the Web3 rooms work on until the owner says otherwise: Base Sepolia, which is not INTACHAIN. */
 export const APP_CHAIN_ID = 84532;
@@ -22,11 +22,20 @@ export function chainGuard(observed: number | null, configured: number = APP_CHA
 export type SignResult =
   | { status: 'signed'; signature: string }
   | { status: 'sent'; hash: string }
-  | { status: 'rejected' }
-  | { status: 'failed'; reason: 'timeout' | 'wallet_error' | 'chain_mismatch' | 'not_connected' | 'invalid_request'; message: string };
+  /**
+   * Not signed: the plain-words sheet cancelled, or the wallet said no. `detail` is the wallet's own words when the wallet
+   * said no: its no may be a check that did not pass (an embedded wallet's passkey), not the person's (intafaced#14801).
+   */
+  | { status: 'rejected'; detail?: string }
+  | {
+      status: 'failed';
+      reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request';
+      message: string;
+    };
 
 export type SignRequest =
-  | { kind: 'typedData'; typedData: TypedDataDocument }
+  /** `purpose`: what the signature is for, in the room's own words, above the exact data. */
+  | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string }
   | { kind: 'message'; message: string }
   | {
       kind: 'transaction';
@@ -58,6 +67,12 @@ export interface TypedDataDocument {
 const REJECTED_CODES = new Set([4001, 'ACTION_REJECTED']);
 export function isRejection(error: unknown): boolean {
   return typeof error === 'object' && error !== null && REJECTED_CODES.has((error as { code?: number | string }).code as number);
+}
+
+/** EIP-1474's "limit exceeded": the wallet's provider is over its own signing limit, not the person's doing. */
+const LIMIT_EXCEEDED = -32005;
+function isLimitExceeded(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LIMIT_EXCEEDED;
 }
 
 export const SIGN_TIMEOUT_MS = 120_000;
@@ -116,7 +131,17 @@ export async function runSignRequest(
         ? { status: 'sent', hash }
         : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no transaction hash.' };
     } catch (error) {
-      if (isRejection(error)) return { status: 'rejected' };
+      if (isRejection(error)) {
+        const words = (error as { message?: unknown }).message;
+        return typeof words === 'string' && words.trim() ? { status: 'rejected', detail: words.trim() } : { status: 'rejected' };
+      }
+      if (isLimitExceeded(error))
+        return {
+          status: 'failed',
+          reason: 'busy',
+          message:
+            'The wallet provider has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
+        };
       return {
         status: 'failed',
         reason: 'wallet_error',
@@ -166,7 +191,7 @@ type Leaf = { name: string; value: string };
  * Walks `message` exactly as `types[typeName]` declares it (nested structs and arrays included) and returns every leaf
  * with its field name. A field the types do not declare is never read, and `undeclared` lists the names so they can be refused.
  */
-export function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
+function walkTyped(typedData: TypedDataDocument): { leaves: Leaf[]; undeclared: string[] } {
   const leaves: Leaf[] = [];
   const undeclared: string[] = [];
   const visit = (typeName: string, value: unknown, depth: number) => {
@@ -264,7 +289,7 @@ export function describeRequest(request: SignRequest): SheetFact[] {
 }
 
 /** The one object both the sheet and the wallet call use, so what is shown is what is sent. */
-export function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
+function transactionParams(request: Extract<SignRequest, { kind: 'transaction' }>, account: string, chainId: number) {
   return {
     from: account,
     to: request.to,

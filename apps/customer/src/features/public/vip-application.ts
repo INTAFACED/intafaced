@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's /api/v1/vip/applications has no schema in packages/contracts; this mirrors its answer
 /**
  * The signed-in person's VIP applications (`/api/v1/vip/applications`, svc-trade, SP-fees-vip-04): the owner's rules
  * for the proof file (accepted types and largest size, or none: applications are not open) and the person's own
@@ -7,29 +6,13 @@
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
-
-const applicationSchema = z.object({
-  id: z.string().min(1),
-  requestId: z.string().min(1),
-  status: z.enum(['pending', 'approved', 'approved_no_trial', 'rejected']),
-  proof: z.object({ fileName: z.string().min(1), contentType: z.string().min(1), byteLength: z.number().int().min(1), sha256: z.string() }),
-  note: z.string().nullable(),
-  scheduleVersion: z.string().min(1),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-});
-
-export const vipApplicationsSchema = z.object({
-  rules: z.object({ proofTypes: z.array(z.string().min(1)).min(1), maxBytes: z.number().int().min(1) }).nullable(),
-  /** Why applications are not open, when they are not: the owner's rules or the proof key unset. */
-  closed: z.enum(['vip.application_unset', 'vip.proof_key_unset']).nullable(),
-  applications: z.array(applicationSchema),
-});
+import { applicationSchema, vipApplicationReplySchema, vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
+export { vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
 
 export type VipApplications = z.infer<typeof vipApplicationsSchema>;
 export type VipApplication = z.infer<typeof applicationSchema>;
 
-export const VIP_APPLICATIONS = '/vip/applications';
+const VIP_APPLICATIONS = '/vip/applications';
 
 export const vipApplicationsFetcher =
   (api: ApiClient): Fetcher<VipApplications> =>
@@ -58,7 +41,7 @@ export async function vipRequestId(bytes: Uint8Array, fileName: string, note: st
 }
 
 /** The type a browser names a file by; one it cannot name is sent as unknown, and the service refuses it by name. */
-export const fileType = (file: { type: string }): string => file.type.trim() || 'application/octet-stream';
+const fileType = (file: { type: string }): string => file.type.trim() || 'application/octet-stream';
 
 export async function sendVipApplication(
   api: ApiClient,
@@ -66,7 +49,7 @@ export async function sendVipApplication(
   note: string,
   after: string,
 ): Promise<ApiResult<{ application: VipApplication }>> {
-  return api.rest(VIP_APPLICATIONS, z.object({ application: applicationSchema }), {
+  return api.rest(VIP_APPLICATIONS, vipApplicationReplySchema, {
     method: 'POST',
     body: {
       requestId: await vipRequestId(file.bytes, file.name, note, after),

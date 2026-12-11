@@ -15,7 +15,7 @@ export type MatchingVenueLoad =
   { readonly kind: 'unwired' } | { readonly kind: 'unavailable' } | { readonly kind: 'board'; readonly board: MatchingVenueBoard };
 
 /** Matching halt-all body only. Never invent a halt from an array or a string. */
-export function optionalVenueHalted(body: unknown): boolean | undefined {
+function optionalVenueHalted(body: unknown): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.venueHalted ?? rec.venue_halted;
@@ -24,7 +24,7 @@ export function optionalVenueHalted(body: unknown): boolean | undefined {
 }
 
 /** One-market halt ids. Missing / non-array is empty — do not invent a halt list. */
-export function optionalHaltedMarkets(body: unknown): readonly string[] {
+function optionalHaltedMarkets(body: unknown): readonly string[] {
   if (!body || typeof body !== 'object') return [];
   const raw = (body as Record<string, unknown>).halted;
   if (!Array.isArray(raw)) return [];
@@ -32,7 +32,7 @@ export function optionalHaltedMarkets(body: unknown): readonly string[] {
 }
 
 /** Trimmed matching base, or null. Empty is missing — never invent localhost. */
-export function readMatchingUrl(value: string | null | undefined): string | null {
+function readMatchingUrl(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null;
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed.replace(/\/+$/, '');

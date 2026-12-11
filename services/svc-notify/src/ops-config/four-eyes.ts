@@ -10,6 +10,9 @@ import { createHash } from 'node:crypto';
 import type { ActionApproval } from '@intafaced/contracts';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
 
+/** The action a second person approves for an owner-side configuration change; a different action's approval changes nothing. */
+export const OPS_CONFIG_ACTION = 'notify.config' as const;
+
 export type FourEyesCode = 'notify.approval_unavailable' | 'notify.approval_spent' | 'notify.approval_same_operator';
 
 export class OpsConfigError extends Error {
@@ -48,6 +51,7 @@ export async function spendFourEyes(approvals: NoticeApprovalConsumer | null, in
   } catch {
     throw new OpsConfigError('notify.approval_spent');
   }
+  if (approval.actionType !== OPS_CONFIG_ACTION) throw new OpsConfigError('notify.approval_spent');
   const sameOperator =
     approval.approverId == null ||
     approval.approverId === input.actorId ||

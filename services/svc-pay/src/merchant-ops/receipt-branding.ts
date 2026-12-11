@@ -183,7 +183,7 @@ function canonicalLanguage(raw: string): string {
 }
 
 /** One stored snapshot. A blank accent or logo is stored as none, not a default. */
-export function normalizeReceiptTemplate(input: ReceiptTemplateInput): ReceiptTemplateBody {
+function normalizeReceiptTemplate(input: ReceiptTemplateInput): ReceiptTemplateBody {
   return {
     logoRef: canonicalLogo(input.logoRef),
     accent: canonicalAccent(input.accent),
@@ -210,7 +210,7 @@ function assertPlaces(places: number): void {
  * Format `amount` with every published place for `localeCode`. Extra non-zero
  * places refuse; they are not rounded.
  */
-export function formatReceiptAmount(amount: string, places: number, localeCode: string, assetId: string): string {
+function formatReceiptAmount(amount: string, places: number, localeCode: string, assetId: string): string {
   assertPlaces(places);
   const asset = assertReceiptAssetId(assetId);
   const text = amount.trim();

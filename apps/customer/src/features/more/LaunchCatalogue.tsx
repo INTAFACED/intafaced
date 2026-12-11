@@ -1,12 +1,11 @@
 // volt-room: /launch/:projectId
-// hand-declared-ok: svc-token's launch outputs are declared in its launch router; packages/contracts has no token schemas yet
 import { useState, type ReactNode } from 'react';
 import { useApi, useSession } from '../session';
 import { navigate } from '../../app/location';
 import { useResource, type Resource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Select, Tag, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, FirstState } from '@intafaced/ui/lit/templates';
 import { Rocket } from 'lucide-react';
 import { Details, Limit } from './catalogue-parts';
@@ -249,7 +248,9 @@ function Region({ id, title, children }: { id: string; title: string; children: 
   const heading = `launch-${id}-title`;
   return (
     <section aria-labelledby={heading}>
-      <h3 id={heading}>{title}</h3>
+      <Text as="h3" variant="label" id={heading}>
+        {title}
+      </Text>
       {children}
     </section>
   );

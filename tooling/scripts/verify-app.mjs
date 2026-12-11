@@ -22,7 +22,8 @@
  * It wraps what exists and adds no second harness: the start, stop, status and plan of local-test-stack.mjs; the readying
  * of journey-local.mjs (`readyStack`); the journeys' Playwright config, fixtures and helpers. A drive is a run of the
  * journey's own step tests, so a step proves here exactly what it proves in CI. A local pass never counts as proof: the
- * proof is the Real-app journeys run on the pull request's exact head.
+ * proof is the Real-app journeys run on the pull request's exact head. A stack runs only in a shared slot, to prove a
+ * visible change (stack-rule.mjs; owner decision A, 28 Nov 2026, project-state#4160); the self-verify pilot is over.
  *
  * Exit: 0 done (doctor: worth driving; drive and look: passed); 1 not (the line says why and what to run); 2 usage;
  * 3 no local stack (every slot held, or the start refused).
@@ -42,10 +43,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STACK = path.join(HERE, 'local-test-stack.mjs');
 const CONFIG = path.join(JOURNEY_DIR, 'real-app.playwright.config.mjs');
 const LOOK_CONFIG = path.join(HERE, 'verify-look.config.mjs');
-export const VERIFY_DIR = path.join(CHECKOUT, '.verify');
-export const RUNS_DIR = path.join(VERIFY_DIR, 'runs');
+const VERIFY_DIR = path.join(CHECKOUT, '.verify');
+const RUNS_DIR = path.join(VERIFY_DIR, 'runs');
 const LAUNCH = path.join(VERIFY_DIR, 'launch.json');
-export const FEATURES_DIR = path.join(CHECKOUT, '.claude/skills/verify-intafaced/features');
+const FEATURES_DIR = path.join(CHECKOUT, '.claude/skills/verify-intafaced/features');
 const JOURNEYS_JSON = path.join(CHECKOUT, 'docs', 'roadmap', 'journeys.json');
 const PREFIX = 'verify:';
 const RUN = 'pnpm local:stack verify';
@@ -190,7 +191,7 @@ export function journeyIndex(files, read) {
  * error, selected, open), each with how a journey test names it: in a test's title, or by the Playwright call that puts
  * the page in it or checks it. Default is every step's start, so it is not listed.
  */
-export const UI_STATES = [
+const UI_STATES = [
   ['hover', /\bhover/i, /\.hover\(/],
   ['focus', /\bfocus/i, /\.focus\(|toBeFocused\(|keyboard\.press\(\s*['"`](?:Shift\+)?Tab['"`]/],
   ['disabled', /\bdisabled\b|\bno enabled\b/i, /toBeDisabled\(|aria-disabled/],
@@ -202,7 +203,7 @@ export const UI_STATES = [
 ];
 
 /** Per state, the first line that names it: a test title (`titles`, from testTitles) or a call (`plain`, no comments). */
-export function namedStates(plain, titles) {
+function namedStates(plain, titles) {
   const lines = plain.split('\n');
   const out = {};
   for (const [name, words, call] of UI_STATES) {
@@ -215,7 +216,7 @@ export function namedStates(plain, titles) {
 }
 
 /** Who a journey source acts as, from the helpers it calls. */
-export function actorsUsed(plain) {
+function actorsUsed(plain) {
   return [
     /\btestPerson\(|\bsignUpInBrowser\(/.test(plain) ? 'a TEST person it signs up itself' : null,
     /\botherTrader\(/.test(plain) ? 'a second TEST trader (otherTrader)' : null,
@@ -228,7 +229,7 @@ export function actorsUsed(plain) {
  * The app's rooms as `rooms/<area>.ts` declares them: each path with the redesigned screen that renders it, or the path
  * an alias sends it to. Read from the source, so the map needs no TypeScript build.
  */
-export function roomRows(src) {
+function roomRows(src) {
   const rows = [];
   for (const m of src.matchAll(/\{\s*path:\s*'([^']+)'([^{}]*)\}/g)) {
     const screen = /\bscreen:\s*'([^']+)'/.exec(m[2])?.[1] ?? null;
@@ -239,7 +240,7 @@ export function roomRows(src) {
 }
 
 /** The room a test's path opens (a templated part `…` matches any segment; the query is left out), or null. */
-export function roomFor(rooms, testPath) {
+function roomFor(rooms, testPath) {
   const segs = testPath.split(/[?#]/)[0].replace(/\/$/, '').split('/');
   const fits = (pattern) => {
     const want = pattern.replace(/\/$/, '').split('/');
@@ -256,7 +257,7 @@ export function roomFor(rooms, testPath) {
  * The files a source reaches by static relative imports, itself first (a lazy import is another room's code, so it is
  * not followed). `read(file)` returns a file's text or null; files are absolute.
  */
-export function importClosure(entry, read) {
+function importClosure(entry, read) {
   const seen = new Set();
   const todo = [entry];
   while (todo.length) {
@@ -277,7 +278,7 @@ export function importClosure(entry, read) {
 }
 
 /** The keys a source binds by name (`event.key === 'Escape'`), each with its line. */
-export function boundKeys(src) {
+function boundKeys(src) {
   const out = [];
   const lines = src.split('\n');
   lines.forEach((l, i) => {
@@ -291,7 +292,7 @@ export function boundKeys(src) {
  * The TEST stand-ins on the local stack: the "Every Customer door is reachable" table of docs/LOCAL-TEST-STACK.md, each
  * door with its names (lowercased, for a path's first segment) and what is not connected.
  */
-export function standIns(doc) {
+function standIns(doc) {
   const at = doc.indexOf('## Every Customer door is reachable');
   if (at < 0) return [];
   const out = [];
@@ -326,7 +327,8 @@ function keyList(keys) {
 function roomKeys(app, p) {
   const room = roomFor(app.rooms, p);
   if (!room) return 'No room row in `apps/customer/src/app/rooms/` names it by a fixed path (a computed row), so its keys were not read.';
-  if (!room.screen) return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/screens/\`, so its keys are not mapped.`;
+  if (!room.screen)
+    return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/features/<id>/screen/\` or \`apps/customer/src/screens/\`, so its keys are not mapped.`;
   const keys = app.screenKeys(room.screen);
   return keys.length ? `Keys its screen binds: ${keyList(keys)}.` : 'Its screen binds no key by name.';
 }
@@ -787,7 +789,7 @@ export const KEEP_DAYS = 14;
  * written more than `days` ago, and names no process still running. Anything else under the runs folder is left.
  * `io`: list(dir) -> names, stat(path) -> { mtimeMs, isDirectory }, pidOf(dir) -> number or null, alive(pid) -> bool.
  */
-export function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
+function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
   const cutoff = now - days * 24 * 3600 * 1000;
   return list(dir).filter((name) => {
     const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-/.exec(name);
@@ -982,7 +984,15 @@ async function launch(opts, io) {
       io.say(`${PREFIX} launch: the stack could not be readied: ${e.message}. Clean up: ${RUN} stop`);
       return 1;
     }
-  } else io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+  } else {
+    io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+    // The beta's stack is readied once and then updated for weeks, so the TEST options it lists are listed again here:
+    // a new contract appears and none expires. A failure is said and leaves the stack up.
+    if (!opts.only) {
+      const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
+      if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
+    }
+  }
   const d = await doctor(io, { quiet: true });
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!d.ok) return 1;
@@ -1192,6 +1202,12 @@ async function stop(io) {
 
 const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');
 
+/** A redesigned screen's entry: features/<id>/screen/index.tsx (tooling/shape/feature-folders.mjs), else the desk's screens/<id>/. */
+const screenIndex = (src, id) => {
+  const moved = path.join(src, 'features', id, 'screen', 'index.tsx');
+  return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
+};
+
 /**
  * What the map reads from the app's own source: its rooms, the keys each redesigned screen's code binds (its static
  * import closure), the keys the shell binds on every page, and the stack's TEST stand-ins.
@@ -1220,7 +1236,7 @@ export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', '
       if (!screens.has(id))
         screens.set(
           id,
-          keysFrom(path.join(src, 'screens', id, 'index.tsx')).filter((k) => !shellAt.has(k.at)),
+          keysFrom(screenIndex(src, id)).filter((k) => !shellAt.has(k.at)),
         );
       return screens.get(id);
     },

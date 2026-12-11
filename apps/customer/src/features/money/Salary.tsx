@@ -1,5 +1,5 @@
 import { Failure, Loading } from '../../shared/ui';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { CopyButton } from '../account';
 import { useSession } from '../session';
 import { AccountDetailsList } from './AccountDetails';
 import { IncomeSorter } from './spaces/IncomeSorter';

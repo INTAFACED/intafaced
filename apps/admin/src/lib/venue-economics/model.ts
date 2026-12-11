@@ -97,7 +97,7 @@ export function csvCell(text: string): string {
   return /[",\r\n]/.test(guarded) || guarded !== guarded.trim() ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
-export const CSV_HEADER = [
+const CSV_HEADER = [
   'period',
   'category',
   'status',

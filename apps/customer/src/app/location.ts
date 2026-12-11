@@ -7,11 +7,15 @@ import { betaHidden } from './feature-registry';
  * (beta-nav.test.ts): in the beta's build a target the beta hides becomes its nearest shown room (betaShownHref).
  */
 export function navigate(to: string, replace = false) {
-  const path = betaShownHref(to, undefined, betaHidden);
+  const path = landingOf(to);
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+/** Where navigate(to) lands in this build: `to` itself, or in the beta's build the nearest room the beta shows. */
+export function landingOf(to: string): string {
+  return betaShownHref(to, undefined, betaHidden);
 }
 const subscribe = (listener: () => void) => {
   window.addEventListener('popstate', listener);

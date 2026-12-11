@@ -21,6 +21,7 @@ import {
   SUPPORT_SAFETY_REPORT_BEREAVEMENT,
   SUPPORT_SAFETY_REPORT_SCAM,
 } from '@intafaced/contracts/support-safety-procedures';
+import { localeDate, localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * What the complaint and bereavement rooms share (BK-safe-03, J-bank-18 #5 #6): one request key per form, kept until a
@@ -34,7 +35,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const newKey = (kind: SupportSafetyCaseKind) => `${kind}-${crypto.randomUUID()}`;
 
 /** A refusal in the room's own words; the service's sentence is never shown. */
-export function safetyRefusal(failure: Failed, t: T): Refusal {
+function safetyRefusal(failure: Failed, t: T): Refusal {
   const reference = failure.code ?? failure.reason;
   if (failure.code === SUPPORT_SAFETY_KEY_REUSED)
     return { variant: 'refused', title: t('refusedTitle'), body: t('keyReusedBody'), reference };
@@ -105,8 +106,8 @@ export function useMyAcknowledgements(kind: SupportSafetyCaseKind, after: string
   );
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' });
+const when = (iso: string) => localeDateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
+const day = (iso: string) => localeDate(new Date(iso), { dateStyle: 'long' });
 
 /** One acknowledgement: its reference, when, a complaint's deadline or "not set", a scam report's case note, and the request it made. */
 export function Acknowledgement({ ack, title, live }: { ack: SupportSafetyAcknowledgement; title?: string; live?: boolean }) {

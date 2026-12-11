@@ -4,9 +4,6 @@
 
 use service_kit::schema::{Refiner, Value};
 
-/// Every refine the schemas name.
-pub const NAMES: [&str; 1] = ["at_most_eight_keys"];
-
 /// The refines, for the kit's zod engine.
 pub struct AgentsRefines;
 

@@ -40,6 +40,7 @@ import {
 import { academyCertIssueSchema } from './academy-certificates.js';
 import { academyReportDiscussionPostInputSchema, academyReportDiscussionPostResultSchema } from './academy-team.js';
 import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './procedure.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 import { unsignedAmountSchema } from './wire-amount.js';
 
 /**
@@ -63,8 +64,6 @@ const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals =
 const ID = '22222222-2222-4222-8222-222222222222';
 const uuid = z.guid();
 const ref = z.string().min(1);
-
-// ── Rooms ────────────────────────────────────────────────────────────────────
 
 /** The room kinds svc-academy holds (`roomKind`). */
 export const ACADEMY_ROOM_KINDS = ['general', 'futures', 'options', 'meme_war_room', 'forex', 'defi_lab', 'merchant_clinic'] as const;
@@ -337,7 +336,73 @@ export const ACADEMY_END_SESSION = defineProcedure({
   samples: SESSION_IN,
 });
 
-// ── Course discussions ───────────────────────────────────────────────────────
+/**
+ * A moment as the app sends it, `Date#toISOString()`. The door reads exactly this (`zod_datetime`, no offset), so the
+ * record and the Rust agree on every input; it once coerced any `new Date(x)` value, which no JSON Schema can say.
+ */
+const instant = z.iso.datetime();
+const ROOM_HOST = { 'academy.room_not_found': 'NOT_FOUND', 'academy.not_host': 'FORBIDDEN' } as const;
+
+/** The room's host books a session in it. */
+export const ACADEMY_SCHEDULE_SESSION = defineProcedure({
+  ...base,
+  name: 'academy.scheduleSession',
+  kind: 'mutation',
+  path: 'scheduleSession',
+  access: WRITE,
+  refusals: refuse(ROOM_HOST),
+  input: z.object({ roomId: uuid, title: z.string().min(1).max(160), startsAt: instant }),
+  output: academySessionSchema,
+  samples: [
+    { verdict: 'accept', input: { roomId: ID, title: 'TEST session', startsAt: '2026-01-01T00:00:00.000Z' } },
+    { verdict: 'refuse', input: { roomId: ID, title: 'TEST session', startsAt: '5 January 2026' } },
+  ],
+});
+
+/** The room's host invites one account, until an optional moment. */
+export const ACADEMY_INVITE = defineProcedure({
+  ...base,
+  name: 'academy.invite',
+  kind: 'mutation',
+  path: 'invite',
+  access: WRITE,
+  refusals: refuse(ROOM_HOST),
+  input: z.object({ roomId: uuid, userId: uuid, expiresAt: instant.nullable().optional() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { roomId: ID, userId: ID, expiresAt: '2026-01-01T00:00:00.000Z' } },
+    { verdict: 'accept', input: { roomId: ID, userId: ID } },
+    { verdict: 'refuse', input: { roomId: ID, userId: ID, expiresAt: 1.5 } },
+  ],
+});
+
+/**
+ * The host writes the session's whole 2D scene, held to the concurrent-edit policy by the fingerprint it last read. The
+ * scene is any JSON object at the door; its shape is the door's own scene rule (`academy.scene_invalid`).
+ */
+export const ACADEMY_UPDATE_SCENE = defineProcedure({
+  ...base,
+  name: 'academy.updateScene',
+  kind: 'mutation',
+  path: 'updateScene',
+  access: WRITE,
+  refusals: refuse({
+    ...HOST,
+    'academy.scene_invalid': 'BAD_REQUEST',
+    'academy.scene_conflict': 'BAD_REQUEST',
+    'academy.scene_presence_collision': 'BAD_REQUEST',
+  }),
+  input: z.object({
+    sessionId: uuid,
+    scene: z.record(z.string(), jsonValueSchema),
+    expectedFingerprint: z.string().min(1).max(128).optional(),
+  }),
+  output: academySessionSchema,
+  samples: [
+    { verdict: 'accept', input: { sessionId: ID, scene: { props: [] }, expectedFingerprint: 'abc' } },
+    { verdict: 'refuse', input: { sessionId: ID, scene: [] } },
+  ],
+});
 
 const COURSE = { 'academy.course_not_found': 'NOT_FOUND', 'academy.enrolment_required': 'FORBIDDEN' } as const;
 const POST = { 'academy.post_not_found': 'NOT_FOUND', 'academy.conversation_not_found': 'NOT_FOUND' } as const;
@@ -561,8 +626,6 @@ export const ACADEMY_REPORT_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-// ── The reader and its certificates ─────────────────────────────────────────
-
 /** One curriculum item as the reader opens it, in the locale asked for or its fallback. */
 export const academyLocalizedItemSchema = academyCurriculumSummarySchema.extend({
   body: z.string(),
@@ -763,8 +826,6 @@ export const ACADEMY_GRANT_CERT = defineProcedure({
   ],
 });
 
-// ── Quizzes ──────────────────────────────────────────────────────────────────
-
 const QUIZ = {
   'academy.access_code_invalid': 'FORBIDDEN',
   'academy.assessment_invalid': 'BAD_REQUEST',
@@ -867,8 +928,6 @@ export const ACADEMY_ASSESSMENT_REVIEW = defineProcedure({
     { verdict: 'refuse', input: { attemptId: ID, slug: 'perps-quiz' } },
   ],
 });
-
-// ── Progress and the planner ─────────────────────────────────────────────────
 
 const TODO = { 'academy.todo_not_found': 'NOT_FOUND' } as const;
 const GOAL = { 'academy.goal_invalid': 'BAD_REQUEST' } as const;
@@ -999,6 +1058,9 @@ export const ACADEMY_LEARNER_PROCEDURES = [
   ACADEMY_ROOM,
   ACADEMY_START_SESSION,
   ACADEMY_END_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_DISCUSSION_COURSES,
   ACADEMY_DISCUSSION_TOPICS,
   ACADEMY_DISCUSSION_POSTS,

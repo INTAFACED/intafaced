@@ -165,7 +165,7 @@ export type SafetyDesk = {
 
 const DAY_MS = 86_400_000;
 /** The most acknowledgements one read returns. */
-export const SAFETY_LIST_MAX = 50;
+const SAFETY_LIST_MAX = 50;
 
 const REFERENCE_PREFIX: Record<SupportSafetyCaseKind, string> = { complaint: 'CP', bereavement: 'BR', scam: 'SC' };
 
@@ -185,7 +185,7 @@ export function referenceOf(kind: SupportSafetyCaseKind, ticketId: string): stri
   return `${REFERENCE_PREFIX[kind]}-${digest.slice(0, 8).toUpperCase()}`;
 }
 
-export function acknowledgementOf(row: StoredSafetyCase): SupportSafetyAcknowledgement {
+function acknowledgementOf(row: StoredSafetyCase): SupportSafetyAcknowledgement {
   return supportSafetyAcknowledgementSchema.parse({
     id: row.id,
     kind: row.kind,

@@ -2,12 +2,12 @@
 import { BANK_RULES_GET } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_CREATE_MONEY_RULE } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_SET_REMINDER } from '@intafaced/contracts/bank-rules-procedures';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
-import { CATEGORY_CHANNELS } from '../../../screens/notifications/notify-api';
-import { useCategoryPrefs } from '../../../screens/notifications/use-category-prefs';
+import { CATEGORY_CHANNELS } from '../../notifications';
+import { useCategoryPrefs } from '../../notifications';
 import { useSpaces, useBankRecord } from '../components';
 import { reminderLeadChoices, type ReminderRule } from '../contracts';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';
@@ -55,7 +55,12 @@ function ReminderPanel({
   const [choice, setChoice] = useState<string>(rule?.leadHours ? String(rule.leadHours) : 'off');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
-  useEffect(() => setChoice(rule?.leadHours ? String(rule.leadHours) : 'off'), [rule?.leadHours, rule?.revision]);
+  const stored = `${rule?.leadHours}:${rule?.revision}`;
+  const [storedSeen, setStoredSeen] = useState(stored);
+  if (stored !== storedSeen) {
+    setStoredSeen(stored);
+    setChoice(rule?.leadHours ? String(rule.leadHours) : 'off');
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();

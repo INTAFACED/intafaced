@@ -318,13 +318,6 @@ pub struct Exits {
     pub cancel: bool,
 }
 
-impl Exits {
-    /// None of the parts is set.
-    pub fn is_empty(&self) -> bool {
-        *self == Exits::default()
-    }
-}
-
 /// An order as the engine sees it (`EngineOrder`), already checked by svc-trade and in scaled integers. It holds every
 /// field the core book (`book.ts`) reads, the trigger wrappers' [`Exits`], and the parts its instrument modules
 /// (`option.ts`, `combo-book.ts`, `spread-book.ts`) read.
@@ -482,6 +475,8 @@ impl EngineOrder {
 pub struct EngineAmend {
     pub order_id: String,
     pub expected_version: u64,
+    /// Optional atomic guard against a fill reducing remaining before PATCH lands.
+    pub expected_remaining: Option<Amount>,
     pub qty: Option<Amount>,
     pub price: Option<Amount>,
     pub stop_price: Option<Amount>,

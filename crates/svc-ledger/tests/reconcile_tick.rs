@@ -649,3 +649,32 @@ fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
     assert!(ledger.controls_called.get());
     assert!(ledger.froze.borrow().is_empty());
 }
+
+#[test]
+fn a_recorded_mismatch_ends_the_incomplete_streak() {
+    let sink = Sink::default();
+    let ledger = Recording {
+        durable: Some(Cell::new(Ok(0))),
+        ..Recording::default()
+    };
+    let mut state = TickState::new(NOW);
+    let mut step = |run: fn() -> Result<SnapshotRun, StoreError>, durable| {
+        ledger.durable.as_ref().unwrap().set(Ok(durable));
+        tick(&run, &ledger, &sink.logger(), &mut state, &options(None, 3)).unwrap();
+    };
+
+    step(incomplete, 1);
+    step(incomplete, 2);
+    step(mismatch, 2); // Backoff tick: the proof is skipped.
+    step(mismatch, 0); // The completed proof recorded the mismatch and froze posting.
+    // The operator has thawed posting; the timer keeps its state.
+    step(incomplete, 1);
+
+    let counts: Vec<_> = ledger
+        .alerted
+        .borrow()
+        .iter()
+        .map(|alert| alert.consecutive_incomplete)
+        .collect();
+    assert_eq!((counts, ledger.froze.borrow().len()), (vec![1, 2, 1], 0));
+}

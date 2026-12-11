@@ -31,8 +31,8 @@
 )]
 
 use crate::card_ops_kit::{
-    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, issue, kit,
-    resume, reverse, row, set_status, text,
+    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, in_space,
+    issue, kit, resume, reverse, round_up_into_space, row, set_status, text,
 };
 
 use service_kit::json::Json;
@@ -538,6 +538,93 @@ fn recovers_the_remainder_of_a_partial_capture_whose_reversal_post_failed() {
     assert_eq!(text(&r, "held"), "0");
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
     assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+// #10220: the capture's reply was lost, so the remainder's reversal was never claimed; resuming settles the capture
+// and claims and posts the reversal too, after which the hold reads zero.
+#[test]
+fn resumes_a_partial_capture_that_lost_its_reply_and_returns_the_remainder() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
+
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "50").0, 500);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "70");
+
+    let recovered = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&recovered, "held"), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(
+        kinds(&settlements(&k, &auth)),
+        vec![pair("capture", "settled"), pair("reversal", "settled")]
+    );
+    // A second resume finds nothing left to drive and moves nothing again.
+    let again = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&again, "held"), "0");
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+// #11887: a single-use card's only capture lost its reply. Resuming settles it and then does what `capture` does after
+// its posts: the round-up moves the spare change once, and the used-up card closes. Resuming again moves nothing more.
+#[test]
+fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up_card() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = issue(
+        &k,
+        CardAsk {
+            uses: Some(1),
+            ..CardAsk::default()
+        },
+    );
+    let space = round_up_into_space(&k, HOLDER, "1");
+    let auth = id(&authorize(&k, &c, "auth-1", "4.30").ok());
+
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "4.30").0, 500);
+    assert_eq!(in_space(&k, &space), "0");
+
+    let recovered = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&recovered, "held"), "0");
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(in_space(&k, &space), "0.7");
+    assert_eq!(k.ledger.booked("bank.transfer."), 1);
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "495");
+    assert_eq!(
+        row(
+            &k,
+            &format!("SELECT status::text FROM bank.cards WHERE id = '{c}'")
+        ),
+        vec![Some("closed".to_owned())]
+    );
+
+    let again = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&again, "held"), "0");
+    assert_eq!(k.ledger.booked("bank.transfer."), 1);
+    assert_eq!(in_space(&k, &space), "0.7");
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+// #11887: resuming a capture that finished long ago rounds nothing up, even under a round-up rule made since.
+#[test]
+fn resuming_a_finished_capture_rounds_nothing_up_under_a_rule_made_since() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "4.30").ok();
+    capture(&k, &c, "auth-1", "4.30").ok();
+    let space = round_up_into_space(&k, HOLDER, "1");
+
+    let resumed = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&resumed, "held"), "0");
+    assert_eq!(k.ledger.booked("bank.transfer."), 0);
+    assert_eq!(in_space(&k, &space), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "495.7");
 }
 
 #[test]

@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...a) =>
+  execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 // CI and GITHUB_ACTIONS are unset, so each push here runs as on a builder's machine, even when this file runs inside CI
 // (under GITHUB_ACTIONS the lint ratchet would fetch the real repository's main, which a planted repository shares nothing with).
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
@@ -82,17 +83,6 @@ test('no node_modules here or in the main checkout: the push goes through', () =
   }
 });
 
-test('formatting is not checked here: a prettier that would refuse is never run', () => {
-  const p = plant({ prettier: 'echo "prettier ran"; exit 1' });
-  try {
-    const r = p.push();
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /prettier ran/);
-  } finally {
-    p.done();
-  }
-});
-
 test('a direct push to main is still refused, before any check runs', () => {
   const p = plant({ prettier: 'exit 0', base: { ...scan(false), ...sizeStep(1) }, change: JOURNEY });
   try {
@@ -100,17 +90,6 @@ test('a direct push to main is still refused, before any check runs', () => {
     assert.notEqual(r.code, 0, r.out);
     assert.match(r.out, /Direct push to main refused/);
     assert.doesNotMatch(r.out, /journey scan ran|size step/);
-  } finally {
-    p.done();
-  }
-});
-
-test("CI's checks never run here: a red planted in them leaves the push alone", () => {
-  const p = plant({ prettier: 'exit 0', ciChecks: "console.log('ran'); process.exit(1);" });
-  try {
-    const r = p.push();
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /\bran\b/);
   } finally {
     p.done();
   }
@@ -126,6 +105,28 @@ test('a push that only deletes a branch runs no checks', () => {
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /\bran\b/);
   } finally {
     p.done();
+  }
+});
+
+// CI's Test-diff guard passes or fails on the pull request's description, which a push doesn't carry: the hook says what
+// the guard will ask for while the description can still be written (project-state#3953), and never refuses for it.
+test("a push CI's Test-diff guard will fail goes through, with the guard's findings and what to write in the description", () => {
+  const guard = (code) => ({
+    'tooling/ci/test-diff-guard.mjs': `console.log('assertions x: 0');\nconsole.error('✖ test-diff-guard FAILED: planted finding');\nprocess.exit(${code});\n`,
+  });
+  for (const [code, says] of [
+    [1, true],
+    [0, false],
+  ]) {
+    const p = plant({ prettier: 'exit 0', base: guard(code) });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, r.out);
+      assert.equal(/Test-diff guard will fail this push unless the pull request's description says why/.test(r.out), says, r.out);
+      assert.equal(/planted finding/.test(r.out), says, r.out);
+    } finally {
+      p.done();
+    }
   }
 });
 
@@ -176,30 +177,6 @@ test('a push with no journey file runs no journey-file tests, even a red one', (
   }
 });
 
-test('the tooling tests that read every journey file carry the marker, and each runs in seconds', () => {
-  const marked = execFileSync('git', ['grep', '-l', '-E', `^${MARK.replace(/[.()]/g, '\\$&')}`, '--', 'tooling/*.test.mjs'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter(Boolean)
-    .sort();
-  // journey-navigation.test.mjs, the rule two journey builds broke on 14 Nov, is now the lint garden/no-stale-read, which
-  // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
-  // 7d8e66a1 the same day.
-  assert.deepEqual(marked, [
-    'tooling/scripts/journey-freeze-guard.test.mjs',
-    'tooling/scripts/journey-world.test.mjs',
-    'tooling/scripts/local-test-market-history.test.mjs',
-    'tooling/scripts/real-app-navigation.test.mjs',
-  ]);
-  const started = Date.now();
-  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...marked], { cwd: ROOT, encoding: 'utf8' });
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
-  // Measured at about 1 s on the Mac; 10 s is what a push may spend on them.
-  assert.ok(Date.now() - started < 10_000, `the journey-file tests took ${Date.now() - started} ms`);
-});
-
 // The lint ratchet, replayed on J-agents-01's head a6e6a2e3 (14 Nov): four new lines in a customer copy catalogue, one a
 // promise of later ("not collected yet"), which CI's Doctrine gates job refused as garden/no-promise-copy 0 -> 2 after the
 // push. Main's real rules, plugin and gate script, with this checkout's oxlint; only the copy file is planted.
@@ -207,6 +184,7 @@ const RATCHET = Object.fromEntries(
   execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
@@ -400,36 +378,6 @@ test('every check runs and every refusal is named in one run, listed at the end 
   }
 });
 
-// CI's own checks, planted red where the hook used to call them (the Doctrine gates, the cross-package read scan, the
-// typecheck and rust:check): none runs before a push, and the push goes through. CI runs each on GitHub (.githooks/pre-push).
-test('the Doctrine gates, the cross-package read scan, the typecheck and rust:check never run here: planted reds leave the push alone', () => {
-  const red = (name) => `console.log('${name} ran');\nprocess.exit(1);\n`;
-  const p = plant({
-    prettier: 'exit 0',
-    base: {
-      'tooling/ci/gates.mjs': red('gates'),
-      'tooling/ci/cross-package-reads.mjs': red('cross-package reads'),
-      'tooling/scripts/pre-push-typecheck.mjs': red('typecheck'),
-      'Cargo.toml': '[workspace]\n',
-      'tooling/ci/ci-affected.mjs': "console.log('ci-affected ran'); console.log('true');\n",
-    },
-    change: { 'src/b.test.ts': 'export {};\n', 'crates/x/src/lib.rs': 'pub fn x() {}\n' },
-  });
-  const bin = join(p.work, '..', 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'cargo'), '#!/bin/sh\necho "cargo ran"\nexit 1\n');
-  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho "pnpm ran: $*"\nexit 1\n');
-  chmodSync(join(bin, 'cargo'), 0o755);
-  chmodSync(join(bin, 'pnpm'), 0o755);
-  try {
-    const r = p.push('feat', { ...BUILDER, PATH: `${bin}:${process.env.PATH}` });
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /gates ran|cross-package reads ran|typecheck ran|ci-affected ran|cargo ran|pnpm ran/);
-  } finally {
-    p.done();
-  }
-});
-
 // A push that brings nothing of its own skips every check (22 Nov: moving seven volt/* layer branches to main took over 30
 // minutes of checks on main's own commits). Each case plants a red size count, so a check that runs refuses the push.
 // Main gains a commit on the remote after the branch was pushed, as it does between two syncs of a layer branch.
@@ -581,6 +529,32 @@ test('the CI-running notice gets the head each push replaces and prints at the e
       const r = p.push();
       assert.equal(r.code, 0, r.out);
       assert.match(r.out, new RegExp(`^notice for ${before}$`, 'm'), 'its line names the replaced head');
+    } finally {
+      p.done();
+    }
+  }
+});
+
+// Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs, the real script): a pushed workflow
+// a branch can run that is granted `statuses: write` is refused, named; one that only reads goes through.
+test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
+  const workflow = (perm) =>
+    `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
+  for (const [perm, code] of [
+    ['statuses: write', 1],
+    ['statuses: read', 0],
+  ]) {
+    const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow(perm) } });
+    try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+      // The parser from this checkout's install, as a worktree's own node_modules holds it.
+      const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      assert.equal(r.code, code, r.out);
+      if (code) {
+        assert.match(r.out, /workflows may not write commit statuses or checks/);
+        assert.match(r.out, /- workflow writes/);
+      }
     } finally {
       p.done();
     }

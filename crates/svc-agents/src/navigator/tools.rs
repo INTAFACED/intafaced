@@ -379,10 +379,6 @@ pub enum DataTool {
 }
 
 impl DataTool {
-    pub fn is_ok(&self) -> bool {
-        !matches!(self, DataTool::Refuse { .. })
-    }
-
     /// The tool's name as the result carries it.
     pub fn tool(&self) -> &str {
         match self {

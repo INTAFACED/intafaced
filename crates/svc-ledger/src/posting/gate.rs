@@ -304,11 +304,13 @@ fn violation_message(v: &Violation) -> String {
 
 /// `applyCallerBinding`: every violation it observes, in order, then the refusal if there is one. A shared-secret post
 /// is counted unbound and still posts, except a key-required recipe once keys are configured; a proven key outside its
-/// allowlist is refused.
+/// allowlist is refused. With `claimed_names_bind` (production posture) a name claimed under the shared secret outside
+/// its allowlist is refused too.
 pub fn apply_binding(
     caller: &Caller,
     r: &PostRequest,
     keys_configured: bool,
+    claimed_names_bind: bool,
 ) -> (Vec<Violation>, Result<(), Failure>) {
     let judgment = judge(caller, r);
     let mut seen = Vec::new();
@@ -327,7 +329,9 @@ pub fn apply_binding(
     if let Err(v) = &judgment {
         seen.push(v.clone());
     }
-    if let (Err(v), Caller::Bound(_)) = (&judgment, caller) {
+    if let Err(v) = &judgment
+        && (claimed_names_bind || matches!(caller, Caller::Bound(_)))
+    {
         let refused = Failure::ledger(v.code, violation_message(v));
         return (seen, Err(refused));
     }

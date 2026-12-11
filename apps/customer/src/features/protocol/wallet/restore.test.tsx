@@ -111,3 +111,43 @@ describe('a wallet that is not remembered', () => {
     expect(shownAddress()).toBe(ADDR);
   });
 });
+
+describe("the room's network", () => {
+  const connectOnVenueChain = async (rdns: string) => {
+    let chain = '0x14a34';
+    const asked: string[] = [];
+    const wallet = slowWallet();
+    installed({
+      info: { ...wallet.info, rdns },
+      provider: {
+        request: async (call) => {
+          if (call.method === 'wallet_switchEthereumChain') {
+            chain = (call.params as { chainId: string }[])[0]!.chainId;
+            asked.push(chain);
+            return null;
+          }
+          return call.method === 'eth_chainId' ? chain : wallet.provider.request(call);
+        },
+      },
+    });
+    await act(async () =>
+      root.render(
+        <WalletProvider chainId={421614}>
+          <WalletBar />
+        </WalletProvider>,
+      ),
+    );
+    await act(async () => connectButton()?.click());
+    return asked;
+  };
+
+  it("is followed by the app's own wallet, with nothing to press", async () => {
+    expect(await connectOnVenueChain('com.intafaced.wallet')).toEqual(['0x66eee']);
+    expect(host.textContent).not.toContain('Switch network');
+  });
+
+  it('is never switched to in a wallet the person brought until they press', async () => {
+    expect(await connectOnVenueChain('test.wallet')).toEqual([]);
+    expect(host.textContent).toContain('Switch network');
+  });
+});

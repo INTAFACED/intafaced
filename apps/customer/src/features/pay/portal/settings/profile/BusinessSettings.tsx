@@ -69,7 +69,7 @@ function BusinessSettings({ portal, merchantId }: { portal: PortalApi; merchantI
   );
 }
 
-export function BusinessSettingsView(props: {
+function BusinessSettingsView(props: {
   portal: PortalApi;
   who: Who;
   profile: Resource<BusinessProfile>;

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@intafaced/contracts/agents-onchain';
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
+import { Button, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
+import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { useApi } from '../session';
 import {
@@ -20,7 +21,6 @@ import {
   waitMined,
   WalletProvider,
 } from '../protocol';
-import { Select } from './common';
 import { navigatorOnchainCopy } from './navigator-onchain-copy';
 import { FailureNote } from './volt-parts';
 import {
@@ -34,20 +34,20 @@ type T = ReturnType<typeof navigatorOnchainCopy.forLocale>['t'];
 type Agents = ReturnType<typeof useApi>;
 
 /** The router's `swapExactIn(address,address,uint256,uint256,address)`: the Navigator's one default call. */
-export const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
+const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
 const SELECTOR = /^0x[0-9a-fA-F]{8}$/;
 const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 /** The choices of expiry, in seconds. The longest stays 5 minutes under the 30-day limit, so a clock a little ahead of the chain's is never refused. */
-export const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
+const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
 type Expiry = keyof typeof EXPIRY_SECONDS;
 /** Allowlist codes the signer read can answer with, drawn by the shared service-off notice. */
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
 
 /** What the panel shows for the key, read from the chain, with the person's revoke request from the binding. */
-export type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
-export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
+type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
+function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
   if (!key) return 'none';
   if (key.status === 'revoked') return 'revoked';
   if (key.status === 'expired') return 'expired';
@@ -56,7 +56,7 @@ export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSession
 }
 
 /** True when the key on the chain carries exactly the scope, cap and expiry the binding recorded. */
-export function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
+function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((entry) => b.some((other) => other.toLowerCase() === entry.toLowerCase()));
   return (
@@ -86,7 +86,9 @@ function OnChainPanel() {
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
     <section aria-label={t('title')} className="lt-stack">
-      <h4>{t('title')}</h4>
+      <Text as="h4" variant="label">
+        {t('title')}
+      </Text>
       <p className="lt-muted">{t('intro')}</p>
       <p role="note">
         <strong>{t('ceiling')}</strong> {t('ceilingRule')}
@@ -202,21 +204,26 @@ function OnChainControls({
 }) {
   const { t } = navigatorOnchainCopy.useCopy();
   const wallet = useWallet();
-  const bindingRead = useResource(
-    (signal) => agents.call(AGENTS_NAVIGATOR_ONCHAIN_BINDING, { chainId, account }, { signal }),
-    `navigator-onchain:binding:${chainId}:${account.toLowerCase()}`,
-  );
-  const chainRead = useResource((signal) => protocol.sessionsList(account, signal), `navigator-onchain:sessions:${account.toLowerCase()}`);
-  const deployments = useResource((signal) => protocol.deploymentsList(chainId, signal), `navigator-onchain:deployments:${chainId}`);
   // A reload keeps the last reads, so the key never blinks out while the chain is read again.
   const [binding, setBinding] = useState<NavigatorOnchainBinding | null | undefined>(undefined);
   const [chain, setChain] = useState<ProtocolSessionsList | null>(null);
-  useEffect(() => {
-    if (bindingRead.resource.status === 'ready') setBinding(bindingRead.resource.data.binding);
-  }, [bindingRead.resource]);
-  useEffect(() => {
-    if (chainRead.resource.status === 'ready') setChain(chainRead.resource.data);
-  }, [chainRead.resource]);
+  const bindingRead = useResource(
+    (signal) =>
+      agents.call(AGENTS_NAVIGATOR_ONCHAIN_BINDING, { chainId, account }, { signal }).then((read) => {
+        if (read.ok && !signal.aborted) setBinding(read.data.binding);
+        return read;
+      }),
+    `navigator-onchain:binding:${chainId}:${account.toLowerCase()}`,
+  );
+  const chainRead = useResource(
+    (signal) =>
+      protocol.sessionsList(account, signal).then((read) => {
+        if (read.ok && !signal.aborted) setChain(read.data);
+        return read;
+      }),
+    `navigator-onchain:sessions:${account.toLowerCase()}`,
+  );
+  const deployments = useResource((signal) => protocol.deploymentsList(chainId, signal), `navigator-onchain:deployments:${chainId}`);
 
   const [cap, setCap] = useState('');
   const [calls, setCalls] = useState('');
@@ -240,15 +247,13 @@ function OnChainControls({
   const status = binding ? keyStatus(binding, key) : null;
 
   // A revoke asked but not signed (after a reload, say) offers its unsigned call again.
-  useEffect(() => {
-    if (status !== 'revoking' || call || pending || busy) return;
+  useWhenSet(status === 'revoking' ? status : null, () => {
+    if (call || pending || busy) return;
     void (async () => {
       const built = await protocol.buildSessionRevoke({ account, sessionKey: signer });
       if (built.ok) setCall({ kind: 'revoke', to: built.data.to, data: built.data.data });
     })();
-    // Builds once per revoking read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  });
 
   async function prepare(event: FormEvent) {
     event.preventDefault();
@@ -357,65 +362,61 @@ function OnChainControls({
       });
       if (result.status !== 'sent') return setProblem(result.status === 'rejected' ? t('rejected') : result.message);
       setCatchUp(0);
-      setPending({ kind: current.kind, hash: result.hashes[result.hashes.length - 1]! });
+      const hash = result.hashes[result.hashes.length - 1]!;
+      followed.current = hash;
+      setPending({ kind: current.kind, hash });
+      void follow(hash);
     } finally {
       setBusy(false);
     }
   }
 
   // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
-  useEffect(() => {
-    const hash = pending?.hash;
-    if (!hash || pending.minedAt !== undefined) return;
-    let stopped = false;
-    void (async () => {
-      const mined = await waitMined(
-        (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        hash,
-        FOLLOW_MS,
-        () => stopped,
-      );
-      if (stopped) return;
-      if (mined.status !== 'success') {
-        setPending(null);
-        return setProblem(t(mined.status === 'timeout' ? 'notMined' : 'reverted'));
-      }
-      const minedAt = mined.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])));
-      if (stopped) return;
-      setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
-      chainRead.reload();
-    })();
-    return () => {
-      stopped = true;
-    };
-    // Follows one call by its hash.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.hash]);
+  const shown = useMounted(true);
+  const followed = useRef<string | undefined>(undefined);
+  followed.current = pending?.hash;
+  async function follow(hash: string) {
+    const stopped = () => !shown.current || followed.current !== hash;
+    const mined = await waitMined((receipt) => wallet.read('eth_getTransactionReceipt', [receipt]), hash, FOLLOW_MS, stopped);
+    if (stopped()) return;
+    if (mined.status !== 'success') {
+      setPending(null);
+      return setProblem(t(mined.status === 'timeout' ? 'notMined' : 'reverted'));
+    }
+    const minedAt = mined.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])));
+    if (stopped()) return;
+    setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
+    chainRead.reload();
+  }
 
-  useEffect(() => {
-    if (pending?.minedAt === undefined) return;
+  const minedAt = pending?.minedAt;
+  if (pending && minedAt !== undefined) {
     if (chainRead.resource.status === 'failed') {
       setPending(null);
-      return setProblem(t('notRead'));
-    }
-    if (chainRead.resource.status !== 'ready') return;
-    if (BigInt(chainRead.resource.data.blockNumber) >= pending.minedAt) {
+      setProblem(t('notRead'));
+    } else if (chainRead.resource.status === 'ready' && BigInt(chainRead.resource.data.blockNumber) >= minedAt) {
       setNotice(t(pending.kind === 'grant' ? 'done_grant' : 'done_revoke'));
       setCall(null);
       bindingRead.reload();
-      return setPending(null);
-    }
-    if (catchUp >= CATCH_UP_READS) {
       setPending(null);
-      return setProblem(t('notRead'));
+    } else if (chainRead.resource.status === 'ready' && catchUp >= CATCH_UP_READS) {
+      setPending(null);
+      setProblem(t('notRead'));
     }
-    const timer = setTimeout(() => {
+  }
+  const lagging =
+    minedAt !== undefined &&
+    chainRead.resource.status === 'ready' &&
+    BigInt(chainRead.resource.data.blockNumber) < minedAt &&
+    catchUp < CATCH_UP_READS;
+  useTimeout(
+    () => {
       setCatchUp((count) => count + 1);
       chainRead.reload();
-    }, CATCH_UP_EVERY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.minedAt, chainRead.resource.status, catchUp]);
+    },
+    lagging ? CATCH_UP_EVERY_MS : null,
+    `${String(minedAt)}:${chainRead.resource.status}:${catchUp}`,
+  );
 
   const locked = busy || pending !== null;
   return (

@@ -31,7 +31,10 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./tooling/infra/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U intafaced -d intafaced']
+      # Over TCP, never the local socket: on a fresh volume the image runs the init scripts on a temporary server that
+      # listens on the socket alone, so a socket check reads healthy while a service connecting to postgres:5432 is
+      # refused (#13003). tooling/ci/compose-ports.test.mjs holds every pg_isready health check to `-h`.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U intafaced -d intafaced']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -329,6 +332,20 @@ services:
     command: ['--config.file=/etc/blackbox/blackbox.yaml']
     volumes:
       - ./tooling/infra/blackbox.yaml:/etc/blackbox/blackbox.yaml:ro
+    networks:
+      - default
+      - front
+
+# Dedicated front-door network for vendor-shell -> svc-edge / svc-ws (#12632).
+# Dynamic addresses come from the upper half (.128-.254) so vendor-shell's static
+# IP (172.30.0.10) can never collide with a service that starts ahead of it.
+networks:
+  front:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25
 
 volumes:
   pgdata:

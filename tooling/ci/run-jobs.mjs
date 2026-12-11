@@ -37,6 +37,24 @@ export async function runJobs(path, getJson) {
   throw new Error(`${path}: more than ${MAX_PAGES * JOBS_PAGE} jobs, not whole`);
 }
 
+/**
+ * runJobs for a reader that needs the whole list only when no job is one `stops` accepts: it reads page after page as
+ * runJobs does, and stops after the first page that holds such a job. Returns { jobs, whole } (`whole` false: stopped
+ * early, so `jobs` is only the pages read), or null as runJobs does. The seal's re-check asks of a run still going only
+ * whether every job but its Start the seal has ended (journey-seal.mjs settledRun): one job still going answers no, and
+ * a journeys run's jobs list is three pages (intafaced#13349).
+ */
+export async function runJobsUntil(path, getJson, stops) {
+  const out = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const last = take(out, await getJson(jobsPage(path, page)));
+    if (last === null) return null;
+    if (last) return { jobs: out, whole: true };
+    if (out.some(stops)) return { jobs: out, whole: false };
+  }
+  throw new Error(`${path}: more than ${MAX_PAGES * JOBS_PAGE} jobs, not whole`);
+}
+
 /** runJobs for a reader that is not async (`gh api` through execFileSync). */
 export function runJobsSync(path, getJson) {
   const out = [];

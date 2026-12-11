@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { BusinessPayApi } from '../../pay-api';
-import { id, subscriptionSchema } from '../../schemas';
+import { subscriptionSchema } from '../../schemas';
+import { subscriptionCreateInputSchema } from '@intafaced/contracts/customer-pay-schemas';
 import type { ApiResult } from '../../../../shared/api';
 import { payRefusal } from '../../copy';
 import { plainFailure } from '../refusal';
@@ -26,9 +27,7 @@ const unresolved = (): ApiResult<z.infer<typeof subscriptionSchema>> => ({
 // `subscription-create:${mandateId}`. Replays use that body; definite refusals
 // clear the journal so a fresh attempt is allowed.
 export async function createSubscriptionWithRecovery(pay: BusinessPayApi, mandateId: string, path: string, priceId?: string) {
-  const input = z
-    .object({ mandateId: id, path: z.enum(['crypto_invoice', 'card', 'card_mandate']), priceId: id.optional() })
-    .safeParse({ mandateId, path, ...(priceId ? { priceId } : {}) });
+  const input = subscriptionCreateInputSchema.safeParse({ mandateId, path, ...(priceId ? { priceId } : {}) });
   if (!input.success) return payRefusal('invalidInput', { reason: 'error' });
   // A call that never ran (the gateway has no such procedure) is a definite refusal, never an outcome to wait for.
   return plainFailure(

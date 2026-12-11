@@ -1,7 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
@@ -9,6 +6,28 @@ import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
 import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
+
+// The steps it is made of, and the WebAuthn library, watched: each still runs for real.
+vi.mock('./unenroll-passkey.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
+  return { ...real, unenrollPasskey: vi.fn(real.unenrollPasskey) };
+});
+vi.mock('./revoke-all-sessions.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./revoke-all-sessions.js')>();
+  return { ...real, revokeAllSessions: vi.fn(real.revokeAllSessions) };
+});
+vi.mock('./revoke-all-api-keys.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./revoke-all-api-keys.js')>();
+  return { ...real, revokeAllApiKeys: vi.fn(real.revokeAllApiKeys) };
+});
+vi.mock('./unenroll-passkey-keys.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./unenroll-passkey-keys.js')>();
+  return { ...real, unenrollPasskeyAndRevokeKeys: vi.fn(real.unenrollPasskeyAndRevokeKeys) };
+});
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
 
 /** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
@@ -22,8 +41,10 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   let sessionWrites = 0;
   let keyWrites = 0;
   const written: unknown[] = [];
+  const statements: string[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
+    statements.push(text.replace(/\s+/g, ' ').trim());
     // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
@@ -136,6 +157,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     }
     // A rotation carries the old key's sandbox link to the new key; these keys are live, so they have none to copy.
     if (text.includes('into developer_sandbox_keys') && text.includes('from developer_sandbox_keys')) return [];
+    if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
   };
   return Object.assign(fn, {
@@ -151,6 +173,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     sessions,
     keys,
     written,
+    statements,
   }) as Parameters<typeof unenrollOneOfTwo>[0] & {
     sessionWrites: number;
     keyWrites: number;
@@ -158,6 +181,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     sessions: SessionRow[];
     keys: KeyRow[];
     written: unknown[];
+    statements: string[];
   };
 }
 
@@ -208,8 +232,6 @@ const mintInput = {
 };
 const rotateInput = { userId: A, keyId: 'live-1', grantorScopes: ['identity:read'] as const };
 const rp = { rpId: 'intafaced.com', rpName: 'INTAFACED', origin: 'https://app.intafaced.com' };
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'unenroll-one-of-two.ts'), 'utf8');
 
 function liveSeats() {
   return [
@@ -220,16 +242,6 @@ function liveSeats() {
 }
 
 describe('unenrollOneOfTwo', () => {
-  it('reuses unenrollPasskey and, on last cred, revokeAllSessions then revokeAllApiKeys; never the always-revoke helper', () => {
-    expect(src).toMatch(/unenrollPasskey\(/);
-    expect(src).toMatch(/revokeAllSessions\(/);
-    expect(src).toMatch(/revokeAllApiKeys\(/);
-    expect(src).not.toMatch(/unenrollPasskeyAndRevokeKeys/);
-    expect(src).not.toMatch(/INSERT INTO sessions/i);
-    expect(src).not.toMatch(/INSERT INTO api_keys/i);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-  });
-
   it('unenrolls the first of two without dropping the second or revoking its seats and keys', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], liveSeats(), liveSeats());
     const before = factorNotices.length;

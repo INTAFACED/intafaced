@@ -3,7 +3,7 @@ import { ReadFailure as Failure, ReadLoading as Loading } from '../../../shared/
 import type { Resource } from '../../../shared/resource';
 import type { Space } from '../client';
 import { funds } from '../components';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { Text } from '../copy';
 import { usePreferences } from '../../../shared/preferences';
 import { GoalProgress } from './GoalAndMovement';

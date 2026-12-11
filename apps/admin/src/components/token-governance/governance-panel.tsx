@@ -158,14 +158,26 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Voting delay (hours, blank for not set)
-            <input inputMode="numeric" value={delay} onChange={(e) => setDelay(e.target.value)} />
-          </label>
-          <label>
-            Voting period (hours, blank for not set)
-            <input inputMode="numeric" value={period} onChange={(e) => setPeriod(e.target.value)} />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="tg-voting-delay">Voting delay (hours, blank for not set)</label>
+            <input
+              id="tg-voting-delay"
+              className="adm-input"
+              inputMode="numeric"
+              value={delay}
+              onChange={(e) => setDelay(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="tg-voting-period">Voting period (hours, blank for not set)</label>
+            <input
+              id="tg-voting-period"
+              className="adm-input"
+              inputMode="numeric"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+            />
+          </div>
         </div>
         <ControlDesk
           key="governance-settings"
@@ -214,13 +226,13 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Account id
-            <input value={account} onChange={(e) => setAccount(e.target.value)} />
-          </label>
-          <label>
-            Role
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="tg-account-id">Account id</label>
+            <input id="tg-account-id" className="adm-input" value={account} onChange={(e) => setAccount(e.target.value)} />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="tg-role">Role</label>
+            <select id="tg-role" className="adm-select" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="">Choose</option>
               {GOVERNANCE_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -229,7 +241,7 @@ export function GovernancePanel({ read, userId }: { read: GovernanceRead; userId
               ))}
               <option value="none">No role (remove it)</option>
             </select>
-          </label>
+          </div>
         </div>
         <ControlDesk
           key="governance-role"

@@ -18,7 +18,7 @@ export class ScanError extends Error {
 }
 
 /** A photo of a code is small; anything past this is refused before it is read. */
-export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 /** Images are read at most this many pixels on their long side, enough for any code a phone shows. */
 const READ_SIDE = 1600;
 

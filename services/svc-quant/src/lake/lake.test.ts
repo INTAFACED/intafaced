@@ -23,6 +23,16 @@ describe('coverageOf', () => {
   it('a failed pass covers nothing', () => {
     expect(coverageOf([pass('2026-11-15T00:00:00.000Z', false)], 5)).toEqual({ ranges: [], holes: [] });
   });
+  it('a failed pass between two on-schedule ok passes is a hole, never unbroken coverage (#10374)', () => {
+    const passes = [pass('2026-11-15T00:00:00.000Z'), pass('2026-11-15T00:00:05.000Z', false), pass('2026-11-15T00:00:10.000Z')];
+    expect(coverageOf(passes, 5)).toEqual({
+      ranges: [
+        { from: '2026-11-15T00:00:00.000Z', to: '2026-11-15T00:00:00.000Z' },
+        { from: '2026-11-15T00:00:10.000Z', to: '2026-11-15T00:00:10.000Z' },
+      ],
+      holes: [{ from: '2026-11-15T00:00:00.000Z', to: '2026-11-15T00:00:10.000Z' }],
+    });
+  });
 });
 
 describe('capturePass', () => {

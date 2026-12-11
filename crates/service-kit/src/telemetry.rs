@@ -12,7 +12,7 @@ use std::io::Write as _;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::http::{Fetch, HttpRequest};
 use crate::json::Json;
@@ -346,15 +346,22 @@ fn export_loop(
         }
         batch.clear();
     };
+    // A fixed schedule, as `startTelemetry`'s batch processor keeps: the next flush is due `FLUSH_EVERY` after the last
+    // one, however many spans arrive in between (#10086).
+    let mut due = Instant::now() + FLUSH_EVERY;
     loop {
-        match rx.recv_timeout(FLUSH_EVERY) {
+        match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
             Ok(span) => {
                 batch.push(span);
-                if batch.len() >= BATCH {
+                if batch.len() >= BATCH || Instant::now() >= due {
                     send(&mut batch);
+                    due = Instant::now() + FLUSH_EVERY;
                 }
             }
-            Err(RecvTimeoutError::Timeout) => send(&mut batch),
+            Err(RecvTimeoutError::Timeout) => {
+                send(&mut batch);
+                due = Instant::now() + FLUSH_EVERY;
+            }
             Err(RecvTimeoutError::Disconnected) => {
                 send(&mut batch);
                 return;

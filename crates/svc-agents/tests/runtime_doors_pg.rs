@@ -47,7 +47,7 @@ use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
 use svc_agents::metering::spend;
 use svc_agents::ops::Ops;
 use svc_agents::ops::log::{log_read_key, purge_expired_transcripts};
-use svc_agents::runtime::funds::{Funds, Reading, Unread};
+use svc_agents::runtime::funds::{Funds, Reading, Rows, Unread};
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::holds::{self, HoldError, ReserveInput};
 use svc_agents::runtime::{self, Rt, RunError, Runtime, ThinkInput, ThinkResult};
@@ -154,7 +154,14 @@ impl Balance {
 }
 
 impl Funds for Balance {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         (*self.0.lock().unwrap())
             .map(Reading::Ledger)
             .ok_or_else(Unread::default)

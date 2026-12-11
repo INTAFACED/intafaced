@@ -598,14 +598,31 @@ describe('DepthHub — an unknown market never reaches svc-matching', () => {
     expect(accepted.messages()[0]).toMatchObject({ type: 'snapshot', marketId: OTHER });
     expect(source.marketCalls).toBe(2); // one miss-refresh
 
-    // A second unknown inside the same window must not re-call markets.
+    // That refresh found what it was asked for, so it spent nothing: a second market listed inside the same window is
+    // served too (the desk's live stream subscribes to every new market a person opens).
+    source.marketList.push('SECOND-LISTED');
+    source.current.set('SECOND-LISTED', snapshot(2, [['3', '1']], [['4', '1']], 'SECOND-LISTED'));
+    const second = new FakeSink();
+    hub.attach('SECOND-LISTED', second);
+    await settle();
+    expect(second.closed).toBeNull();
+    expect(second.messages()[0]).toMatchObject({ type: 'snapshot', marketId: 'SECOND-LISTED' });
+    expect(source.marketCalls).toBe(3);
+
+    // An unknown id costs one refresh and spends the window; a second unknown inside it must not re-call markets.
+    const junk = new FakeSink();
+    hub.attach('NOT-LISTED', junk);
+    await settle();
+    expect(junk.closed?.reason).toBe('ws.close.unknown_market');
+    expect(source.marketCalls).toBe(4);
+
     const refused = new FakeSink();
     hub.attach('STILL-NOT-LISTED', refused);
     await settle();
 
     expect(refused.closed?.code).toBe(CLOSE_POLICY);
     expect(refused.closed?.reason).toBe('ws.close.unknown_market');
-    expect(source.marketCalls).toBe(2);
+    expect(source.marketCalls).toBe(4);
 
     // After the window, a miss may refresh again.
     now += 30_000;
@@ -616,7 +633,7 @@ describe('DepthHub — an unknown market never reaches svc-matching', () => {
     await settle();
 
     expect(later.closed).toBeNull();
-    expect(source.marketCalls).toBe(3);
+    expect(source.marketCalls).toBe(5);
   });
 });
 

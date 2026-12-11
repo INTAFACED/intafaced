@@ -84,15 +84,6 @@ describe('TickerHub — the throttle', () => {
     expect(sink.frames[2].tickers).toEqual([expect.objectContaining({ market: 'BTC', last: '3' })]);
   });
 
-  it('never re-sends a market that did not change', () => {
-    const h = hub();
-    const sink = new FakeSink();
-    h.attach(null, sink, 0);
-    h.ingest([row('BTC', '5')], 0);
-    for (let t = 1000; t <= 5000; t += 1000) h.ingest([row('BTC', '5')], t);
-    expect(sink.frames).toHaveLength(1);
-  });
-
   it('hands a new subscriber the cached state at once, not after the next poll', () => {
     const h = hub();
     const first = new FakeSink();

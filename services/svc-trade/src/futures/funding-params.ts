@@ -31,7 +31,7 @@ export interface FundingParams {
   readonly periodAnchor: string | null;
 }
 
-export const BLANK_FUNDING_PARAMS: FundingParams = {
+const BLANK_FUNDING_PARAMS: FundingParams = {
   baseComponent: null,
   cap: null,
   cadenceSeconds: null,

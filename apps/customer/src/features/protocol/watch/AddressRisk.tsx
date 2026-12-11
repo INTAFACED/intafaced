@@ -104,7 +104,7 @@ export function AddressRisk({ address }: { address: string }) {
   );
 }
 
-export function ReportDialog({ address, api, onClose, onSent }: { address: string; api: Api; onClose: () => void; onSent: () => void }) {
+function ReportDialog({ address, api, onClose, onSent }: { address: string; api: Api; onClose: () => void; onSent: () => void }) {
   const { language } = usePreferences();
   const { t } = riskCopy.forLocale(language);
   const [kind, setKind] = useState<AddressReportKind>('scam');

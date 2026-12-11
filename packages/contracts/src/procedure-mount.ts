@@ -72,7 +72,20 @@ export type RecordHandler<R extends ProcedureRecord> = (args: {
   input: z.output<R['input']>;
   /** Aborted when the caller goes away, for a handler whose outside reads should stop with it. */
   signal?: AbortSignal | undefined;
-}) => Promise<z.input<R['output']>> | z.input<R['output']>;
+}) => Promise<Answer<z.input<R['output']>>> | Answer<z.input<R['output']>>;
+
+/**
+ * A record's answer as a handler may return it: the same shape with every array and field readonly, so a service type
+ * that keeps its lists `readonly` (`InvoiceView.lineItems`) fits the record its answer is written from. Readonly is
+ * type-only: the wire and the output check are the record's own.
+ */
+export type Answer<T> = T extends string | number | boolean | bigint | symbol | null | undefined | Date
+  ? T
+  : T extends readonly (infer E)[]
+    ? readonly Answer<E>[]
+    : T extends object
+      ? { readonly [K in keyof T]: Answer<T[K]> }
+      : T;
 
 /** Reads a thrown value as one of the service's named refusals, already in its wire form; `undefined` when it is not one. */
 export type RefusalOf = (err: unknown) => { readonly code: string; readonly error: TRPCError } | undefined;

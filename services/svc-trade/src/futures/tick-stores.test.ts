@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { sqlFundingPeriodStore, sqlLiquidationAttemptStore, sqlPositionCloser } from './tick-stores.js';
 
 /** Minimal tagged-template mock that records SQL calls. */
@@ -56,28 +56,66 @@ describe('sqlFundingPeriodStore', () => {
     const calls: unknown[][] = [];
     let frozenIds: string[] | null = null;
     let frozenSnaps: unknown[] | null = null;
-    const sql = Object.assign(
-      (strings: TemplateStringsArray, ...values: unknown[]) => {
-        calls.push([...values]);
-        const text = strings.join('?').toLowerCase();
-        if (text.includes('insert into trade.funding_period_membership')) {
-          if (frozenIds == null) {
-            frozenIds = values[2] as string[];
-            frozenSnaps = values[3] as unknown[];
-          }
-          return Promise.resolve([]);
-        }
-        if (text.includes('select member_position_ids')) {
-          return Promise.resolve(frozenIds ? [{ member_position_ids: frozenIds, member_snapshots: frozenSnaps }] : []);
-        }
-        return Promise.resolve([]);
+    const livePositions = [
+      {
+        id: 'pos-a',
+        user_id: 'u1',
+        side: 'long',
+        size: '1',
+        entry_price: '50000',
+        margin_current: '100',
+        margin_asset: 'USDT',
+        status: 'open',
+        adjusting: false,
       },
       {
-        calls,
-        // postgres.js helper — pass-through so INSERT values[3] is the snap array.
-        json: (v: unknown) => v,
+        id: 'pos-b',
+        user_id: 'u1',
+        side: 'short',
+        size: '1',
+        entry_price: '50000',
+        margin_current: '100',
+        margin_asset: 'USDT',
+        status: 'open',
+        adjusting: false,
       },
-    );
+      {
+        id: 'pos-c',
+        user_id: 'u1',
+        side: 'short',
+        size: '2',
+        entry_price: '50000',
+        margin_current: '200',
+        margin_asset: 'USDT',
+        status: 'open',
+        adjusting: false,
+      },
+    ];
+    const query = (strings: TemplateStringsArray, ...values: unknown[]) => {
+      calls.push([...values]);
+      const text = strings.join('?').toLowerCase();
+      if (text.includes('from trade.positions') && text.includes('for update')) {
+        const ids = values[0] as string[];
+        return Promise.resolve(livePositions.filter((p) => ids.includes(p.id)));
+      }
+      if (text.includes('insert into trade.funding_period_membership')) {
+        if (frozenIds == null) {
+          frozenIds = values[2] as string[];
+          frozenSnaps = values[3] as unknown[];
+        }
+        return Promise.resolve([]);
+      }
+      if (text.includes('select member_position_ids')) {
+        return Promise.resolve(frozenIds ? [{ member_position_ids: frozenIds, member_snapshots: frozenSnaps }] : []);
+      }
+      return Promise.resolve([]);
+    };
+    const sql = Object.assign(query, {
+      calls,
+      // postgres.js helper — pass-through so INSERT values[3] is the snap array.
+      json: (v: unknown) => v,
+      begin: (_iso: string, fn: (tx: unknown) => Promise<unknown>) => fn(sql),
+    });
     const store = sqlFundingPeriodStore(sql as never);
     const a = {
       positionId: 'pos-a',
@@ -164,13 +202,5 @@ describe('sqlPositionCloser', () => {
     const closer = sqlPositionCloser(sql as never, null);
     await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'below_maintenance' });
     expect(sql.calls.some((c) => c.includes('pos-1'))).toBe(true);
-  });
-
-  it('skips bus publish when bus null', async () => {
-    const sql = mockSql();
-    const publish = vi.fn();
-    const closer = sqlPositionCloser(sql as never, null);
-    await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'x' });
-    expect(publish).not.toHaveBeenCalled();
   });
 });

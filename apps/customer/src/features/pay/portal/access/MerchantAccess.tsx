@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { EmptyState } from '../../ui-kit';
 import { useSession } from '../../../session';
 import { useResource, type Resource } from '../../../../shared/resource';
+import { useLifetime } from '../../../../shared/lifetime';
+import { useWhenSet } from '../../../../shared/outside';
 import { createPortalApi } from '../api';
 import { PortalFailure, PortalLoading } from '../components';
 import { portalCopy } from '../copy';
@@ -70,10 +72,8 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
       moneyReason: (kind, act) => moneyReasonFor(kind, access, act),
     };
   }, [userId, accessToken, myAccess.resource, merchant.resource, team.resource, myAccess.reload, merchant.reload, team.reload]);
-  useEffect(() => {
-    publishAccess(value);
-    return () => publishAccess(null);
-  }, [value]);
+  useWhenSet(value, publishAccess);
+  useLifetime(() => publishAccess(null));
   const merchantId = value.access.status === 'ready' ? value.access.merchantId : null;
   return (
     <Context.Provider value={value}>

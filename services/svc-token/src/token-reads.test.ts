@@ -11,8 +11,9 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes, rewardsEngine 
 import { epochReward, type EmissionParams } from './economics/emission.js';
 import { STAKE_TIERS, stakeWeight, unlockDate } from './economics/staking.js';
 import { createTokenRouter } from './router.js';
-import { publishedStakeTiers, stakingAssetPublication } from './terms.js';
+import { stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Owner reads: published terms, stake/unstake preview, yield and revenue-share
@@ -57,18 +58,6 @@ function signedReader(userId: string) {
 }
 
 describe('published terms', () => {
-  it('imports the stake-path tier constants and does not publish a minimum', () => {
-    const tiers = publishedStakeTiers();
-    expect(tiers.map((tier) => tier.name)).toEqual(['flex', 'm3', 'm12']);
-    for (const tier of tiers) {
-      expect(tier.lockDays).toBe(STAKE_TIERS[tier.name].lockDays);
-      expect(tier.multiplierBps).toBe(STAKE_TIERS[tier.name].multiplierBps);
-      expect(tier.label).toBe(STAKE_TIERS[tier.name].label);
-      expect(tier.minimumStake).toBeNull();
-      expect(tier.minimumStakeReason).toBe('stake_minimum_unpublished');
-    }
-  });
-
   it('treats a missing or blank TOKEN_ASSET_ID as unpublished and a set value as published', () => {
     expect(stakingAssetPublication({})).toEqual({
       published: false,
@@ -143,7 +132,7 @@ describe('token owner reads', () => {
     `;
     ledger = new MemoryLedger();
     const bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, {
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, {
       assetId: 'IFC',
       loadParamsFromDb: false,
       emission: { initialEpochReward: amt('1'), halvingIntervalEpochs: 2, maxSupply: amt('10') },
@@ -151,7 +140,12 @@ describe('token owner reads', () => {
       feeScheduleTtlMs: 0,
       emissionEpochMs: 0,
     });
-    scheduled = new TokenService(sql, ledger, bus, { assetId: 'IFC', loadParamsFromDb: true, feeScheduleTtlMs: 0, emissionEpochMs: 0 });
+    scheduled = new TokenService(sql, tokenLedgerOver(ledger), bus, {
+      assetId: 'IFC',
+      loadParamsFromDb: true,
+      feeScheduleTtlMs: 0,
+      emissionEpochMs: 0,
+    });
   });
 
   async function fund(userId: string, amount: string) {

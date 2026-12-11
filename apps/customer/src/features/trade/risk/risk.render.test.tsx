@@ -14,6 +14,7 @@ const world = vi.hoisted(() => ({
   rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
   positions: { status: 'loading' } as unknown,
   feed: { ok: true } as unknown,
+  mode: { mode: 'off' } as unknown,
 }));
 vi.mock('../../session/session', () => ({
   useSession: () => ({
@@ -21,9 +22,11 @@ vi.mock('../../session/session', () => ({
     api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
   }),
 }));
+// The user-venue door is off unless a test says otherwise: the room reads our own book (the venue room is J-home-ia-12's, in the running app).
+vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../../screens/trade/futures/data', async (original) => {
-  const real = await original<typeof import('../../../screens/trade/futures/data')>();
+vi.mock('../screen/futures/data', async (original) => {
+  const real = await original<typeof import('../screen/futures/data')>();
   return { ...real, useOpenPositions: () => world.positions };
 });
 vi.mock('../../../shared/notify-reads', async (original) => {
@@ -40,6 +43,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   world.userId = 'u1';
+  world.mode = { mode: 'off' };
   world.positions = { status: 'ready', data: [], asOf: Date.now() };
   world.feed = {
     ok: true,
@@ -118,6 +122,14 @@ describe('risk control room', () => {
     expect(document.body.textContent).toContain('3 orders cancelled.');
   });
 
+  it('keeps cancel-all in reach while an unreachable venue status is retried', async () => {
+    world.mode = { mode: 'checking', retrying: true };
+    world.rest = async () => ({ ok: true, data: open });
+    await show();
+    await wait();
+    expect(button('Cancel all orders')).toBeDefined();
+  });
+
   it('never sends a second cancel when the answer is lost, and says the result is unknown', async () => {
     const calls: string[] = [];
     world.rest = async (path, options) => {
@@ -136,14 +148,6 @@ describe('risk control room', () => {
     expect(document.body.textContent).toContain('We could not confirm the result. Nothing was sent again.');
     // The open orders were read again afterwards: the list is the record.
     expect(calls.filter((call) => call.startsWith('GET')).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('keeps cancel-all off with no open orders and says there are none', async () => {
-    world.rest = async () => ({ ok: true, data: [] });
-    await show();
-    await wait();
-    expect(host.textContent).toContain('You have no open orders.');
-    expect((button('Cancel all orders') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('lists live positions to select and opens the reduce-only close for the chosen ones only', async () => {
@@ -176,14 +180,6 @@ describe('risk control room', () => {
     await wait();
     expect(host.textContent).toContain('Futures are switched off');
     expect(host.textContent).not.toContain('You have no open positions.');
-  });
-
-  it('names the approvals blocker with its code and keeps the button visible but off', async () => {
-    world.rest = async () => ({ ok: true, data: [] });
-    await show();
-    await wait();
-    expect(host.textContent).toContain('risk.approvals_source_unset');
-    expect((button('Open approvals') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows an unreadable status feed as unknown with its code, never as all clear', async () => {

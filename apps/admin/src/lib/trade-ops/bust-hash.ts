@@ -8,8 +8,6 @@ import { createHash } from 'node:crypto';
 export const BUST_ACTION_TYPE = 'trade.bust';
 export const BUST_TARGET_SERVICE = 'svc-trade';
 export const BUST_POLICY_VERSION = 'trade-bust-v1';
-/** The typed blocker svc-trade answers with while no ledger-client recipe reverses a fill. */
-export const TRADE_BUST_RECIPE_MISSING = 'trade_bust_recipe_missing';
 
 export interface BustBody {
   readonly orderId: string;

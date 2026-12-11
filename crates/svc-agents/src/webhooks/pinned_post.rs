@@ -74,6 +74,7 @@ impl Transport for PinnedTransport {
             .accept(AutoHeaderValue::None)
             .accept_encoding(AutoHeaderValue::None)
             .timeout_global(Some(Duration::from_millis(req.timeout_ms)))
+            .tls_config(service_kit::http::tls_config())
             .build();
         let pinned = Pinned(
             req.addresses

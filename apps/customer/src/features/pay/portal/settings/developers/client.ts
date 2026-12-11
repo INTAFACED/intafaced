@@ -2,7 +2,6 @@ import type { SettingsBTools } from '../b-client';
 import { pagedResult } from '../../ui/page';
 import type { ApiResult } from '../../../../../shared/api';
 import { developersCopy } from './copy';
-import * as s from './schemas';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import {
   IDENTITY_API_KEYS_LIST,
@@ -20,14 +19,20 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
   PAY_MERCHANT_OPS_WEBHOOKS_LIST,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /** An answer that says "no" in its data (`revoked: false`) is a refusal in words, never a quiet success. */
 const refusedWhen = <T>(result: ApiResult<T>, notDone: (data: T) => boolean, words: () => string): ApiResult<T> =>
   result.ok && notDone(result.data) ? { ok: false, reason: 'error', code: 'portal.local', message: words() } : result;
 
-export const developersApi = ({ query, mutate, identityQueryRecord, identityMutateRecord, queryRecord }: SettingsBTools) => ({
-  // ---- API keys and request signing (identity service) ----
+export const developersApi = ({ identityQueryRecord, identityMutateRecord, queryRecord, mutateRecord }: SettingsBTools) => ({
   keysList: (signal?: AbortSignal) => identityQueryRecord(IDENTITY_API_KEYS_LIST, { limit: 200 }, signal),
   keyCreate: (input: { name: string; scopes: string[] }) => identityMutateRecord(IDENTITY_API_KEYS_CREATE, { ...input, mode: 'sandbox' }),
   keyRevoke: async (keyId: string) =>
@@ -41,7 +46,6 @@ export const developersApi = ({ query, mutate, identityQueryRecord, identityMuta
   signingRotate: (keyId: string) => identityMutateRecord(IDENTITY_ROTATE_SIGNING_SECRET, { keyId }),
   ipsBind: (keyId: string, ips: string[]) => identityMutateRecord(IDENTITY_BIND_API_KEY_IP_ALLOWLIST, { keyId, ips }),
   ipsUnbind: (keyId: string, ip: string) => identityMutateRecord(IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST, { keyId, ip }),
-  // ---- webhooks (merchantOps.webhooks.*) ----
   endpointsList: async (cursor: string | undefined, status: string, search: string, signal?: AbortSignal) =>
     pagedResult(
       await queryRecord(
@@ -57,11 +61,11 @@ export const developersApi = ({ query, mutate, identityQueryRecord, identityMuta
       ),
     ),
   endpointCreate: (url: string, eventTypes: readonly string[]) =>
-    mutate('merchantOps.webhooks.create', { url, eventTypes: [...eventTypes] }, s.createdEndpointSchema),
-  endpointUpdate: (endpointId: string, url: string) => mutate('merchantOps.webhooks.update', { endpointId, url }, s.endpointSchema),
-  endpointDisable: (endpointId: string) => mutate('merchantOps.webhooks.disable', { endpointId }, s.endpointSchema),
+    mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_CREATE, { url, eventTypes: [...eventTypes] }),
+  endpointUpdate: (endpointId: string, url: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_UPDATE, { endpointId, url }),
+  endpointDisable: (endpointId: string) => mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DISABLE, { endpointId }),
   endpointRotate: (endpointId: string, requestId: string, overlapSeconds = 0) =>
-    mutate('merchantOps.webhooks.rotateSecret', { endpointId, requestId, overlapSeconds }, s.rotatedEndpointSchema),
+    mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET, { endpointId, requestId, overlapSeconds }),
   deliveriesList: async (
     cursor: string | undefined,
     filter: { endpointId?: string; status?: string; from?: string; to?: string },
@@ -85,13 +89,13 @@ export const developersApi = ({ query, mutate, identityQueryRecord, identityMuta
   // `retried: false` is the replay answer for a request id the service already recorded: the earlier request was
   // queued. A real refusal arrives as an error code, so both answers count as done.
   deliveryRetry: (deliveryId: string, requestId: string) =>
-    mutate('merchantOps.webhooks.deliveries.retry', { deliveryId, requestId }, s.retriedSchema),
+    mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY, { deliveryId, requestId }),
   webhookHealth: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_HEALTH, {}, signal),
   deliveryAttempts: (deliveryId: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS, { deliveryId }, signal),
   deliveriesRecover: (endpointId: string, since: string, requestId: string) =>
-    mutate('merchantOps.webhooks.deliveries.recover', { endpointId, since, requestId }, s.recoveredSchema),
+    mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER, { endpointId, since, requestId }),
   webhookPolicy: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_POLICY, {}, signal),
-  webhookCatalogue: (signal?: AbortSignal) => query('merchantOps.webhooks.catalogue', {}, s.catalogueSchema, signal),
+  webhookCatalogue: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE, {}, signal),
   webhookGuide: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_GUIDE, {}, signal),
 });

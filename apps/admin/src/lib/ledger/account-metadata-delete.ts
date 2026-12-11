@@ -7,9 +7,7 @@ import { parseMetadataWrite } from './account-metadata';
 /** svc-ledger's answer to an approved delete. A 2xx counts only when it is the delete of the key asked for. Pure. */
 export function decodeMetadataDelete(answer: RunAnswer, accountId: string, key: string): ExecuteReply {
   if (!answer.reached) {
-    return answer.sent
-      ? { ok: false, refusal: explainRefusal(null, 0, true) }
-      : { ok: false, refusal: explainRefusal('admin.ledger_unconfigured', 503, false) };
+    return answer.sent ? { ok: false, refusal: explainRefusal(null, 0, true) } : { ok: false, refusal: answer.refusal };
   }
   if (answer.status >= 200 && answer.status < 300) {
     const change = parseMetadataWrite(answer.body, accountId);

@@ -40,7 +40,7 @@ const en = {
   keysTitle: 'Keys',
   keysNote: 'We never hold your keys, so there is nothing to export. Back up your wallet’s recovery phrase in the wallet itself.',
   linkTitle: 'Link to my exchange account',
-  linkNote: 'Linking uses a signature that authorises nothing. It needs sign-in and the wallet balances slice.',
+  linkNote: 'Connect your wallet to your trading account by signing a message. It moves no funds and grants no key.',
   section_overview: 'Overview',
   section_activity: 'Activity',
   section_send: 'Send',
@@ -55,6 +55,9 @@ const en = {
   section_claimLinks: 'Claim links',
   section_venue: 'Venue account',
   section_embedded: 'My wallet',
+  embeddedNote:
+    'Your own self-custody wallet, made with a passkey and no seed phrase. Your key stays with your wallet provider; only you can sign with it.',
+  embeddedOpen: 'Open My wallet',
   sections: 'Wallet sections',
   empty_activity: 'No wallet activity to show. Activity appears once the indexer reads this address.',
   empty_approvals: 'No live approvals: this wallet has not allowed anyone to move the tokens the network’s pools trade.',
@@ -170,7 +173,6 @@ const en = {
   permitRefused_nonce_invalid: 'This token did not report your permit nonce, so a permit cannot be built for it. Nothing was signed.',
   permitRefused_read_failed:
     'Your wallet could not read this token on this network. Check the address and your wallet’s connection. Nothing was signed.',
-  // Send
   sendTitle: 'Send',
   sendNote:
     'Your wallet sends this itself, on {network}. It does not pass through your exchange account and nothing here can reverse it after it reaches the network.',
@@ -211,7 +213,6 @@ const en = {
   sendFeeWaiting: 'Network fee: waiting for the network to include it.',
   sendFeeKnown: 'Network fee: {fee} {symbol}, read from the network once it was included.',
   sendFeeUnknown: 'Network fee: not known. The network did not report it to your wallet.',
-  // Receive
   receiveTitle: 'Receive',
   receiveNote: 'Share this address or let the other person scan the code.',
   receiveAddress: 'Your address',
@@ -221,7 +222,6 @@ const en = {
   receiveCopied: 'Copied.',
   receiveCopyFailed: 'This browser did not allow copying. Select the address and copy it.',
   qrFailed: 'The code could not be drawn. Share the address as text.',
-  // Scan
   scanTitle: 'Scan a code',
   scanNote: 'A wallet address opens Send with it filled in, a token opens its page and a connection code asks before it connects.',
   scanCamera: 'Use the camera',
@@ -290,6 +290,7 @@ const en = {
   groupActivitySent: '{wallet} sent',
   groupActivityReceived: '{wallet} received',
   groupActivityCall: 'Contract call',
+  groupActivityRawUnits: '{amount} base units of',
   groupActivityConfirmed: 'Confirmed',
   groupActivityFailed: 'Failed',
   hdr_tx: 'Transaction',

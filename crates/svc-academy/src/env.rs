@@ -53,21 +53,6 @@ impl AcademyEnv {
     pub fn flag(&self, key: &str) -> bool {
         matches!(self.get(key), Some(Json::Bool(true)))
     }
-
-    /// A list value (the upload types).
-    pub fn list(&self, key: &str) -> Option<Vec<String>> {
-        match self.get(key) {
-            Some(Json::Array(a)) => Some(
-                a.iter()
-                    .filter_map(|v| match v {
-                        Json::String(s) => Some(s.clone()),
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-            _ => None,
-        }
-    }
 }
 
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
@@ -269,6 +254,7 @@ impl<'a> Out<'a, '_> {
 /// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
     // The Academy's own SERVICE_NAME replaces the base one in its place: any string, default svc-academy.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-academy"));
@@ -443,4 +429,28 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AcademyEnv, EnvError> {
         json,
         raw: source.clone(),
     })
+}
+
+#[cfg(test)]
+mod local_test_guard_tests {
+    use super::*;
+    use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+            }
+        }
+    }
 }

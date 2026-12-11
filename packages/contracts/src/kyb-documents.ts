@@ -76,8 +76,6 @@ export const kybDocumentsUploadInputSchema = z
 /** The checklist row for the uploaded key. The same bytes for the same key again return the same document. */
 export const kybDocumentsUploadResultSchema = z.object({ row: kybDocumentRowSchema }).strict();
 
-// ---- compliance review (J-merchant-02 step 3) -------------------------------------------------------------------
-
 /** A compliance reviewer's verdict on one upload: accepted reads Verified to the business, rejected reads Invalid. */
 export const KYB_DOCUMENT_VERDICTS = ['accepted', 'rejected'] as const;
 export const kybDocumentVerdictSchema = z.enum(KYB_DOCUMENT_VERDICTS);

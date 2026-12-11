@@ -14,7 +14,7 @@ export const settlementAssetsSchema = merchantSettlementAssetsSchema;
 export type SettlementAssets = z.infer<typeof settlementAssetsSchema>;
 
 /** The owner has not set which assets a business settles in: the list stays blank and the room says so. */
-export const SETTLEMENT_ASSETS_UNSET = 'pay.settlement_assets_unset';
+const SETTLEMENT_ASSETS_UNSET = 'pay.settlement_assets_unset';
 registerRefusals({ [SETTLEMENT_ASSETS_UNSET]: () => mc.t('rSettlementAssetsUnset') });
 
 export const settlementAssetsApi = ({ queryRecord }: PortalTools) => ({

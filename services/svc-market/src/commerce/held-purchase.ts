@@ -1,7 +1,9 @@
 import type { Sql } from 'postgres';
-import { parseAmount, recipes, type Amount, type LedgerClient, type LedgerTx } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type LedgerTx } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { MarketLedger } from '../ledger-client.js';
 import { MarketError } from '../vendor-service.js';
-import { postWithReceipt, requireMatchingReceipt } from './ledger-receipt.js';
+import { marketPost, postWithReceipt, requireMatchingReceipt } from './ledger-receipt.js';
 import { toPurchase, type PurchaseRecord, type PurchaseRow } from './purchase-record.js';
 
 /**
@@ -52,7 +54,7 @@ export interface PurchaseHoldConfig {
 
 export interface HeldPurchaseDeps {
   sql: Sql;
-  ledger: LedgerClient;
+  ledger: MarketLedger;
   now: () => Date;
   /** The owner's refund policy now, or null while it is undecided. Never defaulted. */
   refundPolicy: () => RefundPolicy | null;
@@ -100,13 +102,16 @@ function positive(price: string): Amount {
 /** A refund or release draws on the buyer's held pot: too little there is a broken book, never the buyer's balance. */
 const potShort = { insufficient: () => new MarketError('The held pot is short of this purchase', MARKET_HELD_POT_SHORT) };
 
+/** The held pot's recipe inputs on the ledger's door, from the purchase row: the whole price, as a decimal string. */
 const heldInput = (p: PurchaseRecord) => ({
   purchaseId: p.id,
   listingId: p.listingId,
   buyerId: p.buyerId,
   assetId: p.assetId,
-  amount: positive(p.price),
+  amount: formatAmount(positive(p.price)),
 });
+
+const holdCall = (p: PurchaseRecord): PostRecipeCall => ({ recipe: 'marketPurchaseHold', input: heldInput(p) });
 
 export class HeldPurchases {
   constructor(private readonly deps: HeldPurchaseDeps) {}
@@ -124,7 +129,7 @@ export class HeldPurchases {
     if (claimed.flow !== 'hold' || claimed.refundWindowSeconds == null) {
       throw new MarketError('This purchase is not a held purchase', 'market.purchase_conflict');
     }
-    const tx = await postWithReceipt(this.deps.ledger, recipes.marketPurchaseHold(heldInput(claimed)));
+    const tx = await postWithReceipt(this.deps.ledger, holdCall(claimed));
     return this.markHeld(claimed, tx.id);
   }
 
@@ -135,7 +140,7 @@ export class HeldPurchases {
    */
   async resumePostedHold(pending: PurchaseRecord): Promise<PurchaseRecord | null> {
     if (pending.status !== 'pending' || pending.flow !== 'hold' || pending.refundWindowSeconds == null) return null;
-    const request = recipes.marketPurchaseHold(heldInput(pending));
+    const request = marketPost(holdCall(pending));
     let tx: LedgerTx | null;
     try {
       tx = await this.deps.ledger.getTxByKey(request.idempotencyKey);
@@ -238,7 +243,11 @@ export class HeldPurchases {
   }
 
   private async finishRefund(purchase: PurchaseRecord): Promise<PurchaseRecord> {
-    const tx = await postWithReceipt(this.deps.ledger, recipes.marketPurchaseRefund({ ...heldInput(purchase), refundNo: 1 }), potShort);
+    const tx = await postWithReceipt(
+      this.deps.ledger,
+      { recipe: 'marketPurchaseRefund', input: { ...heldInput(purchase), refundNo: 1 } },
+      potShort,
+    );
     const [row] = await this.deps.sql<PurchaseRow[]>`
       UPDATE market.purchases
          SET status = 'refunded',
@@ -259,13 +268,16 @@ export class HeldPurchases {
     const price = positive(purchase.price);
     const tx = await postWithReceipt(
       this.deps.ledger,
-      recipes.marketPurchaseRelease({
-        ...heldInput(purchase),
-        heldAmount: price,
-        refundedAmount: 0n,
-        vendorUserId: purchase.vendorUserId,
-        commissionBps: purchase.commissionBps,
-      }),
+      {
+        recipe: 'marketPurchaseRelease',
+        input: {
+          ...heldInput(purchase),
+          heldAmount: formatAmount(price),
+          refundedAmount: '0',
+          vendorUserId: purchase.vendorUserId,
+          commissionBps: purchase.commissionBps,
+        },
+      },
       potShort,
     );
     // The affiliate legs go before the row is marked released, as the pay-through path sends them before settling: a

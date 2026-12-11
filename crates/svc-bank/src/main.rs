@@ -30,6 +30,7 @@ use svc_bank::db::{self, Store};
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
 use svc_bank::earn;
 use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
+use svc_bank::kyc_gates;
 use svc_bank::loans;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
@@ -268,6 +269,11 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         Some(url) => transfers::Wiring {
             recipients: Box::new(identity(url)),
             lock: Box::new(identity(url)),
+            kyc_gates: Some(Box::new(kyc_gates::IdentityKycGates::new(
+                url,
+                CallSigner::new("svc-bank", "svc-identity", &secret, keyed.clone()),
+                Box::new(UreqFetch::new()),
+            ))),
             handles: Some(Box::new(identity(url))),
             extras: Box::new(identity(url)),
             approvals: Box::new(service_kit::approvals::IdentityClient::new(
@@ -284,6 +290,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         None => transfers::Wiring {
             recipients: Box::new(NoIdentity),
             lock: Box::new(NoIdentity),
+            kyc_gates: Some(Box::new(kyc_gates::UnconfiguredKycGates)),
             handles: None,
             extras: Box::new(NoIdentity),
             approvals: Box::new(transfers::NoApprovals),

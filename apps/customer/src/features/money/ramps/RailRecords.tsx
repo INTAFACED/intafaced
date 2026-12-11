@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import {
   BANK_RAMPS_PROGRAMME,
   BANK_RAMPS_FIAT_SETTLE,
@@ -145,12 +146,12 @@ function RailWindow({ direction }: { direction: Direction }) {
   const refresh = () => {
     if (current()) query.reload();
   };
-  useLayoutEffect(() => {
+  useWhenSet(selected?.serial ?? 0, () => {
     if (!current() || !serial.current || document.querySelector('[role="dialog"]')) return;
     const target = selected ? heading.current : listHeading.current;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'start' });
-  }, [selected?.serial]);
+  });
   return (
     <div lang={languageFor('recordsIn')} dir={directionFor('recordsIn')}>
       {selected && (

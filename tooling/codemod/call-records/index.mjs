@@ -44,7 +44,10 @@ import { checkedTool, toolCall, toolChecked, toolFormsIn, toolInput, toolItem, t
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const CONTRACTS = join(REPO, 'packages/contracts/src');
-const MARK = '// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+// A file the codemod wrote says so in its first doc comment; a file an earlier run marked with a line comment is read by
+// the same words.
+const MARK_WORDS = 'Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+const MARK = `/** ${MARK_WORDS} */`;
 
 export const recordName = (mod, path) =>
   [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
@@ -69,6 +72,7 @@ function args(argv) {
     else if (a === '--router-fn') out.routerFn = argv[++i];
     else if (a === '--json') out.json = argv[++i];
     else if (a === '--skip-file') out.skip = JSON.parse(readFileSync(argv[++i], 'utf8'));
+    else if (a === '--keep-file') out.keep = JSON.parse(readFileSync(argv[++i], 'utf8'));
     else if (a === '--door') out.door = argv[++i];
     else if (a === '--from-rev') out.fromRev = argv[++i];
     else if (a === '--callers-only') out.callersOnly = true;
@@ -91,6 +95,7 @@ function refusalReaders(serviceDir) {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
     cwd: serviceDir,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
@@ -156,11 +161,9 @@ function plan(opts) {
       hand.push({ site: s, why: s.problem });
       continue;
     }
-    if (s.shape === 'founderEdgeCall' && softlyParsed(load(s.file), s.node)) {
-      hand.push({
-        site: s,
-        why: 'its answer is read with .safeParse(), which decides what an unreadable answer means; its record call would refuse it instead',
-      });
+    // A soft read (RECORD_FORMS) has no sign-in form: founderEdgeRecordRead takes no browser.
+    if (s.shape === 'founderEdgeCall' && s.node.arguments[6] && softlyParsed(load(s.file), s.node)) {
+      hand.push({ site: s, why: 'a sign-in call whose answer is read with .safeParse(): founderEdgeRecordRead takes no browser' });
       continue;
     }
     const arg = schemaArgOf(s);
@@ -170,6 +173,9 @@ function plan(opts) {
     // A customer query or mutate whose schema only checks the answer (no transform) keeps that schema: the call goes to its
     // record through `callAs`, which holds the answer to it and returns what it parses (apps/customer/src/shared/api.ts).
     if (checks.length && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
+    // A call whose callers' types disagreed with its record on an earlier round (run.mjs, `--keep-file`) keeps the schema
+    // it parsed with, so the screens hold the very type they held before; only where it can't is it left by name.
+    else if (opts.keep?.[s.path] && checkedCall(s, arg, checks)) s.checked = text(load(s.file), arg);
     // A portal tool's caller keeps its checking schema the same way, in the tool's checked form (tool-forms.mjs).
     else if (checks.length && checked && checkedToolCall(s, checks)) s.checked = text(load(s.file), checked);
     else if (checks.length) {
@@ -365,7 +371,7 @@ function recordFile(opts, path, depth = 1) {
   const seg =
     depth > 1 && segs.length <= depth ? `${kebab(segs[0])}-${depth - segs.length + 2}` : segs.slice(0, depth).map(kebab).join('-');
   const primary = join(CONTRACTS, `${opts.module}-${seg}-procedures.ts`);
-  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK)) return primary;
+  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK_WORDS)) return primary;
   return join(CONTRACTS, `${opts.module}-${seg}-records.ts`);
 }
 
@@ -774,7 +780,14 @@ export function schemaArgOf(s) {
 
 /** Each wrapper's record form, and what it keeps of the call after its record and input. */
 const RECORD_FORMS = {
-  founderEdgeCall: (s, a) => ({ fn: 'founderEdgeRecordCall', head: [a[0]], tail: a.slice(5) }),
+  // A founder call whose answer is read with `.safeParse()` decides what an unreadable answer means (a staff check reads it
+  // as "not staff"): `founderEdgeRecordRead` hands it `undefined` for an answer its record refuses, where
+  // `founderEdgeRecordCall` would throw a 502.
+  founderEdgeCall: (s, a) => ({
+    fn: softlyParsed(load(s.file), s.node) ? 'founderEdgeRecordRead' : 'founderEdgeRecordCall',
+    head: [a[0]],
+    tail: a.slice(5),
+  }),
   payCall: (s, a) => (s.reader ? { fn: 'payRecordRead', head: [a[0]], tail: [a[4]] } : { fn: 'payRecordCall', head: [a[0]], tail: [] }),
   useBankRead: (s, a) => ({ fn: 'useBankRecord', head: [], tail: a.slice(2) }),
 };
@@ -1205,7 +1218,16 @@ export function importsFile(from, file, stem, name) {
         ? resolveRelative(join(app, 'src', 'x.ts'), `./${spec.slice(2)}`) === file
         : new RegExp(`/${stem}(\\.js)?$`).test(spec);
   forget(from);
-  const p = load(from);
+  try {
+    return importsBy(load(from), isFile, name);
+  } finally {
+    // Read once and let go: a common name is in thousands of files, and keeping each parse took the run past 2.5 GB
+    // (project-state#3674). Nothing holds this parse's nodes; a later load parses the file again.
+    forget(from);
+  }
+}
+
+function importsBy(p, isFile, name) {
   for (const stmt of p.program.body) {
     if (!stmt.source || !isFile(stmt.source.value)) continue;
     if (stmt.type === 'ExportAllDeclaration') return true;
@@ -1578,6 +1600,7 @@ function report(opts) {
     // Each moved call's path and the files its callers are in (run.mjs leaves a path whose caller then fails the typecheck).
     moved: [...result.done, ...planned.existing].map((r) => ({
       path: r.path,
+      record: r.name,
       files: [...new Set(r.sites.map((s) => relative(REPO, s.file)))],
     })),
     hand: planned.hand.map((h) => ({

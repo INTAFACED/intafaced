@@ -1,6 +1,4 @@
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
-import { sandboxKeyCreateInputSchema, sandboxKeyCreateOutputSchema } from '@intafaced/contracts/developer-sandboxes';
-import { optionalFactorProof } from './auth/api-key-fresh-factor.js';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { DeveloperKeyError } from './auth/developer-keys.js';
 import { DEVELOPER_KEY_STATUS } from './developer-keys-router.js';
 import {
@@ -17,6 +15,7 @@ import {
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
@@ -83,10 +82,11 @@ export function createDeveloperSandboxesRouter(deps: DeveloperSandboxesDeps) {
         codedRefusal,
       ),
 
-      createKey: scopedProcedure('identity:write')
-        .input(sandboxKeyCreateInputSchema.extend({ factorProof: optionalFactorProof }))
-        .output(sandboxKeyCreateOutputSchema)
-        .mutation(({ ctx, input }) => guarded(ctx.principal, () => createSandboxKey(deps, ctx.principal, input))),
+      createKey: mountRecord(
+        IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
+        ({ ctx, input }) => guarded(ctx.principal, () => createSandboxKey(deps, ctx.principal, input)),
+        codedRefusal,
+      ),
     }),
   });
 }

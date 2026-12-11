@@ -55,8 +55,6 @@ use crate::transfers::moves::{custody_mismatch, resolve_for_debit};
 use pinned_post::{PinnedPost, PinnedTransport, Transport};
 use url_guard::{Resolver, assert_public_webhook_url, resolve_public_addresses, system_resolver};
 
-/// `API_ACCOUNT_TYPES`.
-pub const ACCOUNT_TYPES: [&str; 3] = ["standard", "savings", "joint"];
 /// The partner's answers that mean the payment was not made and never will be under this key (`DEFINITE_REFUSALS`).
 const DEFINITE_REFUSALS: [&str; 5] = [
     "rail.bank",
@@ -1263,7 +1261,12 @@ pub fn drain(d: &Deps<'_>, limit: i64) -> Result<Vec<String>, Refusal> {
             .lock()
             .map_err(|_| Refusal::Other("bank API drain lock poisoned".to_owned()))?;
     let mut results = Vec::new();
-    while i64::try_from(results.len()).unwrap_or(i64::MAX) < limit {
+    loop {
+        // Claim only the room the pass has left, so one pass never posts more than its limit (#10268).
+        let room = limit.saturating_sub(i64::try_from(results.len()).unwrap_or(i64::MAX));
+        if room <= 0 {
+            break;
+        }
         let claimed = with(d.store, |c| {
             c.query(
                 &format!(
@@ -1280,7 +1283,7 @@ pub fn drain(d: &Deps<'_>, limit: i64) -> Result<Vec<String>, Refusal> {
                        e.version, w.url, w.secret, p.amount::text, p.asset_id, p.method, {}",
                     ms_col("e.occurred_at")
                 ),
-                &[&DRAIN_BATCH.min(limit), &LEASE_MS],
+                &[&DRAIN_BATCH.min(room), &LEASE_MS],
             )
             .map_err(|e| pg(&e))?
             .iter()
@@ -1425,6 +1428,7 @@ mod tests {
             moved_at: Instant(at),
             label: "TEST partner bank",
             payees: None,
+            sent_to: None,
         }
     }
 

@@ -518,5 +518,3 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     </div>
   );
 }
-
-export default LivingBackdrop;

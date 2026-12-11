@@ -23,10 +23,12 @@ export function credentialAuthority(principal: Principal): IdentityOperationInte
     },
   };
 }
-/** Existing opaque REST idempotency keys identify one original creation, including crash recovery. */
-export function restPaymentCreationId(userId: string, key: string): string {
-  const hex = createHash('sha256')
-    .update(JSON.stringify(['svc-pay', 'rest.payment.create', userId.toLowerCase(), key]))
-    .digest('hex');
+/** Existing opaque REST idempotency keys identify one original creation, including crash recovery. Live and sandbox stay distinct. */
+export function restPaymentCreationId(userId: string, key: string, keyEnv: 'live' | 'sandbox' = 'live'): string {
+  const parts =
+    keyEnv === 'sandbox'
+      ? ['svc-pay', 'rest.payment.create', 'sandbox', userId.toLowerCase(), key]
+      : ['svc-pay', 'rest.payment.create', userId.toLowerCase(), key];
+  const hex = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

@@ -6,6 +6,7 @@ import { useBankRecord } from '../components';
 import type { cardSchema } from '../contracts';
 import { Panel, ResourceView } from '../bank-settings/parts';
 import { cardFeedCopy } from '../card-feed-copy';
+import { localeDate } from '@intafaced/i18n/display';
 
 /**
  * A card's recurring payments and merchant refunds (J-bank-14 #6; BK-cpay-02). A recurring payment is one the card
@@ -17,7 +18,7 @@ import { cardFeedCopy } from '../card-feed-copy';
 
 type CardRecord = z.infer<typeof cardSchema>;
 
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const dateOf = (iso: string) => localeDate(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric' });
 
 export function CardRecurringPanel({ card }: { card: CardRecord }) {
   const { t } = cardFeedCopy.useCopy();

@@ -67,6 +67,7 @@ fn sell(tx: &str, day: i64, qty: &str, proceeds: &str) -> Movement {
         side: Side::Dispose {
             proceeds_usd: Some(amt(proceeds)),
             moved_out: false,
+            space: None,
         },
     }
 }

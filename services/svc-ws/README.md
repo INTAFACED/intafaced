@@ -269,6 +269,8 @@ continues it.
 | `WS_PER_IP_STORMS_BEFORE_BAN`, `WS_PER_IP_BAN_SECONDS` | that many storms, none a whole ban time after the one before, ban the address for the ban time: `429` `ws.ip_banned`. Either blank leaves the ban off; `GET /policy` says `perIp.ban: "unset"`. The address is the TCP peer                                                   |
 | `WS_HIGH_WATER_BYTES` / `WS_MAX_LAG_TICKS`             | slow client: see below                                                                                                                                                                                                                                                        |
 
+Behind a reverse proxy, `WS_TRUST_PROXY` lists its exact IP addresses: a listed peer's `x-forwarded-for`, read from the right, names the per-IP address (the first address not on the list); any other peer is the address itself. The private and drop-copy doors check a key's IP allowlist against the same caller. Unset, every caller behind a proxy shares its one budget, and those doors check the peer.
+
 Every ceiling is owner-published like the rest of this service: blank is refused, never defaulted. A multiplexed
 connection with a blank subscription or operation ceiling is closed `1008` with `ws.close.mux_max_subscriptions_unset`
 or `ws.close.mux_max_ops_per_second_unset`.
@@ -387,9 +389,23 @@ product, not a bigger number.
 
 ---
 
-## Why it polls
+## Why our own engine's book is polled, and a venue's is pushed
 
-§5.1 gives the engine no outbound depth feed, and the events it does publish cannot rebuild a book (see "Why it is
+A **venue** market's book is pushed (#12343): `depth/venue-push.ts` keeps one server-sent-events stream per watched
+market open to svc-trade's `GET /api/v1/venue/public-book/stream`, and each event is ingested as it lands. The tick
+reads nothing upstream for it; it only hands the newest pushed book to the hub again for the lag repair. The desk
+bench measured the old 250 ms read of `/api/v1/venue/public-book` at 110 to 210 ms from the venue's move to a
+subscriber's frame. A stream that breaks names the book unavailable and opens again; svc-trade's `404
+trade.user_venue_off` or `422 not_offered` means the book is our own engine's, read as below.
+
+A **venue** market's trades are pushed the same way (#12930): `trade/venue-push.ts` keeps one stream per market somebody
+watches on the `trades` channel open to svc-trade's `GET /api/v1/venue/public-trades/stream`, and the trade hub sends
+each new print to its watchers with the venue's own `tradeId`. The hub tells a venue market's watchers
+`{ type: 'status', code: 'trades.live' }` once the push is open (a quiet market is then live, not missing) and
+`trades.unavailable` while it is broken or the venue sends its trades only when read; the desk reads the tape again then.
+Our own engine's prints still come from `orderFilled` on the bus.
+
+**Our own engine's** book is still read on the tick. §5.1 gives the engine no outbound depth feed, and the events it does publish cannot rebuild a book (see "Why it is
 its own service"). Adding one is a change to svc-matching — the `SnapshotSink` port in its README is where it would
 land — and a change to `packages/events`.
 
@@ -462,7 +478,7 @@ After a consumer is attached, **nats.js owns TCP reconnect** for that connection
 | `TRADE_URL`                           | `http://localhost:4004` | svc-trade's public market **listing**; no credential                                                                                                                                                                                     |
 | `NATS_URL`                            | `nats://localhost:4222` | bus for public `orderFilled` tape, private, and drop-copy                                                                                                                                                                                |
 | `WS_DEPTH_LIMIT`                      | _(unset)_               | owner-published levels per side (snapshot and delta); blank refuses `ws.depth_limit_unset` (owner may set 50)                                                                                                                            |
-| `WS_POLL_INTERVAL_MS`                 | `250`                   | one GET per subscribed market per tick                                                                                                                                                                                                   |
+| `WS_POLL_INTERVAL_MS`                 | `250`                   | one GET per subscribed own-engine market per tick; a venue market's book is pushed, and the tick only repeats it for lag repair                                                                                                          |
 | `WS_MARKETS_REFRESH_MS`               | `30000`                 | market-list cache window                                                                                                                                                                                                                 |
 | `WS_HIGH_WATER_BYTES`                 | _(unset)_               | owner-published socket buffer above which a client is lagging; blank refuses `ws.high_water_bytes_unset` (owner may set 1048576)                                                                                                         |
 | `WS_MAX_LAG_TICKS`                    | _(unset)_               | owner-published consecutive lag ticks before disconnect; blank refuses `ws.max_lag_ticks_unset` (owner may set 20)                                                                                                                       |

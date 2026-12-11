@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Field, Panel } from '../../../shared/ui';
+import { useMemo, useRef, useState } from 'react';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
 import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
 import { networkLabel } from '../blockers';
 import { useRegionBlocked } from '../region';
+import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
@@ -61,18 +62,22 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const listed = pairs.resource.status === 'ready' ? pairs.resource.data.tokens : [];
   const askedListed = askedToken ? listed.find((entry) => entry.address.toLowerCase() === askedToken.toLowerCase()) : undefined;
   const [token, setToken] = useState('');
-  useEffect(() => {
+  const [askedSeen, setAskedSeen] = useState<typeof askedListed>(undefined);
+  if (askedListed !== askedSeen) {
+    setAskedSeen(askedListed);
     if (askedListed) setToken(askedListed.address);
-  }, [askedListed]);
+  }
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState(prefilledTo);
-  // A new pre-filled address (another scanned code) replaces the old one and closes any review of the old one.
-  useEffect(() => {
-    setTo(prefilledTo);
-    setReviewing(false);
-  }, [prefilledTo]);
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // A new pre-filled address (another scanned code) replaces the old one and closes any review of the old one.
+  const [prefilledSeen, setPrefilledSeen] = useState(prefilledTo);
+  if (prefilledTo !== prefilledSeen) {
+    setPrefilledSeen(prefilledTo);
+    setTo(prefilledTo);
+    setReviewing(false);
+  }
   const [typed, setTyped] = useState('');
   const [contract, setContract] = useState<Contract>('checking');
   const [ticked, setTicked] = useState(false);
@@ -204,6 +209,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
         {!ready && <p className="lt-muted">{t('needsWallet')}</p>}
         <form
           aria-label={t('sendTitle')}
+          className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
             void review();
@@ -245,7 +251,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           )}
           {destination.kind === 'invalid' && <p role="alert">{t('sendInvalidTo')}</p>}
           {problem && <p role="alert">{problem}</p>}
-          <Button type="submit" disabled={!canReview || outcome.kind === 'busy'}>
+          <Button tone="primary" type="submit" disabled={!canReview || outcome.kind === 'busy'}>
             {t('sendReview')}
           </Button>
         </form>
@@ -269,7 +275,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
       </Panel>
       {reviewing && destination.kind === 'address' && chosen && (
         <Dialog title={t('reviewTitle')} onClose={() => setReviewing(false)}>
-          <dl className="protocol-facts">
+          <dl className="lt-kv">
             <div>
               <dt>{t('reviewFrom')}</dt>
               <dd className="lt-num">{wallet.address}</dd>
@@ -299,10 +305,9 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           {contract === 'contract' && (
             <>
               <p role="note">{t('reviewContract')}</p>
-              <label className="field field--check">
-                <input type="checkbox" checked={ticked} onChange={(event) => setTicked(event.target.checked)} />
-                <span>{t('reviewContractTick')}</span>
-              </label>
+              <Checkbox checked={ticked} onCheckedChange={setTicked}>
+                {t('reviewContractTick')}
+              </Checkbox>
             </>
           )}
           {contract === 'unknown' && <p role="note">{t('reviewContractUnknown')}</p>}
@@ -315,11 +320,11 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
             spellCheck={false}
             onChange={(event) => setTyped(event.target.value)}
           />
-          <div className="protocol-actions">
-            <Button variant="secondary" onClick={() => setReviewing(false)}>
+          <div className="lt-actions">
+            <Button tone="secondary" onClick={() => setReviewing(false)}>
               {t('reviewBack')}
             </Button>
-            <Button disabled={!confirmed || outcome.kind === 'busy'} onClick={() => void send()}>
+            <Button tone="primary" disabled={!confirmed || outcome.kind === 'busy'} onClick={() => void send()}>
               {t('reviewSend')}
             </Button>
           </div>

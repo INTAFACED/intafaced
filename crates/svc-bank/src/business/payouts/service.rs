@@ -1463,25 +1463,7 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
     need(&seat, "propose")?;
     let partner = seat::partner_of(d, &seat);
     if let Some(prior) = with(d.store, |c| batch_row_or_none(c, ask.batch_id, false))? {
-        let lines: Vec<String> = with(d.store, |c| {
-            c.query(
-                "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
-                  WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
-                &[&prior.id],
-            )
-            .map_err(|e| pg(&e))?
-            .iter()
-            .map(|r| s(r, 0))
-            .collect()
-        })?;
-        if prior.account_id != ask.account_id || lines != ids {
-            return Err(conflict("batch"));
-        }
-        if prior.status == "sending" {
-            money_may_move(d)?;
-            send_batch(d, &prior, partner.as_ref())?;
-        }
-        return batch(d, &prior.id, ask.user_id);
+        return replay_batch(d, ask, &ids, &prior, partner.as_ref());
     }
     if seat.status != "active" {
         return Err(closed());
@@ -1490,7 +1472,7 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
         money_may_move(d)?;
     }
     let rules = with(d.store, |c| seat::rule_list(c, ask.account_id))?;
-    let created = in_tx(d.store, |tx| {
+    let (created, made_by_twin) = in_tx(d.store, |tx| {
         let invoices = tx
             .query(
                 "SELECT i.id::text, i.account_id::text, i.status, i.amount::text, i.asset_id, c.iban \
@@ -1500,6 +1482,11 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
                 &[&ids],
             )
             .map_err(|e| pg(&e))?;
+        // A twin request with this batch id may have made the batch while this one waited on the invoice locks;
+        // the same batch id gets the same answer, so it is replayed, never refused as already paid (#10266).
+        if let Some(prior) = batch_row_or_none(tx, ask.batch_id, false)? {
+            return Ok((prior, true));
+        }
         let mut total = Amount::ZERO;
         let mut foreign = invoices.len() != ids.len();
         let (mut taken, mut no_iban, mut other_asset) = (false, false, false);
@@ -1603,12 +1590,45 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
             )
             .map_err(|e| pg(&e))?;
         }
-        first_batch(&rows)
+        Ok((first_batch(&rows)?, false))
     })?;
+    if made_by_twin {
+        return replay_batch(d, ask, &ids, &created, partner.as_ref());
+    }
     if created.status == "sending" {
         send_batch(d, &created, partner.as_ref())?;
     }
     batch(d, ask.batch_id, ask.user_id)
+}
+
+/// A batch already made under this id: the same terms get the same batch back (a `sending` one is sent on, as the
+/// first request would), other terms are a conflict.
+fn replay_batch(
+    d: &Deps<'_>,
+    ask: &PayBatch<'_>,
+    ids: &[String],
+    prior: &BatchRow,
+    partner: Option<&Held<'_>>,
+) -> Result<Json, Refusal> {
+    let lines: Vec<String> = with(d.store, |c| {
+        c.query(
+            "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
+              WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
+            &[&prior.id],
+        )
+        .map_err(|e| pg(&e))?
+        .iter()
+        .map(|r| s(r, 0))
+        .collect()
+    })?;
+    if prior.account_id != ask.account_id || lines != ids {
+        return Err(conflict("batch"));
+    }
+    if prior.status == "sending" {
+        money_may_move(d)?;
+        send_batch(d, prior, partner)?;
+    }
+    batch(d, &prior.id, ask.user_id)
 }
 
 /// `approveBatch`: one distinct approver's yes, never the person who made the batch. The last one needed sends it to

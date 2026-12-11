@@ -4,9 +4,7 @@ import { VenueUnavailableError, midFromSnapshot, type PriceLevel, type VenueBook
 /**
  * PAYOUT-GRADE BOOKS — the absolute floor the fabric refuses to serve below.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS LIVES IN THE ADAPTER, NOT ONLY IN svc-trade
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `services/svc-trade/src/futures/mark-from-depth.ts` already treats a best
  * level worth less than this floor as ABSENT before minting a mid. That is the
@@ -21,9 +19,7 @@ import { VenueUnavailableError, midFromSnapshot, type PriceLevel, type VenueBook
  * pass through unchanged — "no liquidity" is a fact, not a dust quote pretending
  * to be one.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * ONE NUMBER, NOT A SECOND RULING
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `DEFAULT_MIN_BEST_LEVEL_NOTIONAL` is the SAME decimal string as
  * `mark-from-depth.ts` (`'100'` quote units). It is DIRECTION §8 item 8's

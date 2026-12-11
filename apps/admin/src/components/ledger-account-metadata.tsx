@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useId, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatWhen } from '@/lib/as-of';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { explainRefusal } from '@/lib/refusal-copy';
@@ -62,9 +63,7 @@ export function AccountMetadataPanel({ accountId, userId, onClose }: { accountId
     }
   }, [accountId]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useResource(() => load(), `ledger-metadata:${accountId}`);
 
   return (
     <section className="adm-stack" data-testid="ledger-metadata" data-account={accountId} aria-label="Account metadata">

@@ -71,9 +71,12 @@ describe('unused portal copy', () => {
       if (statSync(full).isDirectory()) return sources(full);
       return /\.(ts|tsx)$/.test(name) && !/copy\.ts$|copy-lint\.test|copy-ownership\.test/.test(name) ? [full] : [];
     });
-  const text = sources(root)
-    .map((file) => readFileSync(file, 'utf8'))
-    .join('\n');
+  // The portal's answer schemas live in contracts (customer-pay-portal-*.ts): a status they name is a key the portal reads.
+  const contracts = fileURLToPath(new URL('../../../../../../packages/contracts/src/', import.meta.url));
+  const schemaHomes = readdirSync(contracts)
+    .filter((name) => /^customer-pay-portal-.*\.ts$/.test(name))
+    .map((name) => join(contracts, name));
+  const text = [...sources(root), ...schemaHomes].map((file) => readFileSync(file, 'utf8')).join('\n');
   // Keys built from a prefix or suffix (`block_${reason}`, `${status}Tip`) count as used by anything that starts or ends that way.
   const prefixes = [...text.matchAll(/`([A-Za-z0-9_]+)\$\{/g)].map((m) => m[1]!);
   const suffixes = [...text.matchAll(/\$\{[^}]*\}([A-Za-z0-9_]+)`/g)].map((m) => m[1]!);

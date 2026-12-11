@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Volt recipe's mechanical part (#9433, #9793): moves a room onto the kit for the findings that need no judgement,
-// and names every one it leaves. The rest of the recipe is tooling/design/RECIPE.md.
+// and names every one it leaves.
 //   node tooling/design/volt-recipe.mjs <file under apps/customer/src> ...          prints what it would change and leave
 //   node tooling/design/volt-recipe.mjs --write <file> ...                            writes the changes
 //   node tooling/design/volt-recipe.mjs --plan                                        counts, over every customer .tsx
@@ -216,7 +216,7 @@ export function classesTestsFind(root = TESTS) {
   const found = new Set();
   const read = (dir, all) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', 'dist', 'look-baselines', 'render-record'].includes(entry.name)) continue;
+      if (['node_modules', 'dist', 'render-record'].includes(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) read(path, all || entry.name === 'tests');
       else if (/\.(tsx?|mjs|js)$/.test(entry.name) && (all || /\.(test|spec|pw)\.(tsx?|mjs|js)$/.test(entry.name)))

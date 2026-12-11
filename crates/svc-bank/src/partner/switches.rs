@@ -9,16 +9,6 @@ use std::collections::{BTreeMap, HashMap};
 use service_kit::json::Json;
 use service_kit::schema::Value;
 
-/// What a partner may not offer (`PARTNER_FEATURES`), in its declared order.
-pub const PARTNER_FEATURES: [&str; 6] = [
-    "currencies",
-    "spaces",
-    "pots",
-    "joint",
-    "phone_wallet",
-    "cash_leg",
-];
-
 /// The most people the board keeps switches for (`MAX_PEOPLE`); past it the oldest person's go back to off.
 pub const MAX_PEOPLE: usize = 10_000;
 

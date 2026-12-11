@@ -13,16 +13,11 @@ use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
 use service_kit::money::js_trim;
-use service_kit::schema::Value;
-use service_kit::server::Response;
 
 use super::{Deps, refuse};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::{LABEL, TestPartner, partner_down};
-
-/// The states a partner's details can be in (`ACCOUNT_DETAIL_REQUEST_STATES`).
-pub const REQUEST_STATES: [&str; 3] = ["pending_user", "requirements_fulfilled", "done"];
 
 /// One set of details as the partner issued it (`AccountDetailSet`). A field the scheme has no use for is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -489,11 +484,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "eligibility.get" => eligibility(&d.wiring.account_details, input.get("region").as_str()),
         _ => return None,
     })
-}
-
-/// No job door is this part's.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

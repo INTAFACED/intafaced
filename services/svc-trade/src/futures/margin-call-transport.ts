@@ -91,48 +91,6 @@ export function durableMarginCallNotifier(store: MarginCallStore): MarginCallNot
   };
 }
 
-/** In-memory store for unit / public-door hermetic tests. */
-export function memoryMarginCallStore(): MarginCallStore {
-  const open = new Map<string, MarginCallRecord>();
-  const sequences = new Map<string, number>();
-
-  return {
-    async recordDelivered(input) {
-      const existing = open.get(input.positionId);
-      if (existing) {
-        const refreshed: MarginCallRecord = {
-          ...existing,
-          healthBps: input.healthBps,
-          deliveredAt: input.at,
-          // calledAt stays the first raise — a re-tick is not a new call.
-        };
-        open.set(input.positionId, refreshed);
-        return refreshed;
-      }
-      const sequence = (sequences.get(input.positionId) ?? 0) + 1;
-      sequences.set(input.positionId, sequence);
-      const row: MarginCallRecord = {
-        positionId: input.positionId,
-        userId: input.userId,
-        marketId: input.marketId,
-        sequence,
-        healthBps: input.healthBps,
-        calledAt: input.at,
-        deliveredAt: input.at,
-        clearedAt: null,
-      };
-      open.set(input.positionId, row);
-      return row;
-    },
-    async getOpenForPosition(positionId) {
-      return open.get(positionId) ?? null;
-    },
-    async listOpenForUser(userId) {
-      return [...open.values()].filter((r) => r.userId === userId);
-    },
-  };
-}
-
 function isSequenceClash(err: unknown): boolean {
   return (
     typeof err === 'object' &&

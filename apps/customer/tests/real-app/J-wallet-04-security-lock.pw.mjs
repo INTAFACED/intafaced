@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT, signUpInBrowser } from './stack.mjs';
-import { PASSKEY_ORIGIN, addAuthenticator, nextCode } from './identity-factors.mjs';
+import { PASSKEY_ORIGIN, addAuthenticator, forgetSession, nextCode } from './identity-factors.mjs';
 
 // J-wallet-04 #7, identity's half (W-withdraw-09), in the running app: the customer security lock on Security. Locking
 // is at once; a password change is refused while it holds; an unlock is asked for with a fresh authenticator code and
@@ -22,6 +22,15 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   const handle = `sl${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
   await signUpInBrowser(page, who);
+  const { secret, step: enrolledStep } = await addAuthenticator(page, totp);
+  await forgetSession(page);
+  const { code: signInCode, step: signedInStep } = await nextCode(totp, secret, enrolledStep);
+  await page.goto('/login');
+  await page.fill('input[name=totp]', signInCode);
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
 
   await page.goto('/uc/safe');
   const card = page.getByTestId('security__lock');
@@ -45,10 +54,8 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   await expect(password).not.toContainText('Your password was changed');
 
   // Asking to unlock needs a fresh second step; the lock still holds, with an end time identity fixed.
-  const { secret, step } = await addAuthenticator(page, totp);
-  await page.goto('/uc/safe');
   await card.getByRole('button', { name: 'Ask to unlock' }).click();
-  const { code } = await nextCode(totp, secret, step);
+  const { code } = await nextCode(totp, secret, signedInStep);
   await card.getByLabel('6-digit code from your authenticator app').fill(code);
   await card.getByRole('button', { name: 'Ask with code' }).click();
   await expect(card.getByTestId('notice')).toContainText('Unlock asked for. The lock ends');

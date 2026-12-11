@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi } from '../../session';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
+import { pageWindow } from '../../../shared/page-window';
+import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { SectionTabs } from '@intafaced/ui/lit/templates';
 import { DataTable, Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
@@ -61,6 +63,7 @@ import {
   AGENTS_OWN_CO_OWNERS_REMOVE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
@@ -167,7 +170,7 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
       asset: text(params, 'asset'),
       worstCase: text(params, 'worstCase'),
       source: t(TEST_CHAIN_IDS.has(chainId) ? 'fundsSourceTestChain' : 'fundsSourceChain', { chainId, block }),
-      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : asOf.toLocaleString(),
+      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : localeDateTime(asOf),
     });
   }
   if (code === 'agents.funds_unread') {
@@ -253,6 +256,7 @@ function Answer({
 }
 /** Tells the page title a draft was saved under a new name. */
 const SAVED_EVENT = 'intafaced:own-agent-saved';
+const BACKGROUND_REREAD_MS = 1000;
 
 /** The builder form for one draft, and what blocks publishing it. */
 function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgent) => void }) {
@@ -340,7 +344,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
               setCap(event.target.value);
             }}
           />
-          <h3>{t('toolsTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('toolsTitle')}
+          </Text>
           {tools.length ? (
             <ul aria-label={t('toolsTitle')}>
               {tools.map((tool) => (
@@ -364,7 +370,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
           {tools.length ? (
             // Each attached tool's declared shape and refusals, as the service's registry holds them (AG-tools-01).
             <section role="group" aria-label={t('toolShapesTitle')}>
-              <h3>{t('toolShapesTitle')}</h3>
+              <Text as="h3" variant="label">
+                {t('toolShapesTitle')}
+              </Text>
               <Read resource={catalogue.resource} retry={catalogue.reload}>
                 {({ tools: offered }) => (
                   <>
@@ -372,9 +380,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
                       const declared = offered.find((tool) => tool.name === name);
                       return (
                         <article key={name} aria-label={name}>
-                          <h4>
+                          <Text as="h4" variant="label">
                             <code lang="zxx">{name}</code>
-                          </h4>
+                          </Text>
                           {declared?.shape ? (
                             <dl>
                               <dt>{t('shapeInput')}</dt>
@@ -740,14 +748,16 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
   const [current, setCurrent] = useState(view);
   // A run on this page moves the month's spend: read it again after each one. The fresh read replaces what the form
   // shows as spent and reached, never what the person is typing.
-  useEffect(() => {
-    if (runs === 0) return;
-    const controller = new AbortController();
-    void api.call(AGENTS_OWN_USAGE_LIMITS_GET, { id: agent.id }, { signal: controller.signal }).then((res) => {
-      if (res.ok && !controller.signal.aborted) setCurrent(res.data);
-    });
-    return () => controller.abort();
-  }, [runs, api, agent.id]);
+  useResource(
+    (signal) =>
+      runs === 0
+        ? held<OwnAgentUsageLimits>()
+        : api.call(AGENTS_OWN_USAGE_LIMITS_GET, { id: agent.id }, { signal }).then((res) => {
+            if (res.ok && !signal.aborted) setCurrent(res.data);
+            return res;
+          }),
+    `own-usage-limits-after-run:${agent.id}:${runs}`,
+  );
   const [alertAt, setAlertAt] = useState(view.alertAt ?? '');
   const [hardLimit, setHardLimit] = useState(view.hardLimit ?? '');
   const [email, setEmail] = useState(view.email);
@@ -822,7 +832,7 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
  * or none (the available balance). svc-agents lists the linked wallets through its own door to identity; with none
  * linked the page says so and links to where wallets are linked.
  */
-export function PaymentMethod({ agent }: { agent: OwnAgent }) {
+function PaymentMethod({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const loaded = useResource(
     (signal) => api.call(AGENTS_OWN_PAYMENT_METHOD_GET, { id: agent.id }, { signal }),
@@ -943,9 +953,6 @@ function Sessions({
   const [refusedParams, setRefusedParams] = useState<RefusalParams>({});
   const [busy, setBusy] = useState(false);
   const [runsVersion, setRunsVersion] = useState(0);
-  useEffect(() => {
-    if (runsVersion > 0) onRun?.();
-  }, [runsVersion, onRun]);
   // Each press is its own request: a business key from this visit, the session and a count, so a retried request
   // (the same key) is one run and one charge, and a new press is a new run.
   const presses = useRef(0);
@@ -988,6 +995,7 @@ function Sessions({
     } else setRefused(res);
     setBusy(false);
     setRunsVersion((v) => v + 1);
+    onRun?.();
   }
   async function run(times: number) {
     setBusy(true);
@@ -1014,6 +1022,7 @@ function Sessions({
     }
     setBusy(false);
     setRunsVersion((v) => v + 1);
+    onRun?.();
   }
   return (
     <>
@@ -1035,6 +1044,7 @@ function Sessions({
             await open();
             setBusy(false);
             setRunsVersion((v) => v + 1);
+            onRun?.();
           }}
         >
           {t('openSession')}
@@ -1081,11 +1091,23 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
     `own-runs:${agent.id}:${version}`,
   );
   // Background test runs first, newest first: each says how far it got, or what stopped it at its next step.
-  const background = useResource(
-    (signal) => api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }, { signal }),
-    `own-background-runs:${agent.id}:${version}`,
+  const backgroundKey = `own-background-runs:${agent.id}:${version}`;
+  const background = useResource((signal) => api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }, { signal }), backgroundKey);
+  const [reread, setReread] = useState<{ key: string; seq: number; rows: z.infer<typeof AGENTS_OWN_BACKGROUND_RUNS.output> } | null>(null);
+  const asked = useRef(0);
+  const mounted = useMounted();
+  const backgroundRows =
+    reread?.key === backgroundKey ? reread.rows : background.resource.status === 'ready' ? background.resource.data : [];
+  useInterval(
+    () => {
+      const seq = ++asked.current;
+      void api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }).then((res) => {
+        if (!mounted.current || !res.ok) return;
+        setReread((held) => (held?.key === backgroundKey && held.seq > seq ? held : { key: backgroundKey, seq, rows: res.data }));
+      });
+    },
+    backgroundRows.some((run) => run.state === 'running') ? BACKGROUND_REREAD_MS : null,
   );
-  const backgroundRows = background.resource.status === 'ready' ? background.resource.data : [];
   return (
     <Panel title={t('runsTitle')} role="region" aria-label={t('runsTitle')}>
       <Read resource={runs.resource} retry={runs.reload}>
@@ -1103,7 +1125,7 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
               <tbody>
                 {backgroundRows.map((run) => (
                   <tr key={`background:${run.id}`} data-background-run={run.id}>
-                    <td>{new Date(run.startedAt).toLocaleString()}</td>
+                    <td>{localeDateTime(new Date(run.startedAt))}</td>
                     <td>
                       {run.state === 'running'
                         ? t('bg_running', { done: String(run.stepsDone), total: String(run.stepsTotal) })
@@ -1121,7 +1143,7 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                 ))}
                 {rows.map((row) => (
                   <tr key={row.status === 'waiting' ? row.requestId : `${row.sessionId}:${row.sequence}`}>
-                    <td>{new Date(row.occurredAt).toLocaleString()}</td>
+                    <td>{localeDateTime(new Date(row.occurredAt))}</td>
                     <td>{t(`run_${row.status}`)}</td>
                     <td>
                       {row.status === 'waiting' ? (
@@ -1171,7 +1193,7 @@ function Usage({ agent }: { agent: OwnAgent }) {
                 <tbody>
                   {rows.map((row) => (
                     <tr key={`${row.sessionId}:${row.windowId}`}>
-                      <td>{new Date(row.openedAt).toLocaleString()}</td>
+                      <td>{localeDateTime(new Date(row.openedAt))}</td>
                       <td>
                         <code lang="zxx">{row.sessionId}</code>
                       </td>
@@ -1394,7 +1416,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
   return (
     <>
       <section role="region" aria-label={t('surfacesTitle')}>
-        <h3>{t('surfacesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('surfacesTitle')}
+        </Text>
         <ul aria-label={t('surfacesTitle')}>
           {publication.surfaces.map((surface) => (
             <li key={surface.surface} data-surface={surface.surface}>
@@ -1405,7 +1429,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         </ul>
       </section>
       <section role="region" aria-label={t('versionsTitle')}>
-        <h3>{t('versionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('versionsTitle')}
+        </Text>
         <p className="lt-muted">{t('versionsNote')}</p>
         {publication.versions.length ? (
           <ul aria-label={t('versionsTitle')}>
@@ -1422,7 +1448,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         )}
       </section>
       <section role="region" aria-label={t('openSessionsTitle')}>
-        <h3>{t('openSessionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('openSessionsTitle')}
+        </Text>
         <p className="lt-muted">{t('openSessionsNote')}</p>
         {publication.openSessions.length ? (
           <ul aria-label={t('openSessionsTitle')}>
@@ -1526,14 +1554,10 @@ export function useOwnAgentTitle(id: string): string {
   const { t } = agentBuilderCopy.useCopy();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_GET, { id }, { signal }), `own-agent-title:${id}`);
   const [renamed, setRenamed] = useState<string | null>(null);
-  useEffect(() => {
-    const onSaved = (event: Event) => {
-      const agent = (event as CustomEvent<OwnAgent>).detail;
-      if (agent.id === id) setRenamed(agent.name);
-    };
-    window.addEventListener(SAVED_EVENT, onSaved);
-    return () => window.removeEventListener(SAVED_EVENT, onSaved);
-  }, [id]);
+  useEventListener(pageWindow(), SAVED_EVENT, (event) => {
+    const agent = (event as CustomEvent<OwnAgent>).detail;
+    if (agent.id === id) setRenamed(agent.name);
+  });
   const name = renamed ?? (loaded.resource.status === 'ready' ? loaded.resource.data.name : null);
   if (name === null) return t('ownAgent');
   return name || t('untitled');

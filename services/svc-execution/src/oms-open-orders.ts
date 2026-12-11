@@ -15,7 +15,7 @@
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueOrder, VenueOrderType } from '@intafaced/venue-contracts';
 
-export type OmsOpenOrdersStatus = 'open' | 'partially_filled';
+type OmsOpenOrdersStatus = 'open' | 'partially_filled';
 
 export type OmsOpenOrdersFn = (
   symbol?: string,
@@ -40,8 +40,8 @@ export type OmsOpenOrdersInput = {
   readonly openOrdersByVenue?: Readonly<Record<string, OmsOpenOrdersFn>>;
 };
 
-export type OmsOpenOrdersOk = { readonly ok: true; readonly orders: VenueOrder[] };
-export type OmsOpenOrdersRefuse =
+type OmsOpenOrdersOk = { readonly ok: true; readonly orders: VenueOrder[] };
+type OmsOpenOrdersRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'list_failed'; readonly detail: string };
 

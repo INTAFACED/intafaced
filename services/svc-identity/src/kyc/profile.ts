@@ -11,6 +11,7 @@
  */
 import { createHash, createHmac } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
   KYC_PROFILE_STEPS,
@@ -21,6 +22,7 @@ import {
   type KycProfileDraft,
   type KycProfileFieldStep,
   type KycProfileFields,
+  type KycProfileSubmission,
   type KycProfileUploadCaps,
 } from '@intafaced/contracts/identity-kyc-profile';
 import { decryptDocument, encryptDocument } from './document-crypto.js';
@@ -29,10 +31,21 @@ import { TRADING_CHECKS_REVIEWER } from './trading-checks.js';
 
 type Tier = 'basic' | 'full' | 'institutional';
 
+/**
+ * Who may open a submitted guided-verification profile. Deliberately principal-bound (no free `get(recordId)`):
+ * only a compliance operator who passed MFA and four-eyes on the router may open submitted PII.
+ */
+export type KycProfileComplianceReader = {
+  readonly kind: 'compliance';
+  readonly operatorId: string;
+};
+
 export type KycProfileErrorCode =
   | 'kyc.profile_unconfigured'
   | 'kyc.profile_unreadable'
   | 'kyc.profile_none'
+  | 'kyc.profile_not_found'
+  | 'kyc.profile_reader_missing'
   | 'kyc.profile_version'
   | 'kyc.profile_sent'
   | 'kyc.profile_request_open'
@@ -165,6 +178,16 @@ type Row = {
   updated_at: Date;
 };
 
+const SubmissionRow = z.object({
+  record_id: z.string(),
+  user_id: z.string(),
+  tier: z.enum(['basic', 'full', 'institutional']),
+  ciphertext: z.instanceof(Buffer),
+  nonce: z.instanceof(Buffer),
+  key_id: z.string(),
+  submitted_at: z.date(),
+});
+
 /** `last_save` while a send is opening its request: the marker and the photo being sent. */
 const SENDING = 'sending:';
 const stepNumber = (step: (typeof KYC_PROFILE_STEPS)[number]) => KYC_PROFILE_STEPS.indexOf(step) + 1;
@@ -187,6 +210,11 @@ export class KycProfileDesk {
     },
   ) {}
 
+  /** Refuses `kyc.profile_unconfigured` when the document key is blank, before any four-eyes approval is spent. */
+  assertConfigured(): void {
+    this.requireKey();
+  }
+
   private requireKey(): Buffer {
     if (!this.key) throw new KycProfileError('Guided verification needs the KYC document key', 'kyc.profile_unconfigured');
     return this.key;
@@ -196,14 +224,14 @@ export class KycProfileDesk {
     return encryptDocument(this.requireKey(), Buffer.from(JSON.stringify(kycProfileFieldsSchema.parse(fields)), 'utf8'));
   }
 
-  private unseal(row: Row): KycProfileFields {
+  private unseal(row: Pick<Row, 'ciphertext' | 'nonce' | 'key_id'>): KycProfileFields {
     const key = this.requireKey();
     try {
       if (row.key_id !== 'v1') throw new Error('unknown key id');
       return kycProfileFieldsSchema.parse(JSON.parse(decryptDocument(key, row.ciphertext, row.nonce).toString('utf8')));
     } catch {
       // Never guessed at, never written over.
-      throw new KycProfileError('This draft cannot be opened with the current key', 'kyc.profile_unreadable');
+      throw new KycProfileError('This profile cannot be opened with the current key', 'kyc.profile_unreadable');
     }
   }
 
@@ -463,12 +491,48 @@ export class KycProfileDesk {
       const fields = row && !row.record_id ? this.tryUnseal(row) : null;
       // Held while sending, so this only fails if the draft was started over meanwhile: the request stands with what was
       // sent, and sending the new draft finds that request open and says so.
-      if (!row || row.version !== claimed.version || fields?.documentId !== claimed.documentId || fields.residence !== claimed.residence)
+      if (
+        !row ||
+        row.version !== claimed.version ||
+        row.tier !== claimed.tier ||
+        fields?.documentId !== claimed.documentId ||
+        fields.residence !== claimed.residence
+      )
         throw new KycProfileError('The draft changed while it was being sent', 'kyc.profile_version');
+      const { ciphertext, nonce } = this.seal(fields);
+      await tx`
+        INSERT INTO kyc_profile_submissions (record_id, user_id, tier, ciphertext, nonce, key_id)
+        VALUES (${record.id}, ${userId}, ${claimed.tier}, ${ciphertext}, ${nonce}, 'v1')
+        ON CONFLICT (record_id) DO NOTHING`;
       await tx`UPDATE kyc_profile_drafts SET record_id = ${record.id}, version = version + 1, last_save = NULL, updated_at = now()
         WHERE user_id = ${userId}`;
       return { recordId: record.id, documentCheck: 'not_connected' as const };
     });
+  }
+
+  /**
+   * Opens the sealed profile submitted with one guided verification request (`recordId`).
+   * Refuses a blank key before checking reader or reading the table — no invented key, no plaintext.
+   */
+  async getSubmissionFor(recordId: string, reader: KycProfileComplianceReader): Promise<KycProfileSubmission> {
+    this.requireKey();
+    if (!reader || reader.kind !== 'compliance' || !reader.operatorId?.trim()) {
+      throw new KycProfileError('Opening a submitted profile requires a compliance operator', 'kyc.profile_reader_missing');
+    }
+    const [row] = SubmissionRow.array().parse(
+      await this.sql`
+        SELECT record_id, user_id, tier, ciphertext, nonce, key_id, submitted_at
+        FROM kyc_profile_submissions WHERE record_id = ${recordId}`,
+    );
+    if (!row) throw new KycProfileError('No guided verification profile was submitted for this request', 'kyc.profile_not_found');
+    const fields = this.unseal(row);
+    return {
+      recordId: row.record_id,
+      userId: row.user_id,
+      tier: row.tier,
+      fields,
+      submittedAt: row.submitted_at.toISOString(),
+    };
   }
 }
 

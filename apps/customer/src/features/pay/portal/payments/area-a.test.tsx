@@ -195,6 +195,8 @@ describe('disputes rows', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: null,
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
   };
   function Harness({ items }: { items: Dispute[] }) {
     const filters = useListFilters();
@@ -226,7 +228,7 @@ describe('asset choices', () => {
   });
   it('is a select in the invoice form, not free text', () => {
     const out = renderToString(<InvoiceCreate portal={{} as PortalApi} />);
-    expect(out).toMatch(/<select>(<option[^>]*>[^<]*<\/option>)+<\/select>/);
+    expect(out).toMatch(/<select[^>]*>(<option[^>]*>[^<]*<\/option>)+<\/select>/);
     expect(out).toContain('The asset your customer pays in.');
     expect(out).not.toContain('For example USDT');
   });

@@ -145,19 +145,22 @@ export async function assertRequestable(sql: Queryable, map: KycCapabilityMap, u
     );
 }
 
-/** A request was stored: what its level would grant beyond the level the person holds becomes pending, owned by its case. */
+/**
+ * A request was stored: what its level would grant beyond what the person holds now (the level, and `alsoHeld`: a
+ * trading clear's trading capabilities) becomes pending, owned by its case. A stored `active` row for a capability not
+ * held now belongs to a lapsed approval and becomes pending too.
+ */
 export async function markRequested(
   tx: Queryable,
   map: KycCapabilityMap,
-  record: { userId: string; tier: KycTier; heldTier: KycTier; caseId: string; at: Date },
+  record: { userId: string; tier: KycTier; heldTier: KycTier; caseId: string; at: Date; alsoHeld?: readonly KycCapability[] },
 ): Promise<void> {
-  const held = new Set(capabilitiesOfLevel(map, record.heldTier));
+  const held = new Set([...capabilitiesOfLevel(map, record.heldTier), ...(record.alsoHeld ?? [])]);
   const wanted = capabilitiesOfLevel(map, record.tier).filter((cap) => !held.has(cap));
   const rows = await locked(tx, record.userId, wanted);
   for (const cap of wanted) {
     const prior = rows.get(cap);
-    // An active one stays active (a trading clear's `trade_crypto` while the bank's request is reviewed).
-    if (prior?.state === 'inactive' || prior?.state === 'pending' || prior?.state === 'active') continue;
+    if (prior?.state === 'inactive' || prior?.state === 'pending') continue;
     await write(tx, record.userId, cap, prior, { state: 'pending', caseId: record.caseId, by: null, reasonCode: null, at: record.at });
   }
 }

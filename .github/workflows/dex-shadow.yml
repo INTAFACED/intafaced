@@ -1,0 +1,80 @@
+# The svc-dex shadow (project-state#4572): the TypeScript svc-dex and its Rust port (crates/svc-dex) on a quiet runner,
+# each request sent to both by a native client (tooling/bench/shadow/drive-rs), which times each call and counts the
+# answers that differ, beside the floors no rewrite can go under: a native loopback server, the Node loopback server and
+# the disk's fsync. Both read the same native fake upstream. Users see nothing of it; it gates nothing.
+name: Dex shadow
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/ps-4572-*']
+    paths:
+      - 'tooling/bench/shadow/dex-*'
+      - 'tooling/bench/shadow/drive-rs/**'
+      - 'crates/svc-dex/**'
+      - 'crates/service-kit/**'
+      - 'crates/vendor/tiny_http/**'
+      - '.github/workflows/dex-shadow.yml'
+
+concurrency:
+  group: dex-shadow-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shadow:
+    name: Dex shadow on a quiet runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install and build both svc-dex services and the native client
+        # The runner's rustup installs the toolchain rust-toolchain.toml pins.
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@intafaced/svc-dex...
+          rustup toolchain install
+          cargo build --release --locked -p svc-dex
+          cargo build --release --manifest-path tooling/bench/shadow/drive-rs/Cargo.toml
+      - name: Measure
+        run: |
+          set -o pipefail
+          nproc; uptime
+          . tooling/bench/shadow/dex-env.sh
+          S=tooling/bench/shadow
+          DRIVE=$S/drive-rs/target/release/shadow-drive
+          $DRIVE --serve-upstream 45998 &
+          PORT=45999 node $S/floor-server.mjs &
+          $DRIVE --serve-floor 45997 &
+          for round in 1 2 3; do
+            # Each round both services start on their own empty order files and get the same new orders.
+            TS_DIR="$RUNNER_TEMP/ts-$round" RS_DIR="$RUNNER_TEMP/rs-$round"; mkdir -p "$TS_DIR" "$RS_DIR"
+            DEX_ORDER_STORE_DIR="$TS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45473 node services/svc-dex/dist/index.js > "ts-$round.log" 2>&1 &
+            TS=$!
+            DEX_ORDER_STORE_DIR="$RS_DIR" HTTP_HOST=127.0.0.1 HTTP_PORT=45474 target/release/svc-dex > "rs-$round.log" 2>&1 &
+            RS=$!
+            node $S/dex-requests.mjs --n 18000 --run "$GITHUB_RUN_ID$round" > mix.jsonl
+            head -3000 mix.jsonl | sed 's#"path":"[^"]*"#"path":"/floor"#; s#"kind":"[^"]*"#"kind":"floor"#' > floor.jsonl
+            echo "== round $round"; uptime
+            $DRIVE --requests floor.jsonl --target 127.0.0.1:45997 | grep ALL | sed 's/^/native-floor /'
+            $DRIVE --requests floor.jsonl --target 127.0.0.1:45999 | grep ALL | sed 's/^/node-floor /'
+            $DRIVE --requests mix.jsonl --target 127.0.0.1:45473 --target 127.0.0.1:45474 --warmup 900 --diffs "diffs-$round.txt"
+            echo "memory peak (VmHWM): TypeScript $(grep VmHWM /proc/$TS/status | tr -s ' ' | cut -f2) Rust $(grep VmHWM /proc/$RS/status | tr -s ' ' | cut -f2)"
+            # SIGTERM: the Rust book folds its journal into dex.orders.json, which must then be the TypeScript's, byte for byte.
+            kill "$TS" "$RS"; wait "$TS" "$RS" 2>/dev/null || true
+            if cmp -s "$TS_DIR/dex.orders.json" "$RS_DIR/dex.orders.json"; then echo "order files identical"; else echo "order files DIFFER"; fi
+            ls -la "$TS_DIR" "$RS_DIR"
+            head -c 4000 "diffs-$round.txt"
+          done
+          for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
+          $DRIVE --journal-floor "$RUNNER_TEMP" --n 1000 --size 1000
+          tail -n 3 ts-1.log rs-1.log

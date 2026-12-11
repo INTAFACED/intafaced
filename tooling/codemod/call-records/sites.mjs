@@ -1,9 +1,8 @@
 // Every app call that names its service and call by strings: the shapes `garden/no-call-by-name` counts
 // (tooling/lint/oxlint-plugin-garden/call-by-name-rule.js), each with what a rewrite needs, or the reason it can't be.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { bindingOf, calleeName, keyedEntry, keyOf, literal, load, walk } from './ast.mjs';
+import { join } from 'node:path';
+import { bindingOf, cachedFiles, calleeName, forget, keyedEntry, keyOf, literal, load, touching, walk } from './ast.mjs';
 import { fanOut, valuesOf } from './fan.mjs';
 import { handSchemas } from './dead-hand-schemas.mjs';
 import { businessSite } from './pay-business.mjs';
@@ -18,7 +17,11 @@ const CALL_NAME = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/u;
 const isString = (n) => (n?.type === 'Literal' && typeof n.value === 'string') || n?.type === 'TemplateLiteral';
 
 function appFiles(repo) {
-  return execFileSync('git', ['ls-files', 'apps/customer/src', 'apps/admin/src'], { cwd: repo, encoding: 'utf8' })
+  return execFileSync('git', ['ls-files', 'apps/customer/src', 'apps/admin/src'], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !TEST_FILE.test(f))
     .map((f) => join(repo, f));
@@ -28,7 +31,22 @@ export function findSites(repo) {
   const out = [];
   const files = appFiles(repo);
   const wrappers = new Set();
+  // A file is parsed whole, with a parent for every node, and holding all ~3,500 app files' parses at once took the run
+  // to 3.9 GB (project-state#3674). So a file parsed here is forgotten once the scan is past it, unless a site found so
+  // far holds one of its nodes (every file loaded while scanning a file that gave a site), or it was parsed before.
+  const before = cachedFiles();
+  const held = new Set();
   for (const file of files) {
+    const found = out.length;
+    const [, used] = touching(() => scan(file));
+    if (out.length > found) for (const f of used) held.add(f);
+    else for (const f of used) if (!held.has(f) && !before.has(f)) forget(f);
+  }
+  // A spec's `procedure: '<call>'` that its wrapper moves is that wrapper's site, not a second one of its own.
+  const claimed = new Set(out.filter((s) => s.shape === 'wrapper').map((s) => s.node));
+  return out.filter((s) => s.shape === 'wrapper' || !claimed.has(s.node));
+
+  function scan(file) {
     const p = load(file);
     const line = (n) => p.src.slice(0, n.start).split('\n').length;
     walk(p.program, (n) => {
@@ -129,9 +147,6 @@ export function findSites(repo) {
       }
     });
   }
-  // A spec's `procedure: '<call>'` that its wrapper moves is that wrapper's site, not a second one of its own.
-  const claimed = new Set(out.filter((s) => s.shape === 'wrapper').map((s) => s.node));
-  return out.filter((s) => s.shape === 'wrapper' || !claimed.has(s.node));
 }
 
 /** `parseWith(schema)` or `schema.safeParse`-shaped: the call's answer as the service sends it, nothing of its own. */
@@ -154,8 +169,9 @@ function bankReadSchema(p, useBankRead, path) {
  * the keys the record now gives are dropped.
  */
 const SPREADS = [
-  // A desk read in a file that has `ReadSpec` but not `readOf` imports `readOf` from where `ReadSpec` comes from.
-  { helper: 'readOf', moduleKey: 'module', kindKey: undefined, typeName: 'ReadSpec' },
+  // A desk read in a file that has `ReadSpec` but not `readOf` imports `readOf` from its one home, a file outside the ops
+  // desk's server-only entry, so a spec a client component also reads (admin's account search) never pulls server code in.
+  { helper: 'readOf', moduleKey: 'module', kindKey: undefined, typeName: 'ReadSpec', home: '@/lib/desk-read' },
   { helper: 'toolOf', moduleKey: 'edgeModule', kindKey: 'kind' },
 ];
 function deskRead(p, n) {
@@ -163,26 +179,19 @@ function deskRead(p, n) {
   const obj = p.parents.get(n);
   if (obj?.type !== 'ObjectExpression') return undefined;
   const prop = (k) => obj.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === k && literal(pr.value));
-  for (const { helper, moduleKey, kindKey, typeName } of SPREADS) {
+  for (const { helper, moduleKey, kindKey, typeName, home } of SPREADS) {
     const moduleProp = prop(moduleKey);
     const kindProp = kindKey ? prop(kindKey) : undefined;
     if (!moduleProp || (kindKey && !kindProp)) continue;
     // `bindingOf` names an unbound name `global`.
     const bound = bindingOf(p, n, helper).kind !== 'global';
     const type = typeName ? bindingOf(p, n, typeName) : undefined;
-    const helperFrom = !bound && type?.kind === 'import' ? type.from : undefined;
+    const helperFrom = !bound && type?.kind === 'import' ? (home ?? type.from) : undefined;
     if (!bound && !helperFrom) continue;
     const kind = kindProp ? literal(kindProp.value) : 'query';
     if (kind !== 'query' && kind !== 'mutation') continue;
     const inputProp = obj.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'input');
-    // A file that takes only types from a server-only entry may be read by a client component: a value import of the
-    // helper would pull the server code into the browser bundle (admin's account search, read by `'use client'`).
-    const problem =
-      helperFrom && type.typeOnly && serverOnly(p.file, helperFrom)
-        ? `${helper} comes from ${helperFrom}, which is server-only, and this file takes only its types: a client file may read it`
-        : undefined;
     return {
-      ...(problem ? { problem } : {}),
       module: literal(moduleProp.value),
       path: literal(n.value),
       kind,
@@ -194,17 +203,6 @@ function deskRead(p, n) {
     };
   }
   return undefined;
-}
-
-/** Whether an import names a module that starts `import 'server-only'`: a relative file, or `@/` under its app's src. */
-function serverOnly(file, from) {
-  const app = /^(.*\/apps\/[^/]+)\//.exec(file)?.[1];
-  const base =
-    from.startsWith('@/') && app ? join(app, 'src', from.slice(2)) : from.startsWith('.') ? join(dirname(file), from) : undefined;
-  if (!base) return false;
-  for (const f of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')])
-    if (existsSync(f)) return /^\s*import ['"]server-only['"]/m.test(readFileSync(f, 'utf8').split('\n').slice(0, 5).join('\n'));
-  return false;
 }
 
 /** The keys every bank write spec has beside its call (`ActionSpec`, apps/customer/src/features/money/components.tsx). */

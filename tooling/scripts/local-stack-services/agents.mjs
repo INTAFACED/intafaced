@@ -111,7 +111,7 @@ function paymentToken(chain) {
  * which the cap in TEST ETH measures one for one. With no chain, or with the signer off, all three stay blank, as in
  * production, and a trade ask refuses by name.
  */
-export function navigatorTrading(chain) {
+function navigatorTrading(chain) {
   if (process.env.LOCAL_STACK_AGENTS_NAVIGATOR_SIGNER === 'off') return {};
   if (!chain?.router || !chain.wrappedNative || !chain.navigatorPool) return {};
   return {
@@ -202,6 +202,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     AGENTS_SCHEDULE_DAILY_LIMIT: testValue('AGENTS_SCHEDULE_DAILY_LIMIT'),
     AGENTS_SCHEDULE_TICK_MS: testValue('AGENTS_SCHEDULE_TICK_MS'),
     AGENTS_SCHEDULE_WORKERS: testValue('AGENTS_SCHEDULE_WORKERS'),
+    // The TEST age door (packages/service-kit test-age.ts, crates/svc-agents/src/own/test_age.rs): a journey ages a
+    // cancelled schedule past when its next occurrence would have been due instead of waiting the interval out
+    // (J-agents-07 #4). svc-agents refuses to start with it outside APP_ENV dev/test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     ...engine(STATE),
     ...paymentToken(testChain?.() ?? null),
     ...navigatorTrading(testChain?.() ?? null),

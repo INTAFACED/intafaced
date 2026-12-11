@@ -105,6 +105,9 @@ export const supportAttachmentSettingsSetInputSchema = z
     maxCount: positiveInt.nullable().optional(),
     expectedRevision: z.number().int().min(0).max(INT_MAX),
     reason: z.string().trim().min(1).max(SUPPORT_ATTACHMENT_REASON_MAX),
+    /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
   })
   .strict()
   .refine((input) => SUPPORT_ATTACHMENT_SETTINGS.some((setting) => input[setting] !== undefined), {

@@ -2,7 +2,7 @@
   .apps-room {
     display: grid;
     gap: var(--if-space-6);
-    max-width: 720px;
+    max-inline-size: 45rem;
   }
   .apps-list {
     list-style: none;
@@ -18,8 +18,8 @@
     display: grid;
     gap: var(--if-space-2);
     padding: var(--if-space-4);
-    border: 1px solid var(--if-line, currentColor);
-    border-radius: var(--if-r-md, var(--if-r-md));
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-panel);
   }
   .apps-row h3,
   .apps-form h2,
@@ -61,7 +61,7 @@
   .consent-room {
     display: grid;
     gap: var(--if-space-4);
-    max-width: 520px;
+    max-inline-size: 32.5rem;
   }
   .consent-scopes {
     list-style: none;

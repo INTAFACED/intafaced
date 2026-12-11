@@ -11,7 +11,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * the edge restarts (filed in admin-BACKEND-NEEDS.md).
  */
 
-export type QueueKind = 'screening_hit' | 'kyc_review' | 'network_flag' | 'manual';
+type QueueKind = 'screening_hit' | 'kyc_review' | 'network_flag' | 'manual';
 const KINDS: readonly string[] = ['screening_hit', 'kyc_review', 'network_flag', 'manual'];
 
 export interface QueueItem {
@@ -21,7 +21,7 @@ export interface QueueItem {
   readonly openedAt: string;
 }
 
-export interface QueueAuditEntry {
+interface QueueAuditEntry {
   readonly at: string;
   readonly itemId: string;
   readonly ok: boolean;
@@ -141,8 +141,8 @@ export function readStatus(raw: unknown): EdgeComplianceStatus | null {
 }
 
 export type Disposition = 'cleared' | 'rejected';
-export const DISPOSITION_REASON_MIN = 12;
-export const DISPOSITION_REASON_MAX = 500;
+const DISPOSITION_REASON_MIN = 12;
+const DISPOSITION_REASON_MAX = 500;
 
 /** The exact phrase to type. It carries the case id, so a click on a neighbouring row does not pass. */
 export function dispositionPhrase(status: Disposition, itemId: string): string {

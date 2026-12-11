@@ -70,4 +70,51 @@ const noCrossFeatureImport = {
   },
 };
 
-export const crossFeatureImportRules = { 'no-cross-feature-import': noCrossFeatureImport };
+// garden/entry-only-reexports: a customer feature's entry (apps/customer/src/features/<feature>/index.ts) holds only
+// `export { … } from './…'` (types too) or a type. The build treats the entry as free of side effects
+// (apps/customer/vite.config.ts, FEATURE_ENTRY), so a page importing one name through it loads only the file that name
+// comes from. A value the entry makes itself, a lazy loader included, puts the entry in the page: then every file it
+// re-exports that has side effects (a stylesheet, a copy file) loads with it (project-state#4570: the trade entry's
+// loadChartLibrary brought the copy bots, the buy card and the markets table into the desk's first download). An entry
+// under another name (`index.tsx`) is not treated so, and is named here too.
+const CUSTOMER_ENTRY = /\/apps\/customer\/src\/features\/[^/]+\/index\.([cm]?[jt]sx?)$/u;
+const ENTRY_FIX =
+  "a feature's entry only re-exports (`export { … } from './…'`) or exports a type: move this, a lazy loader too, into a file of the feature (as features/trade/loaders.ts) and re-export it from there";
+
+/** Whether a top-level statement of an entry is one it may hold. */
+function entryMayHold(node) {
+  if (node.type === 'ImportDeclaration') return node.importKind === 'type';
+  if (node.type !== 'ExportNamedDeclaration') return false;
+  if (node.source) return true;
+  const declaration = node.declaration;
+  if (!declaration) return node.exportKind === 'type';
+  return declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration';
+}
+
+const entryOnlyReexports = {
+  meta: { type: 'problem', docs: { description: "A customer feature's entry holds only re-exports and types." } },
+  create(context) {
+    const file = String(context.filename ?? context.getFilename())
+      .split('\\')
+      .join('/');
+    const entry = CUSTOMER_ENTRY.exec(file);
+    if (!entry) return {};
+    return {
+      Program(program) {
+        if (entry[1] !== 'ts') {
+          context.report({
+            node: program,
+            message: `name the entry index.ts: the build treats only index.ts as an entry (apps/customer/vite.config.ts, FEATURE_ENTRY)`,
+          });
+          return;
+        }
+        for (const node of program.body) if (!entryMayHold(node)) context.report({ node, message: ENTRY_FIX });
+      },
+    };
+  },
+};
+
+export const crossFeatureImportRules = {
+  'no-cross-feature-import': noCrossFeatureImport,
+  'entry-only-reexports': entryOnlyReexports,
+};

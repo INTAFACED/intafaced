@@ -10,9 +10,6 @@ use service_kit::time::Instant;
 
 use crate::loans::reads::csv_cell;
 
-/// `BOOK_STATEMENT_FORMATS`.
-pub const FORMATS: [&str; 4] = ["csv", "mt940", "camt053", "qif"];
-
 /// `BookLine`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookLine {

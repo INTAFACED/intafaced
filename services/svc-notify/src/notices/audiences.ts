@@ -36,7 +36,7 @@ export class AudienceUnavailableError extends Error {
 const reputationBody = z.object({ merchant: z.boolean().nullable() });
 
 /** P2P merchants, read from svc-p2p's internal reputation door. `merchant: null` (no programme wired) is not a member. */
-export function createP2pMerchantMembership(
+function createP2pMerchantMembership(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },

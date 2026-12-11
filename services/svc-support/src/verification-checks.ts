@@ -86,7 +86,7 @@ export interface CheckBook {
 }
 
 /** The value as compared: an email folds case, a uuid folds case, a client order id is kept as the customer has it. */
-export function normalizeCheckValue(kind: SupportVerificationCheckKind, value: string): string {
+function normalizeCheckValue(kind: SupportVerificationCheckKind, value: string): string {
   const v = value.trim();
   return kind === 'client_order_id' ? v : v.toLowerCase();
 }

@@ -10,7 +10,7 @@ import { restoreTreasuryCall, restoreWritesParked } from './treasury';
  */
 
 /** One approval is one stamp: running the same approved request again returns the first row (svc-ops' key and fingerprint). */
-export const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
+const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
 
 export interface StampAnswer {
   readonly service: string;
@@ -19,7 +19,7 @@ export interface StampAnswer {
   readonly recordedAt: string;
 }
 
-export function readStampAnswer(raw: unknown): StampAnswer | null {
+function readStampAnswer(raw: unknown): StampAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { service, kind, watermark, recordedAt } = raw as Record<string, unknown>;
   if (typeof service !== 'string' || typeof kind !== 'string' || typeof watermark !== 'string' || typeof recordedAt !== 'string')
@@ -27,12 +27,12 @@ export function readStampAnswer(raw: unknown): StampAnswer | null {
   return { service, kind, watermark, recordedAt };
 }
 
-export interface FinalizeAnswer {
+interface FinalizeAnswer {
   readonly restoreNo: string;
   readonly restored: boolean;
 }
 
-export function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
+function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { run, restored } = raw as Record<string, unknown>;
   if (!run || typeof run !== 'object' || typeof restored !== 'boolean') return null;
@@ -57,6 +57,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
     if (parked) return { ok: false, refusal: parked };
     if (request.kind === 'ops.restore.record') {
       const result = await restoreTreasuryCall(
+        ctx.session.userId,
         'restore.record',
         {
           service: request.service,
@@ -73,6 +74,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-ops answered and holds the svc-${a.service} stamp ${a.watermark}, recorded ${a.recordedAt}.` };
     }
     const result = await restoreTreasuryCall(
+      ctx.session.userId,
       'restore.finalize',
       { restoreNo: request.restoreNo, idempotencyKey: finalizeKey(request.restoreNo), ...ids },
       readFinalizeAnswer,

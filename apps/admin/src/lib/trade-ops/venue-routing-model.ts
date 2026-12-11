@@ -10,7 +10,7 @@ export interface AssetAmount {
   readonly amount: string;
 }
 
-export interface VenueRoutingRow {
+interface VenueRoutingRow {
   readonly venueId: string;
   readonly displayName: string | null;
   readonly test: boolean;

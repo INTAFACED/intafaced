@@ -1,79 +1,24 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { decimalSchema, signedDecimalSchema } from '../../shared/money';
+import { decimalSchema } from '../../shared/money';
 import { Button, Checkbox } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import { KitDetails } from './volt-action';
 import { KitRead, ScrollTable, Section } from './volt-parts';
 import { callAs } from '../../shared/api';
-import { ACADEMY_PAPER_DRILL } from '@intafaced/contracts/academy-paper-drill-procedures';
-const marketSchema = z.object({ id: z.string().min(1), symbol: z.string().min(1), paper: z.boolean(), quote: z.string().optional() });
-const seal = {
-  simulated: z.literal(true),
-  venue: z.literal('paper'),
-  realLedger: z.literal(false),
-  withdrawable: z.literal(false),
-  realMoney: z.literal(false),
-  disclaimer: z.string().min(1),
-};
-const refusal = z.object({
-  ok: z.literal(false),
-  reason: z.enum(['not_paper', 'no_market', 'unknown_step', 'bad_fill']),
-  message: z.string(),
-});
-const drill = z.discriminatedUnion('ok', [
-  z.object({
-    ok: z.literal(true),
-    ...seal,
-    marketId: z.string(),
-    symbol: z.string(),
-    steps: z.array(z.object({ id: z.string(), instruction: z.string() })),
-  }),
-  refusal,
-]);
-const valuation = z.object({
-  ...seal,
-  fillCount: z.number().int(),
-  boughtSize: decimalSchema,
-  soldSize: decimalSchema,
-  openSize: signedDecimalSchema,
-  averageBuyPrice: decimalSchema.nullable(),
-  averageSellPrice: decimalSchema.nullable(),
-  realisedPnl: signedDecimalSchema,
-  unrealisedPnl: signedDecimalSchema.nullable(),
-  totalPnl: signedDecimalSchema.nullable(),
-  markUnavailable: z.boolean(),
-});
-const result = z.discriminatedUnion('ok', [
-  z.object({
-    ok: z.literal(true),
-    ...seal,
-    result: z.object({
-      workbookSlug: z.string(),
-      marketId: z.string(),
-      symbol: z.string(),
-      status: z.enum(['active', 'complete', 'refused']),
-      stepCount: z.number().int(),
-      completedCount: z.number().int(),
-      remainingStepIds: z.array(z.string()),
-      ratio: z.string(),
-      complete: z.boolean(),
-      valuation,
-    }),
-  }),
-  refusal,
-]);
+import { ACADEMY_PAPER_DRILL, ACADEMY_PAPER_DRILL_RESULT } from '@intafaced/contracts/academy-paper-drill-procedures';
+import { marketSchema, drill, result } from '@intafaced/contracts/customer-more-workbook';
 export function Workbook({ slug }: { slug: string }) {
   const api = useApi(),
     { userId } = useSession();
   const [selected, setSelected] = useState(''),
     [steps, setSteps] = useState<string[]>([]),
     [fillIds, setFillIds] = useState<string[]>([]),
-    [request, setRequest] = useState<unknown | null>(null);
+    [request, setRequest] = useState<z.input<typeof ACADEMY_PAPER_DRILL_RESULT.input> | null>(null);
   const catalogue = useResource(
     (signal) =>
       api.rest(
@@ -121,16 +66,17 @@ export function Workbook({ slug }: { slug: string }) {
     ),
     reading = useResource(
       (signal) =>
-        request
-          ? api.query('academy', 'paperDrillResult', request, result, { signal })
-          : Promise.resolve({ ok: true as const, data: null }),
+        request ? callAs(api, ACADEMY_PAPER_DRILL_RESULT, request, result, { signal }) : Promise.resolve({ ok: true as const, data: null }),
       `workbook-result:${userId}:${JSON.stringify(request)}`,
     );
-  useEffect(() => {
+  const drillFor = JSON.stringify([selected, userId, slug]);
+  const [seenDrill, setSeenDrill] = useState(drillFor);
+  if (seenDrill !== drillFor) {
+    setSeenDrill(drillFor);
     setSteps([]);
     setFillIds([]);
     setRequest(null);
-  }, [selected, userId, slug]);
+  }
   return (
     <Section title={copyText('workbook.simulated.workbook.drill')} className="lt-stack">
       <KitRead resource={catalogue.resource} retry={catalogue.reload}>

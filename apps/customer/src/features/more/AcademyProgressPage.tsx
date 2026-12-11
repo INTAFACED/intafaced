@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { type AcademyPlanner, type AcademyProgressPage } from '@intafaced/contracts/academy-catalogue';
 import {
   ACADEMY_MY_PROGRESS,
@@ -22,12 +22,13 @@ import { pathLabel } from './academy-labels';
 import { AcademyRefusal } from './academy-refusal';
 import { KitGuardedButton as GuardedButton } from './academy-guarded';
 import { EmptyNote as EmptyState, Section as Panel, Waiting as Loading } from './volt-parts';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
 /** A decimal-string percentage with one decimal place, in the reader's number format (33,3 in French). */
-export const localPercent = (value: string, language: string, fixed = true) =>
-  new Intl.NumberFormat(language, { minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }).format(Number(value));
+const localPercent = (value: string, language: string, fixed = true) =>
+  numberFormatter({ minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }, language).format(Number(value));
 
 /** A share done, 0 to 100, as the kit's meter with its percent as words. */
 function ProgressMeter({ percent, label }: { percent: number; label: string }) {
@@ -39,7 +40,7 @@ function ProgressMeter({ percent, label }: { percent: number; label: string }) {
  * The grades table of each authored course (AC-progress-02): one row per assignment in outline order. A grade reads
  * "8 / 10"; one never handed in reads "Not attempted", never a zero, and counts toward no average. Pure.
  */
-export function CourseGradesView({ courses }: { courses: AcademyProgressPage['courseGrades'] }) {
+function CourseGradesView({ courses }: { courses: AcademyProgressPage['courseGrades'] }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   if (courses.length === 0) return <EmptyState title={t('cgEmpty')} />;
@@ -94,7 +95,7 @@ export function CourseGradesView({ courses }: { courses: AcademyProgressPage['co
  * The key that names one to-do add: the planner revision it was typed against and a hash of its text. Two devices on the
  * same revision adding different text get different keys; the same text sent again is the same add.
  */
-export function todoKey(revision: number, text: string): string {
+function todoKey(revision: number, text: string): string {
   let hash = 0x811c9dc5;
   for (const char of text.trim()) {
     hash ^= char.codePointAt(0)!;
@@ -126,7 +127,7 @@ export function AcademyCourseProgress() {
   return <ProgressPageView page={progress.resource.data} />;
 }
 
-export function ProgressPageView({ page }: { page: AcademyProgressPage }) {
+function ProgressPageView({ page }: { page: AcademyProgressPage }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   const pending = page.grades.rows.filter((row) => row.pending);
@@ -240,7 +241,7 @@ export type PlannerViewProps = {
 };
 
 /** The planner (AC-progress-02), pure: to-do items and a weekly goal. Every control says why when it is off. */
-export function PlannerView(props: PlannerViewProps) {
+function PlannerView(props: PlannerViewProps) {
   const { t } = copy.useCopy();
   const id = useId();
   const { planner } = props;
@@ -373,9 +374,12 @@ export function AcademyPlanner() {
   const last = useRef<AcademyPlanner | null>(null);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   if (planner.resource.status === 'ready') last.current = planner.resource.data;
-  useEffect(() => {
-    if (planner.resource.status === 'ready') setTicked({});
-  }, [planner.resource]);
+  const arrived = planner.resource.status === 'ready' ? planner.resource.data : null;
+  const [seenArrived, setSeenArrived] = useState(arrived);
+  if (arrived && arrived !== seenArrived) {
+    setSeenArrived(arrived);
+    setTicked({});
+  }
 
   // An add whose reply was lost: sending the same text again reuses its key, so Academy returns the stored item.
   const unsent = useRef<{ text: string; key: string } | null>(null);

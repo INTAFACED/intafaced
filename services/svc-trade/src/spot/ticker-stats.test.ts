@@ -12,6 +12,7 @@ import { presentTicker } from '../public-rest.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { buildSparkline, createTickerStatsReader, queryTickerStats, TICKER_WINDOW_MS } from './ticker-stats.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * ROLLING 24 h TICKER + HOURLY SPARKLINE, FROM REAL FILLS (PG-hard).
@@ -49,21 +50,11 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const SESSION = '99999999-9999-4999-8999-999999999999';
 const HOUR = 3_600_000;
 /** 12:30 UTC — mid-hour, so the current (partial) hour is 12:00. */
 const NOW = Date.parse('2026-10-13T12:30:00.000Z');
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('buildSparkline (pure)', () => {
   const p = (s: string) => amt(s);
@@ -121,12 +112,19 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     seq = 0;
-    trade = new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-    });
+    trade = new TradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+      },
+    );
     btc = await list('BTC/USDT', 'BTC');
     eth = await list('ETH/USDT', 'ETH');
     sol = await list('SOL/USDT', 'SOL');

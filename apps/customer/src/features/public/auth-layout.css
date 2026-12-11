@@ -1,0 +1,81 @@
+/*
+ * Sign-in and sign-up's one layout, "rail" (the owner's pick in the design round, 2 Dec): the desk. The stage is a
+ * rail at the start, its facts one per line; the form beside it at its reading width, the pair centred as one block.
+ * On a phone the rail follows the form. Every word, field and action keeps its order for a screen reader.
+ *
+ * It takes the redesign's desk grammar, set through the kit's own tokens on the page's wrapper (never a kit part
+ * restyled): the control's corner on panels and tiles, 2.25rem controls, the desk's type scale (the coin room's own
+ * sizes, in rem: no old token name) and tighter gaps, and
+ * the form's title row drawn as a panel head over a hairline. The selector names both the stage and the template so
+ * it outranks the kit's own auth-page rules (`[data-stage='start']` in packages/ui).
+ */
+
+/* ---- the desk's density ---- */
+.lt-page-grid[data-stage][data-template] {
+  --lit-radius-panel: var(--lit-radius-control);
+  --lit-radius-tile: var(--lit-radius-control);
+  --lit-gap-item: var(--if-space-2-5);
+  --lit-pad-panel: var(--if-space-5);
+  --lit-type-title-size: 1.2143rem;
+  --lit-type-heading-size: 0.9286rem;
+  --lit-type-body-size: 0.8571rem;
+  gap: var(--if-space-2);
+}
+.lt-page-grid[data-stage][data-template] .lt-auth-panel,
+.lt-page-grid[data-stage][data-template] .lt-auth-stage {
+  padding: var(--lit-pad-panel);
+  gap: var(--lit-gap-item);
+}
+.lt-page-grid[data-stage][data-template] .lt-auth-panel > header {
+  gap: var(--if-space-1);
+  margin-inline: calc(-1 * var(--lit-pad-panel));
+  padding-inline: var(--lit-pad-panel);
+  padding-block-end: var(--lit-gap-item);
+  border-block-end: 1px solid var(--lit-line);
+}
+.lt-page-grid[data-stage][data-template] .lt-display {
+  font-weight: var(--lit-type-hero-weight);
+  font-size: clamp(1.75rem, 2.2cqi, 2.5rem);
+}
+.lt-page-grid[data-stage][data-template] .lt-auth-stage .lt-tile-row[data-min] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--if-space-2);
+}
+
+/* The code sign-in is its own section of the form: a hairline head across the panel, as a desk panel's section has. */
+.lt-page-grid[data-stage][data-template] .lt-auth-panel section[aria-labelledby] {
+  margin-inline: calc(-1 * var(--lit-pad-panel));
+  padding-inline: var(--lit-pad-panel);
+  padding-block-start: var(--lit-gap-item);
+  border-block-start: 1px solid var(--lit-line);
+}
+/* A native select draws its own inner padding; at the desk's control height it keeps the inputs' height. */
+.lt-page-grid[data-stage][data-template] .lt-auth-panel select {
+  block-size: var(--lit-control-h);
+  padding-block: 0;
+}
+
+/* On a phone the ways to continue stack, so each keeps its words on one line. */
+@container lt-page (max-width: 40rem) {
+  .lt-page-grid[data-stage][data-template] .lt-auth-panel .lt-tile-row[data-min='narrow'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- the rail ---- */
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-stage][data-template] {
+    grid-template-columns: minmax(20rem, 26rem) minmax(0, 46rem);
+    justify-content: center;
+    align-items: stretch;
+  }
+  .lt-page-grid[data-stage][data-template] .lt-auth-stage {
+    justify-content: flex-start;
+  }
+  .lt-page-grid[data-stage][data-template] > .lt-page-col:first-child {
+    align-content: start;
+  }
+  .lt-page-grid[data-stage][data-template] .lt-auth-panel {
+    max-inline-size: none;
+  }
+}

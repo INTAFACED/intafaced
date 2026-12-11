@@ -1,0 +1,145 @@
+/*
+ * The spot desk: a working surface across the whole window, not a page column.
+ * Desk A (project-state design/new-look/futures-desk-2026-11-24): the chart and the book side by side, the ticket
+ * beside them in its own scroll, the orders under the chart. Only `--lit-*` roles and rem.
+ */
+
+/* The whole window: the desk keeps a slim gutter of its own instead of the page column. */
+:root :is(.if-app, .public-shell) > main .xd .lt-room:not(.lt-room .lt-room) {
+  max-inline-size: none;
+  padding-inline: 0.75rem;
+  padding-block-start: 0.5rem;
+}
+.xd .lt-desk {
+  gap: 0.5rem;
+  --lit-pad-panel: 0.875rem;
+  --lit-gap-item: 0.5rem;
+}
+
+/* A computer: the instrument strip and the market (chart beside book and tape) on the left, the orders under them, and
+   the ticket down the right at its full height: it never scrolls on its own, so nothing is drawn over its fields. */
+@container room (min-width: 1024px) {
+  .xd .lt-desk[data-desk='pro']:not([data-arranged]) {
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'instrument ticket'
+      'chart ticket'
+      'orders ticket';
+    align-items: start;
+  }
+}
+
+/* The market: the chart takes what the book leaves; the book and the tape share one column beside it. */
+.xd-market-split {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container room (min-width: 1024px) {
+  .xd-market-split {
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+  }
+  .xd-market-split .lt-canvas {
+    min-block-size: 30rem;
+  }
+  .xd-book-tape {
+    max-block-size: 36rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+/* A wide screen: the book and the tape side by side, both always in view. */
+@container room (min-width: 2000px) {
+  .xd-market-split {
+    grid-template-columns: minmax(0, 1fr) 36rem;
+  }
+  .xd-market-split .lt-canvas {
+    min-block-size: 40rem;
+  }
+  .xd-book-tape {
+    max-block-size: none;
+  }
+}
+
+/* The ticker as one dense strip of figures. */
+.xd [data-testid='venue-ticker'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+}
+.xd [data-testid='venue-ticker'] dd {
+  font-family: var(--lit-font-figure);
+  font-variant-numeric: tabular-nums;
+}
+.xd [data-testid='dk-ticker'] {
+  padding-inline: 0.25rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.xd [data-testid='venue-market'] > h2 {
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+
+/* Under the market: the orders, and the venue account beside them on a computer. */
+.xd-under {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@container room (min-width: 2000px) {
+  .xd-under {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+}
+/* A wide screen: the buy and the sell side by side in the ticket. */
+@container room (min-width: 2000px) {
+  .xd .lt-desk[data-desk='pro'] {
+    grid-template-columns: minmax(0, 1fr) 40rem;
+  }
+  .xd [data-testid='dk-order'] [role='tabpanel'] > .lt-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* The full exchange desk (the book, the tape and the markets list as their own regions): the chart and the book side by
+   side, the tape under the book, the ticket down the right, the orders under them; the markets list joins on a wide
+   screen and is one click away (the pair picker) below that. */
+@container room (min-width: 1024px) {
+  .xd .lt-desk[data-desk='pro']:not([data-arranged]):has(> [data-region='book']) {
+    grid-template-columns: 15rem minmax(0, 1fr) 18rem 22.5rem;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      'pairs instrument instrument ticket'
+      'pairs chart book ticket'
+      'pairs chart tape ticket'
+      'pairs orders orders ticket';
+  }
+}
+@container room (min-width: 2000px) {
+  .xd .lt-desk[data-desk='pro']:not([data-arranged]):has(> [data-region='book']) {
+    grid-template-columns: 17.5rem minmax(0, 1fr) 20rem 20rem 26rem;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'pairs instrument instrument instrument ticket'
+      'pairs chart book tape ticket'
+      'pairs orders orders orders ticket';
+  }
+}
+
+/* One surface per region: a panel inside a region (the region is already framed) loses its own frame, so the desk reads as a few calm surfaces,
+   not cards inside cards. */
+.xd .lt-desk > .lt-region .lt-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.xd .lt-desk > [data-region='instrument'] > .lt-panel,
+.xd .lt-desk > [data-region='instrument'] .lt-stack-tight {
+  gap: 0.25rem;
+}

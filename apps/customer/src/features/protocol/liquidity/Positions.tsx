@@ -25,7 +25,7 @@ const SHARE_DECIMALS = 18;
 
 /** A position's id in its path: `<pool>:<account>`, both addresses. */
 export const positionPath = (pool: string, account: string) => `/dex/positions/${pool.toLowerCase()}:${account.toLowerCase()}`;
-export function parsePositionId(id: string): { pool: string; account: string } | null {
+function parsePositionId(id: string): { pool: string; account: string } | null {
   const [pool, account, ...rest] = id.split(':');
   return rest.length === 0 && pool && account && ADDRESS.test(pool) && ADDRESS.test(account) ? { pool, account } : null;
 }

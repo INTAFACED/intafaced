@@ -6,7 +6,7 @@ import { sealFromRow, sealSnapshot } from './governance-vote.js';
 import { TokenError, type ProposalKind, type ProposalRecord, type ProposalStatus } from './token-service.js';
 
 /** The only governance space. Further spaces are not this slice. */
-export const GOVERNANCE_SPACE_ID = 'ifc';
+const GOVERNANCE_SPACE_ID = 'ifc';
 
 const HANDLE_MAX = 200;
 
@@ -136,7 +136,7 @@ function gateFromParts(input: {
 }
 
 /** Env is used only when the stored row has not been published. Blank is unset. */
-export function proposerGateFromEnv(env: {
+function proposerGateFromEnv(env: {
   TOKEN_PROPOSER_RULE?: string;
   TOKEN_PROPOSAL_LIMIT?: string;
 }): { ok: true; gate: ProposerGate } | { ok: false; code: 'token.proposer_rule_unset' | 'token.proposal_limit_unset' } {
@@ -213,10 +213,7 @@ async function loadGate(
   return proposerGateFromEnv(process.env);
 }
 
-export function decideProposer(
-  gate: ProposerGate,
-  input: { userId: string; staked: Amount; asAdmin: boolean; existing: number },
-): ProposalAccess {
+function decideProposer(gate: ProposerGate, input: { userId: string; staked: Amount; asAdmin: boolean; existing: number }): ProposalAccess {
   const minStake = gate.kind === 'stake' && gate.minStake != null ? formatAmount(gate.minStake) : null;
   if (!input.asAdmin) {
     if (gate.kind === 'stake') {
@@ -319,14 +316,14 @@ const COUNTS_JOIN = `
   ) c ON c.proposal_id = p.id
 `;
 
-export function proposalSearchPattern(q: string | undefined): string | null {
+function proposalSearchPattern(q: string | undefined): string | null {
   if (q === undefined) return null;
   const trimmed = q.trim();
   if (trimmed === '') return null;
   return `%${trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-export function normalizeProposalTitle(title: string | undefined): string | null {
+function normalizeProposalTitle(title: string | undefined): string | null {
   if (title === undefined) return null;
   const trimmed = title.trim();
   if (trimmed === '') throw new TokenError('Proposal title is empty', 'token.proposal_title_invalid');
@@ -455,7 +452,9 @@ export async function editGovernanceDraft(
   sql: Sql,
   input: {
     proposalId: string;
+    /** The caller: the draft's author, or an operator when `asAdmin`. Recorded as the editor of the new revision. */
     authorId: string;
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;
@@ -479,7 +478,8 @@ export async function editGovernanceDraft(
       `;
       const row = rows[0];
       if (!row) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
-      if (row.author_id !== input.authorId) throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
+      if (row.author_id !== input.authorId && input.asAdmin !== true)
+        throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
       if (row.status !== 'draft') throw new TokenError('That proposal can no longer be edited', 'token.proposal_not_editable');
 
       const nextTitle = title === undefined ? (row.title ?? null) : title;
@@ -520,6 +520,10 @@ export async function editGovernanceDraft(
       if (!saved) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
       const loaded = await loadProposalRow(tx, saved.id);
       if (!loaded) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
+      await tx`
+        INSERT INTO token.proposal_edits (proposal_id, revision, editor_id)
+        VALUES (${loaded.id}, ${loaded.revision}, ${input.authorId})
+      `;
       return loaded;
     },
     { isolation: 'read committed', maxAttempts: 5 },

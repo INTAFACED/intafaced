@@ -259,6 +259,12 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
     };
     // A frozen or locked account sends nothing out, a move asked again included: read before anything is kept or moved.
     assert_security_lock_open(d.t.w.lock.as_ref(), user_id, "a move to your wallet")?;
+    crate::kyc_gates::assert_capability_active(
+        d.t.w.kyc_gates.as_deref(),
+        user_id,
+        "transfer_crypto",
+        "a move to your wallet",
+    )?;
     let same = |r: &Row| {
         r.user_id == user_id && r.asset_id == asset_id && r.amount == amount && r.wallet == wallet
     };

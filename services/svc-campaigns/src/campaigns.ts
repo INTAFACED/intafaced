@@ -314,6 +314,9 @@ export function effectiveState(row: Pick<CampaignRow, 'state' | 'starts_at' | 'e
 
 const isParked = (type: CampaignType) => (PARKED_CAMPAIGN_TYPES as readonly string[]).includes(type);
 
+/** Whether a campaign pays from a budget. A fee-saver coupon campaign and a trial pass move no value, so they have none. */
+const budgetRequired = (row: CampaignRow) => !(row.type === 'voucher' && Boolean(row.vouchers?.feeSaver)) && row.type !== 'trial_pass';
+
 /**
  * The activation gate (ENGINE LC-3): every blank by name, in order. Called by `submit` and `activate`, never a screen.
  * A `listed` campaign with a blank region list refuses `campaigns.region_list_unset`: the list is a compliance value.
@@ -327,7 +330,7 @@ export function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate[
   // is asked for; its terms are its vouchers' discount and orders, which the definition cannot leave blank.
   const feeSaver = row.type === 'voucher' && Boolean(row.vouchers?.feeSaver);
   // A trial pass moves no value either: it grants a fee tier for a span, so it has no budget.
-  if (!feeSaver && row.type !== 'trial_pass' && (!row.budget_asset || row.budget_limit === null))
+  if (budgetRequired(row) && (!row.budget_asset || row.budget_limit === null))
     missing.push({ code: 'campaigns.budget_unset', field: 'budget' });
   if (!row.participation) missing.push({ code: 'campaigns.rules_unset', field: 'participation' });
   else if (row.participation.regionScope === 'listed' && !row.participation.restrictedRegions?.length) {
@@ -594,7 +597,9 @@ function toView(
 ): CampaignView | null {
   const c = toCampaign(r, timeZone, now);
   if (!(CUSTOMER_STATES as readonly string[]).includes(c.state)) return null;
-  if (!c.startsAt || !c.endsAt || !c.budget || !c.participation) return null;
+  if (!c.startsAt || !c.endsAt || !c.participation) return null;
+  // A campaign that pays needs its budget to be shown; one that pays nothing (the gate's own exemptions) has none.
+  if (!c.budget && budgetRequired(r)) return null;
   return {
     id: c.id,
     name: c.name,
@@ -1205,8 +1210,6 @@ export class CampaignService {
     this.timeZone = options.timeZone;
   }
 
-  // ── Operator (campaigns:ops) ────────────────────────────────────────────────
-
   /**
    * A new draft. The business name is the key: the same creator sending the same name again while it is still their
    * draft gets that draft back (a lost reply); anyone else, or a name in use past draft, refuses `campaign.name_taken`.
@@ -1509,8 +1512,6 @@ export class CampaignService {
     });
   }
 
-  // ── Rule library (CM-eligibility-rules-02, ENGINE EL-4) ─────────────────────────────────────────────────────
-
   /** Tries a tree on a TEST fixture account. Reads no account and stores nothing. */
   testRule(input: { tree: RuleGroup; fixture: string }): RuleTestResult {
     return tryRule(input.tree, input.fixture, this.ruleLimits());
@@ -1565,8 +1566,6 @@ export class CampaignService {
     }
   }
 
-  // ── Vouchers (CM-vouchers-coupons-01, CM-campaign-types-01 T-3) ──────────────────────────────────────────────
-
   /**
    * Issues (publishes) one voucher of a voucher campaign under its live revision, with that revision's reward as its face
    * value. The campaign row is read under a share lock, so an approval of the next revision waits for the issue and the
@@ -1599,12 +1598,13 @@ export class CampaignService {
           ${face.asset}, ${face.amount}, ${kindColumns.kind}, ${kindColumns.fee_discount_bps}, ${kindColumns.fee_rebate_bps},
           ${kindColumns.fee_rebate_delay_seconds}, ${input.actor},
           ${row.vouchers?.claimBy ?? null}, ${row.vouchers?.useBy ?? null})
-        ON CONFLICT (issue_key) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING *`,
       );
       if (!made) {
         const [raced] = VoucherRow.array().parse(await tx`SELECT * FROM campaigns.vouchers WHERE issue_key = ${key}`);
-        return toVoucher(raced!);
+        if (raced) return toVoucher(raced);
+        throw new CampaignsError('campaigns.voucher_code_taken', 'This campaign already holds this code in a batch');
       }
       await audit(tx, input.actor, 'campaign.voucher.issue', row.id, { voucher: made.id, code, revision: made.revision });
       return toVoucher(made);
@@ -1730,8 +1730,6 @@ export class CampaignService {
       })),
     };
   }
-
-  // ── Customer (own account only; the account comes from the principal) ─────
 
   /** Customer reads and joins show times in the platform time zone: blank refuses by name, never an empty list. */
   private customerZone(): string {

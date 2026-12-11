@@ -44,17 +44,6 @@ export function bindMatchingCloseS2s(s2s: { signer: ServiceSigner; mode: Service
   boundS2s = s2s;
 }
 
-export async function closePositionOnMatching(
-  matching: MatchingClient,
-  marketId: string,
-  request: MatchingCloseRequest,
-): Promise<EngineSubmitResult> {
-  if (hasClosePosition(matching)) {
-    return matching.closePosition(marketId, request);
-  }
-  return postClosePosition(env.MATCHING_URL, env.INTERNAL_SERVICE_SECRET, marketId, request, boundS2s);
-}
-
 /**
  * The account's signed net on this book, read before a close is sized and held (#4591): positive long, negative short.
  * The engine owns the net; trade never derives it from its own rows.
@@ -84,17 +73,17 @@ export async function getNetPosition(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
   }
   let body: { qty?: unknown };
   try {
     body = (await response.json()) as { qty?: unknown };
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON`, undefined, (err as Error).message);
   }
   if (typeof body.qty !== 'string') throw new MatchingUnavailableError(`svc-matching ${path} returned no position qty`);
   try {
@@ -130,11 +119,11 @@ export async function postClosePosition(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
   }
   return (await response.json()) as EngineSubmitResult;
 }

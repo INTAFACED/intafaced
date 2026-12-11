@@ -84,7 +84,7 @@ export async function proveEmail(email: string, claims: Claims, waitMs = 15_000)
   await identityCall('auth.confirmEmail', { token }, null);
 }
 
-export class IdentityRefusal extends Error {
+class IdentityRefusal extends Error {
   constructor(
     readonly procedure: string,
     readonly status: number,

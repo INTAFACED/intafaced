@@ -8,7 +8,7 @@ import { isActiveMerchant, type MerchantStatus } from './merchant-programme.js';
  * shipped the membership record; this is the first thing membership BUYS, and
  * it is what makes the badge more than decoration.
  *
- * ── WHY THE DEFAULT IS NO LIMIT ──────────────────────────────────────────
+ * ── WHY THE DEFAULT IS NO LIMIT
  *
  * The numbers are open product law. The spec's own §5 asks "badge tiers and
  * numeric limits — product law?" and the research pack forbids inventing them.
@@ -25,7 +25,7 @@ import { isActiveMerchant, type MerchantStatus } from './merchant-programme.js';
  * refuse-first probe. When an operator sets a figure it takes effect
  * immediately and only `approved` standing earns the merchant slot.
  *
- * ── WHY A CAP AT ALL ─────────────────────────────────────────────────────
+ * ── WHY A CAP AT ALL
  *
  * A P2P offer is a promise to complete a trade of that size. An account with no
  * record promising a very large one is the shape of most exit scams: the offer
@@ -60,7 +60,7 @@ export const NO_OFFER_LIMITS: OfferLimitPolicy = Object.freeze({
   merchantMode: 'unset',
 });
 
-export function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
+function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
   if (mode) return mode;
   return amount === null ? 'unset' : 'capped';
 }
@@ -112,7 +112,7 @@ function bandFromEnv(raw: string | undefined): { mode: OfferLimitMode; maxAmount
  * That is the whole point of suspension being reversible in Stage 1 — it has to
  * actually take something away.
  */
-export function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
+function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
   if (status !== null && isActiveMerchant(status)) return policy.merchantMaxAmount;
   return policy.standardMaxAmount;
 }
