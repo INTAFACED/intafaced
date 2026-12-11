@@ -34,7 +34,7 @@ export interface VenueCostStore {
 
 export const costFingerprint = (body: unknown): string => createHash('sha256').update(JSON.stringify(body)).digest('hex');
 
-export const venueCostKey = (period: string, category: string, version: number): string => `venue-cost:${period}:${category}:${version}`;
+const venueCostKey = (period: string, category: string, version: number): string => `venue-cost:${period}:${category}:${version}`;
 
 const conflict = () => new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different request');
 

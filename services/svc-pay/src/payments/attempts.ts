@@ -6,7 +6,7 @@
  * `mapsTo` is the fixed map used only while the payment is still at the attempt
  * (pending stays created, authorized stays authorized, a decline is failed).
  */
-export const ATTEMPT_STATUS_MAP = {
+const ATTEMPT_STATUS_MAP = {
   pending: 'created',
   authorized: 'authorized',
   failed: 'failed',

@@ -6,7 +6,7 @@ import { readImageByteRule } from '../catalog/image-rules.js';
  * save, in bytes. Blank means no size is published, and every logo refuses `pay.checkout_logo_rules_unset`; a brand
  * colour can still be saved. Never a guessed default.
  */
-export const CHECKOUT_LOGO_MAX_BYTES_ENV = 'PAY_CHECKOUT_LOGO_MAX_BYTES';
+const CHECKOUT_LOGO_MAX_BYTES_ENV = 'PAY_CHECKOUT_LOGO_MAX_BYTES';
 
 export interface CheckoutLogoRule {
   readonly maxBytes: number | null;

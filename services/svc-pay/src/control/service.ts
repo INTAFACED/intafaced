@@ -64,7 +64,7 @@ function ruleToContract(rule: PricingRule) {
   };
 }
 
-export function ruleToView(rule: PricingRule, createdAt: Date) {
+function ruleToView(rule: PricingRule, createdAt: Date) {
   return {
     ...ruleToContract(rule),
     minFee: rule.minFee === null ? null : fmt(rule.minFee),

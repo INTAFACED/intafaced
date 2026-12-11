@@ -4,7 +4,7 @@ import { idempotencyConflict } from '../studio/keys.js';
 import { decodeListCursor, encodeListCursor } from '../studio/keys.js';
 import { assertResultFits, assertRunResultCap } from './limit.js';
 import type { BeginRun, ClaimInput, FinishRun, RunRepository } from './repository.js';
-import type { ClaimRow, PaperSettings, RunCounts, RunKind, StoredPaperRun, StoredRun } from './types.js';
+import type { ClaimRow, PaperSettings, RunCounts, StoredPaperRun, StoredRun } from './types.js';
 import type { QuotaGate } from '../quota/quota.js';
 
 interface MemoryRun extends StoredRun {
@@ -265,8 +265,4 @@ export function createMemoryRunRepository(cap: number | null | undefined, quota?
       return structuredClone(row);
     },
   };
-}
-
-export function isRunKind(value: string | null | undefined): value is RunKind {
-  return value === 'backtest' || value === 'sandbox' || value === 'paper';
 }

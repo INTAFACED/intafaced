@@ -13,7 +13,7 @@ import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { securityLockHolds } from './security-lock.js';
 
 /** The services allowed to check a signature against an account's wallets. */
-export const WALLET_SIGNATURE_READERS: ReadonlySet<string> = new Set(['svc-token']);
+const WALLET_SIGNATURE_READERS: ReadonlySet<string> = new Set(['svc-token']);
 
 /** What the check needs to know of an account: whether it may act, and its linked wallets (lower-case). */
 export interface SigningAccount {

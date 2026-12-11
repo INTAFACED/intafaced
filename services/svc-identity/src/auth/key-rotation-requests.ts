@@ -135,8 +135,8 @@ export async function approveByPerson(
   return result;
 }
 
-export const ROTATION_REQUEST_PATH = '/internal/api-key-rotation/request';
-export const ROTATION_APPROVE_BY_KEY_PATH = '/internal/api-key-rotation/approve-by-key';
+const ROTATION_REQUEST_PATH = '/internal/api-key-rotation/request';
+const ROTATION_APPROVE_BY_KEY_PATH = '/internal/api-key-rotation/approve-by-key';
 /** The one service a key's program reaches identity through for its rotation (svc-trade's REST door). */
 const ROTATION_CALLER = 'svc-trade';
 const MAX_REQUEST_OVERLAP_SECONDS = 7 * 86_400;

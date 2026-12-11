@@ -29,10 +29,6 @@ export type MatchingClientWithClose = MatchingClient & {
   netPosition(marketId: string, accountId: string): Promise<Amount>;
 };
 
-export function hasClosePosition(matching: MatchingClient): matching is MatchingClientWithClose {
-  return typeof (matching as MatchingClientWithClose).closePosition === 'function';
-}
-
 function hasNetPosition(matching: MatchingClient): matching is MatchingClient & Pick<MatchingClientWithClose, 'netPosition'> {
   return typeof (matching as MatchingClientWithClose).netPosition === 'function';
 }

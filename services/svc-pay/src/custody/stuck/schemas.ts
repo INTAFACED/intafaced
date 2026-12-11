@@ -15,7 +15,7 @@ const decimal = z
   .regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places')
   .refine((v) => /[1-9]/.test(v), 'must be above zero');
 
-export const STUCK_KINDS = ['boost', 'replace', 'drop'] as const;
+const STUCK_KINDS = ['boost', 'replace', 'drop'] as const;
 export type StuckKind = (typeof STUCK_KINDS)[number];
 
 export const linkInputSchema = z.object({ withdrawalId: id, walletId, nonce: nonce.optional() }).strict();
@@ -38,7 +38,7 @@ export const thresholdViewSchema = z.object({
 });
 
 export const queueInputSchema = z.object({ walletId }).strict();
-export const queueItemSchema = z.object({
+const queueItemSchema = z.object({
   withdrawalId: id,
   nonce: z.number().int().nullable(),
   ageSeconds: z.number().int(),
@@ -88,7 +88,7 @@ export const actionInputSchema = z
   });
 export type ActionInput = z.infer<typeof actionInputSchema>;
 
-export const ACTION_STATUSES = ['intent', 'submitted', 'failed', 'replaced', 'dropped', 'original_mined'] as const;
+const ACTION_STATUSES = ['intent', 'submitted', 'failed', 'replaced', 'dropped', 'original_mined'] as const;
 export const actionViewSchema = z.object({
   id,
   actionKey: z.string(),

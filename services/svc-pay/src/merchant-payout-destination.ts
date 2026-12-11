@@ -26,7 +26,7 @@ import { assertPayoutDestinationKind, DestinationKindError } from './payout-dest
  * Settlement payout never calls a writer.
  */
 
-export const PAY_PAYOUT_DESTINATION_MISSING = 'pay.payout_destination_missing' as const;
+const PAY_PAYOUT_DESTINATION_MISSING = 'pay.payout_destination_missing' as const;
 
 export class PayoutDestinationMissingError extends Error {
   readonly code = PAY_PAYOUT_DESTINATION_MISSING;
@@ -36,8 +36,8 @@ export class PayoutDestinationMissingError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_UNVERIFIED = 'pay.payout_destination_unverified' as const;
-export const PAY_PAYOUT_DESTINATION_HELD = 'pay.payout_destination_held' as const;
+const PAY_PAYOUT_DESTINATION_UNVERIFIED = 'pay.payout_destination_unverified' as const;
+const PAY_PAYOUT_DESTINATION_HELD = 'pay.payout_destination_held' as const;
 
 /** The rail's destination is saved but not verified with a step-up. Nothing is paid to it. */
 export class PayoutDestinationUnverifiedError extends Error {
@@ -61,7 +61,7 @@ export class PayoutDestinationHeldError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_IN_FLIGHT = 'pay.payout_destination_in_flight' as const;
+const PAY_PAYOUT_DESTINATION_IN_FLIGHT = 'pay.payout_destination_in_flight' as const;
 
 /** An unverified row is not replaced while a payout that still names it has not finished (the same rule as remove). */
 export class PayoutDestinationInFlightError extends Error {
@@ -72,7 +72,7 @@ export class PayoutDestinationInFlightError extends Error {
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_CONFLICT = 'pay.payout_destination_conflict' as const;
+const PAY_PAYOUT_DESTINATION_CONFLICT = 'pay.payout_destination_conflict' as const;
 
 /** Two first saves on one rail raced; the row the other one wrote stands, and this one is refused. */
 export class PayoutDestinationConflictError extends Error {
@@ -93,8 +93,8 @@ async function insertOnce(merchantId: string, railId: string, insert: () => Prom
   }
 }
 
-export const PAY_PAYOUT_DESTINATION_NOT_FOUND = 'pay.payout_destination_not_found' as const;
-export const PAY_PAYOUT_DESTINATION_NOT_HELD = 'pay.payout_destination_not_held' as const;
+const PAY_PAYOUT_DESTINATION_NOT_FOUND = 'pay.payout_destination_not_found' as const;
+const PAY_PAYOUT_DESTINATION_NOT_HELD = 'pay.payout_destination_not_held' as const;
 
 /** No destination with this id for this merchant. The same answer as a foreign id. */
 export class PayoutDestinationNotFoundError extends Error {

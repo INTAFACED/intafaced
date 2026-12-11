@@ -19,7 +19,7 @@ import {
   type RecoveryRedeemCode,
 } from './recovery-redeem.js';
 
-export class RedeemRecoveryRotateError extends Error {
+class RedeemRecoveryRotateError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -31,7 +31,7 @@ export class RedeemRecoveryRotateError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRotateError(message, code);
 
-export function recoveryCodeRotatesApiKey(code: unknown): void {
+function recoveryCodeRotatesApiKey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

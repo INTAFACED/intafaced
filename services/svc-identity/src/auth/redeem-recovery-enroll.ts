@@ -12,7 +12,7 @@ import type { StoredPasskey } from './enroll-passkey.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoveryEnrollError extends Error {
+class RedeemRecoveryEnrollError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -24,7 +24,7 @@ export class RedeemRecoveryEnrollError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryEnrollError(message, code);
 
-export function recoveryCodeEnrollsPasskey(code: unknown): void {
+function recoveryCodeEnrollsPasskey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

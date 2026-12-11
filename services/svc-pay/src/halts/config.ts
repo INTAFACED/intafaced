@@ -16,8 +16,8 @@ export interface PayHaltAutoTripConfig {
   readonly railFailures: number | null;
 }
 
-export const PAY_HALT_AUTOTRIP_ENV = 'PAY_HALT_AUTOTRIP_FAILURES';
-export const PAY_HALT_AUTOTRIP_RAIL_ENV = 'PAY_HALT_AUTOTRIP_RAIL_FAILURES';
+const PAY_HALT_AUTOTRIP_ENV = 'PAY_HALT_AUTOTRIP_FAILURES';
+const PAY_HALT_AUTOTRIP_RAIL_ENV = 'PAY_HALT_AUTOTRIP_RAIL_FAILURES';
 
 export function loadHaltAutoTripConfig(env: Record<string, string | undefined>): PayHaltAutoTripConfig {
   const parsed = parseOwnerIntegerEnv(env[PAY_HALT_AUTOTRIP_ENV]);

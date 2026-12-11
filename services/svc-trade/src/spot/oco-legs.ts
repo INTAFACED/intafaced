@@ -14,9 +14,3 @@ export function ocoLegParent(id: string): string | null {
 export function settlementOrderId(id: string): string {
   return ocoLegParent(id) ?? id;
 }
-
-/** The other leg of the pair. */
-export function ocoOtherLeg(legId: string): string | null {
-  const m = LEG_SUFFIX.exec(legId);
-  return m ? `${m[1]}:${m[2] === 'tp' ? 'sl' : 'tp'}` : null;
-}

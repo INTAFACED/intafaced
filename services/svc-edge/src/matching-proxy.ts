@@ -23,7 +23,7 @@ import { statusForAuthError } from './admin-api.js';
 import { MATCHING_OPERATOR_EDGE_PATHS } from './routes.js';
 import type { EdgeS2s } from './s2s.js';
 
-export const MATCHING_SERVICE_NAME = 'svc-edge' as const;
+const MATCHING_SERVICE_NAME = 'svc-edge' as const;
 
 export type MatchingControlResult =
   | { readonly kind: 'answered'; readonly status: number; readonly body: unknown }
@@ -50,7 +50,7 @@ export interface MatchingApprovalRow {
 
 export type MatchingApprovalRead = (approvalId: string, bearer: string) => Promise<MatchingApprovalRow>;
 
-export class MatchingApprovalUnavailable extends Error {
+class MatchingApprovalUnavailable extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MatchingApprovalUnavailable';
@@ -679,7 +679,7 @@ function operationReading(v: unknown): Record<string, unknown> | null {
  * The engine's health fields beyond the three the halt check needs, each passed on only when it is the right shape. An
  * operation's reading that is not the right shape is left out on its own, so the rest still show.
  */
-export function optionalHealthFields(rec: Record<string, unknown> | null): Record<string, unknown> {
+function optionalHealthFields(rec: Record<string, unknown> | null): Record<string, unknown> {
   if (!rec) return {};
   const out: Record<string, unknown> = {};
   if (isCount(rec.markets)) out.markets = rec.markets;

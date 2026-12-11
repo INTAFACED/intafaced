@@ -44,8 +44,8 @@ export interface FuturesContractsDeps {
   readonly now: () => Date;
 }
 
-export const NO_SCHEDULE_PUBLISHED = 'no_schedule_published' as const;
-export const TENOR_LABELS = ['weekly', 'monthly', 'quarterly'] as const;
+const NO_SCHEDULE_PUBLISHED = 'no_schedule_published' as const;
+const TENOR_LABELS = ['weekly', 'monthly', 'quarterly'] as const;
 export type TenorLabel = (typeof TENOR_LABELS)[number];
 
 export interface TenorRow {

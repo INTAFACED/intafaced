@@ -26,7 +26,7 @@ const DATE_BASIS = {
 } as const satisfies Record<PayExportKind, 'created' | 'occurred' | 'opened' | 'recorded' | 'none'>;
 
 /** Only CSV is generated today. PDF and Excel are not offered until built. */
-export const REPORT_FORMATS = ['csv'] as const;
+const REPORT_FORMATS = ['csv'] as const;
 
 const unknownZone = () => new MerchantOpsError('pay.export_time_zone_unknown', 'bad_request');
 const badPeriod = () => new MerchantOpsError('pay.export_filter_invalid', 'bad_request');

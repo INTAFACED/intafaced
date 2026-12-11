@@ -33,13 +33,13 @@ import { claimFlow, HeldPurchases, MARKET_PURCHASE_ALREADY_HELD, type PurchaseHo
 export type { PurchaseFlow, PurchaseRecord, PurchaseStatus } from './purchase-record.js';
 
 /** Public `listings` page size unpublished. Blank is not 50. */
-export const MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET = 'market.public_listings_list_limit_unset' as const;
+const MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET = 'market.public_listings_list_limit_unset' as const;
 
 /** Owner `myListings` page size unpublished. Blank is not 50. */
-export const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limit_unset' as const;
+const MARKET_MY_LISTINGS_LIST_LIMIT_UNSET = 'market.my_listings_list_limit_unset' as const;
 
 /** Owner `myPurchases` page size unpublished. Blank is not 50. */
-export const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
+const MARKET_MY_PURCHASES_LIST_LIMIT_UNSET = 'market.my_purchases_list_limit_unset' as const;
 
 /** Owner-published public-listings page size. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertPublicListingsListLimit(limit: number | undefined): number {
@@ -151,17 +151,17 @@ function listingReviewReason(row: { status: ListingStatus; review_reason?: strin
   return null;
 }
 
-export const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
-export const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
-export const MARKET_LISTINGS_CURSOR_INVALID = 'market.listings_cursor_invalid' as const;
-export const MARKET_LISTING_TAKEN_DOWN = 'market.listing_taken_down' as const;
-export const MARKET_TAKEDOWN_REASON_SHORT = 'market.takedown_reason_short' as const;
-export const MARKET_TAKEDOWN_APPROVAL_MISMATCH = 'market.takedown_approval_mismatch' as const;
-export const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
-export const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
-export const MARKET_EARNINGS_WINDOW_UNSET = 'market.earnings_window_unset' as const;
-export const MARKET_EARNINGS_VENDOR_REQUIRED = 'market.earnings_vendor_required' as const;
-export const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
+const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
+const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
+const MARKET_LISTINGS_CURSOR_INVALID = 'market.listings_cursor_invalid' as const;
+const MARKET_LISTING_TAKEN_DOWN = 'market.listing_taken_down' as const;
+const MARKET_TAKEDOWN_REASON_SHORT = 'market.takedown_reason_short' as const;
+const MARKET_TAKEDOWN_APPROVAL_MISMATCH = 'market.takedown_approval_mismatch' as const;
+const MARKET_CLIENT_REQUEST_ID_REQUIRED = 'market.client_request_id_required' as const;
+const MARKET_IDEMPOTENCY_CONFLICT = 'market.idempotency_conflict' as const;
+const MARKET_EARNINGS_WINDOW_UNSET = 'market.earnings_window_unset' as const;
+const MARKET_EARNINGS_VENDOR_REQUIRED = 'market.earnings_vendor_required' as const;
+const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
 
 const LISTING_SORTS: readonly ListingSort[] = ['newest', 'priceAsc', 'priceDesc', 'title'];
 const CATALOGUE_BATCH = 64;

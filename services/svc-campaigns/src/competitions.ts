@@ -34,7 +34,7 @@ import { drawnOf } from './tasks.js';
 type Sql = postgres.Sql;
 
 /** One period per competition: the campaign's own time frame. */
-export const COMPETITION_PERIOD = '1';
+const COMPETITION_PERIOD = '1';
 /** How long after the close a period waits before it is settled, so a fill the venue reports late still counts. */
 const SETTLE_AFTER_MS = 15_000;
 /** The most standings one board lists. */

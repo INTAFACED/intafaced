@@ -69,11 +69,11 @@ interface Host {
   readonly $host: 'market' | 'oms' | 'book' | 'console';
 }
 
-export function assertIsolateWired(wired: boolean): void {
+function assertIsolateWired(wired: boolean): void {
   if (!wired) throw new QuantError(QUANT_SANDBOX_UNWIRED, 'strategy isolate is not wired');
 }
 
-export function scanEscape(source: string): void {
+function scanEscape(source: string): void {
   if (FORBIDDEN.test(source)) {
     throw new QuantError(QUANT_SANDBOX_ESCAPE, 'user code may not reach the network or the host runtime');
   }

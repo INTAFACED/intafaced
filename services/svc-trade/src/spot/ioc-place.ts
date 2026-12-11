@@ -14,8 +14,8 @@ import { isCloseWait } from './trade-service/fill-booking.js';
 
 type PlaceWithIoc = PlaceOrderInput & { tif?: string };
 
-export const IOC_REMAINDER = 'ioc_remainder' as const;
-export const MARKET_REMAINDER = 'market_remainder' as const;
+const IOC_REMAINDER = 'ioc_remainder' as const;
+const MARKET_REMAINDER = 'market_remainder' as const;
 
 function isIoc(tif: unknown): boolean {
   return tif === 'IOC';
@@ -31,10 +31,6 @@ export function bindIoc(input: PlaceOrderInput): PlaceWithIoc {
   if (isIoc(extra.tif)) return { ...extra, tif: 'IOC' };
   if (!stashedFor(carriedPlacementBody(extra))) return extra;
   return { ...extra, tif: 'IOC' };
-}
-
-export function leftoverCancels(tif: unknown, resting: unknown): boolean {
-  return isIoc(tif) && resting != null;
 }
 
 export function withIocPlace(Base: typeof TradeService): typeof TradeService {

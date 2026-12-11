@@ -14,8 +14,8 @@
 import type { Market } from '../spot/types.js';
 import { isDerivativesAccessError } from './derivatives-access.js';
 
-export const GATED_LIST_UNKNOWN = 'trade.gated_list_unknown' as const;
-export const GATED_MARKET_NOT_ORDERABLE = 'trade.market_not_orderable' as const;
+const GATED_LIST_UNKNOWN = 'trade.gated_list_unknown' as const;
+const GATED_MARKET_NOT_ORDERABLE = 'trade.market_not_orderable' as const;
 
 export interface GatedBlocker {
   readonly code: string;

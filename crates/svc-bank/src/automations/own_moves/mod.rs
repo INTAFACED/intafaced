@@ -1,21 +1,3 @@
-//! Part `own_moves` of the automations slice: moves between a person's own spending money at the partner bank and their
-//! own trading account at the venue (`own-moves/`, J-derivatives-25 #2 #3). INTAFACED holds neither; the ledger posts
-//! nothing. A move in is two legs, each sent once under its own key:
-//!
-//! 1. The partner's transfer out of the person's main balance to their own wallet, on chain: svc-bank asks the partner
-//!    to move it from the main balance to its own chain-out account (`bank.transfer.own-move:<moveId>:1`) and to send
-//!    that amount to the wallet (the same key): the partner deduplicates both, so a retry after a crash anywhere sends
-//!    nothing more.
-//! 2. The wallet's own signed deposit to the venue: only the wallet sends it; svc-bank records its hash once
-//!    (`recordDeposit`). The leg reads confirmed only when a chain read ([`delivery::DepositReader`]) finds that
-//!    transfer; with no reader wired (today) it stays claimed.
-//!
-//! Before anything is kept or sent: the step-up (always required, `ownMoveStepUp`), the amount above zero, the wallet's
-//! signature over this move's own words ([`wallet`]), the owner's destination sanctions list ([`sanctions`]), the
-//! partner holding the person's money, the partner's send being wired, the security lock, and the amount at most what
-//! the partner reports free. If this crashes after the row is kept and before the partner moved, the move reads
-//! `opening` and asking again sends it under the same key; nothing is stranded: the partner moved it once or not at all.
-
 pub mod delivery;
 pub mod sanctions;
 pub mod wallet;
@@ -35,14 +17,10 @@ use crate::transfers::ports::assert_security_lock_open;
 use crate::transfers::step_up::{Binding, Gate, Request, SqlUses};
 use delivery::{Delivery, DepositReader};
 
-/// What the binary hands this part.
 #[derive(Default)]
 pub struct Wiring {
-    /// The pay-in partner's send to a wallet. Unset: every move in refuses `bank.own_move_rail_unset`.
     pub deliver: Option<Box<dyn Delivery>>,
-    /// `BANK_DESTINATION_SANCTIONS`, read at each check. Blank refuses every wallet.
     pub sanctions: Option<String>,
-    /// The chain read that confirms a deposit leg. Unset: every recorded deposit stays claimed.
     pub deposits: Option<Box<dyn DepositReader>>,
 }
 
@@ -52,12 +30,9 @@ impl Wiring {
     }
 }
 
-/// The step-up's action for a move to the wallet.
 pub const STEP_UP_ACTION: &str = "bank.step_up.ownMoves.toWallet";
-/// The partner's own account a move to a wallet leaves the main balance into (`PARTNER_CHAIN_OUT_OWNER`).
 pub const PARTNER_CHAIN_OUT_OWNER: &str = "partner:chain-out";
 
-/// `partnerChainOutAccount`.
 pub fn partner_chain_out_account(asset_id: &str) -> AccountRef {
     AccountRef {
         user_id: PARTNER_CHAIN_OUT_OWNER.to_owned(),
@@ -66,12 +41,10 @@ pub fn partner_chain_out_account(asset_id: &str) -> AccountRef {
     }
 }
 
-/// `ownMoveKey`: the business key both of the partner's instructions for one move go under.
 pub fn own_move_key(move_id: &str) -> String {
     format!("bank.transfer.own-move:{}:1", move_id.to_lowercase())
 }
 
-/// One row of `bank.own_moves`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
@@ -127,7 +100,6 @@ fn row_of(r: &postgres::Row) -> Result<Row, Refusal> {
     })
 }
 
-/// `row`: one move by its id, or none.
 fn row(d: &Deps<'_>, move_id: &str) -> Result<Option<Row>, Refusal> {
     with(d.store(), |c| {
         c.query(
@@ -144,7 +116,6 @@ fn row(d: &Deps<'_>, move_id: &str) -> Result<Option<Row>, Refusal> {
     })
 }
 
-/// `kept`: a row this move just wrote or found; gone is refused, never guessed at.
 fn kept(d: &Deps<'_>, move_id: &str) -> Result<Row, Refusal> {
     row(d, move_id)?.ok_or_else(|| {
         refuse(
@@ -154,7 +125,6 @@ fn kept(d: &Deps<'_>, move_id: &str) -> Result<Row, Refusal> {
     })
 }
 
-/// `^0x[0-9a-f]{64}$`.
 fn tx_shape(s: &str) -> bool {
     s.len() == 66
         && s.starts_with("0x")
@@ -171,7 +141,6 @@ fn opt_str(s: Option<&String>) -> Json {
     s.map_or(Json::Null, |s| Json::str(s.clone()))
 }
 
-/// `view` through `moveOut`: the move as `ownMoveViewSchema` reads it. `partner` is the partner's label, or none.
 fn view(d: &Deps<'_>, r: &Row, user_id: &str, partner: Option<&str>) -> Json {
     let confirmed = match (d.w.own_moves.deposits.as_ref(), r.deposit_tx.as_ref()) {
         (Some(reader), Some(tx)) => reader.confirmed(tx, &r.wallet, &r.asset_id, r.amount),
@@ -196,7 +165,6 @@ fn view(d: &Deps<'_>, r: &Row, user_id: &str, partner: Option<&str>) -> Json {
     ])
 }
 
-/// `partnerBank`: the guarded partner holding this person's money, or `bank.partner_unset`.
 fn partner_bank<'a>(d: &'a Deps<'a>, user_id: &str) -> Result<Held<'a>, Refusal> {
     d.t.custody.bank_for(user_id).ok_or_else(|| {
         refuse(
@@ -213,7 +181,6 @@ fn conflict() -> Refusal {
     )
 }
 
-/// What `ownMoves.toWallet` is given.
 pub struct ToWallet<'a> {
     pub move_id: &'a str,
     pub asset_id: &'a str,
@@ -222,7 +189,6 @@ pub struct ToWallet<'a> {
     pub wallet_signature: &'a str,
 }
 
-/// `toWallet`: move from spending into trading, the partner's send to the person's own wallet under the move's own key.
 pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Json, Refusal> {
     let amount = parse_amount(input.amount).map_err(Refusal::Other)?;
     if amount <= Amount::ZERO {
@@ -257,7 +223,6 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
             "Your partner bank has no way to send to a wallet connected here, so nothing can move to your trading account. Nothing was sent.",
         ));
     };
-    // A frozen or locked account sends nothing out, a move asked again included: read before anything is kept or moved.
     assert_security_lock_open(d.t.w.lock.as_ref(), user_id, "a move to your wallet")?;
     crate::kyc_gates::assert_capability_active(
         d.t.w.kyc_gates.as_deref(),
@@ -279,7 +244,6 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
             }
         }
         None => {
-            // The partner's free figure first: above it, nothing is kept and nothing is sent.
             let free = bank.balance(&AccountRef::main(user_id, asset_id), d.now());
             if free.amount.is_none_or(|f| f < amount) {
                 let said = free.amount.map_or_else(
@@ -374,8 +338,6 @@ fn deposit_conflict() -> Refusal {
     )
 }
 
-/// `recordDeposit`: the wallet's own signed deposit to the venue for a sent move, recorded once; another transfer is a
-/// conflict.
 pub fn record_deposit(
     d: &Deps<'_>,
     user_id: &str,
@@ -431,7 +393,6 @@ pub fn record_deposit(
     Ok(view(d, &now, user_id, Some(bank.label())))
 }
 
-/// `get`: one of the person's moves, or null.
 pub fn get(d: &Deps<'_>, user_id: &str, move_id: &str) -> Result<Json, Refusal> {
     let Some(r) = row(d, &move_id.to_lowercase())?.filter(|r| r.user_id == user_id) else {
         return Ok(Json::Null);
@@ -440,7 +401,6 @@ pub fn get(d: &Deps<'_>, user_id: &str, move_id: &str) -> Result<Json, Refusal> 
     Ok(view(d, &r, user_id, bank.as_ref().map(Held::label)))
 }
 
-/// `list`: the person's moves, newest first.
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     let rows: Vec<Row> = with(d.store(), |c| {
         c.query(
@@ -466,8 +426,6 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or_default()
 }
 
-/// The step-up `ownMoves.toWallet` always asks (`createStepUpGate({ mode: 'required' })` with svc-identity's consume and
-/// `bank.step_up_uses`), bound to the move; a retry of the same move with the same approval replays.
 fn require_step_up(d: &Deps<'_>, ctx: &Ctx<'_>, input: &Value) -> Result<(), Refusal> {
     let Some(p) = ctx.principal else {
         return Err(Refusal::Other("no principal".to_owned()));
@@ -499,7 +457,6 @@ fn require_step_up(d: &Deps<'_>, ctx: &Ctx<'_>, input: &Value) -> Result<(), Ref
     })
 }
 
-/// This part's calls; `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal

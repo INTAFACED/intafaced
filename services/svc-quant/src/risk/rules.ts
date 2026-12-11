@@ -5,7 +5,7 @@ import { QUANT_RISK_CAP_INVALID, QUANT_RISK_CAP_UNSET, QuantError } from '../err
 import { BLANK_CAPS, type StoredRisk } from './repository.js';
 
 /** What each cap is called on a refusal, as the risk screen labels it. */
-export const RISK_CAP_NAMES: Record<QuantRiskCap, string> = {
+const RISK_CAP_NAMES: Record<QuantRiskCap, string> = {
   depositPercent: 'Deposit-percentage cap',
   maxPositionNotional: 'Position notional cap',
   maxDailyLoss: 'Daily loss cap',
@@ -44,7 +44,7 @@ export function checkCaps(
 }
 
 /** The caps still blank, in screen order. */
-export function unsetCaps(caps: QuantRiskCaps): QuantRiskCap[] {
+function unsetCaps(caps: QuantRiskCaps): QuantRiskCap[] {
   return QUANT_RISK_CAPS.filter((name) => caps[name] === null);
 }
 

@@ -6,7 +6,7 @@ import { QUANT_BACKTEST_LAKE_MISSING, QUANT_SANDBOX_UNWIRED } from './errors.js'
  * Isolate (sandbox VM) wired is not lake wired. Process liveness stays ready:true.
  * Process ready is not a custody claim — do not stamp a custodial field.
  */
-export const quantReadyHonestySchema = z.object({
+const quantReadyHonestySchema = z.object({
   ready: z.literal(true),
   isolate: z.enum(['wired', 'unwired']),
   lake: z.enum(['wired', 'missing']),

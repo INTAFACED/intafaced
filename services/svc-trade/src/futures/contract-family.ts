@@ -16,13 +16,13 @@ import { TradeError, type Market } from '../spot/types.js';
 
 export type FuturesFamily = 'linear' | 'inverse';
 
-export const INVERSE_FAMILY_UNSUPPORTED = 'trade.inverse_family_unsupported' as const;
-export const FUTURES_SETTLE_ASSET_MISMATCH = 'trade.futures_settle_asset_mismatch' as const;
-export const FUTURES_SETTLE_ASSET_UNCONFIGURED = 'trade.futures_settle_asset_unconfigured' as const;
-export const FUTURES_FAMILY_TERMS_INCOMPLETE = 'trade.futures_family_terms_incomplete' as const;
+const INVERSE_FAMILY_UNSUPPORTED = 'trade.inverse_family_unsupported' as const;
+const FUTURES_SETTLE_ASSET_MISMATCH = 'trade.futures_settle_asset_mismatch' as const;
+const FUTURES_SETTLE_ASSET_UNCONFIGURED = 'trade.futures_settle_asset_unconfigured' as const;
+const FUTURES_FAMILY_TERMS_INCOMPLETE = 'trade.futures_family_terms_incomplete' as const;
 
 /** The one settle asset that needs an owner switch before a linear contract may list in it. */
-export const USDC_SETTLE_ASSET = 'USDC' as const;
+const USDC_SETTLE_ASSET = 'USDC' as const;
 
 export interface FuturesFamilyTerms {
   readonly family: 'linear';

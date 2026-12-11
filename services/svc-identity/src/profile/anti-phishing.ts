@@ -65,7 +65,7 @@ function sealCode(key: Buffer, code: string): { ciphertext: Buffer; nonce: Buffe
   return { ciphertext: Buffer.concat([sealed, cipher.getAuthTag()]), nonce };
 }
 
-export function openCode(key: Buffer, ciphertext: Buffer, nonce: Buffer): string {
+function openCode(key: Buffer, ciphertext: Buffer, nonce: Buffer): string {
   if (ciphertext.length < TAG_LEN || nonce.length !== NONCE_LEN) throw new Error('anti-phishing ciphertext malformed');
   const decipher = createDecipheriv('aes-256-gcm', key, nonce);
   decipher.setAuthTag(ciphertext.subarray(ciphertext.length - TAG_LEN));

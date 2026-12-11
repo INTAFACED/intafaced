@@ -34,7 +34,7 @@ export class PayQrError extends Error {
   }
 }
 
-export const PAY_QR_KEY_MIN = 32;
+const PAY_QR_KEY_MIN = 32;
 const VERSION = 'v1';
 const DOMAIN = 'intafaced.pay-qr.v1\n';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

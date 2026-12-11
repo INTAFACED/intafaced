@@ -94,7 +94,7 @@ function cleanText(raw: string, max: number): string | null {
   return text;
 }
 
-export function contactLabel(raw: string): string {
+function contactLabel(raw: string): string {
   const label = cleanText(raw, ADDRESS_BOOK_LABEL_MAX);
   if (label === null)
     throw new AddressBookRefusedError(
@@ -104,7 +104,7 @@ export function contactLabel(raw: string): string {
   return label;
 }
 
-export function groupName(raw: string): string {
+function groupName(raw: string): string {
   const name = cleanText(raw, WALLET_GROUP_NAME_MAX);
   if (name === null)
     throw new AddressBookRefusedError(
@@ -115,7 +115,7 @@ export function groupName(raw: string): string {
 }
 
 /** A 20-byte hex address. A mixed-case address must carry a valid checksum: one wrong letter is a different wallet. */
-export function walletAddress(raw: string): Address {
+function walletAddress(raw: string): Address {
   const text = raw.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(text) || !isAddress(text, { strict: true }))
     throw new AddressBookRefusedError('protocol.contact_address_invalid', 'This is not a wallet address (0x and 40 hex characters).');

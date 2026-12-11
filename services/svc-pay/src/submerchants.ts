@@ -174,7 +174,7 @@ export const DEFAULT_GRANTED_AREAS: readonly PermissionArea[] = ['merchant.profi
  * owner's list and that `socket.psp-partners` tracks. Storing such a value while
  * settlement ignored it would be a lie kept in a column.
  */
-export const SETTLING_PARTY_SELF = 'self';
+const SETTLING_PARTY_SELF = 'self';
 
 /**
  * How far below the root a sub-merchant may sit. Root is depth 0.

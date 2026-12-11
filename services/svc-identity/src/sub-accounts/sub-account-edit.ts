@@ -12,7 +12,7 @@ import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { transaction, type Queryable } from '@intafaced/db';
 import { userCopy } from '../user-copy.js';
 
-export const SUB_ACCOUNT_EDIT_SCOPE = 'identity.step_up.sub_account_edit';
+const SUB_ACCOUNT_EDIT_SCOPE = 'identity.step_up.sub_account_edit';
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 // The limits `subAccounts.create` already uses, plus no control characters.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -56,7 +56,7 @@ export type SubAccountEditInput = {
   clientRequestId: string;
 };
 
-export function validSubAccountLabel(label: string, purpose: string | null): boolean {
+function validSubAccountLabel(label: string, purpose: string | null): boolean {
   if (label.length < 1 || label.length > 64 || CONTROL.test(label) || label.trim().length === 0) return false;
   if (purpose !== null && (purpose.length > 200 || CONTROL.test(purpose))) return false;
   return true;

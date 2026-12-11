@@ -12,7 +12,7 @@ import type { Sql } from 'postgres';
  */
 
 /** Default 15 minutes — human scans QR; longer than WebAuthn ceremony TTL. */
-export const PENDING_TOTP_DEFAULT_TTL_MS = 15 * 60 * 1000;
+const PENDING_TOTP_DEFAULT_TTL_MS = 15 * 60 * 1000;
 
 export interface PendingTotpEntry {
   recoveryHashes: string[];

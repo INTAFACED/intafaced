@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Sweeps to treasury (W-custody-ops-05). Amounts are decimal strings; nothing here is a customer balance. */
 export const SWEEP_TRIGGERS = ['immediate', 'amount', 'count', 'schedule'] as const;
-export const SWEEP_STATUSES = ['pending', 'broadcasting', 'unknown', 'failed', 'canceled', 'broadcast'] as const;
+const SWEEP_STATUSES = ['pending', 'broadcasting', 'unknown', 'failed', 'canceled', 'broadcast'] as const;
 
 const id = z.string().trim().min(1).max(64);
 const pair = { networkId: id, assetId: id };

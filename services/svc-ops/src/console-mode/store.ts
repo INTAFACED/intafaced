@@ -51,7 +51,7 @@ export interface ConsoleModeStore {
   change<T>(fn: (locked: LockedConsoleMode) => Promise<T>): Promise<T>;
 }
 
-export const OFF: ModeState = { readOnly: false, reason: null, revision: 0, changedAt: null, requesterId: null, approverId: null };
+const OFF: ModeState = { readOnly: false, reason: null, revision: 0, changedAt: null, requesterId: null, approverId: null };
 
 const next = (prior: ModeState, change: ModeChange): ModeState | null => {
   const on = change.action === 'ops.console_mode.on';

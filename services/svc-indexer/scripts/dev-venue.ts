@@ -35,7 +35,7 @@ import { describeError, recordInfraProbe } from '@intafaced/db';
 export const DEV_CHAIN_ID = 31337;
 
 /** PUBLIC, WELL-KNOWN, WORTHLESS. See the banner above. */
-export const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
+const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 
 /**
  * One of anvil's ten pre-funded accounts.
@@ -47,11 +47,11 @@ export const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test tes
  * reserves index 0 for its deploy script and uses low indices in its suites, so
  * this service starts at 5 to stay clear of it.
  */
-export function devAccount(index = 5): HDAccount {
+function devAccount(index = 5): HDAccount {
   return mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex: index });
 }
 
-export const devChain = (rpcUrl: string, chainId: number = DEV_CHAIN_ID): Chain =>
+const devChain = (rpcUrl: string, chainId: number = DEV_CHAIN_ID): Chain =>
   defineChain({
     id: chainId,
     name: `intafaced-dev-${chainId}`,
@@ -123,7 +123,7 @@ export function devChainRequired(): boolean {
  *     mainnet with `--chain-id 1`; that node's state is not disposable in the
  *     sense that matters, because a broadcast could reach the real network.
  */
-export async function assertDisposableChain(client: PublicClient, expectedChainId = DEV_CHAIN_ID): Promise<string> {
+async function assertDisposableChain(client: PublicClient, expectedChainId = DEV_CHAIN_ID): Promise<string> {
   const version = (await client.request({ method: 'web3_clientVersion' } as never)) as string;
   if (!/anvil|hardhat/i.test(version)) {
     throw new Error(
@@ -170,7 +170,7 @@ export interface DevVenueArtifact {
   readonly deployedBytecode: Hex;
 }
 
-export class MissingArtifactError extends Error {
+class MissingArtifactError extends Error {
   constructor(name: string, cause: unknown) {
     super(
       `No compiled artefact for ${name}. Run \`pnpm --filter @intafaced/svc-indexer contracts:build\`. ` +

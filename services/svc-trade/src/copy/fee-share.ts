@@ -149,12 +149,12 @@ export function attributeCopyFeeShare(input: FeeShareAttributionInput): FeeShare
 }
 
 /** The sweep's window id for one fill's fee share (`token.fee.sweep:<this>:trade:<asset>`). */
-export function copyFeeShareWindowId(fillId: string): string {
+function copyFeeShareWindowId(fillId: string): string {
   return `copy-fee:${canonicalizeCopyFillId(fillId)}`;
 }
 
 /** The payout's reward id for one fill's fee share to its lead (`reward:<this>`). */
-export function copyFeeShareRewardId(fillId: string, leaderId: string): string {
+function copyFeeShareRewardId(fillId: string, leaderId: string): string {
   return `copy-leader-share:${canonicalizeCopyFillId(fillId)}:${leaderId}`;
 }
 

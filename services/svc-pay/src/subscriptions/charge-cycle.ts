@@ -94,14 +94,7 @@ import { MAX_FEE_BPS } from '../fee-bps-bound.js';
 export const MAX_ATTEMPTS_PER_CYCLE = 3;
 
 /** Why a subscription stopped advancing. Each word is a different fact. */
-export const STALL_REASONS = [
-  'operator_pause',
-  'runner_outage',
-  'arrears',
-  'fee_unpublished',
-  'window_exhausted',
-  'due_pass_fault',
-] as const;
+const STALL_REASONS = ['operator_pause', 'runner_outage', 'arrears', 'fee_unpublished', 'window_exhausted', 'due_pass_fault'] as const;
 export type StallReason = (typeof STALL_REASONS)[number];
 
 /** Statuses an execution row can carry (0010's enum). */

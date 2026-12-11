@@ -12,7 +12,7 @@ const decimal = z
   .refine((v) => /[1-9]/.test(v), 'must be above zero');
 const reason = z.string().trim().min(1).max(500);
 
-export const UTXO_STATES = ['available', 'reserved', 'spent'] as const;
+const UTXO_STATES = ['available', 'reserved', 'spent'] as const;
 export type UtxoState = (typeof UTXO_STATES)[number];
 
 export const utxoListInputSchema = z.object({ walletId, state: z.enum(UTXO_STATES).optional() }).strict();

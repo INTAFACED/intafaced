@@ -4,13 +4,13 @@ import { MiningError } from './errors.js';
 import { PROBE_LIMIT_MAX, PROBE_TIMEOUT_MAX_MS, PROBE_WINDOW_MAX_MS, publishedInt } from './env.js';
 
 /** Count or window unpublished. A press is not attempted. */
-export const PROBE_LIMIT_UNSET = 'mining.probe_limit_unset';
+const PROBE_LIMIT_UNSET = 'mining.probe_limit_unset';
 
 /** Wait bound unpublished. A press is not attempted, and no wait is invented. */
-export const PROBE_TIMEOUT_UNSET = 'mining.probe_timeout_unset';
+const PROBE_TIMEOUT_UNSET = 'mining.probe_timeout_unset';
 
 /** This account has used its published presses in the current window. */
-export const PROBE_LIMIT_REACHED = 'mining.probe_limit_reached';
+const PROBE_LIMIT_REACHED = 'mining.probe_limit_reached';
 
 export type ProbeResultName = 'reachable' | 'refused' | 'timed_out';
 
@@ -55,7 +55,7 @@ export class ProbeRateLimit {
   }
 }
 
-export function readProbeBounds(env: NodeJS.ProcessEnv = process.env): { limit: number; windowMs: number; timeoutMs: number } {
+function readProbeBounds(env: NodeJS.ProcessEnv = process.env): { limit: number; windowMs: number; timeoutMs: number } {
   const limit = publishedInt(env.MINING_PROBE_LIMIT, 0, PROBE_LIMIT_MAX);
   const windowMs = publishedInt(env.MINING_PROBE_WINDOW_MS, 1, PROBE_WINDOW_MAX_MS);
   const timeoutMs = publishedInt(env.MINING_PROBE_TIMEOUT_MS, 1, PROBE_TIMEOUT_MAX_MS);

@@ -38,7 +38,7 @@ import { presentCcxtOrder } from '../private-rest.js';
 import { toOrder, type OrderRow } from '../spot/rows.js';
 import { writeOperatorAudit } from '../admin/common.js';
 
-export const SUPPORT_TRADE_SUMMARY_AUDIT_KIND = 'support.trade_summary.read' as const;
+const SUPPORT_TRADE_SUMMARY_AUDIT_KIND = 'support.trade_summary.read' as const;
 
 type RefusalCode = Exclude<SupportTradeSummaryErrorCode, 'scope.denied'>;
 
@@ -74,7 +74,7 @@ function supportTradeSummaryAuditId(input: {
 }
 
 /** The customer position view narrowed to the contract. A null figure carries its reason; no field is added. */
-export function toSupportPosition(row: PositionRow): SupportTradePosition {
+function toSupportPosition(row: PositionRow): SupportTradePosition {
   const view = presentPosition(row);
   const reasons: Record<string, string> = {};
   if (view.maintenanceMargin == null && view.fieldReasons?.maintenanceMargin)
@@ -152,7 +152,7 @@ interface RungReadRow {
   updated_at: Date;
 }
 
-export function toSupportLiquidation(row: RungReadRow): SupportTradeLiquidation {
+function toSupportLiquidation(row: RungReadRow): SupportTradeLiquidation {
   return {
     rungId: row.rung_id,
     positionId: row.position_id,

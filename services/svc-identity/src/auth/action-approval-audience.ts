@@ -42,7 +42,7 @@ export type ActionAudience = 'founder' | 'operator' | 'self' | 'trade_ops';
  * Founder-level even when a protective list or an operator target service would say otherwise.
  * `edge.kill` covers both kill (`disabled: true`) and re-enable (`disabled: false`); both use target verb `kill`.
  */
-export const FOUNDER_LEVEL_ACTION_TYPES: readonly string[] = ['edge.kill', 'ledger.freeze', 'ledger.unfreeze'];
+const FOUNDER_LEVEL_ACTION_TYPES: readonly string[] = ['edge.kill', 'ledger.freeze', 'ledger.unfreeze'];
 
 /** Trading restriction filed at identity. The desk's older `account.trading_restriction` name is not this type. */
 export const TRADING_RESTRICT_ACTION_TYPE = 'trading.restrict';
@@ -77,10 +77,10 @@ export const IDENTITY_LIMIT_CHANGE_ACTION_TYPE = 'identity.change_limit';
 export const TRADE_OPS_OPERATOR_PERMISSION = 'admin:write';
 
 /** Whole namespaces that move money or change a venue or the book. A new type under one is founder-only the day it exists. */
-export const FOUNDER_ACTION_PREFIXES: readonly string[] = ['pay.', 'matching.', 'ledger.', 'bank.', 'token.', 'treasury.'];
+const FOUNDER_ACTION_PREFIXES: readonly string[] = ['pay.', 'matching.', 'ledger.', 'bank.', 'token.', 'treasury.'];
 
 /** Individual types outside those namespaces that are treasury or fee/limit policy. */
-export const FOUNDER_ACTION_TYPES: readonly string[] = [
+const FOUNDER_ACTION_TYPES: readonly string[] = [
   'identity.change_fee_tier',
   IDENTITY_LIMIT_CHANGE_ACTION_TYPE,
   IDENTITY_TIER_MOVE_ACTION_TYPE,
@@ -97,7 +97,7 @@ export const FOUNDER_ACTION_TYPES: readonly string[] = [
  * against ANY OTHER service, including one that does not exist yet, is founder-only: new money services are protected
  * the day they are invented. Unknown types inside these services stay operator.
  */
-export const OPERATOR_TARGET_SERVICES: readonly string[] = ['svc-edge', 'svc-market', 'svc-academy', 'svc-p2p', 'svc-identity'];
+const OPERATOR_TARGET_SERVICES: readonly string[] = ['svc-edge', 'svc-market', 'svc-academy', 'svc-p2p', 'svc-identity'];
 
 /**
  * Protective verbs live in `PROTECTIVE_OPERATOR_APPROVALS` (contracts). A brake must not need both founders online,

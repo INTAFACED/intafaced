@@ -9,7 +9,7 @@ import type { Principal } from '@intafaced/auth';
 import { SignalError } from './signal-desk.js';
 
 /** How long one alert waits for identity's answer before it refuses `trade.signal_tier_unavailable`. */
-export const LIVE_TIER_TIMEOUT_MS = 5_000;
+const LIVE_TIER_TIMEOUT_MS = 5_000;
 
 /** A person's live verification tier as identity holds it now. Fails closed: any read problem refuses. */
 export interface LiveTierSource {

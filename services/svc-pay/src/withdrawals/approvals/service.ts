@@ -165,7 +165,7 @@ const terms = (r: RequestRow): WithdrawalTerms => ({
 export const approvalLockKey = (userId: string, assetId: string): string => `pay.withdrawal_approval:${userId}:${assetId}`;
 
 /** The latest policy event, active or not. Null when none was ever set. */
-export async function latestPolicyRow(q: Queryable, userId: string, assetId: string): Promise<PolicyRow | null> {
+async function latestPolicyRow(q: Queryable, userId: string, assetId: string): Promise<PolicyRow | null> {
   const [row] = await q<PolicyRow[]>`
     SELECT user_id, asset_id, active, team_account_id, required_approvals, threshold::text AS threshold, window_seconds,
            expiry_seconds, hold_at_submit, set_by, set_at

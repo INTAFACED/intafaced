@@ -107,7 +107,7 @@ const fromRow = (r: ThresholdRow): StoredThreshold => ({
 });
 
 /** numeric(38,18) comes back padded: `100.000000000000000000` is `100`. */
-export function trim(value: string): string {
+function trim(value: string): string {
   if (!value.includes('.')) return value;
   const out = value.replace(/0+$/, '').replace(/\.$/, '');
   return out === '' ? '0' : out;

@@ -25,7 +25,7 @@ interface Row {
 const LOCK = 'pay.custody_policy';
 
 /** The digest a `policy` config task names, so an approval can never publish rules edited after it was proposed. */
-export function rulesHashOf(rules: readonly PolicyRule[]): string {
+function rulesHashOf(rules: readonly PolicyRule[]): string {
   return createHash('sha256').update(JSON.stringify(rules)).digest('hex');
 }
 

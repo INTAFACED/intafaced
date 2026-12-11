@@ -94,7 +94,7 @@ export interface MarkPolicy {
  * Compiled stand-ins. They are not an owner publication. `judgeLiquidationMark`
  * refuses when no limits were published rather than filling these in.
  */
-export const COMPILED_FUTURES_MARK_FIGURES = {
+const COMPILED_FUTURES_MARK_FIGURES = {
   maxAgeSeconds: 300,
   liquidationMaxAgeSeconds: 60,
   maxDeviationBps: 2_000,
@@ -121,7 +121,7 @@ export interface PublishedLiquidationLimits {
   readonly liquidationQualities?: readonly MarkQuality[];
 }
 
-export const LIQUIDATION_LIMIT_UNPUBLISHED =
+const LIQUIDATION_LIMIT_UNPUBLISHED =
   'liquidation mark-age or deviation limit is unpublished — compiled maxAgeSeconds 300, liquidationMaxAgeSeconds 60 and maxDeviationBps 2000 are not an owner publication';
 
 /**

@@ -162,7 +162,7 @@ export function parseOpenOrderList(body: unknown, userId: string): PrivateOrderU
   return body.map((row) => parseOpenOrder(row, userId));
 }
 
-export function parseOpenPositionList(body: unknown, userId: string): PrivatePositionUpdate[] {
+function parseOpenPositionList(body: unknown, userId: string): PrivatePositionUpdate[] {
   if (!Array.isArray(body)) throw new PrivateBookError('open positions body is not an array');
   return body.map((row) => parseOpenPosition(row, userId));
 }

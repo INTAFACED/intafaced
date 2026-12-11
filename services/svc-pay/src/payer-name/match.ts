@@ -8,7 +8,7 @@
 
 /** The owner's choices. `exact_normalised`: the same letters and digits, in the same order, after case, accents,
  * punctuation and spacing are set aside. Nothing fuzzier is offered: a looser rule is the owner's to add. */
-export const PAYER_NAME_MATCH_RULES = ['exact_normalised'] as const;
+const PAYER_NAME_MATCH_RULES = ['exact_normalised'] as const;
 export type PayerNameMatchRule = (typeof PAYER_NAME_MATCH_RULES)[number];
 
 /** Why a bank transfer is held instead of captured. */
@@ -19,7 +19,7 @@ export type PayerNameVerdict = { readonly outcome: 'match' } | { readonly outcom
 /** The longest name a payer may give, as a bank's remitter field holds it. */
 export const PAYER_NAME_MAX = 140;
 
-export const PAYER_NAME_RULE_ENV = 'PAY_PAYER_NAME_MATCH_RULE';
+const PAYER_NAME_RULE_ENV = 'PAY_PAYER_NAME_MATCH_RULE';
 
 /**
  * The owner's rule, read at boot. Blank is no rule: every bank transfer is then held, never matched by a guessed rule.

@@ -21,9 +21,9 @@ import { div, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-c
 import { MatchingNoBookError, MatchingUnavailableError, type EngineL3Queue } from './matching-client.js';
 import { TradeError, type OrderRecord, type OrderSide } from './types.js';
 
-export const QUEUE_FILL_METHOD = 'traded_through_window' as const;
+const QUEUE_FILL_METHOD = 'traded_through_window' as const;
 export const TRADE_QUEUE_PROBABILITY_UNSET = 'trade.queue_probability_unset' as const;
-export const QUEUE_PROBABILITY_UNSET_MESSAGE =
+const QUEUE_PROBABILITY_UNSET_MESSAGE =
   'the owner has not set the queue fill window, so no chance of a fill is estimated; the queue position stands alone';
 
 /** Places of the estimate. A ratio, not money: 4 places is 0.01 percent. */
@@ -91,7 +91,7 @@ export interface QueuePositionView {
   readonly fillProbabilityRefused?: { readonly code: typeof TRADE_QUEUE_PROBABILITY_UNSET; readonly message: string };
 }
 
-export function presentQueuePosition(input: {
+function presentQueuePosition(input: {
   readonly orderId: string;
   readonly marketId: string;
   readonly symbol: string;
@@ -130,7 +130,7 @@ export function presentQueuePosition(input: {
 }
 
 /** The engine's L3 page: the most levels a side matching answers (`parsePublicL2QueryLimit` 1..500). */
-export const QUEUE_L3_LEVELS = 500;
+const QUEUE_L3_LEVELS = 500;
 
 export interface QueuePositionDeps {
   /** The caller's own order; another person's id throws `trade.order_not_found`, exactly as a missing one. */

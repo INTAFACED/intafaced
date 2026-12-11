@@ -63,7 +63,7 @@ Actions run only this repo's build, test and publish; operational polling such a
 
 ## 4 · Writing a service
 
-Follow `tooling/agent-protocol/SERVICE_TEMPLATE.md`. The shape is not optional: uniformity lets an agent move between services without re-learning anything. Every service has a `README.md` with its API contract, events and ledger recipes.
+Follow [`docs/agents/shape.md`](../../docs/agents/shape.md). The shape is not optional: uniformity lets an agent move between services without re-learning anything. Every service has a `README.md` with its API contract, events and ledger recipes.
 
 ---
 

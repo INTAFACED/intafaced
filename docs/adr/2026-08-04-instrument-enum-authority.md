@@ -31,14 +31,14 @@ And the failure directions are asymmetric. A throw that gets caught somewhere up
 
 ## The authority per field
 
-| Field                | Authority                                                                                      | Adding a value                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `asset_class`        | The instrument model in `packages/contracts`                                                   | Additive, agent-implementable                                                                    |
-| **trading schedule** | `TRADING_SCHEDULES`                                                                            | **Requires the schedule to be defined in the same change.** A name without a definition refuses. |
-| quote convention     | The instrument model                                                                           | Additive                                                                                         |
-| tick / lot           | Per-instrument values, not an enum                                                             | Data, not law                                                                                    |
-| **settlement**       | **Requires a rail that can actually settle it**                                                | See the listing rule below                                                                       |
-| market id            | `trade.markets` — see [`2026-08-04-market-id-authority.md`](2026-08-04-market-id-authority.md) | Not an enum; opaque UUIDs                                                                        |
+| Field                | Authority                                                 | Adding a value                                                                                   |
+| -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `asset_class`        | The instrument model in `packages/contracts`              | Additive, agent-implementable                                                                    |
+| **trading schedule** | `TRADING_SCHEDULES`                                       | **Requires the schedule to be defined in the same change.** A name without a definition refuses. |
+| quote convention     | The instrument model                                      | Additive                                                                                         |
+| tick / lot           | Per-instrument values, not an enum                        | Data, not law                                                                                    |
+| **settlement**       | **Requires a rail that can actually settle it**           | See the listing rule below                                                                       |
+| market id            | `trade.markets` — see `2026-08-04-market-id-authority.md` | Not an enum; opaque UUIDs                                                                        |
 
 **One list, one home, and the enum is the authority — not a mirror of one.** The custody-scan lesson applies directly: a hardcoded array whose comment claims it "mirrors" another file is a mirror nobody checks, and it drifts silently in the direction that reports clean. Derive, or be the single source. Never mirror.
 

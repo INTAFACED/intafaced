@@ -69,7 +69,7 @@ export function floorBy(amount: bigint, bps: number): bigint {
 }
 
 /** `part` as basis points of `whole`, rounded down; 0 when the whole is 0. */
-export function bpsOf(part: bigint, whole: bigint): number {
+function bpsOf(part: bigint, whole: bigint): number {
   return whole === 0n ? 0 : Number((part * FEE_DENOM) / whole);
 }
 

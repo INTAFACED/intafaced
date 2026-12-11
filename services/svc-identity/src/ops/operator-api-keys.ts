@@ -13,7 +13,7 @@ import { transaction } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
 import { IDENTITY_CLIENT_REQUEST_ID_UNSET } from './operator-sessions.js';
 
-export const IDENTITY_REVOKE_REASON_UNSET = 'identity.revoke_reason_unset' as const;
+const IDENTITY_REVOKE_REASON_UNSET = 'identity.revoke_reason_unset' as const;
 
 export type OperatorApiKeyErrorCode =
   'operator.denied' | 'mfa.required' | 'auth.not_found' | typeof IDENTITY_REVOKE_REASON_UNSET | typeof IDENTITY_CLIENT_REQUEST_ID_UNSET;

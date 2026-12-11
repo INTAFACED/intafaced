@@ -30,14 +30,11 @@ import {
 } from '../../admin/common.js';
 import type { LiveRunState } from './store.js';
 
-export const QUANT_HALT_ALL_ACTION = 'trade.quant_live_halt_all' as const;
-export const QUANT_RESTORE_ACTION = 'trade.quant_live_restore' as const;
-export const QUANT_RESTORE_ALL_ACTION = 'trade.quant_live_restore_all' as const;
+const QUANT_HALT_ALL_ACTION = 'trade.quant_live_halt_all' as const;
+const QUANT_RESTORE_ACTION = 'trade.quant_live_restore' as const;
+const QUANT_RESTORE_ALL_ACTION = 'trade.quant_live_restore_all' as const;
 
 export type HaltOp = 'halt_all' | 'restore' | 'restore_all';
-
-/** Where a run is live: it may place an order, or will once its wallet signs. */
-export const LIVE_STATES: readonly LiveRunState[] = ['signing', 'running', 'unknown'];
 
 export interface HaltView {
   readonly id: string;

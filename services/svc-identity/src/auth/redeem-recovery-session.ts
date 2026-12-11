@@ -10,7 +10,7 @@
 import type { Sql } from 'postgres';
 import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoverySessionError extends Error {
+class RedeemRecoverySessionError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -22,7 +22,7 @@ export class RedeemRecoverySessionError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoverySessionError(message, code);
 
-export function recoveryCodeOpensSession(code: unknown): void {
+function recoveryCodeOpensSession(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

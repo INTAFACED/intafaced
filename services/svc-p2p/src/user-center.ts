@@ -51,7 +51,7 @@ function avgOrNull(total: unknown, samples: unknown): number | null {
 }
 
 /** Normalise a numeric::text sum ("40.000000000000000000") through the money parser. */
-export function decimalSum(raw: string | null | undefined): string {
+function decimalSum(raw: string | null | undefined): string {
   return formatAmount(parseAmount(raw ?? '0'));
 }
 

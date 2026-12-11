@@ -19,7 +19,7 @@ export type SpotConditionalKind = 'stop_limit' | 'stop_market' | 'oco' | 'bracke
 export type SpotConditionalStatus =
   'entry' | 'placing' | 'open' | 'armed' | 'firing' | 'cancelling' | 'fired' | 'filled' | 'failed' | 'cancelled' | 'expired';
 
-export const LIVE_SPOT_STATUSES: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'];
+const LIVE_SPOT_STATUSES: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'];
 
 export interface SpotConditional {
   readonly id: string;
