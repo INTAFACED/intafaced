@@ -206,8 +206,7 @@ export class RewardPayer {
     for (const p of open) {
       try {
         if (await this.settle(p)) paid += 1;
-      } catch {
-      }
+      } catch {}
     }
     return paid;
   }

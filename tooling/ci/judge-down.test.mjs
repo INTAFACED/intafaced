@@ -554,13 +554,7 @@ test('catch-up: an open head whose review passed while only the proof read was d
     head: { sha: sha(i), repo: { full_name: repo } },
     ...extra,
   });
-  const pulls = [
-    pull(1, 1),
-    pull(2, 2),
-    pull(3, 3),
-    pull(4, 4, { state: 'closed', merged_at: '2026-11-24T10:00:00Z' }),
-    pull(5, 5),
-  ];
+  const pulls = [pull(1, 1), pull(2, 2), pull(3, 3), pull(4, 4, { state: 'closed', merged_at: '2026-11-24T10:00:00Z' }), pull(5, 5)];
   const runs = pulls.map((p, i) => ({
     id: 10 + i,
     path: REVIEW_WORKFLOW,

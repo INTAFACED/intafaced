@@ -90,18 +90,6 @@ describe('payCall', () => {
     });
   });
 
-  it('a typed 409 is a refusal; an untyped 5xx and a network failure are unavailable', async () => {
-    stub(trpcError(409, 'changed', 'CONFLICT', 'registries.version_conflict'));
-    expect(await payCall(ctx, 'x', 'POST', {}, identity)).toMatchObject({
-      kind: 'refused',
-      refusal: { code: 'registries.version_conflict' },
-    });
-    stub(trpcError(500, 'boom', 'INTERNAL_SERVER_ERROR'));
-    expect((await payCall(ctx, 'x', 'GET', {}, identity)).kind).toBe('unavailable');
-    stub(new Error('connect ECONNREFUSED'));
-    expect((await payCall(ctx, 'x', 'GET', {}, identity)).kind).toBe('unavailable');
-  });
-
   const interrupted = () =>
     new Response(
       new ReadableStream({

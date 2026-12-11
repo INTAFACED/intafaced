@@ -52,8 +52,7 @@ async function mountPublicDoor(indexer: Indexer, store: MemoryProjectionStore, c
     appRouter,
     serviceName: 'svc-indexer',
     ingestEnabled: () => true,
-    dbPing: async () => {
-    },
+    dbPing: async () => {},
     createContext: ({ req }) => edgeContext(req),
   });
   await app.ready();

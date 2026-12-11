@@ -18,7 +18,6 @@ export async function payCall(
   let data: unknown;
   try {
     data = JSON.parse(body).result?.data;
-  } catch {
-  }
+  } catch {}
   return { status: response.status, body, data };
 }

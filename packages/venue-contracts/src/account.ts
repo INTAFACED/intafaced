@@ -22,8 +22,7 @@ export interface VenuePosition {
   readonly observedAt: Date;
 }
 
-export type VenueOrderStatus =
-  'pending' | 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
+export type VenueOrderStatus = 'pending' | 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
 
 export const VENUE_ORDER_FINAL = {
   pending: false,

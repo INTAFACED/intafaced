@@ -46,6 +46,11 @@ export const NUMBERS = {
     dist: 'apps/customer/dist',
     fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
   },
+  'Rust p99': {
+    run: 'project-state#4572',
+    measured: 'tooling/ci/rust-p99.mjs',
+    fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
+  },
   'markdown lines': {
     run: 'project-state#4691',
     pattern: null,
@@ -83,6 +88,7 @@ export function coldOpen(dist) {
 }
 
 export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = {}) {
+  if (n.measured) return undefined;
   if (n.dist) return built && existsSync(join(cwd, n.dist, 'index.html')) ? coldOpen(join(cwd, n.dist)) : undefined;
   const how = n.pattern === null ? ['-e', ''] : ['-E', '-e', n.pattern];
   return git(['grep', '-c', '-a', ...how, ref, '--', ...n.paths], cwd)
@@ -101,7 +107,7 @@ export function judge(counts, ceilings, own, base = null) {
   const out = [];
   for (const [name, c] of Object.entries(ceilings.numbers)) {
     const n = counts[name];
-    if (n === undefined && NUMBERS[name]?.dist) continue;
+    if (n === undefined && (NUMBERS[name]?.dist || NUMBERS[name]?.measured)) continue;
     if (n === undefined) out.push(`${name}: ${FILE} holds a ceiling for it, but ceilings.mjs counts no such number`);
     else if (n > c.max && (base === null || n > base[name]))
       out.push(

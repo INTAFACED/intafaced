@@ -555,8 +555,7 @@ export function MutationDialog({
       if (!currentRun()) {
         try {
           await clearPendingOutcome(reservation, () => true);
-        } catch {
-        }
+        } catch {}
         return authoredRefusal('aborted', { key: 'accountChanged' });
       }
       const { outcome, definitive } = await post(input, sent);

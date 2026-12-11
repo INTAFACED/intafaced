@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classify } from './comments.mjs';
-import { same } from './cut.mjs';
+import { pathsOf, same } from './cut.mjs';
 
 const kinds = (path, text) => classify(path, text).map((c) => c.keep);
 
@@ -21,14 +21,55 @@ test('the keep-list: directives, suppressions, licences, links and outside const
     '// Adds one to the count.',
     '',
   ].join('\n\n');
-  assert.deepEqual(kinds('a.mjs', text), ['directive', 'suppression', 'directive', 'licence', 'link', 'external', 'directive', 'directive', null]);
+  assert.deepEqual(kinds('a.mjs', text), [
+    'directive',
+    'suppression',
+    'directive',
+    'licence',
+    'link',
+    'external',
+    'directive',
+    'directive',
+    null,
+  ]);
   // A run of line comments is one comment: a doctest keeps its body, a kept line keeps its sentence.
-  const doc = ['/// A count is not money:', '///', '/// ```compile_fail', '/// fee(1_000_i128);', '/// ```', 'pub struct Amount(i128);', ''].join('\n');
-  const env = ['export const env = {', '  /** Wait before a retry. */', '  RETRY_SECONDS: num(),', '  /** NO DEFAULT. */', '  CAP: num(),', '  /** NO DEFAULT; its setting is gone. */', '};', ''].join('\n');
-  assert.deepEqual(classify('src/env.ts', env).map((c) => c.keep), [null, 'directive', null]);
-  const reason = ['// The store is read once on mount.', '// eslint-disable-next-line react-hooks/exhaustive-deps', 'useEffect(f, []);', ''].join('\n');
-  assert.deepEqual(classify('a.ts', reason).map((c) => c.keep), ['suppression']);
-  assert.deepEqual(classify('a.rs', doc).map((c) => [c.first, c.last, c.keep]), [[0, 4, 'doctest']]);
+  const doc = [
+    '/// A count is not money:',
+    '///',
+    '/// ```compile_fail',
+    '/// fee(1_000_i128);',
+    '/// ```',
+    'pub struct Amount(i128);',
+    '',
+  ].join('\n');
+  const env = [
+    'export const env = {',
+    '  /** Wait before a retry. */',
+    '  RETRY_SECONDS: num(),',
+    '  /** NO DEFAULT. */',
+    '  CAP: num(),',
+    '  /** NO DEFAULT; its setting is gone. */',
+    '};',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    classify('src/env.ts', env).map((c) => c.keep),
+    [null, 'directive', null],
+  );
+  const reason = [
+    '// The store is read once on mount.',
+    '// eslint-disable-next-line react-hooks/exhaustive-deps',
+    'useEffect(f, []);',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    classify('a.ts', reason).map((c) => c.keep),
+    ['suppression'],
+  );
+  assert.deepEqual(
+    classify('a.rs', doc).map((c) => [c.first, c.last, c.keep]),
+    [[0, 4, 'doctest']],
+  );
 });
 
 // Catches: a cut that changes the program, as the first run's did when it dropped 205 shebangs; types and lint can't
@@ -40,4 +81,12 @@ test('the guard refuses any change beyond comments: a dropped shebang, token or 
   assert.equal(same('a.ts', 'f(1); // x\n', 'f(1);\n'), true);
   assert.equal(same('a.rs', 'let a = 1; // x\n', 'let a = 1;\n'), true);
   assert.equal(same('a.rs', 'let a = 1;\n', 'let a = 2;\n'), false);
+});
+
+// Catches: a cut that silently skips a file the caller named, as `--write a.ts b.ts` once skipped a.ts; the run
+// reports success and the counts look plausible, so nothing but this test shows the file was never cut.
+test('every path on the command line is cut, the first one too, with or without --family and --list', () => {
+  assert.deepEqual(pathsOf(['a.mjs', 'b.mjs']), ['a.mjs', 'b.mjs']);
+  assert.deepEqual(pathsOf(['a.mjs', '--write', '--family', 'js,rust', 'b.rs']), ['a.mjs', 'b.rs']);
+  assert.deepEqual(pathsOf(['--list', 'out.jsonl', 'a.mjs', '--family', 'js']), ['a.mjs']);
 });

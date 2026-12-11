@@ -1,11 +1,14 @@
 # The svc-dex bench (project-state#4572): the Rust svc-dex (crates/svc-dex) on a quiet runner, each request timed by a
 # native client (tooling/bench/shadow/drive-rs), beside the floors no rewrite can go under: a native loopback server, the
 # Node loopback server and the disk's fsync. It reads a native fake upstream. The TypeScript service it was measured
-# against is deleted (project-state#4690); its last p99, 9.7-10.7 ms on this bench, is on #4572. It gates nothing.
+# against is deleted (project-state#4690); its last p99, 9.7-10.7 ms on this bench, is on #4572. It gates nothing: CI's
+# Rust p99 job (tooling/ci/rust-p99.mjs) holds svc-dex under its ceiling with the same mix and client.
 name: Dex shadow
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # main's weekly reading, against which project-state's scorer reads the Rust p99 ceiling (project-state#4696)
   push:
     branches: ['fix/ps-4572-*']
     paths:

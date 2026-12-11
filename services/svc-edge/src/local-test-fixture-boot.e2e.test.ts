@@ -63,8 +63,7 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
         listened = true;
         break;
       }
-    } catch {
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
   if (child.exitCode === null) child.kill();
