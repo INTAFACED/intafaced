@@ -11,6 +11,8 @@ const { stackOf } = Object.values(modules)[0]!;
 
 const TYPES = ['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist', 'pnl', 'depth', 'tape', 'scanner'] as const;
 
+const place = fc.tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 47 }));
+
 /** A desk of 2 to 8 panels, at least one chart and one account among them, each at any place on the grid. */
 const desk = fc
   .array(
@@ -27,13 +29,8 @@ const desk = fc
       maxLength: rest.length + 2,
     }),
   )
-  .chain((all) =>
-    fc.tuple(
-      fc.constant(all),
-      fc.array(fc.tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 47 })), { minLength: 2, maxLength: 2 }),
-    ),
-  )
-  .map(([all, [[cx, cy], [ax, ay]]]): DeskWorkspaceV2 => {
+  .chain((all) => fc.tuple(fc.constant(all), place, place))
+  .map(([all, [cx, cy], [ax, ay]]): DeskWorkspaceV2 => {
     let charts = 0;
     let accounts = 0;
     const panels = all.map((one, at): DeskPanel => {

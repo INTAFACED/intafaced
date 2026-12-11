@@ -215,6 +215,9 @@ describe('the phone stack', () => {
   it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {
     expect(ids(false)).toEqual(['chart', 'positions', 'orders', 'order-entry', 'account', 'watchlist']);
   });
+  it('a step before trading: the chart, then the account, then the rest in their order', () => {
+    expect(ids(true)).toEqual(['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist']);
+  });
   it('a layout with no chart keeps its order', () => {
     const pnl = DESK_PERP_PRESETS.pnl;
     expect(stackOf(pnl, true)).toEqual(stackOf(pnl, false));
