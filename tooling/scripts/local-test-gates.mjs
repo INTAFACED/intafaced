@@ -496,6 +496,14 @@ const COPY_REWIND_FOLLOW_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const COPY_REWIND_FILL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const COPY_REWIND_VENUE_FILL_ID = /^venue:0x[0-9a-f]{40}:(\d{1,15}):[A-Za-z0-9_.:-]{1,64}$/;
 
+/**
+ * LOCAL TEST: the one statement that moves a follow's copy cursor back to just before a named leader fill, so the copy
+ * driver's next sweep tries that fill again (J-copy-bots-otc-03 #5: a skipped fill tried again is logged once). For a
+ * book fill (UUID), the cursor becomes the leader's fill ordered just before it, by the driver's own order (fill time
+ * at millisecond precision, then id), or that millisecond with no fill when none is; only a follow of that fill's
+ * leader moves. For a venue fill (`venue:<owner>:<ms>:<venueFillId>`), the cursor moves to that exact millisecond with
+ * no fill id, and only a venue-bound follow (`trade.copy_venue_follows`) moves.
+ */
 export function copyCursorRewindSql(followId, fillId) {
   if (!COPY_REWIND_FOLLOW_ID.test(followId ?? '')) throw new Error('usage: local-test-gates.mjs copy-rewind <followId> <leaderFillId>');
   const raw = String(fillId ?? '').trim();
@@ -565,8 +573,7 @@ class Edge {
     let json = null;
     try {
       json = JSON.parse(text);
-    } catch {
-    }
+    } catch {}
     return { status: res.status, json, text };
   }
   mutate(mod, proc, input, token) {
@@ -945,8 +952,7 @@ async function signedTrade(ctx, method, route, bodyObj) {
   let json = null;
   try {
     json = JSON.parse(text);
-  } catch {
-  }
+  } catch {}
   return { status: res.status, json, text };
 }
 
@@ -987,6 +993,10 @@ export function bankPayloadHash(actionType, fields) {
     .digest('hex')}`;
 }
 
+/**
+ * LOCAL TEST personal transfer limits, per asset: not owner values. Without a published row svc-bank refuses every
+ * personal send with bank.personal_transfer_terms_unset, so the stack publishes these through compliance's own door.
+ */
 export const TEST_TRANSFER_TERMS = [
   { assetId: 'USDT', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
   { assetId: 'USDC', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
@@ -1127,6 +1137,16 @@ export async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
   lost.term();
 }
 
+/**
+ * LOCAL TEST fault for J-cex-spot-18 #3: one resting order leaves the book and svc-trade never hears of it, so its row
+ * stays open with its hold, the orphan an operator reconcile sweep exists to find. That is how a real orphan happens:
+ * the cancel event is lost. Delivery to svc-trade is at-least-once (a durable JetStream consumer, explicit ack,
+ * deliver-all; packages/events/src/jetstream-bus.ts), so stopping trade alone loses nothing: it would hear the cancel on
+ * its next start. Only a message the consumer gives up on is lost (max_deliver spent, or terminated). So, with trade
+ * stopped, this cancels the order in matching (its own door, signed as svc-trade, the only caller it accepts), takes
+ * that one cancel off trade's durable consumer and terminates it, hands every other message it saw back for
+ * redelivery, and starts trade again. No service code changes. Refuses on any stack that is not the active local one.
+ */
 export async function dropEngineOrder(ctx, symbol, orderId) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
@@ -1266,6 +1286,11 @@ function labelledTestPrecision(assetId) {
   return places;
 }
 
+/**
+ * LOCAL TEST registry rows: not owner values. The ledger's asset registry starts blank (W-balances-05), and with no
+ * published row the address book offers no asset and refuses every save. Both networks are EVM chains, the only
+ * address form the address book checks today. USDT's places are the labelled TEST value, not a count chosen here.
+ */
 export const TEST_USDC_CONTRACT = '0x7e57000000000000000000000000000000000001';
 export const TEST_USDC_LINK = Object.freeze({ label: 'TEST explorer', url: 'https://example.com/test-explorer/usdc' });
 export const TEST_ASSET_ROWS = ['USDT', 'USDC'].map((id) => ({
@@ -1335,8 +1360,7 @@ async function treasuryCall(ctx, op, method, route, body) {
   let json = null;
   try {
     json = JSON.parse(text);
-  } catch {
-  }
+  } catch {}
   return { status: res.status, json, text };
 }
 
@@ -1372,6 +1396,12 @@ export async function publishAssetRegistry(ctx) {
   return out;
 }
 
+/**
+ * LOCAL TEST deposit terms, not owner values. svc-pay publishes a deposit pair only when its network is in the payment
+ * network registry (switched on, a confirmation count and a fee source set, the asset listed) AND the pair has an owner
+ * setting switched on (`pay.custody_deposit_settings`). Both start empty, so the Deposit room offers nothing and every
+ * address request refuses. The networks are the two TEST EVM chains the address book already offers.
+ */
 export const TEST_DEPOSIT_NETWORKS = [
   { networkId: 'ethereum', displayName: 'TEST Ethereum' },
   { networkId: 'base', displayName: 'TEST Base' },
@@ -1411,7 +1441,16 @@ export const TEST_DEPOSIT_TERMS = TEST_DEPOSIT_NETWORKS.flatMap((n) =>
   }),
 );
 
+/**
+ * LOCAL TEST inbound travel rule for every TEST deposit coin (W-deposit-07), not an owner value: a deposit of 1000 or more is
+ * held for the depositor's declaration of the sender's name and address. Every other journey deposits far less, so it credits
+ * as before. svc-pay credits nothing for a coin with no rule, so the stack must publish one.
+ */
 export const TEST_DEPOSIT_TRAVEL_RULE = Object.freeze({ threshold: '1000', fields: ['originator_name', 'originator_address'] });
+/**
+ * LOCAL TEST travel-rule wait limits (svc-pay `founderAdmin.travelRule.waitLimits`), not owner values: a wait on the sending
+ * platform runs out after 60 seconds, so J-wallet-03 #3 can see it run out and the deposit stay held.
+ */
 export const TEST_TRAVEL_RULE_WAITS = Object.freeze({ pendingSeconds: 60, repairSeconds: 600 });
 
 export function payProposal(actionType, payloadHash) {
@@ -1538,8 +1577,20 @@ export async function publishDepositTerms(ctx) {
   return out;
 }
 
+/**
+ * LOCAL TEST withdrawal limits (svc-pay `founderAdmin.limits`, W-withdraw-05), not owner values: TEST 1000 a withdrawal and
+ * TEST 5000 a rolling day, for every verified tier and every TEST deposit coin. svc-pay refuses every withdrawal for a tier
+ * and coin with no limit (`pay.guard_withdrawal_limit_unset`), so J-wallet-07 #3-#5 (a send to another account's platform
+ * address, W-withdraw-14) needs them. The `none` tier stays unset: an unverified account withdraws nothing.
+ */
 export const TEST_WITHDRAWAL_LIMITS = Object.freeze({ tiers: ['basic', 'full', 'institutional'], perTx: '1000', rolling24h: '5000' });
 
+/**
+ * LOCAL TEST withdrawal fee quote policy (svc-pay `founderAdmin.withdrawalQuotes`, W-withdraw-04), not an owner value: the
+ * fee on top of the amount and a 90-second quote, short so J-wallet-05 #3 can watch one expire. The fee itself is the TEST
+ * network fee the deposit networks carry (1.5, `TEST_DEPOSIT_NETWORKS`). With no policy every quote refuses
+ * `withdrawal_quote.policy_unset`.
+ */
 export const TEST_WITHDRAW_QUOTE_POLICY = Object.freeze({ feeMode: 'on_top', ttlSeconds: 90 });
 
 export async function publishWithdrawQuotePolicy(ctx) {
@@ -1558,6 +1609,15 @@ export async function publishWithdrawQuotePolicy(ctx) {
   return [{ what, status: 'published' }];
 }
 
+/**
+ * LOCAL TEST custody transaction policy (svc-pay `founderAdmin.custody.policy`, W-custody-ops-07), not an owner value: allow a
+ * TEST send out to a wallet on the TEST withdrawal networks (`TEST_DEPOSIT_NETWORKS`; on this stack the crypto-native rail's
+ * in-memory MemoryChain). A rule's `networks` names the withdrawal's chain network, never the rail id (#10148). svc-pay refuses every
+ * send out of the platform while no policy is published (`pay.guard_custody_policy_unset`; PAY_CUSTODY_POLICY defaults to
+ * required), so J-wallet-05 #6 and #4 need one. A send inside the platform (J-wallet-07) is not a custody transaction and never
+ * reads it. Published the way the service requires: a draft, then a `policy` config task that founder a proposes and founder b,
+ * registered as a TEST custody approver, approves. A TEST quorum of one approval for config tasks is set only when none is.
+ */
 export const TEST_CUSTODY_POLICY_RULES = Object.freeze([
   Object.freeze({
     id: 'TEST-allow-wallet-sends',
@@ -1643,6 +1703,11 @@ export async function publishWithdrawCustodyPolicy(ctx) {
   return [{ what, status: 'published' }];
 }
 
+/**
+ * LOCAL TEST destination fraud list (svc-bank `ops.setDestinationFraudListing`, W-withdraw-03), not an owner list: one TEST
+ * address on every network, so J-wallet-05 #2 can watch the address book refuse it. The address is a made-up pattern
+ * (`0x7e57…fa1d`), not anyone's wallet. Nothing else is listed on the stack.
+ */
 export const TEST_FRAUD_LIST = Object.freeze([
   Object.freeze({
     network: '*',
@@ -1706,6 +1771,12 @@ export async function publishTestFraudList(ctx) {
   return out;
 }
 
+/**
+ * LOCAL TEST withdrawal rules per asset and network (svc-pay `founderAdmin.withdrawalNetworkRules`, W-withdraw-02), not owner
+ * values: for every TEST deposit pair, a minimum of 1, a maximum of 1000 (the TEST per-withdrawal limit) and a step of 0.01, and
+ * no tag (the TEST networks are EVM chains, which take none). With no rules a pair's quotes refuse `withdrawal_network_rules.unset`,
+ * and J-wallet-05 #1 reads them on Withdraw.
+ */
 export const TEST_WITHDRAW_NETWORK_RULES = Object.freeze({ minimum: '1', maximum: '1000', step: '0.01', tag: 'none' });
 
 export async function publishWithdrawNetworkRules(ctx) {
@@ -1844,7 +1915,18 @@ export async function setWithdrawFee(ctx, networkId, value) {
   return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST fee', approvalId: r.approvalId };
 }
 
+/**
+ * LOCAL TEST operator limits for every openable market: not owner values. A price band of 10% around the middle of
+ * the book, and 20 open orders per account per market (the TEST market maker's ladder re-places at most 12). Written
+ * through svc-trade's own door (admin.risk.set) with a second operator's approval, as a new version on top of what is
+ * there; the other limits on the row are kept as they are.
+ */
 export const TEST_RISK_LIMITS = { collar: '0.1', throttle: '20', minNotional: '1' };
+/**
+ * LOCAL TEST open-interest limits on the TEST perpetual (D-margin-05), not owner values: 1000 BTC of open interest and
+ * half of it per account, far above what the journeys and the TEST market maker hold, so only a journey step that
+ * lowers them meets them. Spot markets carry the fields and never read them.
+ */
 export const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
 export const RISK_LIMIT_FIELDS = [
   'collar',
@@ -2104,6 +2186,10 @@ export async function setFeeDiscountSchedule(ctx, schedule, { sessions = null } 
   return row;
 }
 
+/**
+ * LOCAL TEST payment method for P2P: what a payer needs to send a TEST bank transfer in Germany. Not researched rail
+ * requirements: svc-p2p ships its method registry empty, and an operator registers what a market really needs.
+ */
 export const TEST_P2P_METHODS = [
   {
     methodId: 'test-bank-transfer',
@@ -2687,6 +2773,14 @@ export async function tradingRestrict(ctx, handle, action, reasonCode) {
   return { handle, action, ok, why: ok ? `${res.outcome}, version ${res.after.version}` : JSON.stringify(res) };
 }
 
+/**
+ * LOCAL TEST: a staff close of one journey account (J-identity-14 #3), through identity's own four-eyes closure control
+ * as the founder console runs it (J-ops-console-04 #7): founder a reads the closure version, proposes the close over that
+ * version, reason code and reason, founder b approves, and founder a runs it once. `final` is the close staff make today:
+ * the account stays closed, and sign-in names it. `grace <days>` is a staff close with a grace date (J-identity-14 #1):
+ * the approval also binds the days, and until the date the account may sign in and withdraw but not trade.
+ * Only `@local-test.invalid` accounts.
+ */
 export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
   const graceDays = kind === 'grace' ? Number(daysArg) : undefined;
   if (
@@ -2738,6 +2832,15 @@ export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
   return { handle, ok, why: ok ? 'closed' : `${res.status} ${refusalText(res)}` };
 }
 
+/**
+ * LOCAL TEST: decide one journey account's open appeal (I-account-lifecycle-12, J-identity-14 #4). Identity refuses the
+ * restriction's actor and its approver (`trading-restrict` runs as founder a with founder b's approval), so the stack's
+ * test operator a decides, with a code from the TEST decision reason list. A lift also takes the trading restore's
+ * four-eyes approval over the reason `appeal:<id>`: operator a proposes it, operator b approves it, and identity spends
+ * it in the decision. A staff freeze's appeal (J-identity-11 #5; `freezeIdentity` runs as founder a) is decided by founder
+ * b, and its lift spends an `identity.account_unfreeze` approval over the same reason that founder b proposes and operator
+ * a approves. `--as-restrictor` asks as founder a instead, to show identity refuses that person.
+ */
 export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
@@ -2893,6 +2996,12 @@ export function sealConsoleSession(session, { secret, origin }) {
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64url');
 }
 
+/**
+ * LOCAL TEST: founder a signs in with their second factor, and that live session gets the stack's founder scopes less
+ * `without`, sealed in the console's session cookie. For a journey that needs a console session lacking one scope (the
+ * stack has no staff account without it). Returns Playwright cookies; the TOTP step used is recorded as every founder
+ * sign-in records it.
+ */
 export async function scopedConsoleSession(ctx, without) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) throw new Error('the founder pair is not enrolled on this stack');
@@ -2936,7 +3045,7 @@ export async function scopedConsoleSession(ctx, without) {
   const value = sealConsoleSession(session, { secret: ctx.secrets.adminSession, origin });
   return {
     scopes,
-    // External: Host and path, not `url`: Playwright takes Secure from a url's scheme, and Chromium refuses a __Host- cookie
+    // Host and path, not `url`: Playwright takes Secure from a url's scheme, and Chromium refuses a __Host- cookie
     // without it. Chromium still sends a Secure cookie to the console's http://127.0.0.1 (a trustworthy origin).
     cookies: [{ name: ADMIN_SESSION_COOKIE, value, domain: HOST, path: '/', httpOnly: true, secure: true, sameSite: 'Strict' }],
   };

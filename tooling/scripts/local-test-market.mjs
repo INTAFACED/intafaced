@@ -407,8 +407,7 @@ function log(line) {
   if (LOG_FILE) {
     try {
       fs.appendFileSync(LOG_FILE, `${text}\n`, { mode: 0o600 });
-    } catch {
-    }
+    } catch {}
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -484,8 +483,7 @@ class EdgeClient {
     let json = null;
     try {
       json = JSON.parse(text);
-    } catch {
-    }
+    } catch {}
     if (res.status === 401 && auth) this.token = null;
     this.onReply?.(res.headers);
     return { status: res.status, json, text };
@@ -561,8 +559,7 @@ function loadAccounts(p) {
   let file = {};
   try {
     file = JSON.parse(fs.readFileSync(p.accounts, 'utf8'));
-  } catch {
-  }
+  } catch {}
   const make = (key, handle) => {
     const email = `${handle.replace(/_/g, '-')}@local-test.invalid`;
     const have = file[key];
@@ -816,8 +813,7 @@ async function runLoop(opts, home) {
   let saved = {};
   try {
     saved = JSON.parse(fs.readFileSync(p.walkFile, 'utf8'));
-  } catch {
-  }
+  } catch {}
   const walks = new Map();
   for (const m of markets) {
     const cfg = TEST_PRICES[m.symbol];
@@ -1115,8 +1111,7 @@ async function signedTradePost(stateDir, tradeUrl, route, body) {
   let json = null;
   try {
     json = JSON.parse(text);
-  } catch {
-  }
+  } catch {}
   return { status: res.status, json, text };
 }
 
@@ -1153,8 +1148,7 @@ async function runHistory(opts, home) {
   let saved = {};
   try {
     saved = JSON.parse(fs.readFileSync(p.walkFile, 'utf8'));
-  } catch {
-  }
+  } catch {}
   const steps = { ...(saved.seed === opts.seed ? saved.steps : {}) };
   const runId = crypto.randomBytes(3).toString('hex');
   let counter = 0;
@@ -1456,8 +1450,7 @@ export function marketStatus({ home = os.homedir(), now = Date.now() } = {}) {
   let ageMs = null;
   try {
     ageMs = Math.max(0, now - fs.statSync(p.log).mtimeMs);
-  } catch {
-  }
+  } catch {}
   const ago = ageMs === null ? 'no log yet' : `last log ${fmtAge(ageMs)} ago`;
   const pid = runningPid(p);
   if (!pid)
@@ -1483,8 +1476,7 @@ function acquireStartLock(p) {
         const holder = Number(fs.readFileSync(lock, 'utf8'));
         process.kill(holder, 0);
         holderAlive = holder !== process.pid && Date.now() - fs.statSync(lock).mtimeMs < 60_000;
-      } catch {
-      }
+      } catch {}
       if (holderAlive) return null;
       fs.rmSync(lock, { force: true });
     }

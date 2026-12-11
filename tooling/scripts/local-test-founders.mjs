@@ -22,12 +22,19 @@ export { GuardError };
 import { FOUNDER_VAULT_NAME } from './local-test-facts.mjs';
 
 export { FOUNDER_VAULT_NAME };
+/** Each founder's last used TOTP step (a, b), shared with local-test-gates.mjs so no tool replays a code. */
 export const FOUNDER_STEPS_NAME = 'founder-totp-steps.json';
 const PIN_STAMP_NAME = 'identity-founder-pin.json';
 const VAULT_KIND = 'intafaced-local-test-founders';
+/** Docker compose edge. This seed never talks to it. */
 export const DOCKER_EDGE_PORT = '4000';
+/** A shared Postgres, not this stack's. */
 const SHARED_POSTGRES_PORT = '5432';
 
+/**
+ * The two identity slots are the service's env names. The accounts behind them
+ * on this stack are the labelled local-test pair, not the Docker accounts.
+ */
 export const LOCAL_TEST_FOUNDERS = [
   {
     key: 'a',
@@ -60,6 +67,8 @@ export function isDockerFounderHandle(handle) {
   return handle === 'local_nitro' || handle === 'local_phantom';
 }
 
+// Written whole, then renamed into place: a reader never sees a half-written file. Identity's watcher on the tester
+// compose stack reads the vault every second (local-tester-identity.mjs, #10815).
 function writePrivate(file, text) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -68,6 +77,7 @@ function writePrivate(file, text) {
   renameSync(tmp, file);
 }
 
+/** The only vault the local test world may read. Absolute state dir, or nothing. */
 export function founderVaultFiles({ stateDir } = {}) {
   if (typeof stateDir !== 'string' || !path.isAbsolute(stateDir)) return [];
   return [path.join(stateDir, FOUNDER_VAULT_NAME)];
@@ -77,6 +87,10 @@ function founderVaultPath(stateDir) {
   return path.join(stateDir, FOUNDER_VAULT_NAME);
 }
 
+/**
+ * Throws GuardError unless this is the local test stack and the edge is its own
+ * loopback port. A Docker edge (port 4000) and a shared Postgres (port 5432) refuse.
+ */
 export function assertLocalTestFounderTarget({ marker, stateDir, edgeUrl }) {
   if (!marker || marker.kind !== 'intafaced-local-test-stack') {
     throw new GuardError('refusing: local test founder seed requires the local test stack marker');
@@ -95,6 +109,9 @@ export function assertLocalTestFounderTarget({ marker, stateDir, edgeUrl }) {
   if (edgePort === undefined || edgePort === null || String(edgePort).trim() === '') {
     throw new GuardError('refusing: the local test stack marker has no edge port');
   }
+  // The Docker stack's own founders (local-founder-seed.mjs) live on its edge at 4000. The tester compose stack runs the
+  // same edge, and its compose marker (runtime compose, a stack id only that stack's database holds) says this pair is
+  // its own, so there 4000 is this stack's edge.
   if (String(edgePort) === DOCKER_EDGE_PORT && marker.runtime !== 'compose') {
     throw new GuardError('refusing: port 4000 is the Docker stack edge. This seed only talks to the local test stack.');
   }
@@ -118,6 +135,7 @@ export function assertLocalTestFounderTarget({ marker, stateDir, edgeUrl }) {
   return { vaultPath, edgeUrl: expected };
 }
 
+/** Throws when the vault is not exactly the two labelled local-test founders. */
 export function assertVaultShape(vault) {
   if (!vault || vault.kind !== VAULT_KIND) {
     throw new GuardError('refusing: founder vault is not a local test stack vault');
@@ -171,6 +189,10 @@ function anyoneEnrolled(vault) {
   return (vault?.founders ?? []).some((f) => f && f.userId);
 }
 
+/**
+ * Create <state>/founders.json when it is missing. Refresh unused invites once
+ * they have expired. Never replaces a vault that already names a created account.
+ */
 export function ensureFounderVaultDraft({ stateDir, marker, edgeUrl, now = new Date(), rand = randomBytes, log = () => {} } = {}) {
   const { vaultPath } = assertLocalTestFounderTarget({ marker, stateDir, edgeUrl });
   if (!existsSync(vaultPath)) {
@@ -195,6 +217,11 @@ export function ensureFounderVaultDraft({ stateDir, marker, edgeUrl, now = new D
   return { vaultPath, vault, created: false };
 }
 
+/**
+ * Env for the test stack's svc-identity. Invite hashes when the vault has them.
+ * The two user-id slots only after both labelled founders have a confirmed TOTP.
+ * An operator handle, a Docker handle, or a bad vault yields no ids.
+ */
 export function founderIdentityEnv(vault) {
   if (!vault || vault.kind !== VAULT_KIND) return {};
   try {
@@ -221,6 +248,7 @@ export function founderIdentityEnv(vault) {
   const b = byHandle[HANDLE_B];
   const aVar = LOCAL_TEST_FOUNDERS[0].idVar;
   const bVar = LOCAL_TEST_FOUNDERS[1].idVar;
+  // A missing slot name defaults to the handle. A wrong slot name is not pinned.
   if ((a.idVar && a.idVar !== aVar) || (b.idVar && b.idVar !== bVar)) return env;
   if (a.totpConfirmed !== true || b.totpConfirmed !== true) return env;
   if (!UUID_RE.test(String(a.userId ?? '')) || !UUID_RE.test(String(b.userId ?? ''))) return env;
@@ -230,6 +258,7 @@ export function founderIdentityEnv(vault) {
   return env;
 }
 
+/** What identity was last started with. Ids and invite expiry only; no secrets. */
 export function founderPinStampFromEnv(env) {
   return {
     inviteExpiresAt: env?.IDENTITY_FOUNDER_INVITE_EXPIRES_AT ?? null,
@@ -274,6 +303,7 @@ export function foundersEnrolled(vault) {
   return Boolean(env.IDENTITY_FOUNDER_NITRO_USER_ID && env.IDENTITY_FOUNDER_PHANTOM_USER_ID);
 }
 
+/** The vault's two founders once both have an account and a confirmed second factor, in a/b order; otherwise null. */
 export function enrolledFounderPair(vault) {
   try {
     assertVaultShape(vault);
@@ -285,6 +315,11 @@ export function enrolledFounderPair(vault) {
   return a && b && ready(a) && ready(b) && a.userId !== b.userId ? [a, b] : null;
 }
 
+/**
+ * Whether identity must be restarted so it is running the vault's invites (before
+ * enrolment) or the two user ids (after). A matching stamp means the running
+ * process was started with that env.
+ */
 export function planFounderIdentityRestart({ enrolled, stamp, vault }) {
   const env = founderIdentityEnv(vault);
   const expiresAt = vault?.invites?.expiresAt ?? null;
@@ -301,6 +336,7 @@ export function planFounderIdentityRestart({ enrolled, stamp, vault }) {
   return { restartBeforeEnrol: false, restartToPin: !idsApplied };
 }
 
+/** The LOCAL-TEST email-confirm lines identity has written for `email` so far, oldest first. */
 function confirmLines(outboxPath, email) {
   if (!existsSync(outboxPath)) return [];
   return readFileSync(outboxPath, 'utf8')
@@ -308,6 +344,14 @@ function confirmLines(outboxPath, email) {
     .filter((line) => line.includes('purpose=email-confirm') && line.includes(` email=${email} `));
 }
 
+/**
+ * Confirms each enrolled founder's email address the way its owner would, once: sign in (`signIn(founder)` returns an
+ * access token), ask identity for the link (`auth.requestEmailConfirmation`), take the new line identity "mails" to this
+ * stack's outbox file and confirm with its token (`auth.confirmEmail`). Nothing writes `email_verified_at` directly. A
+ * confirmed address is what lets identity's new-device check mail a founder the code that approves a new browser
+ * (docs/LOCAL-TEST-STACK.md, Founder console; J-ops-console-01 #1). Each founder is marked `emailConfirmed` in the vault
+ * only after identity says so, so a run that stops halfway confirms the rest on the next start.
+ */
 export async function confirmFounderEmails({
   stateDir,
   marker,
@@ -365,6 +409,11 @@ export async function confirmFounderEmails({
   return vault;
 }
 
+/**
+ * Enrol the vault's two founders on the test stack edge. Saves the vault after
+ * each secret. Does not write a Docker env file and does not set IDENTITY_FOUNDER_*
+ * itself: the stack reads founderIdentityEnv on the next identity start.
+ */
 export async function enrolTestStackFounders({
   stateDir,
   marker,
@@ -389,6 +438,8 @@ export async function enrolTestStackFounders({
     vaultLabel: vaultPath,
   });
   assertVaultShape(vault);
+  // A confirm here used the current TOTP step. Record it where the gates and the world look (founderTotp in
+  // local-test-gates.mjs), or their first sign-in in the same 30 seconds is refused as a replay (auth.mfa_invalid).
   const fresh = vault.founders.filter((f) => f.totpConfirmed === true && !confirmedBefore.has(f.key)).map((f) => f.key);
   if (fresh.length) {
     const stepsFile = path.join(stateDir, FOUNDER_STEPS_NAME);

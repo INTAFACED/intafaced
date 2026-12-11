@@ -1,14 +1,38 @@
+/**
+ * LOCAL TEST rail statements: each stack stand-in for an outside rail answers for its own boundary, the way a real rail's
+ * statement would, so svc-ledger's per-rail outside controls (LEDGER_RECONCILE_RAIL_<RAIL>_URL) compare `rail:<rail>` with
+ * what that rail itself recorded (local-test-rail-records.mjs), never with the ledger read back.
+ *
+ * `GET /statement?rail=<rail>&asOf=<instant>` answers `{source:'rail', rail, asOf, balances}` from that rail's own records
+ * at `asOf`, in the ledger's signed form. Only the rails whose stand-ins keep records are served; rail `local-test` is the
+ * stack's TEST mint and has no statement. A rail it does not serve is 404, a bad query 400, and records it cannot read
+ * (a line refused, a key recorded twice with other facts) 503, which the ledger records as its source unavailable, never
+ * as a balance.
+ *
+ * `GET /report?reporter=<venue|partner>&place=<id>&asOf=<instant>` answers the TEST venue's or TEST partner's own report of
+ * our records with it for that instant (local-test-own-reports.mjs), or `reported: false` when it had published none by
+ * then (svc-ledger's LEDGER_RECONCILE_REPORT_<REPORTER>_URL). Loopback only. Never part of a real environment.
+ *
+ * `GET /venue` and `POST /report` answer the same outside reports in the loopback outside-record shape (`venue.mjs`
+ * `venueRecord`), so journey tests read the TEST venue's and TEST partner's own records directly, never through our app.
+ * `POST /test/hold-report`, `GET /test/hold-report` and `POST /test/release-report` hold one `GET /report` reply in memory
+ * (capped at 6 s) so a journey can observe svc-ledger's `started` run row before the outside read answers.
+ */
 import http from 'node:http';
 import { RailRecordError, railStatement } from './local-test-rail-records.mjs';
 import { OwnReportError, ownReport, REPORTERS } from './local-test-own-reports.mjs';
 
+/** The rails whose stack stand-ins write their own records: the TEST chain and its signer, and the TEST bank payout. */
 export const STATEMENT_RAILS = Object.freeze(['crypto-native', 'payout-sim']);
+/** The loopback outside-record id for the TEST venue and partner reports (`venue.mjs` `venueRecord`). */
 export const OWN_REPORTS_VENUE_ID = 'test-own-reports';
 const PLACE_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 const MAX_POST_BYTES = 64 * 1024;
+/** Hard cap on a held `GET /report`, below svc-ledger's 10 s OUTSIDE_SNAPSHOT_TIMEOUT_MS so a crashed caller never hangs a run. */
 const REPORT_HOLD_MAX_MS = 6_000;
 const REPORT_HOLD_IDLE_MS = 30_000;
 
+/** svc-ledger's env name for one rail's statement URL (upper case, `-` written as `_`). */
 export const railStatementEnv = (rail) => `LEDGER_RECONCILE_RAIL_${rail.toUpperCase().replace(/-/g, '_')}_URL`;
 
 function send(res, status, body) {
@@ -23,6 +47,7 @@ function reportError(err) {
   throw err;
 }
 
+/** One request's answer: `[status, body]`. */
 export function answerStatement(stateDir, method, rawUrl, body = null) {
   const url = new URL(rawUrl, 'http://local-test');
   if (method === 'POST' && url.pathname === '/report') {

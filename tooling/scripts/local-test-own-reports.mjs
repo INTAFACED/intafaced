@@ -1,3 +1,19 @@
+/**
+ * LOCAL TEST venue and partner reports: the stack's stand-ins for the TEST venue and the TEST partner keep their own record
+ * of what they owe us or hold of ours, one line each time they report a movement, so svc-ledger's report controls
+ * (LEDGER_RECONCILE_REPORT_<VENUE|PARTNER>_URL) compare our own records with what the venue or partner itself said, never
+ * with the ledger read back.
+ *
+ * One append-only JSONL file per reporter under `<state>/test-own-reports/`. A line is
+ * `{"label":"TEST","reporter":"venue"|"partner","place":…,"key":…,"assetId":…,"amount":"<signed decimal>","at":"<ISO time>"}`,
+ * its amount in the ledger's signed form for our account at that place (what the venue owes us in builder fees is
+ * negative). `key` is the movement's business key: the same key with the same facts writes nothing new; with other facts
+ * it refuses, since the reporter would be contradicting itself.
+ *
+ * `report(stateDir, reporter, place, asOf)` is the report the reporter had published by `asOf`: its latest line at or
+ * before that instant names the report's as-of, and the lines up to it sum to its balances. With no line by then it had
+ * published nothing: `reported: false`, which the ledger shows as "not reported", never a match. LOCAL TEST only.
+ */
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -53,6 +69,7 @@ function check(line) {
 
 const fileOf = (stateDir, reporter) => path.join(stateDir, REPORTS_DIR, `${reporter}.jsonl`);
 
+/** Every complete line the reporter has written; a torn last line is not a record. A line that does not read refuses. */
 function readLines(stateDir, reporter) {
   let text;
   try {
@@ -79,6 +96,7 @@ function readLines(stateDir, reporter) {
 
 const facts = (line) => `${line.place} ${line.assetId} ${formatUnits(units(line.amount))}`;
 
+/** Writes one reported movement; the same key with the same facts writes nothing. Returns the line as stored. */
 export function recordOwnReport(stateDir, { reporter, place, key, assetId, amount, at = new Date().toISOString() }) {
   const line = { label: 'TEST', reporter, place, key, assetId, amount, at: new Date(Date.parse(at)).toISOString() };
   check(line);
@@ -92,6 +110,7 @@ export function recordOwnReport(stateDir, { reporter, place, key, assetId, amoun
   return line;
 }
 
+/** The report the reporter had published by `asOf` for one place (`outsideReportSchema`). */
 export function ownReport(stateDir, reporter, place, asOf) {
   checkReporter(reporter);
   checkPlace(place);
