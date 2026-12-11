@@ -41,13 +41,22 @@ const SYMBOL = 'XJRL-PERP';
 const JOURNAL = '/trade/journal';
 const DESK = `/trade/futures?symbol=${SYMBOL}`;
 const STOP = '95';
+const FILLS_PAGE = 3;
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 test.afterAll(async () => {
   await testVenue('/test/history-kept', { symbol: SYMBOL, fillsFrom: null, candlesFrom: null });
+  const { walletKey } = run.read();
+  if (walletKey) await pageFills(privateKeyToAccount(walletKey).address, null);
 });
+/** The TEST venue answers this account's fills `size` at a time (TEST switch), or all in one answer (null). */
+async function pageFills(owner, size) {
+  const { status, body } = await testVenue('/test/account-switches', { owner: owner.toLowerCase(), fillsPage: size });
+  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
+  expect(body.fillsPage).toBe(size);
+}
 
 const SCALE = toUnits('1');
 const sum = (xs) => xs.reduce((t, x) => t + x, 0n);
@@ -695,6 +704,12 @@ test(`${J} #8 opens Journal with more closed fills than one venue page returns a
   };
   const E = expected(one(e1).fillId, 'long', [[one(e1), '0.1']], [[one(e2), '0.1']], '0.1');
   withNet(E, fundingOn(E, await fundingSince(s.owner, s.since)));
+  // The venue now answers this account's fills three at a time, oldest first from the asked time, as Hyperliquid
+  // pages userFillsByTime: the account's fills span several pages, so the journal reads across page edges.
+  expect(fills.length).toBeGreaterThan(2 * FILLS_PAGE);
+  await pageFills(s.owner, FILLS_PAGE);
+  const firstPage = await venueRecord(s.owner, '/fills', { since: s.since });
+  expect([firstPage.value.length, firstPage.more]).toEqual([FILLS_PAGE, true]);
 
   await openJournal(page, s);
   const trades = [E, s.trades.D, s.trades.CS, s.trades.CL, s.trades.A, s.trades.B];
@@ -720,4 +735,5 @@ test(`${J} #8 opens Journal with more closed fills than one venue page returns a
   await checkFills(detail, E);
   expect(E.fills.map((f) => f.opening)).toEqual([true, false]);
   await stepPicture();
+  await pageFills(s.owner, null);
 });
