@@ -63,8 +63,7 @@ async function ready(process: ReturnType<typeof start>) {
     try {
       const response = await fetch(process.origin + '/ready', { headers: { authorization: `Bearer ${bearer}` } });
       if (response.status === 200) return response;
-    } catch {
-    }
+    } catch {}
     await pause(25);
   }
   const output = process.output().trim();

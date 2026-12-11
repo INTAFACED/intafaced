@@ -251,8 +251,7 @@ export function createMerchantRefundApi({
       let sent: ApiResult<unknown> | null = null;
       try {
         sent = await api.call(PAY_PAYMENT_REFUND, input);
-      } catch {
-      }
+      } catch {}
       if (sent && !sent.ok && isTokenRefused(sent)) {
         const cleared = lease.finishExact(raw);
         if (!cleared.ok) problems.set(key(input.paymentId), cleared.reason);

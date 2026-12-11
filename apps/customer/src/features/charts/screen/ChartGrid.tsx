@@ -148,8 +148,7 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
       if (head.symbol !== market.symbol) {
         try {
           localStorage.setItem(gridKey(userId, workbench), JSON.stringify(nextGrid));
-        } catch {
-        }
+        } catch {}
         navigate(chartsHref(pairOf(head.symbol), { workbench }));
       }
     },

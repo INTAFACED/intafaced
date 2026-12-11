@@ -76,51 +76,49 @@ it('a toast raised under an open modal sheet is drawn inside it, as a popover ov
   expect(back.textContent, 'with the toast still shown').toContain('Filled on the venue.');
 });
 
-// Catches: the room crashing when its modal is taken out before the region's portal into it commits: a browser
-// throws on showPopover() for a disconnected element; the other tests see the modal's notices in step, never late.
-it('a modal taken out before the toast region is drawn into it leaves the room standing, the region back in its place', async () => {
+// Catches: the sheet found open is taken out in the same commit that portals the region into it; the browser
+// refuses showPopover() on a disconnected popover, and the room falls to its error screen.
+it('a sheet taken out in the same commit that moves the region into it leaves the room standing', async () => {
   const { showPopover } = HTMLElement.prototype;
-  const Observer = globalThis.MutationObserver;
-  const notices: (() => void)[] = [];
-  class HeldObserver implements MutationObserver {
-    constructor(private readonly look: MutationCallback) {}
-    observe() {
-      notices.push(() => this.look([], this));
-    }
-    disconnect() {}
-    takeRecords(): MutationRecord[] {
-      return [];
-    }
-  }
-  globalThis.MutationObserver = HeldObserver;
+  // External: happy-dom shows a disconnected popover; a browser throws InvalidStateError, as here.
   HTMLElement.prototype.showPopover = function (this: HTMLElement) {
-    if (!this.isConnected) throw new DOMException("Failed to execute 'showPopover': disconnected", 'InvalidStateError');
-    showPopover?.call(this);
+    if (!this.isConnected) throw new DOMException('Invalid on disconnected popover elements', 'InvalidStateError');
+    showPopover.call(this);
   };
+  let hide: (() => void) | null = null;
+  function Sheet() {
+    const [open, setOpen] = React.useState(true);
+    hide = () => setOpen(false);
+    return open ? <dialog data-testid="settings">Settings</dialog> : null;
+  }
   try {
     act(() =>
       root!.render(
         <ToastProvider closeLabel="Dismiss">
           <Grab />
+          <Sheet />
         </ToastProvider>,
       ),
     );
-    const notice = () => notices.forEach((n) => n());
-    const sheet = document.createElement('dialog');
-    document.body.append(sheet);
-    act(() => {
-      sheet.showModal();
-      notice();
-      sheet.remove();
-    });
-    act(() => notice());
-    act(() => void api!.add({ title: 'Filled on the venue.' }));
+    let fell: unknown = null;
+    try {
+      await act(async () => {
+        mount!.querySelector('dialog')!.showModal();
+        await Promise.resolve();
+        hide!();
+      });
+    } catch (error) {
+      fell = error;
+    }
+    expect(fell, 'the room does not fall to its error screen').toBeNull();
+    await flush();
+    act(() => void api!.add({ title: 'Saved.' }));
     await flush();
     const region = document.querySelector('[data-slot="toast-region"]')!;
     expect(region.isConnected).toBe(true);
-    expect(region.textContent).toContain('Filled on the venue.');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toContain('Saved.');
   } finally {
     HTMLElement.prototype.showPopover = showPopover;
-    globalThis.MutationObserver = Observer;
   }
 });

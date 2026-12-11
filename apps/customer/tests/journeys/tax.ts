@@ -10,7 +10,6 @@ export async function taxCall(procedure: string, input: unknown, claims: Claims)
   let data: unknown;
   try {
     data = JSON.parse(body).result?.data;
-  } catch {
-  }
+  } catch {}
   return { status: response.status, body, data };
 }

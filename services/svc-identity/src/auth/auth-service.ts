@@ -1760,10 +1760,7 @@ export class AuthService {
     return { accessToken, refreshToken, expiresAt: accessExpiresAt, sessionId, userId, mfaRequired: false };
   }
 
-  async refresh(
-    refreshToken: string,
-    options: { device?: string; ip?: string; idle?: boolean } = {},
-  ): Promise<SessionTokens> {
+  async refresh(refreshToken: string, options: { device?: string; ip?: string; idle?: boolean } = {}): Promise<SessionTokens> {
     const hash = hashToken(refreshToken);
     const peek = this.ownerPayScopeSource
       ? UserIdRow.array().parse(await this.sql`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`)

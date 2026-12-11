@@ -61,8 +61,7 @@ export function reportRecords(report) {
             try {
               const rec = JSON.parse(Buffer.from(a.body, 'base64').toString('utf8'));
               if (rec?.v === 2 && typeof rec.file === 'string') out.push(rec);
-            } catch {
-            }
+            } catch {}
           }
     for (const c of s.suites ?? []) walk(c);
   };
@@ -280,8 +279,7 @@ function resolveImport(root, p) {
   for (const t of tries)
     try {
       if (statSync(join(root, t)).isFile()) return t;
-    } catch {
-    }
+    } catch {}
   return null;
 }
 
@@ -629,8 +627,7 @@ export function buildMap({
       const x = reach[i][f];
       if (!x) why = `run ${r.id} holds no record of it`;
       else if (x.full) why = `run ${r.id}: ${x.full}`;
-      else if (!counts[i])
-        return;
+      else if (!counts[i]) return;
       else {
         clean += 1;
         for (const k of Object.keys(union)) for (const v of x[k] ?? []) union[k].add(v);
@@ -1047,8 +1044,7 @@ export function verifyMap(text, rebuild) {
   let other = null;
   try {
     other = JSON.parse(built);
-  } catch {
-  }
+  } catch {}
   const keys = other
     ? [...new Set([...Object.keys(map), ...Object.keys(other)])].filter((k) => JSON.stringify(map[k]) !== JSON.stringify(other[k]))
     : [];

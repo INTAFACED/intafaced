@@ -11,15 +11,7 @@ import { founderMutationHeaders } from '@/lib/founder-browser';
 import { DETAIL_LABEL, historyOutcome, isProtectedDetail } from '@/lib/accounts/details';
 import { useResource } from '@/lib/hooks/use-resource';
 
-export function AccountDetails({
-  userId,
-  founderId,
-  readOnly = null,
-}: {
-  userId: string;
-  founderId: string;
-  readOnly?: string | null;
-}) {
+export function AccountDetails({ userId, founderId, readOnly = null }: { userId: string; founderId: string; readOnly?: string | null }) {
   const [state, setState] = useState<CustomerDetailsState | null | undefined>(undefined);
   const [history, setHistory] = useState<CustomerDetailsResult[] | null>(null);
   const [error, setError] = useState('');

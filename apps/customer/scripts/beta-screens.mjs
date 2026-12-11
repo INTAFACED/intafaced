@@ -50,8 +50,7 @@ export function orderOneScreens(report, journeys) {
           let paths = [];
           try {
             paths = JSON.parse(a.description);
-          } catch {
-          }
+          } catch {}
           for (const path of paths) if (typeof path === 'string') (seen.get(path) ?? seen.set(path, new Set()).get(path)).add(id);
         }
     }

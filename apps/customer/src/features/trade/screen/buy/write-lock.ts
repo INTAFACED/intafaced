@@ -12,10 +12,7 @@ export type Pending = z.infer<typeof pendingSchema>;
 export const pendingKey = (userId: string) => `trade-pending:${userId}`;
 const lockName = (userId: string) => `trade-account:${userId}`;
 
-export type PendingState =
-  | { state: 'none' }
-  | { state: 'pending'; pending: Pending }
-  | { state: 'unreadable' };
+export type PendingState = { state: 'none' } | { state: 'pending'; pending: Pending } | { state: 'unreadable' };
 
 export function readPending(userId: string | null): PendingState {
   if (!userId) return { state: 'none' };

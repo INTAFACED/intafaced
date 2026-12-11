@@ -24,8 +24,7 @@ export function createIdentityWatchlistsClient(options: {
     const url = new URL(options.identityUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${IDENTITY_WATCHLISTS_PROCEDURE}`;
-  } catch {
-  }
+  } catch {}
   const secret = options.secret ?? '';
   const sign = options.s2s
     ? serviceCallSigner({ service: 'svc-notify', audience: 'svc-identity', legacySecret: secret, s2s: options.s2s })

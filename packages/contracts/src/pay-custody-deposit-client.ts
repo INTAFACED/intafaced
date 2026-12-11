@@ -25,8 +25,7 @@ export function createPayCustodyDepositClient(options: {
     const url = new URL(options.payUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
-  } catch {
-  }
+  } catch {}
 
   async function post<T>(path: string, payload: unknown, schema: z.ZodType<T>): Promise<T | null> {
     if (base === null || !options.secret || options.secret.length < 32) return null;

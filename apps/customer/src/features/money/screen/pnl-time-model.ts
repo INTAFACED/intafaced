@@ -13,10 +13,7 @@ export type PnlRange = (typeof PNL_RANGES)[number];
 const SPAN: Record<Exclude<PnlRange, 'all'>, number> = { '1D': DAY, '1W': 7 * DAY, '1M': 30 * DAY, '1Y': 365 * DAY };
 const DEFAULT_RANGE: PnlRange = '1M';
 
-export type RangeAsk =
-  | { kind: 'preset'; range: PnlRange }
-  | { kind: 'custom'; fromDay: string; toDay: string }
-  | { kind: 'invalid' };
+export type RangeAsk = { kind: 'preset'; range: PnlRange } | { kind: 'custom'; fromDay: string; toDay: string } | { kind: 'invalid' };
 
 const DAY_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/;
 

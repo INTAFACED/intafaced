@@ -106,6 +106,5 @@ if (
 ) {
   try {
     startCodeReach(process.env[CODE_REACH_ENV]);
-  } catch {
-  }
+  } catch {}
 }

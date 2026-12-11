@@ -13,12 +13,7 @@ function Line({ label, terms, children }: { label: string; terms: Terms; childre
   return (
     <p data-testid="partner-term">
       <strong>{label}</strong>{' '}
-      {terms.status === 'ready'
-        ? children(terms.data)
-        : terms.status === 'loading'
-          ? t('partnerReading')
-          :
-            refusalText(terms.failure)}
+      {terms.status === 'ready' ? children(terms.data) : terms.status === 'loading' ? t('partnerReading') : refusalText(terms.failure)}
     </p>
   );
 }

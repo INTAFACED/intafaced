@@ -100,8 +100,7 @@ export function createArchiveClient(config: {
       (parsed.protocol === 'https:' || (['dev', 'test'].includes(config.environment) && parsed.protocol === 'http:'))
     )
       origin = parsed;
-  } catch {
-  }
+  } catch {}
   const configured = Boolean(
     origin && config.secret && config.secret.length >= 32 && !config.fleetSecrets?.filter(Boolean).includes(config.secret),
   );

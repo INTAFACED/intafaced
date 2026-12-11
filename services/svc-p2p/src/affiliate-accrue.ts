@@ -16,8 +16,7 @@ export interface AffiliateAccruePort {
 }
 
 export class NoopAffiliateAccrue implements AffiliateAccruePort {
-  async accrueP2pFee(): Promise<void> {
-  }
+  async accrueP2pFee(): Promise<void> {}
 }
 
 export type AffiliateLegAfterP2pReleaseInput = {

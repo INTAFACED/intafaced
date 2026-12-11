@@ -24,6 +24,7 @@ import { FuturesOrderDetail } from './orders/FuturesOrderDetail';
 import { VenueOrdersRefusal } from './orders/VenueOrders';
 import { VENUE_ORDER_ID } from './orders/venue-orders-address';
 import { useVenueMode } from './use-venue-mode';
+import { VenueReconnecting } from './venue-loading';
 import { Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
@@ -88,7 +89,13 @@ function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
       <Skeleton shape="chart" />
     </div>
   );
-  if (venue.mode === 'checking') return waiting;
+  if (venue.mode === 'checking')
+    return (
+      <>
+        {waiting}
+        <VenueReconnecting mode={venue} />
+      </>
+    );
   if (venue.mode === 'on' && userId)
     return (
       <Suspense fallback={waiting}>

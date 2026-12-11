@@ -275,8 +275,7 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   for (let i = 0; i < 30 && !landed; i += 1) {
     try {
       landed = compare(await mainnetUsdc(fetchImpl, freshAddr), ZERO) > 0;
-    } catch {
-    }
+    } catch {}
     if (!landed) await sleep(2_000);
   }
   if (!landed) {
@@ -305,8 +304,7 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
       const b = await readFreshBalance();
       freshPerps = b.perps;
       claimed = b.balance;
-    } catch {
-    }
+    } catch {}
     if (compare(claimed, ZERO) === 0) await sleep(3_000);
   }
   if (compare(claimed, ZERO) === 0) {
@@ -388,8 +386,7 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   for (let i = 0; i < 10 && handedBack; i += 1) {
     try {
       funderTestAfter = await (funderTestPerps ? perpUsdcFree : spotUsdcFree)(fetchImpl, testnet, funderAddr);
-    } catch {
-    }
+    } catch {}
     if (compare(sub(funderTestAfter, funderTestBefore), amount) >= 0) break;
     await sleep(1_000);
   }

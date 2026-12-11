@@ -3,8 +3,7 @@ import { isTerminalOrder, orderSchema, placeBody, type Draft, type Order } from 
 import type { ScaleOutcome } from './ticket/scale-flow';
 
 export type ResendResult =
-  | { ok: true; order: Order }
-  | { ok: false; reason: 'unsure' | 'refused' | 'unauthorized' | 'forbidden'; code?: string };
+  { ok: true; order: Order } | { ok: false; reason: 'unsure' | 'refused' | 'unauthorized' | 'forbidden'; code?: string };
 
 export function resendOutcome(result: ResendResult): ScaleOutcome {
   if (result.ok) return 'accounted';

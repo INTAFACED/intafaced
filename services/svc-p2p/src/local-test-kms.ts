@@ -101,8 +101,7 @@ function findMarkerDir(start: string): string | null {
         const parsed = JSON.parse(readFileSync(markerPath, 'utf8')) as { kind?: unknown };
         if (parsed?.kind === MARKER_KIND) return realpathSync(current);
       }
-    } catch {
-    }
+    } catch {}
     const parent = path.dirname(current);
     if (parent === current) return null;
     current = parent;

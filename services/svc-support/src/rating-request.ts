@@ -114,8 +114,7 @@ export class RatingRequestOutbox {
         await sink.send(request);
         await this.book.markPublished(request.ticketId, this.now().toISOString());
         sent += 1;
-      } catch {
-      }
+      } catch {}
     }
     return sent;
   }

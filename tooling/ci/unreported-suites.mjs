@@ -5,8 +5,7 @@
  *
  * @type {{file: string, dependency: string, owner: string, why: string}[]}
  */
-export const PRIVATE_PROBE = [
-];
+export const PRIVATE_PROBE = [];
 
 /**
  * Files whose skip guard DOES call a shared probe — so `skip-honesty-scan` is
