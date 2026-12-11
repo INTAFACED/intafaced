@@ -19,8 +19,7 @@ export function createTradeVenueActivityClient(options: {
     const url = new URL(options.tradeUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/venue.ownActivity`;
-  } catch {
-  }
+  } catch {}
   return {
     async read(raw) {
       if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;

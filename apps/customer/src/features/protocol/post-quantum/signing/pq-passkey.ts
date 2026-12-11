@@ -3,10 +3,7 @@
  * post-quantum itself; its WebAuthn PRF extension answers a secret only it can make, after the person's own check, and the
  * post-quantum key is derived from that secret in this page's worker.
  */
-export type PasskeyFailure =
-  | 'passkey'
-  | 'no_prf'
-  | 'unsupported';
+export type PasskeyFailure = 'passkey' | 'no_prf' | 'unsupported';
 export type PasskeyResult = { ok: true; id: ArrayBuffer; publicKey: string } | { ok: false; failure: PasskeyFailure };
 
 const PRF_INPUT = new TextEncoder().encode('INTAFACED post-quantum account v1');

@@ -298,7 +298,7 @@ const cacheFor = (get) => {
   return caches.get(get);
 };
 
-/** External: A list GitHub can't give whole under one filter (more than 1,000), with the count it reported. */
+/** External: GitHub lists at most 1,000 results under one filter. */
 class TooMany extends Error {
   constructor(what, total) {
     super(`${what}: more than 1,000 listed${total ? ` (${total})` : ''}, not whole; the seal fails closed`);
@@ -326,8 +326,7 @@ export async function readReviewRuns(repo, sha, token, branch, get = api, now = 
       total = Math.max(total, count);
       if (total > 1000) throw new TooMany(what, total);
       all.push(...batch);
-      // External: Ten full pages are never taken as whole, even when the count says 1,000: GitHub may cap the count too. The
-      // window is then read in slices instead (readWindow); a head's own list fails closed.
+      // External: GitHub may cap a filtered list's count at 1,000.
       if (batch.length < 100) break;
     }
     if (all.length < total) throw new Error(`${what}: ${all.length} of ${total} read, not whole; the seal fails closed`);

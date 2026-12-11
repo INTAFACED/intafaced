@@ -25,14 +25,7 @@ const isSessionName = (name: string) => SESSION_KEY_NAMES.includes(name);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-export type SessionKeyState =
-  | 'awaiting_signature'
-  | 'approving'
-  | 'live'
-  | 'expired'
-  | 'ended'
-  | 'replaced'
-  | 'refused';
+export type SessionKeyState = 'awaiting_signature' | 'approving' | 'live' | 'expired' | 'ended' | 'replaced' | 'refused';
 
 export interface SessionKeyView {
   readonly sessionId: string;

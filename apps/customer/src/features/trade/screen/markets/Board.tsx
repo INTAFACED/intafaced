@@ -35,13 +35,7 @@ import {
 
 const priced = (entries: readonly Entry[]) => entries.filter((entry) => entry.ticker?.last != null && entry.market.orderable);
 
-export function Board({
-  entries,
-  mode,
-}: {
-  entries: readonly Entry[];
-  mode: Mode;
-}) {
+export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode }) {
   const { t } = marketsCopy.useCopy();
   const signedIn = Boolean(useSession().session);
   const open = useMemo(() => priced(entries), [entries]);

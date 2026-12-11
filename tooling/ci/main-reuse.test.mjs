@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mayReuse, mergedPull, testedIn, testedThisTree } from './main-reuse.mjs';
 import { sealNeeded } from './ci-affected.mjs';
 
-const P = 'a'.repeat(40); // this commit's parent
-const H = 'b'.repeat(40); // the pull request's head
-const M = 'c'.repeat(40); // GitHub's merge commit the pull request's run checked out
-const OLD = 'd'.repeat(40); // main before this commit's parent
+const P = 'a'.repeat(40);
+const H = 'b'.repeat(40);
+const M = 'c'.repeat(40);
+const OLD = 'd'.repeat(40);
 const pr = { number: 7, head: { ref: 'fix/x', sha: H } };
 const run = { id: 1, status: 'completed', conclusion: 'success' };
 const job = (name, steps = []) => ({ name, conclusion: 'success', steps });

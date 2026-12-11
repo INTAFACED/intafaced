@@ -102,8 +102,7 @@ function AnimatedControlShell({ children, className, innerClassName, translucent
         )}
         style={{
           background: translucent
-            ?
-              'linear-gradient(to bottom, rgb(23 27 29 / 82%) 0%, rgb(23 27 29 / 70%) 100%)'
+            ? 'linear-gradient(to bottom, rgb(23 27 29 / 82%) 0%, rgb(23 27 29 / 70%) 100%)'
             : 'linear-gradient(to bottom, var(--card) 0%, color-mix(in oklch, var(--card) 94%, var(--muted)) 100%)',
         }}
       >

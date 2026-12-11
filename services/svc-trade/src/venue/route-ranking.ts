@@ -17,12 +17,7 @@ export interface CandidateCost {
   readonly unknownFees: readonly ('venue_fee' | 'builder_fee')[];
 }
 
-export type RouteReasonCode =
-  | 'only_venue'
-  | 'fills_whole'
-  | 'lowest_cost'
-  | 'fills_most'
-  | 'tie_by_id';
+export type RouteReasonCode = 'only_venue' | 'fills_whole' | 'lowest_cost' | 'fills_most' | 'tie_by_id';
 
 export interface RankedRoute {
   readonly chosen: CandidateCost;

@@ -1,9 +1,6 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 
-export type MarkQuality =
-  | 'mid'
-  | 'last'
-  | 'index';
+export type MarkQuality = 'mid' | 'last' | 'index';
 
 export type FuturesMarkProvenance = 'depth' | 'venue';
 

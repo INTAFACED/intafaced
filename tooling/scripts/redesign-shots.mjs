@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// Customer-app redesign: end-to-end screenshot and assertion harness (UI-SPEC 7.4).
-//
-//   node tooling/scripts/redesign-shots.mjs --milestone M1|M2|M3 \
-//     --base http://127.0.0.1:3210 --out <dir> --refs <redesign-refs.json>
-//
-// Safety:
-//  - Only ever talks to http(s)://127.0.0.1 (the local test stack). Anything else exits 2 before a browser starts.
-//  - Test credentials are read from ~/.intafaced/local-test-stack/world-accounts.json at run time, are typed into
-//    the sign-in form only, and are never printed, logged or written to report.json.
-//  - Reference images (each named by its vendor in the refs file) are read from the evidence folder and composed OUTSIDE the repo: an --out
-//    directory inside this repository is refused.
-//  - Stub flows (M2/M3) never place orders or move money; they skip with a message.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -21,9 +9,6 @@ import { findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
 
-// ---------------------------------------------------------------------------------------------
-// Constants (spec 7.4)
-// ---------------------------------------------------------------------------------------------
 const MILESTONES = ['M1', 'M2', 'M3'];
 const ALLOWED_HOST = '127.0.0.1';
 const DEFAULT_BASE = stackUrl('customer');
@@ -32,9 +17,8 @@ export const OURS_LABEL = 'INTAFACED (local test)';
 const CAPTURE_DATE = '2026-10-13';
 const BANNED_WORDS_SOURCE = 'unavailable|not connected|restricted|fixture|lifecycle';
 export const BANNED_WORDS_RE = new RegExp(BANNED_WORDS_SOURCE, 'i');
-// Exactly the expression in spec 7.4 step 2 (U+2212 minus sign, U+2014 em dash, U+2022 bullets).
 export const MONEY_RE = /^[−+]?[$]?[\d,]+(\.\d+)?[%A-Z ]*$|^—$|^••••$/;
-const LIME_RGB = [200, 246, 74]; // #C8F64A
+const LIME_RGB = [200, 246, 74];
 const VIEWPORTS = {
   desktopFirst: { width: 1440, height: 900, name: '1440x900' },
   laptop: { width: 1280, height: 800, name: '1280x800' },
@@ -64,9 +48,6 @@ export class UsageError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Arguments and guards
-// ---------------------------------------------------------------------------------------------
 const USAGE = `Usage: node tooling/scripts/redesign-shots.mjs --milestone M1|M2|M3 --base ${DEFAULT_BASE} --out <dir> --refs <redesign-refs.json>
 Options:
   --milestone  M1, M2 or M3 (required)
@@ -129,7 +110,6 @@ export function parseArgs(argv) {
   };
 }
 
-/** Returns the normalised origin, or throws. Only the literal host 127.0.0.1 is allowed. */
 export function assertLoopbackBase(raw) {
   let url;
   try {
@@ -152,7 +132,6 @@ export function assertLoopbackBase(raw) {
   return url.origin;
 }
 
-/** True when `dir` is the repository root or inside it (reference images must never land in the repo). */
 export function isInsideRepo(dir, repoRoot = REPO_ROOT) {
   const a = resolve(dir);
   const b = resolve(repoRoot);
@@ -169,9 +148,6 @@ export function isLoopbackUrl(rawUrl) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Pure checks
-// ---------------------------------------------------------------------------------------------
 export function findBannedWords(text) {
   const out = [];
   const re = new RegExp(BANNED_WORDS_SOURCE, 'gi');
@@ -206,7 +182,6 @@ export function referenceLabel(ref) {
   return `Reference: ${ref.vendor}, ${when}`;
 }
 
-/** Compare a location with an expected "to" (path must match; query params named in `to` must match). */
 export function locationMatches(actual, expected) {
   const a = new URL(actual, 'http://x');
   const e = new URL(expected, 'http://x');
@@ -235,7 +210,6 @@ export function hasLimeColor(text, tolerance = 24) {
   );
 }
 
-/** Pure matcher: does the focused element described by `info` satisfy matcher `m`? */
 export function matchFocus(info, m = {}) {
   const reasons = [];
   if (!info || info.none) return { ok: false, reasons: ['nothing has focus'] };
@@ -333,9 +307,6 @@ export function missingReferenceFiles(refs, fileExists = existsSync) {
   return missing;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Credentials (never printed)
-// ---------------------------------------------------------------------------------------------
 export function pickAccount(file, wanted) {
   const entries = Object.entries(file ?? {}).filter(([, v]) => v && typeof v === 'object' && v.email && v.password);
   if (entries.length === 0) throw new UsageError('world-accounts.json has no account with an email and password.');
@@ -354,9 +325,6 @@ function loadAccount(wanted, home = homedir()) {
   return pickAccount(JSON.parse(readFileSync(path, 'utf8')), wanted);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Side-by-side composer
-// ---------------------------------------------------------------------------------------------
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 function escapeHtml(s) {
@@ -369,7 +337,6 @@ function toDataUrl(path) {
   return `data:${mime};base64,${readFileSync(path).toString('base64')}`;
 }
 
-/** Ours on the left, reference on the right, both scaled to `width` px wide, each under a label bar. */
 export function buildComposerHtml({
   oursSrc,
   refSrc,
@@ -412,10 +379,6 @@ export async function composeSideBySide(
   return outPath;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Browser
-// ---------------------------------------------------------------------------------------------
-// The one browser finder, shared with every harness (tooling/uiproof/playwright-browsers.mjs).
 export { findChromiumExecutable };
 
 export async function launchBrowser(chromium) {
@@ -433,11 +396,7 @@ export async function launchBrowser(chromium) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// In-page helpers
-// ---------------------------------------------------------------------------------------------
 async function spaNavigate(page, path) {
-  // A full reload signs you out (session lives in memory), so navigate with the app's own router contract.
   await page.evaluate((p) => {
     history.pushState(null, '', p);
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -468,7 +427,6 @@ async function focusInfo(page, within) {
       name = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     }
     if (!clean(name)) {
-      // Accessible name from content: decorative parts (aria-hidden, e.g. a "$" glyph or an arrow) do not count.
       const copy = el.cloneNode(true);
       if (copy.querySelectorAll) copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
       const parts = [];
@@ -609,9 +567,6 @@ async function clickByName(page, step) {
   return false;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Run
-// ---------------------------------------------------------------------------------------------
 function makeState() {
   return { inflight: 0, counting: false, count: 0, console: [], fiveXX: [], fourXX: [], external: [], wsAbsent: 0 };
 }
@@ -667,7 +622,6 @@ async function runRoute(ctx, route) {
     if (first.pathname.startsWith('/login')) throw new Error('signed out: the app sent the page to /login');
     add('landed-on-route', locationMatches(first.pathname, route.path) ? 'pass' : 'fail', `final location ${first.pathname}`);
 
-    // 1440 x 900 first screen, then 1440 full page
     const file1 = join(dir, `${VIEWPORTS.desktopFirst.name}-first.png`);
     await page.screenshot({ path: file1, animations: 'disabled' });
     const file2 = join(dir, '1440-full.png');
@@ -675,7 +629,6 @@ async function runRoute(ctx, route) {
     rec.screenshots.first1440 = file1;
     rec.screenshots.full1440 = file2;
 
-    // text assertions at 1440
     add(
       'not-a-404',
       first.notFound ? 'fail' : 'pass',
@@ -714,7 +667,6 @@ async function runRoute(ctx, route) {
       );
     }
 
-    // idle request count at 1440
     await page.waitForTimeout(500);
     state.count = 0;
     state.counting = true;
@@ -728,7 +680,6 @@ async function runRoute(ctx, route) {
       { count: state.count, limit, seconds: opts.idleSeconds },
     );
 
-    // 1280 x 800
     await page.setViewportSize({ width: VIEWPORTS.laptop.width, height: VIEWPORTS.laptop.height });
     await settle(page, state, { quietMs: 400, maxMs: 4000 });
     const laptop = await pageChecks(page);
@@ -741,7 +692,6 @@ async function runRoute(ctx, route) {
       laptop.overflow > 1 ? `page is ${laptop.overflow}px wider than the window` : '',
     );
 
-    // 390 x 844 full page
     await page.setViewportSize({ width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height });
     await settle(page, state, { quietMs: 400, maxMs: 4000 });
     const phone = await pageChecks(page);
@@ -754,7 +704,6 @@ async function runRoute(ctx, route) {
       phone.overflow > 1 ? `page is ${phone.overflow}px wider than the window` : '',
     );
 
-    // keyboard path at 1440
     await page.setViewportSize({ width: VIEWPORTS.desktopFirst.width, height: VIEWPORTS.desktopFirst.height });
     await page.waitForTimeout(300);
     if (skipped.has('keyboard-path')) add('keyboard-path', 'skip', route.skipReason ?? 'skipped by refs');
@@ -812,13 +761,9 @@ async function runRedirect(ctx, d) {
   return result;
 }
 
-// Flow stubs: M2/M3 flows move money (orders, conversions, transfers) so they stay stubs until their screens
-// exist and an Opus reviewer has passed the money path. Each stub reports whether its entry screen exists yet.
 const FLOWS = {
   M1: [
     {
-      // Critic H3: a link with a "#" used to be handed to the browser, which reloaded the page and dropped the
-      // in-memory sign-in. Real flow, no money moves: a marker on window survives only if there was no reload.
       id: 'home-rows-stay-signed-in',
       title: 'Cash and Crypto rows open Money without a reload',
       kind: 'noReload',
@@ -994,7 +939,6 @@ async function main(argv) {
   let flowResults = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
-    // Stay on 127.0.0.1 even if the page tries to leave: block and record anything else.
     await context.route('**/*', (route) => {
       const url = route.request().url();
       if (isLoopbackUrl(url)) return route.continue();
@@ -1022,10 +966,7 @@ async function main(argv) {
       if (msg.type() !== 'error') return;
       const text = msg.text();
       const loc = msg.location()?.url ?? '';
-      // A 4xx the app handled is a typed refusal, not a console error (5xx is asserted separately).
       if (/Failed to load resource: the server responded with a status of 4\d\d/.test(text)) return;
-      // The local test stack has no WebSocket service on purpose: its server answers every /ws/ upgrade with 503.
-      // That is the environment, not the screen, so it is counted and reported (info), not failed.
       if (/WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/ws\/.*Unexpected response code: 503/.test(text)) {
         state.wsAbsent++;
         return;
@@ -1050,7 +991,6 @@ async function main(argv) {
     flowResults = await runFlows(ctx, opts.milestone);
     await context.close();
 
-    // Side-by-side after the app session is closed.
     for (const rec of routeResults) {
       const route = routes.find((r) => r.id === rec.id);
       if (!route.references?.length) {

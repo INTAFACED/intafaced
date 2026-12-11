@@ -66,10 +66,7 @@ function hasMergeKey(v, seen = new Set()) {
   return Object.values(v).some((x) => hasMergeKey(x, seen));
 }
 
-/**
- * External: Keys the parser's own duplicate check can't see: an alias as a key, a key that isn't a string (`true` beside `"true"`),
- * and two keys of one mapping alike but for case (GitHub compares keys that way).
- */
+/** External: GitHub compares the keys of a mapping case-insensitively. */
 function keysProblem(doc, YAML) {
   let problem = null;
   YAML.visit(doc, {

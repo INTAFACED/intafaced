@@ -60,4 +60,3 @@ export const ruleSchema = z.object({
   status: z.enum(['active', 'paused', 'cancelled']),
   createdAt: z.string(),
 });
-

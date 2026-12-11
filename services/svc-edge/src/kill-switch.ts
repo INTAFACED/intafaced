@@ -29,13 +29,7 @@ export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'POST', pattern: /^\/api\/v1\/futures\/positions\/close-all$/, what: 'close all futures positions' },
 ];
 
-export type KillReason =
-  | 'not-killed'
-  | 'read-only'
-  | 'lets-the-user-out'
-  | 'module-killed'
-  | 'no-route'
-  | 'undecidable';
+export type KillReason = 'not-killed' | 'read-only' | 'lets-the-user-out' | 'module-killed' | 'no-route' | 'undecidable';
 
 export interface KillDecision {
   readonly module: ModuleId | null;
@@ -299,12 +293,10 @@ export class KillSwitchState {
     } catch (err) {
       try {
         closeSync(fd);
-      } catch {
-      }
+      } catch {}
       try {
         unlinkSync(tmp);
-      } catch {
-      }
+      } catch {}
       throw err;
     }
     try {
@@ -312,8 +304,7 @@ export class KillSwitchState {
     } catch (err) {
       try {
         unlinkSync(tmp);
-      } catch {
-      }
+      } catch {}
       throw err;
     }
     try {
@@ -321,8 +312,7 @@ export class KillSwitchState {
     } catch (err) {
       try {
         unlinkSync(tmp);
-      } catch {
-      }
+      } catch {}
       throw err;
     }
   }

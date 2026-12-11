@@ -73,7 +73,7 @@ export const API_KEY_REVOKED_BY = ['owner', 'delegate', 'account_freeze', 'opera
 export type ApiKeyRevokedBy = (typeof API_KEY_REVOKED_BY)[number];
 export const API_KEY_REVOKE_REASON_MAX = 200;
 
-/** External: A string of at most `max` code points: an emoji counts once, as Postgres `char_length` counts it. */
+/** External: Counts code points as Postgres `char_length` does. */
 export const codePointsAtMost = (max: number) => z.string().refine((value) => [...value].length <= max, `at most ${max} characters`);
 
 export const apiKeyRecordShape = z

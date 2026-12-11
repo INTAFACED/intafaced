@@ -41,7 +41,6 @@ export function emitCapturedOverCap(signal: CapturedOverCapSignal): void {
   for (const listener of listeners) {
     try {
       listener(signal);
-    } catch {
-    }
+    } catch {}
   }
 }

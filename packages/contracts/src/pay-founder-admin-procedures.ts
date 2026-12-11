@@ -721,21 +721,8 @@ export const operatorNoteSchema = z
   .strict();
 
 /**
- * External: CURSOR PAGINATION for every merchant-operations list.
- *
- * Newest first, keyed on (timestamp, id) so equal timestamps never skip or
- * repeat a row. The cursor is opaque to the client. The timestamp travels as a
- * MICROSECOND string straight from Postgres: a JS `Date` has milliseconds and
- * would drop digits, and a page boundary that drops digits loses rows.
- *
- * WHEN BINDING THAT STRING, WRITE `(${ts}::text)::timestamptz`, NEVER
- * `${ts}::timestamptz`. postgres.js serialises a parameter typed timestamptz
- * through `new Date(...)`, which cuts it to milliseconds and silently skips the
- * rows between the cut and the real boundary (found by a flaky page walk).
- *
- * `limit` is accepted as optional in the input schema so that leaving it out
- * reaches a named refusal instead of a Zod "Required", and is never defaulted
- * (same rule as every svc-pay list: blank is not 50).
+ * External: Bind a microsecond timestamp string as `(${ts}::text)::timestamptz`, never `${ts}::timestamptz`: postgres.js
+ * serialises a timestamptz parameter through `new Date(...)`, which cuts it to milliseconds.
  */
 export const limitInput = z.number().int().min(1).max(200).optional();
 

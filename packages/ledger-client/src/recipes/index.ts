@@ -215,12 +215,7 @@ function withdrawMeta(input: WithdrawInput): Record<string, string> {
   return { rail: input.rail, withdrawalId: input.withdrawalId, ...(fee === null ? {} : { fee: formatAmount(fee) }) };
 }
 
-export function marketMakerSeedFund(input: {
-  assetId: string;
-  amount: Amount;
-  seedId: string;
-  rail?: string;
-}): PostRequest {
+export function marketMakerSeedFund(input: { assetId: string; amount: Amount; seedId: string; rail?: string }): PostRequest {
   requirePositive('market-maker seed amount', input.amount);
   const rail = input.rail ?? 'mm-seed';
   return {

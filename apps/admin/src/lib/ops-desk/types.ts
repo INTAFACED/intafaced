@@ -4,17 +4,7 @@ import type { ModuleId as AdminModuleId } from '@/lib/modules';
 
 export type OpsDeskId = 'bank' | 'p2p' | 'academy' | 'more' | 'protocol' | 'pay';
 
-export type CellKind =
-  | 'text'
-  | 'int'
-  | 'bool'
-  | 'time'
-  | 'bps'
-  | 'seconds'
-  | 'amount'
-  | 'code'
-  | 'list'
-  | 'assetAmounts';
+export type CellKind = 'text' | 'int' | 'bool' | 'time' | 'bps' | 'seconds' | 'amount' | 'code' | 'list' | 'assetAmounts';
 
 export interface Column {
   readonly key: string;

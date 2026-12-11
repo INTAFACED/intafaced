@@ -1,13 +1,11 @@
 import { TIER_ORDER, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { logRefusalSpec } from '../refusal-spec-log.js';
-import { OTC_DESK_LAW_RESIDUAL, OtcError } from './errors.js';
+import { OTC_DESK_LAW_RESIDUAL, OtcError, type OtcErrorCode } from './errors.js';
 import { normalizeOtcAsset } from './mid-source.js';
 
 export type OtcMinTier = Exclude<Principal['tier'], 'none'>;
-
 export type OtcCounterpartyMode = 'platform' | 'maker';
-
 export type OtcDeskLaw =
   | { readonly published: false }
   | {
@@ -25,85 +23,56 @@ export type OtcDeskLaw =
 
 export const UNPUBLISHED_OTC_DESK_LAW: OtcDeskLaw = { published: false };
 
+function refuse(message: string, code: OtcErrorCode = 'trade.otc_desk_law_blank'): never {
+  throw new OtcError(message, code, OTC_DESK_LAW_RESIDUAL);
+}
+
+function isInt(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function lawAmount(value: unknown, label: string): Amount {
+  if (typeof value !== 'string' || !value.trim()) refuse(`${label} must be a decimal string`);
+  let amount: Amount;
+  try {
+    amount = parseAmount(value);
+  } catch {
+    refuse(`${label} is not a valid amount`);
+  }
+  if (amount < 0n) refuse(`${label} must be non-negative`);
+  return amount;
+}
+
 export function parseOtcDeskLawJson(raw: string | null | undefined): OtcDeskLaw {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_OTC_DESK_LAW;
-
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    throw new OtcError('TRADE_OTC_DESK_LAW is not valid JSON', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
+    refuse('TRADE_OTC_DESK_LAW is not valid JSON');
   }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new OtcError('TRADE_OTC_DESK_LAW must be an object', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-  }
-
+  if (!parsed || typeof parsed !== 'object') refuse('TRADE_OTC_DESK_LAW must be an object');
   const obj = parsed as Record<string, unknown>;
   if (obj.published === false) return UNPUBLISHED_OTC_DESK_LAW;
-  if (obj.published !== true) {
-    throw new OtcError('TRADE_OTC_DESK_LAW.published must be true or false', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
+  if (obj.published !== true) refuse('TRADE_OTC_DESK_LAW.published must be true or false');
+  const { spreadBps, counterparty, quoteTtlMs, maxMidAgeSeconds } = obj;
+  if (!isInt(spreadBps, 0, 5000)) refuse('TRADE_OTC_DESK_LAW.spreadBps must be an integer 0..5000', 'trade.otc_bad_spread');
+  const minStake = lawAmount(obj.minStake, 'TRADE_OTC_DESK_LAW.minStake');
+  if (counterparty !== 'platform' && counterparty !== 'maker') refuse('TRADE_OTC_DESK_LAW.counterparty must be platform|maker');
+  if (!isInt(quoteTtlMs, 1_000, 3_600_000)) {
+    refuse('TRADE_OTC_DESK_LAW.quoteTtlMs must be an integer 1000..3600000 — refuse rather than invent 30000');
   }
-
-  const spreadBps = obj.spreadBps;
-  if (typeof spreadBps !== 'number' || !Number.isInteger(spreadBps) || spreadBps < 0 || spreadBps > 5000) {
-    throw new OtcError('TRADE_OTC_DESK_LAW.spreadBps must be an integer 0..5000', 'trade.otc_bad_spread', OTC_DESK_LAW_RESIDUAL);
+  if (!isInt(maxMidAgeSeconds, 1, 86_400)) {
+    refuse('TRADE_OTC_DESK_LAW.maxMidAgeSeconds must be an integer 1..86400 — refuse rather than invent mid freshness');
   }
-
-  if (typeof obj.minStake !== 'string' || !obj.minStake.trim()) {
-    throw new OtcError('TRADE_OTC_DESK_LAW.minStake must be a decimal string', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-  }
-  let minStake: Amount;
-  try {
-    minStake = parseAmount(obj.minStake);
-  } catch {
-    throw new OtcError('TRADE_OTC_DESK_LAW.minStake is not a valid amount', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-  }
-  if (minStake < 0n) {
-    throw new OtcError('TRADE_OTC_DESK_LAW.minStake must be non-negative', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-  }
-
-  const counterparty = obj.counterparty;
-  if (counterparty !== 'platform' && counterparty !== 'maker') {
-    throw new OtcError('TRADE_OTC_DESK_LAW.counterparty must be platform|maker', 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-  }
-
-  const quoteTtlMs = obj.quoteTtlMs;
-  if (typeof quoteTtlMs !== 'number' || !Number.isInteger(quoteTtlMs) || quoteTtlMs < 1_000 || quoteTtlMs > 3_600_000) {
-    throw new OtcError(
-      'TRADE_OTC_DESK_LAW.quoteTtlMs must be an integer 1000..3600000 — refuse rather than invent 30000',
-      'trade.otc_desk_law_blank',
-      OTC_DESK_LAW_RESIDUAL,
-    );
-  }
-
-  const maxMidAgeSeconds = obj.maxMidAgeSeconds;
-  if (typeof maxMidAgeSeconds !== 'number' || !Number.isInteger(maxMidAgeSeconds) || maxMidAgeSeconds < 1 || maxMidAgeSeconds > 86_400) {
-    throw new OtcError(
-      'TRADE_OTC_DESK_LAW.maxMidAgeSeconds must be an integer 1..86400 — refuse rather than invent mid freshness',
-      'trade.otc_desk_law_blank',
-      OTC_DESK_LAW_RESIDUAL,
-    );
-  }
-
   const settleWindowMs = obj.settleWindowMs ?? null;
-  if (
-    settleWindowMs !== null &&
-    (typeof settleWindowMs !== 'number' || !Number.isInteger(settleWindowMs) || settleWindowMs < 1_000 || settleWindowMs > 86_400_000)
-  ) {
-    throw new OtcError(
-      'TRADE_OTC_DESK_LAW.settleWindowMs must be an integer 1000..86400000, or left out for no deferral',
-      'trade.otc_desk_law_blank',
-      OTC_DESK_LAW_RESIDUAL,
-    );
+  if (settleWindowMs !== null && !isInt(settleWindowMs, 1_000, 86_400_000)) {
+    refuse('TRADE_OTC_DESK_LAW.settleWindowMs must be an integer 1000..86400000, or left out for no deferral');
   }
-
   const minNotional = parseMinNotional(obj.minNotional ?? null);
-
   const assets = parseAssets(obj.assets ?? null);
   const minTier = parseMinTier(obj.minTier ?? null);
-
   return { published: true, spreadBps, minStake, counterparty, quoteTtlMs, maxMidAgeSeconds, settleWindowMs, minNotional, assets, minTier };
 }
 
@@ -111,64 +80,45 @@ function parseMinTier(raw: unknown): OtcMinTier | null {
   if (raw === null) return null;
   if (typeof raw === 'string' && raw !== 'none' && Object.hasOwn(TIER_ORDER, raw)) return raw as OtcMinTier;
   const tiers = Object.keys(TIER_ORDER).filter((tier) => tier !== 'none');
-  throw new OtcError(
-    `TRADE_OTC_DESK_LAW.minTier must be one of ${tiers.join(', ')}, or left out (got ${JSON.stringify(raw)})`,
-    'trade.otc_desk_law_blank',
-    OTC_DESK_LAW_RESIDUAL,
-  );
+  refuse(`TRADE_OTC_DESK_LAW.minTier must be one of ${tiers.join(', ')}, or left out (got ${JSON.stringify(raw)})`);
 }
 
 function parseAssets(raw: unknown): readonly string[] | null {
   if (raw === null) return null;
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) refuseAssets('must be a list of 1 to 200 asset ids, or left out');
+  const why = (text: string) => refuse(`TRADE_OTC_DESK_LAW.assets ${text}`);
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) why('must be a list of 1 to 200 asset ids, or left out');
   const out: string[] = [];
-  for (const item of raw) {
+  for (const item of raw as unknown[]) {
     const asset = typeof item === 'string' && item.length <= 32 ? normalizeOtcAsset(item) : null;
-    if (asset == null) refuseAssets(`has an unusable asset id ${JSON.stringify(item)}`);
-    if (out.includes(asset)) refuseAssets(`names ${asset} twice`);
+    if (asset == null) return why(`has an unusable asset id ${JSON.stringify(item)}`);
+    if (out.includes(asset)) why(`names ${asset} twice`);
     out.push(asset);
   }
   return out;
 }
 
-function refuseAssets(why: string): never {
-  throw new OtcError(`TRADE_OTC_DESK_LAW.assets ${why}`, 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-}
-
 function parseMinNotional(raw: unknown): Readonly<Record<string, Amount>> | null {
   if (raw === null) return null;
-  if (typeof raw !== 'object' || Array.isArray(raw)) refuseMinNotional('must be an object of quote asset to decimal string, or left out');
+  const label = 'TRADE_OTC_DESK_LAW.minNotional';
+  if (typeof raw !== 'object' || Array.isArray(raw)) refuse(`${label} must be an object of quote asset to decimal string, or left out`);
   const out: Record<string, Amount> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const asset = normalizeOtcAsset(key);
-    if (asset == null) refuseMinNotional(`has an unusable asset id ${JSON.stringify(key)}`);
-    if (Object.hasOwn(out, asset)) refuseMinNotional(`names ${asset} twice`);
-    if (typeof value !== 'string' || !value.trim()) refuseMinNotional(`.${asset} must be a decimal string`);
-    let amount: Amount;
-    try {
-      amount = parseAmount(value);
-    } catch {
-      refuseMinNotional(`.${asset} is not a valid amount`);
-    }
-    if (amount < 0n) refuseMinNotional(`.${asset} must be non-negative`);
-    out[asset] = amount;
+    if (asset == null) return refuse(`${label} has an unusable asset id ${JSON.stringify(key)}`);
+    if (Object.hasOwn(out, asset)) refuse(`${label} names ${asset} twice`);
+    out[asset] = lawAmount(value, `${label} .${asset}`);
   }
   return out;
 }
 
-function refuseMinNotional(why: string): never {
-  throw new OtcError(`TRADE_OTC_DESK_LAW.minNotional ${why}`, 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
-}
-
 export function otcMinNotionalFor(law: Extract<OtcDeskLaw, { published: true }>, quoteAsset: string): Amount | null {
-  const table = law.minNotional ?? null;
-  return table != null && Object.hasOwn(table, quoteAsset) ? (table[quoteAsset] ?? null) : null;
+  return law.minNotional != null && Object.hasOwn(law.minNotional, quoteAsset) ? (law.minNotional[quoteAsset] ?? null) : null;
 }
 
 export function requirePublishedOtcDeskLaw(law: OtcDeskLaw | null | undefined): Extract<OtcDeskLaw, { published: true }> {
   if (!law || law.published !== true) {
     logRefusalSpec('trade.otc_desk_law_blank');
-    throw new OtcError(OTC_DESK_LAW_RESIDUAL, 'trade.otc_desk_law_blank', OTC_DESK_LAW_RESIDUAL);
+    refuse(OTC_DESK_LAW_RESIDUAL);
   }
   return law;
 }
@@ -178,10 +128,9 @@ export function otcDeskLawStatusLine(law: OtcDeskLaw): string {
     logRefusalSpec('trade.otc_desk_law_blank');
     return 'published=0 residual=otc_desk_law_unset';
   }
-  return `published=1 spreadBps=${law.spreadBps} counterparty=${law.counterparty} ttlMs=${law.quoteTtlMs} maxMidAgeSeconds=${law.maxMidAgeSeconds} settleWindowMs=${law.settleWindowMs ?? 'unset'} minStake=${formatAmount(law.minStake)} minNotional=${minNotionalLabel(law.minNotional ?? null)} assets=${law.assets?.join(',') || 'unset'} minTier=${law.minTier ?? 'unset'}`;
-}
-
-function minNotionalLabel(table: Readonly<Record<string, Amount>> | null): string {
-  const entries = Object.entries(table ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return entries.length === 0 ? 'unset' : entries.map(([asset, amount]) => `${asset}:${formatAmount(amount)}`).join(',');
+  const minNotional = Object.entries(law.minNotional ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([asset, amount]) => `${asset}:${formatAmount(amount)}`)
+    .join(',');
+  return `published=1 spreadBps=${law.spreadBps} counterparty=${law.counterparty} ttlMs=${law.quoteTtlMs} maxMidAgeSeconds=${law.maxMidAgeSeconds} settleWindowMs=${law.settleWindowMs ?? 'unset'} minStake=${formatAmount(law.minStake)} minNotional=${minNotional || 'unset'} assets=${law.assets?.join(',') || 'unset'} minTier=${law.minTier ?? 'unset'}`;
 }

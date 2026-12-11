@@ -17,16 +17,11 @@ export const baseEnvSchema = z.object({
   APP_ENV: z.enum(APP_ENVS).default('dev'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SERVICE_NAME: z.string().min(1).default('unknown-service'),
-  /** §11 — the drop sequence is configuration, not deployment risk. */
   LAUNCH_DROP: z.enum(['0', 'I', 'II', 'III', 'IV', 'V']).default('0'),
 });
 
 export const postgresEnvSchema = z.object({
   DATABASE_URL: z.string().url(),
-  /**
-   * Postgres pool size. Owner-published. Blank / unset refuses boot (never invent 10).
-   * Owner may set 10 explicitly. Empty string is not 0 — 0 is not a legal pool.
-   */
   DATABASE_POOL_MAX: z.preprocess(
     (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
     z.coerce.number().int().min(1).max(200),
@@ -55,18 +50,11 @@ export const httpEnvSchema = z.object({
 
 export const edgeEnvSchema = z.object({
   EDGE_PRINCIPAL_SECRET: z.string().min(32),
-  /**
-   * The edge's raw 32-byte Ed25519 public key, base64url. Verify-only: a service holding just this key cannot mint a
-   * principal. Optional while the shared secret is still accepted; setting it makes the service verify the edge's
-   * asymmetric signatures too. Needs both limits below, which `createEdgeContext` enforces at boot.
-   */
   EDGE_PRINCIPAL_PUBLIC_KEY: z
     .string()
     .regex(/^[A-Za-z0-9_-]{43}$/, 'must be a raw 32-byte Ed25519 public key, base64url')
     .optional(),
-  /** Longest allowed gap between a principal's `iat` and its expiry. No default: an unset value refuses at boot. */
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: z.coerce.number().int().min(1).max(300).optional(),
-  /** How far in the future an `iat` may be. No default: an unset value refuses at boot. */
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: z.coerce.number().int().min(1).max(60).optional(),
 });
 
@@ -87,45 +75,18 @@ export function edgeTrustFromEnv(env: {
 
 export const s2sEnvSchema = z.object({
   S2S_AUTH_MODE: z.enum(['off', 'dual', 'keypair']).default('off'),
-  /** Public keyring JSON, the same in every service. Public keys only. */
   S2S_KEYRING: z.string().min(2).optional(),
-  /** This service's own key id in the keyring. */
   S2S_SIGNING_KID: z.string().min(3).max(64).optional(),
-  /** This service's private signing key (PKCS8, base64url). Secret. */
   S2S_SIGNING_KEY: z.string().min(40).optional(),
 });
 
 export const internalServiceEnvSchema = z.object({
   INTERNAL_SERVICE_SECRET: z.string().min(32),
 
-  /**
-   * How strictly this service enforces S2S body binding (L2-6).
-   *
-   *   `accept-both`  verify v2 body digests when a caller sends one, and still
-   *                  accept a legacy v1 caller that does not. The migration
-   *                  setting: nothing 401s while the fleet is redeployed one
-   *                  service at a time.
-   *   `require`      a caller MUST bind its body. The setting under which the
-   *                  replay this closes is actually closed.
-   *
-   * Defaults to `accept-both` — deliberately the weaker value, because a default
-   * of `require` would 401 every caller still running the previous build the
-   * moment the first service rolled, and every service here shares one secret.
-   *
-   * In production posture (`APP_ENV` anything but exactly dev/test) the weaker value is refused at boot, not defaulted:
-   * a process that holds `INTERNAL_SERVICE_SECRET` must say `require` (`config.s2s_body_bind_not_required`, in
-   * `production-posture.ts`).
-   *
-   * This mirrors `ServiceBodyBindMode` in `@intafaced/contracts`; it is restated
-   * rather than imported because contracts depends on config and not the reverse.
-   * The flip procedure and the signal that says it is safe are in
-   * `docs/decisions/s2s-body-bind.md`.
-   */
   INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
 });
 
 export const authEnvSchema = z.object({
-  /** Short-lived access token signing key. Rotated via vault (§9). */
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   JWT_REFRESH_TTL_SECONDS: z.coerce

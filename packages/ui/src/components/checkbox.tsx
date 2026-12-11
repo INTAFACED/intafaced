@@ -4,8 +4,6 @@
  * Structure adapted from shadcn/ui (Base UI flavour) `checkbox.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/checkbox.tsx
  * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); the redesign's 16 px box with 4 px corners,
- *   its edge lifting on hover; checked keeps the dark box and draws the tick in ink.
  */
 import * as React from 'react';
 import { Checkbox as CheckboxPrimitive } from '@base-ui/react/checkbox';

@@ -124,4 +124,3 @@ const loanLedgerCheckSchema = z.object({
   checkedAt: z.string(),
 });
 export type LoanLedgerCheck = z.infer<typeof loanLedgerCheckSchema>;
-

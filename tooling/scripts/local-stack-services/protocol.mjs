@@ -1,27 +1,4 @@
-// External: The Protocol Plane's read side for the Web3 rooms (/dex, /chain, /protocol, /wallet): the network chip, the chain status,
-// the network card and the action blockers read svc-protocol (J-dex-protocol-01). It holds no key and posts nothing.
-// PROTOCOL_CHAIN_ID is the app's network id, 84532 (the wallet guard's APP_CHAIN_ID), so the labels read as they will
-// once the owner publishes a node.
-// PROTOCOL_RPC_URL: when anvil is installed the stack runs a LOCAL TEST chain (tooling/scripts/local-test-chain.mjs):
-// a throwaway anvil on loopback with chain id 84532, seeded with TEST tokens, TEST pools and a router, and svc-protocol
-// reads it through the chain's gate. It is a stand-in, not Base Sepolia: it forks nothing and reaches nothing. A journey
-// that asserts the node is unreachable closes the gate (J-dex-protocol-01). With no anvil the stack runs no node and the
-// URL is UNUSED, so every chain read refuses as unreachable (rail.crypto).
-// PROTOCOL_AMM_FACTORY_ADDRESS is the seeded TEST pool factory on that chain; with no chain it stays the zero default.
-// PROTOCOL_ENTRYPOINT_ADDRESS is the ERC-4337 v0.7 EntryPoint, the address the Base Sepolia deploy requires
-// (src/deployments/sepolia-deploy-env.ts). PROTOCOL_FACTORY_ADDRESS and PROTOCOL_IMPLEMENTATION_ADDRESS are the TEST
-// chain's seeded smart account factory and implementation (J-dex-protocol-08's session keys); with no chain they stay the
-// zero default (not deployed) and their paths refuse by name. INDEXER_URL and DEX_URL stay unset (not started here): the blockers say "not connected". DATABASE_URL
-// is this stack's svc_protocol role; protocol is in SCHEMAS, so db:migrate runs before the process listens.
-// PROTOCOL_FEE_RELAY_*: the TEST network-fee relay (RC-dex-protocol-02) the seed deployed, the TEST relayer stand-in
-// local-test-chain.mjs serves, and the gas a relayed swap is priced for. With no chain all three stay blank and paying
-// the fee in a token refuses protocol.fee_relay_unset.
-// PROTOCOL_LIQUIDITY_ROUTER_ADDRESS is the seeded TEST liquidity router (D-liquidity-02..04, J-dex-protocol-12); with
-// no chain it stays blank and adding or removing liquidity refuses protocol.liquidity_router_unset.
-// PROTOCOL_AMM_FEE_TIERS_BPS is the TEST list of fee tiers the new-pool form offers (labelled in the same profile).
-// Two journey switches, on a start or restart (J-dex-protocol-12 #3): `LOCAL_STACK_PROTOCOL_FEE_TIERS=off` leaves the
-// tier list blank, so the form shows only the custom entry, and `LOCAL_STACK_PROTOCOL_AMM_FACTORY=off` leaves the
-// factory at its zero default, so creating a pool refuses with the crypto network notice (rail.crypto).
+// External: PROTOCOL_ENTRYPOINT_ADDRESS is the ERC-4337 v0.7 EntryPoint.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

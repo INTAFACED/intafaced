@@ -2,7 +2,7 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 94] = [
+pub const FILES: [(&str, &str); 96] = [
     (
         "0000_agents_init.down.sql",
         include_str!("../migrations/0000_agents_init.down.sql"),
@@ -379,6 +379,14 @@ pub const FILES: [(&str, &str); 94] = [
         "20261203050926_durable_claims_receipt_audit.sql",
         include_str!("../migrations/20261203050926_durable_claims_receipt_audit.sql"),
     ),
+    (
+        "20261211130000_coach_run_journal.down.sql",
+        include_str!("../migrations/20261211130000_coach_run_journal.down.sql"),
+    ),
+    (
+        "20261211130000_coach_run_journal.sql",
+        include_str!("../migrations/20261211130000_coach_run_journal.sql"),
+    ),
 ];
 
 pub const DEFAULT_URL: &str = "postgres://svc_agents:svc_agents@localhost:5433/intafaced";
@@ -404,7 +412,7 @@ mod tests {
             let down = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
             assert!(MIGRATIONS.file(&down).is_ok(), "{up} has no {down}");
         }
-        assert_eq!(MIGRATIONS.ups().len(), 47);
+        assert_eq!(MIGRATIONS.ups().len(), 48);
         assert_eq!(MIGRATIONS.ups().len() * 2, FILES.len());
     }
 

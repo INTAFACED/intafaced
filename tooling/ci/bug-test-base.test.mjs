@@ -190,6 +190,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
+    'tooling/ci/test-catches.json',
     'apps/customer/src/features/trade/screen/perps/testing/desk-render.test-util.tsx',
     'apps/customer/src/features/trade/screen/perps/testing/desk-fit.test-util.mjs',
     'apps/customer/src/shared/recorded-venue.testkit.ts',
@@ -203,6 +204,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-identity/src/ledger-door-fake.ts',
     'packages/a/src/testkit.ts',
     '.github/workflows/ci.yml',
+    'tooling/ci/test-catches.mjs',
   ])
     assert.equal(isTestPath(p), false, p);
 });
@@ -310,6 +312,28 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.deepEqual(judgeNode(f, [thrown, suite]), { state: 'other-error', why: 't: TypeError: no' });
   assert.equal(judgeNode(f, [{ passed: true, name: 's', file: f, skipped: true, error: null }]).state, 'no-tests');
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
+  // A node:test fast-check property is caught only by its assertion: never judged other-error though its assertion
+  // failed (every root-tooling class, project-state#4693), or counted though it failed by a TypeError, an import error
+  // or a false return; no type sees the reporter's JSON.
+  const property = (cause) => ({
+    passed: false,
+    name: 'p',
+    file: f,
+    skipped: false,
+    error: { name: 'Error', code: null, message: 'Property failed after 3 tests', cause },
+  });
+  assert.deepEqual(judgeNode(f, [property({ name: 'AssertionError', code: 'ERR_ASSERTION', message: 'x' })]), {
+    state: 'caught',
+    test: 'p',
+    why: 'p: Error: Property failed after 3 tests',
+  });
+  assert.equal(judgeNode(f, [property({ name: 'TypeError', code: null, message: 'no' })]).state, 'other-error');
+  assert.equal(judgeNode(f, [property({ name: 'Error', code: 'ERR_MODULE_NOT_FOUND', message: 'gone' })]).state, 'other-error');
+  assert.equal(judgeNode(f, [property(null)]).state, 'other-error');
+  assert.equal(judgeNode(f, [property(undefined)]).state, 'other-error');
+  const other = property({ name: 'AssertionError', code: 'ERR_ASSERTION', message: 'x' });
+  other.error.message = 'Something else';
+  assert.equal(judgeNode(f, [other]).state, 'other-error');
 });
 
 test("node:test, through the reporter: a failed assert.equal whose actual holds functions is the test's own check (#11944)", () => {
@@ -343,8 +367,76 @@ test("node:test, through the reporter: a failed assert.equal whose actual holds 
       name: 'AssertionError',
       code: 'ERR_ASSERTION',
       message: 'Expected values to be strictly equal:',
+      cause: null,
     });
     assert.equal(judgeNode(file, lines).state, 'caught');
+    // Through the reporter: catches the reporter dropping fast-check's cause or its "Got" line, in either of
+    // fast-check's two report forms, and the notice losing the words project-state's tooling/board/property.mjs counts;
+    // only a real node --test run shows them.
+    {
+      const fc = JSON.stringify(import.meta.resolve('fast-check'));
+      const header = ["import test from 'node:test';", "import assert from 'node:assert/strict';", `import fc from ${fc};`];
+      const file = join(dir, 'p.test.mjs');
+      writeFileSync(
+        file,
+        [
+          ...header,
+          "test('assertion', () => fc.assert(fc.property(fc.integer(), (n) => assert.equal(n, n + 1))));",
+          "test('reported', () => fc.assert(fc.property(fc.integer(), (n) => assert.equal(n, n + 1)), { includeErrorInReport: true }));",
+          "test('typeerror', () => fc.assert(fc.property(fc.integer(), (n) => null[n])));",
+          "test('typeerror reported', () => fc.assert(fc.property(fc.integer(), (n) => null[n]), { includeErrorInReport: true }));",
+          "test('false', () => fc.assert(fc.property(fc.integer(), () => false)));",
+          "test('import', () => fc.assert(fc.asyncProperty(fc.integer(), async () => { await import('./missing.mjs'); })));",
+          '',
+        ].join('\n'),
+      );
+      const broken = join(dir, 'b.test.mjs');
+      writeFileSync(
+        broken,
+        [
+          ...header,
+          "import { gone } from './missing.mjs';",
+          "test('b', () => fc.assert(fc.property(fc.integer(), () => assert.ok(gone))));",
+          '',
+        ].join('\n'),
+      );
+      const reporter = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
+      const env = { ...process.env };
+      delete env.NODE_TEST_CONTEXT;
+      const lines = (f) => {
+        const out = join(dir, `${f.split('/').at(-1)}.jsonl`);
+        spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, `--test-reporter-destination=${out}`, f], {
+          encoding: 'utf8',
+          env,
+        });
+        return readFileSync(out, 'utf8')
+          .trim()
+          .split('\n')
+          .map((l) => JSON.parse(l));
+      };
+      const all = lines(file);
+      const judged = (name) =>
+        judgeNode(
+          file,
+          all.filter((l) => l.name === name),
+        );
+      assert.deepEqual(judged('assertion'), { state: 'caught', test: 'assertion', why: 'assertion: Error: Property failed after 1 tests' });
+      assert.equal(judged('reported').state, 'caught');
+      assert.equal(judged('typeerror').state, 'other-error');
+      assert.equal(judged('typeerror reported').state, 'other-error');
+      assert.equal(judged('false').state, 'other-error');
+      assert.equal(judged('import').state, 'other-error');
+      assert.equal(judgeNode(broken, lines(broken)).state, 'not-loaded');
+      const notice = script
+        .foundVerdict({
+          issue: 9,
+          sha: 'abc',
+          before: [{ file: 'p.test.mjs', ...judged('assertion') }],
+          after: [{ file: 'p.test.mjs', state: 'passes', passed: ['assertion'], statuses: [0] }],
+        })
+        .lines.find((l) => l.level === 'notice');
+      assert.match(notice.text, /by its own check \(.*: Error: Property failed after \d+ tests?\)\.$/, 'the words property.mjs counts');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

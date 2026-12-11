@@ -55,8 +55,7 @@ export function httpLeadCheck(options: {
         });
         const answer = parseLeadCheckResponse(response.status, await response.text());
         if (answer !== 'unavailable') return answer;
-      } catch {
-      }
+      } catch {}
     }
     return 'unavailable';
   };

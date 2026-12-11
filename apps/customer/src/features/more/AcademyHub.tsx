@@ -84,8 +84,7 @@ export function AcademyCourseCards() {
   const cards = useResource((signal) => api.call(ACADEMY_PUBLIC_COURSES, undefined, { signal }), 'public-courses');
   if (cards.resource.status === 'loading') return <Waiting />;
   if (cards.resource.status === 'failed') return <AcademyRefusal failure={cards.resource.failure} retry={cards.reload} />;
-  if (cards.resource.data.length === 0)
-    return <AcademyAuthoredCourseCards whenEmpty={<EmptyNote title={t('publicNothingPublished')} />} />;
+  if (cards.resource.data.length === 0) return <AcademyAuthoredCourseCards whenEmpty={<EmptyNote title={t('publicNothingPublished')} />} />;
   return (
     <>
       <ul className="lt-stack" aria-label={t('publicCourses')}>

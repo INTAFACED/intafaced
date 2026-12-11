@@ -29,12 +29,7 @@ function mapSignError(err: unknown): never {
   throw err;
 }
 
-export function createApiKeyRequestSignRouter(
-  sql: Sql,
-  gate: ApiKeyFactorGate,
-  encKey: Buffer | null = null,
-  signingOptional = false,
-) {
+export function createApiKeyRequestSignRouter(sql: Sql, gate: ApiKeyFactorGate, encKey: Buffer | null = null, signingOptional = false) {
   return router({
     setApiKeyRequestSigning: mountRecord(
       IDENTITY_SET_API_KEY_REQUEST_SIGNING,

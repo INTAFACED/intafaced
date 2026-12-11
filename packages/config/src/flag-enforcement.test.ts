@@ -35,8 +35,7 @@ function serviceSourceFiles(): string[] {
     const src = join(SERVICES_DIR, service, 'src');
     try {
       if (statSync(src).isDirectory()) walk(src);
-    } catch {
-    }
+    } catch {}
   }
   return out;
 }

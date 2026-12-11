@@ -146,8 +146,7 @@ export function betaScreensOf(tests) {
       if (a?.type !== BETA_SCREENS) continue;
       try {
         for (const path of JSON.parse(a.description)) if (typeof path === 'string') out.add(path);
-      } catch {
-      }
+      } catch {}
     }
   return out;
 }

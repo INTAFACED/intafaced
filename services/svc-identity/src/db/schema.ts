@@ -255,10 +255,7 @@ export const mailOutbox = identity.table(
     failedSends: integer('failed_sends').notNull().default(0),
     nextAttemptAt: tstz('next_attempt_at'),
   },
-  (t) => [
-    index('mail_outbox_pending_idx').on(t.createdAt),
-    uniqueIndex('mail_outbox_dedupe_key_uq').on(t.dedupeKey),
-  ],
+  (t) => [index('mail_outbox_pending_idx').on(t.createdAt), uniqueIndex('mail_outbox_dedupe_key_uq').on(t.dedupeKey)],
 );
 
 export const passwordResetProofs = identity.table(

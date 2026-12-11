@@ -26,12 +26,7 @@ export function captureAlgoPlaceGrant(principal: Principal): AlgoPlaceGrant {
   };
 }
 
-export function principalFromAlgoGrant(input: {
-  userId: string;
-  grant: AlgoPlaceGrant;
-  expiresAt: Date;
-  now: Date;
-}): Principal {
+export function principalFromAlgoGrant(input: { userId: string; grant: AlgoPlaceGrant; expiresAt: Date; now: Date }): Principal {
   if (input.now.getTime() >= input.expiresAt.getTime()) {
     throw new TradeError('algo place grant expired with the schedule — refusing to place', 'trade.algo_principal_unavailable');
   }

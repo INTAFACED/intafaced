@@ -1,6 +1,9 @@
-import { useId, type ReactNode } from 'react';
-import { PageColumn, PageGrid, StateBlock, Tag } from '@intafaced/ui/lit';
+import { useId, useState, type ReactNode } from 'react';
+import { Button, PageColumn, PageGrid, StateBlock, Tag } from '@intafaced/ui/lit';
 import { KeyValue as LitKeyValue, Table as LitTable, type Column } from '@intafaced/ui/lit/templates';
+import { roomCopy } from './copy';
+import type { Live } from './live';
+import { RefusalNote } from './notes';
 
 const UNKNOWN = '—';
 
@@ -133,6 +136,12 @@ export function Table<Row>({
   return pick ? <LitTable {...common} onSelect={pick} /> : <LitTable {...common} />;
 }
 
+export const liveRows = (live: Pick<Live<unknown>, 'status' | 'failure' | 'reload'>) => ({
+  status: live.status,
+  onRetry: live.reload,
+  errorState: live.failure ? <RefusalNote failure={live.failure} retry={live.reload} /> : undefined,
+});
+
 export function PageSection({
   title,
   actions,
@@ -192,4 +201,59 @@ export function Page({
       </PageColumn>
     </PageGrid>
   );
+}
+
+export function StepButtons({
+  step,
+  last,
+  busy,
+  onBack,
+  onNext,
+  finish,
+}: {
+  step: number;
+  last: number;
+  busy: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  finish: ReactNode;
+}) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <div className="lt-toolbar">
+      {step > 1 ? (
+        <Button onClick={onBack} disabled={busy}>
+          {t('Back')}
+        </Button>
+      ) : null}
+      {step < last ? (
+        <Button tone="primary" onClick={onNext}>
+          {t('Next')}
+        </Button>
+      ) : (
+        finish
+      )}
+    </div>
+  );
+}
+
+export function useSteps() {
+  const [step, setStep] = useState(1);
+  const [touched, setTouched] = useState(false);
+  return {
+    step,
+    show: (message: string) => (touched ? message : ''),
+    back: () => setStep(step - 1),
+    next: (valid: readonly boolean[]) => {
+      setTouched(true);
+      if (valid[step - 1]) {
+        setTouched(false);
+        setStep(step + 1);
+      }
+    },
+    restart: () => {
+      setStep(1);
+      setTouched(false);
+    },
+  };
 }

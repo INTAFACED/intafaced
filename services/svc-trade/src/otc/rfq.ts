@@ -1,20 +1,24 @@
 import { div, formatAmount, mul, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import type { OtcCounterpartyMode } from './desk-law.js';
-import { OtcError } from './errors.js';
+import { OtcError, type OtcErrorCode } from './errors.js';
+import type { OtcQuoteLifecycle } from './quote-store.js';
 
 export type OtcSide = 'buy' | 'sell';
 
-export interface OtcQuoteInput {
+interface OtcTerms {
   readonly quoteId: string;
   readonly userId: string;
   readonly side: OtcSide;
   readonly baseAsset: string;
   readonly quoteAsset: string;
   readonly qty: Amount;
-  readonly midPrice: Amount;
   readonly spreadBps: number;
   readonly counterparty: OtcCounterpartyMode;
   readonly counterpartyId: string;
+}
+
+interface OtcQuoteInput extends OtcTerms {
+  readonly midPrice: Amount;
   readonly now: Date;
   readonly quoteTtlMs: number;
   readonly rfqId?: string;
@@ -23,21 +27,12 @@ export interface OtcQuoteInput {
   readonly test?: boolean;
 }
 
-export interface OtcQuote {
-  readonly quoteId: string;
-  readonly userId: string;
-  readonly side: OtcSide;
-  readonly baseAsset: string;
-  readonly quoteAsset: string;
-  readonly qty: Amount;
+export interface OtcQuote extends OtcTerms {
   readonly midPrice: Amount;
   readonly quotedPrice: Amount;
   readonly midNotional: Amount;
   readonly userNotional: Amount;
-  readonly spreadBps: number;
   readonly spreadNotional: Amount;
-  readonly counterparty: OtcCounterpartyMode;
-  readonly counterpartyId: string;
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly status: 'open';
@@ -47,48 +42,26 @@ export interface OtcQuote {
   readonly test: boolean;
 }
 
-export interface BoundOtcFill {
-  readonly quoteId: string;
-  readonly userId: string;
-  readonly side: OtcSide;
-  readonly baseAsset: string;
-  readonly quoteAsset: string;
-  readonly qty: Amount;
+export interface BoundOtcFill extends OtcTerms {
   readonly fillPrice: Amount;
   readonly fillNotional: Amount;
-  readonly spreadBps: number;
-  readonly counterparty: OtcCounterpartyMode;
-  readonly counterpartyId: string;
   readonly acceptedAt: string;
 }
 
 export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
-  if (input.qty <= 0n) {
-    throw new OtcError('OTC quantity must be strictly positive', 'trade.otc_invalid_qty');
-  }
+  if (input.qty <= 0n) throw new OtcError('OTC quantity must be strictly positive', 'trade.otc_invalid_qty');
   if (input.midPrice <= 0n) {
     throw new OtcError('OTC mid price must be strictly positive — refuse rather than invent', 'trade.otc_no_reference_price');
   }
-  if (input.spreadBps < 0 || input.spreadBps > 5000) {
-    throw new OtcError('OTC spread bps out of range', 'trade.otc_bad_spread');
-  }
+  if (input.spreadBps < 0 || input.spreadBps > 5000) throw new OtcError('OTC spread bps out of range', 'trade.otc_bad_spread');
   if (!input.counterpartyId.trim()) {
     throw new OtcError('OTC counterparty id is required for disclosure', 'trade.otc_no_reference_price');
   }
-
   const midNotional = mul(input.midPrice, input.qty, 'floor');
   const spreadNotional = mulBps(midNotional, input.spreadBps, 'ceil');
   const userNotional =
     input.side === 'buy' ? midNotional + spreadNotional : midNotional > spreadNotional ? sub(midNotional, spreadNotional) : 0n;
-
-  if (userNotional <= 0n) {
-    throw new OtcError('OTC spread consumes the entire notional', 'trade.otc_bad_spread');
-  }
-
-  const quotedPrice = div(userNotional, input.qty, input.side === 'buy' ? 'ceil' : 'floor');
-
-  const expires = new Date(input.now.getTime() + input.quoteTtlMs);
-
+  if (userNotional <= 0n) throw new OtcError('OTC spread consumes the entire notional', 'trade.otc_bad_spread');
   return {
     quoteId: input.quoteId,
     userId: input.userId,
@@ -97,7 +70,7 @@ export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
     quoteAsset: input.quoteAsset,
     qty: input.qty,
     midPrice: input.midPrice,
-    quotedPrice,
+    quotedPrice: div(userNotional, input.qty, input.side === 'buy' ? 'ceil' : 'floor'),
     midNotional,
     userNotional,
     spreadBps: input.spreadBps,
@@ -105,7 +78,7 @@ export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
     counterparty: input.counterparty,
     counterpartyId: input.counterpartyId.trim(),
     createdAt: input.now.toISOString(),
-    expiresAt: expires.toISOString(),
+    expiresAt: new Date(input.now.getTime() + input.quoteTtlMs).toISOString(),
     status: 'open',
     rfqId: input.rfqId ?? input.quoteId,
     rfqSeq: input.rfqSeq ?? 1,
@@ -114,33 +87,28 @@ export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
   };
 }
 
-export function acceptOtcQuote(input: {
-  quote: OtcQuote;
-  now: Date;
-  assertedPrice?: Amount | null;
-}): BoundOtcFill {
-  const expiresAt = Date.parse(input.quote.expiresAt);
-  if (!Number.isFinite(expiresAt) || input.now.getTime() > expiresAt) {
+export function acceptOtcQuote(input: { quote: OtcQuote; now: Date; assertedPrice?: Amount | null }): BoundOtcFill {
+  const { quote, now } = input;
+  const expiresAt = Date.parse(quote.expiresAt);
+  if (!Number.isFinite(expiresAt) || now.getTime() > expiresAt) {
     throw new OtcError('OTC quote expired — refuse rather than requote', 'trade.otc_quote_expired');
   }
-
-  if (input.assertedPrice != null && input.assertedPrice !== input.quote.quotedPrice) {
+  if (input.assertedPrice != null && input.assertedPrice !== quote.quotedPrice) {
     throw new OtcError('Last look is not permitted — accept must honour the quoted price', 'trade.otc_last_look_forbidden');
   }
-
   return {
-    quoteId: input.quote.quoteId,
-    userId: input.quote.userId,
-    side: input.quote.side,
-    baseAsset: input.quote.baseAsset,
-    quoteAsset: input.quote.quoteAsset,
-    qty: input.quote.qty,
-    fillPrice: input.quote.quotedPrice,
-    fillNotional: input.quote.userNotional,
-    spreadBps: input.quote.spreadBps,
-    counterparty: input.quote.counterparty,
-    counterpartyId: input.quote.counterpartyId,
-    acceptedAt: input.now.toISOString(),
+    quoteId: quote.quoteId,
+    userId: quote.userId,
+    side: quote.side,
+    baseAsset: quote.baseAsset,
+    quoteAsset: quote.quoteAsset,
+    qty: quote.qty,
+    fillPrice: quote.quotedPrice,
+    fillNotional: quote.userNotional,
+    spreadBps: quote.spreadBps,
+    counterparty: quote.counterparty,
+    counterpartyId: quote.counterpartyId,
+    acceptedAt: now.toISOString(),
   };
 }
 
@@ -171,11 +139,9 @@ export function presentOtcQuote(q: OtcQuote) {
 
 export function rankRfqQuotes<T extends Pick<OtcQuote, 'side' | 'quotedPrice' | 'rfqSeq'>>(quotes: readonly T[]): T[] {
   return [...quotes].sort((a, b) => {
-    if (a.quotedPrice !== b.quotedPrice) {
-      const lower = a.quotedPrice < b.quotedPrice ? -1 : 1;
-      return a.side === 'buy' ? lower : -lower;
-    }
-    return a.rfqSeq - b.rfqSeq;
+    if (a.quotedPrice === b.quotedPrice) return a.rfqSeq - b.rfqSeq;
+    const lower = a.quotedPrice < b.quotedPrice ? -1 : 1;
+    return a.side === 'buy' ? lower : -lower;
   });
 }
 
@@ -195,26 +161,48 @@ export function presentBoundOtcFill(f: BoundOtcFill) {
   };
 }
 
-export function parseRequiredOtcSize(raw: string | null | undefined): Amount {
+function positiveAmount(
+  raw: string | null | undefined,
+  blank: [string, OtcErrorCode],
+  invalid: string,
+  notPositive: string,
+  code: OtcErrorCode,
+) {
   const s = (raw ?? '').trim();
-  if (!s) {
-    throw new OtcError('Professional RFQ size is required — refuse rather than invent', 'trade.rfq_missing_size');
-  }
+  if (!s) throw new OtcError(blank[0], blank[1]);
+  let value: Amount;
   try {
-    const qty = parseAmount(s);
-    if (qty <= 0n) {
-      throw new OtcError('OTC quantity must be strictly positive', 'trade.otc_invalid_qty');
-    }
-    return qty;
-  } catch (err) {
-    if (err instanceof OtcError) throw err;
-    throw new OtcError('Professional RFQ size is not a valid decimal string', 'trade.otc_invalid_qty');
+    value = parseAmount(s);
+  } catch {
+    throw new OtcError(invalid, code);
   }
+  if (value <= 0n) throw new OtcError(notPositive, code);
+  return value;
 }
 
-export type FirmRfqLifecycle = 'open' | 'bound' | 'expired' | 'settled';
+export function parseRequiredOtcSize(raw: string | null | undefined): Amount {
+  const blank: [string, OtcErrorCode] = ['Professional RFQ size is required — refuse rather than invent', 'trade.rfq_missing_size'];
+  return positiveAmount(
+    raw,
+    blank,
+    'Professional RFQ size is not a valid decimal string',
+    'OTC quantity must be strictly positive',
+    'trade.otc_invalid_qty',
+  );
+}
 
-export function expireOtcQuote(input: { lifecycle: FirmRfqLifecycle }): FirmRfqLifecycle {
+export function parseOtcMidPrice(raw: string | null | undefined): Amount {
+  const blank: [string, OtcErrorCode] = ['OTC mid price required — refuse rather than invent', 'trade.otc_no_reference_price'];
+  return positiveAmount(
+    raw,
+    blank,
+    'OTC mid price is not a valid amount',
+    'OTC mid price must be strictly positive',
+    'trade.otc_invalid_price',
+  );
+}
+
+export function expireOtcQuote(input: { lifecycle: OtcQuoteLifecycle }): OtcQuoteLifecycle {
   if (input.lifecycle === 'bound' || input.lifecycle === 'settled') {
     throw new OtcError(
       'A bound professional RFQ cannot expire — that would unwind a firm accept into a book fill',
@@ -227,7 +215,7 @@ export function expireOtcQuote(input: { lifecycle: FirmRfqLifecycle }): FirmRfqL
 export function presentFirmRfq(
   q: OtcQuote,
   extras: {
-    lifecycle: FirmRfqLifecycle;
+    lifecycle: OtcQuoteLifecycle;
     acceptedAt?: string | null;
     fillPrice?: Amount | null;
     settleBy?: string | null;
@@ -244,21 +232,4 @@ export function presentFirmRfq(
     bookFill: false as const,
     midInvented: false as const,
   };
-}
-
-export function parseOtcMidPrice(raw: string | null | undefined): Amount {
-  const s = (raw ?? '').trim();
-  if (!s) {
-    throw new OtcError('OTC mid price required — refuse rather than invent', 'trade.otc_no_reference_price');
-  }
-  try {
-    const px = parseAmount(s);
-    if (px <= 0n) {
-      throw new OtcError('OTC mid price must be strictly positive', 'trade.otc_invalid_price');
-    }
-    return px;
-  } catch (err) {
-    if (err instanceof OtcError) throw err;
-    throw new OtcError('OTC mid price is not a valid amount', 'trade.otc_invalid_price');
-  }
 }

@@ -118,36 +118,21 @@ export function parseCopyEnvelope(input: {
     throw new CopyError('maxNotionalPerOrder cannot exceed maxAggregateExposure', 'trade.copy_envelope_invalid');
   }
 
-  let maxLoss: Amount | undefined;
-  const lossRaw = input.maxLoss?.trim();
-  if (lossRaw) {
-    try {
-      maxLoss = parseAmount(lossRaw);
-    } catch {
-      throw new CopyError('Copy envelope caps must be valid decimal amounts', 'trade.copy_envelope_invalid');
-    }
-    if (maxLoss <= 0n) {
-      throw new CopyError('Copy envelope caps must be strictly positive', 'trade.copy_envelope_invalid');
-    }
-  }
-
-  let fixedOrderSize: Amount | undefined;
-  const fixedRaw = input.fixedOrderSize?.trim();
-  if (fixedRaw) {
-    try {
-      fixedOrderSize = parseAmount(fixedRaw);
-    } catch {
-      throw new CopyError('The fixed amount must be a valid decimal amount', 'trade.copy_envelope_invalid');
-    }
-    if (fixedOrderSize <= 0n) {
-      throw new CopyError('The fixed amount must be above zero', 'trade.copy_envelope_invalid');
-    }
-    if (fixedOrderSize > maxNotionalPerOrder) {
-      throw new CopyError(
-        `The fixed amount cannot be above the most per order, ${formatAmount(maxNotionalPerOrder)}`,
-        'trade.copy_fixed_size_above_cap',
-      );
-    }
+  const maxLoss = optionalPositive(
+    input.maxLoss,
+    'Copy envelope caps must be valid decimal amounts',
+    'Copy envelope caps must be strictly positive',
+  );
+  const fixedOrderSize = optionalPositive(
+    input.fixedOrderSize,
+    'The fixed amount must be a valid decimal amount',
+    'The fixed amount must be above zero',
+  );
+  if (fixedOrderSize !== undefined && fixedOrderSize > maxNotionalPerOrder) {
+    throw new CopyError(
+      `The fixed amount cannot be above the most per order, ${formatAmount(maxNotionalPerOrder)}`,
+      'trade.copy_fixed_size_above_cap',
+    );
   }
 
   const expiresAt = input.expiresAt instanceof Date ? input.expiresAt : new Date(input.expiresAt);
@@ -163,6 +148,19 @@ export function parseCopyEnvelope(input: {
     ...(maxLoss !== undefined ? { maxLoss } : {}),
     ...(fixedOrderSize !== undefined ? { fixedOrderSize } : {}),
   };
+}
+
+function optionalPositive(raw: string | null | undefined, invalid: string, notPositive: string): Amount | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  let amount: Amount;
+  try {
+    amount = parseAmount(trimmed);
+  } catch {
+    throw new CopyError(invalid, 'trade.copy_envelope_invalid');
+  }
+  if (amount <= 0n) throw new CopyError(notPositive, 'trade.copy_envelope_invalid');
+  return amount;
 }
 
 export function copyRegionClosed(law: CopyJurisdictionLaw, region: string): CopyError | null {
