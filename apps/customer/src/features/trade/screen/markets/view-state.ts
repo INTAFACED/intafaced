@@ -87,8 +87,7 @@ export function writeView(storage: ViewStorage | null, key: string, view: ViewSt
 export function clearView(storage: ViewStorage | null, key: string): void {
   try {
     storage?.removeItem(key);
-  } catch {
-  }
+  } catch {}
 }
 
 export function applyAddress(view: ViewState, search: string): ViewState {

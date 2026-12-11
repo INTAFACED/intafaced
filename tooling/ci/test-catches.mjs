@@ -262,7 +262,7 @@ const SUITES_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckSuite {
 const ANNOTATIONS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { annotations(first: 50) { nodes { path title message } } } } }`;
 const STEPS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { steps(first: 50) { nodes { name conclusion } } } } }`;
 
-/** External: `query` over `ids` in batches of `size`, each answer's nodes in order; a batch GitHub times out on (502) is halved. */
+/** External: GitHub times out a large batch with a 502. */
 async function nodesOf(query, ids, size, opt, tag) {
   const out = [];
   const one = async (batch) => {

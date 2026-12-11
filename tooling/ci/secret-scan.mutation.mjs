@@ -15,13 +15,12 @@ const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
 
 /**
  * @typedef {object} Mutant
- * @property {string}  id
- * @property {string}  file      path inside the synthetic repo — the path matters,
- *                               `01_wallet_rpc` and `.test.ts` change the rules
- * @property {string}  content
- * @property {boolean} catch     true = the scan must fail on this
- * @property {boolean} [knownGap] expected survivor, excluded from the score
- * @property {string}  why
+ * @property {string} id
+ * @property {string} file
+ * @property {string} content
+ * @property {boolean} catch
+ * @property {boolean} [knownGap]
+ * @property {string} why
  */
 
 /** @type {Mutant[]} */

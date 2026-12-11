@@ -2,12 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { ChannelId, RefusalCode } from './channels/channel.js';
 
-export type DeliveryStatus =
-  | 'pending'
-  | 'accepted'
-  | 'refused'
-  | 'failed'
-  | 'abandoned';
+export type DeliveryStatus = 'pending' | 'accepted' | 'refused' | 'failed' | 'abandoned';
 
 const DEFAULT_CLAIM_LEASE_MS = 15_000;
 

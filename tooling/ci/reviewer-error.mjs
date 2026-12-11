@@ -10,15 +10,13 @@ export function answerOf(text) {
   try {
     const one = JSON.parse(t);
     if (one && typeof one === 'object' && !Array.isArray(one)) return one;
-  } catch {
-  }
+  } catch {}
   let last = null;
   for (const line of t.split('\n')) {
     try {
       const o = JSON.parse(line);
       if (o && o.type === 'result') last = o;
-    } catch {
-    }
+    } catch {}
   }
   return last;
 }

@@ -1,6 +1,6 @@
 # ADR: protocol rails until INTACHAIN
 
-Decision owner: Nitro. Decided 2026-09-03; amended 2026-10-13.
+Decision owner: Nitro. Decided 2026-09-03; amended 2026-10-13. Later custody (OWNER 226), in part: the house book (`svc-matching` to ledger post) as the Fiat exchange applies when the custodial layer is on; the rest holds at launch.
 
 - 2026-09-03 (Nitro): INTACHAIN P1 parked; the house book (`svc-matching` to ledger post) is the Fiat exchange and does not move onto Base, HyperEVM, HIP-3 or a new L1/L2/L3.
 - 2026-10-13 (Nitro, supersedes the NO-GO the same day): P1 is GO; Shehzad may start it whenever he chooses. The Predict resolution ADR decides the lifecycle before code.

@@ -67,4 +67,3 @@ const destinationCheckSchema = z.object({
   fraudListed: z.boolean().optional(),
 });
 export type DestinationCheck = z.infer<typeof destinationCheckSchema>;
-

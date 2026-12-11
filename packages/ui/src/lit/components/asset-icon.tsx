@@ -24,11 +24,7 @@ export function AssetIcon({ asset, size = 'md', label, className, ...rest }: Ass
       data-size={size}
       data-fallback={svg ? undefined : 'lettered'}
     >
-      {svg ? (
-        <span className="lit-asset__art" dangerouslySetInnerHTML={{ __html: svg }} />
-      ) : (
-        ([...key][0] ?? '?')
-      )}
+      {svg ? <span className="lit-asset__art" dangerouslySetInnerHTML={{ __html: svg }} /> : ([...key][0] ?? '?')}
     </span>
   );
 }

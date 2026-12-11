@@ -42,8 +42,7 @@ export function createTradeIocMarketBuy(
         const price = parseAmount(row[0]);
         const qty = parseAmount(row[1]);
         if (price > 0n && qty > 0n) asks.push({ price, qty });
-      } catch {
-      }
+      } catch {}
     }
 
     const qty = sizeIocBuyFromAsks(asks, quoteBudget);

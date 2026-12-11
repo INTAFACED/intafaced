@@ -21,8 +21,7 @@ class RecordingSink implements DepthSink {
   send(frame: string): void {
     this.frames.push(frame);
   }
-  close(): void {
-  }
+  close(): void {}
 }
 
 class CountingSource implements DepthSource {

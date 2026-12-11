@@ -203,7 +203,7 @@ export interface Basis {
   tierWeight: number | null;
 }
 
-/** External: Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's 65535 per statement. */
+/** External: Postgres allows 65535 bind parameters per statement. */
 const LAUNCH_SNAPSHOT_CHUNK = 5000;
 
 export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: Amount }>): string {

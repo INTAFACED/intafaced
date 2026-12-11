@@ -3,7 +3,7 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { CopyError } from './errors.js';
 import { copyFeeShareLedgerKeys } from './fee-share.js';
-import { venueFeeShareFundKey, venueFeeShareOweKey } from './venue-fee-share.js';
+import { debitOf, venueFeeShareFundKey, venueFeeShareOweKey } from './venue-fee-share.js';
 
 const SETTLEMENT_WINDOWS = { '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000, '30d': 30 * 24 * 3_600_000 } as const;
 export type SettlementWindow = keyof typeof SETTLEMENT_WINDOWS;
@@ -68,12 +68,6 @@ export function shareKeys(share: Pick<StoredShareRow, 'fillId' | 'leaderId' | 'a
   };
 }
 
-function postedAmount(tx: LedgerTx, assetId: string): Amount | null {
-  const debits = tx.entries.filter((e) => e.direction === 'debit' && e.assetId === assetId);
-  if (debits.length !== 1) return null;
-  return debits[0]!.amount;
-}
-
 export function judgeSettlement(
   share: StoredShareRow,
   ledger: { readonly sweep: LedgerTx | null; readonly payout: LedgerTx | null },
@@ -92,8 +86,8 @@ export function judgeSettlement(
     sweepKey: keys.sweep,
     createdAt: share.createdAt.toISOString(),
   };
-  const payoutAmount = ledger.payout ? postedAmount(ledger.payout, share.assetId) : null;
-  const sweepAmount = ledger.sweep ? postedAmount(ledger.sweep, share.assetId) : null;
+  const payoutAmount = ledger.payout ? debitOf(ledger.payout, share.assetId) : null;
+  const sweepAmount = ledger.sweep ? debitOf(ledger.sweep, share.assetId) : null;
   const venueSum = venue.filter((v) => v.assetId === share.assetId).reduce((sum, v) => sum + v.amount, 0n);
   const venueReported = venue.length > 0;
   const view = {
@@ -288,6 +282,13 @@ export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'get
           JOIN trade.venue_builder_fees v ON v.fill_id = f.id::text AND v.status <> 'not_our_order'
          WHERE p.follow_id = ANY(${follows}::text[])
       `;
+      const report = (f: Omit<z.infer<typeof VenueFeeRow>, 'venue_account'>) => ({
+        venueId: f.venue_id,
+        fillId: f.fill_id,
+        assetId: f.asset_id,
+        amount: parseAmount(f.amount),
+        recordedAt: f.recorded_at,
+      });
       const onVenue = shares.flatMap((s) => (s.venue ? [{ share: s, venue: s.venue }] : []));
       if (onVenue.length > 0) {
         const fees = VenueFeeRow.array().parse(
@@ -302,27 +303,13 @@ export function sqlSettlementOversight(sql: Sql, ledger: Pick<LedgerClient, 'get
         for (const { share: s, venue: v } of onVenue) {
           const list = fees
             .filter((f) => f.venue_id === v.venueId && f.venue_account === v.venueAccount && f.fill_id === v.venueFillId)
-            .map((f) => ({
-              venueId: f.venue_id,
-              fillId: f.fill_id,
-              assetId: f.asset_id,
-              amount: parseAmount(f.amount),
-              recordedAt: f.recorded_at,
-            }));
+            .map(report);
           if (list.length > 0) out.set(shareId(s), list);
         }
       }
       for (const r of rows) {
         const id = shareId({ followId: r.follow_id, fillId: r.leader_fill_id });
-        const list = out.get(id) ?? [];
-        list.push({
-          venueId: r.venue_id,
-          fillId: r.fill_id,
-          assetId: r.asset_id,
-          amount: parseAmount(r.amount),
-          recordedAt: r.recorded_at,
-        });
-        out.set(id, list);
+        out.set(id, [...(out.get(id) ?? []), report(r)]);
       }
       return out;
     },

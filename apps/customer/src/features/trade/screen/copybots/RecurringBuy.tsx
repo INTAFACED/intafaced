@@ -8,18 +8,18 @@ import { useWallet } from '../../../protocol';
 import { useVenueMode } from '../../use-venue-mode';
 import { WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { TestMark, VenueFrame } from '../../venue/volt/VoltVenue';
-import { draftId, keys, preparedAnswerSchema, walletTypedData, type VenueUp } from '../../venue-api';
+import { draftId, preparedAnswerSchema, walletTypedData, type VenueUp } from '../../venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
-import { createRoomApi } from './api';
+import { createRoomApi, type RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure } from './guard';
+import { failed, type Failure, newRequestKey } from './guard';
+import { PermissionPrompt, agentRows, approveBuilder } from './GridVenue';
 import { InfoNote, RefusalNote } from './notes';
 import { KitDialog, KitState, LinkButton, typedDecimal } from '../kit-parts';
 
 type RecurringRule = z.output<typeof recurringRuleSchema>;
-type RoomApi = ReturnType<typeof createRoomApi>;
 
 const DCA_HREF = '/trade/bots/dca';
 const FREQUENCIES = [
@@ -50,9 +50,6 @@ const OUTCOME_WORD: Record<RecurringRule['slots'][number]['outcome'], string> = 
   skipped_not_permitted: 'Skipped',
 };
 
-const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
-const newRequestKey = () => `recurring-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
 function weightTotal(weights: readonly string[]): string | null {
   let cents = 0n;
   for (const w of weights) {
@@ -70,12 +67,10 @@ function useRoomApi(): RoomApi {
   return useMemo(() => createRoomApi(transport), [transport]);
 }
 
-function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: boolean) => void) {
+function useWalletSteps(api: RoomApi, onSigning: (signing: boolean) => void) {
   const wallet = useWallet();
-  const venue = useVenueApi();
   const owner = useOwner();
   const connected = useWhenConnected(owner ?? '', onSigning);
-  const [approvalDraft] = useState(() => draftId());
 
   async function sign(typed: unknown): Promise<{ ok: true; signature: string } | { ok: false; failure: Failure }> {
     const parsed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(typed);
@@ -87,26 +82,6 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
       ok: false,
       failure: failed(signed.status === 'rejected' ? 'trade.recurring_wallet_rejected' : 'trade.recurring_wallet_failed'),
     };
-  }
-
-  async function approveBuilder(): Promise<Failure | null> {
-    const builder = status.builder;
-    if (!builder || !owner) return failed('trade.recurring_builder_fee_unapproved');
-    const prepared = await connected(() =>
-      venue.prepare({
-        owner,
-        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-        actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
-      }),
-    );
-    if (!prepared.ok) return prepared;
-    if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
-    const signed = await sign(prepared.data.prepared.typedData);
-    if (!signed.ok) return signed.failure;
-    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
-    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
-    if (!sent.ok) return sent;
-    return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed('trade.recurring_builder_fee_unapproved');
   }
 
   async function permit(rule: RecurringRule): Promise<ApiResult<RecurringRule>> {
@@ -121,7 +96,7 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
     });
   }
 
-  return { owner, connected, approveBuilder, permit };
+  return { owner, connected, sign, permit };
 }
 
 export function RecurringBuyButton({ asset }: { asset: string }) {
@@ -204,7 +179,8 @@ function RecurringEditor({
   const api = useRoomApi();
   const venue = useVenueApi();
   const [signing, setSigning] = useState(false);
-  const steps = useWalletSteps(api, status, setSigning);
+  const steps = useWalletSteps(api, setSigning);
+  const [approvalDraft] = useState(() => draftId());
   const frame = (body: ReactNode) =>
     signing ? null : (
       <KitDialog title={title} description={description} onClose={onClose}>
@@ -225,7 +201,7 @@ function RecurringEditor({
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState<Frequency>('daily');
   const [maxInvestment, setMaxInvestment] = useState('');
-  const [requestId, setRequestId] = useState(newRequestKey);
+  const [requestId, setRequestId] = useState(() => newRequestKey('recurring'));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -265,7 +241,15 @@ function RecurringEditor({
     const send = () => steps.connected(() => api.recurringCreate(input));
     let made = await send();
     if (!made.ok && made.code === 'trade.recurring_builder_fee_unapproved' && steps.owner) {
-      const refused = await steps.approveBuilder();
+      const refused = await approveBuilder(
+        venue,
+        steps.connected,
+        status.builder,
+        steps.owner,
+        approvalDraft,
+        steps.sign,
+        'trade.recurring_builder_fee_unapproved',
+      );
       made = refused ?? (await send());
     }
     if (made.ok) made = await steps.permit(made.data);
@@ -282,7 +266,7 @@ function RecurringEditor({
     }
     const unfinished = made.reason === 'uncertain' || made.reason === 'aborted';
     if (!unfinished && made.code !== 'trade.recurring_wallet_rejected' && made.code !== 'trade.recurring_wallet_failed')
-      setRequestId(newRequestKey());
+      setRequestId(newRequestKey('recurring'));
   }
 
   return frame(
@@ -423,11 +407,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RuleState({ status }: { status: RecurringRule['status'] }) {
-  const { t } = roomCopy.useCopy();
-  return <StatusChip status={STATUS_MARK[status]} label={t(STATUS_WORD[status] as 'Active')} />;
-}
-
 function RecurringList() {
   const { t } = roomCopy.useCopy();
   const api = useRoomApi();
@@ -458,7 +437,7 @@ function RecurringList() {
               <tr key={rule.ruleId}>
                 <td>{t('Recurring buy {basket}', { basket: basketLine(rule) })}</td>
                 <td>
-                  <RuleState status={rule.status} />
+                  <StatusChip status={STATUS_MARK[rule.status]} label={t(STATUS_WORD[rule.status] as 'Active')} />
                 </td>
                 <td data-align="end">
                   {displayAmount(rule.amount)} {rule.quoteAsset}
@@ -494,41 +473,22 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
   const [rule, setRule] = useState<RecurringRule | null>(null);
   const read = useResource((signal) => api.recurringGet(ruleId, signal), `recurring-get:${ruleId}`);
   const shown = rule ?? (read.resource.status === 'ready' ? read.resource.data : null);
-  const wallet = useWallet();
-  const owner = useOwner();
   const [amount, setAmount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
-  const connected = useWhenConnected(owner ?? '', setSigning);
+  const { owner, connected, permit } = useWalletSteps(api, setSigning);
   const ended = shown ? shown.status === 'terminated' || shown.status === 'completed' : true;
   const isRevoke = shown?.next?.step === 'revoke_agent';
   const isRenew = !isRevoke && shown?.venue.needsRenewal === true;
   const waits = Boolean(shown?.next) || shown?.status === 'signing' || (isRenew && !ended);
 
   async function permitWaiting(rule: RecurringRule): Promise<ApiResult<RecurringRule>> {
-    if (rule.next) return permitRule(rule);
+    if (rule.next) return permit(rule);
     const prepared = await connected(() => api.recurringPrepare(rule.ruleId));
-    return prepared.ok ? permitRule(prepared.data) : prepared;
-  }
-
-  async function permitRule(target: RecurringRule): Promise<ApiResult<RecurringRule>> {
-    const next = target.next;
-    if (!next || !owner) return { ok: true, data: target };
-    const parsed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
-    if (!parsed.success) return failed('trade.recurring_wallet_failed');
-    setSigning(true);
-    const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(parsed.data) }).finally(() => setSigning(false));
-    if (signed.status !== 'signed') {
-      return failed(signed.status === 'rejected' ? 'trade.recurring_wallet_rejected' : 'trade.recurring_wallet_failed');
-    }
-    return api.recurringSubmitPermission({
-      ruleId: target.ruleId,
-      actionKey: next.actionKey,
-      signature: { digest: next.digest, signature: signed.signature, signedBy: owner },
-    });
+    return prepared.ok ? permit(prepared.data) : prepared;
   }
 
   async function run(f: () => Promise<ApiResult<RecurringRule>>, done: (r: RecurringRule) => string) {
@@ -558,38 +518,22 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
                 label: t('Most to invest'),
                 value: shown.maxInvestment === null ? t('Not set') : `${displayAmount(shown.maxInvestment)} ${shown.quoteAsset}`,
               },
-              { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: shown.venue.name, owner: shown.venue.owner }) },
-              { label: t('Agent permission'), value: `${shown.venue.agentName} ${shown.venue.agentAddress}` },
-              ...(shown.venue.validUntil ? [{ label: t('Permission expires'), value: shown.venue.validUntil }] : []),
+              ...agentRows(shown.venue, t),
             ]}
           />
           <TestMark test={shown.venue.test} />
           {waits ? (
-            <div className="lt-actions">
-              <InfoNote>
-                {isRevoke
-                  ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
-                  : isRenew
-                    ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
-                    : t('Nothing is placed until your wallet signs the agent permission.')}
-              </InfoNote>
-              <Button
-                tone="primary"
-                disabled={busy || !owner}
-                onClick={() =>
-                  void run(
-                    () => permitWaiting(shown),
-                    () => t('Agent permission updated.'),
-                  )
-                }
-              >
-                {isRevoke
-                  ? t('Revoke the agent permission on the venue')
-                  : isRenew
-                    ? t('Renew the agent permission')
-                    : t('Sign the agent permission')}
-              </Button>
-            </div>
+            <PermissionPrompt
+              revoke={isRevoke}
+              renew={isRenew}
+              disabled={busy || !owner}
+              onSign={() =>
+                void run(
+                  () => permitWaiting(shown),
+                  () => t('Agent permission updated.'),
+                )
+              }
+            />
           ) : null}
           {shown.status === 'suspended_insufficient_funds' ? (
             <InfoNote tone="warn">

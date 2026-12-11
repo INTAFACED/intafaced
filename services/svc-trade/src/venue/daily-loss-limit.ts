@@ -46,18 +46,30 @@ export function loosens(from: DailyLossTerms | null, to: DailyLossTerms | null):
   return compare(to.limit, from.limit) > 0 || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
-export function inForce(rec: DailyLossRecord, now: Date): DailyLossRecord {
+/** A rule the person set on their own venue account: the terms in force, and a loosening waiting out its 24 hours. */
+export interface RuleRecord<T> {
+  readonly active: T | null;
+  readonly pending: { readonly terms: T | null; readonly effectiveAt: Date } | null;
+  readonly updatedAt: Date;
+}
+
+export function inForce<R extends RuleRecord<unknown>>(rec: R, now: Date): R {
   if (!rec.pending || rec.pending.effectiveAt.getTime() > now.getTime()) return rec;
   return { ...rec, active: rec.pending.terms, pending: null };
 }
 
-export function changed(rec: DailyLossRecord, to: DailyLossTerms | null, now: Date): DailyLossRecord {
-  const current = inForce(rec, now);
-  if (loosens(current.active, to)) {
-    return { ...current, pending: { terms: to, effectiveAt: new Date(now.getTime() + LOOSENING_WAIT_MS) }, updatedAt: now };
-  }
-  return { ...current, active: to, pending: null, updatedAt: now };
+/** A rule's change: a tightening applies at once, a loosening waits LOOSENING_WAIT_MS (J-derivatives-35 #5, #9). */
+export function changedBy<T>(loosen: (from: T | null, to: T | null) => boolean) {
+  return <R extends RuleRecord<T>>(rec: R, to: T | null, now: Date): R => {
+    const current = inForce(rec, now);
+    if (loosen(current.active, to)) {
+      return { ...current, pending: { terms: to, effectiveAt: new Date(now.getTime() + LOOSENING_WAIT_MS) }, updatedAt: now };
+    }
+    return { ...current, active: to, pending: null, updatedAt: now };
+  };
 }
+
+export const changed = changedBy<DailyLossTerms>(loosens);
 
 function limitField(raw: string): Amount {
   const v = (raw ?? '').trim();

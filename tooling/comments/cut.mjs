@@ -17,8 +17,19 @@ const WS = /^[ \t]*$/u;
 let asserted = null;
 function assertedWords() {
   if (asserted) return asserted;
-  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
-  asserted = [...new Set(out.split('\n').filter(Boolean).map((l) => l.slice(11, -2)))];
+  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+  asserted = [
+    ...new Set(
+      out
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => l.slice(11, -2)),
+    ),
+  ];
   return asserted;
 }
 
@@ -43,12 +54,15 @@ function doomed(path, text) {
 
 /** JSX containers that hold nothing but doomed comments: '{/* x *\/}' goes whole. */
 function emptyContainers(path, text, dead) {
-  if (!/\.[cm]?[jt]sx$/u.test(path) || !text.includes('{/*') && !text.includes('{ /*') && !/\{\s*\/[/*]/u.test(text)) return [];
+  if (!/\.[cm]?[jt]sx$/u.test(path) || (!text.includes('{/*') && !text.includes('{ /*') && !/\{\s*\/[/*]/u.test(text))) return [];
   const r = parseSync(path, text, { lang: path.endsWith('tsx') ? 'tsx' : 'jsx' });
   const out = [];
   const walk = (n) => {
     if (!n || typeof n !== 'object') return;
-    if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+    if (Array.isArray(n)) {
+      for (const x of n) walk(x);
+      return;
+    }
     if (n.type === 'JSXExpressionContainer' && n.expression?.type === 'JSXEmptyExpression') {
       const inside = dead.filter((c) => c.start >= n.start && c.end <= n.end);
       const all = commentsOf(path, text).filter((c) => c.start >= n.start && c.end <= n.end);
@@ -96,8 +110,10 @@ function removeSpans(text, spans) {
   const merged = [];
   for (const c of cuts) {
     const m = merged.at(-1);
-    if (m && c.start <= m.end) { m.end = Math.max(m.end, c.end); m.line = m.line && c.line; }
-    else merged.push({ ...c });
+    if (m && c.start <= m.end) {
+      m.end = Math.max(m.end, c.end);
+      m.line = m.line && c.line;
+    } else merged.push({ ...c });
   }
   let out = '';
   let at = 0;
@@ -146,7 +162,10 @@ function cleanJsxText(s) {
     let l = lines[i].replace(/\t/gu, ' ');
     if (i !== 0) l = l.replace(/^[ ]+/u, '');
     if (i !== lines.length - 1) l = l.replace(/[ ]+$/u, '');
-    if (l) { if (i !== last) l += ' '; str += l; }
+    if (l) {
+      if (i !== last) l += ' ';
+      str += l;
+    }
   }
   return str;
 }
@@ -157,7 +176,10 @@ function jsxChildren(children) {
   const merged = [];
   for (const c of children) {
     if (c.type === 'JSXExpressionContainer' && c.expression?.type === 'JSXEmptyExpression') continue;
-    if (c.type !== 'JSXText') { merged.push(c); continue; }
+    if (c.type !== 'JSXText') {
+      merged.push(c);
+      continue;
+    }
     const value = cleanJsxText(c.value);
     if (!value) continue;
     const m = merged.at(-1);
@@ -187,7 +209,10 @@ function tokens(path, text) {
   const cs = commentsOf(path, text);
   let out = '';
   let at = 0;
-  for (const c of cs) { out += text.slice(at, c.start) + ' '; at = c.end; }
+  for (const c of cs) {
+    out += text.slice(at, c.start) + ' ';
+    at = c.end;
+  }
   out += text.slice(at);
   return out.split(/\s+/u).filter(Boolean).join(' ');
 }
@@ -197,7 +222,10 @@ function tokens(path, text) {
 const SETTING_DOC = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/gu;
 function ownerSettings(path, text) {
   if (!/(?:^|\/)src\/env\.ts$/u.test(path)) return '';
-  return [...text.matchAll(SETTING_DOC)].filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1])).map((m) => m[2] + m[1]).join('\n');
+  return [...text.matchAll(SETTING_DOC)]
+    .filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1]))
+    .map((m) => m[2] + m[1])
+    .join('\n');
 }
 
 /** True when only comments and layout differ between the two texts. */
@@ -221,7 +249,10 @@ function cutText(path, text) {
   dead = dead.filter((c) => !boxed.has(c) || boxes.some((b) => b.covers.includes(c)));
   const loose = dead.filter((c) => !boxed.has(c));
   const lines = (cs) => cs.reduce((n, c) => n + c.last - c.first + 1, 0);
-  for (const [spans, gone] of [[[...boxes, ...loose], dead], [loose, loose]]) {
+  for (const [spans, gone] of [
+    [[...boxes, ...loose], dead],
+    [loose, loose],
+  ]) {
     if (!gone.length) continue;
     const out = removeSpans(text, spans);
     if (same(path, text, out) && ownerSettings(path, text) === ownerSettings(path, out)) return { text: out, removed: lines(gone), gone };
@@ -230,26 +261,49 @@ function cutText(path, text) {
   return null;
 }
 
+/** The paths on a command line: every word but a flag and the value after --family or --list. */
+export function pathsOf(argv) {
+  const values = new Set(
+    ['--family', '--list']
+      .map((f) => argv.indexOf(f))
+      .filter((i) => i >= 0)
+      .map((i) => i + 1),
+  );
+  return argv.filter((a, i) => !a.startsWith('--') && !values.has(i));
+}
+
 function main(argv) {
   const write = argv.includes('--write');
   const li = argv.indexOf('--list');
   const listed = [];
   const fi = argv.indexOf('--family');
   const fams = new Set((fi >= 0 ? argv[fi + 1] : 'js').split(','));
-  const paths = argv.filter((a, i) => !a.startsWith('--') && i !== fi + 1 && i !== li + 1);
+  const paths = pathsOf(argv);
   const files = execFileSync('git', ['ls-files', '-z', '--', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     .filter((f) => f && fams.has(familyOf(f)));
-  let changed = 0, removed = 0;
+  let changed = 0,
+    removed = 0;
   const refused = [];
   for (const f of files) {
     const p = join(ROOT, f);
     const before = readFileSync(p, 'utf8');
     // git shows a file with a NUL byte as binary, so no reviewer could read its diff.
-    if (before.slice(0, 8000).includes('\0')) { refused.push(f + ' (binary to git)'); continue; }
+    if (before.slice(0, 8000).includes('\0')) {
+      refused.push(f + ' (binary to git)');
+      continue;
+    }
     let r;
-    try { r = cutText(f, before); } catch (e) { refused.push(f + ' (' + e.message.split('\n')[0] + ')'); continue; }
-    if (r === null) { refused.push(f); continue; }
+    try {
+      r = cutText(f, before);
+    } catch (e) {
+      refused.push(f + ' (' + e.message.split('\n')[0] + ')');
+      continue;
+    }
+    if (r === null) {
+      refused.push(f);
+      continue;
+    }
     if (r.text === before) continue;
     changed++;
     removed += r.removed;

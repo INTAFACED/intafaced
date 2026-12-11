@@ -54,8 +54,7 @@ export async function readCode(source: CanvasImageSource, width: number, height:
     try {
       const [found] = await browser.detect(source);
       if (found?.rawValue) return found.rawValue;
-    } catch {
-    }
+    } catch {}
   }
   const scale = Math.min(1, READ_SIDE / Math.max(width, height));
   const w = Math.max(1, Math.round(width * scale));

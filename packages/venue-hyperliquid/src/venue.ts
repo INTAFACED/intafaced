@@ -328,8 +328,7 @@ async function placedOrder({
       if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
       order = await read(true);
     }
-  } catch {
-  }
+  } catch {}
   return placeLagging(line, order) ? null : order;
 }
 

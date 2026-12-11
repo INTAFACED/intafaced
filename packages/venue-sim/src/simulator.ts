@@ -129,10 +129,7 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
-/**
- * External: Hyperliquid refuses a longer agent name, its ` valid_until <ms>` aside: "Extra agent name must be between 1 and 16
- * characters long". Held here too, so a name the live venue would refuse fails on the TEST venue first.
- */
+/** External: Hyperliquid refuses an agent name longer than 16 characters. */
 export const MAX_AGENT_NAME_LENGTH = 16;
 export const MAX_AGENT_NAME_LENGTH_WITH_EXPIRY = 15;
 export type CoreWriterAction =
@@ -164,24 +161,14 @@ export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
 const BPS = parseAmount('10000');
 const QUOTE_ROUND = 'ceil' as const;
 const SPOT_POCKET = '\u0000spot';
-/**
- * External: The TEST venue's portfolio-margin rule, in the shape of the venue it stands for (Hyperliquid
- * `support/faq/portfolio-margin.md`, read 20 Nov 2026: "Account value of >$10,000", "Account must have no open positions,
- * open orders, or active TWAP orders before enabling"). TEST figures: the app reads them from the venue, never from here.
- */
+/** External: Hyperliquid portfolio margin needs an account value above $10,000 and no open positions, orders or TWAPs (support/faq/portfolio-margin.md). */
 const PORTFOLIO_MARGIN_MIN = parseAmount('10000');
 const PORTFOLIO_MARGIN_RULE =
   'TEST rule: an account value of more than 10000 USDC, and no open positions, open orders or active TWAP orders before enabling';
 /** External: The daily action limit of unified and portfolio margin accounts (Hyperliquid account-abstraction-modes, read 20 Nov 2026). */
 const DAILY_ACTION_LIMIT = 50_000;
 
-/**
- * External: The TEST vaults the venue lists (J-derivatives-31), in the shape of the venue it stands for (Hyperliquid, read 20 Nov
- * 2026: `hypercore/vaults/protocol-vaults.md`, the protocol vault's "deposit lock-up period is 4 days";
- * `for-vault-depositors-legacy.md`, a user vault's 1 day and a 10% leader profit share in its example). The protocol
- * vault publishes a TEST past return; the leader vault publishes none, so a person sees "not published". A vault's value
- * is what its depositors hold in it, nothing more.
- */
+/** External: Hyperliquid protocol vault deposit lock-up is 4 days, a user vault's 1 day (hypercore/vaults/protocol-vaults.md). */
 export const TEST_VENUE_VAULTS: readonly {
   readonly address: string;
   readonly name: string;
@@ -211,12 +198,7 @@ export const TEST_VENUE_VAULTS: readonly {
   },
 ];
 
-/**
- * External: The TEST venue's staking (J-cex-spot-21), in the shape of the venue it stands for (Hyperliquid, read 20 Nov 2026:
- * `hypercore/staking.md`, a 1-day delegation lock-up, "transfers from staking account to spot account have a 7 day
- * unstaking queue", "at most 5 pending withdrawals"; `trading/fees.md`, staking tiers from 5% to 40% off the venue's fee).
- * The reward rate is a TEST figure. A validator's stake is its TEST own stake and what accounts here delegated to it.
- */
+/** External: Hyperliquid staking: 1-day delegation lock-up, 7-day unstaking queue, at most 5 pending withdrawals (hypercore/staking.md). */
 export const TEST_STAKING = {
   asset: 'HYPE',
   delegationLockUpSeconds: 86_400,
@@ -342,18 +324,11 @@ const ALERTS_KEPT = 500;
 
 export const TEST_VENUE_FIGURE_STALE_AFTER_MS = 60_000;
 
-/**
- * External: TEST: the one-time fee the TEST venue takes from a `usd_send` that opens an account which has never held anything, as
- * Hyperliquid charges 1 USDC to open one (J-wallet-27 #3). It comes out of what is sent, so the new account holds the
- * rest; an account already open pays nothing.
- */
+/** External: Hyperliquid charges 1 USDC to open an account that has never held anything. */
 export const TEST_VENUE_ACCOUNT_FEE = '1';
 
 export const TEST_VENUE_AGENT_VALIDITY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
-/**
- * External: TEST: how long after its nonce (microseconds on the venue's clock) this venue may still apply a signed action, as
- * Hyperliquid's two-day nonce window (`PreparedVenueAction.expiresAtMs`). Bytes sent from then are refused unapplied.
- */
+/** External: Hyperliquid applies a signed action only within a two-day nonce window. */
 export const TEST_VENUE_NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 const nonceExpiresAtMs = (nonce: string) => Math.floor(Number(nonce) / 1000) + TEST_VENUE_NONCE_WINDOW_MS;
 
@@ -387,11 +362,7 @@ export type WeightCaller = 'app' | 'journey';
 /** External: The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
 export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;
 
-/**
- * External: The most active builder-fee approvals one account may hold at a time, as the venue it stands for publishes: "Each user
- * can have a maximum of 10 active builder code approvals at a time" (Hyperliquid `trading/builder-codes.md`, read 20 Nov
- * 2026). An approval of zero is a revoke, which frees a place (J-derivatives-30).
- */
+/** External: Hyperliquid allows at most 10 active builder code approvals per account (trading/builder-codes.md). */
 export const TEST_VENUE_BUILDER_APPROVAL_LIMIT = 10;
 
 const TEST_VENUE_BUILDER_REQUIRED_MODE: VenueAccountMode = 'standard';
@@ -407,10 +378,7 @@ export interface SimOptions {
   readonly chainId?: number;
   readonly ordersPerAction?: number;
   readonly amendsInPlace?: boolean;
-  /**
-   * External: False when this TEST venue's cancel-and-replace (`replace_order`) carries no builder fee, as its descriptor declares
-   * it: a replacement that carries one is refused, as Hyperliquid's `modify` is. Default: none declared.
-   */
+  /** External: Hyperliquid's `modify` refuses a builder fee. */
   readonly replacesCarryBuilderFee?: boolean;
   readonly cancelsPerAction?: number;
   readonly scheduledCancelMinLeadMs?: number;
@@ -658,11 +626,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     string,
     { readonly accountKey: string; readonly before: UserVenueOrder; readonly seq: number; openOrdersPolls: number; byIdPolls: number }
   >();
-  /**
-   * External: Per-minute request-weight spend for each caller (UTC minute bucket on `this.clock()`), enforced when
-   * `switches.weightBudgetPerMinute !== null`. Hyperliquid limits each address and IP on its own, so the app's
-   * services spend one budget and a journey's own record reads, sent from the test runner, spend another.
-   */
+  /** External: Hyperliquid limits each address and IP on its own. */
   private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
 
   constructor(options: SimOptions) {
@@ -953,14 +917,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return true;
   }
 
-  /**
-   * External: A HyperEVM contract's action on its own account, as HyperCore takes it from CoreWriter (core-writer.ts; J-wallet-27
-   * #4, #6): `user` is the contract, and its main account is the one acted on. Two actions are taken here: action 9, add
-   * API wallet, whose name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does; and action 6, spot send
-   * (`spotSend`). Once per `actionRef` (the log's id), so a log read twice does nothing more. A refused action changes
-   * nothing and only says why, as HyperCore fails one silently: the account's own list of agents, or of sends out, is
-   * what tells whether it took.
-   */
+  /** External: HyperCore fails a refused CoreWriter action silently. */
   coreWriterAction(user: string, action: CoreWriterAction, actionRef: string): { taken: boolean; refused: string | null } {
     const account: UserVenueAccount = { venueId: this.venue.id, owner: user.toLowerCase(), subAccount: null };
     const state = this.account(account);
@@ -1121,12 +1078,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.samplePrices(symbol);
   }
 
-  /**
-   * External: TEST control: the market's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`, on its perpetuals
-   * and its spot markets alike), from which its 24 h move is read (J-charts-desk-24 #5; a spot screen by the 24 h move,
-   * J-charts-desk-12 #1); null publishes none again, the simulator's default. The simulator keeps no day of marks and lets
-   * go of old prints, so without this no market has a 24 h move. No mark, print or book is moved.
-   */
+  /** External: Hyperliquid publishes `prevDayPx` on its perpetuals and spot markets. */
   setDayOpen(symbol: string, price: Amount | null): void {
     this.market(symbol);
     if (price === null) {
@@ -2552,11 +2504,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.feeSchedule = schedule;
   }
 
-  /**
-   * External: TEST control: the venue's next update of one owner's fee tier (J-cex-spot-10 #6), as Hyperliquid updates tiers once a
-   * day. It counts the notional of the main account's fills over the schedule's days and places the account in the
-   * highest tier that volume reaches. Only the named owner moves, so no other account's rates change under it.
-   */
+  /** External: Hyperliquid updates fee tiers once a day. */
   updateFeeTier(owner: string): { index: number; volume: Amount; updatedAt: Date } {
     const state = this.account({ venueId: this.venue.id, owner, subAccount: null });
     const since = this.clock().getTime() - this.feeSchedule.volumeDays * 86_400_000;
@@ -3744,10 +3692,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
-  /**
-   * External: Strict real-venue mode: Hyperliquid accepts any whole-number price, or a fractional price with at most 5
-   * significant figures (packages/venue-hyperliquid/src/wire.ts `priceProblem`). Refused with the same words.
-   */
+  /** External: Hyperliquid accepts a whole-number price, or a fractional price with at most 5 significant figures. */
   private checkRealVenuePrice(symbol: string, price: Amount, label: '' | ' trigger' = ''): void {
     if (!this.realVenue) return;
     const text = formatAmount(price);
@@ -4386,7 +4331,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     state.mode = mode;
   }
 
-  /** External: The daily action limit the venue sets for a mode (Hyperliquid: 50k for unified and portfolio margin), or none. */
   private dailyActionLimit(mode: VenueAccountMode): number | null {
     return mode === 'standard' ? null : DAILY_ACTION_LIMIT;
   }
@@ -4730,9 +4674,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const feeInBase = market.kind === 'spot' && side.order.side === 'buy';
       const feeBasis = feeInBase ? qty : mul(price, qty, QUOTE_ROUND);
       const venueFeeDue = div(mul(feeBasis, feeBps, QUOTE_ROUND), BPS, QUOTE_ROUND);
-      // External: As the venue does: a builder fee never applies to the buying side of a spot trade, only to a spot sell and to
-      // both sides of a perp ("builder codes do not apply to the buying side of spot trades", Hyperliquid's
-      // builder-codes page, read 9 Nov 2026).
+      // External: Hyperliquid builder codes do not apply to the buying side of spot trades (builder-codes page).
       const builderApplies = side.builderFee !== null && !feeInBase;
       let builderFee = builderApplies ? div(mul(feeBasis, side.builderFee!.feeBps, QUOTE_ROUND), BPS, QUOTE_ROUND) : ZERO;
       let venueFee = venueFeeDue;

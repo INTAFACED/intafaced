@@ -2,7 +2,7 @@ import { parseChainId, toHexChainId, type Eip1193Provider, type WalletInfo } fro
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './provider-client';
 
-/** External: An EIP-1193 error: `code` is the standard's (4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected). */
+/** External: EIP-1193 error codes: 4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected. */
 class ProviderRpcError extends Error {
   constructor(
     readonly code: number,
@@ -20,7 +20,7 @@ const DISCONNECTED = 4900;
 const CHAIN_DISCONNECTED = 4901;
 const INTERNAL = -32603;
 const INVALID_PARAMS = -32602;
-/** External: EIP-1474's "limit exceeded": the provider's own signing limit, which the desk names as such. */
+/** External: EIP-1474 -32005 "limit exceeded". */
 const LIMIT_EXCEEDED = -32005;
 
 function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcError {

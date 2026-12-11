@@ -2,7 +2,7 @@
 
 The engine: each market's order book in memory, every input journalled before the book moves, and the doors svc-trade, svc-execution and the founder's desk call. It holds no balance and has no database.
 
-The recorders (`scripts/record-door.mjs`, `record-journal.mjs`, `env-probe.mjs`) exit with a message: their files are the reference.
+The files its deleted recorders wrote are the reference.
 
 - Every input is fsynced to the journal (`MATCHING_JOURNAL_PATH`) before the book moves; a cold start replays it, then checks resting orders against the ledger's holds (`LEDGER_URL`). With no hold check the book stays closed: `/ready` 503 and submit refuses.
 - `MATCHING_ENGINE_ENABLED` follows the custody switch; disabled, submits refuse before journalling. An engine refusal is a 200 with `accepted: false`; only malformed input is 400.

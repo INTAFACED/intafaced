@@ -1,6 +1,6 @@
 # svc-agents
 
-The agent fleet runtime and model gateway, with exact per-user metering billed through the ledger. It replaced the TypeScript service (deleted in #9811, in git history); the recorders in `scripts/` read it and run only on a checkout from before #9811.
+The agent fleet runtime and model gateway, with exact per-user metering billed through the ledger. It replaced the TypeScript service (deleted in #9811, in git history); its recorders went with it, and the files they wrote are the reference.
 
 Every backticked path here must exist (`tests/readme_paths.rs`) and no migration count is stated (`tests/readme_counts.rs`); `src/migrate.rs` lists the migrations.
 
@@ -13,4 +13,4 @@ Every backticked path here must exist (`tests/readme_paths.rs`) and no migration
 
 ## Slices
 
-Each call's slice is `scripts/record-door.mjs`'s `SLICES`, written into `src/door/calls.rs`; each slice is the `src/` module of that name (`own-*` under `src/own/`). All tables are in the `agents` schema.
+Each call's slice is named in `src/door/calls.rs`; each slice is the `src/` module of that name (`own-*` under `src/own/`). All tables are in the `agents` schema.

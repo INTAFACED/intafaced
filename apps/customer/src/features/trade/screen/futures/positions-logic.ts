@@ -152,10 +152,7 @@ export interface CloseAllState {
   results: Record<string, CloseResult>;
 }
 
-export type CloseAllEvent =
-  | { type: 'sending'; id: string }
-  | { type: 'result'; id: string; result: CloseResult }
-  | { type: 'stop' };
+export type CloseAllEvent = { type: 'sending'; id: string } | { type: 'result'; id: string; result: CloseResult } | { type: 'stop' };
 
 export function startCloseAll(ids: readonly string[]): CloseAllState {
   return { order: [...ids], results: Object.fromEntries(ids.map((id) => [id, { kind: 'waiting' } as CloseResult])) };

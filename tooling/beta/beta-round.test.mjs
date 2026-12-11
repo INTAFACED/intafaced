@@ -1137,8 +1137,7 @@ if (args[0] === 'run') {
     for (const c of containers()) {
       try {
         process.kill(c.pid, 'SIGKILL');
-      } catch {
-      }
+      } catch {}
     }
   };
   return { env, sh, containers, cleanup };
@@ -1173,8 +1172,7 @@ test('#14488: the fake docker binds the port the OS gives it, and a port already
     for (const c of children) {
       try {
         process.kill(c.pid, 'SIGKILL');
-      } catch {
-      }
+      } catch {}
     }
     docker.cleanup();
   }
@@ -1274,8 +1272,7 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
     for (const c of children) {
       try {
         process.kill(c.pid, 'SIGKILL');
-      } catch {
-      }
+      } catch {}
     }
     docker.cleanup();
   }
@@ -1361,8 +1358,7 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
     for (const c of children) {
       try {
         process.kill(c.pid, 'SIGKILL');
-      } catch {
-      }
+      } catch {}
     }
     docker.cleanup();
   }

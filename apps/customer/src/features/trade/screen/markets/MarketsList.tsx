@@ -413,8 +413,7 @@ export function MarketsList({
                 ? t('This market has not opened for trading')
                 : t('This market is being delisted'),
           );
-        if (isSessionShut(statuses, market.symbol))
-          return refused(t('This market is closed. Orders are not queued while it is closed'));
+        if (isSessionShut(statuses, market.symbol)) return refused(t('This market is closed. Orders are not queued while it is closed'));
         if (market.listing === 'delisted') return refused(t('This market is being delisted'));
         if (isPaused(entry)) return refused(t('Orders are paused on this market'), pausedNote);
         const target = targetOf(entry);

@@ -336,11 +336,7 @@ export const catalogCopyInputSchema = z
 export const CATALOG_COPY_MAX_PRODUCTS = 500;
 export const CATALOG_COPY_MAX_READ = 5000;
 
-export const CATALOG_COPY_SKIPS = [
-  'copied_before',
-  'id_taken',
-  'archived',
-] as const;
+export const CATALOG_COPY_SKIPS = ['copied_before', 'id_taken', 'archived'] as const;
 
 export const catalogCopySchema = z
   .object({
