@@ -2,10 +2,6 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSessionController, createSessionRefresher, type ChannelLike } from './session-restore';
 
-// A tab that pressed "Use" on a sub-account keeps that choice through the silent refresh that lands while the request is
-// still pending: whenever the press, the refresh and the answer fall, the tab ends acting as the sub-account, asked on the
-// newest main-account token, and remembers the choice for a reload.
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const SUB = '33333333-3333-4333-8333-333333333333';
 const REFRESH_LEAD_MS = 30_000;

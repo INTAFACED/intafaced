@@ -1,7 +1,7 @@
 import { copy } from './copy';
 import { View } from './View';
 import { Verification } from './Verification';
-import { Security } from './Security';
+import { Security, securityPart } from './Security';
 import { Account } from './Account';
 import { Notifications } from './Notifications';
 import { BusinessVerification } from './BusinessVerification';
@@ -12,7 +12,6 @@ import { Dividends } from './Dividends';
 import { OAuthConsent } from './OAuthConsent';
 import { ApiKeys } from './ApiKeys';
 import { Compromised } from './Compromised';
-import { StaffAccess } from './StaffAccess';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { PostQuantumRoom } from '../protocol';
@@ -31,10 +30,9 @@ function AccountRooms({ path }: { path: string }) {
   const clean = path.split('?')[0];
   if (clean === '/view') return <View />;
   if (clean === '/oauth/authorize') return <OAuthConsent />;
-  if (clean === '/uc/safe') return <Security />;
+  if (clean === '/uc/safe') return <Security at={securityPart(path.slice(clean.length))} />;
   if (clean === '/uc/safe/compromised') return <Compromised />;
   if (clean === '/uc/safe/post-quantum') return <PostQuantumRoom />;
-  if (clean === '/uc/safe/staff-access') return <StaffAccess />;
   if (clean === '/uc/safe/api-keys') return <ApiKeys />;
   if (clean === '/uc/safe/api-keys/new') return <ApiKeyCreate />;
   const keyId = keyIdFromPath(path);

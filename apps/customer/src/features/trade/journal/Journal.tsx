@@ -39,7 +39,6 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const api = useApi();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
-  // A link to a trade (the Coach's answer names its trades) opens that trade on the Trades tab.
   const [shown, setShown] = useState(picked);
   if (picked !== shown) {
     setShown(picked);

@@ -58,7 +58,7 @@ function isLoopback(ip: string): boolean {
   return isIP(ip) === 4 ? ip.startsWith('127.') : ip === '::1';
 }
 
-export function refusedAddress(ip: string, allowLocal: boolean): boolean {
+function refusedAddress(ip: string, allowLocal: boolean): boolean {
   const kind = isIP(ip);
   if (kind === 0) return true;
   if (allowLocal && isLoopback(ip)) return false;
@@ -81,7 +81,7 @@ export function assertChannelTarget(url: URL, allowLocal: boolean = localTargets
   }
 }
 
-export const CHANNEL_REPLY_CAP_BYTES = 64 * 1024;
+const CHANNEL_REPLY_CAP_BYTES = 64 * 1024;
 
 export function pinnedChannelPost(
   raw: string,

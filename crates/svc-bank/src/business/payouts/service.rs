@@ -1811,9 +1811,10 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
     if name.is_empty() || js_len(name) > 128 {
         return Err(field("A payroll’s name is 1 to 128 characters."));
     }
-    if ask.day_of_month.fract() != 0.0 || !(1.0..=28.0).contains(&ask.day_of_month) {
+    let Some(day) = service_kit::json::whole(ask.day_of_month).filter(|d| (1..=28).contains(d))
+    else {
         return Err(field("A payroll runs on day 1 to 28 of the month."));
-    }
+    };
     if ask.members.is_empty() || ask.members.len() > MAX_PAYROLL_MEMBERS {
         return Err(field(format!(
             "A payroll pays 1 to {MAX_PAYROLL_MEMBERS} people."
@@ -1837,11 +1838,6 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
         }
         return payroll_view(d, ask.payroll_id);
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole day of 1 to 28, checked above"
-    )]
-    let day = ask.day_of_month as i64;
     in_tx(d.store, |tx| {
         let ids: Vec<String> = ask
             .members
