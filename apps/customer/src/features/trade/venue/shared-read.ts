@@ -48,11 +48,11 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
   const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
   latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
-  const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
-  const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
+  const subscribe = useCallback((listener: () => void) => (key === null ? () => undefined : attach(key, latest, listener)), [key]);
+  const snapshot = useCallback(() => ((key === null ? undefined : entries.get(key)?.snapshot) ?? NOTHING_YET) as SharedRead<T>, [key]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
