@@ -8,7 +8,7 @@ use std::io::Write;
 use service_kit::migrate::Migrations;
 
 /// Every migration file, by name, as built into the binary.
-pub const FILES: [(&str, &str); 110] = [
+pub const FILES: [(&str, &str); 112] = [
     (
         "0000_academy_init.down.sql",
         include_str!("../migrations/0000_academy_init.down.sql"),
@@ -448,6 +448,14 @@ pub const FILES: [(&str, &str); 110] = [
     (
         "20261115120000_certificate_exceptions.sql",
         include_str!("../migrations/20261115120000_certificate_exceptions.sql"),
+    ),
+    (
+        "20261211120000_lesson_addresses.down.sql",
+        include_str!("../migrations/20261211120000_lesson_addresses.down.sql"),
+    ),
+    (
+        "20261211120000_lesson_addresses.sql",
+        include_str!("../migrations/20261211120000_lesson_addresses.sql"),
     ),
 ];
 

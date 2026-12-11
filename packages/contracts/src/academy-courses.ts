@@ -279,6 +279,39 @@ export const academyWithdrawLessonInputSchema = z
   .strict();
 export type AcademyWithdrawLessonInput = z.infer<typeof academyWithdrawLessonInputSchema>;
 
+/**
+ * `admin.setLessonAddress` (AC-articles-02): the lesson's reader address, over the course revision read, with a reason.
+ * Giving one is staff's choice that a visitor reads the lesson's live revision at `/academy/<address>` without an account,
+ * while its course is published; `null` takes it off the public reader. An address is never an Academy tab
+ * (`academy.slug_reserved`), a shipped lesson's slug, a curriculum path or another lesson's address
+ * (`academy.course_slug_taken`).
+ */
+export const academySetLessonAddressInputSchema = z
+  .object({
+    itemId: z.string().guid(),
+    courseRevision: z.number().int().positive(),
+    address: academyCourseSlugSchema.nullable(),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type AcademySetLessonAddressInput = z.infer<typeof academySetLessonAddressInputSchema>;
+
+/**
+ * `publicLesson` (AC-articles-02): a lesson staff gave an address, as a visitor reads it. `publishedAt` is when learners
+ * first saw it; `updatedAt` is its latest publish, only once a later publish changed it. `related` is the course's other
+ * lessons a visitor can read, in outline order (empty when it has none).
+ */
+export const academyPublicLessonSchema = z.object({
+  slug: z.string().min(1),
+  title: z.string().min(1),
+  course: z.object({ slug: z.string().min(1), title: z.string().min(1) }),
+  blocks: academyLessonBlocksSchema,
+  publishedAt: isoInstant,
+  updatedAt: isoInstant.nullable(),
+  related: z.array(z.object({ slug: z.string().min(1), title: z.string().min(1) })),
+});
+export type AcademyPublicLesson = z.infer<typeof academyPublicLessonSchema>;
+
 /** `admin.duplicateItem`: a copy of a draft course's item right after it, with its newest lesson as revision 1. */
 export const academyDuplicateItemInputSchema = z
   .object({ itemId: z.string().guid(), courseRevision: z.number().int().positive() })
@@ -322,7 +355,8 @@ export const academyLessonSchema = z.object({
   courseTitle: z.string().min(1),
   courseState: z.enum(ACADEMY_COURSE_STATES),
   courseRevision: z.number().int().positive(),
-  item: academyOutlineItemSchema,
+  /** `address`: where a visitor reads the lesson without an account (`admin.setLessonAddress`), or null. */
+  item: academyOutlineItemSchema.extend({ address: z.string().nullable() }),
   revisions: z.array(academyLessonRevisionSchema),
   /** The owner's lesson import size limit in bytes (`ACADEMY_LESSON_IMPORT_MAX_BYTES`), or null when it is not set. */
   importMaxBytes: z.number().int().positive().nullable(),

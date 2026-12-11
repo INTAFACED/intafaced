@@ -192,10 +192,11 @@ function howToSteps(body) {
     });
 }
 
-test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps, no date it lacks, and related items; a tab name opens the tab, never a lesson`, async ({
+test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps, its dates only when it has them, and related items only when there are some; a tab name opens the tab, never a lesson`, async ({
   page,
   stepPicture,
 }) => {
+  test.setTimeout(240_000);
   // A published lesson with how-to steps, as the service hands it to a signed-out reader: the first whose body numbers them.
   let lesson = null;
   for (const row of await published({ limit: 50 })) {
@@ -223,21 +224,119 @@ test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps
   // The how-to steps: each numbered list of the lesson, in the reader as a numbered list, step by step, in order.
   await expect(reader.locator('ol')).toHaveCount(lists.length);
   for (const [i, steps] of lists.entries()) await expect(reader.locator('ol').nth(i).getByRole('listitem')).toHaveText(steps);
-  // Dates only if they exist: the lesson the service hands out carries no published or updated date, so none is shown.
+  // Dates only if they exist: a shipped lesson carries no published or updated date, so none is shown.
   expect(Object.keys(lesson).filter((key) => /date|At$/i.test(key))).toEqual([]);
   await expect(reader.locator('time')).toHaveCount(0);
   await expect(page.locator('[data-academy-visitor="true"] time')).toHaveCount(0);
-  // Related items are the ones the service names for this lesson, each a link to its own address; none means no block.
+  // Related items are the ones the service names for this lesson, each a link to its own address.
   const named = await door('publicCurriculumRelated', { slug: lesson.slug, limit: 5 });
-  // Every lesson shares its path with others (svc-academy spine.rs related), so the service names some for this one.
+  // Every shipped lesson shares its path with others (svc-academy spine.rs related), so the service names some for this one.
   expect(named.length).toBeGreaterThan(0);
   const related = panelOf(page, 'Related');
   await expect(related.getByRole('link')).toHaveText(named.map((row) => row.title));
   for (const [i, row] of named.entries())
     await expect(related.getByRole('link').nth(i)).toHaveAttribute('href', `/academy/${encodeURIComponent(row.slug)}`);
-  // None named means no block: the reader's related part draws nothing for an empty list (RelatedItems, its render test).
-  await stepPicture();
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
+
+  // A lesson staff wrote, gave an address and published, in a course of its own: it has dates, and nothing beside it.
+  const course = await staffCourse({
+    slug: `test-ja1-reader-${RUN}`,
+    title: `TEST J-academy-01 reader course ${RUN}`,
+    pricing: 'free',
+    publish: false,
+  });
+  const written = ['TEST Size the position before you open it', 'TEST Set the stop where the idea is wrong', 'TEST Write both down'];
+  const markdown = (steps) => `TEST How ${J} sizes a trade.\n\n${steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}`;
+  const ok = (res) => {
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    return res.body.result.data;
+  };
+  ok(
+    await staff('mutate', 'admin.saveLesson', {
+      itemId: course.itemId,
+      revision: 0,
+      blocks: [{ type: 'text', markdown: markdown(written.slice(0, 2)) }],
+    }),
+  );
+  // A tab's name is never a lesson's address: staff are refused by name.
+  const reserved = await staff('mutate', 'admin.setLessonAddress', {
+    itemId: course.itemId,
+    courseRevision: course.revision,
+    address: 'videos',
+    reason: `TEST ${J}: a tab's name`,
+  });
+  expect(reserved.status, JSON.stringify(reserved.body).slice(0, 300)).not.toBe(200);
+  expect(reserved.body?.error?.data?.cause?.code).toBe('academy.slug_reserved');
+  const address = `test-ja1-lesson-${RUN}`;
+  let revision = ok(
+    await staff('mutate', 'admin.setLessonAddress', {
+      itemId: course.itemId,
+      courseRevision: course.revision,
+      address,
+      reason: `TEST ${J}: open the lesson to visitors`,
+    }),
+  ).courseRevision;
+  revision = ok(
+    await staff('mutate', 'admin.publishLesson', {
+      itemId: course.itemId,
+      lessonRevision: 1,
+      courseRevision: revision,
+      reason: `TEST ${J}: publish the lesson`,
+    }),
+  ).courseRevision;
+  revision = ok(
+    await staff('mutate', 'admin.setCourseState', {
+      courseId: course.id,
+      to: 'published',
+      revision,
+      reason: `TEST ${J}: publish ${course.slug}`,
+    }),
+  ).revision;
+  const first = await door('publicLesson', { slug: address });
+  expect(first.publishedAt).toEqual(expect.any(String));
+  expect(first.updatedAt).toBeNull();
+  expect(first.related).toEqual([]);
+  await page.goto(`/academy/${address}`);
+  await expect(page).toHaveURL(`/academy/${address}`);
+  const staffTitle = `TEST First lesson of ${course.title}`;
+  await expect(page.getByRole('heading', { name: staffTitle, level: 2 })).toBeVisible();
+  await expect(reader.locator('ol').getByRole('listitem')).toHaveText(written.slice(0, 2));
+  const dates = page.getByTestId('academy-lesson-dates').locator('time');
+  await expect(dates).toHaveCount(1);
+  await expect(dates).toHaveAttribute('datetime', first.publishedAt);
+  await expect(dates).toHaveText(/^Published \S/);
+  // No related lesson: no Related block at all, and no filler.
+  await expect(page.getByRole('heading', { name: 'Related', exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-region="related"]')).toHaveCount(0);
+
+  // Staff publish a change: the lesson keeps the date it was first published and shows the update beside it.
+  ok(
+    await staff('mutate', 'admin.saveLesson', {
+      itemId: course.itemId,
+      revision: 1,
+      blocks: [{ type: 'text', markdown: markdown(written) }],
+    }),
+  );
+  ok(
+    await staff('mutate', 'admin.publishLesson', {
+      itemId: course.itemId,
+      lessonRevision: 2,
+      courseRevision: revision,
+      reason: `TEST ${J}: publish the change`,
+    }),
+  );
+  const changed = await door('publicLesson', { slug: address });
+  expect(changed.publishedAt).toBe(first.publishedAt);
+  expect(changed.updatedAt).toEqual(expect.any(String));
+  expect(Date.parse(changed.updatedAt)).toBeGreaterThan(Date.parse(changed.publishedAt));
+  await page.reload();
+  await expect(reader.locator('ol').getByRole('listitem')).toHaveText(written);
+  await expect(dates).toHaveCount(2);
+  await expect(dates.nth(0)).toHaveAttribute('datetime', first.publishedAt);
+  await expect(dates.nth(1)).toHaveAttribute('datetime', changed.updatedAt);
+  await expect(dates.nth(1)).toHaveText(/^Updated \S/);
+  await expect(page.locator('[data-region="related"]')).toHaveCount(0);
+  await stepPicture();
 
   for (const [name, slug] of TABS) {
     await page.goto(`/academy/${slug}`);
@@ -298,7 +397,8 @@ async function staffCourse({ slug, title, pricing, price = null, priceAsset = nu
   });
   expect(outline.status, JSON.stringify(outline.body).slice(0, 300)).toBe(200);
   const revision = outline.body.result.data.course.revision;
-  if (!publish) return { slug, title, id: course.id, revision };
+  const itemId = outline.body.result.data.outline[0].items[0].id;
+  if (!publish) return { slug, title, id: course.id, revision, itemId };
   const published = await staff('mutate', 'admin.setCourseState', {
     courseId: course.id,
     to: 'published',
@@ -306,7 +406,7 @@ async function staffCourse({ slug, title, pricing, price = null, priceAsset = nu
     reason: `TEST ${J}: publish ${slug}`,
   });
   expect(published.status, `publishing ${pricing} course ${slug}: ${JSON.stringify(published.body).slice(0, 300)}`).toBe(200);
-  return { slug, title, id: course.id, revision: published.body.result.data.revision };
+  return { slug, title, id: course.id, revision: published.body.result.data.revision, itemId };
 }
 
 test(`${J} #5 a course card opens the public course page: summary, outcomes, syllabus, instructor and Enrol; a draft or unknown course is the same not-found; a paid course with no price shows without a price`, async ({

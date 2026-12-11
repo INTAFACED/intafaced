@@ -76,6 +76,7 @@ import {
   ACADEMY_ADMIN_ASSISTANT_DRAFT,
   ACADEMY_ADMIN_DECIDE_DRAFT,
   ACADEMY_ADMIN_WITHDRAW_LESSON,
+  ACADEMY_ADMIN_SET_LESSON_ADDRESS,
   ACADEMY_ADMIN_DUPLICATE_ITEM,
   ACADEMY_ADMIN_FEATURE_LESSON,
   ACADEMY_ADMIN_IMPORT_LESSON,
@@ -274,6 +275,8 @@ import { ACADEMY_PUBLIC_CURRICULUM } from './academy-public-curriculum-procedure
 import { ACADEMY_PUBLIC_CURRICULUM_RELATED } from './academy-public-curriculum-related-procedures.js';
 
 import { ACADEMY_PUBLIC_HUB } from './academy-public-hub-procedures.js';
+
+import { ACADEMY_PUBLIC_LESSON } from './academy-public-lesson-procedures.js';
 
 import { ACADEMY_PUBLIC_VIDEOS } from './academy-public-videos-procedures.js';
 
@@ -2964,6 +2967,7 @@ const part_academy_admin_records: readonly ProcedureRecord[] = [
   ACADEMY_ADMIN_ASSISTANT_DRAFT,
   ACADEMY_ADMIN_DECIDE_DRAFT,
   ACADEMY_ADMIN_WITHDRAW_LESSON,
+  ACADEMY_ADMIN_SET_LESSON_ADDRESS,
   ACADEMY_ADMIN_DUPLICATE_ITEM,
   ACADEMY_ADMIN_FEATURE_LESSON,
   ACADEMY_ADMIN_IMPORT_LESSON,
@@ -3162,6 +3166,8 @@ const part_academy_public_curriculum_procedures: readonly ProcedureRecord[] = [A
 const part_academy_public_curriculum_related_procedures: readonly ProcedureRecord[] = [ACADEMY_PUBLIC_CURRICULUM_RELATED];
 
 const part_academy_public_hub_procedures: readonly ProcedureRecord[] = [ACADEMY_PUBLIC_HUB];
+
+const part_academy_public_lesson_procedures: readonly ProcedureRecord[] = [ACADEMY_PUBLIC_LESSON];
 
 const part_academy_public_videos_procedures: readonly ProcedureRecord[] = [ACADEMY_PUBLIC_VIDEOS];
 
@@ -5962,6 +5968,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_academy_public_curriculum_procedures,
   ...part_academy_public_curriculum_related_procedures,
   ...part_academy_public_hub_procedures,
+  ...part_academy_public_lesson_procedures,
   ...part_academy_public_videos_procedures,
   ...part_academy_residency_pay_quote_procedures,
   ...part_academy_seasons_procedures,

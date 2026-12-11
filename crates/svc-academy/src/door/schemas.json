@@ -4302,7 +4302,18 @@
       "checks": [
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
-    }
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["itemId", 284],
+        ["courseRevision", 286],
+        ["address", 1072],
+        ["reason", 287]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "nullable", "in": 85 }
   ],
   "inputs": {
     "abandonCoursePurchase": 0,
@@ -4427,6 +4438,7 @@
     "admin.setItemPrerequisites": 534,
     "admin.setItemVideo": 538,
     "admin.setItemWindow": 543,
+    "admin.setLessonAddress": 1071,
     "admin.setQuiz": 551,
     "admin.setSectionRelease": 576,
     "admin.setVideoTracks": 588,
@@ -4529,6 +4541,7 @@
     "publicCurriculum": 903,
     "publicCurriculumItem": 914,
     "publicCurriculumRelated": 756,
+    "publicLesson": 914,
     "replyDiscussionPost": 916,
     "reportDiscussionPost": 919,
     "residencyCohorts": 922,

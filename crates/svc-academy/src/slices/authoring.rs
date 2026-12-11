@@ -227,6 +227,10 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             lessons.import(input, op, now)?
         }
         "admin.withdrawLesson" => lessons.withdraw(input, op, now)?,
+        "admin.setLessonAddress" => {
+            require_item(ctx, "content.publish")?;
+            lessons.set_address(input, op, now)?
+        }
         "admin.assistantDraft" => lessons.assistant_draft(input, op, now)?,
         "admin.decideDraft" => lessons.decide_draft(input, op, now)?,
         // Media.

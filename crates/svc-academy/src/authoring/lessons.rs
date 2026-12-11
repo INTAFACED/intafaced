@@ -9,7 +9,7 @@ use crate::db::Store;
 use service_kit::json::{self, Json};
 use service_kit::schema::{Value, js_trim};
 
-use super::courses::CourseRecords;
+use super::courses::{CourseRecords, assert_slug_free};
 use super::sql::{self, at, first, get, iso_of, ms, opt_int, query};
 use super::{nullable, nullable_int, refuse, text};
 use crate::door::inputs;
@@ -433,7 +433,7 @@ impl Lessons<'_> {
     fn read<C: GenericClient>(&self, c: &mut C, item_id: &str) -> Result<Json, Refusal> {
         let row = first(
             c,
-            "SELECT i.id::text AS id, i.course_id::text AS course_id, i.kind, i.title, i.indent, i.url, i.live_revision, \
+            "SELECT i.id::text AS id, i.course_id::text AS course_id, i.kind, i.title, i.indent, i.url, i.live_revision, i.address, \
                c.state AS course_state, c.revision AS course_revision, c.title AS course_title, \
                (SELECT max(r.revision) FROM academy.lesson_revisions r WHERE r.item_id = i.id) AS lesson_revision, \
                EXISTS (SELECT 1 FROM academy.featured_items f WHERE f.course_item_id = i.id) AS featured \
@@ -527,6 +527,7 @@ impl Lessons<'_> {
                         "liveRevision",
                         nullable_int(opt_int(&row, "live_revision")?),
                     ),
+                    ("address", nullable(get(&row, "address")?)),
                 ]),
             ),
             ("revisions", Json::Array(revisions)),
@@ -652,8 +653,9 @@ impl Lessons<'_> {
             let next4 = i32::try_from(next).unwrap_or(i32::MAX);
             sql::exec(
                 tx,
-                "UPDATE academy.course_items SET live_revision = $2::int4, live_course_revision = $3::int4 WHERE id = $1::text::uuid",
-                &[&item.id, &lr, &next4],
+                "UPDATE academy.course_items SET live_revision = $2::int4, live_course_revision = $3::int4, \
+                   first_published_at = COALESCE(first_published_at, $4::text::timestamptz) WHERE id = $1::text::uuid",
+                &[&item.id, &lr, &next4, &at(now)],
             )?;
             self.read(tx, &item.id)
         })
@@ -697,6 +699,64 @@ impl Lessons<'_> {
                  INSERT INTO academy.featured_events (slot, action, course_item_id, reason, actor, at) \
                  SELECT slot, 'withdrawn', $1::text::uuid, $2::text, $3::text::uuid, $4::text::timestamptz FROM gone",
                 &[&item.id, &js_trim(reason), &operator, &at(now)],
+            )?;
+            self.read(tx, &item.id)
+        })
+    }
+
+    /// `admin.setLessonAddress`: the lesson's reader address, and with it staff's choice that a visitor reads its live
+    /// revision at `/academy/<address>` without an account; `null` takes it off the public reader. An address is never an
+    /// Academy tab (`academy.slug_reserved`), a shipped lesson's slug, a curriculum path or another lesson's address
+    /// (`academy.course_slug_taken`). The change is an `outline` course event with who and why; a repeat after a lost
+    /// reply answers with the lesson as that change left it.
+    pub fn set_address(&self, input: &Value, operator: &str, now: i64) -> Result<Json, Refusal> {
+        let course_revision = super::int(input, "courseRevision");
+        let address = super::opt_text(input, "address");
+        let reason = text(input, "reason");
+        if let Some(address) = address {
+            assert_slug_free(address)?;
+        }
+        sql::begin(self.pool, |tx| {
+            let item = lock_item(tx, text(input, "itemId"), true)?;
+            let current: Option<String> = first(
+                tx,
+                "SELECT address FROM academy.course_items WHERE id = $1::text::uuid",
+                &[&item.id],
+            )?
+            .map(|r| get::<Option<String>>(&r, "address"))
+            .transpose()?
+            .flatten();
+            if item.course_revision == course_revision + 1
+                && current.as_deref() == address
+                && own_course_event(tx, &item, operator, "outline")?
+            {
+                return self.read(tx, &item.id);
+            }
+            course_stale(&item, course_revision)?;
+            if item.course_state != "draft" && item.course_state != "published" {
+                return refuse(
+                    format!("a {} course's lessons are not changed", item.course_state),
+                    "academy.course_not_editable",
+                );
+            }
+            if let Some(address) = address {
+                let taken = first(
+                    tx,
+                    "SELECT 1 FROM academy.course_items WHERE address = $1::text AND id <> $2::text::uuid",
+                    &[&address, &item.id],
+                )?;
+                if taken.is_some() {
+                    return refuse(
+                        format!("slug \"{address}\" is already the address of a course or lesson"),
+                        "academy.course_slug_taken",
+                    );
+                }
+            }
+            course_event(tx, &item, "outline", operator, Some(reason), now)?;
+            sql::exec(
+                tx,
+                "UPDATE academy.course_items SET address = $2::text WHERE id = $1::text::uuid",
+                &[&item.id, &address],
             )?;
             self.read(tx, &item.id)
         })
@@ -979,6 +1039,84 @@ impl Lessons<'_> {
             self.read(tx, &item.id)
         })
     }
+}
+
+/// How many other lessons of the course the public reader names beside one.
+const RELATED_SHOWN: i64 = 5;
+
+/// `publicLesson`: the live revision of the lesson staff gave this address, in a published course, as a visitor without
+/// an account reads it: its blocks, its course, when learners first saw it and when it last changed (only once a later
+/// publish changed it), and the course's other lessons with an address. Anything else is the reader's not-found
+/// (`academy.curriculum_not_found`), the same for a draft course, a withdrawn lesson and an address nobody holds.
+pub fn public_lesson(store: &Store, address: &str) -> Result<Json, Refusal> {
+    sql::client(store, |c| {
+        let Some(row) = first(
+            c,
+            &format!(
+                "SELECT i.id::text AS id, i.course_id::text AS course_id, i.title, c.slug AS course_slug, c.title AS course_title, \
+                   r.blocks::text AS blocks, {} AS first_published, {} AS live_at \
+                 FROM academy.course_items i \
+                 JOIN academy.courses c ON c.id = i.course_id \
+                 JOIN academy.lesson_revisions r ON r.item_id = i.id AND r.revision = i.live_revision \
+                 LEFT JOIN academy.course_events e ON e.course_id = i.course_id AND e.revision = i.live_course_revision \
+                 WHERE i.address = $1::text AND c.state = 'published'",
+                ms("i.first_published_at"),
+                ms("e.at")
+            ),
+            &[&address],
+        )?
+        else {
+            return refuse(
+                format!("no published lesson has the address \"{address}\""),
+                "academy.curriculum_not_found",
+            );
+        };
+        let first_published: Option<i64> = get(&row, "first_published")?;
+        let live_at: Option<i64> = get(&row, "live_at")?;
+        let published = first_published.or(live_at);
+        let updated = match (published, live_at) {
+            (Some(p), Some(l)) if l > p => Some(l),
+            _ => None,
+        };
+        let id: String = get(&row, "id")?;
+        let course_id: String = get(&row, "course_id")?;
+        let related = query(
+            c,
+            "SELECT i.address, i.title FROM academy.course_items i \
+             JOIN academy.course_sections s ON s.id = i.section_id \
+             WHERE i.course_id = $1::text::uuid AND i.id <> $2::text::uuid \
+               AND i.address IS NOT NULL AND i.live_revision IS NOT NULL \
+             ORDER BY s.position, i.position LIMIT $3::int8",
+            &[&course_id, &id, &RELATED_SHOWN],
+        )?
+        .iter()
+        .map(|r| {
+            Ok(Json::obj([
+                ("slug", Json::String(get(r, "address")?)),
+                ("title", Json::String(get(r, "title")?)),
+            ]))
+        })
+        .collect::<Result<Vec<_>, Refusal>>()?;
+        let when = |t: Option<i64>| t.map_or(Json::Null, |t| Json::String(sql::iso(t)));
+        Ok(Json::obj([
+            ("slug", Json::str(address)),
+            ("title", Json::String(get(&row, "title")?)),
+            (
+                "course",
+                Json::obj([
+                    ("slug", Json::String(get(&row, "course_slug")?)),
+                    ("title", Json::String(get(&row, "course_title")?)),
+                ]),
+            ),
+            (
+                "blocks",
+                as_output(&parse_json(&get::<String>(&row, "blocks")?)?)?,
+            ),
+            ("publishedAt", when(published)),
+            ("updatedAt", when(updated)),
+            ("related", Json::Array(related)),
+        ]))
+    })
 }
 
 #[cfg(test)]
