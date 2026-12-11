@@ -1,10 +1,10 @@
 # Runbook: the state of a regression issue on main
 
-Read by people and, through the GitHub REST API, by the finish plan's `ready` check (in the planning repository).
+Read by people and, through the GitHub REST API, by the finish plan's `ready` check (planning repository).
 
 ## The state line
 
-A regression issue (title `Journey broken on main: ` or `Broken on main: `, opened by `tooling/ci/post-merge-trust.mjs`, or opened by hand) carries one line in a comment:
+A regression issue (title `Journey broken on main: ` or `Broken on main: `, opened by `tooling/ci/post-merge-trust.mjs` or by hand) carries one line in a comment:
 
 ```
 Regression state: fixed <the PR, and the main run that passed it>
@@ -22,19 +22,15 @@ Regression state: parked — <the named blocker>
 
 Entry `state`:
 
-- **unbuilt**: no passing result in any run in `runsRead`; includes a step whose test is ahead of the code.
-- **regression**: passed on `main` before. Only for a non-money step named by an open issue whose state line is `parked` with a blocker.
+- **unbuilt**: no passing result in any run in `runsRead` (includes a test ahead of the code).
+- **regression**: passed on `main` before; only a non-money step named by an open issue whose state line is `parked` with a blocker.
 
-**Money.** A step is money when a slice in `docs/roadmap/journeys.json` has a `touches` entry in `docs/roadmap/slices.json` naming `packages/ledger-client` or a package depending on it (`dependsOnLedgerClient`); a step missing from `journeys.json` counts as money. A money step may be in `steps` only as `unbuilt`, so any failing money step is red otherwise (the lead's bar, 1 Nov 2026, project-state #926 change 1). `tooling/ci/baseline-money.mjs` checks this on every PR.
+**Money.** A step is money when a slice in `docs/roadmap/journeys.json` has a `touches` entry in `docs/roadmap/slices.json` naming `packages/ledger-client` or a package depending on it (`dependsOnLedgerClient`); a step missing from `journeys.json` counts as money. A money step may be in `steps` only as `unbuilt`, so a failing money step is red (the lead's bar, 1 Nov 2026, project-state #926 change 1). `tooling/ci/baseline-money.mjs` checks this on every PR.
 
-**Test ahead of code.** Unbuilt when its current test never passed on `main` (the lead's calls of 1 Nov 2026). The entry carries:
+**Test ahead of code.** Unbuilt when its current test never passed on `main` (the lead's calls of 1 Nov 2026). Required fields are enforced by `tooling/ci/journey-baseline-guard.mjs`: `strengthenedBy` (full sha on `main`), `blocker`, `lane`, `lastPassedRun`, and `priorTestProof` `{mainSha, command, log}` (log in [`journey-baseline-proof/`](journey-baseline-proof/)) when that commit changes non-test product code. If the weaker test fails there it is a real regression: fixed or reverted, never baselined; delete the `Z-prior-*.pw.mjs` copy afterwards. A pass on `main` from `strengthenedBy` on ends the rule.
 
-1. `strengthenedBy` (full sha on `main` changing the entry's `file`), `blocker`, `lane`, `lastPassedRun`.
-2. `priorTestProof` `{mainSha, command, log}` (log committed in [`journey-baseline-proof/`](journey-baseline-proof/)), required only when that commit contains product code (files under `apps/`, `services/`, `packages/` that are not tests). If the weaker test fails there, it is a real regression: fixed or reverted, never baselined. Delete the `Z-prior-*.pw.mjs` copy afterwards.
-3. No run on `main` from `strengthenedBy` on passed the step; a pass ends the rule.
-4. A stricter TEST venue counts only for J-derivatives-07 #6 #7 and J-derivatives-27 #9 #10 (project-state decision PR #4573, Nino, 8 Dec 2026); other steps need their own decision. The entry names `realVenueLacks`, its `strengthenedBy` changes `packages/venue-sim/`, no `priorTestProof`.
-5. State line: `Regression state: parked — test ahead of code: <strengthenedBy> (#<pr>) made <step> stricter; <blocker>. Lane <lane>.`, other steps appended as `Also <step>: <blocker>.`
-
-The stricter test and its entries may land in one PR with `strengthenedIn` (the PR number) instead, if it changes no product code; the merge seal holds it when a listed step passes on its own head (`judgeOwn`). Nino's word: project-state decision PR #4591.
+- A stricter TEST venue counts only for J-derivatives-07 #6 #7 and J-derivatives-27 #9 #10 (project-state decision PR #4573, Nino, 8 Dec 2026); other steps need their own decision. The entry names `realVenueLacks`, its `strengthenedBy` changes `packages/venue-sim/`, no `priorTestProof`.
+- State line: `Regression state: parked — test ahead of code: <strengthenedBy> (#<pr>) made <step> stricter; <blocker>. Lane <lane>.`, other steps appended as `Also <step>: <blocker>.`
+- The stricter test and its entries may land in one PR with `strengthenedIn` (the PR number) instead, if it changes no product code; the merge seal holds it when a listed step passes on its own head (`judgeOwn`). Nino's word: project-state decision PR #4591.
 
 **`notBaselined`** lists failed steps that may not be baselined; they count as failing until they pass. The file is rewritten only from a finished run on `main`, by a PR that names the run. A step that has passed on `main` is never added as `unbuilt`, except one whose test is ahead of the code.

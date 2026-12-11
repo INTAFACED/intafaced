@@ -1,28 +1,28 @@
 # svc-edge
 
-Turns a bearer token into the signed principal every mounted service requires, and refuses to carry anything else a caller tried to smuggle in.
+Turns a bearer token into the signed principal every mounted service requires, and refuses to carry anything else.
 
 ## API
 
 Routes are `src/routes.ts` (`UPSTREAMS`).
 
-- `svc-ledger` and `svc-matching` are deliberately not proxied (a test asserts it). `svc-ws` is not behind the edge (nginx `/ws`), so the edge kill-switch cannot halt market-data sockets (SOCKET §13 `socket.ws-behind-the-edge`).
-- In `staging`/`prod` an unset upstream URL refuses 503 `edge.upstream_unwired`, never localhost; the hosted beta runs only the launch desk's services (#11075). The proxy buffers with `response.text()`: no websockets or large downloads.
+- `svc-ledger` and `svc-matching` are deliberately not proxied. `svc-ws` is behind nginx `/ws`, so the edge kill-switch cannot halt market-data sockets (SOCKET §13 `socket.ws-behind-the-edge`).
+- In `staging`/`prod` an unset upstream URL refuses 503 `edge.upstream_unwired`, never localhost (hosted beta runs only the launch desk's services, #11075). The proxy buffers with `response.text()`: no websockets or large downloads.
 - A bad session token lands as anonymous so `auth.refresh` stays reachable. A bad API key is refused at the door (`src/api-key-refusal.ts`); only identity's verdict codes count, anything else is a retryable 503 `edge.authority_unavailable`. The scope refusal keeps its published CCXT class (DV-versioning-02).
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
-- The edge holds no database, bus or `INTERNAL_SERVICE_SECRET`; the proxy forward carries no service signature. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.
+- No database, bus or `INTERNAL_SERVICE_SECRET`. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.
 - Upstream response headers are an allowlist (`reply-envelope.ts`, `idempotency-headers.ts`, `status-badge-proxy.ts`).
 
 ## Operator controls
 
-- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws`, `ledger` and `matching` cannot be armed there; use `/admin/ledger/freeze`. Kill state is process-local: do not invent a shared store without product law.
+- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws`, `ledger` and `matching` cannot be armed there; use `/admin/ledger/freeze`. Kill state is process-local: no shared store without product law.
 - Founder `admin:read` with a second factor may look up ledger transactions and traces (owner decision 2026-10-23).
 - `partner_cleared` refuses 409 `refuse.partner_absent` while no screening partner exists.
 
 ## CORS
 
-- `EDGE_ALLOWED_ORIGINS`: `*` is a boot failure. Unset in `staging`/`prod` is a closed door, not a boot failure. Do not re-add the :3000 dev pair.
-- Cookie trap: `svc-ws` `/private/stream` checks no `Origin`; if an httpOnly session cookie is ever used there it needs an origin allowlist.
+- `EDGE_ALLOWED_ORIGINS`: `*` is a boot failure. Unset in `staging`/`prod` is a closed door. Do not re-add the :3000 dev pair.
+- `svc-ws` `/private/stream` checks no `Origin`; an httpOnly session cookie there needs an origin allowlist.
 
 ## Events
 

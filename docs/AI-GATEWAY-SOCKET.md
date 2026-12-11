@@ -6,23 +6,13 @@ The gateway is off unless you start the `ai` profile, and will not start without
 
 ## 2.1 Config, outside the repo
 
-Providers and models stay as `<…>` placeholders: this repo may not name them (`.yaml` is inside the brand scan's extensions). `model_name` is OUR alias (what `AGENTS_UPSTREAM_MODELS` maps onto; keep `primary`, `fallback` stable); `model` is the provider's id and belongs only in this file.
+This repo may not name providers or models (`.yaml` is inside the brand scan's extensions), so use `<…>` placeholders. `model_name` is OUR alias (what `AGENTS_UPSTREAM_MODELS` maps onto; keep `primary`, `fallback` stable); `model` is the provider's id and belongs only in this file.
 
-```yaml
-model_list:
-  - model_name: primary
-    litellm_params:
-      { model: <provider>/<their-model-id>, api_key: os.environ/UPSTREAM_PROVIDER_KEY }
-  - model_name: fallback
-    litellm_params:
-      { model: <other-provider>/<their-model-id>, api_key: os.environ/OTHER_PROVIDER_KEY }
-router_settings: { fallbacks: [{ primary: ['fallback'] }], num_retries: 2 }
-general_settings: { master_key: os.environ/LITELLM_MASTER_KEY }
-```
+Shape: `model_list` entries `primary` and `fallback`, each `litellm_params: { model: <provider>/<their-model-id>, api_key: os.environ/<KEY> }`; `router_settings: { fallbacks: [{ primary: ['fallback'] }], num_retries: 2 }`; `general_settings: { master_key: os.environ/LITELLM_MASTER_KEY }`.
 
 ## 3 Completions path: check, do not assume
 
-`AGENTS_UPSTREAM_COMPLETIONS_PATH` defaults to `/v1/messages`, not verified end to end against a live provider. Test it:
+`AGENTS_UPSTREAM_COMPLETIONS_PATH` defaults to `/v1/messages`, not verified against a live provider. Test it; a 404 means set it to `/v1/chat/completions`:
 
 ```bash
 docker compose -f docker-compose.apps.yml --profile ai exec litellm \
@@ -30,8 +20,6 @@ docker compose -f docker-compose.apps.yml --profile ai exec litellm \
     -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "content-type: application/json" \
     -d "{\"model\":\"primary\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"'
 ```
-
-A 404 means set `AGENTS_UPSTREAM_COMPLETIONS_PATH=/v1/chat/completions`.
 
 ## 4 What must not change
 
