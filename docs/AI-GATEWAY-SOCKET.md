@@ -2,7 +2,7 @@
 
 > **Not current rules (2026-10-17).** This file stays only because tooling reads its path. Current rules: [`AGENTS.md`](../AGENTS.md). Where this file disagrees with AGENTS.md or the code, AGENTS.md and the code win.
 
-The gateway is off unless you start the `ai` profile, and will not start without a config file. The repo names no provider, only a URL.
+The gateway is off unless you start the `ai` profile, and will not start without a config file. The repo names no provider, only a URL. Start: `docker compose -f docker-compose.apps.yml --profile ai up -d litellm svc-agents`; stop: `... --profile ai down litellm`, then unset `AGENTS_PROVIDER` or set `mock`. Wiring needs no change to `svc-agents`.
 
 ## 2.1 Config, outside the repo
 
