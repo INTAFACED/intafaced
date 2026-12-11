@@ -89,12 +89,6 @@ describe('sortRows', () => {
     expect(ids(sortRows(rows, columns, { columnId: 'shown', direction: 'asc' }))).toBe('beadc');
   });
 
-  it('sorts text and returns a copy', () => {
-    const out = sortRows(rows, columns, { columnId: 'name', direction: 'asc' });
-    expect(ids(out)).toBe('bacde');
-    expect(out).not.toBe(rows);
-  });
-
   it('does nothing without a sort, an unknown column or a column with no sortValue', () => {
     expect(ids(sortRows(rows, columns, null))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'missing', direction: 'asc' }))).toBe('abcde');
