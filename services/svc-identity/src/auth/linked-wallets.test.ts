@@ -9,8 +9,6 @@ import {
 } from '@intafaced/contracts';
 import { LINKED_WALLET_READERS, registerLinkedWalletsRoute } from './linked-wallets.js';
 
-/** The linked-wallet door for svc-agents' payment method (J-agents-02 #4): who may ask, and what a bad request gets. */
-
 const SECRET = 'l'.repeat(32);
 const USER = '11111111-1111-4111-8111-111111111111';
 const ANSWER: LinkedWallets = { state: 'usable', wallets: [{ address: `0x${'ab'.repeat(20)}`, linkedAt: '2026-11-08T20:00:00.000Z' }] };

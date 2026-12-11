@@ -1,10 +1,3 @@
-/**
- * Step-up extras and the location signal (BK-safe-01, J-bank-18 #4). Shapes and refusals:
- * `@intafaced/contracts/identity-safety`. Identity keeps both; it moves no money and reads no other service.
- *
- * The owner's least number of controls (`IDENTITY_EXTRA_CONTROLS_MIN`) has no default: blank refuses every set with
- * `identity.extra_controls_unset`. Reading and removing extras still work while it is blank.
- */
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { ExtraControl, ExtraControlsFor, SafetyRead } from '@intafaced/contracts/identity-safety';
@@ -22,10 +15,8 @@ export class SafetyError extends Error {
   }
 }
 
-/** How many kept sign-in regions the person sees. */
 const SIGNALS_SHOWN = 5;
 
-/** Parses `IDENTITY_EXTRA_CONTROLS_MIN`: blank is null (not published); anything but 1..4 stops the service. */
 export function parseExtraControlsMin(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   const n = Number(raw.trim());
@@ -35,7 +26,6 @@ export function parseExtraControlsMin(raw: string | undefined): number | null {
 
 type ExtrasRow = { controls: ExtraControl[]; allowance_amount: string; allowance_asset: 'USDT' | 'USDC'; updated_at: Date };
 
-/** A numeric(36,8) read back without its trailing zeros: `500.00000000` is `500`. */
 function plainAmount(raw: string): string {
   return raw.includes('.') ? raw.replace(/0+$/, '').replace(/\.$/, '') : raw;
 }
@@ -76,7 +66,6 @@ export async function readSafety(sql: Sql, userId: string, minimum: number | nul
   };
 }
 
-/** Sets the person's extras. Call after the password check. Setting what is already held changes nothing. */
 export async function setExtraControls(
   sql: Sql,
   input: {
@@ -110,21 +99,15 @@ export async function setExtraControls(
   return { changed: true };
 }
 
-/** Removes the person's extras. Call after the password check. */
 export async function clearExtraControls(sql: Sql, userId: string): Promise<{ changed: boolean }> {
   const gone = await sql`DELETE FROM extra_controls WHERE user_id = ${userId} RETURNING user_id`;
   return { changed: gone.length > 0 };
 }
 
-/**
- * Records the location consent. The same answer again records nothing. Turning it off deletes every kept region, and
- * removes known locations from the extras (a control that has nothing to compare with would only look like one).
- */
 export async function setLocationConsent(sql: Sql, userId: string, consent: boolean): Promise<{ changed: boolean }> {
   return transaction(sql, async (tx) => {
     await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const now = await consentOf(tx, userId);
-    // Never given and now refused, or the same answer again: nothing to record.
     if ((now?.consent ?? false) === consent) return { changed: false };
     await tx`INSERT INTO location_consent_events (user_id, consent) VALUES (${userId}, ${consent})`;
     if (!consent) {
@@ -132,17 +115,12 @@ export async function setLocationConsent(sql: Sql, userId: string, consent: bool
       await tx`
         UPDATE extra_controls SET controls = array_remove(controls, 'known_locations'), updated_at = now()
         WHERE user_id = ${userId} AND 'known_locations' = ANY(controls)`;
-      // Known locations was the only control left: no extras remain.
       await tx`DELETE FROM extra_controls WHERE user_id = ${userId} AND cardinality(controls) = 0`;
     }
     return { changed: true };
   });
 }
 
-/**
- * Keeps the region of a new sign-in, only while the person's newest consent is on. An unknown region (`XX`, or anything
- * that is not two capital letters) is not kept. Never throws: a sign-in never fails for its signal.
- */
 export async function recordSignInSignal(
   sql: Sql,
   input: { userId: string; sessionId: string; region: string | null | undefined },
@@ -164,7 +142,6 @@ export async function recordSignInSignal(
   }
 }
 
-/** What svc-bank needs to hold a send above the allowance. */
 export async function extraControlsFor(sql: Sql, userId: string): Promise<ExtraControlsFor> {
   const extras = await extrasOf(sql, userId);
   return {

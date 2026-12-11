@@ -1,8 +1,3 @@
-/**
- * Passkey list and rename (I-signin-sessions-09), each passkey's purposes and the passkey second step (-10). The credentials live in `users.webauthn_creds`, so a
- * rename is a read-modify-write under the user's row lock: a rename racing a remove is decided by the
- * lock, and the loser answers `auth.not_found`.
- */
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import { passkeyKind, type PasskeyKind, type StoredPasskey } from './enroll-passkey.js';
@@ -26,10 +21,8 @@ export class PasskeyManageError extends Error {
   }
 }
 
-/** Control characters (Unicode category Cc) and the two line separators. */
 const CONTROL_OR_LINE_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
-/** Trimmed, 1 to 64 characters, no control characters. */
 export function normalizePasskeyLabel(raw: string): string {
   const label = raw.trim();
   if (label.length < 1 || label.length > PASSKEY_LABEL_MAX || CONTROL_OR_LINE_SEPARATOR.test(label)) {
@@ -68,10 +61,6 @@ export async function listPasskeys(sql: Sql, userId: string, limit: number): Pro
   return (await passkeySettings(sql, userId, limit)).passkeys;
 }
 
-/**
- * The passkeys and whether sign-in asks for one after the password, from one read of the row. The second step is on
- * only while a passkey exists: with none, sign-in takes the password alone, and the list says so.
- */
 export async function passkeySettings(sql: Sql, userId: string, limit: number): Promise<{ passkeys: PasskeyRow[]; secondStep: boolean }> {
   const rows = await sql<Array<{ webauthn_creds: unknown; passkey_second_step: boolean }>>`
     SELECT webauthn_creds, passkey_second_step FROM users WHERE id = ${userId}`;
@@ -86,7 +75,6 @@ export async function passkeySettings(sql: Sql, userId: string, limit: number): 
   };
 }
 
-/** Same label on the same credential is a no-op that still answers the row. */
 export async function renamePasskey(sql: Sql, userId: string, credentialId: string, rawLabel: string): Promise<PasskeyRow> {
   const label = normalizePasskeyLabel(rawLabel);
   return transaction(sql, async (tx) => {
@@ -105,10 +93,6 @@ export async function renamePasskey(sql: Sql, userId: string, credentialId: stri
   });
 }
 
-/**
- * Bind one passkey to the actions it answers for (I-signin-sessions-10); an empty list answers for every action no other
- * passkey is bound to. The same set again is a no-op that still answers the row.
- */
 export async function setPasskeyPurposes(
   sql: Sql,
   userId: string,
@@ -132,10 +116,6 @@ export async function setPasskeyPurposes(
   });
 }
 
-/**
- * Ask, or stop asking, for a passkey after the password at sign-in (I-signin-sessions-10). Turning it on needs a passkey
- * that answers for sign-in; with none left later, sign-in asks for the password alone again (or the authenticator).
- */
 export async function setPasskeySecondStep(sql: Sql, userId: string, on: boolean): Promise<boolean> {
   return transaction(sql, async (tx) => {
     const rows = await tx<Array<{ status: string; webauthn_creds: unknown }>>`
@@ -148,7 +128,6 @@ export async function setPasskeySecondStep(sql: Sql, userId: string, on: boolean
   });
 }
 
-/** For `SecurityStepUp`: throws `auth.mfa_not_enrolled` when the account has neither a passkey nor an authenticator. */
 export function requireEnrolledSecondFactor(sql: Sql): (userId: string) => Promise<void> {
   return async (userId) => {
     const rows = await sql<Array<{ totp_secret: string | null; totp_enrolled_at: Date | null; webauthn_creds: unknown }>>`

@@ -1,26 +1,3 @@
-/**
- * Customer step-up ceremony.
- *
- * begin records the payment (scope, purpose, amount, target) and returns a
- * passkey challenge or accepts a six-digit authenticator code. complete proves
- * that fresh factor and mints one stepUpApprovalId. Only replacing or turning
- * off the authenticator app also takes a recovery code, spent once, for the
- * person who lost the phone (J-identity-05 #4). A refresh token is not a
- * factor: the caller must already hold a live access token, and complete still
- * checks the code or the passkey.
- *
- * Expiry. The unanswered challenge lives 120 seconds: long enough to tap a
- * passkey or type a code that is itself only valid for about 90 seconds, short
- * enough that a begun payment does not sit on a shared screen. The approval
- * then lives 300 seconds, the same lifetime as `auth.stepUp` and the existing
- * same-person approval (SAME_PERSON_APPROVAL_TTL_SECONDS). That is the window
- * in which the client submits the bank call and may retry a timeout. One tap
- * still buys one operation, because consume is compare-and-swap.
- *
- * Rate. Opening the sheet is capped at 8 begins per user per 10 minutes, so a
- * stolen session cannot fill the table. Guessing the code uses the existing
- * per-account MFA lockout (5 failures in 10 minutes, then 15 minutes locked).
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
@@ -41,9 +18,7 @@ import { SqlCustomerStepUpStore, type CustomerStepUpRow } from './customer-step-
 import { stepUpPurposeOf } from './passkey-purposes.js';
 import { generateChallenge, type AuthenticationOptionsJSON, type AuthenticationResponseJSON } from './webauthn.js';
 
-/** Begins per user inside the window. A person retrying a sheet fits; a spray does not. */
 const CUSTOMER_STEP_UP_BEGIN_MAX = 8;
-/** Ten minutes, the same window as the MFA guess budget, counted separately from it. */
 const CUSTOMER_STEP_UP_BEGIN_WINDOW_SECONDS = 600;
 
 export type StepUpErrorCode =
@@ -64,7 +39,6 @@ export class StepUpError extends Error {
   }
 }
 
-/** The step-ups a recovery code may complete: replacing or turning off the authenticator app it belongs to. */
 const RECOVERY_CODE_SCOPES: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 'identity.step_up.totp_disable']);
 
 const STEP_UP_COPY: Readonly<Record<StepUpErrorCode, string>> = {
@@ -90,9 +64,7 @@ export type StepUpBeginResult = {
   readonly target: string | null;
   readonly totp: boolean;
   readonly webauthn: AuthenticationOptionsJSON | null;
-  /** Whether this device's hybrid key must sign the step-up, and with which key. */
   readonly device: DeviceSigningState;
-  /** The payload hash the device signs, the one the consuming service recomputes. */
   readonly payloadHash: string;
 };
 
@@ -193,8 +165,6 @@ export class CustomerStepUpService {
     if (input.webauthn && !preview.webauthnChallenge) {
       throw new AuthError('Invalid two-factor assertion', 'auth.webauthn_invalid');
     }
-    // A recovery code confirms only a change to the authenticator itself (J-identity-05 #4: the app is lost), never a
-    // payment or any other security change; anywhere else it reads as a wrong code.
     if (input.recoveryCode && !RECOVERY_CODE_SCOPES.has(preview.scope)) {
       throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     }
@@ -273,7 +243,6 @@ export class CustomerStepUpService {
     };
   }
 
-  /** The live key of this session's device, for a scope a device signs; null for any other scope or a device with none. */
   private async deviceKeyFor(
     scope: string,
     principal: { readonly userId: string; readonly sessionId: string },
@@ -283,7 +252,6 @@ export class CustomerStepUpService {
     return liveDeviceKeyOfSession(q, { userId: principal.userId, sessionId: principal.sessionId, now: this.clock() });
   }
 
-  /** Both halves of this device's signature over this step-up's exact payload, by this device's own key. */
   private assertDeviceSigned(key: LiveDeviceKey, row: CustomerStepUpRow, approval: DeviceApproval | undefined): void {
     if (!approval) refuse('step_up.device_signature_required');
     if (!namesDeviceKey(key, approval.keyId)) refuse('step_up.device_signature_invalid');
@@ -296,7 +264,6 @@ export class CustomerStepUpService {
     if (!verifyHybrid(key.publicKey, message, approval.signature)) refuse('step_up.device_signature_invalid');
   }
 
-  /** Read the pending row before the factor check so a mismatch does not burn a code. */
   private async preview(
     challengeId: string,
     principal: { readonly userId: string; readonly sessionId: string },

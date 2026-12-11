@@ -1,9 +1,3 @@
-/**
- * Wire `createVenueAccountAdapter` into OMS balances / positions / rails maps.
- *
- * Same EXECUTION_VENUE_IDS + EXECUTION_VENUE_{ID}_* credential env as trade.
- * Blank credentials → refuse-closed (venue skipped). Unknown ids skipped.
- */
 import { buildOperatorVenueAccountMaps, createVenueAccountAdapter } from '@intafaced/venue-adapter';
 import type { AccountAdapter, VenueCredentials } from '@intafaced/venue-contracts';
 import { accountAdapterBalances, type OmsBalancesFn } from './oms-account-balances.js';
@@ -96,7 +90,6 @@ function buildExecutionVenueAccountMaps(
   return { balancesByVenue, positionsByVenue, railsByVenue, wiredVenueIds, operatorSupplementVenueIds: [] };
 }
 
-/** EXECUTION_VENUE_IDS first; supplements public MD venues with VENUE_AGGREGATION_* operator creds. */
 export function buildExecutionVenueAccountMapsWithOperatorSupplement(
   venueIds: readonly string[],
   options: BuildExecutionVenueAccountMapsOptions = {},

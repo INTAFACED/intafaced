@@ -1,8 +1,3 @@
-/**
- * `receiveContacts.list`, `add`, `verify` and `remove` (PP-send-request-03, J-pay-03 #6): the extra email addresses and
- * phone numbers the signed-in owner can be paid by. The owner's own only: the user is the session's, a body never names
- * one. An API key or a sub-account is refused.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { SecurityLockError } from '../auth/security-lock.js';
 import { ReceiveContactError, type ReceiveActor, type ReceiveContactService } from './receive-contacts.js';
@@ -59,28 +54,24 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 export function createReceiveContactsRouter(service: ReceiveContactService) {
   return router({
     receiveContacts: router({
-      /** The caller's own addresses to be paid by, proved or waiting for their code, and the published cap. */
       list: mountRecord(
         IDENTITY_RECEIVE_CONTACTS_LIST,
         ({ ctx }) => guarded(() => service.list(actor(ctx.principal as Principal))),
         codedRefusal,
       ),
 
-      /** Add an email or phone and send its code. The sender being off refuses before anything is stored. */
       add: mountRecord(
         IDENTITY_RECEIVE_CONTACTS_ADD,
         ({ ctx, input }) => guarded(() => service.add(actor(ctx.principal as Principal), input)),
         codedRefusal,
       ),
 
-      /** Prove an address with the code sent to it. */
       verify: mountRecord(
         IDENTITY_RECEIVE_CONTACTS_VERIFY,
         ({ ctx, input }) => guarded(() => service.verify(actor(ctx.principal as Principal), input)),
         codedRefusal,
       ),
 
-      /** Stop receiving by an address. */
       remove: mountRecord(
         IDENTITY_RECEIVE_CONTACTS_REMOVE,
         ({ ctx, input }) => guarded(() => service.remove(actor(ctx.principal as Principal), input)),

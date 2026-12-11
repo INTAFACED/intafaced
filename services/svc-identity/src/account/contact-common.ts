@@ -1,11 +1,3 @@
-/**
- * Shared rules for email and phone changes.
- *
- * The code TTL and the attempt cap are owner-published. Blank, zero, or a
- * value past the ceiling is unwired (`auth.change_unwired`). Nothing here
- * invents 900 seconds or 5 attempts. The ceiling on the cap is 5, and the
- * ceiling on the lifetime is one day.
- */
 import { timingSafeEqual } from 'node:crypto';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
@@ -16,7 +8,6 @@ import type { PasswordResetMail } from '../auth/password-reset.js';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
-/** Structural match for `PhoneCodeSender` in phone-change.ts. Kept here so the two files do not import each other. */
 export type PhoneSenderPort = {
   send(message: {
     readonly phone: string;
@@ -26,9 +17,7 @@ export type PhoneSenderPort = {
   }): Promise<void>;
 };
 
-/** One day. Longer than that is not a contact-change proof. */
 const MAX_TTL_SECONDS = 86_400;
-/** The brief's ceiling. A published cap above this is unwired, not clamped. */
 const MAX_ATTEMPTS = 5;
 
 const CONTACT_TTL_KEY = 'IDENTITY_CONTACT_CHANGE_TTL_SECONDS';
@@ -89,7 +78,6 @@ function publishedContactChangeTtlSeconds(value: number | undefined): number | u
   return value;
 }
 
-/** 1 to 5. Blank and anything above the ceiling stay unpublished. */
 function publishedContactChangeMaxAttempts(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > MAX_ATTEMPTS) return undefined;
@@ -102,7 +90,6 @@ export function normaliseContactEmail(raw: string): string | null {
   return email;
 }
 
-/** Trimmed E.164. Spaces and dashes are not rewritten into a number. */
 export function normaliseContactPhone(raw: string): string | null {
   const phone = raw.trim();
   return PHONE.test(phone) ? phone : null;
@@ -133,7 +120,6 @@ function unwired(message: string): ContactError {
   return new ContactError('auth.change_unwired', message);
 }
 
-/** TTL and attempt cap. The port is checked by the caller, which names its own key. */
 export function requirePublishedBudget(deps: ContactDeps): { ttlSeconds: number; maxAttempts: number } {
   const ttlSeconds = publishedContactChangeTtlSeconds(deps.ttlSeconds);
   if (ttlSeconds === undefined) {
@@ -192,8 +178,6 @@ export async function consumeStepUp(
       principalSessionId: input.sessionId,
     });
   } catch (err) {
-    // The payload hash includes the actor, so another person's approval misses the hash
-    // before the principal check. Say it is not theirs, not that the address differs.
     if (err instanceof ActionApprovalError && err.code === 'action_approval.payload_mismatch') {
       const rows = await deps.sql<Array<{ requester_id: string }>>`
         SELECT requester_id FROM action_approvals WHERE approval_id = ${input.stepUpApprovalId}
@@ -240,10 +224,6 @@ async function bumpNewest(deps: ContactDeps, userId: string, channel: ContactCha
   `;
 }
 
-/**
- * Match the presented code to one open proof. A miss, an expiry, a lock, and
- * a replay all answer the same invalid code and write nothing about the secret.
- */
 export async function takeMatchingProof(
   deps: ContactDeps,
   input: { userId: string; channel: ContactChannel; code: string; maxAttempts: number },
@@ -323,7 +303,6 @@ export async function markNotice(sql: Sql, auditId: string, oldNotice: 'sent' | 
   await sql`UPDATE contact_change_audit SET old_notice = ${oldNotice} WHERE id = ${auditId}`;
 }
 
-/** Delivery failures are recorded. The thrown error's text is not logged: it may contain the code. */
 export async function deliver(deps: ContactDeps, input: { userId: string; run: () => Promise<void> }): Promise<'sent' | 'failed'> {
   try {
     await input.run();

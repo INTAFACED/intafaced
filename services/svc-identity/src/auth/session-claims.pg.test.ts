@@ -10,12 +10,6 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * Access tokens name their sign-in (`fam`) and trusted device (`dev`), and both stay the same across refreshes while
- * `sid` moves to each successor session, so another service can tell a second device from the same browser after a
- * refresh (J-wallet-04 #5). Every value here is a TEST fixture.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
 
@@ -47,7 +41,6 @@ if (!available) {
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
   const bus = new MemoryEventBus('svc-identity');
-  // Grace 10s and recovery 120s, so the second-tab and lost-reply refreshes run too.
   const auth = new AuthService(
     db.sql,
     bus,

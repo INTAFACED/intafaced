@@ -1,27 +1,3 @@
-/**
- * The locked-out second-factor reset (I-signin-sessions-12 (c); J-identity-05 #2, #3). A person who lost the
- * authenticator app and every recovery code proves the password or a passkey (the caller does that, as at sign-in), then a
- * six-digit code mailed to the account's proved address, then waits the owner's IDENTITY_MFA_RESET_WAIT_SECONDS.
- *
- * - The wait starts when the code is confirmed. `completes_at` is fixed on the database clock (`clock_timestamp()`, after
- *   the row locks are held) and never moved: confirming again answers the time already set, and a later change to the
- *   owner's wait does not touch it. A blank wait refuses (`identity.mfa_reset_unconfigured`); it never means "no wait",
- *   and the sign-in page then points to Support.
- * - When the wait starts, every contact on file is told: the account's proved address and every other address the person
- *   proved they hold (Receive's `receive_contacts`), each by mail. A proved phone would be texted, but texting needs
- *   `vendor.sms`, which this build does not have, so the answer names that instead of claiming a text.
- * - Any signed-in session of the account stops it (`cancel`), which mails a notice too. So does a sign-in whose second step
- *   passes with the authenticator app or a recovery code (`stopByProof`): the person still has a way in.
- * - It is tied to the authenticator app it was started for: an app turned off or set up again after the wait began ends
- *   the reset (`expired`), never removes the new app.
- * - The customer security lock refuses a start and holds a waiting reset: nothing completes while the lock holds.
- * - Once the wait has passed, the next password or passkey sign-in completes it (`completeDue`): a compare-and-swap from `waiting`
- *   to `completed` at or after `completes_at` on the database clock, and in the same transaction the authenticator app
- *   and its recovery codes are removed and every session ends. A crash leaves either all of it or none of it.
- *
- * The code uses the owner's numbers for mailed sign-in codes (its lifetime and wrong tries). Codes are stored only as an
- * HMAC under the flow key; the plain code lives in the outbox row until the relay claims it, as every mailed code does.
- */
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
@@ -30,9 +6,7 @@ import { maskEmail } from '../ops/account-directory.js';
 import { assertNotSecurityLocked, securityLockHolds } from './security-lock.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 
-/** One day. Longer than that is not a mailed code. */
 const MAX_CODE_TTL_SECONDS = 86_400;
-/** Thirty days: the longest wait this service will hold a reset open for. */
 const MAX_WAIT_SECONDS = 30 * 24 * 3600;
 
 export type MfaResetErrorCode =
@@ -55,7 +29,6 @@ export class MfaResetError extends Error {
   }
 }
 
-/** Owner value in whole seconds. Blank or unset: undefined (refuse). Zero is a published "no wait". */
 export function parseMfaResetWait(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === '') return undefined;
   if (!/^\d+$/.test(raw.trim())) throw new Error('IDENTITY_MFA_RESET_WAIT_SECONDS must be whole seconds');
@@ -67,22 +40,15 @@ export function parseMfaResetWait(raw: string | undefined): number | undefined {
 export interface MfaResetDeps {
   readonly sql: Sql;
   readonly mail: PasswordResetMail | undefined;
-  /** IDENTITY_MFA_RESET_WAIT_SECONDS. Unset refuses. */
   readonly waitSeconds: number | undefined;
-  /** The owner's mailed-code lifetime and wrong-try count (IDENTITY_LOGIN_CODE_*). Unset refuses. */
   readonly codeTtlSeconds: number | undefined;
   readonly maxAttempts: number | undefined;
-  /** The flow HMAC key. Unset refuses. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
 }
 
-/**
- * What the person is shown. `email` (the account's address) and `also` (every other proved address) are masked; `sms`
- * names the missing rail when a proved phone could not be texted.
- */
 export type MfaResetView =
   | { readonly state: 'code_sent'; readonly resetId: string; readonly email: string; readonly codeExpiresAt: string }
   | {
@@ -99,7 +65,6 @@ function intIn(value: number | undefined, min: number, max: number): number | un
   return value;
 }
 
-/** The wait first: with it blank the page points to Support, whatever else is missing. */
 function requireBudget(deps: MfaResetDeps): Budget {
   const wait = intIn(deps.waitSeconds, 0, MAX_WAIT_SECONDS);
   if (wait === undefined) throw new MfaResetError('identity.mfa_reset_unconfigured');
@@ -121,7 +86,6 @@ function requireBudget(deps: MfaResetDeps): Budget {
   return { wait, ttl, maxAttempts, key, mail: deps.mail };
 }
 
-/** The wait alone, for a page that asks before the password is sent. */
 export function mfaResetConfigured(deps: MfaResetDeps): boolean {
   return intIn(deps.waitSeconds, 0, MAX_WAIT_SECONDS) !== undefined;
 }
@@ -145,7 +109,6 @@ async function lockUser(tx: Queryable, userId: string): Promise<UserRow | undefi
   return user;
 }
 
-/** One outbox row on the caller's transaction; the dedupe key makes a repeat a no-op. */
 export async function queueMail(
   tx: Queryable,
   input: { userId: string; key: string; purpose: string; recipient: string; code: string | null; expiresAt: Date; now: Date },
@@ -169,7 +132,6 @@ type ResetRow = {
   expired: boolean;
 };
 
-/** The person's other contacts on file: every address and phone they proved they hold on Receive, oldest proof first. */
 type OtherContacts = { emails: Array<{ id: string; target: string }>; phone: boolean };
 
 async function otherContacts(tx: Queryable, userId: string, own: string | null): Promise<OtherContacts> {
@@ -203,11 +165,6 @@ async function settle<T>(deps: MfaResetDeps, work: Promise<T>): Promise<T> {
   return out;
 }
 
-/**
- * Step 1, for an account whose password or passkey the caller has just verified: mail a code to the proved address. A reset that
- * already waits answers as it stands (no new code, no new notice). A code still open is replaced, at most the owner's
- * wrong-try count of codes per code lifetime.
- */
 export async function startMfaReset(deps: MfaResetDeps, userId: string): Promise<MfaResetView> {
   const budget = requireBudget(deps);
   return settle(
@@ -253,14 +210,9 @@ export async function startMfaReset(deps: MfaResetDeps, userId: string): Promise
   );
 }
 
-/**
- * Step 2: the mailed code. A right one starts the wait and tells every contact; a wrong one counts, and the owner's
- * count locks this reset. Confirming a reset that already waits answers its time, unchanged.
- */
 export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: string; code: string }): Promise<MfaResetView> {
   const budget = requireBudget(deps);
   const outcome = await transaction(deps.sql, async (tx) => {
-    // The user row first, then the reset, in the same order as start, cancel and completion.
     const [owner] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM mfa_resets WHERE id = ${input.resetId}`;
     if (!owner) return { refuse: 'auth.code_invalid' as const };
     const user = await lockUser(tx, owner.user_id);
@@ -285,7 +237,6 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
         code_hash = ${lock ? null : row.code_hash}, updated_at = now() WHERE id = ${row.id}`;
       return { refuse: lock ? ('auth.too_many_attempts' as const) : ('auth.code_invalid' as const) };
     }
-    // Still the account it was started for: an authenticator to remove, a proved address to tell, an active account.
     const [tied] = await tx<Array<{ same: boolean }>>`
       SELECT r.factor_enrolled_at IS NOT DISTINCT FROM u.totp_enrolled_at AS same
       FROM mfa_resets r JOIN users u ON u.id = r.user_id WHERE r.id = ${row.id}`;
@@ -299,7 +250,6 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
         updated_at = clock_timestamp()
       WHERE id = ${row.id} AND state = 'code_sent'
       RETURNING id, completes_at`;
-    // Every contact on file, in the same transaction as the start of the wait: a crash tells all of them or none.
     const others = await otherContacts(tx, row.user_id, user.email);
     const now = deps.now();
     for (const to of [{ key: `mfa-reset-started:${row.id}`, recipient: user.email }].concat(
@@ -322,7 +272,6 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
   return outcome.view;
 }
 
-/** The account's waiting reset, for its own signed-in sessions. Null when none waits. */
 export async function mfaResetStatus(
   sql: Sql,
   userId: string,
@@ -339,10 +288,6 @@ export async function mfaResetStatus(
   };
 }
 
-/**
- * Stop the account's open reset from one of its own sessions. Answers whether one was stopped; stopping nothing is not an
- * error. A reset that was waiting mails a notice to the proved address.
- */
 export async function cancelMfaReset(
   deps: MfaResetDeps,
   input: { userId: string; sessionId: string | null },
@@ -374,11 +319,6 @@ export async function cancelMfaReset(
   return out;
 }
 
-/**
- * A sign-in whose second step passed with the authenticator app or a recovery code: the person still has a way in, so
- * the account's open reset stops (with its notice, as a cancel). A read first, so a sign-in with nothing open takes no
- * row lock.
- */
 export async function stopMfaResetByProof(deps: MfaResetDeps, userId: string): Promise<boolean> {
   const [open] = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM mfa_resets WHERE user_id = ${userId} AND state IN ('code_sent', 'waiting')`;
@@ -386,27 +326,19 @@ export async function stopMfaResetByProof(deps: MfaResetDeps, userId: string): P
   return (await cancelMfaReset(deps, { userId, sessionId: null })).cancelled;
 }
 
-/**
- * At a password or passkey sign-in: complete the account's reset if its wait has passed, in one transaction with the removal of the
- * authenticator app and its recovery codes and the end of every session. Answers whether it completed. Called only after
- * the password or passkey verified and the account is active.
- */
 export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): Promise<boolean> {
-  // A read first, so a sign-in with nothing waiting takes no row lock. The transaction below is the authority.
   const [due] = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM mfa_resets WHERE user_id = ${userId} AND state = 'waiting' AND completes_at <= clock_timestamp()`;
   if (!due) return false;
   const done = await transaction(deps.sql, async (tx) => {
     const user = await lockUser(tx, userId);
     if (!user || user.status !== 'active') return false;
-    // The lock holds the reset: it stays waiting and completes at the first sign-in after the lock ends.
     if (await securityLockHolds(tx, userId)) return false;
     const [row] = await tx<Array<{ id: string; same_factor: boolean }>>`
       SELECT r.id, r.factor_enrolled_at IS NOT DISTINCT FROM u.totp_enrolled_at AS same_factor
       FROM mfa_resets r JOIN users u ON u.id = r.user_id
       WHERE r.user_id = ${userId} AND r.state = 'waiting' AND r.completes_at <= clock_timestamp() FOR UPDATE OF r`;
     if (!row) return false;
-    // Only the app it was started for: one turned off or set up again since then ends the reset and stays.
     if (!user.totp_secret || !row.same_factor) {
       await tx`UPDATE mfa_resets SET state = 'expired', updated_at = clock_timestamp() WHERE id = ${row.id}`;
       return false;
@@ -416,7 +348,6 @@ export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): P
     await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
       recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${userId}`;
     await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
-    // The inbox hears the app went (I-signin-sessions-08); the mail is the mfa-reset-completed notice below.
     await queueFactorChangedNotice(tx, { userId, change: 'totp_removed', now: deps.now(), mail: false });
     if (user.email && user.email_verified_at) {
       const now = deps.now();

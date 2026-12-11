@@ -1,8 +1,3 @@
-/**
- * A replayed consume of a same-person approval. The first consume is bound to the user and session
- * that proved the factor; a replay with the same request id must be bound to them too, or another session that
- * learns the request id gets the spent approval back as its own.
- */
 import { describe, expect, it } from 'vitest';
 import { staticFounderDirectory } from './action-approval-audience.js';
 import { ActionApprovalService } from './action-approval-service.js';
@@ -14,7 +9,6 @@ const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-10-01T12:00:00.000Z');
 
-/** The refusal a call ends in, or null when it resolves, so a resolve fails this file's own expect. */
 function refusal(call: Promise<unknown>): Promise<unknown> {
   return call.then(
     () => null,

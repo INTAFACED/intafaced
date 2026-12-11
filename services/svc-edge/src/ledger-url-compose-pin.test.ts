@@ -60,7 +60,6 @@ describe('compose LEDGER_URL for svc-edge operator forward', () => {
   it('pins EDGE_TRUST_PROXY to vendor-shell, does not invent a geo header or screening lists, and does not restamp siblings', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
-    // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
       .split('\n')
       .filter((line) => /^\s*INTAFACED_SANCTIONS/.test(line))

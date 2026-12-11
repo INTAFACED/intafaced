@@ -1,11 +1,3 @@
-/**
- * Factor status and the Security centre checklist (I-signin-sessions-14). One read of the caller's own `users` row:
- * which sign-in methods are on and the checklist derived from them. No side effects.
- *
- * The floor (ENGINE STP-4) always holds: moving money out and every security change need a second step, whatever the
- * owner sets. An owner policy can only add actions to it; no such setting exists yet, so `policy` is null and the page
- * lists the floor actions alone as required.
- */
 import type { Sql } from 'postgres';
 import { passkeyKind, type PasskeyKind } from './enroll-passkey.js';
 
@@ -38,7 +30,6 @@ type Row = {
 
 const list = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
 
-/** The checklist, in the order the page shows it. Recovery codes count only while an authenticator is on. */
 function checklistFor(status: Omit<FactorStatus, 'checklist'>): FactorStatus['checklist'] {
   const passkey = status.passkeys.count > 0;
   return [
@@ -60,13 +51,11 @@ export async function factorStatus(sql: Sql, userId: string): Promise<FactorStat
       !!c && typeof c === 'object' && typeof (c as { credentialId?: unknown }).credentialId === 'string',
   );
   for (const cred of creds) {
-    // A stored kind outside the four is read from the transports instead, as if none were stored.
     const kind = cred.kind !== undefined && Object.hasOwn(kinds, cred.kind) ? cred.kind : passkeyKind(cred.transports);
     kinds[kind] += 1;
   }
   const on = row.totp_on;
   const base = {
-    // A password the owner stopped using (I-account-lifecycle-07) is off, though an unusable hash stays in its place.
     password: row.password_set,
     authenticator: { on, label: on ? row.totp_label : null },
     passkeys: { count: creds.length, kinds },
