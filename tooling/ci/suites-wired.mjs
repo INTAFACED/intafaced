@@ -70,6 +70,7 @@ export function suites(root) {
     const out = execFileSync('git', ['ls-files', '*.pw.mjs', '*.pw.ts', '*.pw.js'], {
       cwd: root,
       encoding: 'utf8',
+      maxBuffer: 1 << 28,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return out.split('\n').filter((f) => f && !f.includes('/fixtures/'));
