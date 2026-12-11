@@ -269,6 +269,8 @@ function MyQueue({ market, mine }: { market: FlowMarket; mine: readonly Order[] 
   );
 }
 
+const NO_PRINTS: readonly TapePrint[] = [];
+
 function TimeAndSales({
   market,
   zone,
@@ -286,7 +288,7 @@ function TimeAndSales({
   const [typed, setTyped] = useState(setting.minAmount);
   const invalid = typed.trim() !== '' && (scaled(typed.trim()) === null || (scaled(typed.trim()) ?? 0n) < 0n);
   const amountPlaces = placesOf(market.lotSize);
-  const trades: readonly TapePrint[] = tape.status === 'ready' ? tape.data : [];
+  const trades = tape.status === 'ready' ? tape.data : NO_PRINTS;
   const view = useMemo(
     () => tapeView(trades, { minAmount: setting.minAmount, units: setting.units, accumulate: setting.accumulate }),
     [trades, setting.minAmount, setting.units, setting.accumulate],
@@ -404,17 +406,15 @@ function DepthChart({ market, data }: { market: FlowMarket; data: OrderBook }) {
   const curve = useMemo(() => depthCurve(data), [data]);
   const empty = curve.bids.length === 0 && curve.asks.length === 0;
   const unitAsset = units === 'base' ? market.base : market.quote;
-  const amountOf = (p: { cumulative: string; cumulativeValue: string }) => (units === 'base' ? p.cumulative : p.cumulativeValue);
-  const geometry = useMemo(
-    () =>
-      depthGeometry(
-        curve.bids.map((p) => ({ price: p.price, amount: amountOf(p) })),
-        curve.asks.map((p) => ({ price: p.price, amount: amountOf(p) })),
-        W,
-        H,
-      ),
-    [curve, units], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const geometry = useMemo(() => {
+    const amountOf = (p: { cumulative: string; cumulativeValue: string }) => (units === 'base' ? p.cumulative : p.cumulativeValue);
+    return depthGeometry(
+      curve.bids.map((p) => ({ price: p.price, amount: amountOf(p) })),
+      curve.asks.map((p) => ({ price: p.price, amount: amountOf(p) })),
+      W,
+      H,
+    );
+  }, [curve, units]);
   const onMove = (event: ReactPointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const point = geometry.nearest(((event.clientX - box.left) / box.width) * W);

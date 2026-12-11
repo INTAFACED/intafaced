@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import '../backdrop.css';
 
 export type LivingBackdropProps = {
@@ -160,18 +160,17 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     wakeRef.current?.();
   }, [dim]);
 
-  const markReady = () => {
+  const markReady = useCallback(() => {
     setReady(true);
     if (!playedRef.current) {
       playedRef.current = true;
-      setEntering(entranceFirst.current && !readReducedNow());
+      setEntering(entranceFirst.current && !readReduced());
     }
     if (!readyFired.current) {
       readyFired.current = true;
       readyCb.current?.();
     }
-  };
-  const readReducedNow = readReduced;
+  }, []);
 
   useEffect(() => {
     if (mode !== 'photo') return;
@@ -188,8 +187,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, photoSrc]);
+  }, [mode, photoSrc, markReady]);
 
   useEffect(() => {
     if (mode !== 'ribbons') return;
@@ -460,8 +458,7 @@ export function LivingBackdrop({ variant, photoSrc, dim = false, entrance = fals
       canvas.remove();
       releaseContext();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, markReady]);
 
   const cls = ['lb', dim ? 'is-dim' : '', reduced ? 'is-reduced' : '', still ? 'is-still' : '', entering ? 'is-entering-host' : '']
     .filter(Boolean)
