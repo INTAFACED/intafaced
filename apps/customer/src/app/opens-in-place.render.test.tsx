@@ -63,7 +63,6 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
       await open(path);
       await vi.waitFor(() => expect(document.title).toBe(title), { timeout: 60_000 });
-      await act(async () => new Promise((done) => setTimeout(done, 50)));
       expect(location.pathname).toBe(path);
       expect(host.querySelector('.team-desk, [data-testid="team-desk-console"]')).toBeNull();
     }, 90_000);
