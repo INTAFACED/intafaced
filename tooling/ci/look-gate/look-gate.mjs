@@ -555,8 +555,7 @@ async function prepare(page, target = {}) {
       ([key, view]) => {
         try {
           if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(view));
-        } catch {
-        }
+        } catch {}
       },
       ['intafaced.customer.view.v1', world.VIEW],
     );
