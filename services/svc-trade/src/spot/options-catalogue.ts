@@ -7,10 +7,10 @@ import type { OptionTestQuotes } from './options-test-quotes.js';
 import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
 const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
-export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
+const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
 const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
 
-export const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
+const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
 const OPTIONS_NO_OUTSIDE_CONTRACT = 'no_outside_contract' as const;
 const OPTIONS_QUOTE_UNREAD = 'quote_unread' as const;
 export type OptionsRowQuoteReason = typeof OPTIONS_NO_QUOTE_FEED | typeof OPTIONS_NO_OUTSIDE_CONTRACT | typeof OPTIONS_QUOTE_UNREAD;

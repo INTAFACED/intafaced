@@ -5,7 +5,7 @@ import { TradeError, type Market } from './types.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
 export const TRADE_ICEBERG_DISPLAY_INVALID = 'trade.iceberg_display_invalid' as const;
-export const TRADE_ICEBERG_SYMBOL_CAP = 'trade.iceberg_symbol_cap' as const;
+const TRADE_ICEBERG_SYMBOL_CAP = 'trade.iceberg_symbol_cap' as const;
 
 const LIVE_STATUSES = ['pending', 'open', 'recovery_required', 'hold_unknown'] as const;
 
@@ -126,28 +126,6 @@ export function sqlIcebergDisplay(sql: Sql): IcebergDisplayStore {
         if ((live[0]?.n ?? 0) > 0) throw symbolCap(slot.symbol);
         return place();
       });
-    },
-  };
-}
-
-export function memoryIcebergDisplay(
-  opts: { liveOn?: (userId: string, marketId: string) => ReadonlyArray<{ id: string; clientOrderId: string }> } = {},
-): IcebergDisplayStore {
-  const byId = new Map<string, string>();
-  const turn = turnsByKey();
-  return {
-    async oneLivePerMarket(slot, place) {
-      return turn(`${slot.userId}:${slot.marketId}`, async () => {
-        const live = opts.liveOn?.(slot.userId, slot.marketId) ?? [];
-        if (live.some((o) => byId.has(o.id) && o.clientOrderId !== slot.clientOrderId)) throw symbolCap(slot.symbol);
-        return place();
-      });
-    },
-    async remember(orderId, _userId, displayQty) {
-      if (!byId.has(orderId)) byId.set(orderId, displayQty);
-    },
-    async read(orderId) {
-      return byId.get(orderId) ?? null;
     },
   };
 }

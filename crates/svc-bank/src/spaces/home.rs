@@ -843,11 +843,9 @@ pub fn parse_dormancy_rules(raw: Option<&str>) -> Option<Vec<Rule>> {
         return None;
     }
     let int = |v: Option<&Json>| match v {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "an integer the check below holds"
-        )]
-        Some(Json::Number(n)) if n.fract() == 0.0 && *n >= 1.0 && *n <= 9.0e15 => Some(*n as i64),
+        Some(Json::Number(n)) => {
+            service_kit::json::whole(*n).filter(|w| (1..=9_000_000_000_000_000).contains(w))
+        }
         _ => None,
     };
     let mut out: Vec<Rule> = Vec::new();

@@ -61,6 +61,11 @@ export const NUMBERS = {
     measured: 'tooling/ci/rust-p99.mjs',
     fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
   },
+  'F2 survivors': {
+    run: 'project-state#4531',
+    measured: 'tooling/ci/f2-survivors.mjs',
+    fix: "make the step's test catch its plant again: the plant's diff shows the fault, and the test must fail on it",
+  },
   'markdown lines': {
     run: 'project-state#4691',
     pattern: null,

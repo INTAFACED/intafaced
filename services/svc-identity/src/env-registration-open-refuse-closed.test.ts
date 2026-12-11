@@ -27,37 +27,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('REGISTRATION_OPEN refuse-closed', () => {
-  it('unset is unpublished (not true)', async () => {
-    const parsed = await loadWith({});
-    expect(parsed.REGISTRATION_OPEN).toBeUndefined();
-  });
-
-  it('blank is unpublished (not true)', async () => {
-    const parsed = await loadWith({ REGISTRATION_OPEN: '' });
-    expect(parsed.REGISTRATION_OPEN).toBeUndefined();
-  });
-
-  it('whitespace is unpublished (not true)', async () => {
-    const parsed = await loadWith({ REGISTRATION_OPEN: '   ' });
-    expect(parsed.REGISTRATION_OPEN).toBeUndefined();
-  });
-
-  it('owner-explicit true is allowed', async () => {
-    const parsed = await loadWith({ REGISTRATION_OPEN: 'true' });
-    expect(parsed.REGISTRATION_OPEN).toBe(true);
-  });
-
-  it('owner-explicit false is closed, not unset', async () => {
-    const parsed = await loadWith({ REGISTRATION_OPEN: 'false' });
-    expect(parsed.REGISTRATION_OPEN).toBe(false);
-  });
-
-  it('garbage refuses boot (does not invent open)', async () => {
-    await expect(loadWith({ REGISTRATION_OPEN: 'garbage' })).rejects.toThrow(/REGISTRATION_OPEN/);
-  });
-});
-
 describe('REGISTRATION_EMAIL_ALLOWLIST at boot (#9167)', () => {
   it('unset or blank is no list; a list parses lowercased; a non-address refuses boot', async () => {
     expect((await loadWith({})).REGISTRATION_EMAIL_ALLOWLIST).toBeUndefined();

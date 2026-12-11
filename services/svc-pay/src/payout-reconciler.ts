@@ -3,7 +3,7 @@ import type { PayService } from './payment-service.js';
 
 export type PayoutReconcilerErrorCode = 'pay.payout_reconcile_interval_unset' | 'pay.payout_reconcile_batch_limit_unset';
 
-export class PayoutReconcilerError extends Error {
+class PayoutReconcilerError extends Error {
   constructor(
     message: string,
     readonly code: PayoutReconcilerErrorCode,
@@ -13,7 +13,7 @@ export class PayoutReconcilerError extends Error {
   }
 }
 
-export function publishedPayoutReconcileIntervalMs(value: number | null | undefined): number {
+function publishedPayoutReconcileIntervalMs(value: number | null | undefined): number {
   if (value === null || value === undefined || !Number.isSafeInteger(value) || value < 1) {
     throw new PayoutReconcilerError(
       'PAY_PAYOUT_RECONCILE_INTERVAL_MS is not set; dispatched payouts stay held until the owner publishes an interval',
@@ -23,7 +23,7 @@ export function publishedPayoutReconcileIntervalMs(value: number | null | undefi
   return value;
 }
 
-export function publishedPayoutReconcileBatchLimit(value: number | null | undefined): number {
+function publishedPayoutReconcileBatchLimit(value: number | null | undefined): number {
   if (value === null || value === undefined || !Number.isSafeInteger(value) || value < 1) {
     throw new PayoutReconcilerError(
       'PAY_PAYOUT_RECONCILE_BATCH_LIMIT is not set; the payout reconciler does not pick a batch size',
@@ -37,7 +37,7 @@ export type PayoutReconcilerConfig =
   | { readonly mode: 'off'; readonly blocker: PayoutReconcilerErrorCode; readonly message: string }
   | { readonly mode: 'on'; readonly intervalMs: number; readonly batchLimit: number };
 
-export function resolvePayoutReconcilerConfig(input: { intervalMs?: number | null; batchLimit?: number | null }): PayoutReconcilerConfig {
+function resolvePayoutReconcilerConfig(input: { intervalMs?: number | null; batchLimit?: number | null }): PayoutReconcilerConfig {
   try {
     const intervalMs = publishedPayoutReconcileIntervalMs(input.intervalMs);
     const batchLimit = publishedPayoutReconcileBatchLimit(input.batchLimit);

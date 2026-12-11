@@ -12,14 +12,7 @@ pub struct Rate {
 impl Rate {
     pub fn from_settings(settings: &Json) -> Option<Rate> {
         let int = |k: &str| match settings.get(k) {
-            Some(Json::Number(n)) =>
-            {
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    reason = "env validation admits only whole numbers in a small range"
-                )]
-                Some(*n as i64)
-            }
+            Some(Json::Number(n)) => service_kit::json::whole(*n),
             _ => None,
         };
         Some(Rate {

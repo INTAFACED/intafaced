@@ -343,7 +343,7 @@ const refuse = (message: string, code: UserVenueDoorCode, status: number): never
 };
 const bad = (message: string): never => refuse(message, 'trade.venue_request_invalid', 400);
 
-export const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
+const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
 export const cashLegKey = (owner: string, quoteId: string) => `convert-cash:${owner}:${quoteId}`;
 const COIN_STEP = 10n ** 12n;
 const limitConvertKey = (owner: string, limitKey: string) => `${CONVERT_KEY_PREFIX}${owner}:${LIMIT_PART}:${limitKey}`;
