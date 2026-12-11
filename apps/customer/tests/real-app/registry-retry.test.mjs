@@ -26,7 +26,7 @@ function hub(faults, answer = UP) {
 }
 
 describe('untilRegistryAnswers', () => {
-  // Catches: Docker Hub's 500 on an image pull turning J-home-ia-11 #1 red on a PR that never touched it (#15195); only a
+  // Catches: Docker Hub's 500 on an image pull turning J-home-ia-11 #1 red on a PR that never touched it; only a
   // registry fault shows it, which no stack run on a healthy Docker Hub, type or lint sees.
   it("runs compose up again after Docker Hub's 500, and names the registry when the fault outlasts every try", async () => {
     const h = hub(2);
