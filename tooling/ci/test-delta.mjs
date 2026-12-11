@@ -29,7 +29,7 @@ function kindOf(path) {
 
 const wholeTestFile = (kind, path) => kind !== 'journey' && (kind !== 'rust' || /(?:^|\/)tests\//.test(path));
 
-/** @param {string} diff output of `git diff -U0 base head` */
+/** @param {string} diff */
 function countTestDelta(diff) {
   const kinds = { unit: 0, tooling: 0, rust: 0, forge: 0, journey: 0 };
   const newTestFiles = [];

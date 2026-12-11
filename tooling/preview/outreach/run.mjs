@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * One-command local click-through of the investor questionnaire and the founder CRM.
- *
- *   pnpm preview:outreach            build what is missing or stale, then serve
- *   pnpm preview:outreach --rebuild  force a fresh build (after local source edits)
- *
- * Questionnaire: http://localhost:4400/invest   Founder CRM: http://localhost:4401/crm
- * Both read and write one in-memory test store (./fixture.mjs). Nothing is saved,
- * emailed or deployed, and every page carries a "test data, not live" label.
- */
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createServer, request as httpRequest } from 'node:http';
 import { createServer as netServer } from 'node:net';
@@ -76,7 +66,6 @@ function ensureBuilt() {
   }
   if (!fresh(stamps.admin)) {
     console.log('Building the founder console…');
-    // External: next/font fetches Inter from Google Fonts at build time and that fetch is occasionally flaky.
     let built = false;
     for (let attempt = 1; attempt <= 3 && !built; attempt += 1)
       built = pnpm(['--filter', '@intafaced/admin', 'run', 'build'], { NEXT_TELEMETRY_DISABLED: '1' });
@@ -101,7 +90,6 @@ async function freePort() {
   });
 }
 
-/** Listen on IPv4 and IPv6 loopback so http://localhost works in every browser. */
 async function listenLocal(handler, port, everywhere = false) {
   const servers = [];
   for (const host of [everywhere ? '0.0.0.0' : '127.0.0.1', '::1']) {
