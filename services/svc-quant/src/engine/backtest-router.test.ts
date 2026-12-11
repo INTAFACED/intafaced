@@ -706,6 +706,7 @@ const WIDE = { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '10
 describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () => {
   const grid = { fast: ['1', '2', '3', '4', '5'], slow: ['2', '3', '4', '5', '6', '7'] };
 
+  // Catches: a search variant counted as one trial (or as only those before it), so its Sharpe is deflated too little and luck reads as skill; the counts and the deflation are runtime figures no type or schema checks.
   it('runs every fast and slow pair as its own stored run, each counting all 20 trials, and deflates the Sharpe for them', async () => {
     const { a, runs } = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
     const strategy = await saved(a);
@@ -751,6 +752,7 @@ describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () =
     expect((await a.backtest.result({ runId: opened.runId })).controls).toEqual(opened.controls);
   });
 
+  // Catches: a result that fails a chance test still reading passed, or a blank maximum letting it pass; the verdict is computed at runtime from owner values, so types and schemas cannot see it.
   it('reads not distinguishable from chance, never passed, when any chance test is over the maximum', async () => {
     const strict = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
     const strategy = await saved(strict.a);
@@ -771,6 +773,7 @@ describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () =
     expect(unjudged.verdict).toMatchObject({ status: 'inconclusive', unset: ['maxPValue'] });
   });
 
+  // Catches: p-values checked together left uncorrected, corrected in the wrong order, or a blank maximum assumed; the arithmetic and the refusal are runtime behaviour no schema holds.
   it('checks several strategies together, each p-value Holm-corrected, and refuses a blank maximum by name', async () => {
     const { a } = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
     const first = await saved(a);
@@ -802,6 +805,7 @@ describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () =
     await expect(blank.a.backtest.chance({ runIds: [r.runId, r.runId] })).rejects.toThrow(/quant\.chance_p_value_unset/);
   });
 
+  // Catches: a search that runs and stores nothing useful, repeats a variant, or runs past its cap; the grid schema allows each of these lists.
   it('refuses a search with no pair, a repeated input, or more pairs than one search may try, running nothing', async () => {
     const { a, runs } = setup();
     const strategy = await saved(a);
@@ -817,6 +821,7 @@ describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () =
 });
 
 describe('J-algo-dev-02 #9 a scalping exit filled inside a bar', () => {
+  // Catches: an exit filled inside a bar going unnamed, or the next-open run made from the wrong fills; the simulator's fill prices are runtime figures no type checks.
   it('names each fill assumed inside a bar and shows the same run with those fills at the next bar open beside it', async () => {
     const { a } = setup();
     // A tight take profit: the bar after the entry reaches it, and the run assumes a fill at that level inside the bar.
