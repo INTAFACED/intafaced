@@ -62,6 +62,8 @@ export const futuresRoutesCopy = defineCopy('trade.futures.routes', {
   'Approve builder fee': 'Approve our builder fee',
   'Approval words':
     'Before your first order on {venue}, your own wallet signs one approval that lets {venue} charge our builder fee on your orders there: at most {bps} bps of each order. You sign it once for this venue. Declining sends no order.',
+  'Approval public words':
+    '{venue} publishes each wallet’s trades, so anyone can see the orders you place there, and this approval can be seen on-chain.',
   'Approve in wallet': 'Approve in wallet',
   Decline: 'Decline',
   'Approval limit words':
