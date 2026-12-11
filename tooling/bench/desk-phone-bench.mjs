@@ -229,8 +229,7 @@ async function post(edge, origin, p, body, token) {
   let parsed = text;
   try {
     parsed = JSON.parse(text);
-  } catch {
-  }
+  } catch {}
   return { status: res.status, body: parsed };
 }
 
@@ -324,8 +323,7 @@ async function meter(context, page) {
           try {
             const u = new URL(r.url);
             p = u.pathname;
-          } catch {
-          }
+          } catch {}
           return { kind: r.kind, bytes: r.bytes, path: p };
         }),
   };
@@ -335,27 +333,28 @@ async function openDesk(page, m, opts, origin) {
   m.reset();
   const t0 = Date.now();
   const open = { frameMs: null, usableMs: null, toUsable: null, settled: null, miss: null };
-  const frame = page.locator('[data-testid=perps-frame]').first();
-  const legend = page.locator('[data-testid=venue-chart] [data-testid=pc-ohlc] b').first();
   await page.goto(`${origin}${opts.path}`, { waitUntil: 'commit', timeout: opts.timeoutMs });
-  const navStart = await page.evaluate(() => performance.timeOrigin);
-  const since = async () => page.evaluate((o) => performance.timeOrigin + performance.now() - o, navStart);
   const left = () => Math.max(1, opts.timeoutMs - (Date.now() - t0));
+  const markedAt = (selector, digit) =>
+    page
+      .waitForFunction(
+        ({ selector, digit }) => {
+          const el = document.querySelector(selector);
+          if (!el || el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden') return false;
+          return digit && !/\d/.test(el.textContent ?? '') ? false : performance.now();
+        },
+        { selector, digit },
+        { timeout: left(), polling: 'raf' },
+      )
+      .then((handle) => handle.jsonValue());
   try {
-    await frame.waitFor({ state: 'visible', timeout: left() });
-    open.frameMs = await since();
+    open.frameMs = await markedAt('[data-testid=perps-frame]', false);
   } catch (e) {
     open.miss = `the desk frame never showed in ${opts.timeoutMs} ms (${String(e.message).split('\n')[0]})`;
   }
   if (!open.miss) {
     try {
-      await legend.waitFor({ state: 'visible', timeout: left() });
-      await page.waitForFunction(
-        () => /\d/.test(document.querySelector('[data-testid=venue-chart] [data-testid=pc-ohlc] b')?.textContent ?? ''),
-        null,
-        { timeout: left(), polling: 'raf' },
-      );
-      open.usableMs = await since();
+      open.usableMs = await markedAt('[data-testid=venue-chart] [data-testid=pc-ohlc] b', true);
       open.toUsable = m.read();
     } catch (e) {
       open.miss = `the chart's legend showed no live price in ${opts.timeoutMs} ms (${String(e.message).split('\n')[0]})`;
