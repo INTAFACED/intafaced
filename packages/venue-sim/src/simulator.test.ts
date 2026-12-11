@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { add, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type PlaceUserOrderIntent,
@@ -175,6 +175,170 @@ describe('TEST venue simulator: a booked deficit (J-campaigns-19 #5)', () => {
   });
 });
 
+describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
+  it('#4 a deposit shows free 1,000 and used 0, and a replayed deposit event adds nothing', async () => {
+    const w = world();
+    expect(w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:0xabc:0')).toBe(true);
+    expect(w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:0xabc:0')).toBe(false);
+    const b = balanceOf((await w.sim.balances(w.trader)).value, 'USDC');
+    expect(b).toEqual({
+      asset: 'USDC',
+      free: a('1000'),
+      locked: ZERO,
+      total: a('1000'),
+      lockedBy: { inOrders: ZERO, margin: ZERO, staked: ZERO },
+    });
+  });
+
+  it('#7–#8 a limit buy rests with the venue lock, a TEST sell fills it as maker with the venue fee and no builder fee, and a sell pays the builder fee', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:1');
+    w.sim.deposit(w.other, 'BTC', a('1'), 'chain:o:1');
+    await w.run(w.wallet, w.trader, { kind: 'approve_builder_fee', builder: '0xb11de4', maxFeeBps: a('1') });
+    const buy = order('BTC-USDC', 'buy', '60000', '0.1', 'order:trader:desk:7', { builderFee: { builder: '0xb11de4', feeBps: a('0.5') } });
+    const placed = await w.run(w.wallet, w.trader, buy);
+    expect(placed.prepared.builderFee).toEqual({ builder: '0xb11de4', feeBps: a('0.5') });
+    const open = (await w.sim.openOrders(w.trader)).value;
+    expect(open.map((o) => [o.status, o.locked])).toEqual([['open', a('6000')]]);
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('94000'), locked: a('6000') });
+
+    await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.1', 'order:maker:desk:8'));
+    const fill = (await w.sim.fills(w.trader, new Date(0))).value[0]!;
+    // External: A spot buy pays the venue's fee in the BTC it receives (maker 1 bps of 0.1 BTC = 0.00001) and no builder fee:
+    // "builder codes do not apply to the buying side of spot trades" (Hyperliquid's builder-codes page; project-state #1888).
+    expect([fill.role, fill.price, fill.amount, fill.venueFee, fill.builderFee, fill.feeAsset]).toEqual([
+      'maker',
+      a('60000'),
+      a('0.1'),
+      a('0.00001'),
+      ZERO,
+      'BTC',
+    ]);
+    const balances = (await w.sim.balances(w.trader)).value;
+    expect(balanceOf(balances, 'USDC')).toMatchObject({ free: a('94000'), locked: ZERO });
+    expect(balanceOf(balances, 'BTC').free).toBe(sub(a('0.1'), a('0.00001')));
+    expect((await w.sim.orderByClientId(w.trader, placed.prepared.venueClientOrderId!)).value?.status).toBe('filled');
+
+    w.sim.deposit(w.other, 'USDC', a('10000'), 'chain:o:2');
+    await w.run(w.otherWallet, w.other, order('BTC-USDC', 'buy', '60000', '0.05', 'order:maker:desk:8b'));
+    await w.run(
+      w.wallet,
+      w.trader,
+      order('BTC-USDC', 'sell', '60000', '0.05', 'order:trader:desk:8s', { builderFee: { builder: '0xb11de4', feeBps: a('0.5') } }),
+    );
+    const sold = (await w.sim.fills(w.trader, new Date(0))).value.find((f) => f.side === 'sell')!;
+    expect([sold.builderFee, sold.feeAsset]).toEqual([a('0.15'), 'USDC']);
+  });
+
+  it('a spot buy that carries a builder fee needs no approval and pays none, since the venue charges none on a spot buy', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:nb');
+    w.sim.deposit(w.other, 'BTC', a('1'), 'chain:o:nb');
+    await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.01', 'order:o:nb'));
+    const out = await w.run(
+      w.wallet,
+      w.trader,
+      order('BTC-USDC', 'buy', '60000', '0.01', 'order:t:nb', { builderFee: { builder: '0xb11de4', feeBps: a('5') } }),
+    );
+    expect(out.outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await w.sim.fills(w.trader, new Date(0))).value[0]!.builderFee).toBe(ZERO);
+  });
+
+  it('#6 an order carrying more builder fee than the account approved is refused before signing', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'BTC', a('1'), 'chain:t:6');
+    expect(
+      await refusal(
+        w.sim.prepare(
+          w.trader,
+          w.wallet.signer,
+          order('BTC-USDC', 'sell', '60000', '0.1', 'order:t:6', { builderFee: { builder: '0xb11de4', feeBps: a('0.5') } }),
+        ),
+      ),
+    ).toBe('builder_fee_not_approved');
+  });
+
+  it('#9 a market buy fills inside its slippage limit and leaves nothing locked', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:9');
+    w.sim.deposit(w.other, 'BTC', a('1'), 'chain:o:9');
+    await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.05', 'order:maker:9'));
+    const { outcome } = await w.run(
+      w.wallet,
+      w.trader,
+      order('BTC-USDC', 'buy', '60100', '0.1', 'order:t:9', { type: 'market', timeInForce: 'IOC' }),
+    );
+    expect(outcome.definite && outcome.accepted && [outcome.order?.status, outcome.order?.filled]).toEqual(['canceled', a('0.05')]);
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('97000'), locked: ZERO });
+    expect((await w.sim.openOrders(w.trader)).value).toEqual([]);
+  });
+
+  it('#12 an owner withdrawal shows pending then done, with its fee or "not known"', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:12');
+    const { prepared, outcome } = await w.run(w.wallet, w.trader, {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('10'),
+      destination: w.wallet.address,
+      withdrawalKey: 'withdraw:t:12',
+    });
+    expect(outcome.definite && outcome.accepted).toBe(true);
+    expect((await w.sim.withdrawal(w.trader, prepared.nonce)).value).toMatchObject({
+      status: 'pending',
+      fee: { known: true, value: a('1') },
+    });
+    expect(w.sim.settleWithdrawals()).toBe(1);
+    expect((await w.sim.withdrawal(w.trader, prepared.nonce)).value?.status).toBe('done');
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC').free).toBe(a('989'));
+
+    w.sim.switches.withdrawalFee = { known: false };
+    const second = await w.run(w.wallet, w.trader, {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('10'),
+      destination: w.wallet.address,
+      withdrawalKey: 'withdraw:t:12b',
+    });
+    expect((await w.sim.withdrawal(w.trader, second.prepared.nonce)).value?.fee).toEqual({ known: false });
+  });
+
+  it('a withdrawal from a sub-account is refused before signing', async () => {
+    const w = world();
+    const sub = { ...w.trader, subAccount: 'agent-1' };
+    w.sim.deposit(sub, 'USDC', a('100'), 'chain:t:sub');
+    expect(
+      await refusal(
+        w.sim.prepare(sub, w.wallet.signer, {
+          kind: 'withdraw',
+          asset: 'USDC',
+          amount: a('10'),
+          destination: w.wallet.address,
+          withdrawalKey: 'withdraw:t:sub',
+        }),
+      ),
+    ).toBe('not_offered');
+  });
+
+  it('a lost withdrawal answer is re-sent as the same signed bytes and withdraws once', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:13');
+    const prepared = await w.sim.prepare(w.trader, w.wallet.signer, {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('10'),
+      destination: w.wallet.address,
+      withdrawalKey: 'withdraw:t:13',
+    });
+    const signature = await w.wallet.sign(prepared);
+    w.sim.switches.loseAnswers = 1;
+    expect((await w.sim.submit(prepared, signature)).definite).toBe(false);
+    const again = await w.sim.submit(prepared, signature);
+    expect(again.definite && again.accepted).toBe(true);
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC').free).toBe(a('989'));
+  });
+});
+
 describe('TEST venue simulator: J-cex-spot-01 #5 the public tape and candles', () => {
   it('every match is one print at the maker price with the taker side, newest first, and candles group them by interval', async () => {
     const w = world();
@@ -216,6 +380,37 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     order('BTC-PERP', side, price, size, key, extra);
   const tenX = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' } as const;
 
+  it('#5 a margin mode the venue does not offer is refused, and nothing changes', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:d5');
+    expect(await refusal(w.sim.prepare(w.trader, w.wallet.signer, { ...tenX, marginMode: 'cross' }))).toBe('not_offered');
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('1000'), locked: ZERO });
+  });
+
+  it('#6 a perp order before any leverage is set is refused leverage_not_set, before signing', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:d6');
+    expect(await refusal(w.sim.prepare(w.trader, w.wallet.signer, perpOrder('buy', '60000', '0.01', 'order:t:d6')))).toBe(
+      'leverage_not_set',
+    );
+    expect(await refusal(w.sim.prepare(w.trader, w.wallet.signer, { ...tenX, leverageBps: 250_000 }))).toBe('leverage_above_cap');
+    expect(await refusal(w.sim.prepare(w.trader, w.wallet.signer, { ...tenX, leverageBps: 105_000 }))).toBe('not_offered');
+    expect((await w.sim.leverage(w.trader, 'BTC-PERP')).value).toBeNull();
+    await w.run(w.wallet, w.trader, tenX);
+    expect((await w.sim.leverage(w.trader, 'BTC-PERP')).value).toEqual({
+      symbol: 'BTC-PERP',
+      leverageBps: 100_000,
+      marginMode: 'isolated',
+    });
+  });
+
+  it('#7 a time in force the venue does not offer is refused with no network write', async () => {
+    const w = world();
+    expect(
+      await refusal(w.sim.prepare(w.trader, w.wallet.signer, perpOrder('buy', '60000', '0.01', 'order:t:d7', { timeInForce: 'ALO' }))),
+    ).toBe('not_offered');
+  });
+
   it('J-portfolio-01 #4: the venue splits its lock into orders, margin and stake, adding to locked exactly', async () => {
     const w = world();
     w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:split');
@@ -239,6 +434,46 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
       margin: a('600'),
       staked: a('100'),
     });
+  });
+
+  it('#8–#10 opens one isolated long, reports it as the venue does, closes 40 percent then the rest', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:d8');
+    w.sim.deposit(w.other, 'USDC', a('100000'), 'chain:o:d8');
+    await w.run(w.wallet, w.trader, tenX);
+    await w.run(w.otherWallet, w.other, tenX);
+    await w.run(w.otherWallet, w.other, perpOrder('sell', '60000', '0.1', 'order:maker:d8'));
+    const open = perpOrder('buy', '60000', '0.1', 'order:t:d8:open');
+    await w.run(w.wallet, w.trader, open);
+    await w.run(w.wallet, w.trader, open);
+    let positions = (await w.sim.positions(w.trader)).value;
+    expect(positions.map((p) => [p.side, p.size, p.entryPrice, p.margin, p.leverageBps, p.marginMode])).toEqual([
+      ['long', a('0.1'), a('60000'), a('600'), 100_000, 'isolated'],
+    ]);
+    expect(positions[0]!.liquidationPrice).toEqual({ known: true, value: a('54300') });
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({
+      free: a('397.3'),
+      locked: a('600'),
+      total: a('997.3'),
+    });
+
+    w.sim.setMark('BTC-PERP', a('61000'));
+    positions = (await w.sim.positions(w.trader)).value;
+    expect(positions[0]!.unrealisedPnl).toBe(a('100'));
+
+    const bidder = testWallet('bidder');
+    const bidderAccount = { venueId: w.sim.venue.id, owner: bidder.address, subAccount: null };
+    w.sim.deposit(bidderAccount, 'USDC', a('100000'), 'chain:b:d10');
+    await w.run(bidder, bidderAccount, tenX);
+    await w.run(bidder, bidderAccount, perpOrder('buy', '61000', '0.1', 'order:bidder:d10'));
+    const close40 = perpOrder('sell', '61000', '0.04', 'order:t:d10:close1', { reduceOnly: true, timeInForce: 'IOC' });
+    await w.run(w.wallet, w.trader, close40);
+    await w.run(w.wallet, w.trader, close40);
+    await w.run(w.wallet, w.trader, perpOrder('sell', '61000', '0.06', 'order:t:d10:close2', { reduceOnly: true, timeInForce: 'IOC' }));
+    expect((await w.sim.positions(w.trader)).value).toEqual([]);
+    const closes = (await w.sim.fills(w.trader, new Date(0))).value.filter((f) => f.realisedPnl !== null);
+    expect(closes.map((f) => f.realisedPnl)).toEqual([a('40'), a('60')]);
+    expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('1094.555'), locked: ZERO });
   });
 });
 

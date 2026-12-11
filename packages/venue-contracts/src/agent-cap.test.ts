@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
+  AgentCapError,
   CappedAgentSigner,
   VenueRefusalError,
+  assertAgentCapWithinCeiling,
+  assertAgentFundingWithinCap,
   venueClientOrderId,
   type AgentCap,
   type AgentDrainBounds,
@@ -224,5 +227,39 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     });
     await expect(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:err')), cap)).rejects.toThrow('store unavailable');
     expect(raw).not.toHaveBeenCalled();
+  });
+});
+
+describe('the funding cap and the owner ceiling (J-agents-21 steps 1, 4, 5)', () => {
+  function capError(fn: () => void): AgentCapError {
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(AgentCapError);
+      return error as AgentCapError;
+    }
+    throw new Error('expected an AgentCapError');
+  }
+
+  it('a blank ceiling refuses every cap; a cap above the ceiling is refused naming it', () => {
+    expect(capError(() => assertAgentCapWithinCeiling(A('200'), null, 'USDC')).code).toBe('agents.account_ceiling_unset');
+    const above = capError(() => assertAgentCapWithinCeiling(A('600'), A('500'), 'USDC'));
+    expect(above.code).toBe('agents.account_cap_above_ceiling');
+    expect(above.room).toBe(A('500'));
+    expect(capError(() => assertAgentCapWithinCeiling(A('0'), A('500'), 'USDC')).code).toBe('agents.account_cap_invalid');
+    assertAgentCapWithinCeiling(A('500'), A('500'), 'USDC');
+  });
+
+  it('funding 150 then 100 more on a 200 cap is refused naming 50 of room; moves out give room back', () => {
+    assertAgentFundingWithinCap(cap, A('0'), A('0'), A('150'));
+    const e = capError(() => assertAgentFundingWithinCap(cap, A('150'), A('0'), A('100')));
+    expect(e.code).toBe('agents.account_cap_exceeded');
+    expect(e.room).toBe(A('50'));
+    expect(e.detail).toContain('50 USDC of room');
+    assertAgentFundingWithinCap(cap, A('150'), A('0'), A('50'));
+    assertAgentFundingWithinCap(cap, A('150'), A('100'), A('150'));
+    const out = capError(() => assertAgentFundingWithinCap(cap, A('200'), A('1200'), A('201')));
+    expect(out.room).toBe(A('200'));
+    expect(capError(() => assertAgentFundingWithinCap(cap, A('0'), A('0'), A('-1'))).code).toBe('agents.account_cap_invalid');
   });
 });

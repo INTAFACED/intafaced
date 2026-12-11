@@ -12,7 +12,7 @@ import { AgentAccountError, AgentAccounts, parseAgentAccountValues, type AgentAc
 import { InMemoryAgentAccountStore } from './agent-account-store.js';
 import { InMemoryAgentConnectionStore } from './agent-connection-store.js';
 import type { AgentKeyReader } from './agent-key-read-client.js';
-import { AgentOrders, agentOrderKey } from './agent-orders.js';
+import { AgentOrders, agentOrderKey, agentRevokeKey } from './agent-orders.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -301,6 +301,116 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect((await door.stored(person, raceKey))?.signature ?? null).toBeNull();
       expect((await sim.openOrders(sub)).value).toEqual([]);
       expect(keyMap('signers').has(account.agentAddress)).toBe(false);
+    });
+  });
+
+  describe("J-wallet-13 the owner's own freeze", () => {
+    const other = { ...person, userId: OTHER_USER, sub: OTHER_USER } as Principal;
+
+    async function openFor(p: Principal) {
+      let v = await accounts.create(p, { accountId: uuid('acc'), owner, asset: 'USDC', cap: '200', fund: '50', stepUpApprovalId: 'ok' });
+      for (let i = 0; v.next && i < 5; i += 1) v = await accounts.submit(p, v.accountId, v.next.actionKey, await sign(v.next.prepared));
+      expect(v.status).toBe('open');
+      return v;
+    }
+
+    it('#1 the event revokes every connection and agent key of that person at once, none of another, and twice is one revoke', async () => {
+      const c = await connected();
+      await orders.place(assistant(c.keyId), { ...buy('rest-f', '0.0002', '50000'), timeInForce: 'GTC' });
+      expect((await sim.openOrders(c.sub)).value).toHaveLength(1);
+      const idle = await openFor(person);
+      const theirs = await openFor(other);
+      const theirKey = uuid('beef');
+      keys.add(theirKey, OTHER_USER, 'agent', ['trade:read', 'trade:write']);
+      await orders.connect(other, theirs.accountId, { keyId: theirKey, stepUpApprovalId: 'ok' });
+
+      freeze.frozenUsers.add(USER);
+      expect(await orders.applySelfFreeze(USER)).toEqual({ connections: 1, accounts: 2 });
+      expect(await orders.connections(person)).toEqual([]);
+      expect((await sim.openOrders(c.sub)).value).toEqual([]);
+      const dropped = await door.stored(person, agentRevokeKey(c.account.accountId));
+      expect(dropped?.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress: c.account.agentAddress });
+      expect((await door.stored(person, agentRevokeKey(idle.accountId)))?.prepared.intent).toEqual({
+        kind: 'revoke_agent',
+        agentAddress: idle.agentAddress,
+      });
+      expect(await orders.connections(other)).toHaveLength(1);
+      expect(await door.stored(other, agentRevokeKey(theirs.accountId))).toBeNull();
+
+      const cancels = await actions.listByPrefix(USER, `agent:revoke:${c.keyId}:`);
+      expect(cancels).toHaveLength(1);
+      expect(await orders.applySelfFreeze(USER)).toEqual({ connections: 0, accounts: 2 });
+      expect((await door.stored(person, agentRevokeKey(c.account.accountId)))?.prepared.digest).toBe(dropped?.prepared.digest);
+      expect(await actions.listByPrefix(USER, `agent:revoke:${c.keyId}:`)).toEqual(cancels);
+
+      freeze.frozenUsers.delete(USER);
+      const k2 = uuid('beef');
+      keys.add(k2, USER, 'agent', ['trade:read', 'trade:write']);
+      expect((await refusedAs(orders.connect(person, c.account.accountId, { keyId: k2, stepUpApprovalId: 'ok' }))).code).toBe(
+        'agents.agent_revoked',
+      );
+      const copy = await refusedAs(
+        orders.placeOnAccount(person, idle.accountId, `copy:${uuid('c0')}`, {
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          amount: a('0.0001'),
+          price: a('60100'),
+          timeInForce: 'IOC',
+        }),
+      );
+      expect(copy.code).toBe('agents.agent_revoked');
+      expect(await orders.connections(person)).toEqual([]);
+    });
+
+    it('#2 while frozen, every agent permission change is refused with the freeze reason; funds stay put', async () => {
+      const c = await connected();
+      const second = await openFor(person);
+      freeze.frozenUsers.add(USER);
+      const k2 = uuid('beef');
+      keys.add(k2, USER, 'agent', ['trade:read', 'trade:write']);
+      const refusals = {
+        create: await refusedAs(
+          accounts.create(person, { accountId: uuid('acc'), owner, asset: 'USDC', cap: '100', fund: '10', stepUpApprovalId: 'ok' }),
+        ),
+        fund: await refusedAs(accounts.fund(person, second.accountId, { moveId: uuid('a0'), amount: '5' })),
+        cap: await refusedAs(accounts.setCap(person, second.accountId, { cap: '150' })),
+        limits: await refusedAs(accounts.setLimits(person, second.accountId, { maxOrderNotional: '10' })),
+        connect: await refusedAs(orders.connect(person, second.accountId, { keyId: k2, stepUpApprovalId: 'ok' })),
+        order: await refusedAs(orders.place(assistant(c.keyId), buy('frozen-1', '0.0001'))),
+      };
+      for (const [door_, e] of Object.entries(refusals)) {
+        expect([e.code, e.status], door_).toEqual(['trade.account_frozen_self', 423]);
+        expect(e.message, door_).toMatch(/you froze this account/);
+        expect(e.message, door_).toMatch(/Your funds stay in your own wallet and venue account/);
+      }
+      const out = await accounts.withdraw(person, second.accountId, { moveId: uuid('b0'), amount: '1' });
+      expect(out.moves.some((m) => m.direction === 'out_of_sub_account')).toBe(true);
+      expect(await accounts.list(person)).toHaveLength(2);
+      expect(await orders.connections(person)).toHaveLength(1);
+    });
+
+    it('#2 a freeze that cannot be read refuses each door (fail closed), and so does a deployment with no freeze read', async () => {
+      const v = await openFor(person);
+      freeze.down = true;
+      const k = uuid('beef');
+      keys.add(k, USER, 'agent', ['trade:read', 'trade:write']);
+      for (const e of [
+        await refusedAs(accounts.setCap(person, v.accountId, { cap: '150' })),
+        await refusedAs(accounts.fund(person, v.accountId, { moveId: uuid('d0'), amount: '5' })),
+        await refusedAs(orders.connect(person, v.accountId, { keyId: k, stepUpApprovalId: 'ok' })),
+      ])
+        expect([e.code, e.status]).toEqual(['trade.freeze_unavailable', 503]);
+      const unwired = new AgentAccounts({
+        door,
+        store: accountStore,
+        stepUp: { require: async () => ({}) as never },
+        values: VALUES,
+        freeze: null,
+        now: () => new Date(),
+      });
+      const e = await refusedAs(unwired.setCap(person, v.accountId, { cap: '150' }));
+      expect([e.code, e.status]).toEqual(['trade.freeze_unavailable', 503]);
+      expect((await accountStore.find(USER, v.accountId))?.cap).toEqual(a('200'));
     });
   });
 

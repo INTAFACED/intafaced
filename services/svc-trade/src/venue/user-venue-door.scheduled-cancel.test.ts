@@ -5,13 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c7';
@@ -66,6 +66,16 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     });
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
   const arm = (timeoutSec: number) => ({ kind: 'schedule_cancel', timeoutSec, time: null }) as VenueIntent;
+  const codeOf = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (error) {
+      if (error instanceof UserVenueDoorError) return error.code;
+      if (error instanceof VenueRefusalError) return error.refusal.code;
+      throw error;
+    }
+    return 'none';
+  };
 
   beforeAll(async () => {
     venue = await startTestVenueServer({
@@ -81,6 +91,11 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
   });
   afterAll(async () => closeServer(venue.server));
 
+  it('says in its status that the venue has a scheduled cancel, with the published timeouts', async () => {
+    expect(await door(PUBLISHED).status()).toMatchObject({ scheduledCancel: { minLeadMs: 5_000, timeoutsSec: PUBLISHED } });
+    expect(await door(null).status()).toMatchObject({ scheduledCancel: { minLeadMs: 5_000, timeoutsSec: null } });
+  });
+
   it("carries the venue's daily limit on firings where it declares one, and nothing where it declares none (#13206)", async () => {
     const none = await door(PUBLISHED).status();
     expect(none).toMatchObject({ scheduledCancel: { minLeadMs: 5_000 } });
@@ -93,6 +108,20 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
     } finally {
       venue.sim.declareScheduledCancel(5_000);
     }
+  });
+
+  it('arms it with a published timeout, timed from now, and the venue records that time; a retry is the same action', async () => {
+    const d = door(PUBLISHED);
+    const actionKey = `schedule-cancel:${owner}:arm-1`;
+    const prepared = await d.prepare(principal, { owner, signer, intent: arm(30), actionKey });
+    expect(prepared.prepared.intent).toEqual({ kind: 'schedule_cancel', timeoutSec: 30, time: new Date(NOW + 30_000).toISOString() });
+    clock.now += 2_000;
+    const again = await d.prepare(principal, { owner, signer, intent: arm(30), actionKey });
+    expect(again.reused).toBe(true);
+    expect(again.prepared.digest).toBe(prepared.prepared.digest);
+    const sent = await d.submit(principal, actionKey, await sign(prepared.prepared));
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await venue.sim.scheduledCancel(account())).value.cancelsAt).toEqual(new Date(NOW + 30_000));
   });
 
   it('keeps what was signed and answered in its store, so a restarted door reads the same record (#13209)', async () => {
@@ -111,5 +140,37 @@ describe('UserVenueDoor: the venue scheduled cancel (J-cex-spot-07)', { timeout:
       sub: '11111111-1111-4111-8111-1111111111c8',
     } as Principal;
     expect(await door(PUBLISHED).signedScheduledCancels(other, account())).toEqual({ unanswered: false, accepted: [] });
+  });
+
+  it('refuses an unpublished timeout and a blank list before anything is prepared', async () => {
+    const actionKey = `schedule-cancel:${owner}:arm-7`;
+    expect(await codeOf(door(PUBLISHED).prepare(principal, { owner, signer, intent: arm(7), actionKey }))).toBe(
+      'trade.cancel_all_after_rejected',
+    );
+    expect(await codeOf(door(null).prepare(principal, { owner, signer, intent: arm(10), actionKey }))).toBe('trade.cancel_all_after_unset');
+    expect(await codeOf(door([]).prepare(principal, { owner, signer, intent: arm(10), actionKey }))).toBe('trade.cancel_all_after_unset');
+    expect(await store.find(USER, actionKey)).toBeNull();
+  });
+
+  it('timeout 0 removes it, even with no published list', async () => {
+    const d = door(null);
+    const actionKey = `schedule-cancel:${owner}:off-1`;
+    const prepared = await d.prepare(principal, { owner, signer, intent: arm(0), actionKey });
+    expect(prepared.prepared.intent).toEqual({ kind: 'schedule_cancel', timeoutSec: 0, time: null });
+    await d.submit(principal, actionKey, await sign(prepared.prepared));
+    expect((await venue.sim.scheduledCancel(account())).value.cancelsAt).toBeNull();
+  });
+
+  it('where the venue declares none: not offered, before anything is prepared', async () => {
+    venue.sim.declareScheduledCancel(null);
+    try {
+      const d = door(PUBLISHED);
+      expect(await d.status()).toMatchObject({ scheduledCancel: null });
+      const actionKey = `schedule-cancel:${owner}:none-1`;
+      expect(await codeOf(d.prepare(principal, { owner, signer, intent: arm(10), actionKey }))).toBe('not_offered');
+      expect(await store.find(USER, actionKey)).toBeNull();
+    } finally {
+      venue.sim.declareScheduledCancel(5_000);
+    }
   });
 });

@@ -45,7 +45,7 @@ export function startOfUtcWeek(now: Date): Date {
   return new Date(day.getTime() - sinceMonday * 24 * 60 * 60 * 1000);
 }
 
-function weekAt(lock: Pick<ProfitLock, 'weekFrom' | 'testAgedAt'>, now: Date): Date {
+export function weekAt(lock: Pick<ProfitLock, 'weekFrom' | 'testAgedAt'>, now: Date): Date {
   if (now.getTime() < lock.weekFrom.getTime() + WEEK_MS) return lock.weekFrom;
   let next = Math.max(startOfUtcWeek(now).getTime(), lock.weekFrom.getTime() + WEEK_MS);
   if (lock.testAgedAt) next = Math.max(next, lock.testAgedAt.getTime());
@@ -56,7 +56,7 @@ function countsFrom(lock: Pick<ProfitLock, 'testAgedAt'>, week: Date): Date {
   return lock.testAgedAt && lock.testAgedAt.getTime() > week.getTime() ? lock.testAgedAt : week;
 }
 
-const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' | 'owner'>, weekFrom: Date) =>
+export const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' | 'owner'>, weekFrom: Date) =>
   `profit-lock:${lock.userId}:${lock.venueId}:${lock.owner}:${weekFrom.toISOString()}`;
 
 const profitLockWithdrawalKey = (owner: string, weekFrom: Date) => `profit-lock:${owner}:${weekFrom.getTime()}`;
@@ -67,13 +67,13 @@ function realisedSince(fills: readonly { readonly realisedPnl: Amount | null; re
   return total;
 }
 
-function shareOf(profit: Amount, share: Amount): Amount {
+export function shareOf(profit: Amount, share: Amount): Amount {
   const exact = div(mul(profit, share, 'floor'), HUNDRED, 'floor');
   const unit = parseAmount(`0.${'0'.repeat(ASSET_DECIMALS - 1)}1`);
   return exact - (exact % unit);
 }
 
-function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>): { amount: Amount; cut: boolean; withdrawable: Amount } {
+export function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>): { amount: Amount; cut: boolean; withdrawable: Amount } {
   const withdrawable = max(fee.known ? sub(free, fee.value) : free, ZERO);
   return compare(amount, withdrawable) > 0
     ? { amount: min(amount, withdrawable), cut: true, withdrawable }
@@ -142,7 +142,7 @@ function decimalField(raw: string, field: string): Amount {
   return amount;
 }
 
-function coldWalletOf(raw: string, owner: string, ours: readonly string[]): string {
+export function coldWalletOf(raw: string, owner: string, ours: readonly string[]): string {
   const v = raw.trim();
   if (!ADDRESS_RE.test(v)) {
     throw new ProfitLockError(

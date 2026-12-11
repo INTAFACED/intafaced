@@ -42,7 +42,7 @@ const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trad
 
 export const agentOrderKey = (keyId: string, clientOrderId: string) => `${AGENT_ORDER_PREFIX}${keyId}:${clientOrderId}`;
 const agentLeverageKey = (keyId: string, clientOrderId: string) => `agent:leverage:${keyId}:${clientOrderId}`;
-const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
+export const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
 const agentRevokeCancelKey = (keyId: string, orderKey: string) => `agent:revoke:${keyId}:cancel:${orderKey}`;
 const revokeCancelPrefix = (keyId: string) => `agent:revoke:${keyId}:cancel:`;
 const ONE_X_BPS = 10_000;

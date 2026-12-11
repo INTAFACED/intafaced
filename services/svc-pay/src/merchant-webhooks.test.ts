@@ -1,6 +1,7 @@
 import { type Server } from 'node:http';
 import { parseAmount } from '@intafaced/ledger-client';
 import { afterEach, describe, expect, it } from 'vitest';
+import { signPayload } from './rails/webhook-signature.js';
 import { MemoryMerchantWebhookStore, MerchantWebhookService, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
 import { type PaymentView } from './payment-service.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
@@ -67,6 +68,127 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     await store.insertEndpoint({ id, merchantId: MERCHANT, url: URL_A, secretHash: 'h', secretEncrypted: 'a'.repeat(64), eventTypes });
     return id;
   }
+
+  it('#3 an event of a type the endpoint did not subscribe to writes no delivery for it', async () => {
+    const { store, svc } = harness([]);
+    const subscribed = await endpointFor(store, ['payment.authorized', 'payment.refunded']);
+    const all = await endpointFor(store);
+    expect(await svc.enqueue({ type: 'payment.captured', payment: payment() })).toBe(1);
+    expect(await svc.enqueue({ type: 'payment.authorized', payment: payment({ status: 'authorized' }) })).toBe(2);
+    const byEndpoint = (id: string) => [...store.deliveries.values()].filter((d) => d.endpointId === id).map((d) => d.eventType);
+    expect(byEndpoint(subscribed)).toEqual(['payment.authorized']);
+    expect(byEndpoint(all).sort()).toEqual(['payment.authorized', 'payment.captured']);
+  });
+
+  it('#7 a 500 then a 200: the same event id and body bytes twice, new timestamps and signatures, the row ends delivered', async () => {
+    const { store, svc, posts, advance } = harness([500, 200]);
+    await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    expect((await svc.processDue(25)).failed).toBe(1);
+    const row = [...store.deliveries.values()][0]!;
+    expect(row.status).toBe('failed');
+    advance(4_000);
+    expect((await svc.processDue(25)).delivered).toBe(0);
+    expect(posts).toHaveLength(1);
+    advance(1_000);
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    expect(posts).toHaveLength(2);
+    const [first, second] = posts as [PinnedPostRequest, PinnedPostRequest];
+    expect(second.body).toBe(first.body);
+    expect(second.headers['x-intafaced-event-id']).toBe(first.headers['x-intafaced-event-id']);
+    expect(second.headers['x-intafaced-timestamp']).not.toBe(first.headers['x-intafaced-timestamp']);
+    expect(second.headers['x-intafaced-signature']).not.toBe(first.headers['x-intafaced-signature']);
+    for (const p of posts) {
+      expect(p.headers['x-intafaced-signature']).toBe(signPayload('a'.repeat(64), p.headers['x-intafaced-timestamp']!, p.body));
+    }
+    expect(row.status).toBe('delivered');
+    const attempts = await store.listAttempts(MERCHANT, row.id);
+    expect(attempts.map((a) => [a.attemptNo, a.outcome, a.statusCode])).toEqual([
+      [1, 'failed', 500],
+      [2, 'delivered', 200],
+    ]);
+  });
+
+  it('#8 a timeout leaves the row unknown, and no worker sends it again while the lease holds', async () => {
+    const { store, svc, posts, advance } = harness(['hang', 200]);
+    await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const pass = await svc.processDue(25);
+    expect(pass).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
+    const row = [...store.deliveries.values()][0]!;
+    expect(row.status).toBe('unknown');
+    advance(WEBHOOK_CLAIM_LEASE_MS - 1_000);
+    expect(await store.claimDue(25, new Date(Date.parse('2026-11-14T10:00:00.000Z') + WEBHOOK_CLAIM_LEASE_MS - 1_000))).toEqual([]);
+    await svc.processDue(25);
+    expect(posts).toHaveLength(1);
+    advance(1_000);
+    expect((await svc.processDue(25)).delivered).toBe(1);
+    expect(posts).toHaveLength(2);
+    expect((await store.listAttempts(MERCHANT, row.id)).map((a) => a.outcome)).toEqual(['unknown', 'delivered']);
+  });
+
+  it('#9 a 410 disables the endpoint at once', async () => {
+    const { store, svc } = harness([410]);
+    const id = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const pass = await svc.processDue(25);
+    expect(pass.disabled).toBe(1);
+    expect(store.endpoints.get(id)?.status).toBe('disabled');
+    expect(store.endpoints.get(id)?.disabledReason).toBe('receiver_gone');
+    expect([...store.deliveries.values()][0]?.status).toBe('dead');
+  });
+
+  it('#5 while a rolled secret overlaps, the header carries two signatures and either secret verifies; after, only the new one', async () => {
+    const { store, svc, posts, advance, now } = harness([200, 200]);
+    const id = await endpointFor(store);
+    const oldSecret = 'a'.repeat(64);
+    const newSecret = 'b'.repeat(64);
+    store.rollSecret(id, newSecret, new Date(now().getTime() + 30_000));
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.processDue(25);
+    const during = posts[0]!;
+    const sigs = during.headers['x-intafaced-signature']!.split(',');
+    expect(sigs).toHaveLength(2);
+    const ts = during.headers['x-intafaced-timestamp']!;
+    const check = (secret: string, signature: string) => signature === signPayload(secret, ts, during.body);
+    expect(check(newSecret, sigs[0]!)).toBe(true);
+    expect(check(oldSecret, sigs[1]!)).toBe(true);
+    advance(31_000);
+    await svc.enqueue({ type: 'payment.refunded', payment: payment({ refundedAmount: parseAmount('1.10') }) });
+    await svc.processDue(25);
+    const after = posts[1]!;
+    expect(after.headers['x-intafaced-signature']!.split(',')).toHaveLength(1);
+  });
+
+  it('#10 a blank retry policy sends nothing: the drain says why and deliveries wait', async () => {
+    const { store, svc, posts } = harness([], { schedule: null });
+    await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    expect(await svc.processDue(25)).toEqual({
+      delivered: 0,
+      failed: 0,
+      unknown: 0,
+      disabled: 0,
+      paused: 'pay.webhook_retry_policy_unset',
+    });
+    expect(posts).toHaveLength(0);
+    expect([...store.deliveries.values()][0]?.status).toBe('pending');
+    expect(svc.retryPolicy).toBeNull();
+  });
+
+  it('#10 a resend is one new attempt tagged with its request id', async () => {
+    const { store, svc, now } = harness([200, 200]);
+    await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.processDue(25);
+    const row = [...store.deliveries.values()][0]!;
+    store.requestResend(row.id, '66666666-6666-4666-8666-666666666666', now());
+    await svc.processDue(25);
+    await svc.processDue(25);
+    const attempts = await store.listAttempts(MERCHANT, row.id);
+    expect(attempts.map((a) => a.resendRequestId)).toEqual([null, '66666666-6666-4666-8666-666666666666']);
+    expect(row.status).toBe('delivered');
+  });
 
   it('claimDue filters active endpoints before slicing to limit, matching Postgres', async () => {
     const { store, svc, now } = harness([]);

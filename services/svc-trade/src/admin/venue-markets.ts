@@ -21,17 +21,17 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-const VENUE_LISTING_SET_ACTION = 'trade.venue_listing_set' as const;
-const VENUE_ROUTING_SET_ACTION = 'trade.venue_routing_set' as const;
-const VENUE_LIMITS_SET_ACTION = 'trade.venue_limits_set' as const;
-const VENUE_DELISTING_SCHEDULE_ACTION = 'trade.venue_delisting_schedule' as const;
+export const VENUE_LISTING_SET_ACTION = 'trade.venue_listing_set' as const;
+export const VENUE_ROUTING_SET_ACTION = 'trade.venue_routing_set' as const;
+export const VENUE_LIMITS_SET_ACTION = 'trade.venue_limits_set' as const;
+export const VENUE_DELISTING_SCHEDULE_ACTION = 'trade.venue_delisting_schedule' as const;
 
-const venueListingTarget = (venueId: string, symbol: string) => `venue-listing:${venueId}:${symbol}`;
-const venueLimitsTarget = (venueId: string, symbol: string) => `venue-limits:${venueId}:${symbol}`;
+export const venueListingTarget = (venueId: string, symbol: string) => `venue-listing:${venueId}:${symbol}`;
+export const venueLimitsTarget = (venueId: string, symbol: string) => `venue-limits:${venueId}:${symbol}`;
 
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 
-function canonicalVenueDecimal(value: string): string {
+export function canonicalVenueDecimal(value: string): string {
   const [whole, frac = ''] = value.split('.');
   const f = frac.replace(/0+$/, '');
   return f === '' ? whole! : `${whole}.${f}`;
@@ -48,13 +48,13 @@ function canonicalVenueTime(value: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
-function venueListingPayloadHash(b: { venueId: string; symbol: string; opensAt: string; expectedVersion: string; reason: string }) {
+export function venueListingPayloadHash(b: { venueId: string; symbol: string; opensAt: string; expectedVersion: string; reason: string }) {
   return payloadHash({ actionType: VENUE_LISTING_SET_ACTION, ...b });
 }
-function venueRoutingPayloadHash(b: { venueId: string; symbol: string; routing: string; expectedVersion: string; reason: string }) {
+export function venueRoutingPayloadHash(b: { venueId: string; symbol: string; routing: string; expectedVersion: string; reason: string }) {
   return payloadHash({ actionType: VENUE_ROUTING_SET_ACTION, ...b });
 }
-function venueLimitsPayloadHash(b: {
+export function venueLimitsPayloadHash(b: {
   venueId: string;
   symbol: string;
   maxOrderQty: string;
@@ -64,7 +64,13 @@ function venueLimitsPayloadHash(b: {
 }) {
   return payloadHash({ actionType: VENUE_LIMITS_SET_ACTION, ...b });
 }
-function venueDelistingPayloadHash(b: { venueId: string; symbol: string; delistsAt: string; expectedVersion: string; reason: string }) {
+export function venueDelistingPayloadHash(b: {
+  venueId: string;
+  symbol: string;
+  delistsAt: string;
+  expectedVersion: string;
+  reason: string;
+}) {
   return payloadHash({ actionType: VENUE_DELISTING_SCHEDULE_ACTION, ...b });
 }
 

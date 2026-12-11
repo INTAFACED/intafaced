@@ -271,6 +271,139 @@ describe('/api/v1/venue/*', () => {
     expect(rows.find((r) => r.asset === 'BTC')).toEqual({ asset: 'BTC', network: null, how: null });
   });
 
+  it("J-derivatives-21: markets carry the venue's listing, rules and feed; a leverage above the cap is trade.venue.leverage_above_cap naming it; a stale feed is trade.venue.feed_stale", async () => {
+    await mount(door('approve', 50, { address: '0x7e57000000000000000000000000000000000b1d', feeBps: parseAmount('0.5') }));
+    const markets = await app.inject({ method: 'GET', url: '/api/v1/venue/markets' });
+    expect(markets.statusCode).toBe(200);
+    const xau = markets.json().value.find((m: { symbol: string }) => m.symbol === 'XAU-PERP');
+    expect(xau).toMatchObject({
+      maxLeverageBps: 100_000,
+      tickSize: '0.1',
+      listedBy: { known: true, value: { kind: 'hip3', name: 'TEST gold deployer' } },
+      tradingHours: { known: true, value: '24/7, no close' },
+      markRule: { known: true, value: 'The mark price is the oracle price; fills do not move it.' },
+      feed: { known: true, value: { state: 'live', staleRule: { known: true } } },
+    });
+    expect(Number.isNaN(Date.parse(xau.feed.value.lastOracleUpdateAt))).toBe(false);
+    expect(markets.json().value.find((m: { symbol: string }) => m.symbol === 'BTC-PERP').oracleRule).toEqual({ known: false });
+
+    const above = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'update_leverage', symbol: 'XAU-PERP', leverageBps: 200_000, marginMode: 'isolated' },
+        actionKey: `leverage:${USER.userId}:xau-above`,
+      },
+    });
+    expect(above.statusCode).toBe(422);
+    expect(above.json()).toMatchObject({ intafacedCode: 'trade.venue.leverage_above_cap', refusal: { code: 'leverage_above_cap' } });
+    expect(above.json().message).toContain('XAU-PERP allows at most 10x');
+
+    const intent = { kind: 'update_leverage', symbol: 'XAU-PERP', leverageBps: 50_000, marginMode: 'isolated' };
+    const prep = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer: { role: 'owner', address: owner }, intent, actionKey: `leverage:${USER.userId}:xau-5` },
+    });
+    const prepared = prep.json().prepared;
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey: `leverage:${USER.userId}:xau-5`, signature: { digest: prepared.digest, signature, signedBy: owner } },
+    });
+    const feed = (state: string) =>
+      fetch(`${url}/test/feed`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ symbol: 'XAU-PERP', state }),
+      });
+    expect((await feed('stale')).status).toBe(200);
+    try {
+      const order = {
+        kind: 'place_order',
+        symbol: 'XAU-PERP',
+        side: 'buy',
+        type: 'market',
+        amount: '0.5',
+        price: '2700',
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${USER.userId}:xau:1`,
+        builderFee: null,
+      };
+      const stale = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: order } });
+      expect(stale.statusCode).toBe(422);
+      expect(stale.json()).toMatchObject({
+        intafacedCode: 'trade.venue.feed_stale',
+        message: 'While the oracle is stale the mark holds at the last oracle price and only reduce-only orders are taken.',
+      });
+    } finally {
+      await feed('live');
+    }
+  });
+
+  it("J-derivatives-27: a stock perpetual carries the venue's home-market session; off hours an opening market order is trade.venue.market_off_hours in the venue's words", async () => {
+    await mount(door('approve', 50, { address: '0x7e57000000000000000000000000000000000b1d', feeBps: parseAmount('0.5') }));
+    const read = async () =>
+      (await app.inject({ method: 'GET', url: '/api/v1/venue/markets' }))
+        .json()
+        .value.find((m: { symbol: string }) => m.symbol === 'XSTK-PERP');
+    expect(await read()).toMatchObject({
+      listedBy: { known: true, value: { kind: 'hip3', name: 'TEST stock deployer' } },
+      session: { known: true, value: { state: 'open', homeMarket: 'TEST home exchange', offHoursMaxLeverageBps: 20_000, reopensAt: null } },
+    });
+    const intent = { kind: 'update_leverage', symbol: 'XSTK-PERP', leverageBps: 20_000, marginMode: 'isolated' };
+    const prep = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer: { role: 'owner', address: owner }, intent, actionKey: `leverage:${USER.userId}:xstk-2` },
+    });
+    const prepared = prep.json().prepared;
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey: `leverage:${USER.userId}:xstk-2`, signature: { digest: prepared.digest, signature, signedBy: owner } },
+    });
+    const session = (state: string) =>
+      fetch(`${url}/test/session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ symbol: 'XSTK-PERP', state }),
+      });
+    expect((await session('off_hours')).status).toBe(200);
+    try {
+      const closed = await read();
+      expect(closed.session.value.state).toBe('off_hours');
+      expect(Number.isNaN(Date.parse(closed.session.value.reopensAt))).toBe(false);
+      const order = {
+        kind: 'place_order',
+        symbol: 'XSTK-PERP',
+        side: 'buy',
+        type: 'market',
+        amount: '1',
+        price: '210',
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${USER.userId}:xstk:1`,
+        builderFee: null,
+      };
+      const refused = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent: order } });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toMatchObject({
+        intafacedCode: 'trade.venue.market_off_hours',
+        message: closed.session.value.offHoursRule.value,
+      });
+    } finally {
+      await session('open');
+    }
+  });
+
   it("J-derivatives-27 #7 #8: a market's own margin account is read on the main account and funded by the owner's signed move; an open past the deployer's open-interest cap is trade.venue.open_interest_above_cap naming it", async () => {
     await mount(door('approve', 50, { address: '0x7e57000000000000000000000000000000000b1d', feeBps: parseAmount('0.5') }));
     const venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;

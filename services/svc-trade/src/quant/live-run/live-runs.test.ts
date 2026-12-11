@@ -22,7 +22,7 @@ import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { LiveRunError, LiveRuns, parseLiveRunValues, type LiveRunView } from './live-runs.js';
 import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
-import { InMemoryLiveRunStore, liveFundKey, liveOrderKey } from './store.js';
+import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey } from './store.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a7';
@@ -242,6 +242,236 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   const positions = async () => (await sim.positions(sub)).value.filter((p) => compare(p.size, ZERO) > 0);
   const openOrders = async () => (await sim.openOrders(sub)).value;
 
+  it('refuses a start with live off, the heartbeat interval blank, the restart attempts blank or a signal strategy, storing nothing', async () => {
+    build({});
+    expect((await refused(runs.start(person, {}, terms(), 'DE'))).code).toBe('quant.live_disabled');
+    build({ TRADE_QUANT_LIVE: 'on' });
+    expect((await refused(runs.start(person, {}, terms(), 'DE'))).code).toBe('quant.heartbeat_interval_unset');
+    build();
+    const blank = await refused(runs.start(person, {}, terms({ restartAttempts: '' }), 'DE'));
+    expect(blank.code).toBe('quant.restart_attempts_unset');
+    expect(blank.detail).toEqual({ field: 'restartAttempts' });
+    expect((await refused(runs.start(person, {}, terms({ strategyId: 'signal' }), 'DE'))).code).toBe('quant.live_plan_unsupported');
+    expect((await refused(runs.start(person, {}, terms({ strategyId: 'missing' }), 'DE'))).code).toBe('quant.studio_not_found');
+    expect((await refused(runs.start(person, {}, terms({ strategyId: 'unapproved' }), 'DE'))).code).toBe('quant.approval_required');
+    expect(await store.listForUser(USER)).toEqual([]);
+  });
+
+  it('starts: the wallet signs the agent permission on the sub-account only; the first step places the block as a venue order', async () => {
+    const v = await live();
+    expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).toContain(v.agentAddress);
+    expect((await sim.agents(main())).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
+    const [p] = await positions();
+    expect(p).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
+    expect(p!.size).toBe(a('0.01'));
+    const orders = await store.orders(USER, v.runId);
+    expect(orders).toMatchObject([{ seq: 1, actionKey: liveOrderKey(v.runId, 1), kind: 'strategy', block: 0, state: 'accepted' }]);
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toHaveLength(1);
+  });
+
+  it('#3: a manual order twice with the same sequence is one order; a run without the live-control grant refuses it typed', async () => {
+    const v = await live();
+    const order = { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' };
+    const first = await runs.manualOrder(person, v.runId, order);
+    const again = await runs.manualOrder(person, v.runId, order);
+    expect(first.order.actionKey).toBe(liveOrderKey(v.runId, 2));
+    expect(again.order.actionKey).toBe(first.order.actionKey);
+    expect(await openOrders()).toHaveLength(1);
+    expect((await refused(runs.manualOrder(person, v.runId, { ...order, price: '49000' }))).code).toBe('quant.order_reused');
+    expect((await refused(runs.manualOrder(person, v.runId, { ...order, seq: 5 }))).code).toBe('quant.order_seq_invalid');
+
+    const other = await live({ liveControl: false, subAccount: sub.subAccount });
+    const denied = await refused(runs.manualOrder(person, other.runId, { ...order, seq: 2 }));
+    expect(denied.code).toBe('quant.permission_denied');
+    expect(denied.status).toBe(403);
+  });
+
+  it('#1: Stop cancels the open order, keeps the position and reads stopped; the same Stop again changes nothing', async () => {
+    const v = await live();
+    await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
+    expect(await openOrders()).toHaveLength(1);
+    const stopped = await runs.stop(person, v.runId, { seq: 1 });
+    expect(stopped).toMatchObject({ state: 'stopped', endReason: 'user_stop', stopSeq: 1 });
+    expect(await openOrders()).toHaveLength(0);
+    expect((await positions())[0]!.size).toBe(a('0.01'));
+    const fillsBefore = (await sim.fills(sub, new Date(0))).value.length;
+    const again = await runs.stop(person, v.runId, { seq: 1 });
+    expect(again).toMatchObject({ state: 'stopped', stopSeq: 1, nextSeq: stopped.nextSeq });
+    expect((await sim.fills(sub, new Date(0))).value).toHaveLength(fillsBefore);
+    await runs.tick();
+    expect(
+      (await refused(runs.manualOrder(person, v.runId, { seq: 3, side: 'buy', type: 'market', symbol: 'BTC-PERP', size: '0.01' }))).code,
+    ).toBe('quant.run_not_running');
+    expect(await store.orders(USER, v.runId)).toHaveLength(2);
+  });
+
+  it('#1: a Stop while the venue cannot be reached refuses quant.stop_unavailable and the run stays running', async () => {
+    const v = await live();
+    venueDown = true;
+    expect((await refused(runs.stop(person, v.runId, { seq: 1 }))).code).toBe('quant.stop_unavailable');
+    venueDown = false;
+    expect((await store.find(USER, v.runId))!.state).toBe('running');
+  });
+
+  it('#2: Liquidate sends one reduce-only order that closes the position once, and the run ends flat', async () => {
+    const v = await live();
+    const out = await runs.liquidate(person, v.runId, { seq: 1 });
+    expect(out.run).toMatchObject({ state: 'flat', endReason: 'liquidated' });
+    expect(out.orders).toMatchObject([
+      { kind: 'liquidate', actionKey: liveLiquidateKey(v.runId, 2), reduceOnly: true, side: 'sell', state: 'accepted' },
+    ]);
+    expect(await positions()).toEqual([]);
+    const fills = (await sim.fills(sub, new Date(0))).value;
+    const again = await runs.liquidate(person, v.runId, { seq: 1 });
+    expect(again.run.state).toBe('flat');
+    expect((await sim.fills(sub, new Date(0))).value).toHaveLength(fills.length);
+    expect((await store.orders(USER, v.runId)).filter((o) => o.kind === 'liquidate')).toHaveLength(1);
+  });
+
+  it('#4: a dead process reads unknown, is reconciled by client order id and restarted with its state kept; spent attempts end it typed', async () => {
+    const v = await live({ restartAttempts: '1', statePolicy: 'keep' });
+    await runs.tick();
+    const ticks = (await store.find(USER, v.runId))!.strategyState.ticks;
+    expect(ticks).toBeGreaterThan(0);
+    await runs.killProcess(person, v.runId);
+    await runs.tick();
+    expect((await store.find(USER, v.runId))!.state).toBe('running');
+    clock += 1_500;
+    await runs.tick();
+    expect((await store.find(USER, v.runId))!.state).toBe('unknown');
+    await runs.tick();
+    let r = (await store.find(USER, v.runId))!;
+    expect(r).toMatchObject({ state: 'running', restarts: 1 });
+    expect(r.strategyState.ticks).toBe(ticks);
+    const log = (await store.events(USER, v.runId)).map((e) => e.kind);
+    expect(log).toEqual(expect.arrayContaining(['unknown', 'reconciled', 'restarted']));
+    expect((await store.events(USER, v.runId)).find((e) => e.kind === 'reconciled')!.detail).toBe(
+      'Reconciler read 1 order from the venue by their client order ids; 1 on record.',
+    );
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toHaveLength(1);
+
+    await runs.killProcess(person, v.runId);
+    clock += 1_500;
+    await runs.tick();
+    await runs.tick();
+    r = (await store.find(USER, v.runId))!;
+    expect(r).toMatchObject({ state: 'ended', endReason: 'attempts_exhausted', restarts: 1 });
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toHaveLength(1);
+  });
+
+  it('#4: a restart with the state policy drop starts the strategy state again', async () => {
+    const v = await live({ restartAttempts: '2', statePolicy: 'drop' });
+    await runs.tick();
+    await runs.killProcess(person, v.runId);
+    clock += 1_500;
+    await runs.tick();
+    await runs.tick();
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'running', restarts: 1, strategyState: { ticks: 0 } });
+  });
+
+  it('#5: the freeze stops the run and revokes its permission; a liquidate is refused with the freeze reason and the row stays', async () => {
+    const v = await live();
+    await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
+    freeze.frozenUsers.add(USER);
+    await runs.tick();
+    const r = (await store.find(USER, v.runId))!;
+    expect(r).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
+    expect(await openOrders()).toHaveLength(0);
+    expect((await positions())[0]!.size).toBe(a('0.01'));
+    const e = await refused(runs.liquidate(person, v.runId, { seq: 1 }));
+    expect(e.code).toBe('quant.account_frozen');
+    expect(await store.find(USER, v.runId)).toEqual(r);
+    expect((await positions())[0]!.size).toBe(a('0.01'));
+  });
+
+  it('a freeze that cannot be read places nothing and restarts nothing, logged once; once read again the run trades', async () => {
+    let v = await runs.start(person, {}, terms(), 'DE');
+    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    expect(v.state).toBe('running');
+    freeze.down = true;
+    await runs.tick();
+    clock += 1_500;
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    expect(await positions()).toEqual([]);
+    expect((await store.events(USER, v.runId)).filter((e) => e.kind === 'freeze_unread')).toHaveLength(1);
+    await runs.killProcess(person, v.runId);
+    clock += 1_500;
+    await runs.tick();
+    await runs.tick();
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'running', restarts: 0 });
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    freeze.down = false;
+    await runs.tick();
+    expect((await store.find(USER, v.runId))!.state).toBe('unknown');
+  });
+
+  it('a start below the trading level or from a region trading is refused in is refused by name and stores nothing', async () => {
+    const low = { ...person, tier: 'none' } as Principal;
+    expect((await refused(runs.start(low, {}, terms(), 'DE'))).code).toBe('quant.not_eligible');
+    expect((await refused(runs.start(person, {}, terms(), 'KP'))).code).toBe('quant.not_eligible');
+    expect(await store.listForUser(USER)).toEqual([]);
+  });
+
+  it('each pass trades on the tier identity holds now: a tier withdrawn or unreadable places nothing, logged once', async () => {
+    let v = await runs.start(person, {}, terms(), 'DE');
+    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    tier = 'none';
+    await runs.tick();
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    expect((await store.events(USER, v.runId)).filter((e) => e.kind === 'not_eligible')).toHaveLength(1);
+    tier = null;
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    expect((await store.events(USER, v.runId)).filter((e) => e.kind === 'tier_unread')).toHaveLength(1);
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'running', restarts: 0 });
+    tier = 'basic';
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toHaveLength(1);
+    expect(await positions()).toHaveLength(1);
+  });
+
+  it("a freeze while the venue is down keeps trying to cancel the run's open orders, placing nothing, until they come down", async () => {
+    const v = await live();
+    await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
+    freeze.frozenUsers.add(USER);
+    venueDown = true;
+    await runs.tick();
+    await runs.tick();
+    venueDown = false;
+    expect(await openOrders()).toHaveLength(1);
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'running', endReason: null, permission: 'active' });
+    expect((await store.events(USER, v.runId)).filter((e) => e.kind === 'freeze_cancel_pending')).toHaveLength(1);
+    expect(await store.orders(USER, v.runId)).toHaveLength(2);
+    await runs.tick();
+    expect(await openOrders()).toHaveLength(0);
+    expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
+  });
+
+  it('a frozen account starts no run, and the process-kill control is not there outside a dev or test deployment', async () => {
+    build({ TRADE_QUANT_LIVE: 'on', TRADE_QUANT_LIVE_HEARTBEAT_MS: '1000' });
+    freeze.frozenUsers.add(USER);
+    expect((await refused(runs.start(person, {}, terms(), 'DE'))).code).toBe('quant.account_frozen');
+    expect(await store.listForUser(USER)).toEqual([]);
+    freeze.frozenUsers.delete(USER);
+    const v = await live();
+    expect((await refused(runs.killProcess(person, v.runId))).code).toBe('quant.live_test_only');
+  });
+
+  it('a stopped run keeps its recorded permission while the freeze cannot be read, never read as not frozen', async () => {
+    const v = await live();
+    await runs.stop(person, v.runId, { seq: 1 });
+    freeze.frozenUsers.add(USER);
+    freeze.down = true;
+    expect((await runs.get(person, v.runId)).permission).toBe('active');
+    freeze.down = false;
+    expect((await runs.get(person, v.runId)).permission).toBe('revoked');
+  });
+
   it("J-wallet-13 #1: the freeze event stops the person's running run and revokes every permission at once, none of another's; twice is one", async () => {
     const v = await live();
     await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
@@ -319,6 +549,96 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     );
     expect((await store.find(USER, v.runId))!).toMatchObject({ state: 'signing', permission: 'signing' });
     expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(v.agentAddress);
+  });
+
+  it("another person's run answers as a missing one; the plain door refuses a run's keys", async () => {
+    const v = await live();
+    const stranger = {
+      ...person,
+      userId: '99999999-9999-4999-8999-999999999999',
+      sub: '99999999-9999-4999-8999-999999999999',
+    } as Principal;
+    expect((await refused(runs.get(stranger, v.runId))).code).toBe('quant.run_not_found');
+    expect((await refused(runs.stop(stranger, v.runId, { seq: 1 }))).code).toBe('quant.run_not_found');
+    await expect(
+      door.prepare(person, {
+        owner,
+        subAccount: sub.subAccount,
+        signer: { role: 'owner', address: owner },
+        intent: {
+          kind: 'place_order',
+          symbol: 'BTC-PERP',
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.01'),
+          price: a('50000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: liveOrderKey(v.runId, 9),
+          builderFee: null,
+        },
+      }),
+    ).rejects.toBeInstanceOf(UserVenueDoorError);
+  });
+
+  it('the run detail reads cash, positions and fills from the venue with an as-of time, matching its fills exactly', async () => {
+    const v = await live();
+    const d = await runs.get(person, v.runId);
+    expect(d.venue).not.toBeNull();
+    expect(d.venue!.asOf).toBeInstanceOf(Date);
+    const bought = d.venue!.fills.filter((f) => f.side === 'buy').reduce((s, f) => s + f.amount, ZERO);
+    expect(bought).toBe(d.venue!.positions[0]!.size);
+    expect(d.log.map((e) => e.kind)).toEqual(expect.arrayContaining(['deployed', 'started', 'strategy_order']));
+  });
+  it('J-algo-dev-11: a halted strategy places no new order and starts no run, a reduce-only exit passes, and a restore trades again', async () => {
+    const halt: HaltView = {
+      id: '99999999-9999-4999-8999-999999999911',
+      userId: USER,
+      strategyId: 'trend',
+      scope: 'one',
+      reason: 'TEST risk review',
+      haltedBy: 'operator-1',
+      haltApprover: null,
+      haltedAt: new Date(clock).toISOString(),
+    };
+    let v = await runs.start(person, {}, terms(), 'DE');
+    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    expect(v.state).toBe('running');
+    halted.set(`${USER}:trend`, halt);
+    await runs.tick();
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    const events = await store.events(USER, v.runId);
+    expect(events.filter((e) => e.kind === 'halted')).toHaveLength(1);
+    expect((await runs.list(person))[0]!.halt).toMatchObject({ reason: 'TEST risk review', scope: 'one' });
+    const manual = await refused(
+      runs.manualOrder(person, v.runId, { seq: 1, side: 'buy', type: 'market', symbol: 'BTC-PERP', size: '0.01' }),
+    );
+    expect(manual).toMatchObject({ code: 'quant.strategy_halted', status: 423 });
+    expect(manual.detail).toMatchObject({ haltReason: 'TEST risk review' });
+    const before = (await store.listForUser(USER)).length;
+    expect((await refused(runs.start(person, {}, terms(), 'DE'))).code).toBe('quant.strategy_halted');
+    expect(await store.listForUser(USER)).toHaveLength(before);
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+
+    halted.delete(`${USER}:trend`);
+    haltsDown = true;
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toEqual([]);
+    expect(
+      (await refused(runs.manualOrder(person, v.runId, { seq: 1, side: 'buy', type: 'market', symbol: 'BTC-PERP', size: '0.01' }))).code,
+    ).toBe('quant.halt_unavailable');
+    haltsDown = false;
+
+    await runs.tick();
+    expect(await store.orders(USER, v.runId)).toMatchObject([{ kind: 'strategy', block: 0, state: 'accepted' }]);
+    expect((await positions())[0]!.size).toBe(a('0.01'));
+
+    halted.set(`${USER}:trend`, halt);
+    const out = await runs.liquidate(person, v.runId, { seq: 1 });
+    expect(out.run.state).toBe('flat');
+    expect(out.orders).toMatchObject([{ kind: 'liquidate', reduceOnly: true, side: 'sell', state: 'accepted' }]);
+    expect(await positions()).toEqual([]);
   });
 
   it('#12651: after a restart, a live run counts a stored signed order with no definite answer against its cap', async () => {

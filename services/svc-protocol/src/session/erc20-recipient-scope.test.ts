@@ -57,6 +57,10 @@ describe('the liquidity router adds to and takes from only pools the session may
   const FAKE_POOL = '0x7777777777777777777777777777777777777777';
   const LIQUIDITY_CALLS = TARGET_ARG_CALLS.filter((c) => c.signature !== 'swapExactIn(address,address,uint256,uint256,address)');
 
+  it('covers add, remove and swap-and-add', () => {
+    expect(LIQUIDITY_CALLS.map((c) => c.signature.split('(')[0])).toEqual(['addLiquidity', 'removeLiquidity', 'swapAndAdd']);
+  });
+
   it.each(LIQUIDITY_CALLS)('$signature: a pool that is not a target is refused, even paying the account', ({ signature }) => {
     const recipientArg = RECIPIENT_SCOPED_CALLS.find((c) => c.signature === signature)!.recipientArg;
     const withPool = (pool: Address) => {
@@ -65,6 +69,12 @@ describe('the liquidity router adds to and takes from only pools the session may
     };
     expect(decide(withPool(FAKE_POOL), ROUTER).code).toBe('session.target_arg_not_allowed');
     expect(decide(withPool(FAKE_POOL), ROUTER, ACCOUNT, [FAKE_POOL]).allowed).toBe(true);
+  });
+
+  it('refuses creating and seeding a pool through a session at all', () => {
+    expect(
+      isOutboundTransferSelector(toFunctionSelector('createAndSeed(address,address,uint16,uint256,uint256,uint256,address,uint256)')),
+    ).toBe(true);
   });
 });
 
