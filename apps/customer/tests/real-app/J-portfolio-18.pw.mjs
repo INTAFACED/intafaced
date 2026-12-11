@@ -734,7 +734,9 @@ test(`${J} #8 opens Journal with more closed fills than one venue page returns a
   const detail = await openTrade(page, E);
   await checkFills(detail, E);
   expect(E.fills.map((f) => f.opening)).toEqual([true, false]);
-  // They see the whole list: every closed trade once, the single-fill trade among them as one row.
+  // They see the whole list: every closed trade once, the single-fill trade among them as one row. Six rows outgrow the
+  // Closed trades panel at 1440x900, so the person's screen here is a larger one.
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await openJournal(page, s, { fresh: false });
   await expect(rows).toHaveCount(trades.length, { timeout: 30_000 });
   for (const t of trades) await expect(rowOf(page, t)).toBeInViewport();
