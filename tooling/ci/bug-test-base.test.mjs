@@ -18,6 +18,7 @@ import {
   judgeNode,
   judgeVitest,
   kindOf,
+  linkTestLibs,
   linkedCandidates,
   linkQuery,
   verdict,
@@ -1274,5 +1275,56 @@ test('a later check replayed on the found commit: shown when it fails there and 
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();
+  }
+});
+
+test('a fast-check property counts as its own check only when the failure names an assertion (project-state#4693)', () => {
+  const file = '/r/services/svc-notify/src/alerts/trade-http-mark.property.test.ts';
+  const failing = (message) => [
+    { testResults: [{ name: file, assertionResults: [{ fullName: 'mark', status: 'failed', failureMessages: [message] }] }] },
+  ];
+  const head =
+    'Error: Property failed after 2 tests\n{ seed: 1588781625, path: "1:0", endOnFailure: true }\nCounterexample: ["1","0.9","1"]\nShrunk 99 time(s)\n';
+  // The real failure of #10281's property on its pre-fix code (svc-notify at 664490230a), with includeErrorInReport.
+  assert.equal(
+    judgeVitest(file, failing(`${head}Got AssertionError: expected 180n to be 190n // Object.is equality\n    at x.ts:33:41`)).state,
+    'caught',
+  );
+  // The code under test throwing inside the property is no check of the test's own.
+  assert.equal(
+    judgeVitest(file, failing(`${head}Got TypeError: Cannot read properties of undefined (reading 'split')\n    at x.ts:3:1`)).state,
+    'other-error',
+  );
+  // Without includeErrorInReport vitest's report holds no cause: not counted, and the fix is named.
+  const bare = judgeVitest(file, failing(`${head}\nHint: Enable verbose mode\n    at buildError (fast-check.js:2497:16)`));
+  assert.equal(bare.state, 'other-error');
+  assert.match(bare.why, /includeErrorInReport: true/);
+});
+
+test("linkTestLibs: a check's fast-check is linked from the found code's own store only where its package can't resolve it", () => {
+  const root = mkdtempSync(join(tmpdir(), 'link-test-libs-'));
+  try {
+    for (const v of ['4.9.0', '4.10.2'])
+      mkdirSync(join(root, 'node_modules/.pnpm', `fast-check@${v}`, 'node_modules/fast-check'), { recursive: true });
+    const write = (p, t) => {
+      mkdirSync(join(root, p, '..'), { recursive: true });
+      writeFileSync(join(root, p), t);
+    };
+    write('services/a/src/x.property.test.ts', "import fc from 'fast-check';\n");
+    write('services/b/src/y.test.ts', "import { it } from 'vitest';\n");
+    write('services/c/src/z.property.test.ts', "import * as fc from 'fast-check';\n");
+    mkdirSync(join(root, 'services/c/node_modules/fast-check'), { recursive: true });
+    const files = ['services/a/src/x.property.test.ts', 'services/b/src/y.test.ts', 'services/c/src/z.property.test.ts'];
+    const made = linkTestLibs(files, root, (f) => join(root, f.split('/').slice(0, 2).join('/')));
+    assert.deepEqual(made, ['services/a/node_modules/fast-check -> fast-check@4.10.2']);
+    // With no copy in the store nothing is linked, and the check reads as not loaded, as before.
+    rmSync(join(root, 'node_modules'), { recursive: true });
+    rmSync(join(root, 'services/a/node_modules'), { recursive: true });
+    assert.deepEqual(
+      linkTestLibs(files, root, (f) => join(root, f.split('/').slice(0, 2).join('/'))),
+      [],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

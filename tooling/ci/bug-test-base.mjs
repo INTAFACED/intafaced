@@ -118,6 +118,8 @@ export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
 // throwing, judged as a thrown error is.
 const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
 const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
+// fast-check's failure of a property (fc.assert), its counterexample and shrinking below it.
+const PROPERTY_FAILED = /^Error: Property failed after \d+ tests?$/;
 /** The compiler's words for an import the base does not have: no such module, no such export. */
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
@@ -227,13 +229,18 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
-/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
+/**
+ * A vitest failure message that is the test's own check: an assertion, a query, a `rejects`/`resolves` matcher, or a
+ * fast-check property whose counterexample failed one of those (`Got AssertionError: ...`, which fast-check writes only
+ * when the property is run with `{ includeErrorInReport: true }`: vitest's report drops the error's `cause`).
+ */
 export function ownVitestCheck(message) {
   const lines = String(message ?? '')
     .split('\n')
     .filter((l) => l.trim() !== '');
   const first = lines[0]?.trim() ?? '';
   if (OWN_CHECK.test(first)) return true;
+  if (PROPERTY_FAILED.test(first)) return lines.some((l) => /^Got (?:AssertionError|TestingLibraryElementError)\b/.test(l.trim()));
   const frame = lines.find((l) => /^\s*at /.test(l));
   return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
 }
@@ -252,8 +259,14 @@ export function judgeVitest(absFile, reports) {
     return { state: 'caught', test: caught.fullName, why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
-  if (failed.length)
-    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(failed[0].failureMessages?.[0]) || 'failed'}` };
+  if (failed.length) {
+    const message = String(failed[0].failureMessages?.[0] ?? '');
+    const hint =
+      PROPERTY_FAILED.test(firstLine(message)) && !/^\s*Got /m.test(message)
+        ? '; run its fc.assert with { includeErrorInReport: true } so the failure names its assertion'
+        : '';
+    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(message) || 'failed'}${hint}` };
+  }
   if (fileError) return { state: 'other-error', why: fileError };
   if (!tests.some((t) => t.status === 'passed')) return { state: 'no-tests', why: 'every test in it was skipped' };
   const passed = tests.filter((t) => t.status === 'passed').map((t) => t.fullName);
