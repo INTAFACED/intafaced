@@ -1,4 +1,3 @@
-// volt-room: /token/governance/:proposalId
 import type { ReactNode } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TOKEN_GET_PROPOSAL } from '@intafaced/contracts/token-procedures';

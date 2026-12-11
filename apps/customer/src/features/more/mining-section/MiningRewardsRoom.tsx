@@ -1,4 +1,3 @@
-// volt-room: /mining/rewards
 import { Button } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';

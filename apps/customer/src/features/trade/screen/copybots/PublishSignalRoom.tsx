@@ -1,4 +1,3 @@
-// volt-room: /trade/bots/signals/publish
 import { useState } from 'react';
 import { Button, Field, Radio, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, Tabs, type RoomState } from '@intafaced/ui/lit/templates';

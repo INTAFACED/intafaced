@@ -1,4 +1,3 @@
-// volt-room: /chain/validators/:validatorId
 import { Button } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';

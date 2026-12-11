@@ -1,4 +1,3 @@
-// volt-room: /blueprint
 import { useRef, useState } from 'react';
 import { Button, Checkbox, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';

@@ -1,4 +1,3 @@
-// volt-room: /support/guest/verify
 import { useState } from 'react';
 import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';

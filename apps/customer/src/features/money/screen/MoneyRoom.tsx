@@ -1,4 +1,3 @@
-// volt-room: /money
 import type { ReactNode } from 'react';
 import { PageColumn, PageGrid } from '@intafaced/ui/lit';
 import { OverviewTemplate, type OverviewProps } from '@intafaced/ui/lit/templates';

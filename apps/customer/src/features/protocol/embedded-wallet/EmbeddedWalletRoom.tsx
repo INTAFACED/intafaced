@@ -1,4 +1,3 @@
-// volt-room: /wallet/embedded
 import { useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';

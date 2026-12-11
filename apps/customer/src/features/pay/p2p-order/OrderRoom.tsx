@@ -1,4 +1,3 @@
-// volt-room: /uc/order
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import { useState, type ReactNode } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';

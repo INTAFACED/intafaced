@@ -1,4 +1,3 @@
-// volt-room: /agents
 import { useState } from 'react';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { agentConnectCopy } from '../agent-connect-copy';

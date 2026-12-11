@@ -1,4 +1,3 @@
-// volt-room: /trade/spot/:pair
 import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './exchange-desk.css';

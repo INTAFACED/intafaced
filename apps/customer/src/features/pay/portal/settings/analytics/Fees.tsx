@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics/fees
-// volt-room: portal:analytics-fees
 import type { ReactNode } from 'react';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { reason } from '../../chrome/copy';
