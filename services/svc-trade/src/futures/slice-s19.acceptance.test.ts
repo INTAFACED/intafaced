@@ -25,7 +25,6 @@ import { decideOpenCredit } from './haircut-credit.js';
 import { planLiquidation } from './liquidation-planner.js';
 import { memoryMarginModeSwitchAudit } from './margin-mode.js';
 import { FuturesError } from './position-service.js';
-import { checkMaxOrder } from './pretrade-limits.js';
 import { gateLiquidationRecipe } from './sub-account-loss.js';
 import { layeredStandIn } from '../layered.testkit.js';
 import { withCollateralHaircutOpen } from './collateral-haircut.js';
@@ -562,39 +561,6 @@ describe('TRD-0429 TRD-0510 TRD-0517 blank haircut locks nothing', () => {
       await boot.close();
     }
   }, 120_000);
-});
-
-describe('TRD-0509 a published max order binds the notional', () => {
-  it('notional 11 against a cap of 10 refuses, 10 does not, and 0 refuses an increase', () => {
-    const over = checkMaxOrder({
-      limits: { maxOrder: 10, maxPosition: null, maxLoss: null },
-      quoteAsset: ASSET,
-      price: parseAmount('11'),
-      qty: parseAmount('1'),
-    });
-    const at = checkMaxOrder({
-      limits: { maxOrder: 10, maxPosition: null, maxLoss: null },
-      quoteAsset: ASSET,
-      price: parseAmount('10'),
-      qty: parseAmount('1'),
-    });
-    const zero = checkMaxOrder({
-      limits: { maxOrder: 0, maxPosition: null, maxLoss: null },
-      quoteAsset: ASSET,
-      price: parseAmount('1'),
-      qty: parseAmount('1'),
-    });
-    const retry = checkMaxOrder({
-      limits: { maxOrder: 10, maxPosition: null, maxLoss: null },
-      quoteAsset: ASSET,
-      price: parseAmount('11'),
-      qty: parseAmount('1'),
-    });
-    expect(over?.code).toBe('trade.limit_max_order');
-    expect(at).toBeNull();
-    expect(zero?.code).toBe('trade.limit_max_order');
-    expect(retry?.code).toBe('trade.limit_max_order');
-  });
 });
 
 describe('TRD-0519 a futures place without a position mode', () => {

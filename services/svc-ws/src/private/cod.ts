@@ -577,14 +577,12 @@ export class CodController {
     }
     try {
       seat.send(frame);
-    } catch {
-    }
+    } catch {}
     for (const send of this.#listeners.get(lease.userId) ?? []) {
       if (send === seat.send) continue;
       try {
         send(frame);
-      } catch {
-      }
+      } catch {}
     }
   }
 }

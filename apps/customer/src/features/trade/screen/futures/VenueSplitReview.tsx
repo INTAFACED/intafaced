@@ -23,7 +23,15 @@ import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-l
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
-import type { CountedDailyLoss } from '../../risk/daily-loss-source';
+import { CooldownRefused } from '../../risk/CooldownParts';
+import {
+  coolDownRefusal,
+  tradeLimitRefusal,
+  type CoolDownView,
+  type CountedDailyLoss,
+  type TradeLimitView,
+} from '../../risk/daily-loss-source';
+import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
 
 export interface SplitReviewData {
@@ -45,6 +53,8 @@ export function VenueSplitReview({
   result,
   checklist,
   dailyLoss,
+  coolDown = null,
+  tradeLimit = null,
   onConfirm,
   onClose,
 }: {
@@ -58,6 +68,8 @@ export function VenueSplitReview({
   result: ActionResult | null;
   checklist: Checklist;
   dailyLoss: CountedDailyLoss | null;
+  coolDown?: CoolDownView | null;
+  tradeLimit?: TradeLimitView | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -92,6 +104,8 @@ export function VenueSplitReview({
     tier: data.tier,
     leverageBps: perp?.leverageBps ?? null,
     dailyLoss,
+    coolDown,
+    tradeLimit,
   });
   const band = market.priceBand?.known ? market.priceBand.value : null;
 
@@ -242,6 +256,10 @@ export function VenueSplitReview({
         </Button>
         <OutcomeLine result={result} owner={owner} />
         {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
+        {result?.kind === 'refused' && coolDownRefusal(result.code) ? <CooldownRefused view={coolDown} code={result.code ?? ''} /> : null}
+        {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
+          <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
+        ) : null}
       </div>
     </Sheet>
   );

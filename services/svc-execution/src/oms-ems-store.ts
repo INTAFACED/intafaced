@@ -2,13 +2,7 @@ import type { OmsVenueExecution as VenueExecution } from './oms-trade-submit.js'
 import type { ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import type { Amount } from '@intafaced/ledger-client';
 
-export type EmsOrderState =
-  | 'ACKNOWLEDGED'
-  | 'REJECTED'
-  | 'UNWIRED'
-  | 'SUBMIT_UNKNOWN'
-  | 'OUTCOME_UNKNOWN'
-  | 'CANCELED';
+export type EmsOrderState = 'ACKNOWLEDGED' | 'REJECTED' | 'UNWIRED' | 'SUBMIT_UNKNOWN' | 'OUTCOME_UNKNOWN' | 'CANCELED';
 
 export type EmsOrderAck = {
   readonly clientOrderId: string;
@@ -30,7 +24,6 @@ export type EmsOrderAck = {
   readonly recordedAtMs: number;
 };
 
-/** EMS evidence may intentionally have no VenueExecution for unknown/unwired children. */
 export type EmsOrderEvidence = Omit<EmsOrderAck, 'execution'> & { readonly execution: VenueExecution | null };
 
 export type EmsListFilter = {

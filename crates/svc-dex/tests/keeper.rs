@@ -1,14 +1,3 @@
-//! The price-trigger keeper (`order/keeper.rs`, `order/trigger.rs`), carried from
-//! `services/svc-dex/src/order/trigger-order.test.ts` (D-limit-dca-02, VLT-5): every case that runs the keeper tick, the
-//! reconcile of a stored hash, the uncertain send (`unknown`, a blank `sent` hash, a throw after the hash is noted) that
-//! must never open a second round, the attempt log, and the idempotent create. Orders are signed by a REAL wallet over
-//! the order domain (tests/wallet, a fixed key), so `createTrigger` stores them as it would in production; the fill and
-//! price ports are scripts with the TypeScript's `ScriptFill`/`ScriptPrice` switches.
-//!
-//! Not carried, because the Rust port has no such path: `a thrown prepare leaves the take reserved until the fill is
-//! terminal` (the Rust `PricePort::read` returns a `PriceRead` and cannot throw). Carried with one change: `does not
-//! start a second tick while one is sending` — the Rust tick holds the book's lock, so a second tick waits for the first
-//! instead of answering `started: false`; what it protects (no second send while one is in flight) is asserted.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

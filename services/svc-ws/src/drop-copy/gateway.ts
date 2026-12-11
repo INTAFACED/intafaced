@@ -52,8 +52,7 @@ function closeUnauthorized(socket: WebSocket): void {
   } catch {
     try {
       socket.terminate();
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -158,8 +157,7 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
         log.warn({ err: String(err) }, 'ws-drop-copy: unreadable upgrade URL');
         try {
           reject(socket, 400, 'Bad Request');
-        } catch {
-        }
+        } catch {}
         return;
       }
       if (url.pathname !== DROP_COPY_STREAM_PATH) return;
@@ -270,8 +268,7 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
             if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) {
               try {
                 ws.terminate();
-              } catch {
-              }
+              } catch {}
             }
             return;
           }
@@ -301,8 +298,7 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
         log.warn({ err: String(err) }, 'ws-drop-copy: upgrade failed');
         try {
           reject(socket, 500, 'Internal Server Error');
-        } catch {
-        }
+        } catch {}
       }
     })();
   };
@@ -397,8 +393,7 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
         seats.get(client)?.lease.dispose();
         try {
           client.close(CLOSE_GOING_AWAY, closeReason(copy));
-        } catch {
-        }
+        } catch {}
       }
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },

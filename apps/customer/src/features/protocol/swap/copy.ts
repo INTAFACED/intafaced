@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** Authored copy for the /dex swap form. English only for now. Names no wallet, router or partner brand. */
 const en = {
   formTitle: 'Swap',
   formNote:

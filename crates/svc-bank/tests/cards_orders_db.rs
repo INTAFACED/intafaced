@@ -1,22 +1,3 @@
-//! Slice `cards`' card room (J-bank-13: `cards.catalogue`, `acceptTerms`, `order`, `delivery`, `updateShipping`, the
-//! stand-in printer's `/internal/jobs/card-sim/shipment` and a replacement's delivery) against the Rust door on a real
-//! Postgres. Ports the checks of `cards/card-orders.money.test.ts` that fall on these calls, each test named after the
-//! TypeScript test's words. A call on `CardOrderService` enters through the door that serves it (the router's call, or
-//! the job door for `recordShipment`), as the journey does.
-//!
-//! Not ported, with the reason:
-//! - "holds a single-use card's one use from approval, closes it after the capture, and declines what follows" and
-//!   "frees a single-use card's use when its only hold is reversed whole": every check is `authorize`, `capture` or
-//!   `reverse`, slice `card-ops`'. Only the order's half is held here (the card is issued with its one use).
-//! - From "keeps a physical card inactive until it is activated": the two `authorize` checks (`card-ops`).
-//! - From "on a lost report closes the card once, reverses its open hold once": the hold and its reversal (`card-ops`;
-//!   a card with no open hold, as here, needs nothing from it) and the ledger's balance.
-//! - "gives every same-id replace call at once the one replacement card": `cards.replace` is `core`'s, ported in
-//!   `cards_core_db.rs`.
-//!
-//! The checks past the TypeScript's (the job door's signature, shape and programme; a delivery read by another person;
-//! the router's own refusals) are named for what they hold. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

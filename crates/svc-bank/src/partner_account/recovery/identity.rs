@@ -1,12 +1,3 @@
-//! svc-identity's recovery claim doors as svc-bank asks them (`recovery/identity-recovery.ts`):
-//!
-//! - `GET /internal/recovery-claims/estates/:heirUserId`: the accounts this person may claim.
-//! - `POST /internal/recovery-claims/verify`: whether these signatures claim this account for this heir now. A refusal is an
-//!   answer, not a failure.
-//!
-//! A transport error, a timeout, a non-2xx or an unreadable body is `bank.recovery_unavailable`: nothing is opened or
-//! swept. No `IDENTITY_URL` is the same refusal, never "claimable".
-
 use service_kit::http::{Fetch, HttpRequest, TIMED_OUT};
 use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
@@ -30,9 +21,7 @@ pub enum Verdict {
 }
 
 pub trait IdentityRecovery: Send + Sync {
-    /// The accounts `heir` may claim now, or `bank.recovery_unavailable`.
     fn estates(&self, heir: &str) -> Result<Vec<Estate>, Refusal>;
-    /// Identity's verdict on `request` (`{ userId, heirUserId, claimId, signatures }`), or `bank.recovery_unavailable`.
     fn verify(&self, request: &Json) -> Result<Verdict, Refusal>;
 }
 
@@ -43,7 +32,6 @@ fn unavailable(why: &str) -> Refusal {
     )
 }
 
-/// `unconfiguredIdentityRecovery`: no `IDENTITY_URL`, so every ask refuses.
 pub struct Unconfigured;
 
 impl IdentityRecovery for Unconfigured {
@@ -171,7 +159,6 @@ pub fn encode_uri_component(s: &str) -> String {
 
 const FETCH_MS: u64 = 3_000;
 
-/// `createIdentityRecovery(IDENTITY_URL, ...)`, signed as svc-bank for svc-identity.
 pub struct HttpIdentity {
     pub base: String,
     pub signer: CallSigner,
@@ -183,7 +170,6 @@ impl HttpIdentity {
         format!("{}{path}", self.base.trim_end_matches('/'))
     }
 
-    /// `ask`: the reply's body as JSON, or why identity is unavailable.
     fn ask(&self, req: &HttpRequest) -> Result<Json, Refusal> {
         let res = self.fetch.fetch(req).map_err(|e| {
             let name = if e.message == TIMED_OUT {

@@ -32,9 +32,7 @@ export function buildDraft(request: OrderRequest, clientOrderId: string): Draft 
 export const newClientOrderId = () => `buy:${crypto.randomUUID()}`;
 
 export type PreviewOutcome =
-  | { kind: 'ok'; preview: Preview }
-  | { kind: 'refused'; copy: RefusalCopy; code: string | null }
-  | { kind: 'failed' };
+  { kind: 'ok'; preview: Preview } | { kind: 'refused'; copy: RefusalCopy; code: string | null } | { kind: 'failed' };
 
 export async function previewOrder(
   api: TradeApi,
@@ -135,7 +133,7 @@ export async function fetchFills(api: TradeApi, order: Order, pauseMs = 350): Pr
   return null;
 }
 
-export function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
+function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
   const filled = dec(order.filled);
   if (filled === null) return false;
   let sum = 0n;

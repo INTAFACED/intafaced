@@ -72,7 +72,7 @@ const MISREAD: Record<string, string> = {
   '7': 't',
 };
 
-export function handleSkeleton(handle: string): string {
+function handleSkeleton(handle: string): string {
   return [...handle.toLowerCase().replace(/^@/, '').replace(/_/g, '').replace(/rn/g, 'm').replace(/vv/g, 'w')]
     .map((char) => MISREAD[char] ?? char)
     .join('');
@@ -153,6 +153,5 @@ export function rememberRecipient(userId: string, recipientId: string, storage: 
     const id = recipientId.toLowerCase();
     const known = (readRecipients(userId, storage) ?? []).filter((entry) => entry !== id);
     storage?.setItem(memoryKey(userId), JSON.stringify([id, ...known].slice(0, MEMORY_LIMIT)));
-  } catch {
-  }
+  } catch {}
 }

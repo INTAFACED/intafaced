@@ -75,12 +75,7 @@ function toAccountTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-export function createApiKeyAccountRouter(
-  sql: Sql,
-  minter: AccountExchanger,
-  gate: ApiKeyFactorGate,
-  portfolioKeyCap: number | null,
-) {
+export function createApiKeyAccountRouter(sql: Sql, minter: AccountExchanger, gate: ApiKeyFactorGate, portfolioKeyCap: number | null) {
   return router({
     bindApiKeyAccount: scopedProcedure('identity:write')
       .input(z.object({ keyId: z.string().guid(), accountId: z.string().guid() }))

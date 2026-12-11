@@ -2,11 +2,6 @@ export const TRADE_ERRORS_PATH = '/developers/errors' as const;
 
 export type TradeErrorCause = 'fields' | 'tag' | 'posting_frozen' | 'settlement_pending';
 
-/**
- * How a client should treat an error, the same scale for every catalogue (J-cex-spot-15 #2): `error`, the request
- * fails as sent and must change; `temporary`, the same request may succeed later; `uncertain`, the outcome is not
- * known, so read the state before sending again.
- */
 export const ERROR_SEVERITIES = ['error', 'temporary', 'uncertain'] as const;
 export type ErrorSeverity = (typeof ERROR_SEVERITIES)[number];
 

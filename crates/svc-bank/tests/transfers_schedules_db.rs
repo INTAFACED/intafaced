@@ -1,14 +1,3 @@
-//! Slice `transfers`'s moves and standing orders against the Rust door on a real Postgres. Ports the checks of the
-//! TypeScript's `transfers/schedule-edit.db.test.ts`, `schedule-retry-id.test.ts`, `transfer-message.db.test.ts` (the
-//! note's own row), `rejected-omits-ledger-tx.db.test.ts`, and `bank-service.test.ts`'s one-off transfers, scheduled
-//! transfers, pause and resume, the ownership refusals and the stranger's-space oracle, each test named after the
-//! TypeScript test's words. Every call enters through the door, as the TypeScript's router tests do; a service-level
-//! TypeScript call is the door call that reaches it, and the runner is `ops.runDueTransfers` signed as svc-bank (or the
-//! job door). The one knob the door does not take, a pass's catch-up bound, is driven through `schedules::run_due`.
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does: one credit leg on the payer, one debit leg on
-//! the payee, once per key, refused `ledger.insufficient_funds` when the payer holds too little. Without
-//! `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -79,9 +68,6 @@ fn at(iso: &str) -> i64 {
 fn set_now(ms: i64) {
     CLOCK.with(|n| n.set(ms));
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's reads, the directory, the freeze.
 
 type Acct = (String, String, String, String);
 
@@ -298,7 +284,6 @@ impl Ledger for Book {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
 
@@ -374,7 +359,6 @@ struct Bank {
     owner: Owner,
 }
 
-/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
     partner_wiring_at("on")
 }
@@ -1005,7 +989,6 @@ fn keeps_one_note_for_transfers_create_and_refuses_another_note_or_a_late_one_on
         ("CONFLICT", "bank.transfer_message_conflict")
     );
     assert_ne!(text(&bare, "ledgerTxId"), text(&posted, "ledgerTxId"));
-    // The custodial path: a ledger transaction, and no partner move.
     assert_eq!(text(&posted, "partnerMove"), "null");
     assert_eq!(
         b.count("SELECT count(*) FROM bank.transfer_messages WHERE note = 'for lunch'"),

@@ -940,13 +940,6 @@ export function createIdentityRouter(
     accruals?: AccrualStore;
     accrualTierLaw?: AccrualTierLaw;
     programmeDepth?: number;
-    /**
-     * Slice C payout rail. Narrow on purpose — `post` is the only capability an
-     * affiliate payout needs, and a wider handle here would let this service
-     * read or reconcile balances it has no business touching (§0.6).
-     *
-     * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
-     */
     ledger?: AffiliatePayoutLedger;
     kycDocs?: KycDocumentVault;
     bindKycProviderRef?: (input: BindProviderRefInput) => Promise<BindProviderRefResult>;
@@ -1394,13 +1387,6 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      /**
-       * What the sign-up page tells a person before they type a password (J-identity-01 #2): whether the owner's
-       * breached-password list is set. `unset` means new passwords are not screened, and the page says so.
-       * Public on purpose: the step's row (docs/roadmap/journeys.json) has the signed-out /register page say when the list
-       * is not set, and product law has a page name a blank setting rather than hide it. It tells nothing about any
-       * account, and a person typing a password is owed it; it says only on or unset, never the list or its size.
-       */
       signUpPasswordScreening: mountRecord(
         IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
         () => ({ breachedList: breachedPasswordScreening() }),
@@ -2117,22 +2103,6 @@ export function createIdentityRouter(
       ),
     }),
 
-    /**
-     * KYC (§4.1 `kyc.start / kyc.webhook / kyc.status`).
-     *
-     * WHAT THIS GATES, AND WHAT IT DOES NOT. §22 — zero-KYC follows custody.
-     * These procedures exist for the CUSTODIAL side: the ledger holds the asset,
-     * so the jurisdiction matrix applies to it. Nothing here gates a
-     * non-custodial surface, and nothing here should ever be made to: a Protocol
-     * Plane module is `custodial: false`, `checkAccess` returns
-     * `allowed.permissionless` for it before any tier is read, and that
-     * short-circuit is the law as code (`packages/config/src/jurisdiction.ts`).
-     *
-     * There is no provider integration here on purpose. Approval is an OPERATOR
-     * ACTION against `kyc_records` — a human decides, and the row records which
-     * human. A provider webhook can be added later as one more way to move a
-     * record from `pending`, without changing what approval means.
-     */
     kyc: router({
       levels: createKycLevelsRouter({
         kycTier: (userId) => auth.kycTier(userId),

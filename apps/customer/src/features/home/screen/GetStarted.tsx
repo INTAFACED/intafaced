@@ -80,15 +80,7 @@ function Row({ step }: { step: Step }) {
   );
 }
 
-export function GetStarted({
-  steps,
-  onHide,
-  main = false,
-}: {
-  steps: Step[];
-  onHide: () => void;
-  main?: boolean;
-}) {
+export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onHide: () => void; main?: boolean }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const count = progress(steps);

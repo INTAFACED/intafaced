@@ -43,6 +43,5 @@ export async function shutdownIndexer(deps: {
 function logFailure(deps: { logError: (err: unknown, message: string) => void }, err: unknown, message: string): void {
   try {
     deps.logError(err, message);
-  } catch {
-  }
+  } catch {}
 }

@@ -8,16 +8,6 @@ export const DEV_CHAIN_ID = 31337;
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 
-/**
- * One of anvil's ten pre-funded accounts.
- *
- * Test files take DIFFERENT indices on purpose. Vitest runs files in parallel
- * workers, each deploys its own venue, and a shared deployer means two workers
- * racing the same nonce — which surfaces as `nonce too low` in whichever one
- * loses, intermittently, on a chain that is behaving perfectly. svc-protocol
- * reserves index 0 for its deploy script and uses low indices in its suites, so
- * this service starts at 5 to stay clear of it.
- */
 function devAccount(index = 5): HDAccount {
   return mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex: index });
 }

@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for a contract's page (/protocol/contracts/:address, D-explorer-06): its source status, its proxy and the
- * Read and Write tabs. English only for now; other languages fall back to it.
- */
 const en = {
   pageTitle: 'Contract {address}',
   notFoundTitle: 'Not a contract address',

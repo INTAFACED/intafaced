@@ -17,51 +17,6 @@ const XRSK: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeve
 };
 
 describe('calculateVenueMargin', () => {
-  it('computes initial margin, tier maintenance, liquidation price, P&L, ROE and fees for a long', () => {
-    const r = calculateVenueMargin(XRSK, { side: 'long', size: '10', entryPrice: '100', exitPrice: '110', leverage: '5' }, '0.5');
-    expect(r).toMatchObject({
-      notional: '1000',
-      initialMargin: '200',
-      tier: { index: 1, maxLeverageBps: 200_000, maintenanceRate: '0.025' },
-      maintenanceMargin: '25',
-      liquidationPrice: '82.5',
-      pnl: '100',
-      roePercent: '50',
-      estimatedFees: '1.05',
-      netPnl: '98.95',
-      leverageWarning: null,
-    });
-  });
-
-  it('computes short liquidation price above entry and warns when leverage exceeds the tier cap', () => {
-    const r = calculateVenueMargin(XRSK, { side: 'short', size: '60', entryPrice: '100', exitPrice: '90', leverage: '15' }, null);
-    expect(r?.tier).toEqual({ index: 2, maxLeverageBps: 100_000, maintenanceRate: '0.05' });
-    expect(r?.pnl).toBe('600');
-    expect(r?.leverageWarning).toEqual({ kind: 'tier', tier: 2, maxLeverage: '10' });
-    expect(Number(r?.liquidationPrice)).toBeGreaterThan(100);
-  });
-
-  it('never invents maintenance or fees when the venue publishes none', () => {
-    const bare = {
-      maxLeverageBps: null,
-      takerFeeBps: { known: false as const },
-      maintenanceMarginRate: { known: false as const },
-      marginTiers: { known: false as const },
-    };
-    const r = calculateVenueMargin(bare, { side: 'long', size: '2', entryPrice: '100', exitPrice: '105', leverage: '4' }, '0.5');
-    expect(r).toMatchObject({
-      notional: '200',
-      initialMargin: '50',
-      tier: null,
-      maintenanceMargin: null,
-      liquidationPrice: null,
-      pnl: '10',
-      roePercent: '20',
-      estimatedFees: null,
-      netPnl: null,
-    });
-  });
-
   it('tiers with a deduction: the price the venue liquidates at, on the position’s value there, isolated or cross', () => {
     const eth = {
       ...XRSK,

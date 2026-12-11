@@ -353,8 +353,7 @@ export class TradeHub {
     this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
-    } catch {
-    }
+    } catch {}
     this.#forgetIdleMarket(sub.marketId);
   }
 

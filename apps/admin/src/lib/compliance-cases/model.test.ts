@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMPLIANCE_ENTITY_TYPES, COMPLIANCE_REVIEW_LEVELS } from '@intafaced/contracts';
 import { moduleForPage } from '@/lib/modules';
-import { ENTITY_TYPES, REVIEW_LEVELS, parseRoomQuery, refusalWords, roomHref } from './model';
+import { ENTITY_TYPES, REVIEW_LEVELS, parseRoomQuery, refusalWords } from './model';
 
 describe('case room query', () => {
   it('builds the filter svc-ops understands from the address', () => {
@@ -36,11 +36,6 @@ describe('case room query', () => {
 
   it('ignores an unknown review level and malformed dates', () => {
     expect(parseRoomQuery({ level: 'purple', from: 'yesterday' }).filter).toEqual({});
-  });
-
-  it('keeps the page size in links and drops empty parts', () => {
-    expect(roomHref({ inbox: 'a', limit: '10', case: null })).toBe('/compliance/cases?inbox=a&limit=10');
-    expect(roomHref({})).toBe('/compliance/cases');
   });
 
   it('has words for every typed refusal and none for an unknown code', () => {

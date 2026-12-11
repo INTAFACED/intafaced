@@ -128,7 +128,6 @@ fn unbound(service: &str, secret: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// The edge's forwarded principal for the replay's operator, signed with `secret`.
 fn edge_principal(scopes: &[&str], mfa: bool, secret: &str) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(OPERATOR)),
@@ -226,8 +225,6 @@ fn door(setup: &str) -> MatchingDoor {
             edge_secret: (setup == "set").then(|| EDGE_SECRET.to_owned()),
             edge_key: None,
             clock: now_ms,
-            // `blank`: approvals unwired and nobody on the operator list; `set`: an approval that always consumes,
-            // asked by the operator and approved by the second, both listed.
             approvals: if setup == "set" {
                 Box::new(Stub {
                     approver_id: CONFIRM.to_owned(),

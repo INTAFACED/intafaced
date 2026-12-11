@@ -1,5 +1,5 @@
 {
-  "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
+  "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job; for Rust p99, svc-dex's whole-mix p99 in microseconds on main's bench, its Rust p99 job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
   "numbers": {
     "comment lines": {
       "max": 24262,
@@ -18,8 +18,12 @@
       "room": 300
     },
     "wire bytes": {
-      "max": 437010,
+      "max": 436884,
       "room": 10000
+    },
+    "Rust p99": {
+      "max": 900,
+      "room": 465
     },
     "markdown lines": {
       "max": 4044,

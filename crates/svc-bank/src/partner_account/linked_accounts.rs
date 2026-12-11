@@ -1,13 +1,3 @@
-//! `linkedAccounts.list/link/remove` (`linked-accounts/`): the customer's own accounts at other banks, to pay in from
-//! and to cash out to (`LinkedAccountService`).
-//!
-//! A linked account is kept as the customer typed it and starts `unverified`; only the banking partner's signed call
-//! verifies it (`verify`, reached through the cash-out part's job door). The IBAN is the business key: one active link
-//! per customer and IBAN. Removing keeps the row with `removed_at`. Two owner values apply, read from the environment
-//! and never invented: `BANK_ADDRESS_BOOK_CAP` (blank refuses `bank.address_book_cap_unset`) and
-//! `BANK_OFFRAMP_COOLING_HOURS` (blank lists the account with `bank.offramp_cooling_unset` and no end time). Nothing
-//! here moves value or holds an amount.
-
 use std::collections::BTreeMap;
 
 use postgres::IsolationLevel;

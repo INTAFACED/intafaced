@@ -71,6 +71,8 @@ export const mockState: {
 vi.mock('../../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 
 vi.mock('../../../venue/shared-read', async (original) => ({

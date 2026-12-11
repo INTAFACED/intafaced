@@ -255,10 +255,7 @@ export const mailOutbox = identity.table(
     failedSends: integer('failed_sends').notNull().default(0),
     nextAttemptAt: tstz('next_attempt_at'),
   },
-  (t) => [
-    index('mail_outbox_pending_idx').on(t.createdAt),
-    uniqueIndex('mail_outbox_dedupe_key_uq').on(t.dedupeKey),
-  ],
+  (t) => [index('mail_outbox_pending_idx').on(t.createdAt), uniqueIndex('mail_outbox_dedupe_key_uq').on(t.dedupeKey)],
 );
 
 export const passwordResetProofs = identity.table(
@@ -384,10 +381,6 @@ export const subAccounts = identity.table(
   (t) => [index('sub_accounts_parent_idx').on(t.parentUserId), index('sub_accounts_parent_revoked_idx').on(t.parentUserId, t.revoked)],
 );
 
-/**
- * Drop 0 tease waitlist — email capture + FIFO referral queue.
- * Not the affiliate tree (`referral_edges`). No rewards column on purpose.
- */
 export const waitlistEntries = identity.table(
   'waitlist_entries',
   {
@@ -563,10 +556,6 @@ export const customerDetailEvents = identity.table('customer_detail_events', {
   createdAt: tstz('created_at').notNull().defaultNow(),
 });
 
-/**
- * A customer's temporary override of one rail's limit figures for one asset (J-ops-console-04 #12), one row per rail and
- * asset, replaced on each set. The base limits stay with the service that enforces them; the migration owns the CHECKs.
- */
 export const accountLimitOverrides = identity.table(
   'account_limit_overrides',
   {

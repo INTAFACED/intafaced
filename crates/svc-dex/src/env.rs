@@ -1,8 +1,3 @@
-//! svc-dex's environment (`env.ts`): `baseEnvSchema`, `httpEnvSchema`, `otelEnvSchema` and `edgeEnvSchema` (the kit's
-//! slices), merged with svc-dex's own fields. No `DATABASE_URL` and no `INTERNAL_SERVICE_SECRET`, deliberately: the
-//! Protocol Plane holds no balance of ours. Blank owner values stay blank and refuse by name where used; a malformed one
-//! refuses to boot. Every problem is listed at once.
-
 use std::collections::BTreeMap;
 
 use service_kit::env::{EnvError, Fields, ServiceName, coerce_int, url_field};

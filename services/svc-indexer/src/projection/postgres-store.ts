@@ -62,22 +62,6 @@ const EXPLORER_COLS =
   'b.height, b.hash, f.gas_consumed::text AS gas_consumed, f.gas_limit::text AS gas_limit, f.base_fee_per_gas::text AS base_fee_per_gas, f.miner, f.tx_count, f.size, b.block_time, b.status';
 const EXPLORER_FROM = 'FROM explorer_block_facts f JOIN blocks b ON b.chain_id = f.chain_id AND b.hash = f.hash';
 
-/**
- * Postgres-backed `ProjectionStore`.
- *
- * Table names are UNQUALIFIED on purpose. `createDb` sets `search_path` to the
- * service's own schema (§2 — a service sees only its own tables, enforced by
- * the role's grants), and the test harness sets it to a throwaway schema built
- * from these same migrations. Qualifying them would make the production SQL
- * untestable in isolation, which is how a schema and the code that reads it
- * drift apart.
- *
- * Numeric columns come back from `postgres` as decimal strings and `bigint`
- * columns as strings too. Both are converted at the edge of this file: money
- * through `parseAmount` into scaled bigint, heights through `Number` (a block
- * height is a small integer and stays one). Nothing downstream ever sees a
- * numeric that has been through a float.
- */
 export class PostgresProjectionStore implements ProjectionStore {
   constructor(
     private readonly sql: Sql,

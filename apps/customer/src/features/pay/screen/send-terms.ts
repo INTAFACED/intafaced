@@ -18,11 +18,7 @@ export type SendQuote = {
 };
 
 export type SendTerms =
-  | { kind: 'idle' }
-  | { kind: 'checking' }
-  | { kind: 'ready'; quote: SendQuote }
-  | { kind: 'unset' }
-  | { kind: 'unavailable' };
+  { kind: 'idle' } | { kind: 'checking' } | { kind: 'ready'; quote: SendQuote } | { kind: 'unset' } | { kind: 'unavailable' };
 
 export type TermsVerdict =
   | { kind: 'none' }

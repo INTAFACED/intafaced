@@ -111,7 +111,6 @@ function LeadTrades({ api }: { api: RoomApi }) {
           : s === 'Close only'
             ? t('Close only')
             : t('Stopped');
-  const status = (s: string) => (s === 'loading' ? 'loading' : s === 'error' ? 'error' : 'ready');
   const counts = trades.data?.counts;
 
   return (
@@ -135,7 +134,7 @@ function LeadTrades({ api }: { api: RoomApi }) {
               columns={columns}
               rows={trades.data?.[which] ?? []}
               getRowId={(r) => r.orderId}
-              status={status(trades.status)}
+              status={trades.status}
               onRetry={trades.reload}
               scroll
               emptyState={
@@ -154,7 +153,7 @@ function LeadTrades({ api }: { api: RoomApi }) {
           columns={copierColumns}
           rows={copiers.data ?? []}
           getRowId={(r) => r.followRef}
-          status={status(copiers.status)}
+          status={copiers.status}
           onRetry={copiers.reload}
           scroll
           emptyState={<EmptyState title={t('No copiers')} reason={t('Someone who copies you shows here.')} />}

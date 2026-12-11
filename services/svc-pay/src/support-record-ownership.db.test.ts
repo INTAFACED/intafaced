@@ -8,8 +8,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { recordOwned, registerSupportRecordOwnershipRoute } from './support-record-ownership.js';
 
-/** The support record-ownership door (J-support-public-20 #1) against a real Postgres, and through the signed route. */
-/** The pay closure check (RC-wallet-03) against a real Postgres, and through the signed route. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -95,7 +93,6 @@ describe('support record ownership (real Postgres)', () => {
     expect(await recordOwned(db.sql, { kind: 'withdrawal', recordId: mine, userId: USER })).toBe(true);
     expect(await recordOwned(db.sql, { kind: 'withdrawal', recordId: theirs, userId: USER })).toBe(false);
     expect(await recordOwned(db.sql, { kind: 'withdrawal', recordId: MISSING, userId: USER })).toBe(false);
-    // An id of the other kind is not this kind's record.
     expect(await recordOwned(db.sql, { kind: 'withdrawal', recordId: myDeposit, userId: USER })).toBe(false);
     expect(await recordOwned(db.sql, { kind: 'deposit', recordId: myDeposit, userId: USER })).toBe(true);
   });

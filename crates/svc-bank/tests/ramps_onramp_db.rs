@@ -116,7 +116,6 @@ struct BookState {
     asked: usize,
 }
 
-/// svc-ledger: `deposit` booked once per key, the person's `available` per asset.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<BookState>>);
 
@@ -2293,9 +2292,6 @@ fn the_partner_down_takes_nothing_back_and_leaves_it_credited_for_its_next_retur
     assert_eq!(s(&returned(&door, &id).body(), "status"), "returned");
     assert!(b.ledger.journal().is_empty());
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test, ramps.reachable, ramps-fiat-product, ramp-kind-crypto: the operator's credit through `ops.creditOnramp`
 
 const USER: &str = ADA;
 

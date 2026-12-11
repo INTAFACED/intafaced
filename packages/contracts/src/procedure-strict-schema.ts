@@ -55,11 +55,6 @@ const REFUSED_TYPES: Readonly<Partial<Record<z.core.$ZodTypes['_zod']['def']['ty
   intersection: 'intersection (merge semantics differ by generator)',
 };
 
-/**
- * Any JSON value, declared on purpose: a stored document whose shape the service does not fix (a proposal's body). zod's
- * own `z.json()`, which the export writes whole (a recursive `anyOf` of the six JSON kinds), so nothing is erased.
- * `z.unknown()` stays refused: it says nothing about the value at all.
- */
 export const jsonValueSchema = z.json();
 export type JsonValue = z.infer<typeof jsonValueSchema>;
 

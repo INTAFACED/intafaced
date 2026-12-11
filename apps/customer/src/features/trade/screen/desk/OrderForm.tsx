@@ -1229,8 +1229,7 @@ function ReviewRows({
           <dd>
             {preview.feeRole === 'maker'
               ? t('Review fee role maker')
-              :
-                draft.type === 'market' || tifOfDraft(draft) === 'IOC' || tifOfDraft(draft) === 'FOK'
+              : draft.type === 'market' || tifOfDraft(draft) === 'IOC' || tifOfDraft(draft) === 'FOK'
                 ? t('Review fee role taker')
                 : t('Review fee role either')}
           </dd>

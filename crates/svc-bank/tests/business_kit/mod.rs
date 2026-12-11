@@ -1,9 +1,3 @@
-//! What the business database suites share: a stand-in for svc-ledger that books the recipes slice `business` posts
-//! (`bankTransfer`, `businessApprovalHold`, `businessApprovalSettle`, `businessApprovalRelease`, `businessPayroll`) as
-//! the TypeScript's `MemoryLedger` does (one key books once, the same key with another body refuses
-//! `ledger.idempotency_conflict`, no person's or space's account below zero), svc-identity's directory, reads and
-//! same-person consume, and the door wired with them. A test calls the slice's functions with the door's own
-//! dependencies (`Bank::deps`), as the TypeScript calls `bank.business.*`, or enters through the door (`call`).
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -225,7 +219,6 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `availableOf(userId, assetId)`.
     pub fn available(&self, user: &str, asset: &str) -> String {
         self.balance_of(&LedgerAccount::user_available(user, asset))
     }
@@ -444,9 +437,6 @@ pub fn away() -> PostFailure {
     PostFailure::Unknown("ledger away".to_owned())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// svc-identity: the business directory, the person reads, the same-person consume
-
 #[derive(Default)]
 pub struct DirState {
     pub handles: BTreeMap<String, String>,
@@ -532,7 +522,6 @@ impl Directory for People {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 pub struct Identity(pub Arc<MemoryIdentity>);
 
@@ -666,7 +655,6 @@ impl Freeze for Open {
 
 pub struct Mount {
     pub custody_layer: &'static str,
-    /// `BANK_STEP_UP_MONEY_OUT=required`.
     pub step_up: bool,
     pub test_partner: bool,
 }
@@ -690,7 +678,6 @@ pub struct Bank {
     pub approvals: FakeIdentity,
 }
 
-/// A migrated database and a bank over it; none without `TEST_DATABASE_URL` (the test skips).
 pub fn bank() -> Option<Bank> {
     bank_with(Mount::default())
 }
@@ -991,7 +978,6 @@ pub fn has(actual: &Json, expected: &str) {
     );
 }
 
-/// A fresh v4 uuid (`randomUUID()` for an id the test does not name).
 pub fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }

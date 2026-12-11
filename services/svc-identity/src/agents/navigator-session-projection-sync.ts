@@ -5,8 +5,7 @@ import { lockFounderControls } from '../controls/founder-control-lock.js';
 async function ignoreProjectionError(run: () => Promise<unknown>): Promise<void> {
   try {
     await run();
-  } catch {
-  }
+  } catch {}
 }
 
 export async function syncNavigatorSessionOpen(sql: postgres.Sql, sessionId: string, userId: string): Promise<void> {

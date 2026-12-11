@@ -1,12 +1,12 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The trade journal (J-portfolio-19: what I made beside keeping my rules). English source; curly apostrophes on purpose.
 export const journalCopy = defineCopy('trade.journal', {
   explain:
     'Each trade runs from flat to flat on one market. The rules line changes only a trade that broke a rule you set before it: it never guesses a better entry or exit, and never credits a widened stop that happened to win.',
   tabsLabel: 'Journal views',
   tabTrades: 'Trades',
   tabEquity: 'Equity',
+  tabCoach: 'Coach',
   loading: 'Reading your closed trades from the venue…',
   refused: 'The journal couldn’t be read: {detail}',
   none: 'No closed futures trades on this account in the last 90 days.',

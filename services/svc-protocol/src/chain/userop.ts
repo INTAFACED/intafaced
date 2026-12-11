@@ -1,25 +1,9 @@
 import { concat, encodeAbiParameters, keccak256, numberToHex } from 'viem';
 import type { Address, Hex } from 'viem';
 
-/**
- * ERC-4337 v0.7 user operations.
- *
- * A user operation is the only way anything happens on a smart account, and its
- * hash is what the user signs. This file exists so that this service can
- * recompute that hash independently — which is the whole basis on which the
- * relay can refuse to forward something the user did not authorise.
- *
- * §13 socket `socket.userop-differential-test`: packing and golden vectors live
- * in `userop.test.ts`. The hash is also checked against Solidity
- * `EntryPointGetUserOpHash` (ERC-4337 v0.7 formula, same as canonical
- * EntryPoint 0x0000000071727De22E5E9d8BAf0edAc6f37da032) in
- * `userop.entrypoint.onchain.test.ts` when anvil is up.
- */
-
 export interface UserOperation {
   sender: Address;
   nonce: bigint;
-  /** Deployment, first operation only. */
   factory?: Address;
   factoryData?: Hex;
   callData: Hex;
@@ -32,7 +16,6 @@ export interface UserOperation {
   paymasterVerificationGasLimit?: bigint;
   paymasterPostOpGasLimit?: bigint;
   paymasterData?: Hex;
-  /** `<mode byte> ++ <65-byte ECDSA>`. See SmartAccount MODE_OWNER / MODE_SESSION. */
   signature: Hex;
 }
 
@@ -48,7 +31,6 @@ export interface PackedUserOperation {
   signature: Hex;
 }
 
-/** Two uint128s in one word — the v0.7 packing. */
 function packTwo(high: bigint, low: bigint): Hex {
   return concat([numberToHex(high, { size: 16 }), numberToHex(low, { size: 16 })]);
 }
@@ -78,10 +60,6 @@ export function packUserOperation(op: UserOperation): PackedUserOperation {
   };
 }
 
-/**
- * `EntryPoint.getUserOpHash` — note the signature is deliberately excluded, so
- * the hash is what gets signed rather than something that changes when it is.
- */
 export function getUserOperationHash(args: { userOp: UserOperation; entryPoint: Address; chainId: number }): Hex {
   const packed = packUserOperation(args.userOp);
 
@@ -115,7 +93,6 @@ export function getUserOperationHash(args: { userOp: UserOperation; entryPoint: 
   );
 }
 
-/** Signature envelope modes — byte 0, matching SmartAccount. */
 const SIGNATURE_MODE = { owner: 0x00, session: 0x01 } as const;
 export type SignatureMode = keyof typeof SIGNATURE_MODE;
 

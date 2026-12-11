@@ -245,8 +245,7 @@ function ContractEscrowInner({
         try {
           const decoded = decodeEventLog({ abi: DEAL_OPENED, topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
           if (decoded.args) newDeal = decoded.args.dealId.toString();
-        } catch {
-        }
+        } catch {}
       }
       if (!newDeal) return t('noDealId');
       const locked = await send(t('fundLockSteps'), [

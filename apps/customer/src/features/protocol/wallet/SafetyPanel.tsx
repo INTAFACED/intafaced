@@ -6,7 +6,7 @@ import { WALLET_SECTIONS, walletSections } from '../routes';
 import { walletCopy } from './copy';
 import { safetyCopy } from './safety-copy';
 
-export const SAFETY_LESSONS = [
+const SAFETY_LESSONS = [
   { id: 'address', href: '/chain' },
   { id: 'testSend', href: WALLET_SECTIONS.send },
   { id: 'book', href: WALLET_SECTIONS.addressBook },
@@ -16,7 +16,7 @@ export const SAFETY_LESSONS = [
   { id: 'audit', href: '/chain/audit' },
 ] as const;
 
-export const COMPROMISE_STEPS = [
+const COMPROMISE_STEPS = [
   { id: 'sessions', href: WALLET_SECTIONS.sessionKeys },
   { id: 'approvals', href: WALLET_SECTIONS.approvals },
   { id: 'move', href: WALLET_SECTIONS.send },

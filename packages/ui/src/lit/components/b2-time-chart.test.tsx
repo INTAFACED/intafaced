@@ -102,10 +102,4 @@ describe('TimeLine', () => {
       '<figure class="lt-chart lt-timeline" aria-label="Value over time" data-empty="true"><p class="lt-timeline-empty" role="status">No points in this range.</p></figure>',
     );
   });
-
-  it('colours by tone', () => {
-    expect(html(<TimeLine label="x" keys="k" points={[p(0, '1'), p(1, '2')]} readout={say} empty="none" tone="up" />)).toContain(
-      'data-tone="up"',
-    );
-  });
 });

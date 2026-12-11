@@ -74,19 +74,6 @@ export async function placeOrderInner(
 
   assertAdmittedUnderOverload(input as { readonly reduceOnly?: boolean; readonly closePosition?: boolean });
 
-  // NO ORDERABLE PLANE AT ALL — refused before the registry is touched.
-  //
-  // This check used to be `if (!this.spotEnabled)`, and it runs BEFORE
-  // `requireMarket` on purpose: an operator who has halted the venue should be
-  // told the venue is halted, not sent on a symbol lookup that answers
-  // `market_not_found` for a market that exists. Keeping it here preserves that
-  // ordering exactly.
-  //
-  // With futures orderable there are two planes, so the pre-resolution refusal
-  // can only fire when NEITHER can take an order; the per-kind answer needs the
-  // market and comes straight after it is loaded. With `TRADE_FUTURES_ENABLED`
-  // off — the shipped default — `!spotEnabled && !futuresEnabled` reduces to
-  // `!spotEnabled` and this line behaves identically to the one it replaced.
   if (!svc.spotEnabled && !svc.futuresEnabled) {
     throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
   }

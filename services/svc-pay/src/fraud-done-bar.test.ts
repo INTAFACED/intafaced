@@ -65,8 +65,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
 }
 
 describe('D26-P1-P5 fraud Done bar — public doors', () => {
-  beforeEach(() => {
-  });
+  beforeEach(() => {});
 
   async function caller(scopes: string[]) {
     const pay = {

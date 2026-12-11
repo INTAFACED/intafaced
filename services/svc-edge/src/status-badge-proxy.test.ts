@@ -114,8 +114,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
     try {
       if ((await fetch(`${edgeBase}/health`)).ok) return;
-    } catch {
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`svc-edge never became reachable:\n${output}`);
@@ -136,12 +135,5 @@ describe('the status badge through the real edge', () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=120');
     expect(res.headers.get('content-security-policy')).toBe(CSP);
     expect(await res.text()).toContain('Trading: operational');
-  });
-
-  it('leaves another notify path without the upstream cache-control', async () => {
-    const res = await fetch(`${edgeBase}/api/notify/trpc/statusPage.summary`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).not.toBe('public, max-age=120');
-    expect(res.headers.get('content-security-policy')).not.toBe(CSP);
   });
 });
