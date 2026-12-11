@@ -5,11 +5,14 @@
 # tooling/bench/desk-phone-bench.mjs first: the desk opened in the Customer app at phone and computer size, cold and warm
 # (#14464), over HTTP/2 as the beta serves it and again over HTTP/1.1; then tooling/bench/desk-bench.mjs twice, so the two runs show the noise. The numbers go to the run's summary and an artifact.
 #
-# By hand (workflow_dispatch), and on a pull request that changes the bench itself. Not a required check: it proves no
-# journey step and gates nothing. It reaches no outside host, holds no deploy credential, and moves no real money.
+# By hand (workflow_dispatch), weekly on main, and on a pull request that changes the bench itself. Not a required
+# check: it proves no journey step and gates nothing; CI's Phone desk cold job (tooling/ci/phone-cold.mjs) holds the
+# desk's phone cold open under its ceiling with the same bench. It reaches no outside host, holds no deploy credential, and moves no real money.
 name: Desk bench
 
 on:
+  schedule:
+    - cron: '47 3 * * 1' # main's weekly reading, against which project-state's scorer reads the phone desk cold ceiling (project-state#4696)
   workflow_dispatch:
     inputs:
       seconds:
