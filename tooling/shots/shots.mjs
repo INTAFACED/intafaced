@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * PNPM SHOTS: the key Customer rooms as the beta shows them, at a phone (390), a laptop (1440) and a wide screen (2560),
- * on the demo world (apps/customer/tests/demo-world: the beta's recorded market reads with the venue on, and
- * the look gate's TEST account). No service runs and nothing reaches the network: the built app (apps/customer/dist)
- * is served here and every /api call is answered by the demo world or refused. The clock is frozen at the recording's
- * time, Math.random is seeded and motion is stopped, so two runs on one commit draw the same pictures.
- *
- *   pnpm shots [--out <dir>] [--routes /trade,/home] [--widths 390,1440] [--no-build]
- *
- * Writes <out>/<room>--<signed-in|signed-out>--<width>.png and <out>/shots.json: per picture, the calls nothing
- * answered (each one a panel that shows its refusal) and the panels it found empty.
- */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -25,7 +13,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = join(ROOT, 'apps/customer/dist');
 const PORT = Number(process.env.SHOTS_PORT ?? 47390);
 
-/** The key rooms, each signed out or in: the look gate judges the same ones venue-on. */
 export const ROOMS = DEMO_ROOMS;
 export const WIDTHS = [390, 1440, 2560];
 const HEIGHT = { 390: 844, 1440: 900, 2560: 1440 };
@@ -42,7 +29,6 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-/** A picture's file name: the room's path as words, who is looking, and the width. */
 export function shotName({ path, signedIn }, width) {
   const room = path === '/' ? 'landing' : path.slice(1).replace(/[/?=&]+/g, '-');
   return `${room}--${signedIn ? 'signed-in' : 'signed-out'}--${width}.png`;
@@ -67,7 +53,6 @@ function serve() {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) return void res.writeHead(503).end();
     let target = resolve(DIST, `.${decodeURIComponent(url.pathname)}`);
-    // `/` resolves to DIST itself, which serves the page like any other route.
     if (target !== DIST && !target.startsWith(DIST + sep)) return void res.writeHead(403).end();
     if (!existsSync(target) || statSync(target).isDirectory()) target = join(DIST, 'index.html');
     res.writeHead(200, { ...headers, 'content-type': MIME[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
@@ -86,7 +71,6 @@ const INIT = `(() => {
 })();`;
 const FREEZE_CSS = `*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition: none !important; caret-color: transparent !important; } * { scrollbar-width: none !important; }`;
 
-/** Panels a person would read as empty: a heading's panel whose only figures are dashes, or a named empty state. */
 const EMPTY_PROBE = () => {
   const out = [];
   for (const el of document.querySelectorAll('[data-testid], section, [role="region"]')) {
@@ -105,13 +89,11 @@ const EMPTY_PROBE = () => {
 async function main() {
   const o = args(process.argv.slice(2));
   if (o.build || !existsSync(join(DIST, 'index.html')))
-    // Through turbo, so the packages the app imports are built first (a fresh checkout has none built).
     execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter', '@intafaced/customer'], { cwd: ROOT, stdio: 'inherit' });
   mkdirSync(o.out, { recursive: true });
   const require = createRequire(join(ROOT, 'apps/customer/package.json'));
   const { chromium } = require('@playwright/test');
   const server = await serve();
-  // Where the seeded trader's browser wallet (the journeys' TEST wallet, a fixed TEST key) reads the venue's network.
   const node = await startDemoNode();
   const browser = await chromium.launch();
   const report = { at: new Date(DEMO_NOW).toISOString(), recording: 'tooling/shots/recording', shots: [] };
@@ -137,14 +119,11 @@ async function main() {
         await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
         await connectDemoWallet(page, { signedIn: room.signedIn });
         await page.addStyleTag({ content: FREEZE_CSS });
-        // A lazy room shows its loading line first; draw what it settles on, as the look gate does.
         await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 8_000 }).catch(() => {});
-        // From the top with nothing focused, so a sticky header is drawn once and no focus ring shows.
         await page.evaluate(() => {
           document.activeElement?.blur?.();
           window.scrollTo(0, 0);
         });
-        // Drawn once the fonts are in and two frames have painted with motion stopped.
         await page.evaluate(() =>
           document.fonts.ready.then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))),
         );
