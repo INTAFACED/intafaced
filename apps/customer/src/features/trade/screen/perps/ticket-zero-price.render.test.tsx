@@ -213,7 +213,7 @@ async function chooseType(name: 'Limit' | 'Market') {
 }
 
 describe('a perp ticket price or size of zero', () => {
-  // Catches: the ticket naming a step for a zero price (bug #15103), because `onStep` reads anything not above zero as off-step;
+  // Catches: the ticket naming a step for a zero price, because `onStep` reads anything not above zero as off-step;
   // types and lint see only a string, and no other test types a price of 0 into the perp ticket.
   it('a limit price of 0 is refused as not above zero, and nothing is asked or sent', async () => {
     render();
