@@ -98,6 +98,7 @@ test('free: never a listed test, a journey file, a journey-step test or a skippe
 });
 
 // Annotations as GitHub keeps them (check run 147480864174, #14722, 8 Dec): vitest's title names the case.
+// Catches: a caught case read from the wrong part of vitest's annotation title, or a load failure read as naming a case, so the list names a case that never caught and the cut deletes the one that did; no type or lint reads annotation text
 test("cases from annotations: the case after the file in vitest's title; a file failed with no case is whole", () => {
   const ann = [
     {
@@ -123,6 +124,7 @@ test("cases from annotations: the case after the file in vitest's title; a file 
   assert.equal(c.get('packages/x/src/load.test.ts'), null);
 });
 
+// Catches: a regression case lost because a fix's added title is misread from its patch (quotes, .each, template titles), so check 8 would pass a cut that deleted it
 test('cases a fix adds: each plain title; a created file, or a title built at run time, is whole', () => {
   const patch = [
     'diff --git a/a/y.test.ts b/a/y.test.ts',
@@ -142,6 +144,7 @@ test('cases a fix adds: each plain title; a created file, or a title built at ru
   assert.equal(c.get('a/t.test.ts'), null);
 });
 
+// Catches: a file with one catch naming no case listed with only another catch's cases, so its unnamed catching cases could be cut
 test("cases per file: the union of the window's catches; any catch naming none keeps the file whole", () => {
   assert.deepEqual(
     casesOf([

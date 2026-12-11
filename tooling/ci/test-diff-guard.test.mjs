@@ -590,6 +590,7 @@ test('check 8: a catch follows its file through renames, and a regenerated list 
   assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
 });
 
+// Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
 test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
   const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-08T00:00:00Z');
@@ -634,6 +635,7 @@ test('check 8: a listed file cut down to the cases its catches name, each exactl
   assert.equal(casesKept([], 'x', 'x'), false);
 });
 
+// Catches: an .each catching case, which vitest names by its row, read as missing, so every such file is wrongly held whole, or a row title matched too loosely so a different case passes for it
 test('check 8: an .each case vitest names by its row is found by its source title', async () => {
   const { casesKept, titleMatches } = await import('./test-diff-guard.mjs');
   assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
@@ -648,6 +650,7 @@ test('check 8: an .each case vitest names by its row is found by its source titl
 
 // A caught file renamed since its catch keeps its cases under its name now: cut down to them it passes, and losing
 // one of them it fails, as under its former name (project-state#4594).
+// Catches: a caught file renamed since its catch cut down with no check of its listed cases, because the cases are listed under the former name (customer's screens/ to features/ move, 9 Dec)
 test('check 8: a renamed listed file is judged by the cases its former name holds', async () => {
   const { stillCatching } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-09T00:00:00Z');

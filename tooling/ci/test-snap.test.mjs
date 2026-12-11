@@ -535,6 +535,7 @@ test('snappable: a freed product test is cut; a tooling test (a merge check proo
   assert.equal(snappable('apps/customer/tests/real-app/trade.pw.mjs'), false);
 });
 
+// Catches: the case cut deleting a catching case, a journey step or a run-time-titled case, or leaving a helper or import only the cut cases used (dead code that fails the dead-code check)
 test('a listed file cut to its catching cases: the others go with what only they used; run-time titles and journey steps stay', () => {
   const src = [
     "import { a, b } from './x';",
@@ -580,6 +581,7 @@ test('a listed file cut to its catching cases: the others go with what only they
   );
 });
 
+// Catches: a listed .each case vitest named by its row not matched to its source title, so the file is left whole or the case is cut
 test('a listed .each case keeps its row title; the plain cases beside it go', () => {
   const src = "describe('G6', () => {\n  it.each(P)('%s redirects', f);\n  it('other', f);\n});\n";
   const r = cutCases('a.test.ts', src, ['G6 > /merchants redirects']);
