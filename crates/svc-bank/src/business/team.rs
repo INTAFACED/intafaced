@@ -6,7 +6,8 @@ use super::policy::ROLES;
 use crate::db::Store;
 use crate::door::rest::reply;
 use crate::errors::Refusal;
-use crate::spaces::space::{pg, with};
+use crate::global::{Sql, get};
+use crate::spaces::space::with;
 
 pub const MAX: usize = 200;
 
@@ -30,7 +31,7 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
     let business = raw_business.to_lowercase();
     let rows = with(store, |c| {
         let rows = c
-            .query(
+            .rows(
                 "SELECT a.status, m.user_id, m.role::text, (m.user_id = $1) \
                    FROM bank.business_accounts a \
                    JOIN bank.business_members m ON m.account_id = a.id \
@@ -39,15 +40,14 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
                   ORDER BY m.created_at, m.user_id \
                   LIMIT 201",
                 &[&user, &business],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter()
             .map(|r| {
                 Ok((
-                    r.try_get::<_, String>(0).map_err(|e| pg(&e))?,
-                    r.try_get::<_, String>(1).map_err(|e| pg(&e))?,
-                    r.try_get::<_, String>(2).map_err(|e| pg(&e))?,
-                    r.try_get::<_, bool>(3).map_err(|e| pg(&e))?,
+                    get::<String>(r, 0)?,
+                    get::<String>(r, 1)?,
+                    get::<String>(r, 2)?,
+                    get::<bool>(r, 3)?,
                 ))
             })
             .collect::<Result<Vec<_>, Refusal>>()

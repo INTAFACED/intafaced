@@ -6,12 +6,16 @@ pub mod rules;
 pub mod send;
 pub mod sim;
 
-use service_kit::money::js_trim;
+use postgres::types::{FromSql, ToSql};
+use postgres::{GenericClient, Row};
+use service_kit::json::Json;
+use service_kit::money::{Amount, js_trim, parse_amount};
 use service_kit::time::Instant;
 
 use crate::db::Store;
 use crate::errors::Refusal;
 use crate::spaces::ports::Ledger;
+use crate::spaces::space::{pg, with};
 
 #[derive(Debug, Clone, Default)]
 pub struct Settings {
@@ -50,6 +54,34 @@ pub(crate) fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
 
+pub(crate) fn get<'a, T: FromSql<'a>>(r: &'a Row, i: usize) -> Result<T, Refusal> {
+    r.try_get(i).map_err(|e| pg(&e))
+}
+
+pub(crate) fn get_s(r: &Row, i: usize) -> Result<String, Refusal> {
+    get(r, i)
+}
+
+pub(crate) fn get_o(r: &Row, i: usize) -> Result<Option<String>, Refusal> {
+    get(r, i)
+}
+
+pub(crate) fn get_t(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
+    Ok(get::<Option<i64>>(r, i)?.map(Instant))
+}
+
+pub(crate) fn amount(s: &str) -> Result<Amount, Refusal> {
+    parse_amount(s).map_err(Refusal::Other)
+}
+
+pub(crate) fn iso(t: Option<Instant>) -> Json {
+    t.map_or(Json::Null, |t| Json::str(t.iso()))
+}
+
+pub(crate) fn opt(s: Option<&str>) -> Json {
+    s.map_or(Json::Null, Json::str)
+}
+
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -81,6 +113,43 @@ pub(crate) fn one_line(value: Option<&str>) -> String {
         }
     }
     js_trim(&out).to_owned()
+}
+
+/// One SQL statement on a client, its database error made the service's refusal.
+pub(crate) trait Sql {
+    fn rows(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>, Refusal>;
+    fn exec(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<u64, Refusal>;
+    fn one(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Row, Refusal>;
+}
+
+impl<C: GenericClient> Sql for C {
+    fn rows(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>, Refusal> {
+        self.query(sql, p).map_err(|e| pg(&e))
+    }
+
+    fn exec(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<u64, Refusal> {
+        self.execute(sql, p).map_err(|e| pg(&e))
+    }
+
+    fn one(&mut self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Row, Refusal> {
+        self.query_one(sql, p).map_err(|e| pg(&e))
+    }
+}
+
+/// The same single statement on a pooled connection, as `with(store, |c| c.exec(..))`.
+pub(crate) trait Pooled {
+    fn rows(&self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>, Refusal>;
+    fn exec(&self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<u64, Refusal>;
+}
+
+impl Pooled for Store {
+    fn rows(&self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>, Refusal> {
+        with(self, |c| c.rows(sql, p))
+    }
+
+    fn exec(&self, sql: &str, p: &[&(dyn ToSql + Sync)]) -> Result<u64, Refusal> {
+        with(self, |c| c.exec(sql, p))
+    }
 }
 
 #[cfg(test)]

@@ -13,7 +13,9 @@ use super::holds;
 use super::ports::{Corridor, FxQuote, Payout, PayoutAnswer, PayoutLookup, SWIFT_CHARGES};
 use super::refusals::{PSP_BLOCKER, blocker, pay, refuse};
 use super::rules::{self, AccountKind, FieldContext};
-use super::{Deps, ms, one_line, require_text, units, uuid};
+use super::{
+    Deps, Pooled, Sql, get as cell, get_o, get_s, get_t, ms, one_line, require_text, units, uuid,
+};
 use crate::errors::Refusal;
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{self, Space, at, pg, with};
@@ -99,23 +101,18 @@ fn recipient_cols() -> String {
 
 impl RecipientRow {
     fn from_row(r: &Row) -> Result<RecipientRow, Refusal> {
-        let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-        let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
         Ok(RecipientRow {
-            id: s(0)?,
-            user_id: s(1)?,
-            idempotency_key: s(2)?,
-            label: o(3)?,
-            name: s(4)?,
-            account: s(5)?,
-            account_kind: s(6)?,
-            bic: o(7)?,
-            country: s(8)?,
-            removed_at: r
-                .try_get::<_, Option<i64>>(9)
-                .map_err(|e| pg(&e))?
-                .map(Instant),
-            created_at: Instant(r.try_get::<_, i64>(10).map_err(|e| pg(&e))?),
+            id: get_s(r, 0)?,
+            user_id: get_s(r, 1)?,
+            idempotency_key: get_s(r, 2)?,
+            label: get_o(r, 3)?,
+            name: get_s(r, 4)?,
+            account: get_s(r, 5)?,
+            account_kind: get_s(r, 6)?,
+            bic: get_o(r, 7)?,
+            country: get_s(r, 8)?,
+            removed_at: get_t(r, 9)?,
+            created_at: Instant(cell::<i64>(r, 10)?),
         })
     }
 
@@ -191,50 +188,42 @@ pub fn send_cols() -> String {
 
 impl SendRow {
     pub fn from_row(r: &Row) -> Result<SendRow, Refusal> {
-        let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-        let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
-        let t = |i: usize| {
-            r.try_get::<_, Option<i64>>(i)
-                .map(|v| v.map(Instant))
-                .map_err(|e| pg(&e))
-        };
-        let must = |i: usize| r.try_get::<_, i64>(i).map(Instant).map_err(|e| pg(&e));
         Ok(SendRow {
-            id: s(0)?,
-            user_id: s(1)?,
-            idempotency_key: s(2)?,
-            from_space_id: s(3)?,
-            asset_id: s(4)?,
-            amount: s(5)?,
-            to_currency: s(6)?,
-            recipient_id: s(7)?,
-            country: s(8)?,
-            delivery_method: s(9)?,
-            compliance: o(10)?,
-            status: s(11)?,
-            failure_code: o(12)?,
-            failure_blocker: o(13)?,
-            provider_ref: o(14)?,
-            quote_rate: o(15)?,
-            quote_fee: o(16)?,
-            quote_fee_asset: o(17)?,
-            quote_receive: o(18)?,
-            quote_valid_until: t(19)?,
-            quote_eta: o(20)?,
-            quote_id: o(21)?,
-            ledger_tx_id: o(22)?,
-            cancelled_by: o(23)?,
-            return_ref: o(24)?,
-            returned_by: o(25)?,
-            returned_at: t(26)?,
-            refund_operator_id: o(27)?,
-            refunded_at: t(28)?,
-            recall_reason: o(29)?,
-            recall_requested_at: t(30)?,
-            submit_attempted_at: t(31)?,
-            submit_refused_at: t(32)?,
-            created_at: must(33)?,
-            updated_at: must(34)?,
+            id: get_s(r, 0)?,
+            user_id: get_s(r, 1)?,
+            idempotency_key: get_s(r, 2)?,
+            from_space_id: get_s(r, 3)?,
+            asset_id: get_s(r, 4)?,
+            amount: get_s(r, 5)?,
+            to_currency: get_s(r, 6)?,
+            recipient_id: get_s(r, 7)?,
+            country: get_s(r, 8)?,
+            delivery_method: get_s(r, 9)?,
+            compliance: get_o(r, 10)?,
+            status: get_s(r, 11)?,
+            failure_code: get_o(r, 12)?,
+            failure_blocker: get_o(r, 13)?,
+            provider_ref: get_o(r, 14)?,
+            quote_rate: get_o(r, 15)?,
+            quote_fee: get_o(r, 16)?,
+            quote_fee_asset: get_o(r, 17)?,
+            quote_receive: get_o(r, 18)?,
+            quote_valid_until: get_t(r, 19)?,
+            quote_eta: get_o(r, 20)?,
+            quote_id: get_o(r, 21)?,
+            ledger_tx_id: get_o(r, 22)?,
+            cancelled_by: get_o(r, 23)?,
+            return_ref: get_o(r, 24)?,
+            returned_by: get_o(r, 25)?,
+            returned_at: get_t(r, 26)?,
+            refund_operator_id: get_o(r, 27)?,
+            refunded_at: get_t(r, 28)?,
+            recall_reason: get_o(r, 29)?,
+            recall_requested_at: get_t(r, 30)?,
+            submit_attempted_at: get_t(r, 31)?,
+            submit_refused_at: get_t(r, 32)?,
+            created_at: Instant(cell(r, 33)?),
+            updated_at: Instant(cell(r, 34)?),
         })
     }
 
@@ -693,14 +682,11 @@ pub fn add_recipient(d: &Deps<'_>, i: &NewRecipient<'_>) -> Result<Json, Refusal
         Some(l) => Some(require_text(l, 64)?),
     };
     let id = uuid()?;
-    with(d.store, |c| {
-        c.execute(
+    d.store.exec(
             "INSERT INTO bank.global_recipients (id, user_id, idempotency_key, label, name, account, account_kind, bic, country) \
              VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, idempotency_key) DO NOTHING",
             &[&id, &i.user_id, &key, &label, &name, &account, &kind.as_str(), &bic, &country],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        )?;
     let row = recipient_by_key(d, i.user_id, &key)?;
     let same = row.name == name
         && row.account == account
@@ -720,14 +706,13 @@ fn recipients_where(
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<RecipientRow>, Refusal> {
     with(d.store, |c| {
-        c.query(
+        c.rows(
             &format!(
                 "SELECT {} FROM bank.global_recipients WHERE {clause}",
                 recipient_cols()
             ),
             params,
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(RecipientRow::from_row)
         .collect()
@@ -760,14 +745,11 @@ pub fn remove_recipient(
     .next()
     .ok_or_else(|| refuse("bank.global_recipient_not_found"))?;
     if row.removed_at.is_none() {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_recipients SET removed_at = now() \
+        d.store.exec(
+            "UPDATE bank.global_recipients SET removed_at = now() \
                  WHERE id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL",
-                &[&recipient_id, &user_id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&recipient_id, &user_id],
+        )?;
     }
     Ok(Json::obj([("removed", Json::Bool(true))]))
 }
@@ -859,18 +841,16 @@ pub fn quote(
     let q = checked_quote(d, &asset, &text, &to_currency)?;
     let id = uuid()?;
     with(d.store, |c| {
-        c.execute(
+        c.exec(
             "DELETE FROM bank.global_quotes q WHERE q.user_id = $1 AND q.valid_until < now() - interval '1 hour' \
              AND NOT EXISTS (SELECT 1 FROM bank.global_sends s WHERE s.quote_id = q.id)",
             &[&user_id],
-        )
-        .map_err(|e| pg(&e))?;
-        c.execute(
+        )?;
+        c.exec(
             "INSERT INTO bank.global_quotes (id, user_id, asset_id, amount, to_currency, rate, fee, fee_asset, receive_amount, valid_until, eta) \
              VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::timestamptz, $11)",
             &[&id, &user_id, &asset, &text, &to_currency, &q.rate, &q.fee, &q.fee_asset, &q.receive_amount, &q.valid_until, &q.eta],
         )
-        .map_err(|e| pg(&e))
     })?;
     Ok(Json::Object(vec![
         f("quoteId", Json::str(id)),
@@ -887,30 +867,28 @@ pub fn quote(
 fn lock_by_id(d: &Deps<'_>, id: &str) -> Result<Option<LockRow>, Refusal> {
     with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT id::text, user_id, asset_id, amount, to_currency, rate, fee, fee_asset, receive_amount, {}, eta \
                      FROM bank.global_quotes WHERE id = $1::text::uuid",
                     ms("valid_until")
                 ),
                 &[&id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.first()
             .map(|r| -> Result<LockRow, Refusal> {
-                let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
                 Ok(LockRow {
-                    id: s(0)?,
-                    user_id: s(1)?,
-                    asset_id: s(2)?,
-                    amount: s(3)?,
-                    to_currency: s(4)?,
-                    rate: s(5)?,
-                    fee: s(6)?,
-                    fee_asset: s(7)?,
-                    receive_amount: s(8)?,
-                    valid_until: Instant(r.try_get::<_, i64>(9).map_err(|e| pg(&e))?),
-                    eta: s(10)?,
+                    id: get_s(r, 0)?,
+                    user_id: get_s(r, 1)?,
+                    asset_id: get_s(r, 2)?,
+                    amount: get_s(r, 3)?,
+                    to_currency: get_s(r, 4)?,
+                    rate: get_s(r, 5)?,
+                    fee: get_s(r, 6)?,
+                    fee_asset: get_s(r, 7)?,
+                    receive_amount: get_s(r, 8)?,
+                    valid_until: Instant(cell::<i64>(r, 9)?),
+                    eta: get_s(r, 10)?,
                 })
             })
             .transpose()
@@ -950,14 +928,13 @@ fn sends_where(
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<SendRow>, Refusal> {
     with(d.store, |c| {
-        c.query(
+        c.rows(
             &format!(
                 "SELECT {} FROM bank.global_sends WHERE {clause}",
                 send_cols()
             ),
             params,
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(SendRow::from_row)
         .collect()
@@ -1004,14 +981,11 @@ fn definite(d: &Deps<'_>, row: &SendRow, code: &str, detail: Option<&str>) -> Re
         return refuse(code);
     }
     let b = blocker(code);
-    let written = with(d.store, |c| {
-        c.execute(
+    let written = d.store.exec(
             "UPDATE bank.global_sends SET status = 'failed', failure_code = $2, failure_blocker = $3, ledger_tx_id = NULL, \
              updated_at = now() WHERE id = $1::text::uuid AND status = 'submitted'",
             &[&row.id, &code, &b],
-        )
-        .map_err(|e| pg(&e))
-    });
+        );
     match written {
         Ok(_) => pay(code, detail),
         Err(e) => e,
@@ -1211,14 +1185,11 @@ fn confirm_refused(
     rail: &str,
     amount: Amount,
 ) -> Refusal {
-    let marked = with(d.store, |c| {
-        c.execute(
+    let marked = d.store.exec(
             "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
              WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
             &[&row.id],
-        )
-        .map_err(|e| pg(&e))
-    });
+        );
     if !matches!(marked, Ok(1)) {
         return refuse("bank.global_outcome_unknown");
     }
@@ -1269,14 +1240,11 @@ fn drive_locked(
     if row.ledger_tx_id.is_none()
         && let Some(posted) = tx_by_key(d, &forward_key(&row.id))?
     {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
+        d.store.exec(
+            "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND ledger_tx_id IS NULL",
-                &[&row.id, &posted.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&row.id, &posted.id],
+        )?;
         row.ledger_tx_id = Some(posted.id);
     }
     let p = &d.w.ports;
@@ -1434,14 +1402,11 @@ fn drive_locked(
                 Err(e) => return Err(post_thrown(e)),
             },
         };
-        with(d.store, |c| {
-            c.execute(
+        d.store.exec(
                 "UPDATE bank.global_sends SET ledger_tx_id = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status IN ('submitted', 'held') AND ledger_tx_id IS NULL",
                 &[&row.id, &tx.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            )?;
         tx_id = Some(tx.id);
         if let Some(after) = send_by_id(d, &row.id, None)? {
             if after.status == "cancelled" {
@@ -1460,14 +1425,11 @@ fn drive_locked(
     }
     let prior_attempt = row.submit_attempted_at.is_some();
     if !prior_attempt {
-        let marked = with(d.store, |c| {
-            c.execute(
+        let marked = d.store.exec(
                 "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
                 &[&row.id],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            )?;
         if marked != 1 {
             return Err(refuse("bank.global_outcome_unknown"));
         }
@@ -1527,8 +1489,7 @@ fn drive_locked(
         return Err(refuse("bank.global_outcome_unknown"));
     }
     let valid_until = lock.valid_until.0;
-    let updated = with(d.store, |c| {
-        c.execute(
+    let updated = d.store.exec(
             &format!(
                 "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
                  quote_fee = $6, quote_fee_asset = $7, quote_receive = $8, quote_valid_until = {}, quote_eta = $10, \
@@ -1548,9 +1509,7 @@ fn drive_locked(
                 &valid_until,
                 &lock.eta,
             ],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        )?;
     if updated != 1 {
         return Err(refuse("bank.global_outcome_unknown"));
     }
@@ -1715,15 +1674,13 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
 
 pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
     let grouped = with(d.store, |c| {
-        c.query(
+        c.rows(
             "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
             &[],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(|r| -> Result<(String, String, String, String), Refusal> {
-            let s = |i: usize| r.try_get::<_, String>(i).map_err(|e| pg(&e));
-            Ok((s(0)?, s(1)?, s(2)?, s(3)?))
+            Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?, get_s(r, 3)?))
         })
         .collect::<Result<Vec<_>, _>>()
     })?;
@@ -1891,26 +1848,20 @@ pub fn refund_return(d: &Deps<'_>, send_id: &str, operator: &str) -> Result<Json
         return Err(refuse("bank.refund_already_reversed"));
     }
     if prior.is_none() {
-        with(d.store, |c| {
-            c.execute(
-                "UPDATE bank.global_sends SET refund_operator_id = $2, updated_at = now() \
+        d.store.exec(
+            "UPDATE bank.global_sends SET refund_operator_id = $2, updated_at = now() \
                  WHERE id = $1::text::uuid AND status = 'returned'",
-                &[&row.id, &operator],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+            &[&row.id, &operator],
+        )?;
     }
     let (_, amount) = canonical(&row.amount)?;
     reverse_from_rail(d, &row.id, &account, &rail, amount)
         .map_err(|_| refuse("bank.global_outcome_unknown"))?;
-    with(d.store, |c| {
-        c.execute(
+    d.store.exec(
             "UPDATE bank.global_sends SET status = 'refunded', refund_operator_id = $2, refunded_at = now(), \
              updated_at = now() WHERE id = $1::text::uuid AND status = 'returned'",
             &[&row.id, &operator],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        )?;
     Ok(must_send(d, &row.id)?.ops_view())
 }
 
@@ -1923,14 +1874,11 @@ pub fn recall(d: &Deps<'_>, user_id: &str, id: &str, reason: &str) -> Result<Jso
     if !LEFT.contains(&row.status.as_str()) || row.ledger_tx_id.is_none() {
         return Err(refuse("bank.global_not_recallable"));
     }
-    with(d.store, |c| {
-        c.execute(
+    d.store.exec(
             "UPDATE bank.global_sends SET recall_reason = $2, recall_requested_at = now(), updated_at = now() \
              WHERE id = $1::text::uuid AND recall_requested_at IS NULL",
             &[&row.id, &reason],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        )?;
     Ok(must_send(d, &row.id)?.view())
 }
 
