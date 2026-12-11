@@ -5,12 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * SP-tickets-07 — the merge is one transaction on the real schema: the move, the source's close, the link and a trail row on
- * both requests land together or not at all; a replay moves nothing twice; two merges over one pair cannot both win.
- * Per-run database, like status-pair-enum.pg.test.ts.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

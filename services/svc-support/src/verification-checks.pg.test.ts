@@ -9,13 +9,6 @@ import { ReadGrants, SqlReadGrantBook } from './read-grants.js';
 import { PostgresSupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 
-/**
- * The checks a customer can confirm, on the real tables (RC-support-public-01): two operators recording one value at once
- * leave one check, the attempts cap holds under a race, no typed value reaches a table, and both tables refuse update and
- * delete. No read opens on the checks: with both matched and no grant from the customer, a read is refused and audited
- * (J-support-public-20 #2; the grant itself is in `read-grants.pg.test.ts`).
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

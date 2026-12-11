@@ -13,15 +13,6 @@ import { createSupportRouter } from './router.js';
 import { SupportError, type SupportService } from './support-service.js';
 import type { TicketLinks } from './ticket-links.js';
 
-/**
- * The mounted side of each record of svc-support's operator desk, through svc-support's whole router. Its path is on the
- * router with the record's own input and output parsers; each sample, sent through the production adapter by an agent,
- * reaches its verdict (a refused sample is answered 400, an accepted one 200); and every refusal the record lists, thrown
- * as the typed error svc-support makes it from, leaves with the status it names, under the strict check that fails on a
- * refusal the record does not list. The record's zod schema and its JSON export run the same samples in
- * `@intafaced/contracts` (`procedure-registry.test.ts`).
- */
-
 const SECRET = 'a-support-desk-samples-edge-secret-long-enough';
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
@@ -46,7 +37,6 @@ function agent(): Record<string, string> {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Schema = Record<string, unknown>;
 
-/** The smallest value a JSON Schema accepts by its shape: required fields only, the first member of each choice. */
 function smallest(schema: Schema | undefined, defs: Record<string, Schema>, depth = 0): Json {
   if (!schema || depth > 12) return null;
   if (typeof schema.$ref === 'string') return smallest(defs[schema.$ref.split('/').pop() ?? ''], defs, depth + 1);
@@ -79,7 +69,6 @@ function smallest(schema: Schema | undefined, defs: Record<string, Schema>, dept
   }
 }
 
-/** A real case file, as an escalation builds it: one the smallest-shape reply cannot make (its citations must ground it). */
 const state = { userId: ID, status: 'frozen', kycTier: 'basic' } as const;
 const built = buildCaseFile({
   ticketId: ID,
@@ -93,7 +82,6 @@ const built = buildCaseFile({
 if (built.status !== 'ok') throw new Error('the case file fixture is refused');
 const CASE_FILE = built.caseFile;
 
-/** What the service answers for a record: the smallest valid reply, or the part a handler wraps (`{ macros }`, `{ counts }`). */
 function replyFor(record: DeskRecord): unknown {
   const json = z.toJSONSchema(record.output, { io: 'output', unrepresentable: 'any' }) as Schema;
   const reply = smallest(json, (json.$defs ?? {}) as Record<string, Schema>);
@@ -103,7 +91,6 @@ function replyFor(record: DeskRecord): unknown {
   return reply;
 }
 
-/** The one refusal every service method throws next; none means each answers `reply`. */
 let planted: Error | null = null;
 let reply: unknown = null;
 const answer = () => {
@@ -180,7 +167,6 @@ const HTTP: Record<RefusalStatus, number> = {
   PAYLOAD_TOO_LARGE: 413,
 };
 
-/** The doors whose `support.macro_*` refusals come from the macro book (`MacroError`); everywhere else a code is a `SupportError`. */
 const MACRO_DOORS = new Set(['macroApply', 'signatureSet']);
 const typedError = (record: DeskRecord, code: string): Error =>
   MACRO_DOORS.has(record.path) && code.startsWith('support.macro_') ? new MacroError(code) : new SupportError(`refused: ${code}`, code);

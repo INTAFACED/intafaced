@@ -3,8 +3,6 @@ import { decodeEventLog, keccak256, toHex, type Address, type Hex } from 'viem';
 import { computeTokenAddress, DEFAULT_TOKEN_SALT, templateArtifact, tokenInitCode } from './address.js';
 import { parseTokenParams, type TokenParams } from './params.js';
 import { deployedCodeMatches, loadArtifact } from '../chain/artifacts.js';
-// .ts helper under scripts/, deliberately outside the service build — it is the
-// only file in this repository holding a private key, and it is a public one.
 import {
   deployTokenFactory,
   devChainReachable,
@@ -13,48 +11,6 @@ import {
   devSuiteClients,
   type DevChainClients,
 } from '../../scripts/dev-chain.js';
-
-/**
- * This file sends from an account derived from its own path, funded on demand —
- * see the per-suite sender banner in `scripts/dev-chain.ts`. It used to name a
- * hand-picked anvil index here, and `pool-factory-onchain.test.ts` had picked
- * the same one; the two raced that account's nonce and whichever lost failed
- * with `nonce too low`.
- */
-
-/**
- * ═══════════════════════════════════════════════════════════════════════════
- * A LAUNCHED TOKEN IS THE ONE THING HERE THAT CANNOT BE CORRECTED LATER
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * Everything this suite checks has the same shape: the platform tells a creator
- * something before the deployment, and the deployment must be that thing.
- *
- *   · the ADDRESS we predict is where the token lands. A creator publishes it,
- *     early buyers send funds to it, and if it is wrong those funds sit at an
- *     address with no code, permanently. Same failure as the account factory's,
- *     with a larger blast radius, because a token address gets broadcast.
- *   · the CODE that lands is the template we showed them the `sourceHash` of.
- *     An address arriving at the right place proves nothing about what is AT
- *     it: the arithmetic would agree just as happily if the factory embedded a
- *     token with a mint function in it.
- *   · the SUPPLY the creator asked for is the supply that exists, in full, at
- *     the address they named — not rounded, not partial, not somewhere else.
- *   · NOBODY holds mint authority afterwards. This is the product's whole
- *     claim, and it has to be proved against the deployed bytecode rather than
- *     against the source we hope it came from.
- *
- * ── When this runs ─────────────────────────────────────────────────────────
- *
- * It needs a chain: `docker compose up -d evm`. Without one it skips, loudly.
- * On CI `REQUIRE_EVM_CHAIN=1` makes a missing chain a hard failure, because a
- * suite that silently skips is how "we proved the address is real" quietly
- * stops being true.
- *
- * It deploys its own factory rather than reading one out of the environment: a
- * test that depends on somebody having run the deploy script first fails for
- * reasons unrelated to the code under test.
- */
 
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
@@ -67,7 +23,6 @@ if (!reachable && devChainRequired()) {
   );
 }
 
-/** Deterministic creators, chosen to move bytes around rather than to look real. */
 const CREATORS: Address[] = [
   '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
   '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -77,19 +32,10 @@ const CREATORS: Address[] = [
 
 const SALTS: Hex[] = [DEFAULT_TOKEN_SALT, `0x${'11'.repeat(32)}`, `0x${'ff'.repeat(32)}`, keccak256(toHex('intafaced:launch:v1'))];
 
-/**
- * Parameter sets that exercise the encoding, not one lucky case: the boundary
- * decimals, a fractional supply, a multi-byte UTF-8 name (the `string` head/tail
- * offsets in the init code are where a hand-rolled encoding goes wrong), and a
- * supply at the top of the permitted range.
- */
 const PARAM_SETS: TokenParams[] = [
   parseTokenParams({ name: 'Sovereign One', symbol: 'SOV', decimals: 18, totalSupply: '1000000', recipient: CREATORS[0]! }),
   parseTokenParams({ name: 'Zero Decimals', symbol: 'ZED', decimals: 0, totalSupply: '21000000', recipient: CREATORS[1]! }),
   parseTokenParams({ name: 'Fractional', symbol: 'FRAC', decimals: 6, totalSupply: '1234.567891', recipient: CREATORS[0]! }),
-  // Multi-byte name and symbol: `bytes(name).length` in Solidity counts bytes,
-  // and the ABI string encoding pads to 32-byte words. If our encoder measured
-  // code units anywhere, this is the case that diverges.
   parseTokenParams({ name: 'Ünïcödé Tökén 通貨', symbol: 'ÜNÏ', decimals: 8, totalSupply: '500', recipient: CREATORS[2]! }),
   parseTokenParams({
     name: 'At The Ceiling',
@@ -119,10 +65,6 @@ describe.skipIf(!reachable)('CREATE2 — the TypeScript derivation against the d
       args: [creator, salt, params],
     })) as Address;
 
-  /**
-   * THE ONE THAT MATTERS. 20 creator/salt pairs across 5 parameter sets, both
-   * derivations, byte for byte.
-   */
   it.each(CREATORS.flatMap((creator, i) => SALTS.map((userSalt) => ({ creator, userSalt, params: PARAM_SETS[i % PARAM_SETS.length]! }))))(
     'agrees for creator $creator salt $userSalt',
     async ({ creator, userSalt, params }) => {
@@ -132,15 +74,6 @@ describe.skipIf(!reachable)('CREATE2 — the TypeScript derivation against the d
     },
   );
 
-  /**
-   * The init code itself, not just the address it hashes to.
-   *
-   * An address mismatch says something is wrong; these bytes say WHERE. It also
-   * catches the case an address comparison cannot: the standalone
-   * `SovereignToken.json` bytecode drifting from the copy the compiler embedded
-   * in `TokenFactory` via `type(T).creationCode`. If those ever differ, every
-   * address we derive is wrong in a way that looks like arithmetic.
-   */
   it.each(PARAM_SETS)('builds the same init code as the factory for $symbol', async (params) => {
     const onChain = (await clients.publicClient.readContract({
       address: factory,
@@ -158,11 +91,6 @@ describe.skipIf(!reachable)('CREATE2 — the TypeScript derivation against the d
     expect(a.toLowerCase()).not.toBe(b.toLowerCase());
   });
 
-  /**
-   * The parameters are in the init code, so they are in the address. A creator
-   * who changes one character of the name gets a different token — which is the
-   * property that makes a predicted address a commitment rather than a guess.
-   */
   it('gives a different address for every parameter set', async () => {
     const addresses = await Promise.all(
       PARAM_SETS.map(async (params) => (await read(CREATORS[0]!, DEFAULT_TOKEN_SALT, params)).toLowerCase()),
@@ -189,7 +117,6 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     abi = loadArtifact('TokenFactory').abi;
   }, 60_000);
 
-  /** The deployer is the creator here — `createToken` binds `msg.sender`. */
   const launch = async (userSalt: Hex, params: TokenParams) => {
     const hash = await clients.walletClient.writeContract({
       address: factory,
@@ -224,38 +151,12 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     expect(after, 'the token did not land at the predicted address').toBeDefined();
     expect(after).not.toBe('0x');
 
-    /**
-     * THE SECOND HALF OF THE PROMISE. Landing at the right address says nothing
-     * about what is at it — the arithmetic would agree just as happily if the
-     * factory embedded a different token. This compares the runtime against
-     * what the compiler produced, so "the template" is a claim about the
-     * deployed code and not about our intentions.
-     */
     expect(deployedCodeMatches(templateArtifact(), after)).toBe(true);
 
-    /**
-     * And the thing that makes the check above non-trivial, pinned so nobody
-     * "simplifies" it back to byte-equality.
-     *
-     * The runtime is NOT byte-identical to `deployedBytecode`, and a correct
-     * deployment never will be: `decimals`, `totalSupply` and `initialHolder`
-     * are `immutable`, so the compiler leaves zero placeholders and the
-     * constructor splices the real values in. Writing the obvious comparison
-     * first is how this was found — `12` on chain where the artefact had `00`
-     * was `decimals = 18`.
-     */
     expect(after!.toLowerCase()).not.toBe(templateArtifact().deployedBytecode.toLowerCase());
     expect(Object.keys(templateArtifact().immutableReferences ?? {}).length, 'the template lost its immutables').toBe(3);
   }, 60_000);
 
-  /**
-   * The masking must not turn the check into a rubber stamp.
-   *
-   * `deployedCodeMatches` zeroes three 32-byte windows. If that were ever
-   * widened — or if the comparison silently became "same length" — a completely
-   * different contract would pass. The factory's own runtime is a real,
-   * unrelated, deployed contract, so it is the honest negative control.
-   */
   it('does not match a different contract deployed on the same chain', async () => {
     const factoryRuntime = await clients.publicClient.getCode({ address: factory });
     expect(factoryRuntime).toBeDefined();
@@ -282,9 +183,6 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     const read = async (functionName: string, args: readonly unknown[] = []) =>
       clients.publicClient.readContract({ address: token, abi: tokenAbi, functionName, args });
 
-    // 1234.567891 at 6 decimals = 1_234_567_891 base units. Asserted as the
-    // literal, not recomputed from the same helper that produced it — a scaling
-    // bug that appears on both sides of a comparison is invisible.
     expect(await read('totalSupply')).toBe(1_234_567_891n);
     expect(await read('balanceOf', [recipient])).toBe(1_234_567_891n);
     expect(await read('balanceOf', [creator]), 'the creator paid gas and must hold nothing').toBe(0n);
@@ -294,16 +192,6 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     expect(await read('decimals')).toBe(6);
   }, 60_000);
 
-  /**
-   * NO MINT AUTHORITY, PROVED AGAINST THE DEPLOYED BYTECODE.
-   *
-   * The product's central claim. Asserting it against the source would be
-   * asserting that we read our own file correctly; asserting it against the ABI
-   * would assert that the compiler's summary matches the source. This checks
-   * that the four-byte selector of every function that could inflate supply or
-   * confer control is absent from the runtime code actually on chain, which is
-   * the only version of the claim a holder cares about.
-   */
   it('deploys bytecode containing no mint, owner, pause or upgrade selector', async () => {
     const creator = clients.deployer;
     const params = parseTokenParams({
@@ -338,20 +226,9 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
       expect(runtime.includes(selector), `runtime contains the selector for ${sig}`).toBe(false);
     }
 
-    // And the control: a selector that IS supposed to be there, so the test
-    // above cannot pass by looking in the wrong place or at an empty string.
     expect(runtime.includes(keccak256(toHex('totalSupply()')).slice(2, 10))).toBe(true);
   }, 60_000);
 
-  /**
-   * A repeated launch REVERTS, unlike `AccountFactory.createAccount` which
-   * returns the existing account.
-   *
-   * The asymmetry is the point. A second `createAccount` is the same account
-   * and nothing happened twice. A second `createToken` cannot mint a second
-   * supply — the first call already did — so returning the existing address
-   * would let a caller believe a launch happened when none did.
-   */
   it('reverts on a second launch with identical parameters', async () => {
     const params = parseTokenParams({
       name: 'Collision Check',
@@ -366,12 +243,6 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     await expect(launch(userSalt, params)).rejects.toThrow(/TokenAlreadyDeployed|reverted/i);
   }, 60_000);
 
-  /**
-   * Provenance is recorded at the moment it is true, and is per-creator.
-   * `creatorOf` is what §35 deployer reputation reads; a token launched
-   * elsewhere must come back as the zero address so the API can report it as
-   * unknown rather than as ours.
-   */
   it('records the creator, and reports 0x0 for a token it did not deploy', async () => {
     const params = parseTokenParams({
       name: 'Provenance Check',
@@ -395,17 +266,11 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
       ).toLowerCase(),
     ).toBe(clients.deployer.toLowerCase());
 
-    // The factory itself was not launched through the factory.
     expect(await clients.publicClient.readContract({ address: factory, abi, functionName: 'creatorOf', args: [factory] })).toBe(
       '0x0000000000000000000000000000000000000000',
     );
   }, 60_000);
 
-  /**
-   * The event carries what an indexer needs, decoded with the hand-written ABI
-   * this service actually uses — so an `indexed` flag in the wrong place fails
-   * here rather than silently producing an unreadable log in production.
-   */
   it('emits TokenCreated with the launched parameters', async () => {
     const params = parseTokenParams({
       name: 'Event Check',
@@ -435,12 +300,6 @@ describe.skipIf(!reachable)('the predicted address is where the token actually l
     expect(decoded.args.totalSupply).toBe(42_000_000_000n);
   }, 60_000);
 
-  /**
-   * The contract enforces its own bounds, because it is permissionless and the
-   * API is not the only caller. `params.ts` refuses these too, earlier and with
-   * a better message — but a caller who goes straight to the chain must not be
-   * able to create a token the rest of the system cannot represent.
-   */
   it('refuses decimals above 18 at the contract, not only at the API', async () => {
     const beyondPolicy = {
       name: 'Too Precise',

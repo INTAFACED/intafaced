@@ -6,11 +6,6 @@ import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { MemoryLifecycleBook } from './ticket-lifecycle.js';
 
-/**
- * A comment sent from code (SP-api-01, J-support-public-09 #4 and #5): the same client request id twice is one comment,
- * and the owner's cap on a requester's comments per request refuses at the cap and, while blank, refuses every one.
- */
-
 const authConfig = {
   secret: 'a-support-comment-key-test-secret-long-enough',
   issuer: 'intafaced',
@@ -85,7 +80,6 @@ describe('a comment with a client request id', () => {
     const t = await ticket();
     const me = await customer();
     const first = await me.comment({ ticketId: t.id, body: 'TEST last one', clientRequestId: 'bot:comment:3' });
-    // The team answers, so the request now waits on the customer; a replay must not hand it back to the team.
     await (await agent()).comment({ ticketId: t.id, body: 'TEST answer' });
     const waiting = await lifecycle.get(t.id);
     expect(await me.comment({ ticketId: t.id, body: 'TEST last one', clientRequestId: 'bot:comment:3' })).toEqual(first);

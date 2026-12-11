@@ -11,8 +11,6 @@ import { FakeIdentityApprovals, FOUNDER } from './survey-approval.fixture.js';
 import { type ActionApprovalConsumer } from './action-approval-consume.js';
 import { SURVEY_CONFIGURE_ACTION, surveyConfigurePayloadHash } from './survey-router.js';
 
-/** SP-csat-02 Security row :58: configureSurvey consumes a founder action approval bound to the action and payload. */
-
 const authConfig = {
   secret: 'a-support-survey-router-test-secret-long-enough',
   issuer: 'intafaced',

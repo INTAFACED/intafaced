@@ -8,12 +8,6 @@ import { MemoryLedger } from '@intafaced/ledger-client';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
-/**
- * The migration used to insert a supply, an emission amount, a buyback split,
- * and a fee ladder, then ON CONFLICT DO NOTHING froze them. Those figures were
- * never decided. A blank column refuses the action that needs it.
- */
-
 const migrationSql = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle', '0000_token_init.sql'), 'utf8');
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -80,7 +74,6 @@ describe('undecided token schedule stays blank', () => {
     });
   });
 
-  // The stake read behind every stake gate reads the stake with a blank ladder; only the discount stays unset.
   it('still reads the stake when the fee schedule is blank, with no discount', async () => {
     const token = service(BLANK_ROW);
     const access = await token.stakeAccessOf(USER);

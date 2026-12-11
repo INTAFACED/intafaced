@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { QUANT_BACKTEST_LAKE_MISSING, QUANT_SANDBOX_UNWIRED } from './errors.js';
 
-/**
- * GET /ready must not sell isolate as wired when the lake is missing.
- * Isolate (sandbox VM) wired is not lake wired. Process liveness stays ready:true.
- * Process ready is not a custody claim — do not stamp a custodial field.
- */
 const quantReadyHonestySchema = z.object({
   ready: z.literal(true),
   isolate: z.enum(['wired', 'unwired']),

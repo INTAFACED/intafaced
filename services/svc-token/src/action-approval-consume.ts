@@ -1,8 +1,3 @@
-/**
- * Token consumes identity-issued action-bound approval.
- * Typed-in confirmOperatorId is attribution, not a second person.
- * HMAC jobs (mintEpoch / yield.runWindow / buyback.runWindow) do not call here.
- */
 import { createHash } from 'node:crypto';
 import type {
   ActionApproval,
@@ -16,7 +11,6 @@ import { createIdentityApprovalClient as createSharedIdentityApprovalClient } fr
 
 export const ACTION_APPROVAL_UNWIRED = 'action_approval.identity_unwired' as const;
 export const ACTION_APPROVAL_MISSING = 'action_approval.missing' as const;
-/** Identity did not attest a distinct founder pair for a founder-audience action. */
 export const ACTION_APPROVAL_NOT_FOUNDERS = 'action_approval.not_founders' as const;
 
 export class ActionApprovalConsumeError extends Error {
@@ -73,7 +67,6 @@ export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer
   };
 }
 
-/** `s2s` is the service's own key once S2S is on (undefined: the shared secret alone); keypair mode refuses a call without it. */
 export function createIdentityApprovalClient(
   baseUrl: string,
   internalSecret: string,
@@ -103,10 +96,6 @@ export function readApprovalIds(cmd: { readonly approvalId?: string | null; read
   return { approvalId, operationId };
 }
 
-/**
- * Founder-audience consumes require identity's attestation. A protective verb does not.
- * Absent flags and a false, same-person, or swapped row both refuse; nothing is grandfathered.
- */
 export function assertFounderAudienceAttestation(consumed: ActionApproval, subject: FounderApprovalSubject): void {
   const verdict = founderAttestationVerdict(consumed, subject);
   if (verdict.ok) return;
@@ -118,7 +107,6 @@ export function assertFounderAudienceAttestation(consumed: ActionApproval, subje
   );
 }
 
-/** Consume a token treasury approval. Both operator doors are founder-audience (`token.*`). */
 export async function consumeTokenApproval(
   approvals: ActionApprovalConsumer,
   cmd: { readonly approvalId?: string | null; readonly operationId?: string | null },

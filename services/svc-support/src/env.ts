@@ -3,23 +3,6 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { supportCustomerSeesEnv } from './customer-sees-env.js';
 
-/**
- * svc-support — durable tickets in Postgres (schema `support`).
- * DATABASE_URL is required (serviceEnvSchema) so the desk survives restarts
- * and multi-replica claims stay exclusive. Still no ledger, and never one.
- *
- * INTERNAL_SERVICE_SECRET is now required, and the reason is narrow: reading
- * account state from svc-identity is an S2S call and `/internal/account/:userId`
- * hard-401s an unauthenticated caller. Required rather than optional because a
- * desk that boots without it looks healthy and then reports every account as
- * unread — a degraded mode that is indistinguishable, from the operator's
- * chair, from every account genuinely being unreadable. Refusing to start says
- * it once, loudly, at deploy time. (`compose-secret-parity` holds the other
- * half: the compose block must actually supply it.)
- *
- * IDENTITY_URL is optional with a dev default, matching `svc-trade`. It is not
- * a secret and a missing one is a wrong address, not a silent authority hole.
- */
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -53,11 +36,6 @@ const schema = serviceEnvSchema
        * `bank-scam-transfer.ts`)? Unset means no transfer can be checked, so a scam report is not taken. Never written to.
        */
       BANK_URL: z.string().url().optional(),
-      /**
-       * Seconds without a heartbeat before an online or busy agent reads as
-       * offline. Blank is an owner value left unset: availability stays as
-       * last set and the desk says so. Never defaulted.
-       */
       /**
        * Staff roles the owner marks as seeing every group once groups exist,
        * comma separated (agent, lead). Blank marks none: scope then follows
@@ -128,7 +106,6 @@ const schema = serviceEnvSchema
        * The name of the desk group fraud reports go to (SP-tickets-01). Blank refuses every fraud report with
        * support.fraud_route_unset; a name the desk has no group for refuses support.fraud_route_missing. Never defaulted.
        */
-      // The desk's group names are 1 to 80 characters, so a longer name could never match one.
       SUPPORT_FRAUD_GROUP: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).max(80).optional()),
       /**
        * How many live request forms and ticket fields the desk may keep (SP-tickets-03). Blank refuses every definition

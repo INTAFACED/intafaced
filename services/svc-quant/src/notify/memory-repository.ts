@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { NotifyRepository, StoredAlert, StoredNotifySettings } from './repository.js';
 
-/** The in-memory store unit tests use. */
 export function createMemoryNotifyRepository(now: () => number = () => Date.now()): NotifyRepository {
   const settings = new Map<string, StoredNotifySettings>();
   const alerts: StoredAlert[] = [];

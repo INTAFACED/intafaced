@@ -3,12 +3,6 @@ import type { Sql } from 'postgres';
 import postgres from 'postgres';
 import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET, QuantError } from '../errors.js';
 
-/**
- * The account owner's live approval policy and the approvals of strategy versions (RC-algo-dev-01; J-algo-dev-16 #4).
- * Holds no balance and moves nothing. An approval binds to a content hash of the version's rules and the strategy's
- * risk settings, so any change, a new version or a risk edit, leaves no approval standing for what changed.
- */
-
 export type ApprovalDecision = 'pending' | 'approved' | 'rejected';
 
 export interface StoredPolicy {
@@ -36,14 +30,10 @@ export interface StoredApproval {
 
 export interface ApprovalRepository {
   policy(accountId: string): Promise<StoredPolicy | null>;
-  /** Sets the policy; the same key again reads back what it stored and changes nothing. */
   setPolicy(input: { accountId: string; required: boolean; key: string; actor: string; at: Date }): Promise<StoredPolicy>;
-  /** A strategy's approval requests, newest first. */
   approvals(strategyId: string): Promise<readonly StoredApproval[]>;
   get(id: string): Promise<StoredApproval | null>;
-  /** One request per key: the same key again returns the row it stored. */
   request(input: Omit<StoredApproval, 'id' | 'reviewer' | 'decision' | 'reason' | 'decidedAt'>): Promise<StoredApproval>;
-  /** Sets a pending request's decision once; null when it was already decided. */
   decide(input: {
     id: string;
     reviewer: string;
@@ -53,7 +43,6 @@ export interface ApprovalRepository {
   }): Promise<StoredApproval | null>;
 }
 
-/** The hash an approval binds to: the version's rules and the strategy's risk settings, as canonical JSON. */
 export function approvalContentHash(input: { readonly version: unknown; readonly risk: unknown }): string {
   const canonical = (value: unknown): unknown =>
     Array.isArray(value)
@@ -201,7 +190,6 @@ function createPostgresApprovalRepository(sql: Sql): ApprovalRepository {
   };
 }
 
-/** The approval store. No URL means every call refuses by name. Pool size is never invented. */
 export function openApprovalRepository(env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined }): {
   repository: ApprovalRepository;
   close: () => Promise<void>;

@@ -59,7 +59,6 @@ const COLUMNS = 'template_id, version, name, description, rules, release_note, p
 export function createPostgresTemplateRepository(sql: Sql, schema = 'quant', now: () => Date = () => new Date()): TemplateRepository {
   const templates = relation(schema, 'templates');
   const listing = relation(schema, 'template_listing');
-  // A template is listed unless its newest listing row withdrew it; one with no row is listed.
   const listedOnly = `NOT EXISTS (SELECT 1 FROM (SELECT l.listed FROM ${listing} l WHERE l.template_id = t.template_id
       ORDER BY l.seq DESC LIMIT 1) newest WHERE newest.listed = false)`;
 
@@ -70,8 +69,6 @@ export function createPostgresTemplateRepository(sql: Sql, schema = 'quant', now
   return {
     async publish(input: TemplatePublishInput) {
       return sql.begin(async (tx) => {
-        // One publisher per key, then per template, so a replay never meets the unique key index and two operators
-        // never take the same next version. Always key first, then template: no two publishers wait on each other.
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`${schema}.template.key:${input.idempotencyKey}`]);
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`${schema}.template.publish:${input.id}`]);
         const prior = await query<TemplateSql>(tx, `SELECT ${COLUMNS} FROM ${templates} WHERE idempotency_key = $1`, [
@@ -108,7 +105,6 @@ export function createPostgresTemplateRepository(sql: Sql, schema = 'quant', now
     async list({ limit, cursor }) {
       const rows = await query<TemplateSql>(
         sql,
-        // Byte order (COLLATE "C"), the same order the cursor compares in and the in-memory store sorts in.
         `SELECT DISTINCT ON (template_id COLLATE "C") ${COLUMNS} FROM ${templates} t
           WHERE ($1::text IS NULL OR template_id COLLATE "C" > $1) AND ${listedOnly}
           ORDER BY template_id COLLATE "C", version DESC
@@ -130,7 +126,6 @@ export function createPostgresTemplateRepository(sql: Sql, schema = 'quant', now
 
     async setListed(input) {
       return sql.begin(async (tx) => {
-        // Key first, then template, as publish takes them, so a replay and a publish never wait on each other.
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`${schema}.template.listing.key:${input.idempotencyKey}`]);
         await query(tx, `SELECT pg_advisory_xact_lock(hashtext($1))`, [`${schema}.template.listing:${input.id}`]);
         const prior = await query<ListingSql>(tx, `SELECT template_id, listed, set_at FROM ${listing} WHERE idempotency_key = $1`, [
