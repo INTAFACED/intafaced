@@ -352,8 +352,7 @@ export function CampaignBuilder({
           revision: latestRevision(campaign),
           definition: { ...baseDefinition(campaign), ...patch },
         })
-      :
-        await postCampaignChange({
+      : await postCampaignChange({
           op: 'create',
           definition: { name: fields.name.trim(), type: fields.type, rules: fields.rules, timeZone: null },
         });

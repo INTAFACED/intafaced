@@ -18,12 +18,7 @@ export interface InsuranceCredit {
   amount: Amount;
 }
 
-type RungMismatchKind =
-  | 'loss_missing'
-  | 'loss_unexpected'
-  | 'from_margin'
-  | 'from_insurance'
-  | 'meta_unreadable';
+type RungMismatchKind = 'loss_missing' | 'loss_unexpected' | 'from_margin' | 'from_insurance' | 'meta_unreadable';
 
 interface RungMismatch {
   rungId: string;

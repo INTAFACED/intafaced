@@ -49,8 +49,7 @@ function wrapOmsSnapshotWithCapture(lake: CaptureLake, venueId: string, snapshot
     } catch (err) {
       try {
         lake.recordHole(venueId, symbol, 'capture_failed', captureFailureDetail(err));
-      } catch {
-      }
+      } catch {}
     }
     return snap;
   };

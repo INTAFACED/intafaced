@@ -6,6 +6,7 @@ import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ageRecord } from './test-age.mjs';
+import { MINUTE, minuteStart } from './clock.mjs';
 import {
   doorOk,
   openVenuePage,
@@ -428,4 +429,87 @@ test(`${J} #6 opens the point of a trade opened inside the cool-down of J-deriva
   await expect(row.locator('td').nth(3)).toHaveText(usdc(sum(before.map((x) => x.rules))));
   await expect(row.locator('td').nth(4)).toHaveText('Left out: opened inside your cool-down');
   await stepPicture();
+});
+
+/** The person's usual meter: their sealed usage windows (svc-agents usage.summary), all of them on one page. */
+async function meter(account) {
+  const res = await (await api(account)).get(`/api/agents/trpc/usage.summary?input=${encodeURIComponent(JSON.stringify({ limit: 500 }))}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
+}
+
+test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked, suggesting a pause or their own cool-down rule, no buy or sell call, billed through the usual meter (a stub engine bills 0, labelled TEST)`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { account, owner, walletKey } = state();
+  const t = await trades(owner);
+  // The pattern worked from the venue's own fills: each trade whose last close before it opened was a loss.
+  const byOpen = TRADES.map((name) => t[name]).sort((a, b) => Date.parse(a.open.filledAt) - Date.parse(b.open.filledAt));
+  const after = byOpen.flatMap((x) => {
+    const opened = Date.parse(x.open.filledAt);
+    const last = byOpen.filter((y) => y !== x && Date.parse(y.close.filledAt) <= opened).at(-1);
+    return last && last.net < 0n ? [{ x, loss: last, minutes: minuteStart(opened - Date.parse(last.close.filledAt)) / MINUTE }] : [];
+  });
+  // In this world: COOLED after SMALL's losing close, and WARNED after LOST's.
+  expect(after.map((a) => [a.x.open.fillId, a.loss.close.fillId])).toEqual([
+    [t.cooled.open.fillId, t.small.close.fillId],
+    [t.warned.open.fillId, t.lost.close.fillId],
+  ]);
+  const net = sum(after.map((a) => a.x.net));
+  const before = await meter(account);
+
+  await openVenuePage(page, account, '/trade/journal', walletKey);
+  await page.getByRole('tab', { name: 'Coach', exact: true }).click();
+  const coach = page.getByTestId('journal-coach');
+  await coach.getByRole('textbox', { name: 'Ask the Coach about your journal', exact: true }).fill('Why do I keep losing after a loss?');
+  const reply = page.waitForResponse((res) => res.url().includes('coach.journal') && res.request().method() === 'POST');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  const response = await reply;
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  const data = body?.result?.data?.json ?? body?.result?.data;
+  expect(data).toMatchObject({ status: 'answered', engine: 'sandbox', replayed: false, charge: { state: 'settled', billedAmount: '0' } });
+
+  // The trades it read: exactly those, from the person's own journal, each with its losing close and the minutes after.
+  expect(data.journal.trades.map((x) => [x.tradeId, x.loss.tradeId, x.minutesAfter])).toEqual(
+    after.map((a) => [a.x.open.fillId, a.loss.open.fillId, a.minutes]),
+  );
+  expect(data.journal).toMatchObject({ read: TRADES.length, losingCloses: 2, netUnknown: 0 });
+  expect(toUnits(data.journal.netPnl)).toBe(net);
+  for (const [i, a] of after.entries()) expect(toUnits(data.journal.trades[i].netPnl)).toBe(a.x.net);
+
+  // On the screen: the pattern named with the trades it read, each a link to that trade in the journal.
+  const answer = coach.getByRole('region', { name: 'Coach answer', exact: true });
+  await expect(answer.getByTestId('coach-pattern')).toContainText(`2 trades opened after a losing close, together ${usdc(net)}`);
+  await expect(answer.getByTestId('coach-pattern')).toContainText(`Read from ${TRADES.length} closed trades.`);
+  const links = answer.getByRole('list', { name: 'The trades it read', exact: true }).getByRole('link');
+  await expect(links).toHaveCount(after.length);
+  for (const [i, a] of after.entries()) {
+    await expect(links.nth(i)).toHaveAttribute('href', `/trade/journal?trade=${encodeURIComponent(a.x.open.fillId)}`);
+    await expect(links.nth(i)).toContainText(
+      `${SYMBOL} opened ${a.minutes} min after a losing close of ${usdc(a.loss.net)}: it made ${usdc(a.x.net)}`,
+    );
+  }
+  // It suggests a pause or the person's own cool-down rule, and makes no buy or sell call.
+  await expect(answer.getByTestId('coach-suggest')).toContainText('take a pause, or set your own cool-down after a loss');
+  await expect(answer.getByTestId('coach-words')).not.toContainText(/\b(buy|sell|long|short)\b/i);
+  // The stub engine's words are labelled TEST, and its 0 bill too.
+  await expect(answer.getByTestId('coach-words').getByTestId('venue-test')).toHaveText('TEST');
+  await expect(answer.getByTestId('coach-billed')).toContainText('0');
+  await expect(answer.getByTestId('coach-billed')).toContainText('TEST');
+
+  // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
+  const now = await meter(account);
+  expect(now.windowCount).toBe(before.windowCount + 1);
+  const known = new Set(before.windows.map((w) => `${w.sessionId}/${w.windowId}`));
+  expect(now.windows.filter((w) => !known.has(`${w.sessionId}/${w.windowId}`))).toEqual([
+    expect.objectContaining({ sessionId: data.sessionId, state: 'settled', amount: '0', assetId: data.assetId }),
+  ]);
+  await stepPicture();
+
+  // Each link opens that trade in the journal.
+  await links.first().click();
+  await expect(page).toHaveURL(new RegExp(`/trade/journal\\?trade=${encodeURIComponent(after[0].x.open.fillId)}`));
 });

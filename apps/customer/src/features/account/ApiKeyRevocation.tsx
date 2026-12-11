@@ -272,8 +272,7 @@ export function useApiKeyRevocation(options: Options) {
         const result = await revokeApiKey(review.context.api, original.keyId, operation.controller.signal);
         if (!operationCurrent(operation)) return;
         proof = directApiKeyRevokeProof(result);
-      } catch {
-      }
+      } catch {}
       if (!operationCurrent(operation)) return;
       if (proof) {
         const known: Known = Object.freeze({ context: review.context, original, raw: operation.raw, proof, retained: true });
@@ -361,8 +360,7 @@ export function useApiKeyRevocation(options: Options) {
         const target = result.data.find((row) => row.id === (saved.read.status === 'present' ? saved.read.value.keyId : null));
         status = target ? (target.revoked ? 'revoked' : 'not-revoked') : 'missing';
       }
-    } catch {
-    }
+    } catch {}
     if (!isCurrent()) return;
     currentStateRef.current = Object.freeze({ ...request, status });
     repaint();

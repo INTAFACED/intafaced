@@ -536,8 +536,7 @@ function errorName(data: Hex): string {
   for (const abi of [routerAbi(), poolAbi(), factoryAbi()]) {
     try {
       return decodeErrorResult({ abi, data }).errorName;
-    } catch {
-    }
+    } catch {}
   }
   return 'revert';
 }

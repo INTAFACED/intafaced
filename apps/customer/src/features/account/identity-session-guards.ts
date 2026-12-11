@@ -12,12 +12,14 @@ export interface PrivateSessionSource {
 }
 const lastUse = (seat: { createdAt: string; lastUsedAt?: string | undefined }) => seat.lastUsedAt ?? seat.createdAt;
 export function sessionsFor(owner: string, limit: number) {
-  return z.object({ userId: uuid, sessions: z.array(identitySeat).max(limit) }).refine(
-    (value) =>
-      value.userId === owner &&
-      new Set(value.sessions.map((seat) => seat.id)).size === value.sessions.length &&
-      value.sessions.every((seat, index, rows) => index === 0 || Date.parse(lastUse(rows[index - 1]!)) >= Date.parse(lastUse(seat))),
-  );
+  return z
+    .object({ userId: uuid, sessions: z.array(identitySeat).max(limit) })
+    .refine(
+      (value) =>
+        value.userId === owner &&
+        new Set(value.sessions.map((seat) => seat.id)).size === value.sessions.length &&
+        value.sessions.every((seat, index, rows) => index === 0 || Date.parse(lastUse(rows[index - 1]!)) >= Date.parse(lastUse(seat))),
+    );
 }
 export const revokeResponse = z.object({ userId: uuid, sessionId: uuid, revoked: z.boolean() });
 const revokeMarker = z.object({ requestId: uuid, owner: uuid, seat: identitySeat, createdAt: instant });

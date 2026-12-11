@@ -157,8 +157,7 @@ export async function verifyOwnership(
   try {
     const recovered = toChecksum(await recoverMessageAddress({ message: challenge.message, signature: input.signature }));
     if (recovered === owner) signer = recovered;
-  } catch {
-  }
+  } catch {}
   if (!signer && (await chain.hasCode(owner, read.blockNumber))) {
     const answer = await chain.isValidSignature(owner, messageHash, input.signature, read.blockNumber);
     if (answer?.toLowerCase() === ERC1271_MAGIC) signer = owner;

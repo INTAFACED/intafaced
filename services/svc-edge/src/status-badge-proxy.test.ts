@@ -114,8 +114,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
     try {
       if ((await fetch(`${edgeBase}/health`)).ok) return;
-    } catch {
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`svc-edge never became reachable:\n${output}`);

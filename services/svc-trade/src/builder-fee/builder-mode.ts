@@ -15,9 +15,7 @@ export type BuilderModeRead =
   | { readonly status: 'unknown'; readonly code: string; readonly message: string };
 
 export type BuilderModeRequired =
-  | { readonly status: 'published'; readonly mode: string }
-  | { readonly status: 'not_published' }
-  | { readonly status: 'unknown' };
+  { readonly status: 'published'; readonly mode: string } | { readonly status: 'not_published' } | { readonly status: 'unknown' };
 
 export type BuilderModeVerdict = 'required_mode' | 'not_collected' | 'not_published' | 'unknown';
 

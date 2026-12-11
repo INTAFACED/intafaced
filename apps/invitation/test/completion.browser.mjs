@@ -179,8 +179,7 @@ try {
         let data;
         try {
           data = JSON.parse(body);
-        } catch {
-        }
+        } catch {}
         if (this.url.endsWith('.resume') && data?.result?.data?.completedAt) {
           window.__completionTimeline.completedResumeBodyAt = Date.now();
           if (scenarioMode === 'local-delay') window.__delayUiStorage = true;
