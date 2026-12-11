@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOOT_SCRIPT, VIEW_KEY, homeBoot } from './boot';
+import { DESK_FIRST_SCRIPT } from './desk-first';
 import { savePreferences } from '../shared/preferences';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -175,7 +176,7 @@ describe('the build plugin', () => {
     );
     expect(emitted).toHaveLength(1);
     expect(emitted[0]!.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
-    expect(emitted[0]!.source).toBe(BOOT_SCRIPT);
+    expect(emitted[0]!.source).toBe(BOOT_SCRIPT + DESK_FIRST_SCRIPT);
     expect(bundle['index.html']!.source).toMatch(
       new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
     );

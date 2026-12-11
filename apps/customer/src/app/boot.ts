@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
+import { DESK_FIRST_SCRIPT } from './desk-first';
 
 /** Where the layout preference lives (shared/preferences.ts, held equal by boot.test.ts); Simple unless it says Pro. */
 export const VIEW_KEY = 'intafaced.customer.view.v1';
@@ -84,8 +85,10 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const fileName = `assets/boot-${createHash('sha256').update(BOOT_SCRIPT).digest('hex').slice(0, 10)}.js`;
-      this.emitFile({ type: 'asset', fileName, source: BOOT_SCRIPT });
+      // One file for both frames: Home's and the desk's first view (desk-first.ts), so the desk's costs no request of its own.
+      const source = BOOT_SCRIPT + DESK_FIRST_SCRIPT;
+      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
