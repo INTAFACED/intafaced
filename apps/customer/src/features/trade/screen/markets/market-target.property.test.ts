@@ -43,7 +43,7 @@ describe('marketTarget on a venue market, as a property', () => {
             venue: true,
           };
           const desk = `/trade/spot/${base}-${q}`;
-          const isHidden = (path: string) => hidden.includes(path === desk ? 'desk' : path);
+          const isHidden = (path: string) => (hidden as readonly string[]).includes(path === desk ? 'desk' : path);
           expect(marketTarget(market, mode, isHidden, signedIn)).toBe(hidden.includes('desk') ? null : desk);
         },
       ),
