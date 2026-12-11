@@ -16,6 +16,7 @@ answerSessionKeyAsks();
 const element = document.getElementById('root');
 if (!element) throw new Error('Customer root element is missing');
 void Promise.resolve()
+  .then(() => new Promise((resolve) => setTimeout(resolve, 3000))) // PLANT (project-state#4696): never merge
   .then(() => loadCopyLanguage(currentPreferences().language))
   .finally(() =>
     createRoot(element).render(
