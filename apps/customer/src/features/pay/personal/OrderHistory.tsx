@@ -176,6 +176,10 @@ const TONE = { in_progress: 'waiting', in_dispute: 'waiting', completed: 'done',
   OrderTab,
   'waiting' | 'done' | 'plain'
 >;
+const STATUS = { in_progress: 'pending', in_dispute: 'pending', completed: 'done', cancelled: 'failed' } as const satisfies Record<
+  OrderTab,
+  string
+>;
 const orderHref = (trade: Row) => `/uc/order?tradeId=${encodeURIComponent(trade.id)}`;
 const side = (trade: Row, userId: string | null) => (trade.buyerId === userId ? payCopy.t('buy') : payCopy.t('sell'));
 
@@ -225,7 +229,9 @@ function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[
             }
             trailing={
               <span className="app-row__end">
-                <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                <span data-status={STATUS[trade.tab]}>
+                  <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                </span>
                 <UnreadBadge count={unread[trade.id]} />
               </span>
             }
@@ -271,7 +277,9 @@ function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row
               </td>
               <td>
                 <span className="app-table__two">
-                  <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                  <span data-status={STATUS[trade.tab]}>
+                    <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                  </span>
                   <span className="app-label">
                     {trade.settledAt ? payCopy.t('ledgerSettled') : payCopy.t('ledgerSettlementNotConfirmed')}
                   </span>

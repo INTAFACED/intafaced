@@ -101,6 +101,11 @@
     color var(--app-m-quick) var(--app-ease),
     background var(--app-m-quick) var(--app-ease);
 }
+/* what a link holds sits over its hit area, so a press on its words lands on them */
+.app-link > * {
+  position: relative;
+  z-index: 1;
+}
 .app-link .app-ic {
   transition: transform var(--app-m-quick) var(--app-ease);
 }
