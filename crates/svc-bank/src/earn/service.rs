@@ -57,8 +57,8 @@ pub fn job_batch_limit(
             ),
         ));
     };
-    let top = f64::from(i32::try_from(max).unwrap_or(i32::MAX));
-    if l.fract() != 0.0 || l < 1.0 || l > top {
+    let top = i64::from(i32::try_from(max).unwrap_or(i32::MAX));
+    let Some(valid) = service_kit::json::whole(l).filter(|w| (1..=top).contains(w)) else {
         return Err(refuse(
             "bank.validation_failed",
             format!(
@@ -66,9 +66,8 @@ pub fn job_batch_limit(
                 Json::Number(l).compact()
             ),
         ));
-    }
-    #[allow(clippy::cast_possible_truncation, reason = "a whole number up to 1000")]
-    Ok(l as i64)
+    };
+    Ok(valid)
 }
 
 pub fn resume_pending_limit(limit: Option<f64>) -> Result<i64, Refusal> {

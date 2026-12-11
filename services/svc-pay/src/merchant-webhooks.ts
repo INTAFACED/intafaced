@@ -136,14 +136,14 @@ export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
 const WEBHOOK_GONE_REASON = 'receiver_gone';
 
-export function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
+function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
   if (type === 'payment.refunded') {
     return `${type}:${payment.id}:${formatAmount(payment.refundedAmount)}`;
   }
   return `${type}:${payment.id}`;
 }
 
-export function paymentStateBody(payment: PaymentView): Record<string, unknown> {
+function paymentStateBody(payment: PaymentView): Record<string, unknown> {
   return {
     id: payment.id,
     merchantId: payment.merchantId,

@@ -518,14 +518,9 @@ fn decode_cursor(cursor: &str) -> Result<(Instant, String), Refusal> {
 }
 
 fn limit_of(input: &Value) -> Result<i64, Refusal> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number 1..100 the schema checked"
-    )]
     input
         .get("limit")
-        .as_number()
-        .map(|n| n as i64)
+        .as_whole()
         .ok_or_else(|| pp("bank.bills_list_limit_unset"))
 }
 
@@ -1298,8 +1293,9 @@ pub fn run_due(d: &Deps<'_>, limit: f64, now: Instant) -> Result<RunReport, Refu
     if limit.fract() != 0.0 || !(1.0..=50.0).contains(&limit) {
         return Err(pp("bank.bills_list_limit_unset"));
     }
-    #[allow(clippy::cast_possible_truncation, reason = "a whole number 1..50")]
-    let limit = limit as i64;
+    let Some(limit) = service_kit::json::whole(limit) else {
+        return Err(pp("bank.bills_list_limit_unset"));
+    };
     let schedules = with(d.store(), |c| {
         c.query(
             &format!(
