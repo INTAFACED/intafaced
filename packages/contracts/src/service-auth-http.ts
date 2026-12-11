@@ -13,30 +13,18 @@ import {
   type ServiceVerifier,
 } from './service-keys.js';
 
-/**
- * Glue between the key-pair scheme and the existing shared-secret scheme, so a
- * service can accept both while the fleet moves over. Nothing here is used by a
- * service until it passes a `ServiceVerifier`; without one, behaviour is exactly
- * what it was.
- */
-
-/** `dual` accepts key-signed and shared-secret calls; `keypair` refuses the shared secret. */
 export type ServiceAuthMode = 'dual' | 'keypair';
 
 export interface HttpServiceRequest {
   method?: string;
-  /** The raw request target as received: path and query. */
   url?: string;
   headers: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 
 export interface ServiceRequestAuth {
-  /** The verified caller; null when there is none or the credentials failed. */
   service: string | null;
-  /** `keypair`: named by the key that verified. `shared`: a name claimed under the shared secret. */
   scheme: 'keypair' | 'shared' | null;
-  /** Why credentials were refused. Null both for success and for a request with no service credentials. */
   rejected: string | null;
 }
 
@@ -44,7 +32,6 @@ export interface ServiceRequestAuthOptions {
   verifier?: ServiceVerifier | undefined;
   legacySecret?: string | undefined;
   mode?: ServiceAuthMode | undefined;
-  /** Body binding for the shared-secret form. Defaults to `require`. */
   bodyBindMode?: ServiceBodyBindMode | undefined;
 }
 
@@ -59,13 +46,6 @@ const V3_HEADERS = [
   S2S_SIGNATURE_HEADER,
 ] as const;
 
-/**
- * Who is calling, judged once per request. A key-signed call is verified by the
- * key and never falls back to the shared secret if it fails. A request with no
- * service credentials reports no caller, not a refusal (it is a user or anonymous
- * request). The result is remembered per request object so a second read cannot
- * trip the replay cache.
- */
 export function verifyServiceRequest(req: HttpServiceRequest, options: ServiceRequestAuthOptions): ServiceRequestAuth {
   const memo = MEMO.get(req);
   if (memo) return memo;
@@ -99,7 +79,6 @@ export interface S2sRequestInput {
   context?: ServiceSignedContext | undefined;
 }
 
-/** Headers for one service call: key-signed, plus the shared-secret form while `legacySecret` is passed. */
 export function s2sRequestHeaders(
   signer: ServiceSigner,
   input: S2sRequestInput,
@@ -117,11 +96,6 @@ export function s2sRequestHeaders(
     : headers;
 }
 
-/**
- * fetch with a signed service call. It fixes `content-type` before signing, so
- * the signed context equals what goes on the wire (a body sent with no
- * content-type would otherwise get one added after signing), and signs each call.
- */
 export async function s2sFetch(
   signer: ServiceSigner,
   audience: ServiceName,
@@ -153,21 +127,12 @@ export async function s2sFetch(
 }
 
 export interface ServiceCallSignerOptions {
-  /** The service making the calls. */
   service: ServiceName;
-  /** The service receiving them. */
   audience: ServiceName;
-  /** The shared secret. Sent only while the service is not in `keypair` mode. */
   legacySecret: string;
-  /** Present once the service has a signing key and S2S is on; absent leaves the call on the shared secret alone. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
-/**
- * What a signed call is about. `forwarded` is the edge-signed principal a service passes on while acting for a user
- * (`ctx.forwardedPrincipal`): the key signature then covers it, and the caller sends the same bytes with
- * `forwardedPrincipalHeaders`. Without it the call runs as the service itself.
- */
 export interface ServiceCallRequest {
   method: string;
   url: URL;
@@ -175,12 +140,6 @@ export interface ServiceCallRequest {
   forwarded?: { raw: string; signature: string; region: string } | undefined;
 }
 
-/**
- * The `sign` callback for an HTTP client that posts JSON to one service. It reads what is being sent (the
- * ledger client passes method, URL and content type) and returns the headers for that exact call. Without a
- * signing key the call is signed as it always was; with one, `dual` sends both forms and `keypair` sends the key
- * signature only.
- */
 export function serviceCallSigner(
   options: ServiceCallSignerOptions,
 ): (payload: string, request: ServiceCallRequest) => Record<string, string> {

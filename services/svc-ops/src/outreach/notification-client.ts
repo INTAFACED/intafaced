@@ -25,14 +25,11 @@ export interface OutreachNotificationPort {
   }): Promise<{ requestId: string; submissionId: string; erasedCount: number; erasedAt: string } | null>;
 }
 
-/** Exact-body, bounded ops-only ingress. Null means no verified receipt, never no send. */
 export function createOutreachNotificationClient(options: {
   notifyUrl?: string;
   secret?: string;
-  /** Per-service key (S2S v3); without one the call is signed with `secret` as before. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
   fetcher?: typeof fetch;
-  /** How long one call may take before it answers null. 3 s in production; a test on a starved runner passes more. */
   timeoutMs?: number;
 }): OutreachNotificationPort {
   const timeoutMs = options.timeoutMs ?? 3000;
@@ -42,7 +39,6 @@ export function createOutreachNotificationClient(options: {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
   } catch {
-    /* Missing transport is explicitly unconfigured. */
   }
   const sign = serviceCallSigner({ service: 'svc-ops', audience: 'svc-notify', legacySecret: options.secret ?? '', s2s: options.s2s });
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

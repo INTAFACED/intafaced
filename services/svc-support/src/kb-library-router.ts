@@ -23,7 +23,6 @@ import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-proc
 
 type Gate = (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void>;
 
-/** A section the reader may open: it and its category exist and neither is retired. */
 async function openSection(book: KbLibraryBook, sectionId: string): Promise<{ section: KbSectionRow; category: KbCategoryRow } | null> {
   const section = await book.section(sectionId);
   if (!section || section.retired) return null;
@@ -31,7 +30,6 @@ async function openSection(book: KbLibraryBook, sectionId: string): Promise<{ se
   return category ? { section, category } : null;
 }
 
-/** Category and section names are shown to readers, so they follow the same no-vendor rule as article text. */
 function refuseName(name: string): void {
   if (supportKbLibraryNameProblem(name)) throw new TRPCError({ code: 'BAD_REQUEST', message: SUPPORT_KB_LIBRARY_INVALID });
   if (namesVendor(name)) throw new TRPCError({ code: 'BAD_REQUEST', message: 'support.kb_vendor_name' });
@@ -39,11 +37,6 @@ function refuseName(name: string): void {
 
 const byTitle = (a: SupportKbArticle, b: SupportKbArticle) => (a.title ?? a.id).localeCompare(b.title ?? b.id) || a.id.localeCompare(b.id);
 
-/**
- * The help library (SP-kb-01). `kbLibrary` and `kbSection` are public reads behind the help-centre switch; counts and
- * lists only hold published articles the reader may see. The desk saves categories and sections and publishes an
- * article typed as text into an open section.
- */
 export function kbLibraryProcedures(
   book: KbLibraryBook,
   support: Pick<SupportService, 'listKbVisible' | 'publishKbText'>,
@@ -149,7 +142,6 @@ export function kbLibraryProcedures(
       .output(supportKbArticleSchema)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
-        // Checked here for a clear refusal, and again under a lock where the version is written.
         if (!(await openSection(book, input.sectionId))) {
           throw new TRPCError({ code: 'PRECONDITION_FAILED', message: SUPPORT_KB_SECTION_UNKNOWN });
         }

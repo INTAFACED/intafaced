@@ -123,7 +123,6 @@ describe('proportional close', () => {
       input: { fromMargin: '750', fromInsurance: '0' },
     });
 
-    // Closing the remaining 5 flat later returns only the 250 left, never 500.
     const flatRest = planProportionalClose({
       closeId: 'close:p:2',
       positionId: 'p',
@@ -145,7 +144,6 @@ describe('proportional close', () => {
     expect(formatAmount(flatRest.residualRelease)).toBe('250');
     expect(formatAmount(flatRest.figures.remainMargin)).toBe('0');
 
-    // Closing the remaining 5 at the same 850 mark totals the one-shot full close (margin 1000, insurance 500).
     const lossRest = planProportionalClose({
       closeId: 'close:p:3',
       positionId: 'p',
@@ -191,7 +189,6 @@ describe('proportional close', () => {
     expect(formatAmount(shortDeep.residualRelease)).toBe('0');
     expect(formatAmount(shortDeep.figures.remainMargin)).toBe('250');
 
-    // Loss (1500) exceeds whole position margin (1000): exhausts all 1000 margin first, then bills 500 to insurance.
     const beyondMargin = planProportionalClose({
       closeId: 'close:p:beyond',
       positionId: 'p',
@@ -214,7 +211,6 @@ describe('proportional close', () => {
     expect(formatAmount(beyondMargin.figures.remainMargin)).toBe('0');
     expect(formatAmount(beyondMargin.figures.marginSlice)).toBe('1000');
 
-    // Small loss (100) fits inside the slice margin (500): releases 400 and leaves 500 on the remainder.
     const smallLoss = planProportionalClose({
       closeId: 'close:p:small',
       positionId: 'p',
@@ -236,7 +232,6 @@ describe('proportional close', () => {
     expect(formatAmount(smallLoss.residualRelease)).toBe('400');
     expect(formatAmount(smallLoss.figures.remainMargin)).toBe('500');
 
-    // Failure branches: bad qty, non-positive exit price, negative margin, dust remainder.
     const base = {
       closeId: 'close:bad',
       positionId: 'p',

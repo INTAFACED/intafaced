@@ -1,10 +1,3 @@
-/**
- * An operator reports a leaked key string (DV-keys-05, J-developer-07 #6): someone found a key where it should not be
- * and handed the string to us. If it is a live key, it is revoked at once (cause `operator`), with one audit row (the
- * operator revoke record, `api_key_operator_revocations`) and one inbox notice to its holder, in one transaction. A second
- * report of the same string changes nothing. Every report gets the same reply, a match or not, so a report never tells
- * the reporter whether a string was a key. The string is hashed and never stored or logged.
- */
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
@@ -23,7 +16,6 @@ export class LeakedKeyError extends Error {
   }
 }
 
-/** A compliance operator signed in with a second factor, never a key or a sub-account. */
 function requireOperator(context: Context): { userId: string } {
   const principal = context.principal;
   if (!principal || principal.kid || principal.sub_account || !principal.scopes.includes('admin:compliance')) {
@@ -33,7 +25,6 @@ function requireOperator(context: Context): { userId: string } {
   return { userId: principal.userId.toLowerCase() };
 }
 
-/** The one reply every report gets. */
 export const LEAK_REPORT_RECEIVED = { received: true } as const;
 
 export async function reportLeakedKey(
@@ -49,7 +40,6 @@ export async function reportLeakedKey(
       SELECT id, user_id, revoked FROM api_keys WHERE key_hash = ${hash} FOR UPDATE
     `;
     if (!found || found.revoked) return;
-    // The holder's row first, as every notice writer locks it; then the key, its audit row and the notice together.
     await tx`SELECT id FROM users WHERE id = ${found.user_id} FOR UPDATE`;
     await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'operator' WHERE id = ${found.id}`;
     await tx`
@@ -64,7 +54,6 @@ export async function reportLeakedKey(
 
 export type OperatorKeyAuditEntry = { actorId: string; reason: string; revokedAt: string };
 
-/** The operator revoke record of one key: at most one entry. Never a secret, a hash or a prefix. */
 export async function operatorKeyAudit(sql: Sql, context: Context, keyId: string): Promise<{ entries: OperatorKeyAuditEntry[] }> {
   requireOperator(context);
   const rows = await sql<Array<{ actor_id: string; reason: string; revoked_at: Date }>>`

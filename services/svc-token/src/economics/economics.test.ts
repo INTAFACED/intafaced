@@ -1,13 +1,3 @@
-/**
- * The economics suite.
- *
- * §5 of the agent protocol: every money path carries invariant tests, not example tests. The
- * bar here is "no input loses or invents a unit", so the split and distribution tests are
- * written as property loops over adversarial value tables — 1 wei, primes, values one below
- * a rounding boundary — rather than a handful of round numbers that would pass against a
- * float implementation too.
- */
-
 import { describe, expect, it } from 'vitest';
 import { type Amount, MAX_AMOUNT, MoneyError, ZERO, formatAmount, parseAmount as amt, sum } from '@intafaced/ledger-client';
 import {
@@ -42,14 +32,12 @@ const WEI = 1n;
 const D = DEFAULT_EMISSION_PARAMS;
 const INTERVAL = D.halvingIntervalEpochs;
 
-/** Small params make a brute-force cross-check tractable without changing the arithmetic under test. */
 const TINY: EmissionParams = {
   initialEpochReward: amt('100'),
   halvingIntervalEpochs: 10,
   maxSupply: amt('1000000'),
 };
 
-/** Sums the schedule the slow, obvious way — the oracle for the closed-form era sum. */
 function bruteCumulative(throughEpoch: number, params: EmissionParams): Amount {
   let total = ZERO;
   for (let e = 0; e <= throughEpoch; e++) total += epochReward(e, params);
@@ -173,17 +161,11 @@ describe('emission — cumulative', () => {
     expect(Date.now() - started).toBeLessThan(250);
   });
 
-  /**
-   * SCOPE: this describes `DEFAULT_EMISSION_PARAMS`, a test shape. The migration
-   * does not publish a supply or an emission amount. A blank row refuses.
-   */
   it('converges below the SEED cap — a property of constants that never run, not of the economy', () => {
     const terminal = cumulativeEmission(1_000_000, D);
     const geometricLimit = 2n * D.initialEpochReward * BigInt(INTERVAL);
 
     expect(terminal < D.maxSupply).toBe(true);
-    // Integer halving truncates a wei per era, so the real total lands just under the
-    // geometric limit — under it by less than a single IFC across the entire schedule.
     expect(terminal < geometricLimit).toBe(true);
     expect(geometricLimit - terminal < amt('1')).toBe(true);
     expect(formatAmount(geometricLimit)).toBe('397120000');
@@ -456,7 +438,6 @@ const PUBLISHED_FEE_DISCOUNTS: ReadonlyArray<readonly [minStake: string, discoun
   ['1000000', 5_000],
 ];
 
-/** The seed, named for what it is at every call site below. It is never the authority. */
 const SEED = DEFAULT_FEE_DISCOUNT_SCHEDULE;
 
 describe('staking — fee discount schedule', () => {
@@ -487,8 +468,6 @@ describe('staking — fee discount schedule', () => {
   });
 
   it('reads the schedule it is handed, not the compiled-in seed', () => {
-    // The whole point of the fix: `token_params` is the authority, so a caller passing a
-    // loaded row must get that row's numbers even where they contradict the seed.
     const governed: FeeDiscountSchedule = {
       basis: 'staked',
       tiers: [
@@ -498,7 +477,6 @@ describe('staking — fee discount schedule', () => {
     };
     expect(feeDiscountBps(amt('1000'), governed)).toBe(4_200);
     expect(feeDiscountBps(amt('1000000'), governed)).toBe(4_200);
-    // …and the seed is untouched by having passed one.
     expect(feeDiscountBps(amt('1000'), SEED)).toBe(1_000);
   });
 
@@ -523,7 +501,6 @@ describe('staking — fee discount schedule', () => {
   });
 
   it('caps an absurd stake at the policy ceiling', () => {
-    // The largest stake numeric(38,18) can store. 10^20 whole tokens is one digit past that column.
     const stake = amt(formatAmount(MAX_AMOUNT));
     expect(feeDiscountBps(stake, SEED)).toBeLessThan(10_000);
     expect(feeDiscountBps(stake, SEED)).toBeLessThanOrEqual(MAX_FEE_DISCOUNT_BPS);
@@ -550,8 +527,6 @@ describe('fee discount schedule — parsing a governed row (§4.3)', () => {
   });
 
   it('refuses a basis this code does not implement rather than mis-applying it', () => {
-    // §4.3 says the discount keys on BALANCE; this code keys on STAKE. Loading a
-    // balance-keyed ladder into stake-keyed maths would hand out a wrong discount silently.
     expect(() => parseFeeDiscountSchedule({ ...ok, basis: 'balance' })).toThrow(/not implemented/);
     expect(() => parseFeeDiscountSchedule({ ...ok, basis: undefined })).toThrow(RangeError);
   });
@@ -561,7 +536,6 @@ describe('fee discount schedule — parsing a governed row (§4.3)', () => {
   });
 
   it('refuses a discount above the policy ceiling instead of clamping it', () => {
-    // A clamp would let a row reading 9000 behave as 5000 forever, with nothing to audit.
     expect(() =>
       parseFeeDiscountSchedule({ basis: 'staked', tiers: [...ok.tiers, { minStake: '1', discountBps: MAX_FEE_DISCOUNT_BPS + 1 }] }),
     ).toThrow(/policy ceiling/);
@@ -602,7 +576,6 @@ describe('fee discount schedule — parsing a governed row (§4.3)', () => {
   });
 });
 
-/** Values chosen to break naive rounding: 1 wei, primes, odd tails, and values one below a clean split. */
 const ADVERSARIAL_AMOUNTS: Amount[] = [
   ZERO,
   WEI,
@@ -674,7 +647,6 @@ describe('buyback — IOC size from real asks', () => {
       ],
       amt('24'),
     );
-    // 10 @ 2 = 20 spent, 4 remaining → floor(4/4) = 1
     expect(qty).toBe(amt('11'));
   });
 
@@ -718,12 +690,10 @@ describe('buyback — split to burn and rewards', () => {
   });
 
   it('sends the unsplittable wei to rewards, never to the burn address', () => {
-    // 1 wei at a 60% burn is 0.6 wei — floor means the residual stays recoverable.
     const split = splitBuyback(WEI, { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps: 6_000 });
     expect(split.toBurn).toBe(ZERO);
     expect(split.toRewards).toBe(WEI);
 
-    // Even a 99.99% burn cannot round a single wei into an irreversible destination.
     const nearlyAllBurn = splitBuyback(WEI, { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps: 9_999 });
     expect(nearlyAllBurn.toBurn).toBe(ZERO);
     expect(nearlyAllBurn.toRewards).toBe(WEI);
@@ -804,7 +774,6 @@ describe('buyback — real-yield distribution (§4.3)', () => {
       { userId: 'flexer', amount: amt('100'), tier: 'flex' },
       { userId: 'locker', amount: amt('100'), tier: 'm12' },
     ]);
-    // 1.0x vs 2.5x on equal principal → 100 / 250 of a 350 pool.
     expect(shares[0]?.share).toBe(amt('100'));
     expect(shares[1]?.share).toBe(amt('250'));
   });
@@ -888,7 +857,6 @@ describe('end to end — a revenue window through the flywheel', () => {
     const budget = buybackBudget(revenue, DEFAULT_BUYBACK_PARAMS);
     expect(budget <= revenue).toBe(true);
 
-    // The market-buy is not this module's business; assume an awkward fill price.
     const tokensBought = (budget * 10_000n) / 6_133n;
     const { toBurn, toRewards } = splitBuyback(tokensBought, DEFAULT_BUYBACK_PARAMS);
     expect(toBurn + toRewards).toBe(tokensBought);
@@ -928,7 +896,6 @@ describe('fee discount schedule — what the owner may publish', () => {
 
   it('refuses a ladder the read path would charge differently from how it reads', () => {
     const [zero, mid, top] = ladder.tiers;
-    // Unsorted: the read takes the best matching step, so the row would not read the way it charges.
     expect(() => publishableFeeDiscountSchedule({ basis: 'staked', tiers: [zero, top, mid] })).toThrow(/above the step before it/);
     expect(() => publishableFeeDiscountSchedule({ basis: 'staked', tiers: [top, zero] })).toThrow(/tiers\[0\]\.minStake must be "0"/);
     expect(() => publishableFeeDiscountSchedule({ basis: 'staked', tiers: [zero, mid, { ...mid }] })).toThrow(/above the step before it/);

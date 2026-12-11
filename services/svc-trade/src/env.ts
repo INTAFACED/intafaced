@@ -6,9 +6,6 @@ import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { HEADLINES_SOURCES } from './market-facts/headlines.js';
 import { OPTION_QUOTE_SOURCES } from './spot/options-outside-quotes.js';
 
-// Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
-// request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
-// making the call. A mounted money service needs both — see #50.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -23,7 +20,6 @@ const schema = serviceEnvSchema
        * unless the raw APP_ENV is exactly dev or test (`refuseTestVenueOutsideTest`).
        */
       TRADE_USER_VENUE_URL: z.string().default(''),
-      // J-derivatives-28: more user-signed venues beside TRADE_USER_VENUE_URL, comma-separated; the ticket routes over all.
       TRADE_USER_VENUE_URLS: z.string().default(''),
       /** Per call to the venue, milliseconds. A submit that times out is `definite: false` and is read back. */
       TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
@@ -55,7 +51,7 @@ const schema = serviceEnvSchema
        */
       TRADE_PROTECTION_ENGINE_INTERVAL_MS: z.string().default(''),
       /**
-       * How often the venue balance watch (J-cex-spot-15 #9) reads every watched account, in milliseconds. Blank or not all
+       * External: How often the venue balance watch (J-cex-spot-15 #9) reads every watched account, in milliseconds. Blank or not all
        * digits: as often as the protection engine; `0`: the watch is off. A venue that limits reads by weight a minute (Hyperliquid's test network: 1200 per IP) needs a
        * slower watch than the TEST venue, as each reading costs it two balance reads per account.
        */
@@ -177,10 +173,6 @@ const schema = serviceEnvSchema
        * blank refuses `trade.chart_feed.export_row_limit_unset`; more matching rows refuse `trade.chart_feed.export_over_limit`.
        */
       TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: z.string().default(''),
-      /**
-       * J-cex-spot-18 #3: the most orders one operator reconcile sweep looks at (whole number, 1 to 10000). Owner value:
-       * blank refuses `reconcile_sweep_unconfigured` (admin/service.ts startReconcileSweep), never a guessed size.
-       */
       /**
        * J-cex-spot-18 #3: the operator reconcile sweep's kill switch. Off unless set to true; off, the sweep refuses
        * `reconcile_sweep_disabled`. Separate from TRADE_RECONCILE_JOBS_ENABLED (the scheduled job), which stays as it is.
@@ -1216,7 +1208,6 @@ const schema = serviceEnvSchema
     }),
   )
   .transform((raw, ctx) => {
-    // The boot guard: our own order book never runs with the custodial layer off (OWNER 288).
     const book = resolveOwnOrderBook('TRADE_SPOT_ENABLED', raw.TRADE_SPOT_ENABLED, raw.LEDGER_CUSTODY_LAYER);
     if ('refusal' in book) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TRADE_SPOT_ENABLED'], message: book.refusal });

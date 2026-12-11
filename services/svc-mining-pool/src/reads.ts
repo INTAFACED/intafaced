@@ -21,11 +21,9 @@ export type HashrateWorker = {
   readonly id: string;
   readonly name: string;
   readonly createdAt: string;
-  /** The account's own floor for this rig. Null is automatic: the pool picks. */
   readonly minDifficulty: string | null;
-  /** Pooled shares join the PPLNS split; solo shares are kept out of it. */
   readonly mode: WorkerMode;
-} & ({ readonly hashrate: string; readonly hashrateReason: null } | { readonly hashrate: null; readonly hashrateReason: typeof NO_SHARES }); // a hashrate, or none with its reason; never both, never neither
+} & ({ readonly hashrate: string; readonly hashrateReason: null } | { readonly hashrate: null; readonly hashrateReason: typeof NO_SHARES });
 
 export type WorkerMode = 'pooled' | 'solo';
 const MODE_CHANGE_IN_WINDOW = 'mining.mode_change_in_window';
@@ -37,7 +35,6 @@ export type MyWorkers = {
   readonly nextCursor: string | null;
 };
 
-/** Optional page of the caller's roster. No limit is the whole roster; a name filter matches anywhere, ignoring case. */
 export type WorkerQuery = { readonly limit?: number; readonly cursor?: string | null; readonly name?: string };
 
 export type OpsWorker = { readonly id: string; readonly userId: string; readonly name: string; readonly createdAt: string };
@@ -47,7 +44,6 @@ export type ShareWindow = {
   readonly windowId: string;
   readonly acceptedCount: number;
   readonly rejectedCount: number;
-  /** Of the accepted shares, those a solo rig sent: they stay out of the pooled split. */
   readonly soloCount: number;
   readonly acceptedWeight: string | null;
 };
@@ -56,7 +52,6 @@ export type ShareReport = { readonly asOf: string; readonly windows: ShareWindow
 export type OpsWindow = {
   readonly windowId: string;
   readonly assetId: string;
-  /** `no_credit`: a window of testnet work, closed with nothing paid. */
   readonly status: 'open' | 'paid' | 'no_credit';
   readonly reward: string | null;
   readonly feeBps: number | null;
@@ -152,8 +147,6 @@ export class MiningReadStore {
     const decoded = query.cursor ? decodeCursor(query.cursor) : null;
     const name = query.name?.trim() ? query.name.trim().toLowerCase() : null;
     const limit = query.limit ?? null;
-    // The cursor carries the time to the millisecond (a JS Date), so the order and the comparison use the same
-    // millisecond, and workers made in one batch (one now()) page by id instead of being skipped.
     const rows = await sql<{ id: string; name: string; created_at: Date; min_difficulty: string | null; mode: string }[]>`
       SELECT id, name, created_at, min_difficulty::text AS min_difficulty, mode
       FROM mining_pool.workers
@@ -169,7 +162,6 @@ export class MiningReadStore {
     const workers = limit === null ? rows : rows.slice(0, limit);
     const weights = new Map<string, string>();
     if (workers.length > 0) {
-      // A share names its worker; a share stored before workers were labelled counts for the id it was sent under.
       const sums = await sql<{ worker: string; weight: string | null }[]>`
         SELECT COALESCE(worker_id, miner_id) AS worker, SUM(weight)::text AS weight
         FROM mining_pool.shares
@@ -204,7 +196,6 @@ export class MiningReadStore {
     };
   }
 
-  /** Sets or clears (null: automatic) the floor on one of the caller's own workers. Another account's worker is not found. */
   async setWorkerDifficulty(
     userId: string,
     workerId: string,
@@ -221,12 +212,6 @@ export class MiningReadStore {
     return { id: row.id, minDifficulty: row.min_difficulty === null ? null : canonicalWeight(row.min_difficulty) };
   }
 
-  /**
-   * Pooled or solo for one of the caller's own rigs, by name. A rig with no worker yet gets one under the caller's own
-   * account. Saving the mode it already has changes nothing. A change is refused while the rig has a share in an open
-   * window (`mining.mode_change_in_window`), so one window never holds a rig's work under two modes. The worker row is
-   * locked first, the same lock share ingest takes, so no share can land between the check and the change.
-   */
   async setWorkerMode(userId: string, name: string, mode: WorkerMode): Promise<{ id: string; name: string; mode: WorkerMode }> {
     const sql = this.db();
     const id = workerIdOf(userId, name);

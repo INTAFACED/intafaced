@@ -63,7 +63,6 @@ function signed(userId: string) {
   });
 }
 
-/** Candle rows as svc-trade's ohlcv route answers them: [openTimeMs, open, high, low, close, volume]. */
 const CLOSES = ['100', '100', '100', '110', '120', '130', '115', '100'];
 function candleRows(): [number, string, string, string, string, string][] {
   return CLOSES.map((close, i) => {
@@ -142,7 +141,6 @@ describe('bar backtest', () => {
     await expect(a.backtest.start({ ...base, cash: '' })).rejects.toThrow(/quant\.cash_unset/);
     await expect(a.backtest.start({ ...base, to: new Date(NOW + HOUR).toISOString() })).rejects.toThrow(/quant\.backtest_window_open/);
     await expect(a.backtest.start({ ...base, from: '2026-10-20T00:00' })).rejects.toThrow(/quant\.backtest_window_invalid/);
-    // Date.parse would read 31 September as 1 October; the service refuses a day that does not exist.
     await expect(a.backtest.start({ ...base, from: '2026-09-31T00:00Z' })).rejects.toThrow(/quant\.backtest_window_invalid — from/);
     await expect(a.backtest.start({ ...base, fillTiming: 'bar_close' })).rejects.toThrow(/quant\.fill_timing_unset/);
     const blocks = await saved(a, null);
@@ -227,11 +225,9 @@ describe('bar backtest disclosures and races', () => {
     const result = await a.backtest.start(request(strategy.id));
     expect(result.fillTiming).toBe('next_open');
     expect(result.assumptions).toEqual(['long_only', 'averages_over_traded_bars', 'risk_limits_not_simulated']);
-    // The report comes from the run's own trades: one round trip, 115 - 0.115 fee - (110 + 0.11 fee).
     expect(result.metrics.roundTrips.map((trip) => trip.profit)).toEqual(['4.775']);
     expect(result.metrics.trades.winRate).toEqual({ value: '100', reason: null });
     expect(result.metrics.returns.sharpe).toEqual({ value: null, reason: 'quant.risk_free_unset' });
-    // A stored run read back carries the same report, derived again from what was stored.
     expect((await a.backtest.result({ runId: result.runId })).metrics).toEqual(result.metrics);
   });
 
@@ -251,7 +247,6 @@ describe('bar backtest disclosures and races', () => {
       runs,
       begin,
       async () => {
-        // The other press finishes the same row while this one is still running.
         const row = await runs.replay(ACCOUNT_A, begin.idempotencyKey);
         await runs.finish({ id: row!.id, userId: ACCOUNT_A, outcome: 'ok', stored: stored({ n: 1 }) });
         return { n: 2 };
@@ -267,7 +262,6 @@ describe('run history, labels and the log', () => {
     const { a, b } = setup();
     const strategy = await saved(a);
     const first = await a.backtest.start(request(strategy.id));
-    // Runs are stamped to the millisecond: wait one, so "newest first" is decided by time, not by a tie.
     await new Promise((resolve) => setTimeout(resolve, 5));
     const second = await a.backtest.start({ ...request(strategy.id), costs: { feeRole: 'maker', slippageBps: '2', delayBars: '0' } });
     const page = await a.backtest.history({ limit: 10 });
@@ -284,11 +278,9 @@ describe('run history, labels and the log', () => {
     await expect(a.backtest.rename({ runId: first.runId, label: ' ' })).rejects.toThrow(/quant\.params_invalid — label/);
     await expect(b.backtest.rename({ runId: first.runId, label: 'mine' })).rejects.toThrow(/quant\.run_not_found/);
     expect((await b.backtest.history({ limit: 10 })).runs).toEqual([]);
-    // One page at a time, still newest first.
     const one = await a.backtest.history({ limit: 1 });
     expect(one.runs.map((row) => row.runId)).toEqual([second.runId]);
     expect((await a.backtest.history({ limit: 1, cursor: one.nextCursor })).runs.map((row) => row.runId)).toEqual([first.runId]);
-    // A strategy's own page lists only its runs.
     const copy = await a.studio.clone({
       strategyId: strategy.id,
       clientStrategyId: 'history-copy',
@@ -340,7 +332,6 @@ describe('history read', () => {
       fetch: fakeFetch({ '/api/v1/ohlcv/BTC%2FUSDT': { status: 200, body: candleRows() } }, seen),
     });
     const bars = await port.bars({ symbol: 'BTC/USDT', barSize: '1h', fromMs: T0 + HOUR, toMs: T0 + 10 * HOUR });
-    // Bars 1..4 have closed by now; bar 5 is still open and bar 0 starts before the window.
     expect(bars.map((bar) => (bar.openTimeMs - T0) / HOUR)).toEqual([1, 2, 3, 4]);
     expect(seen).toEqual([`http://trade.test/api/v1/ohlcv/BTC%2FUSDT?timeframe=1h&since=${T0 + HOUR}&limit=${HISTORY_BARS_BACK}`]);
   });
@@ -370,7 +361,6 @@ describe('history read', () => {
       fetch: fakeFetch({ '/api/v1/ohlcv/BTC%2FUSDT': { status: 200, body: [candleRows()[0], candleRows()[0]] } }),
     });
     await expect(twice.bars({ symbol: 'BTC/USDT', barSize: '1h', fromMs: T0, toMs: NOW })).rejects.toThrow(/two candles for one interval/);
-    // The oldest start the read accepts is one bar short of the route's cap, so the route never counts one over it.
     await expect(port.bars({ symbol: 'BTC/USDT', barSize: '1h', fromMs: NOW - HISTORY_BARS_BACK * HOUR, toMs: NOW })).rejects.toThrow(
       /quant\.backtest_history_range/,
     );
@@ -385,7 +375,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const { a } = setup({ judgement: { ...NO_JUDGEMENT, criteria: CRITERIA } });
     const strategy = await saved(a);
     const result = await a.backtest.start({ ...request(strategy.id), split: { preset: '1/3' }, outOfSampleStatus: 'passed' });
-    // Eight hours: the latest third starts 2h40m before the end, moved up to the next bar open at 06:00.
     expect(result.split).toEqual({ preset: '1/3', outOfSampleFrom: new Date(T0 + 6 * HOUR).toISOString() });
     expect(result.sections?.inSample).toMatchObject({ from: new Date(T0).toISOString(), to: new Date(T0 + 6 * HOUR).toISOString() });
     expect(result.verdict).toMatchObject({ status: 'inconclusive', reasons: ['criteria_unset'], unset: ['maxShortfallPercent'] });
@@ -397,7 +386,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const computed = await judged.a.backtest.start({ ...request(other.id), split: { preset: '1/3' }, outOfSampleStatus: 'failed' });
     expect(computed.verdict.status).toBe('passed');
     expect(computed.ignoredInputs).toEqual(['outOfSampleStatus']);
-    // Read back later, the stored run carries the verdict the service computed, not anything a request sent.
     expect((await judged.a.backtest.result({ runId: computed.runId })).verdict).toEqual(computed.verdict);
   });
 
@@ -421,7 +409,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const strategy = await saved(blank.a);
     const asked = { ...request(strategy.id), split: { preset: '1/3' }, enforceHoldout: true };
     await expect(blank.a.backtest.start(asked)).rejects.toThrow(/quant\.holdout_date_unset/);
-    // The holdout begins 44 hours before now, at 04:00: the in-sample part runs to 06:00 and reaches into it.
     const close = setup({ judgement: { ...NO_JUDGEMENT, holdoutStart: 'PT44H' } });
     const near = await saved(close.a);
     await expect(close.a.backtest.start({ ...asked, strategyId: near.id })).rejects.toThrow(/quant\.holdout_overlap/);
@@ -429,7 +416,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const far = await saved(clear.a);
     const result = await clear.a.backtest.start({ ...asked, strategyId: far.id });
     expect(result.holdout).toEqual({ enforced: true, from: new Date(T0 + 8 * HOUR).toISOString() });
-    // The owner moves the holdout earlier: the stored run reads back as it ran, and nothing new runs into the holdout.
     const moved = setup({ judgement: { ...NO_JUDGEMENT, holdoutStart: 'PT44H' }, stores: clear });
     const replay = await moved.a.backtest.start({ ...asked, strategyId: far.id });
     expect(replay).toEqual(result);
@@ -444,7 +430,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const { a } = setup({ judgement: { ...NO_JUDGEMENT, checks: thresholds } });
     const strategy = await saved(a);
     const first = await a.backtest.start({ ...request(strategy.id), split: { preset: '1/3' } });
-    // The sensitivity run starts at the window's second bar.
     expect(first.offsetRun).toMatchObject({ from: new Date(T0 + HOUR).toISOString() });
     const checks = Object.fromEntries(first.checks.map((check) => [check.name, check]));
     expect(first.checks).toHaveLength(10);
@@ -465,7 +450,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     const fees: FeePort = { wired: true, fee: async () => ({ version: 'TEST-1', makerBps: 5, takerBps: 10 }) };
     const strategy = { id: 'strategy-1', version: 1, modules: RULES, risk: { maxDrawdown: '', maxNotional: '', kill: '' } };
     const prepared = await prepareBacktest(request(strategy.id), strategy, fees, NOW, NO_JUDGEMENT);
-    // No trade in the first three hours: the first bar opens at 03:00, the second at 04:00.
     const bars = candleRows()
       .slice(3)
       .map(([openTimeMs, open, high, low, close]) => ({
@@ -511,7 +495,6 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
 });
 
 describe('simulated margin account (AL-backtest-02, J-algo-dev-02 #5)', () => {
-  /** The venue's published rules for BTC (20x, 0.5 %), read through a stub of svc-trade's public route. */
   const VENUE: VenueMarginRules = { venueMarket: 'BTC-PERP', maxLeverage: '20', maintenancePercent: '0.5', test: true };
   const venueOf = (rules: Partial<VenueMarginRules> = {}): MarginRulesPort => ({
     wired: true,
@@ -537,7 +520,6 @@ describe('simulated margin account (AL-backtest-02, J-algo-dev-02 #5)', () => {
       [accountOf({ maxLeverage: null }), /maximum leverage — the venue publishes none for BTC-PERP/],
       [accountOf({ maintenancePercent: null }), /maintenance level — the venue publishes no single maintenance level for BTC-PERP/],
       [accountOf({}, null), /margin call level — our warning level is not set/],
-      // At 20x the venue's 5 % maintenance closes at a margin level of 100 %: a warning at 80 % would never come first.
       [accountOf({ maintenancePercent: '5' }), /margin call level — our warning at 80 % is at or under the venue's close at 100 % for 20x/],
     ] as const) {
       const blank = setup({ judgement });

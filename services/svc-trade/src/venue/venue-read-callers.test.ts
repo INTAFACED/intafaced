@@ -5,10 +5,6 @@ import { AccountPace } from './account-pace.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers, readCaller, type VenueReadsMinute } from './venue-read-callers.js';
 
-// Each venue read svc-trade sends is counted by the line of svc-trade code that asked, a minute at a time, so a
-// reader the venue's own counter cannot name shows by name. Every figure is TEST.
-
-/** A TEST venue over HTTP that answers every read with an empty list: an account holding nothing. */
 const emptyVenue: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
   const body =
@@ -41,20 +37,17 @@ describe('the venue reads by who asked', () => {
       now: () => new Date(now),
       pace: new AccountPace(24, () => new Date(now)),
     });
-    // The beta's watch: every 15 s, 24 accounts a minute. Two minutes to settle, then the third is the one read.
     for (let t = 0; t < 4 * 4; t++) {
       await watch.tick();
       now += 15_000;
     }
     const first = minutes.find((m) => m.minute === '2026-11-27T21:00:00.000Z');
     expect(first).toBeDefined();
-    // On the initial minute (no cursors yet), balances and markets are both read, each named by its file and line.
     const firstMarkets = Object.entries(first!.byCaller).find(([, reads]) => '/markets' in reads);
     expect(firstMarkets?.[0]).toMatch(/^venue\/balance-watch\.ts:\d+$/);
 
     const third = minutes.find((m) => m.minute === '2026-11-27T21:02:00.000Z');
     expect(third).toBeDefined();
-    // Once settled and idle (unchanged balances), only the balance-read line runs at the pace; markets are not re-read.
     const callers3 = Object.entries(third!.byCaller);
     expect(callers3.map(([caller]) => caller)).toEqual([expect.stringMatching(/^venue\/balance-watch\.ts:\d+$/)]);
     expect(callers3.map(([, reads]) => reads)).toEqual([{ '/balances': 24 }]);

@@ -19,18 +19,9 @@ import {
   quantWriteKeyField,
 } from './quant-wire.js';
 
-/**
- * svc-quant's backtests, one record per call: the walk-forward run over recorded fills (`backtest.run`), the bar backtest
- * on the exchange's own closed bars (`backtest.start`, AL-backtest-01/02), the two reads it shows first, the published
- * margin rules and fee rate, and the stored runs: one result, its Monte Carlo resampling, the history and a run's label
- * (AL-backtest-03). Simulated: none moves value. svc-quant mounts each from here (`routes/backtest.ts`).
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
-/** What every write that reads the strategy and records a run can refuse, with the status svc-quant's `toTrpc` gives it. */
 const RUN_REFUSALS = {
   'quant.database_url_unset': 'PRECONDITION_FAILED',
   'quant.database_pool_max_unset': 'PRECONDITION_FAILED',
@@ -49,7 +40,6 @@ const T0 = '2026-01-01T00:00:00.000Z';
 const T1 = '2026-01-01T04:00:00.000Z';
 const T2 = '2026-01-01T08:00:00.000Z';
 
-/** A walk-forward run of a saved strategy over the lake's recorded fills, recorded under the caller's key. */
 export const QUANT_BACKTEST_RUN = defineProcedure({
   ...base,
   name: 'quant.backtest.run',
@@ -115,13 +105,11 @@ export const QUANT_BACKTEST_RUN = defineProcedure({
   ],
 });
 
-/** The published rate a bar backtest of this symbol charges, with the schedule version. Read only. */
 export const QUANT_BACKTEST_FEE = defineProcedure({
   ...base,
   name: 'quant.backtest.fee',
   kind: 'query',
   path: 'backtest.fee',
-  // The schedule read is not wired, did not answer, or has no rate for the symbol: no rate is invented.
   refusals: { 'quant.cost_unset': 'BAD_REQUEST' },
   input: z.object({ symbol: z.string().min(1).max(32) }),
   output: quantBacktestFeeSchema,
@@ -132,11 +120,6 @@ export const QUANT_BACKTEST_FEE = defineProcedure({
   ],
 });
 
-/**
- * The simulated account's margin rules for a market (ENGINE RK-5, J-algo-dev-02 #5), read only: the venue's published
- * maximum leverage and maintenance level on its perpetual for the symbol's asset, read from the venue now, and our
- * margin-call warning; each null where it is not published or blank. A venue read that does not answer refuses.
- */
 export const QUANT_BACKTEST_ACCOUNT_RULES = defineProcedure({
   ...base,
   name: 'quant.backtest.accountRules',
@@ -151,11 +134,6 @@ export const QUANT_BACKTEST_ACCOUNT_RULES = defineProcedure({
   ],
 });
 
-/**
- * Runs a saved signal-rules version on the exchange's own closed bars (AL-backtest-01, AL-backtest-02). The run key is
- * derived from everything that decides the result, so the same inputs read back the same stored run. A key's call sends
- * an `Idempotency-Key` (J-algo-dev-14 #4); a refusal before the engine stores no row.
- */
 export const QUANT_BACKTEST_START = defineProcedure({
   ...base,
   name: 'quant.backtest.start',
@@ -163,11 +141,9 @@ export const QUANT_BACKTEST_START = defineProcedure({
   path: 'backtest.start',
   refusals: {
     ...RUN_REFUSALS,
-    // A key's call and its Idempotency-Key.
     'quant.idempotency_key_required': 'BAD_REQUEST',
     'quant.idempotency_key_invalid': 'BAD_REQUEST',
     'quant.idempotency_key_reused': 'CONFLICT',
-    // The signal rules, the window, the costs and the account (`engine/run.ts`).
     'quant.backtest_rules_required': 'BAD_REQUEST',
     'quant.param_unset': 'BAD_REQUEST',
     'quant.param_out_of_range': 'BAD_REQUEST',
@@ -180,7 +156,6 @@ export const QUANT_BACKTEST_START = defineProcedure({
     'quant.holdout_date_unset': 'BAD_REQUEST',
     'quant.holdout_overlap': 'BAD_REQUEST',
     'quant.account_rule_unset': 'BAD_REQUEST',
-    // The closed bars.
     'quant.backtest_history_range': 'BAD_REQUEST',
     'quant.backtest_lake_missing': 'PRECONDITION_FAILED',
     'quant.backtest_fills_missing': 'PRECONDITION_FAILED',
@@ -232,13 +207,10 @@ export const QUANT_BACKTEST_START = defineProcedure({
   ],
 });
 
-/** The most runs one history page lists. */
 export const QUANT_BACKTEST_HISTORY_PAGE_MAX = 50;
 
-/** A stored run is the caller's own: another account's run, or one that is not a bar backtest, reads as not found. */
 const STORED_RUN = { 'quant.run_not_found': 'NOT_FOUND', 'quant.params_invalid': 'BAD_REQUEST' } as const satisfies Refusals;
 
-/** One stored bar backtest of the caller's own. */
 export const QUANT_BACKTEST_RESULT = defineProcedure({
   ...base,
   name: 'quant.backtest.result',
@@ -253,10 +225,6 @@ export const QUANT_BACKTEST_RESULT = defineProcedure({
   ],
 });
 
-/**
- * Monte Carlo resampling of one finished bar backtest of the caller's (RC-algo-dev-04; J-algo-dev-16 #3): the owner's
- * path count and fewest round trips, the caller's seed. Deterministic; nothing is stored and nothing moves.
- */
 export const QUANT_BACKTEST_MONTE_CARLO = defineProcedure({
   ...base,
   name: 'quant.backtest.monteCarlo',
@@ -270,7 +238,6 @@ export const QUANT_BACKTEST_MONTE_CARLO = defineProcedure({
   },
   input: z.object({
     runId: z.string().min(1).max(128),
-    /** The seed the resampling draws from: the same run, count and seed always give the same distribution. */
     seed: z.number().int().min(0).max(2_147_483_647),
     ...quantAccountField,
   }),
@@ -360,7 +327,6 @@ export const QUANT_BACKTEST_HISTORY = defineProcedure({
   input: z.object({
     limit: z.number().int().min(1).max(QUANT_BACKTEST_HISTORY_PAGE_MAX),
     cursor: z.string().optional().nullable(),
-    /** Only one strategy's runs (its own page). Another account's strategy id simply matches none. */
     strategyId: z.string().min(1).max(128).optional(),
     ...quantAccountField,
   }),
@@ -373,7 +339,6 @@ export const QUANT_BACKTEST_HISTORY = defineProcedure({
   ],
 });
 
-/** Names one of the caller's own runs. The same label again changes nothing; the stored result is never touched. */
 export const QUANT_BACKTEST_RENAME = defineProcedure({
   ...base,
   name: 'quant.backtest.rename',

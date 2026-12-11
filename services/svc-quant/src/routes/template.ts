@@ -5,8 +5,6 @@ import { QUANT_TEMPLATE_GET, QUANT_TEMPLATE_LIST } from '@intafaced/contracts/qu
 import { templateSource } from '../studio/modules.js';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
-/** `list` and `get` are mounted from their records (`@intafaced/contracts/quant-template-procedures`). */
-
 export function templateRoutes(core: QuantCore) {
   const { templates, accountOf } = core;
   return router({

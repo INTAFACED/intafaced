@@ -8,7 +8,6 @@ import { compileSignalRules } from '../studio/modules.js';
 
 const PAPER_KEY_PREFIX = 'algo:paper:';
 
-/** The derived key of a paper start (AL-live-01): the version's run count the start dialog read is the ordinal. */
 export function paperKey(strategyId: string, version: number, ordinal: number): string {
   return `${PAPER_KEY_PREFIX}${strategyId}:v${version}:${ordinal}`;
 }
@@ -16,7 +15,6 @@ export function paperKey(strategyId: string, version: number, ordinal: number): 
 const DECIMAL = /^\d{1,18}(\.\d{1,18})?$/;
 const isZero = (text: string) => /^0+(\.0+)?$/.test(text);
 
-/** The version a paper run runs, as the view needs it. */
 export interface PaperVersion {
   readonly id: string;
   readonly version: number;
@@ -24,13 +22,6 @@ export interface PaperVersion {
   readonly risk: { readonly maxDrawdown: string; readonly maxNotional: string; readonly kill: string };
 }
 
-/**
- * What a paper run did, derived on this read from the venue's own closed candles (its prints on the spot market we list on
- * the strategy's asset, J-algo-dev-04 #2) between its start and now (or its stop), by the bar engine with the run's own
- * cash and costs. While the venue is not read the run is unpriced, says why, and nothing fills. A signal fills at the open of the next bar that trades
- * (ENGINE BT-2), so a fill always uses a price from after the start: before the first closed bar there is no fill, and
- * no earlier price is ever carried over.
- */
 export async function paperView(
   paper: StoredPaperRun,
   strategy: PaperVersion,
@@ -77,12 +68,10 @@ export async function paperView(
     position: { symbol: rules.symbol, qty: '0' },
     totals: { startCash: settings.cash, fees: '0', net: '0', endEquity: settings.cash },
   };
-  // No whole bar has closed since the start, or none has traded on the venue: nothing has a price yet, so nothing has filled.
   if ('unavailable' in read || read.bars.length === 0) return unpriced;
   const bars = read.bars;
   const last = bars[bars.length - 1]!;
   const pricedThrough = new Date(last.openTimeMs + span).toISOString();
-  // A start of 0 cash is deliberate: priced, but nothing can be bought with it.
   if (isZero(settings.cash)) return { ...unpriced, priced: true, pricedThrough };
   const prepared = await prepareBacktest(
     {
@@ -111,7 +100,6 @@ export async function paperView(
   };
 }
 
-/** A paper start's settings, checked by name; nothing is assumed. */
 export function paperSettingsOf(input: {
   readonly cash: string;
   readonly holdings: readonly { readonly symbol: string; readonly qty: string }[];

@@ -45,11 +45,6 @@ function section(from: string, to: string, start: Amount, points: readonly Amoun
   };
 }
 
-/**
- * The in-sample and out-of-sample parts of a split run (ENGINE BT-9), from its stored equity and trades. An equity point
- * belongs to the part its bar opened in. A round trip belongs to the part it was entered in, so a position opened in
- * sample and closed after the split counts in sample: the out-of-sample part is judged only on what it started.
- */
 export function sectionsOf(
   result: Pick<QuantBacktestResult, 'trades' | 'equity' | 'totals' | 'window'>,
   outOfSampleFrom: string,

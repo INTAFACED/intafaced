@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { PrivateOrderHub, ORDERS_ENGINE_UNAVAILABLE, type PrivateBalanceUpdate } from './hub.js';
 import { parsePrivateChannel } from './gateway.js';
 
-// J-cex-spot-15 #9 at the private hub: `/private/stream?channel=balances` carries one frame per change in the person's own
-// venue balance, with its source and the new total; a change id already sent is ignored; another person's change, and a
-// connection that did not name the channel, carry none of it.
-
 function sink() {
   const sent: string[] = [];
   return {
@@ -17,7 +13,6 @@ function sink() {
       sent.push(frame);
     },
     close() {
-      /* not closed in these tests */
     },
   };
 }

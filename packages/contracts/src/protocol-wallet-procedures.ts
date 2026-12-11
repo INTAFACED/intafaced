@@ -66,23 +66,12 @@ import {
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
-/**
- * svc-protocol's wallet and trust calls, one record per call: the wallet session and address book
- * (`walletSession.*`, `addressBook.*`), the address risk card and its reports (`addressRisk.read`,
- * `addressReports.submit`), the operator trust desk (`compliance.*`), the venue wallet connection (`venueWallet.*`) and
- * the embedded wallet (`embeddedWallet.*`). The service mounts each from here, so its path, guard, input, output and
- * named refusals are this file. Each refusal is sent with its code leading the message and the code in `cause.code`.
- */
-
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
 const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
 const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
-/** Public on the Protocol plane: no sign-in, but a region the module is not served in is refused first. */
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
-/** A signed-in caller holding `protocol:read`. */
 const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol' } as const;
-/** A signed-in person (never a service) holding `protocol:read`. */
 const PERSON = { ...SIGNED_IN, person: true } as const;
 const OPERATOR_READ = { caller: 'scope', scope: 'admin:read', module: 'protocol', plane: 'protocol' } as const;
 const OPERATOR_WRITE = { caller: 'scope', scope: 'admin:write', module: 'protocol', plane: 'protocol' } as const;
@@ -92,7 +81,6 @@ const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({},
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
 
-/** A signature at the owner's paid wallet provider is refused past this month's ceiling, or while the ceiling is blank. */
 const PAID_SIGNATURES = join(
   refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
   refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
@@ -102,7 +90,6 @@ const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
 
 const SESSION_UNSET = refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset');
-/** Every `addressBook.*` call turns its token into the owning address first. */
 const BOOK_SESSION = join(SESSION_UNSET, refuse('UNAUTHORIZED', 'protocol.wallet_session_invalid'));
 
 export const PROTOCOL_WALLET_SESSION_CHALLENGE = defineProcedure({
@@ -173,7 +160,6 @@ export const PROTOCOL_ADDRESS_BOOK_ADD_CONTACT = defineProcedure({
   output: protocolContactSchema,
   samples: [
     { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: ADDRESS } },
-    // Loose on the wire: the service answers a wrong address with its own code, never as a malformed input.
     { verdict: 'accept', input: { session: SESSION, label: 'TEST', address: 'not-an-address' } },
     { verdict: 'refuse', input: { session: SESSION, label: 7, address: ADDRESS } },
     { verdict: 'refuse', input: { label: 'TEST', address: ADDRESS } },
@@ -604,11 +590,6 @@ export const PROTOCOL_VENUE_WALLET_AUTHORIZE = defineProcedure({
   ],
 });
 
-/**
- * svc-protocol `venueWallet.check`: svc-trade asks it as an authenticated service before preparing or first-submitting
- * a signed venue action on `address`. Refuses any wallet on the sanctions list (or while the list is blank), or any
- * wallet that has no live venue-wallet connection (and is not the person's own recorded embedded wallet).
- */
 export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
   ...serviceBase,
   name: 'protocol.venueWallet.check',
@@ -625,11 +606,6 @@ export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
   ],
 });
 
-/**
- * svc-protocol `venueWallet.screen`: svc-trade asks it as an authenticated service to screen an address (such as a
- * withdrawal's destination) against the owner's wallet sanctions list without requiring that address to be connected to
- * the caller. Refuses any listed address or a blank list.
- */
 export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
   ...serviceBase,
   name: 'protocol.venueWallet.screen',
@@ -677,11 +653,6 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ],
 });
 
-/**
- * svc-protocol `embeddedWallet.outcome`: records how one signature request at the owner's wallet provider ended,
- * callable only by services that prepare signatures (`svc-trade`), never by a person through the edge.
- * The service counts it against the named person's recorded wallet; it moves nothing and holds no key.
- */
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
   ...serviceBase,
   name: 'protocol.embeddedWallet.outcome',
@@ -700,12 +671,6 @@ export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
   ],
 });
 
-/**
- * svc-protocol `embeddedWallet.spend`: svc-trade asks it as an authenticated service before preparing anything a
- * person's own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
- * signatures against both the person's monthly share and the shared ceiling; past either cap the prepare is refused.
- * Any other wallet is not counted.
- */
 export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
   ...serviceBase,
   name: 'protocol.embeddedWallet.spend',

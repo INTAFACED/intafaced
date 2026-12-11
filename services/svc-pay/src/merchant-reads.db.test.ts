@@ -235,7 +235,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
     expect((await owner.payment.list({ merchantId: mine.id, limit: 10, search: 'rail-ref-w2c' })).items.map((item) => item.id)).toEqual([
       second.id,
     ]);
-    // A caller who reads the rail reference masked cannot confirm a guessed one by searching for it; the other keys still match.
     expect((await pay.listPayments({ merchantId: mine.id, limit: 10, search: 'rail-ref-w2c', searchRailRef: false })).items).toEqual([]);
     expect(
       (await pay.listPayments({ merchantId: mine.id, limit: 10, search: 'cust-alpha', searchRailRef: false })).items.map((item) => item.id),
@@ -330,7 +329,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
       code: 'pay.list_amount_invalid',
     });
 
-    // The reference the merchant typed comes back on both reads; a payment created without one reads null.
     const listed = (await owner.payment.list({ merchantId: mine.id, limit: 10 })).items;
     expect(listed.find((item) => item.id === other.id)?.customerRef).toBe('cust-beta');
     expect(listed.find((item) => item.id === named.id)?.customerRef).toBeNull();
@@ -510,10 +508,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
   it('lists settlement lines at the frozen net, which sums to the gross', async () => {
     const mine = await merchant(OWNER);
     const other = await merchant(FINANCE);
-    // The authorization amount is frozen and the event log is append-only, so a
-    // partial capture cannot be written. The rail interface refuses it; the
-    // difference is a refund, then a further partial refund. The frozen net is
-    // 20 - 8 - 4 = 8, not the face amount 20.
     const partial = await pay.createPayment({
       merchantId: mine.id,
       amount: parseAmount('20'),
@@ -575,8 +569,6 @@ describe('merchant team reads, list pages, and stored detail', () => {
   it('does not put a live payment id in a sandbox list cursor', async () => {
     const mine = await merchant(OWNER);
     const newest = await payment(mine.id);
-    // This harness only registers the sandbox rail. The live row is inserted
-    // with a rail id that does not end in `-sandbox`; the column cannot be updated later.
     const [live] = await sql<{ id: string }[]>`
       INSERT INTO pay.payments (merchant_id, amount, currency, method, rail_adapter, status, created_at)
       VALUES (${mine.id}, 10, 'USDT', 'crypto', 'crypto-native', 'created', '2026-06-02T00:00:00.000Z')

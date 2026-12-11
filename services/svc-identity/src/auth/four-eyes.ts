@@ -1,9 +1,3 @@
-/**
- * Four-eyes / attribution (PTX-M01-R04 PTX-M01-R05 / CARD A19).
- * Policy change, key change, and high-risk transfer without dual-control refuse.
- * Session/API-key id survives onto order/fill/ledger or named refuse.
- * Do not invent approval thresholds. Hitch wraps AuthService without recutting router.ts.
- */
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { AuthService } from './auth-service.js';
 
@@ -130,10 +124,6 @@ function refuseMissingAttribution(input: { readonly sessionId?: string | null; r
   }
 }
 
-/**
- * Mint / exchange / assert cannot succeed without a session or API-key id on
- * the stamp. Wraps the live AuthService methods — does not recut router.ts.
- */
 export function installApiKeyAttribution(auth: AuthService): void {
   const tagged = auth as AuthService & { [ATTR_FLAG]?: true };
   if (tagged[ATTR_FLAG]) return;

@@ -1,17 +1,3 @@
-/**
- * Access-token signing-key rotation with overlap (I-signin-sessions-31).
- *
- * Key material comes from the host: `JWT_ACCESS_SECRET` (the key named `legacy`, which
- * signed every token before rotation) plus `IDENTITY_AUTH_KEYS`, a comma list of
- * `id:secret`. The table `auth_signing_keys` only records which id signs and which ids
- * still verify. `rotate` makes a new id sign and keeps the previous one verify-only, so
- * nobody is signed out; `removeOld` drops the verify-only ids after the overlap. Both are
- * four-eyes (an action approval is consumed first). A crash between consuming the
- * approval and the write changes nothing; ask for a new approval.
- *
- * Other services check access tokens with their own configured secret. Run a rotation
- * only once each of them carries the same ring.
- */
 import type { Sql } from 'postgres';
 import type { TokenConfig } from '@intafaced/auth';
 import type { ActionApprovalService } from './action-approval-service.js';
@@ -40,7 +26,6 @@ export class AuthKeyError extends Error {
 
 const KEY_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 
-/** `id:secret,id2:secret2`. A bad entry fails boot; a blank list is no extra keys. */
 export function parseAuthKeys(raw: string | undefined): Map<string, string> {
   const keys = new Map<string, string>();
   for (const part of (raw ?? '').split(',')) {
@@ -62,7 +47,6 @@ export interface AuthKeyState {
   readonly activeKeyId: string;
   readonly previousKeyIds: string[];
   readonly activatedAt: string | null;
-  /** The next removal is the previous keys; null when none remain. */
   readonly nextRemoval: string[] | null;
   readonly availableKeyIds: string[];
 }
@@ -88,7 +72,6 @@ export class AuthKeyRing {
     this.active = { secret: legacySecret };
   }
 
-  /** A live token config: signing and verification read the ring as it stands. */
   tokenConfig<T extends object>(base: T): T & Pick<TokenConfig, 'secret' | 'keyId' | 'verifyOnly'> {
     return Object.create(null, {
       ...Object.getOwnPropertyDescriptors(base),
@@ -110,8 +93,6 @@ export class AuthKeyRing {
     const rows = await query<Row[]>`SELECT key_id, state, activated_at FROM auth_signing_keys ORDER BY activated_at`;
     const active = rows.find((r) => r.state === 'active');
     const activeSecret = active ? this.material(active.key_id) : this.legacySecret;
-    // A listed key whose material is gone from the host is skipped, never replaced by a guess;
-    // with no usable signing key the ring keeps what it had.
     if (!activeSecret || seq < this.appliedSeq) return;
     this.appliedSeq = seq;
     const verify: { keyId: string; secret: string }[] = [];
@@ -120,8 +101,6 @@ export class AuthKeyRing {
       const secret = this.material(r.key_id);
       if (secret) verify.push({ keyId: r.key_id, secret });
     }
-    // Before the first rotation the legacy secret is the only key; once another key signs,
-    // legacy stays verify-only until removed, so tokens issued before ids existed keep working.
     this.active = active ? { keyId: active.key_id, secret: activeSecret } : { secret: this.legacySecret };
     this.verifyOnly = verify;
     this.activatedAt = active?.activated_at ?? null;
@@ -157,7 +136,6 @@ export class AuthKeyRing {
     }
   }
 
-  /** New id signs from now; the current signer (or `legacy`) turns verify-only. */
   async rotate(input: { keyId: string; actorId: string; approvalId: string; operationId: string }): Promise<AuthKeyState> {
     if (!KEY_ID.test(input.keyId) || input.keyId === LEGACY_KEY_ID) throw new AuthKeyError('Key id is not valid', 'auth_key.invalid_id');
     if (!this.keys.has(input.keyId)) throw new AuthKeyError('No key material for that id on this host', 'auth_key.material_missing');
@@ -169,7 +147,6 @@ export class AuthKeyRing {
       const retired = await tx<Array<{ key_id: string }>>`
         UPDATE auth_signing_keys SET state = 'verify_only', retired_at = now() WHERE state = 'active' RETURNING key_id`;
       if (retired.length === 0) {
-        // First rotation: the legacy secret keeps verifying.
         await tx`INSERT INTO auth_signing_keys (key_id, state, retired_at, actor_id, approval_id)
           VALUES (${LEGACY_KEY_ID}, 'verify_only', now(), ${input.actorId}, ${input.approvalId})
           ON CONFLICT (key_id) DO NOTHING`;
@@ -180,7 +157,6 @@ export class AuthKeyRing {
     return this.state();
   }
 
-  /** Second action after the overlap: verify-only ids stop verifying, so their tokens fail. */
   async removeOld(input: { actorId: string; approvalId: string; operationId: string }): Promise<AuthKeyState> {
     await this.refresh();
     const ids = this.verifyOnly.map((k) => k.keyId);

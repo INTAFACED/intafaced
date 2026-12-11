@@ -7,22 +7,6 @@ import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { keyId } from './import.js';
 import { assertWriter, isUnique, lockCatalog, requestHash, type ProductRow } from './products.js';
 
-/**
- * Copying the catalogue between test and live (J-merchant-03 step 6, M-adv-payments-core-21).
- *
- * In one transaction, under the target catalogue's lock (`lockCatalog`, shared with imports): every product of the
- * source catalogue is either copied with its active prices, or skipped with its reason. A product that already has a
- * copy in the target is skipped as `copied_before`, so a second copy makes nothing new; one whose product id a product
- * of the target's own already uses is skipped as `id_taken`; an archived one is skipped as `archived`. A copy names its
- * source (`copied_from`, one copy per source and catalogue), and a product that is itself a copy of one in the target is
- * skipped as `copied_before` too. A copy keeps the source's id, name, type, unit, descriptor, event
- * and image, and its prices keep their default mark. Prices added to the source later are not carried over: a copy is
- * made once. Where a source is not sold (a store and channel turned off), its copy is not sold either. The source
- * products are read under a share lock, so none is archived or deleted while it is copied. A copy
- * deleted later can be made again: its create key counts the earlier copies deleted, so each deletion's record stands.
- * Nothing here moves money; a price is a record.
- */
-
 type Mode = 'live' | 'test';
 
 interface SourceRow extends Pick<
@@ -89,7 +73,6 @@ export class CatalogCopier {
           const skip = (reason: CatalogCopy['skipped'][number]['reason'], productId: string | null) =>
             report.skipped.push({ sourceId: source.id, productKey: source.product_key, name: source.name, reason, productId });
           if (copyOf.has(source.id)) skip('copied_before', copyOf.get(source.id)!);
-          // A product that is itself the copy of one in the target catalogue goes back to where it came from: not again.
           else if (source.copied_from && inTarget.has(source.copied_from)) skip('copied_before', source.copied_from);
           else if (source.status !== 'active') skip('archived', null);
           else if (keyHolder.has(source.product_key)) skip('id_taken', keyHolder.get(source.product_key)!);
@@ -164,7 +147,6 @@ export class CatalogCopier {
           });
           await tx`INSERT INTO pay.catalog_prices ${tx(rows)}`;
         }
-        // Where a source is not sold, its copy is not sold either: the stores are the business's, in both catalogues.
         await tx`
           INSERT INTO pay.catalog_product_unavailable (product_id, store_id, channel, set_by)
           SELECT m.copy_id, u.store_id, u.channel, ${caller.userId}
@@ -184,17 +166,11 @@ export class CatalogCopier {
         return report;
       });
     } catch (err) {
-      // A product made with a plain create took one of these ids after the check: nothing was written, so the copy can
-      // simply be run again and will skip it.
       if (isUnique(err, 'catalog_products_key_once')) throw new MerchantOpsError('pay.catalog_copy_conflict', 'conflict');
       throw err;
     }
   }
 
-  /**
-   * Each copy's create key: the source, the target catalogue and how many earlier copies of it there were deleted. A
-   * key a deletion already recorded moves on to the next count, so a copy made again never reuses a deleted one's key.
-   */
   private async createKeys(tx: TransactionSql, merchantId: string, to: Mode, fresh: SourceRow[]) {
     const generation = new Map(fresh.map((source) => [source.id, 0]));
     const key = (sourceId: string) => keyId(`catalog-copy:${merchantId}:${sourceId}:${to}:${generation.get(sourceId)}`);

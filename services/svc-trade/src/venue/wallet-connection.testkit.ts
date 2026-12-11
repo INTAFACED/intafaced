@@ -1,13 +1,11 @@
 import { UserVenueDoorError } from './user-venue-door.js';
 
-/** In-memory model of svc-protocol's venue-wallet connection + sanctions check. */
 export class MemoryWalletConnectionGate {
   readonly connected = new Map<string, Set<string>>();
   readonly sanctioned = new Set<string>();
   readonly expired = new Set<string>();
   sanctionsUnset = false;
   down = false;
-  /** Each owner's post-quantum account, by lowercase owner (J-wallet-27 #3). */
   readonly pqAccounts = new Map<string, string>();
 
   connect(userId: string, owner: string) {

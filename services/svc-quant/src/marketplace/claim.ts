@@ -10,10 +10,6 @@ export type MarketplaceClaim = SimulatedPerformanceStamp & {
   readonly pnl: string;
 };
 
-/**
- * The pnl and the stamp come from the stored run. A client pnl is not a parameter.
- * presentedAs "live" still refuses. The returned stamp is the run's stamp.
- */
 export function claimFromRun(input: {
   readonly run: StoredRun | null;
   readonly callerId: string;

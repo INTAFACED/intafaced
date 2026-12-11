@@ -18,7 +18,6 @@ import { buildTypedData, digestOf, type TestVenueTypedData } from './signing.js'
 
 const a = parseAmount;
 
-/** A TEST wallet with a fixed key derived from its name, so every run signs the same bytes. */
 function testWallet(name: string, role: 'owner' | 'agent' = 'owner'): ConformanceWallet & { address: string } {
   const key = privateKeyToAccount(keccak256(toHex(`intafaced TEST wallet ${name}`)));
   const address = key.address.toLowerCase();
@@ -172,7 +171,6 @@ describe('TEST venue simulator: a booked deficit (J-campaigns-19 #5)', () => {
       total: a('-30'),
       lockedBy: { inOrders: ZERO, margin: ZERO, staked: ZERO },
     });
-    // The deficit never enters the balances the simulator trades on, so its invariant holds and a submit still lands.
     w.sim.deposit(w.trader, 'USDC', a('100'), 'chain:t:deficit');
     const done = await w.run(w.wallet, w.trader, { kind: 'approve_builder_fee', builder: '0xb11de4', maxFeeBps: a('1') });
     expect(done.outcome).toMatchObject({ definite: true, accepted: true });
@@ -208,7 +206,7 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
 
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.1', 'order:maker:desk:8'));
     const fill = (await w.sim.fills(w.trader, new Date(0))).value[0]!;
-    // A spot buy pays the venue's fee in the BTC it receives (maker 1 bps of 0.1 BTC = 0.00001) and no builder fee:
+    // External: A spot buy pays the venue's fee in the BTC it receives (maker 1 bps of 0.1 BTC = 0.00001) and no builder fee:
     // "builder codes do not apply to the buying side of spot trades" (Hyperliquid's builder-codes page; project-state #1888).
     expect([fill.role, fill.price, fill.amount, fill.venueFee, fill.builderFee, fill.feeAsset]).toEqual([
       'maker',
@@ -223,7 +221,6 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
     expect(balanceOf(balances, 'BTC').free).toBe(sub(a('0.1'), a('0.00001')));
     expect((await w.sim.orderByClientId(w.trader, placed.prepared.venueClientOrderId!)).value?.status).toBe('filled');
 
-    // The sell side does pay it: the trader sells 0.05 BTC into a resting TEST bid, as taker, with the same builder fee.
     w.sim.deposit(w.other, 'USDC', a('10000'), 'chain:o:2');
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'buy', '60000', '0.05', 'order:maker:desk:8b'));
     await w.run(
@@ -232,7 +229,6 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
       order('BTC-USDC', 'sell', '60000', '0.05', 'order:trader:desk:8s', { builderFee: { builder: '0xb11de4', feeBps: a('0.5') } }),
     );
     const sold = (await w.sim.fills(w.trader, new Date(0))).value.find((f) => f.side === 'sell')!;
-    // 0.05 × 60000 = 3000 USDC; builder 0.5 bps = 0.15 USDC, in the quote asset.
     expect([sold.builderFee, sold.feeAsset]).toEqual([a('0.15'), 'USDC']);
   });
 
@@ -252,7 +248,6 @@ describe('TEST venue simulator: J-cex-spot-01 at the venue', () => {
 
   it('#6 an order carrying more builder fee than the account approved is refused before signing', async () => {
     const w = world();
-    // A spot sell: a spot buy carries no builder fee and so needs no approval (project-state #1888).
     w.sim.deposit(w.trader, 'BTC', a('1'), 'chain:t:6');
     expect(
       await refusal(
@@ -355,7 +350,6 @@ describe('TEST venue simulator: J-cex-spot-01 #5 the public tape and candles', (
     w.sim.deposit(w.other, 'BTC', a('1'), 'chain:o:tape');
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.1', 'order:o:tape:1'));
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60100', '0.1', 'order:o:tape:2'));
-    // One buy that crosses both asks: two matches, two prints, each at its maker's price.
     await w.run(w.wallet, w.trader, order('BTC-USDC', 'buy', '60100', '0.15', 'order:t:tape:1'));
     const tape = (await w.sim.trades('BTC-USDC', 10)).value;
     expect(tape.map((p) => [p.price, p.amount, p.takerSide])).toEqual([
@@ -364,7 +358,6 @@ describe('TEST venue simulator: J-cex-spot-01 #5 the public tape and candles', (
     ]);
     expect(new Set(tape.map((p) => p.tradeId)).size).toBe(2);
     expect((await w.sim.trades('BTC-USDC', 1)).value).toHaveLength(1);
-    // A sell into a resting bid two minutes later: a print of its own, in a new 1m candle.
     for (let i = 0; i < 120; i += 1) w.tick();
     w.sim.deposit(w.other, 'USDC', a('10000'), 'chain:o:tape:2');
     await w.run(w.otherWallet, w.other, order('BTC-USDC', 'buy', '59900', '0.02', 'order:o:tape:3'));
@@ -377,7 +370,6 @@ describe('TEST venue simulator: J-cex-spot-01 #5 the public tape and candles', (
       [a('59900'), a('59900'), a('59900'), a('59900'), a('0.02')],
     ]);
     expect(candles.every((c) => c.openAt.getTime() % 60_000 === 0)).toBe(true);
-    // One 1h candle holds all three prints.
     expect((await w.sim.candles('BTC-USDC', '1h', 10)).value.map((c) => [c.openPrice, c.closePrice, c.baseVolume])).toEqual([
       [a('60000'), a('59900'), a('0.17')],
     ]);
@@ -431,7 +423,6 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     await w.run(w.wallet, w.trader, perpOrder('buy', '60000', '0.1', 'order:t:split:open'));
     await w.run(w.wallet, w.trader, order('BTC-USDC', 'buy', '50000', '0.001', 'order:t:split:rest'));
     expect(w.sim.testStake(w.trader, 'USDC', a('100'), 'stake:t:split')).toBe(true);
-    // The same TEST stake again is taken once; a stake past free is refused and changes nothing.
     expect(w.sim.testStake(w.trader, 'USDC', a('100'), 'stake:t:split')).toBe(false);
     expect(() => w.sim.testStake(w.trader, 'USDC', a('100000'), 'stake:t:split:big')).toThrow(/more than free/);
     const usdc = balanceOf((await w.sim.balances(w.trader)).value, 'USDC');
@@ -454,7 +445,6 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     await w.run(w.wallet, w.trader, tenX);
     await w.run(w.otherWallet, w.other, tenX);
     await w.run(w.otherWallet, w.other, perpOrder('sell', '60000', '0.1', 'order:maker:d8'));
-    // A double press: the same intent twice is one order.
     const open = perpOrder('buy', '60000', '0.1', 'order:t:d8:open');
     await w.run(w.wallet, w.trader, open);
     await w.run(w.wallet, w.trader, open);
@@ -462,9 +452,7 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     expect(positions.map((p) => [p.side, p.size, p.entryPrice, p.margin, p.leverageBps, p.marginMode])).toEqual([
       ['long', a('0.1'), a('60000'), a('600'), 100_000, 'isolated'],
     ]);
-    // Liquidation: 60000 − (600 − 0.5% × 6000) / 0.1 = 54300.
     expect(positions[0]!.liquidationPrice).toEqual({ known: true, value: a('54300') });
-    // Taker 4.5 bps of 6,000 = 2.7.
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({
       free: a('397.3'),
       locked: a('600'),
@@ -475,7 +463,6 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     positions = (await w.sim.positions(w.trader)).value;
     expect(positions[0]!.unrealisedPnl).toBe(a('100'));
 
-    // A second TEST trader, flat, rests the bid the closes sell into.
     const bidder = testWallet('bidder');
     const bidderAccount = { venueId: w.sim.venue.id, owner: bidder.address, subAccount: null };
     w.sim.deposit(bidderAccount, 'USDC', a('100000'), 'chain:b:d10');
@@ -483,12 +470,11 @@ describe('TEST venue simulator: J-derivatives-01 at the venue', () => {
     await w.run(bidder, bidderAccount, perpOrder('buy', '61000', '0.1', 'order:bidder:d10'));
     const close40 = perpOrder('sell', '61000', '0.04', 'order:t:d10:close1', { reduceOnly: true, timeInForce: 'IOC' });
     await w.run(w.wallet, w.trader, close40);
-    await w.run(w.wallet, w.trader, close40); // the repeated close id is answered once
+    await w.run(w.wallet, w.trader, close40);
     await w.run(w.wallet, w.trader, perpOrder('sell', '61000', '0.06', 'order:t:d10:close2', { reduceOnly: true, timeInForce: 'IOC' }));
     expect((await w.sim.positions(w.trader)).value).toEqual([]);
     const closes = (await w.sim.fills(w.trader, new Date(0))).value.filter((f) => f.realisedPnl !== null);
     expect(closes.map((f) => f.realisedPnl)).toEqual([a('40'), a('60')]);
-    // 397.3 + margin 600 + result 100 − taker fees at 4.5 bps on the closes (2,440 → 1.098; 3,660 → 1.647) = 1094.555
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: a('1094.555'), locked: ZERO });
   });
 });
@@ -589,7 +575,6 @@ describe('TEST venue simulator: review regressions', () => {
     expect(await refusal(w.sim.submit({ ...big, typedData: small.typedData, digest: small.digest }, signedSmall))).toBe(
       'signature_mismatch',
     );
-    // The wallet was shown (and signed) the small payload; the claim names the big digest, and the intent is big.
     expect(await refusal(w.sim.submit({ ...big, typedData: small.typedData }, { ...signedSmall, digest: big.digest }))).toBe(
       'signature_mismatch',
     );
@@ -630,7 +615,6 @@ describe('TEST venue simulator: review regressions', () => {
     await w.run(w.wallet, w.trader, order('BTC-USDC', 'buy', '60100', '0.01', 'order:t:r9b'));
     const cancelled = (await w.sim.orderByClientId(w.trader, sell.prepared.venueClientOrderId!)).value;
     expect(cancelled?.status).toBe('canceled');
-    // The venue says why: its self-trade rule, so the orders room can name it (J-derivatives-04 #7).
     expect(cancelled?.cancelReason).toBe('self_trade');
     expect((await w.sim.fills(w.trader, new Date(0))).value).toEqual([]);
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'BTC')).toMatchObject({ free: a('1'), locked: ZERO });
@@ -671,7 +655,6 @@ describe('TEST venue simulator: review regressions', () => {
     await w.run(w.wallet, w.trader, perp('sell', '50000', '0.1', 'order:t:r6c', { reduceOnly: true, timeInForce: 'IOC' }));
     const close = (await w.sim.fills(w.trader, new Date(0))).value.find((f) => f.realisedPnl !== null)!;
     expect(close.realisedPnl).toBe(a('-600'));
-    // The margin (600) is gone and no more: free drops only by the close's taker fee (4.5 bps of 5,000 = 2.25).
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({ free: sub(freeOpen, a('2.25')), locked: ZERO });
   });
 
@@ -685,7 +668,6 @@ describe('TEST venue simulator: review regressions', () => {
     await w.run(w.wallet, w.trader, perp('buy', '60000', '0.1', 'order:t:r7', { type: 'market', timeInForce: 'IOC' }));
     const position = (await w.sim.positions(w.trader)).value[0]!;
     expect(position.margin).toBe(a('590'));
-    // 602.7 locked; 590 margin and 2.655 taker fee taken; 10.045 back to free. Free never goes below zero.
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC')).toMatchObject({
       free: a('10.045'),
       locked: a('590'),
@@ -717,7 +699,6 @@ describe('TEST venue simulator: review regressions', () => {
     await w.run(w.otherWallet, w.other, tenX);
     await w.run(w.otherWallet, w.other, perp('sell', '60000', '0.1', 'order:o:r8'));
     await w.run(w.wallet, w.trader, perp('buy', '60000', '0.1', 'order:t:r8'));
-    // Both flip on one fill: the other's resting buy of 0.3 turns its short long, the trader's sell of 0.3 its long short.
     const makerFlip = await w.run(w.otherWallet, w.other, perp('buy', '61000', '0.3', 'order:o:r8f'));
     const before = balanceOf((await w.sim.balances(w.trader)).value, 'USDC').total;
     const takerFlip = await w.run(w.wallet, w.trader, perp('sell', '61000', '0.3', 'order:t:r8f', { timeInForce: 'IOC' }));
@@ -731,7 +712,6 @@ describe('TEST venue simulator: review regressions', () => {
       (f) => f.venueClientOrderId === makerFlip.prepared.venueClientOrderId,
     );
     expect(makerFill?.realisedPnl).toBe(a('-100'));
-    // The account's total moves by the closed part's result less the whole fill's fee; the new short's margin stays in it.
     const after = balanceOf((await w.sim.balances(w.trader)).value, 'USDC').total;
     expect(after).toBe(sub(add(before, a('100')), add(fill!.venueFee, fill!.builderFee)));
   });
@@ -834,7 +814,6 @@ describe('TEST venue simulator: council round 1 regressions', () => {
 
   it('P5b the builder fee comes from the signed intent: dropping it from the prepared object changes nothing', async () => {
     const w = world();
-    // A spot sell, because a spot buy pays no builder fee at all (project-state #1888).
     w.sim.deposit(w.trader, 'BTC', a('1'), 'chain:t:p5c');
     w.sim.deposit(w.other, 'USDC', a('100000'), 'chain:o:p5c');
     await w.run(w.wallet, w.trader, { kind: 'approve_builder_fee', builder: '0xb11de4', maxFeeBps: a('1') });
@@ -845,7 +824,6 @@ describe('TEST venue simulator: council round 1 regressions', () => {
       order('BTC-USDC', 'sell', '60000', '0.01', 'order:t:p5c', { builderFee: { builder: '0xb11de4', feeBps: a('1') } }),
     );
     await w.sim.submit({ ...p, builderFee: null }, await w.wallet.sign(p));
-    // 0.01 × 60000 = 600 USDC at 1 bps = 0.06 USDC.
     expect((await w.sim.fills(w.trader, new Date(0))).value[0]!.builderFee).toBe(a('0.06'));
   });
 
@@ -892,7 +870,6 @@ describe('TEST venue simulator: council round 1 regressions', () => {
       await sim.submit(p, await who.sign(p));
     }
     expect((await sim.markets(null)).value[0]!.takerFeeBps).toEqual({ known: false });
-    // The hidden taker fee is 5 bps of 0.01 BTC.
     expect((await sim.fills(b, new Date(0))).value[0]!.venueFee).toBe(a('0.000005'));
   });
 
@@ -967,14 +944,13 @@ describe('TEST venue simulator: council round 1 regressions', () => {
       const fills = (await w.sim.fills(acct, new Date(0))).value;
       const fees = fills.reduce((s3, f) => add(s3, add(f.venueFee, f.builderFee)), ZERO);
       const realised = fills.reduce((s3, f) => add(s3, f.realisedPnl ?? ZERO), ZERO);
-      const withdrawn = acct === w.trader ? a('11') : ZERO; // 10 and its published fee of 1
+      const withdrawn = acct === w.trader ? a('11') : ZERO;
       expect(add(add(usdc.total, add(fees, withdrawn)), sub(ZERO, realised))).toBe(a('100000'));
     }
   });
 });
 
 describe('TEST venue simulator: council round 2 regressions (every check runs again at submit)', () => {
-  /** Sign `intent` by hand on the base action's nonce, as a caller that skipped prepare would. */
   async function forge(
     w: ReturnType<typeof world>,
     who: ConformanceWallet,
@@ -1067,7 +1043,6 @@ describe('TEST venue simulator: council round 3 follow-ups', () => {
 describe('TEST venue simulator: candles depth, since filter and seeded history', () => {
   it('filters candles by since and returns up to 720 bars from seeded prints', async () => {
     const w = world();
-    // Clock starts at 2026-11-08T12:00:00Z; seed 300 one-minute prints ending 1 minute ago.
     const baseMs = Date.UTC(2026, 10, 8, 7, 0, 0);
     const entries = Array.from({ length: 300 }, (_, i) => ({
       price: a(String(50000 + i)),
@@ -1096,7 +1071,6 @@ describe('TEST venue simulator: candles depth, since filter and seeded history',
 });
 
 describe("TEST venue simulator: a spot market's day (spotDays, #12980)", () => {
-  // Clock at 2026-11-08T12:00:00Z: the day is from 2026-11-07T12:00:00Z.
   const at = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 8, h, m, 0));
   const print = (price: string, amount: string, tradedAt: Date) => ({
     price: a(price),
@@ -1137,7 +1111,6 @@ describe('TEST venue simulator: market state guards & book sequence (J-cex-spot-
     w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:j14');
     w.sim.deposit(w.other, 'BTC', a('2'), 'chain:o:j14');
 
-    // Sequence starts at >= 0 and bumps monotonically on resting place, cancel, and fill.
     const seq0 = (await w.sim.book('BTC-USDC', 5)).value.sequence ?? -1;
     expect(seq0).toBeGreaterThanOrEqual(0);
     await w.run(w.trader ? w.wallet : w.wallet, w.trader, order('BTC-USDC', 'buy', '50000', '0.01', 'order:t:seq1'));
@@ -1147,7 +1120,6 @@ describe('TEST venue simulator: market state guards & book sequence (J-cex-spot-
     const seq2 = (await w.sim.book('BTC-USDC', 5)).value.sequence ?? -1;
     expect(seq2).toBeGreaterThan(seq1);
 
-    // limit_only: market order refused market_limit_only, limit accepted.
     w.sim.setMarketStatus('BTC-USDC', 'limit_only');
     expect(
       await refusal(
@@ -1163,7 +1135,6 @@ describe('TEST venue simulator: market state guards & book sequence (J-cex-spot-
     w.sim.setMarketStatus('BTC-USDC', 'trading');
     await w.run(w.wallet, w.trader, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:t:lo-l' });
 
-    // Closed spot session: refuses market_closed.
     w.sim.addMarket({
       ...SPOT,
       symbol: 'SES-USDC',
@@ -1182,7 +1153,6 @@ describe('TEST venue simulator: market state guards & book sequence (J-cex-spot-
     );
     w.sim.setSession('SES-USDC', 'open');
 
-    // Opening window: refuses market order with opening_window, accepts limit.
     w.sim.addMarket({
       ...SPOT,
       symbol: 'WIN-USDC',
@@ -1203,7 +1173,6 @@ describe('TEST venue simulator: market state guards & book sequence (J-cex-spot-
       accepted: true,
     });
 
-    // Higher-risk zone with order cap: refuses market (higher_risk_zone), refuses over-cap limit (zone_cap_exceeded), accepts under-cap limit.
     w.sim.addMarket({
       ...SPOT,
       symbol: 'RSK-USDC',

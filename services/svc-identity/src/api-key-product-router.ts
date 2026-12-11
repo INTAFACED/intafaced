@@ -83,11 +83,6 @@ async function currentList(sql: Queryable, userId: string, keyId: string): Promi
   return rows[0]?.product_scopes ?? [];
 }
 
-/**
- * Top-level bind / unbind / mint / named-product exchange (not nested under
- * apiKeys) so mergeRouters cannot replace apiKeys.exchange. identity:write
- * except the public named-product exchange. Empty list stays unset.
- */
 export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, gate: ApiKeyFactorGate) {
   return router({
     bindApiKeyProductScope: scopedProcedure('identity:write')
@@ -172,10 +167,6 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
           toProductTrpc(err);
         }
       }),
-    /**
-     * Public: long-lived key + named product → short-lived access JWT.
-     * Bound keys must name a listed product. Empty list stays open.
-     */
     exchangeApiKeyForProduct: publicProcedure
       .input(
         z.object({

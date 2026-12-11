@@ -12,7 +12,6 @@ afterEach(async () => {
   server = undefined;
 });
 
-/** A fake mail gateway on loopback: records each request and answers `status`. */
 async function fakeGateway(status: number): Promise<{ url: string; seen: Seen[] }> {
   const seen: Seen[] = [];
   server = createServer((req: IncomingMessage, res) => {

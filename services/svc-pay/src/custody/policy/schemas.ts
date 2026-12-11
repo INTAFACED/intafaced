@@ -1,10 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Custody transaction policy (W-custody-ops-07). Rules are stored as the founder wrote them and checked by
- * `validateRules` (engine.ts) before they can be saved as a draft or published: the wire shape here is deliberately
- * loose (strings for amounts) so that a bad rule comes back as a per-rule problem, never as a silently dropped field.
- */
 const POLICY_ACTIONS = ['block', 'approve', 'additional_signers', 'allow'] as const;
 const POLICY_TX_TYPES = ['transfer', 'contract_call', 'approve', 'mint', 'raw', 'typed_message'] as const;
 const POLICY_UNITS = ['native', 'USD', 'EUR'] as const;
@@ -46,7 +41,6 @@ export const policyDraftInputSchema = z
   .object({
     rules: policyRulesSchema,
     note: z.string().min(1).max(500),
-    /** The draft version being replaced, or null to open a new draft. Stops two founders overwriting each other. */
     expectedDraftVersion: z.number().int().positive().nullable(),
   })
   .strict();
@@ -57,7 +51,6 @@ export const policyListInputSchema = z.object({ limit: z.number().int().min(1).m
 
 export const policySimulateInputSchema = z
   .object({
-    /** Omitted: the published version. */
     version: z.number().int().positive().optional(),
     userId: z.string().min(1).max(200),
     assetId: z.string().min(1).max(200),
@@ -82,11 +75,8 @@ export const policyVersionViewSchema = z.object({
   editedAt: z.string(),
   publishedBy: z.string().nullable(),
   publishedAt: z.string().nullable(),
-  /** The approved custody config task (scope `policy`) that published this version. */
   approvalTaskId: z.string().nullable(),
-  /** The approvers whose decisions on that task published it; `publishedBy` is the proposer. */
   approvedBy: z.array(z.string()),
-  /** Put this with `version` in the `policy` config task payload. */
   rulesHash: z.string(),
 });
 export type PolicyVersionView = z.infer<typeof policyVersionViewSchema>;

@@ -15,6 +15,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { statusPageFetcher, type StatusPage } from './status';
 import { statusSubscribeCopy } from './status-subscribe-copy';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type View = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -44,11 +45,7 @@ export function StatusManageRoom() {
     sections = (
       <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
         <p className="lt-refusal-body">{t('deadBody')}</p>
-        {refusal?.code ? (
-          <small className="lt-ref" lang="zxx">
-            {refusal.code}
-          </small>
-        ) : null}
+        {refusal?.code ? <RefusalReference code={refusal.code} /> : null}
       </div>
     );
   else if (view && manageToken) sections = <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />;
@@ -179,7 +176,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
                 : refusal.code === 'status.component_unknown'
                   ? t('componentUnknown')
                   : t('failed')}{' '}
-              <small lang="zxx">{refusal.code}</small>
+              <RefusalReference code={refusal.code} />
             </p>
           ) : null}
         </form>

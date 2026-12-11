@@ -147,7 +147,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
         }),
       ),
 
-    /** Rules with their stored state and health. A rule that has not been evaluated yet says so; no state is invented. */
     states: mountRecord(
       OPS_ALERT_RULES_STATES,
       ({ input }) =>
@@ -199,7 +198,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       opsRefusal,
     ),
 
-    /** State changes, newest first, capped at the page size you pass; a cut page says so and the filters narrow it. */
     history: scopedProcedure('admin:read', guards)
       .input(
         z.object({
@@ -232,7 +230,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
             ...(input.since ? { since: input.since } : {}),
             ...(input.until ? { until: input.until } : {}),
           });
-          // No retention period is set, so nothing is pruned: the owner value is blank and says so.
           return {
             rows: [...out.rows],
             truncated: out.truncated,
@@ -302,7 +299,6 @@ export function createAlertRulesRouter(rules: AlertRules | undefined, stateStore
       .output(rule)
       .mutation(({ ctx, input }) => guarded(async () => need().retire(input.id, input.expectedVersion, staff(ctx, input)))),
 
-    /** Only an admin restores a retired rule: the treasury-grade scope, which also needs a second factor. */
     restore: writer
       .input(z.object({ id: z.string().guid(), expectedVersion: versionField, reason: reasonField, idempotencyKey: keyField }))
       .output(rule)

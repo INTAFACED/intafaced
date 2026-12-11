@@ -22,7 +22,6 @@ function relation(schema: string, table: string): string {
   return `"${schema}"."${table}"`;
 }
 
-/** numeric comes back as text with its scale ("10.000000000000000000"); it reads back as the decimal it was saved as. */
 const decimalOf = (value: string | null): string | null => (value === null ? null : formatAmount(parseAmount(String(value))));
 
 function riskOf(row: RiskSql): StoredRisk {
@@ -44,7 +43,6 @@ function riskOf(row: RiskSql): StoredRisk {
   };
 }
 
-/** A strategy's risk screen in the service's own schema (AL-risk-01). */
 export function createPostgresRiskRepository(sql: Sql, schema = 'quant'): RiskRepository {
   const table = relation(schema, 'strategy_risk');
   const query = <T>(text: string, params: readonly unknown[]): Promise<T[]> => sql.unsafe(text, params as never[]);

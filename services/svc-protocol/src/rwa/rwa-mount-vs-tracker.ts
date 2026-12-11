@@ -1,10 +1,3 @@
-/**
- * S-G4 — launch.rwa mount vs tracker honest gaps.
- *
- * RwaRegistry contract half: immutable licenceHash, LicenceUnset refuse.
- * Licence content + external audit remain Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

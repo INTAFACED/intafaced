@@ -1,13 +1,3 @@
-/**
- * `valuation.prices` (contract: `@intafaced/contracts` `valuation-prices.ts`): the prices Home and Assets value a
- * person's holdings with. Which price source to publish is the owner's decision and none is named yet, so the read
- * answers `valuation.prices_unset` and nothing is valued.
- *
- * `OPS_VALUATION_TEST_PRICES` (`ASSET=usd,ASSET=usd`, e.g. `USDC=1,USDT=1`) is a labelled TEST stand-in for the test
- * stack only: set outside APP_ENV exactly dev or test, or with NODE_ENV=production, svc-ops refuses to start. Its
- * as-of is the time this process read the list, and every value made from it is labelled TEST. A malformed list
- * refuses at boot, so a misspelt asset never reaches a customer as a different total.
- */
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
@@ -47,10 +37,6 @@ export function valuationPricesFromEnv(
   });
 }
 
-/**
- * `valuation.prices`, mounted from its record (`OPS_VALUATION_PRICES`): public and read only. Prices are not personal, and
- * the answer is the same for everyone. It refuses nothing: an unpublished list is an answer.
- */
 export function createValuationPricesRouter(prices: ValuationPrices) {
   return router({
     prices: mountRecord(

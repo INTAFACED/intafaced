@@ -10,11 +10,6 @@ import type { VoucherService } from './vouchers.js';
 import type { WatchService } from './watch.js';
 import { parseTgeSchedule, tgeView } from './tge.js';
 
-/**
- * The tRPC boundary: who may reach which door, that a claim is always the caller's own account, and that the TGE claim
- * refuses by name and calls nothing. The drop logic itself is proved against Postgres in `drops.pg.test.ts`.
- */
-
 const authConfig = {
   secret: 'a-campaigns-router-test-secret-long-enough',
   issuer: 'intafaced',

@@ -11,8 +11,6 @@ import { MemorySupportStore } from './store.js';
 import type { SupportService } from './support-service.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
 
-/** Guest requests against Postgres (SP-tickets-01, J-support-public-03): store, mail, verify once, read and reply by link. */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -41,7 +39,6 @@ async function harnessUrl(): Promise<string | null> {
 
 const url = await harnessUrl();
 
-/** svc-notify's door as a recorder: answers each send as told and keeps the links it was handed. */
 class Door implements GuestVerificationDoor {
   configured = true;
   readonly sent: GuestVerificationSendInput[] = [];
@@ -69,7 +66,6 @@ class Door implements GuestVerificationDoor {
     this.erased.push(id);
     return { guestRequestId: id, erasedCount: 1, erasedAt: new Date().toISOString() };
   }
-  /** The token in the last link it was handed. */
   token(): string {
     return new URL(this.sent.at(-1)!.link).hash.replace('#token=', '');
   }
@@ -210,10 +206,8 @@ if (!url) {
     expect(again.ticketId).toBe(first.ticketId);
     const ticket = await desk.getTicket({ userId: 'operator', ticketId: first.ticketId, asOperator: true });
     expect(ticket).toMatchObject({ subject: 'TEST guest opens a ticket', category: 'account' });
-    // Owned by the request id: a uuid no account has, so the contract's shapes hold and no account reads it.
     const [stored] = await db.sql`SELECT id FROM support.guest_requests`;
     expect(ticket.userId).toBe(stored!.id);
-    // The same access link on every use, so a second tab or a second press never cuts off the first.
     expect(again.access).toBe(first.access);
     expect(await db.sql`SELECT status, ticket_id FROM support.guest_requests`).toEqual([{ status: 'verified', ticket_id: first.ticketId }]);
   });
@@ -225,7 +219,6 @@ if (!url) {
     expect(thread.ticket.id).toBe(opened.ticketId);
     const reply = await guests().reply({ access: opened.access, body: 'TEST guest reply', clientRequestId: 'r-1' });
     expect(reply.body).toBe('TEST guest reply');
-    // A staff note on the request is never in what the guest link reads.
     await store.addComment({
       ticketId: opened.ticketId,
       authorId: 'agent-1',
@@ -237,7 +230,6 @@ if (!url) {
     const bodies = (await guests().thread({ access: opened.access, limit: 50 })).comments.map((c) => c.body);
     expect(bodies).toContain('TEST guest reply');
     expect(bodies).not.toContain('TEST staff only');
-    // The verification token is not an access token, and an altered one reads as no request.
     expect(await code(guests().thread({ access: door.token(), limit: 50 }))).toBe('support.guest_link_invalid');
     const [id] = opened.access.split('.');
     expect(await code(guests().thread({ access: `${id}.${'A'.repeat(43)}`, limit: 50 }))).toBe('support.guest_link_invalid');

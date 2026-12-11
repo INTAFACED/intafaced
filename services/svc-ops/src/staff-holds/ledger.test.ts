@@ -65,7 +65,6 @@ describe('the staff hold ledger post', () => {
     expect(formatAmount((await book.balance(userAvailable(CUSTOMER, 'USD'))).amount)).toBe('60');
     expect(formatAmount((await book.balance(userHold(CUSTOMER, 'USD', 'ops:hold:9'))).amount)).toBe('40');
 
-    // The same call again is the same key: the original transaction, nothing booked twice.
     expect((await ledger.postRecipe(call)).id).toBe(tx.id);
     expect(formatAmount((await book.balance(userAvailable(CUSTOMER, 'USD'))).amount)).toBe('60');
   });

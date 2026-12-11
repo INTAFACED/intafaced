@@ -37,6 +37,8 @@ import {
   IDENTITY_AFFILIATES_ATTACH_WINDOW,
   IDENTITY_AFFILIATES_SHARE_HITS,
 } from '@intafaced/contracts/identity-affiliates-procedures';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Context = { client: ApiClient; owner: string | null; token: string | null; url: string; generation: number };
 type Original = Context & { owner: string; capability: string };
@@ -341,7 +343,9 @@ export function Invitation() {
           <div>
             <dt>{t('started')}</dt>
             <dd lang="zxx">
-              <time dateTime={record.createdAt}>{record.createdAt}</time>
+              <time dateTime={record.createdAt}>
+                <Stamp at={record.createdAt} />
+              </time>
             </dd>
           </div>
           <div>
@@ -391,7 +395,7 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack" role="alert">
           <h2>{t(SHARE_REFUSAL_TITLE[visit.failure.code ?? ''] ?? 'tagRefused')}</h2>
           <p className="lt-hint">{t('tagRefusedBody')}</p>
-          {visit.failure.code && <p lang="zxx">{visit.failure.code}</p>}
+          {visit.failure.code && <RefusalReference code={visit.failure.code} />}
         </section>
       )}
       {tag && visit.status === 'ready' && (
@@ -505,7 +509,7 @@ export function Invitation() {
           <FailureNote result={unknownFailure} />
           {unknownFailure.code && (
             <p lang="zxx">
-              HTTP {unknownFailure.status} · {unknownFailure.code}
+              HTTP {unknownFailure.status} · <RefusalReference code={unknownFailure.code} />
             </p>
           )}
         </div>
@@ -521,7 +525,7 @@ export function Invitation() {
             <div>
               <p lang="und">{receipt.answer.message}</p>
               <p lang="zxx">
-                HTTP {receipt.answer.status} · {receipt.answer.code}
+                HTTP {receipt.answer.status} · <RefusalReference code={receipt.answer.code} />
               </p>
             </div>
           )}
@@ -586,7 +590,9 @@ export function Invitation() {
                   <div>
                     <dt>{t('attributedAt')}</dt>
                     <dd lang="zxx">
-                      <time dateTime={visibleRead.data.attributedAt}>{visibleRead.data.attributedAt}</time>
+                      <time dateTime={visibleRead.data.attributedAt}>
+                        <Stamp at={visibleRead.data.attributedAt} />
+                      </time>
                     </dd>
                   </div>
                 </dl>

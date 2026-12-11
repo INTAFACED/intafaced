@@ -1,12 +1,3 @@
-/**
- * User-visible WebSocket close / error copy.
- *
- * Reasons on the wire are catalog keys resolved through `@intafaced/i18n`.
- * Mode is `prod` so a missing key cannot throw on the socket path. A key that
- * is not in the catalog yet refuses as the key name — greppable, never blank,
- * never invented English. Catalog rows may land in another PR; this service
- * must not wait on them.
- */
 import { createTranslator, type ParamValue } from '@intafaced/i18n';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });

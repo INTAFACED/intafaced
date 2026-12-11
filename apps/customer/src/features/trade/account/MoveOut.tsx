@@ -30,6 +30,7 @@ import {
   payoutChainRefusal,
   type KeptWithdrawal,
 } from './move-out';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof moveOutCopy.useCopy>['t'];
 const ASSET = 'USDC';
@@ -349,7 +350,7 @@ export function MoveOut({
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-out-refusal">
           <strong>{t('refusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
-          {refusal.code ? <code>{refusal.code}</code> : null}
+          {refusal.code ? <RefusalReference code={refusal.code} /> : null}
         </div>
       ) : null}
     </section>

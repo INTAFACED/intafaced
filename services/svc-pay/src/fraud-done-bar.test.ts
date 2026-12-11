@@ -1,10 +1,3 @@
-/**
- * D26-P1-P5 Done bar — Scoring + chargeback **mechanism** (list content Class X).
- *
- * Public-door proof via tRPC createCaller (same boundary merchants/ops hit).
- * Break: missing review queue, dispute case with no writer, or ledger wire
- * without a named §13 refuse socket.
- */
 import { describe, expect, it, beforeEach } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -73,7 +66,6 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
 
 describe('D26-P1-P5 fraud Done bar — public doors', () => {
   beforeEach(() => {
-    // Process-local stores — reset between cases by opening unique ids.
   });
 
   async function caller(scopes: string[]) {

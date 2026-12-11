@@ -1,10 +1,3 @@
-/**
- * Public wire types for the Real Logic SBE 1.39.0 adapter.
- *
- * Qty/price cross this boundary as decimal strings only. This package is not a
- * book, not a bus, and not live market-data SoT.
- */
-
 export type DecimalString = string;
 
 export const SBE_UNAVAILABLE = 'sbe_unavailable' as const;

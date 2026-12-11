@@ -14,13 +14,6 @@ import { createIdentityRouter } from '../router.js';
 import { createReceiveContactsRouter } from './receive-contacts-router.js';
 import { ReceiveContactService, receiveContactSettings, type ReceiveContactTextPort } from './receive-contacts.js';
 
-/**
- * Receive by email or phone (PP-send-request-03, J-pay-03 #6) against real Postgres: an added address counts only once
- * its code is typed back, a payee search by it then finds the account, the sender being off refuses before anything is
- * stored, a blank owner setting refuses, the cap holds, wrong codes run out, and an address someone else holds is never
- * proved twice.
- */
-
 function dedicatedTestUrl(raw: string): string {
   const parsed = new URL(raw);
   const name = parsed.pathname.replace(/^\//, '');
@@ -127,7 +120,6 @@ if (!available) {
       });
       expect(sent.at(-1)).toMatchObject({ email: 'owner.receive@example.org', purpose: 'receive-contact-code' });
       expect(lastCode('owner.receive@example.org')).toMatch(/^\d{6}$/);
-      // Not proved yet: nobody finds the account by it.
       expect(await theirs.users.searchPayees({ email: address })).toEqual({ found: false });
 
       const id = added.contacts[0]!.id;
@@ -197,7 +189,6 @@ if (!available) {
         trpc: 'PRECONDITION_FAILED',
         code: 'identity.receive_contact_cap_reached',
       });
-      // Once the code's life is over, adding again sends a new one.
       clock = new Date(clock.getTime() + 601_000);
       await mine.receiveContacts.add({ channel: 'email', target: 'cap1@example.org' });
       expect(sentTo('cap1@example.org')).toBe(2);
@@ -213,7 +204,6 @@ if (!available) {
       for (let i = 0; i < 3; i++) {
         expect(await refusal(mine.receiveContacts.verify({ id, code: wrong }))).toMatchObject({ code: 'identity.contact_code_invalid' });
       }
-      // The right code no longer works after three wrong ones.
       expect(await refusal(mine.receiveContacts.verify({ id, code: right }))).toMatchObject({ code: 'identity.contact_code_invalid' });
 
       clock = new Date(clock.getTime() + 601_000);
@@ -317,8 +307,6 @@ if (!available) {
       await a.receiveContacts.verify({ id: added.contacts[0]!.id, code: lastCode('twice@example.org') });
       const theirs = await as(payer);
       expect(await theirs.users.searchPayees({ email: 'twice@example.org' })).toMatchObject({ found: true, userId: holder.userId });
-      // Another account later signs in with that address and lets people find it by email.
-      // Two statements: changing the address clears its verified stamp (a trigger), as an email change does.
       await db.sql`UPDATE users SET email = 'twice@example.org' WHERE id = ${later.userId}`;
       await db.sql`UPDATE users SET email_verified_at = now(), payee_email_consent = true WHERE id = ${later.userId}`;
       expect(await theirs.users.searchPayees({ email: 'twice@example.org' })).toEqual({ found: false });

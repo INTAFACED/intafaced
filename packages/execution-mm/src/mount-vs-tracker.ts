@@ -1,11 +1,3 @@
-/**
- * D26-P1-X5 — execution.market-making mount vs tracker honest gaps.
- *
- * Backend product-complete: external-only MM half on SOR cost model.
- * Internal venue MM blocked until owner ruling; spread/skew bands and MMP
- * thresholds are owner env sockets (unset → refuse-closed).
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

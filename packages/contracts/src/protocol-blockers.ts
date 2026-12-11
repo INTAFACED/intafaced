@@ -1,31 +1,12 @@
 import { z } from 'zod';
 import type { DexHealth } from './dex-procedures.js';
 
-/**
- * PROTOCOL BLOCKERS — the one engine that says what stands in front of each Protocol action, and the wire contract of the
- * `protocol.blockers` read (D-order-controls-02). Pure: no network, no clock. The customer room and svc-protocol both run
- * this file over a snapshot of the five sources, so the room, the founder desk and the compliance view agree.
- *
- * Every action always has at least one blocker. `audited` is a literal false on the wire and every network is a testnet or
- * an unconfirmed chain, so nothing here can ever enable an action. A source that did not answer blocks like "no".
- */
-
-/**
- * Whether the owner recorded a GO on INTACHAIN P1 (decision D-134). The GO clears only the P1 blocker:
- * bridge, stake and unstake still stop at the missing chain and bridge services, every action stays not audited, and no
- * testnet is labelled mainnet.
- */
 export const INTACHAIN_P1_GO: boolean = true;
 
-/** Network labels by chain id (services/svc-protocol/deployments/base-sepolia.json). No id is ever labelled INTACHAIN or mainnet. */
 export const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
   84532: { name: 'Base Sepolia test network', note: 'Testnet only.' },
   31337: { name: 'Local test chain', note: 'Used for automated checks only.' },
 };
-/**
- * Test networks the app names but its explorer does not search: the venue's network (421614), which the person's wallet
- * switches to for the venue and Money reads it on. Kept apart from KNOWN_NETWORKS, the explorer's own list.
- */
 const NAMED_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
   421614: { name: 'Arbitrum Sepolia test network', note: 'Testnet only.' },
 };
@@ -67,9 +48,7 @@ export const protocolServiceHealthSchema = z.object({
   factoryConfigured: z.boolean(),
   venueVaultConfigured: z.boolean().optional(),
 });
-/** svc-protocol's chain answer in `health`: never probed there (`chainStatus` probes), so never a chain id. */
 export const PROTOCOL_CHAIN_UNPROBED = 'protocol.chain_unprobed' as const;
-/** svc-protocol `health`: process liveness and configuration facts, and an honest "chain not probed here". */
 export const protocolHealthHonestySchema = z.object({
   ok: z.literal(true),
   service: z.literal('svc-protocol'),
@@ -101,11 +80,9 @@ export type ProtocolAuditStatus = z.infer<typeof protocolAuditStatusSchema>;
 export type ProtocolServiceHealth = z.infer<typeof protocolServiceHealthSchema>;
 export type IndexerStatus = z.infer<typeof indexerStatusSchema>;
 
-/** `code` is the gateway's own refusal code when there was one. */
 export type BlockerSource<T> =
   { status: 'loading' } | { status: 'ok'; data: T } | { status: 'down'; reason: string; message: string; code?: string };
 
-/** The gateway's "this service is not connected in this environment" answer. */
 export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
 
 export interface ProtocolSnapshot {
@@ -114,19 +91,16 @@ export interface ProtocolSnapshot {
   indexer: BlockerSource<IndexerStatus>;
   dex: BlockerSource<DexHealth>;
   health: BlockerSource<ProtocolServiceHealth>;
-  /** Set by svc-protocol when the session spec would refuse the planned call; the room cannot know it. */
   sessionPolicy?: { refusedBy: string } | null;
 }
 export const PROTOCOL_SOURCES = ['chain', 'audit', 'indexer', 'dex', 'health'] as const;
 export type ProtocolSourceKey = (typeof PROTOCOL_SOURCES)[number];
 
-/** What the chain status says went wrong, in plain words. The service's own text carries an RPC address and spec references, so it is never shown. */
 export function chainReasonWords(refusalCode: string | null | undefined): string {
   if (refusalCode === 'protocol.chain_unreachable') return 'The network did not answer.';
   if (refusalCode === 'protocol.contract_not_deployed') return 'The contracts are not on this network.';
   return 'The network gave no usable answer.';
 }
-/** A reason is dropped into a sentence of ours, so it loses its own full stop and any bare HTTP code. */
 export function plainReason(text: string): string {
   return text
     .replace(/\s*\(\s*\d{3}\s*\)/g, '')
@@ -175,13 +149,6 @@ export const BLOCKER_CODES = [
 ] as const;
 export type BlockerCode = (typeof BLOCKER_CODES)[number];
 
-/**
- * Which allowlisted NotConnected code (platform/foundations/NOT-CONNECTED-ALLOWLIST.md) a blocker shows as, or null when it
- * is our own missing build or a plain label. `p1_go` is cleared and never shown as a refusal. A not-launched INTACHAIN action
- * is `chain.go`: stake, unstake and bridge are INTACHAIN-native, so their `no_chain_service` and `no_bridge_service` writes
- * wait on the INTACHAIN launch go-ahead (J-dex-protocol-16: "chain.go for every write"). Our own missing build on a Base
- * action (no suite, no token factory, no AMM wiring) is "needs build", never NotConnected.
- */
 export const BLOCKER_REFUSAL: Readonly<Record<BlockerCode, 'rail.crypto' | 'chain.go' | 'audit.external' | 'owner.decision' | null>> = {
   p1_go: null,
   no_chain_service: 'chain.go',
@@ -208,13 +175,11 @@ export const BLOCKER_REFUSAL: Readonly<Record<BlockerCode, 'rail.crypto' | 'chai
 
 export interface Blocker {
   code: BlockerCode;
-  /** Key into the room's copy catalogue; render with `protocolCopy.t(key, params)`. */
   key: `blk_${BlockerCode}`;
   params: Record<string, string>;
 }
 const blocker = (code: BlockerCode, params: Record<string, string> = {}): Blocker => ({ code, key: `blk_${code}`, params });
 
-/** How a source is named to a customer. Never a procedure name. */
 const sourceName = {
   chain: 'network status',
   audit: 'audit status',
@@ -226,7 +191,6 @@ const serviceName = { chain: 'Protocol', audit: 'Protocol', indexer: 'indexer', 
 
 type Check = (snap: ProtocolSnapshot, p1Go: boolean) => Blocker | null;
 
-/** A source that has not answered cannot clear a blocker, so "unknown" blocks exactly like "no". */
 function needs<K extends ProtocolSourceKey>(
   key: K,
   then: (data: Extract<ProtocolSnapshot[K], { status: 'ok' }>['data'], snap: ProtocolSnapshot) => Blocker | null,
@@ -243,7 +207,6 @@ function needs<K extends ProtocolSourceKey>(
 }
 
 const p1: Check = (_snap, p1Go) => (p1Go ? null : blocker('p1_go'));
-/** The checks that block whatever any source says: the standing blockers (`standingBlockers`). */
 const STANDING = new Set<Check>();
 const always = (code: BlockerCode): Check => {
   const check: Check = () => blocker(code);
@@ -273,13 +236,8 @@ const network: Check = (snap) => {
   const label = networkLabel(snap.chain.status === 'ok' ? snap.chain.data.configuredChainId : null);
   return blocker('network_label', { name: label.name, note: label.note });
 };
-/** The session spec would refuse the planned call (approve/permit selectors, transfers): a session key cannot be given it. */
 const policy: Check = (snap) => (snap.sessionPolicy ? blocker('policy_gap', { rule: snap.sessionPolicy.refusedBy }) : null);
 
-/**
- * Order follows the audit's "first failing blocker" list: P1 GO, chain reachable, contracts deployed, venue, finality, audit,
- * network label. INTACHAIN-native actions stop at P1 GO and the missing services; Base P0 actions are never told they wait on P1.
- */
 const CHECKS: Record<ProtocolAction, readonly Check[]> = {
   swap: [chainUp, venue, finality, always('no_execution_path'), always('not_audited'), network],
   addLiquidity: [chainUp, amm, venue, finality, always('no_execution_path'), always('not_audited'), network],
@@ -293,29 +251,22 @@ const CHECKS: Record<ProtocolAction, readonly Check[]> = {
   unstake: [p1, always('no_chain_service'), always('not_audited'), network],
 };
 
-/**
- * The blockers in front of `action` that no source can clear, in the engine's order: the ones a page can name before it has
- * read anything (More's Web3 tiles, J-home-ia-02 #2). Each one is also in `blockersFor`'s answer for any snapshot.
- */
 export function standingBlockers(action: ProtocolAction): Blocker[] {
   return CHECKS[action].filter((check) => STANDING.has(check)).map((check) => check(undefined as never, INTACHAIN_P1_GO) as Blocker);
 }
 
-/** Every blocker standing in front of `action`, first failing one first. Never empty. */
 export function blockersFor(action: ProtocolAction, snapshot: ProtocolSnapshot, p1Go: boolean = INTACHAIN_P1_GO): Blocker[] {
   return CHECKS[action].map((check) => check(snapshot, p1Go)).filter((found): found is Blocker => found !== null);
 }
 
 export const protocolBlockersInputSchema = z
   .object({
-    /** The selector of the call a session key is planned for (`0x` and eight hex digits); only `sessionKey` reads it. */
     plannedSelector: z
       .string()
       .regex(/^0x[0-9a-fA-F]{8}$/)
       .optional(),
   })
   .strict();
-/** One blocker per code, its key tied to it (`blk_<code>`): written as a union so the rule travels in the record's export. */
 const blockerOf = (code: BlockerCode) =>
   z
     .object({
@@ -324,7 +275,6 @@ const blockerOf = (code: BlockerCode) =>
       params: z.record(z.string(), z.string()),
     })
     .strict();
-/** Named (`id`), so the record's export writes the union once under `$defs` and each action refers to it. */
 export const blockerSchema = z
   .union(BLOCKER_CODES.map(blockerOf) as unknown as [ReturnType<typeof blockerOf>, ...ReturnType<typeof blockerOf>[]])
   .meta({ id: 'ProtocolBlocker' });
@@ -333,7 +283,6 @@ export const protocolBlockersOutputSchema = z
   .object({
     asOf: z.string(),
     p1Go: z.boolean(),
-    /** How each source answered, so a client sees why a list is what it is. Every source is present. */
     sources: z
       .object(
         Object.fromEntries(PROTOCOL_SOURCES.map((key) => [key, sourceAnswerSchema])) as Record<
@@ -342,7 +291,6 @@ export const protocolBlockersOutputSchema = z
         >,
       )
       .strict(),
-    /** Every action is present and none is ever empty. */
     actions: z
       .object(
         Object.fromEntries(PROTOCOL_ACTIONS.map((action) => [action, z.array(blockerSchema).min(1)])) as Record<
@@ -355,7 +303,6 @@ export const protocolBlockersOutputSchema = z
   .strict();
 export type ProtocolBlockersOutput = z.infer<typeof protocolBlockersOutputSchema>;
 
-/** Runs the engine over a snapshot for every action: the body of `protocol.blockers`. */
 export function protocolBlockersRead(snapshot: ProtocolSnapshot, asOf: string, p1Go: boolean = INTACHAIN_P1_GO): ProtocolBlockersOutput {
   const sources = Object.fromEntries(
     PROTOCOL_SOURCES.map((key) => {
@@ -380,11 +327,6 @@ export function protocolBlockersRead(snapshot: ProtocolSnapshot, asOf: string, p
   return { asOf, p1Go, sources, actions };
 }
 
-/**
- * The audit room's per-product rows (D-developer-compliance-02): one row per Protocol product, each with the external
- * audit the owner recorded for it, or `external: null` ("External audit: not done"). A row is never inferred from tests or
- * from compile hashes: only an owner-committed external claim that names the product and whose package hash matches fills it.
- */
 export const PROTOCOL_AUDIT_PRODUCTS = ['swap', 'pools', 'lending', 'orders', 'launch', 'bridge'] as const;
 export type ProtocolAuditProduct = (typeof PROTOCOL_AUDIT_PRODUCTS)[number];
 export const protocolAuditProductsSchema = z.object({
@@ -393,25 +335,20 @@ export const protocolAuditProductsSchema = z.object({
       product: z.enum(PROTOCOL_AUDIT_PRODUCTS),
       external: z
         .object({
-          /** The report the owner committed: its id, the repo path it lives at, who signed it and when. */
           id: z.string(),
           packagePath: z.string(),
           signedBy: z.string(),
           signedAt: z.string(),
-          /** The report's scope in its own words; null when the claim gives none. */
           scope: z.string().nullable(),
-          /** Where the report can be read; null when the claim gives no link. */
           reportUrl: z.string().nullable(),
         })
         .nullable(),
     }),
   ),
-  /** The internal checks, shown as internal: our own tests, never an audit. */
   internal: z.array(z.object({ id: z.string(), packagePath: z.string() })),
 });
 export type ProtocolAuditProducts = z.infer<typeof protocolAuditProductsSchema>;
 
-/** svc-protocol `predictAddress`: the smart account a wallet owns on the configured chain (CREATE2) and whether it has code. */
 export const protocolPredictedAccountSchema = z.object({
   address: z.string(),
   chainId: z.number(),

@@ -52,7 +52,6 @@ import { withQuantSpan } from '../tracing.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, runDetailOutput, accountField, missingStrategy, type QuantCore } from './core.js';
 
-/** Every call but `get` is mounted from its record (`@intafaced/contracts/quant-backtest-procedures`). */
 export function backtestRoutes(core: QuantCore) {
   const {
     deps,
@@ -265,7 +264,6 @@ export function backtestRoutes(core: QuantCore) {
         }
       }),
 
-    /** The published rate a bar backtest of this symbol charges, with the schedule version. Read only. */
     fee: mountRecord(
       QUANT_BACKTEST_FEE,
       async ({ input }) => {
@@ -280,15 +278,8 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The simulated account's published margin rules (ENGINE RK-5), read only; a blank one reads null. */
-    // The venue's rules for the market, read from it now, and our warning beside them (J-algo-dev-02 #5).
     accountRules: mountRecord(QUANT_BACKTEST_ACCOUNT_RULES, ({ input }) => accountRulesFor(judgement.account, input.symbol), quantRefusal),
 
-    /**
-     * Runs a saved signal-rules version on the exchange's own closed bars (AL-backtest-01, AL-backtest-02). The run key
-     * is derived from everything that decides the result, so the same inputs read back the same stored run and a lost
-     * reply is answered by pressing Run again. A refusal before the engine stores no row.
-     */
     start: mountRecord(
       QUANT_BACKTEST_START,
       async ({ input, ctx }) =>
@@ -403,11 +394,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Monte Carlo resampling of one finished bar backtest of the caller's (RC-algo-dev-04; J-algo-dev-16 #3): the
-     * owner's path count and fewest round trips, the caller's seed. Deterministic, so the same run, count and seed
-     * read back the same distribution every time; nothing is stored and nothing moves.
-     */
     monteCarlo: mountRecord(
       QUANT_BACKTEST_MONTE_CARLO,
       async ({ input, ctx }) => {
@@ -450,7 +436,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The caller's own bar backtests, newest first, with label, version and outcome (AL-backtest-03). */
     history: mountRecord(
       QUANT_BACKTEST_HISTORY,
       async ({ input, ctx }) => {
@@ -484,10 +469,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Names one of the caller's own runs. The same label again changes nothing; the run and its stored result are
-     * never touched. Another account's run reads as not found.
-     */
     rename: mountRecord(
       QUANT_BACKTEST_RENAME,
       async ({ input, ctx }) => {
@@ -508,7 +489,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The print document of one of the caller's own bar backtests (AL-report-03), mounted from its record. Derived on read. */
     report: mountRecord(
       QUANT_BACKTEST_REPORT,
       async ({ input, ctx }) => {

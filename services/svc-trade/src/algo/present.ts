@@ -4,15 +4,8 @@ import type { AlgoSchedulerView } from './scheduler-heartbeat.js';
 import { algoStopReason } from './stop-reason.js';
 import { awaitingTrigger, type AlgoProgressView, type AlgoStatus, type TwapParent } from './types.js';
 
-/**
- * Shipped default of TRADE_ALGO_JOBS_ENABLED is off. Callers that have read
- * the flag and the heartbeat pass that reading. Callers that have not
- * (engine unit tests, the memory public-door façade) get this view, which
- * is the flag's default, not a guess that the loop is up.
- */
 export const SCHEDULER_FLAG_OFF: AlgoSchedulerView = { running: false, reason: 'jobs_disabled' };
 
-/** Next due time only while the schedule is active. A stored time on a finished parent is not a next slice. */
 export function nextSliceAtIso(status: AlgoStatus, nextDueAt: Date | null): string | null {
   if (status !== 'active' || nextDueAt == null) return null;
   return nextDueAt.toISOString();
@@ -27,16 +20,11 @@ export function presentScheduleHonesty(
   },
   scheduler: AlgoSchedulerView,
 ): { nextSliceAt: string | null; scheduler: AlgoSchedulerView } {
-  // A schedule waiting for its trigger price has no next slice time until the price is reached.
   if (awaitingTrigger({ triggerPrice: parent.triggerPrice ?? null, triggeredAt: parent.triggeredAt ?? null }))
     return { nextSliceAt: null, scheduler };
   return { nextSliceAt: nextSliceAtIso(parent.status, parent.nextDueAt), scheduler };
 }
 
-/**
- * Progress is a sum over real fills — or nothing.
- * The parent never stores filledQty; this view is derived at read time.
- */
 export function presentAlgoProgress(
   parent: TwapParent,
   filledFromChildren: Amount,
@@ -59,7 +47,6 @@ export function presentAlgoProgress(
   return view;
 }
 
-/** Keys that must NEVER appear on a parent object (fabrication surface). */
 export const FORBIDDEN_PARENT_MONEY_KEYS = [
   'filledQty',
   'avgPrice',
@@ -83,19 +70,12 @@ export function assertParentHasNoMoneyFields(parent: TwapParent): void {
   }
 }
 
-/**
- * D26-P1-T4 / ADR honesty: a progress view must never report filled qty when
- * no child fills were supplied. Children emitted ≠ filled.
- */
 export interface AlgoChildView {
   readonly orderId: string;
   readonly sliceIndex: number;
   readonly time: string;
-  /** The child's placed size. */
   readonly qty: string;
-  /** POV: the volume or book size its participation was applied to; null for other kinds. */
   readonly basisQty: string | null;
-  /** Chase: the limit price the child rested at; null for other kinds. */
   readonly price: string | null;
 }
 
@@ -105,10 +85,6 @@ export interface AlgoMissView {
   readonly code: string;
 }
 
-/**
- * algo.get body. `filledQty` is the caller's sum of child fills.
- * Children and misses are the stored lists. children.length is not a fill.
- */
 export function presentAlgoDesk(
   parent: TwapParent,
   filledQty: string,
@@ -147,7 +123,6 @@ function assertProgressHasNoInventedFills(view: AlgoProgressView, filledFromChil
   }
 }
 
-/** A chase's own fields on the parent view; null on every other kind. */
 function presentChase(parent: TwapParent): {
   chaseMaxDistanceBps: number | null;
   chaseStartPrice: string | null;
@@ -160,12 +135,10 @@ function presentChase(parent: TwapParent): {
     chaseMaxDistanceBps: parent.chaseMaxDistanceBps ?? null,
     chaseStartPrice: parent.chaseStartPrice == null ? null : formatAmount(parent.chaseStartPrice),
     chasePrice: last?.price == null ? null : formatAmount(last.price),
-    // A re-price is a child at a new price; a child re-placed at the same price after a crash is not one.
     chaseReprices: parent.children.filter((c, i) => i > 0 && c.price != null && c.price !== parent.children[i - 1]!.price).length,
   };
 }
 
-/** One algo parent as the web's `trade.algo` doors and the public `/api/v1/algo` doors answer it. */
 export function presentAlgo(parent: TwapParent) {
   return {
     id: parent.id,
@@ -197,13 +170,6 @@ export function presentAlgo(parent: TwapParent) {
     ...presentChase(parent),
   };
 }
-
-/**
- * The algo API's states (SP-conditional-algo-04), the same for every kind, mapped from the parent's own status and the
- * sum of its children's fills: `live` while it runs or waits (active, paused); `canceled`; `order_failed` when it halted,
- * or finished with nothing filled; `effective` when it finished filled whole; `partially_effective` when it finished with
- * part filled. Never read from a stored figure: the fill is the children's.
- */
 
 export function algoApiState(status: TwapParent['status'], filledQty: Amount, totalQty: Amount): AlgoApiState {
   switch (status) {

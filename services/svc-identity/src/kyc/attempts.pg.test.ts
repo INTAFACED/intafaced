@@ -1,8 +1,3 @@
-/**
- * KYC attempt limits against Postgres (I-kyc-compliance-10, J-identity-08 #4). Rejections inside the window count from
- * the case history; at the cap a new request is refused with the seconds left and stores nothing; rejections older than
- * the window, or a lockout that has run out, open it again; with no limit set nothing is refused.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -120,7 +115,6 @@ if (!available) {
       expect(seconds).toBeGreaterThan(3500);
       expect(seconds).toBeLessThanOrEqual(3600);
       expect(await records(userId)).toBe(before);
-      // Another person is not held by this one's rejections.
       const other = await person();
       await expect(auth.submitKyc({ userId: other, tier: 'basic', jurisdiction: 'DE' })).resolves.toMatchObject({ status: 'pending' });
     });
@@ -131,11 +125,9 @@ if (!available) {
       await rejected(userId);
       const events = db.sql`
         SELECT e.id FROM kyc_case_events e JOIN kyc_cases c ON c.id = e.case_id WHERE c.user_id = ${userId} AND e.state = 'rejected'`;
-      // Two hours ago: still in the window, so the count stands, but the hour of lockout is over.
       await db.sql`UPDATE kyc_case_events SET at = at - interval '2 hours' WHERE id IN (${events})`;
       expect(await auth.kycAttempts(userId)).toMatchObject({ denialsInWindow: 2, lockedUntil: null });
       await expect(readKycAttempts(db.sql, LIMIT, userId)).resolves.toMatchObject({ lockedUntil: null });
-      // Older than the window: they no longer count.
       await db.sql`UPDATE kyc_case_events SET at = at - interval '1 day' WHERE id IN (${events})`;
       expect(await auth.kycAttempts(userId)).toMatchObject({ denialsInWindow: 0, lockedUntil: null });
       await expect(auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' })).resolves.toMatchObject({ status: 'pending' });
@@ -151,13 +143,11 @@ if (!available) {
       await rejected(userId);
       const events = db.sql`
         SELECT e.id FROM kyc_case_events e JOIN kyc_cases c ON c.id = e.case_id WHERE c.user_id = ${userId} AND e.state = 'rejected'`;
-      // Both 30 hours ago: out of the window now, but they fell inside one window, so the 48 hours still hold.
       await db.sql`UPDATE kyc_case_events SET at = at - interval '30 hours' WHERE id IN (${events})`;
       const read = await long.kycAttempts(userId);
       expect(read.denialsInWindow).toBe(0);
       expect(read.lockedUntil).not.toBeNull();
       await expect(long.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' })).rejects.toMatchObject({ code: 'kyc.attempts_exhausted' });
-      // Two rejections more than a window apart never lock.
       const spread = await person();
       await rejected(spread);
       await db.sql`UPDATE kyc_case_events SET at = at - interval '25 hours'

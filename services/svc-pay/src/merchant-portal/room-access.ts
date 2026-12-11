@@ -6,21 +6,6 @@ import type { MerchantTeamRead } from '../merchant-team-read.js';
 import { PayError, type PayService } from '../payment-service.js';
 import { PortalError } from './errors.js';
 
-/**
- * Room access for one business (M-adv-phantom-order-01).
- *
- * Every portal room is returned for every role. Open stays on. Every other
- * action names a suspended or closed account, then KYB that is not approved,
- * before the role table. The owner's own profile.manage is the exception:
- * that owner can submit the business profile before KYB is approved. An
- * admin's profile.manage still waits for approval. A pending account is not
- * inactive, except where the procedure refuses any status other than active:
- * payment links, subscription writes, and sending a payout (the same cut-off
- * as assertMerchantActive). Refund and a payout request do not use that
- * cut-off. An allowed refund or payout names step-up. Nothing here moves
- * money, and a missing KYB status is refused rather than treated as verified.
- */
-
 export type RoomActionReason = 'role' | 'kyb' | 'step_up' | 'inactive' | 'session';
 
 type MoneyAct = 'send' | 'request';
@@ -88,11 +73,6 @@ export interface RoomAccessContext {
 function decideRoomAction(ctx: RoomAccessContext, need: ActionNeed): { allowed: boolean; reason: RoomActionReason | null } {
   if (need.kind === 'open') return { allowed: true, reason: null };
   if (!ctx.sessionInteractive) return { allowed: false, reason: 'session' };
-  // createPaymentLink, subscription writes, and payoutSettlement refuse any
-  // status other than active before KYB, the same cut-off as assertMerchantActive.
-  // A refund and a payout request stay available on a suspended or closed
-  // account so the payer can be repaid. Other writes leave a pending account
-  // in onboarding, and a suspended or closed one is inactive.
   const survivesShutdown = need.kind === 'money' && (need.money === 'refund' || (need.money === 'payout' && need.act === 'request'));
   const requiresActive =
     (need.kind === 'owner' && need.activeAccount) || (need.kind === 'money' && need.money === 'payout' && need.act === 'send');

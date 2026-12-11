@@ -3,13 +3,6 @@ import { LIST_KB_LIMIT_UNSET, SupportError, SupportService, assertListKbLimit } 
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listKb page size is refuse-closed when unset.
- *
- * listKb called store.listPublishedKb() with no page, so omit dumped every
- * published article. Blank must refuse. Owner/client may pass 100 explicitly.
- */
-
 describe('listKb limit unset refuse', () => {
   it('assertListKbLimit refuses blank / NaN / 0 — never invents 100', () => {
     expect(() => assertListKbLimit(undefined)).toThrow(SupportError);

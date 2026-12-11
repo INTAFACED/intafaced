@@ -1,17 +1,3 @@
-/**
- * Charts module owner values (C-ops-04, LD-14). The scalar values (counts, a budget, the order protection distance) and the per-market data class that the charts
- * module enforces, set by the owner on the founder settings page.
- *
- *   admin.chartOwnerValues.get   the current scalars and every market's data class (admin:read)
- *   admin.chartOwnerValues.set   one key per write (admin:write): a count, or a market's data class
- *
- * Blank is NULL, "not set". Nothing here holds a default number: an unset count refuses in the customer app,
- * and a missing data class is `null`. Scalars are one append-only snapshot per version; a data class is one
- * append-only row per (market, version). Each write is idempotent on `clientRequestId`, carries a reason, and
- * writes its audit row in the same transaction: if the audit row cannot be written, nothing changes.
- * A data class write needs a second operator's approval (four-eyes); the scalars need none.
- * No ledger write recipe is imported here: these values are read by the customer app and never move money.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
@@ -43,7 +29,6 @@ const CHART_SCALAR_KEYS = [
 ] as const;
 export type ChartScalarKey = (typeof CHART_SCALAR_KEYS)[number];
 
-/** Schema bounds for a set count. A count outside 1..bound refuses by schema; the bound is not a default. */
 const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
   compareCap: 50,
   chartCountLimit: 64,
@@ -59,7 +44,6 @@ const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
 const CHART_DATA_CLASSES = ['real_time', 'delayed', 'end_of_day'] as const;
 export type ChartDataClass = (typeof CHART_DATA_CLASSES)[number];
 
-/** A page of markets is never unbounded. The market list is small; this is a ceiling, not a default. */
 const MAX_MARKETS_LISTED = 500;
 
 const CHART_OWNER_VALUE_STALE = 'chart_owner_values_stale' as const;
@@ -68,7 +52,6 @@ const CHART_OWNER_VALUE_NOT_WRITTEN = 'chart_owner_values_not_written' as const;
 export type ChartValues = Readonly<Record<ChartScalarKey, number | null>>;
 
 export interface ChartScalarsView {
-  /** Null until the first write. */
   readonly version: string | null;
   readonly values: ChartValues;
   readonly operatorId: string | null;
@@ -85,16 +68,11 @@ export interface ChartDataClassView {
   readonly updatedAt: string | null;
 }
 
-/** What the owner-values read returns: the stored state, without who is asking. */
 export interface ChartOwnerValuesReadView {
   readonly scalars: ChartScalarsView;
   readonly dataClasses: readonly ChartDataClassView[];
 }
 
-/**
- * The page's view. `canWrite` is the caller's own `admin:write` scope as svc-trade verified it: a support reader sees the
- * page read-only. The service refuses a write from that caller regardless of what the page shows.
- */
 export interface ChartOwnerValuesAdminView extends ChartOwnerValuesReadView {
   readonly canWrite: boolean;
 }
@@ -151,7 +129,6 @@ interface ScalarRow {
   created_at: Date;
 }
 
-/** The current scalar snapshot: the highest version, or nothing set. */
 export async function readChartScalars(sql: Queryable): Promise<ChartScalarsView> {
   const [row] = await sql<ScalarRow[]>`
     SELECT version::text AS version, compare_cap, chart_count_limit, drawing_cap, brush_point_cap,
@@ -177,7 +154,6 @@ export async function readChartScalars(sql: Queryable): Promise<ChartScalarsView
   };
 }
 
-/** The latest data class row for one market symbol, or null when none was ever written. */
 async function readChartDataClass(sql: Sql, symbol: string): Promise<{ version: string; dataClass: ChartDataClass | null } | null> {
   const [row] = await sql<Array<{ version: string; data_class: ChartDataClass | null }>>`
     SELECT version::text AS version, data_class FROM trade.chart_data_class
@@ -221,7 +197,6 @@ async function readChartOwnerValuesAdmin(sql: Queryable): Promise<ChartOwnerValu
   return { scalars: await readChartScalars(sql), dataClasses: await readDataClasses(sql) };
 }
 
-/** The page view for a caller who may (or may not) write. A successful write is always from a writer. */
 async function viewFor(sql: Queryable, canWrite: boolean): Promise<ChartOwnerValuesAdminView> {
   return { ...(await readChartOwnerValuesAdmin(sql)), canWrite };
 }
@@ -269,10 +244,6 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string }).code === '23505';
 }
 
-/**
- * Refuse a write that was not written: nothing changed, and the caller says so. After a data class approval is
- * consumed (`approvalSpent`), the refusal also says the approval is spent, because a retry needs a new one.
- */
 function notWritten(error: unknown, approvalSpent = false): never {
   const suffix = approvalSpent ? ` ${APPROVAL_SPENT_NOTE}` : '';
   if (error instanceof TradeOpsError) {
@@ -322,8 +293,6 @@ export class ChartOwnerValuesAdmin {
     const current = await readChartScalars(sql);
     const version = current.version ?? '0';
     if (version !== input.expectedVersion) {
-      // The first of two concurrent duplicates may have committed between the first lookup and this read: that is a
-      // replay of this same write, not a stale value.
       const committed = await loadRequest(sql, clientRequestId, 'chart_owner_value_set', fingerprint);
       if (committed) return committed as ChartOwnerValuesAdminView;
       throw new TradeOpsError(CHART_OWNER_VALUE_STALE, `expectedVersion ${input.expectedVersion} is stale; current is ${version}`);
@@ -358,8 +327,6 @@ export class ChartOwnerValuesAdmin {
         await storeRequest(tx, clientRequestId, 'chart_owner_value_set', fingerprint, written);
       });
     } catch (error) {
-      // A concurrent duplicate of this same request lost the version race (or the client-request key) after the
-      // first one committed: replay the stored result, and only a different request is stale.
       if (isUniqueViolation(error)) {
         const replay = await loadRequest(sql, clientRequestId, 'chart_owner_value_set', fingerprint);
         if (replay) return replay as ChartOwnerValuesAdminView;
@@ -443,7 +410,6 @@ export class ChartOwnerValuesAdmin {
   }
 }
 
-/** The customer read: every count, and the data class for one market when a symbol is asked for. */
 export interface ChartOwnerValuesPublicReader {
   scalars(): Promise<ChartValues>;
   dataClassFor(symbol: string): Promise<ChartDataClass | null>;

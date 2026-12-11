@@ -8,6 +8,7 @@ import { useSession } from '../session';
 import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type MarketPurchaseRecord = MarketPurchase;
 type Props = {
@@ -348,7 +349,7 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
           )}
           {failure.code && (
             <p>
-              <Copy k="serviceCode" />: <span lang="zxx">{failure.code}</span>
+              <Copy k="serviceCode" />: <RefusalReference code={failure.code} />
             </p>
           )}
         </div>

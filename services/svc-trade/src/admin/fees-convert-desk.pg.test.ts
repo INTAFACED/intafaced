@@ -1,8 +1,3 @@
-/**
- * The Fees and convert room's finance reads (J-cex-spot-17 #4, #7, #8) and the money invariant of a fee schedule change
- * (#3): writing a version moves nothing, and an order is charged exactly the version in force when it was placed.
- * Real Postgres via TEST_DATABASE_URL.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,7 +124,6 @@ describe('fees and convert desk (PG-hard)', () => {
       quoteTtlRefusal: null,
       deskBounds: { convert: null, oneClickBuy: null },
     });
-    // Set, but not a value Convert takes: never shown as a live value, always with the code every quote refuses with.
     const refused = await desk({ ...CONVERT, spreadBps: 6000, quoteTtlMs: 0 }).convertSettings(reader());
     expect(refused).toMatchObject({
       spreadBps: null,
@@ -175,15 +169,12 @@ describe('fees and convert desk (PG-hard)', () => {
       spreadBps: 20,
       lifecycle: 'open',
     });
-    // A buy keeps the spread on the other side: the customer pays more than the book.
     const [buy] = await desk().convertQuotes(reader(), { side: 'buy', limit: 10 });
     expect(buy).toMatchObject({ quoteId: 'q-buy', spreadAmount: '0.129' });
     await expect(desk().convertQuotes(reader(), { side: 'sell', limit: 0 })).rejects.toMatchObject({ code: 'fees_desk_limit_unset' });
     await expect(desk().convertQuotes(stranger(), { side: 'sell', limit: 10 })).rejects.toThrow();
   });
 
-  // Golden vector shared with apps/admin/src/lib/trade-ops/fees-versions-model.test.ts: the console's hash of a proposal is
-  // the one this service recomputes when it consumes the approval.
   it('hashes a fee version proposal exactly as the founder console does', () => {
     expect(
       payloadHash({
@@ -255,14 +246,12 @@ describe('fees and convert desk (PG-hard)', () => {
       approvalId: 'fee-1',
       operationId: 'op-fee-1',
     });
-    // Nothing moved: no balance read, no order or fill row, no reconcile or cancel.
     expect(balances).toEqual([]);
     expect(await counts()).toEqual(before);
 
     const base = parseFeeScheduleJson(JSON.stringify({ published: true, version: 'boot', makerBps: '4', takerBps: '10' }));
     const charged = async (placedAt: string) =>
       publishedProductBps(await feeScheduleAt(db.sql, base, new Date(placedAt)), 'spot', { symbol: 'IFC/USDT' });
-    // Placed a millisecond before the stated time: the old version, whenever it fills. At or after it: the new one.
     expect(await charged('2026-11-06T10:01:59.999Z')).toEqual({ makerBps: 4, takerBps: 10 });
     expect(await charged(effectiveAt)).toEqual({ makerBps: 2, takerBps: 10 });
     expect(await charged('2026-11-06T10:05:00.000Z')).toEqual({ makerBps: 2, takerBps: 10 });

@@ -1,8 +1,3 @@
-/**
- * J-copy-bots-otc-24 #5 — one request collects one quote per provider asked, each at that provider's spread, and is
- * ranked best first with ties going to the provider asked earlier. Provider ids, spreads, the mid and the sizes below
- * are TEST fixtures, not an owner directory or desk law.
- */
 import { OtcDeskService, readyTestAdmission } from '../controls/test-admission.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
@@ -135,14 +130,11 @@ describe('one request, one quote per provider asked (#5)', () => {
     expect(store.saved).toBe(3);
     expect(quotes.map((q) => [q.makerId, q.rfqSeq, q.spreadBps, q.test, q.counterparty, q.counterpartyId])).toEqual([
       ['test-lp-2', 1, 30, true, 'platform', 'platform:otc-desk'],
-      // The house has no spread of its own: the desk law spread.
       ['house', 2, 20, false, 'platform', 'platform:otc-desk'],
       ['test-lp-1', 3, 10, true, 'platform', 'platform:otc-desk'],
     ]);
     expect(new Set(quotes.map((q) => q.quoteId)).size).toBe(3);
-    // 1 BTC at 65000: each provider's price is the mid plus its own spread.
     expect(quotes.map((q) => q.quotedPrice)).toEqual([parseAmount('65195'), parseAmount('65130'), parseAmount('65065')]);
-    // The answer is the best quote: the lowest price for a buy.
     expect(best).toMatchObject({ makerId: 'test-lp-1', quotedPrice: '65065', test: true });
   });
 
@@ -177,7 +169,6 @@ describe('one request, one quote per provider asked (#5)', () => {
   });
 
   it('one quote under the desk minimum refuses the whole request before any quote is kept', async () => {
-    // A sell at 30 bps lands under a 64900 minimum while the 10 bps quote is above it.
     const { svc, store } = desk([LP1, LP2], { minNotional: { USDT: parseAmount('64900') } });
     await expect(svc.quote(principal, ask(['test-lp-1', 'test-lp-2'], 'sell'))).rejects.toMatchObject({
       code: 'trade.rfq_below_minimum',
@@ -213,7 +204,6 @@ describe('a request takes one provider’s price (#5)', () => {
     const rfq = await svc.rfqQuote(principal, ask(['house', 'test-lp-1', 'test-lp-2']));
     const [best, second, third] = rfq.quotes;
     const bound = await svc.accept(principal, { quoteId: best!.quoteId, assertedPrice: best!.quotedPrice });
-    // Bound at the provider's price, against the platform: house inventory settles it.
     expect(bound).toMatchObject({ fillPrice: best!.quotedPrice, counterparty: 'platform', counterpartyId: 'platform:otc-desk' });
     for (const other of [second!, third!]) {
       await expect(svc.accept(principal, { quoteId: other.quoteId })).rejects.toMatchObject({
@@ -221,7 +211,6 @@ describe('a request takes one provider’s price (#5)', () => {
       });
       expect((await store.load(other.quoteId))?.lifecycle).toBe('open');
     }
-    // Accepting the bound quote again still answers it.
     expect(await svc.accept(principal, { quoteId: best!.quoteId })).toMatchObject({ quoteId: best!.quoteId });
   });
 
@@ -275,8 +264,6 @@ describe('a request takes one provider’s price (#5)', () => {
     expect(asked).toEqual([`otc:${best!.quoteId}`]);
     expect(admitted).toEqual([`otc:${best!.quoteId}`]);
     await expect(svc.accept(principal, { quoteId: other!.quoteId })).rejects.toMatchObject({ code: 'trade.rfq_other_quote_accepted' });
-    // The store's unique index would refuse too, but only after the admission was read and recorded: the service
-    // check comes first, so neither happens for the sibling, and the sibling stays open.
     expect(asked).toEqual([`otc:${best!.quoteId}`]);
     expect(admitted).toEqual([`otc:${best!.quoteId}`]);
     expect((await store.load(other!.quoteId))?.lifecycle).toBe('open');

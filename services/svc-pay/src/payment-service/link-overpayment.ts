@@ -2,14 +2,6 @@ import type { Queryable } from '@intafaced/db';
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { z } from 'zod';
 
-/**
- * A payment captured on a link that had nothing left to take (M-bill-07, N7).
- *
- * A capture never refuses money that has already arrived, so a payment from an earlier session can still land after
- * the link was used up, switched off, or its invoice was paid or voided. That payment is captured as any payment is;
- * this records it in `pay.link_overpayments`, in the capture's transaction, for an operator to review and refund, and
- * raises the alert. Never silently kept.
- */
 export type LinkOverpaymentReason = 'invoice_void' | 'invoice_paid' | 'link_inactive' | 'link_used_up' | 'invoice_link_expired';
 
 export interface LinkOverpaymentAlert {
@@ -25,12 +17,10 @@ export interface LinkOverpaymentAlert {
 
 let sink: (alert: LinkOverpaymentAlert) => void = () => undefined;
 
-/** `index.ts` wires the service log; the default is silent so tests and library callers need no logger. */
 export function setLinkOverpaymentSink(next: ((alert: LinkOverpaymentAlert) => void) | null): void {
   sink = next ?? (() => undefined);
 }
 
-/** The link as the capture counted it: its state before this use, and its invoice, if one points at it. */
 export interface CountedLink {
   usesBefore: number;
   maxUses: number | null;
@@ -40,11 +30,6 @@ export interface CountedLink {
   invoicePaymentId: string | null;
 }
 
-/**
- * Why this capture is past what the link could take, or null when it is a payment the link still owed. A capped link
- * switched off (an invoice's `void` or `reissueLink`) has given its use elsewhere; an uncapped link a business switched
- * off still owes the payer whose session it opened. An invoice's link paid after it expired is recorded too (M-bill-07).
- */
 export function linkOverpaymentReason(link: CountedLink, paymentId: string): LinkOverpaymentReason | null {
   if (link.invoiceStatus === 'void') return 'invoice_void';
   if (link.invoiceStatus === 'paid' && link.invoicePaymentId !== paymentId) return 'invoice_paid';
@@ -64,11 +49,6 @@ const CountedLinkRow = z.object({
   invoice_payment_id: z.string().nullable(),
 });
 
-/**
- * Count one completed use against the link and, when the link had nothing left to take, record the payment for
- * review. Runs inside the capture transaction; never refuses (the money has arrived). The record is the truth: a
- * broken alert never undoes a capture.
- */
 export async function countLinkUse(
   tx: Queryable,
   linkId: string,
@@ -126,11 +106,6 @@ export async function countLinkUse(
 
 const CountRow = z.object({ n: z.number().int() });
 
-/**
- * Payments opened on this link that can still be paid. A capped link's uses are counted at capture, and a session
- * expiring does not expire its payment, so each of these holds one of the link's remaining uses: opening another
- * checkout past them would give a second address for the same use.
- */
 export async function payableOnLink(tx: Queryable, linkId: string): Promise<number> {
   const [row] = CountRow.array().parse(
     await tx`

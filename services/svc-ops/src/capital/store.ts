@@ -4,7 +4,6 @@ import type { OpsCapitalAlert } from '@intafaced/contracts';
 import { OPS_IDEMPOTENCY_CONFLICT, OpsError } from '../codes.js';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
-/** One version of one asset's threshold. `minimum` null is a cleared threshold: the asset is not monitored. */
 export interface StoredThreshold {
   readonly assetId: string;
   readonly version: number;
@@ -20,15 +19,10 @@ export interface StoredThreshold {
 export type ThresholdChange = Omit<StoredThreshold, 'version'> & { readonly key: string; readonly fingerprint: string };
 
 export interface CapitalStore {
-  /** The latest version per asset, cleared ones included. */
   thresholds(): Promise<ReadonlyMap<string, StoredThreshold>>;
-  /** The change stored under this key, or null. Another fingerprint under the same key is a conflict, never a second row. */
   find(key: string, fingerprint: string): Promise<StoredThreshold | null>;
-  /** Stores the asset's next version, or returns what a racing call stored under the same key first. */
   append(change: ThresholdChange): Promise<StoredThreshold>;
-  /** Opens one breach alert under its key. False when the key already has one: one alert per asset and day. */
   openBreach(alert: OpsCapitalAlert & { readonly thresholdVersion: number }): Promise<boolean>;
-  /** Newest first. */
   alerts(limit: number): Promise<readonly OpsCapitalAlert[]>;
 }
 
@@ -106,7 +100,6 @@ const fromRow = (r: ThresholdRow): StoredThreshold => ({
   setAt: new Date(r.set_at).toISOString(),
 });
 
-/** numeric(38,18) comes back padded: `100.000000000000000000` is `100`. */
 function trim(value: string): string {
   if (!value.includes('.')) return value;
   const out = value.replace(/0+$/, '').replace(/\.$/, '');
@@ -134,7 +127,6 @@ export class SqlCapitalStore implements CapitalStore {
     return fromRow(row);
   }
 
-  /** One asset's versions are numbered under an advisory lock, so two changes never take one version. */
   async append(change: ThresholdChange) {
     return this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.capital_threshold:${change.assetId}`}))`;

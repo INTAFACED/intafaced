@@ -1,8 +1,3 @@
-/**
- * `GET /streams` lists every channel the doors' parsers accept, each exactly
- * once, and nothing they refuse. The multiplexed door is listed either way,
- * mounted or down with the code the service logs at start.
- */
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { DepthHub } from './depth/hub.js';
@@ -22,7 +17,6 @@ import { STREAM_PATH, parseChannel } from './ws/gateway.js';
 
 const MARKET = 'BTC-USDT';
 
-/** Whether the door's own parser serves this channel. */
 function served(entry: Pick<StreamEntry, 'door' | 'channel'>): boolean {
   switch (entry.door) {
     case 'market':
@@ -69,7 +63,6 @@ async function inventoryFrom(
     enabled: () => true,
     tradesBus: () => false,
     privateBus: () => false,
-    // Only its presence is read by `/streams`; no request here reaches it.
     ...(withMux ? { mux: { gateway: {} as MuxGateway, tickerHub: {} as TickerHub, candleHub: {} as CandleHub } } : {}),
     ...(timing ? { timing } : {}),
   });

@@ -12,7 +12,6 @@ import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, natsEnvSchema, ot
  * QUANT_VENUE_VAULT is the Venue Vault trade-only pin. Blank = venue OMS
  * refuses `quant.venue_vault_unset`. Internal book still runs.
  */
-/** A setting that is unset when blank, so a blank owner value is never read as a value. */
 function blankable<T extends z.ZodTypeAny>(inner: T) {
   return z.preprocess(
     (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : String(v).trim()),

@@ -1,8 +1,3 @@
-/**
- * Founder read and halt of in-flight execution children.
- * The EMS journal is the source. A missing journal refuses. A wired empty
- * journal is an empty list, not a guessed zero of money.
- */
 import { createHash } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { founderAttestationVerdict } from '@intafaced/contracts/action-approval';
@@ -85,7 +80,6 @@ export interface ApprovalConsumer {
   consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
 }
 
-/** Identity answers or the halt refuses: the shared client bounds the call with a timeout and checks the CONSUMED echo. */
 export function createExecutionApprovalClient(
   baseUrl: string,
   internalSecret: string,

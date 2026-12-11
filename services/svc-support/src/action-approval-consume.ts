@@ -1,9 +1,3 @@
-/**
- * svc-support consumes identity-issued action-bound approval for desk configuration (survey settings, contact channels,
- * attachment settings, help centre, request forms/fields, response targets and shared macros).
- * svc-support is not an operator target in identity, so identity issues these to founders only.
- * Two names in one body are not this.
- */
 import { createHash } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
@@ -42,7 +36,6 @@ export function unwiredApprovalConsumer(): ActionApprovalConsumer {
   };
 }
 
-/** `s2s` is the service's own key once S2S is on (undefined: the shared secret alone); keypair mode refuses a call without it. */
 export function createIdentityApprovalClient(
   baseUrl: string,
   internalSecret: string,
@@ -72,17 +65,11 @@ function readApprovalIds(cmd: { readonly approvalId?: string | null; readonly op
   return { approvalId, operationId };
 }
 
-/** The consumed second-person approval recorded alongside the settings audit row. */
 export interface ConsumedSupportApproval {
   readonly approvedBy: string;
   readonly approvalId: string;
 }
 
-/**
- * Dual control for every lead-only desk settings procedure in svc-support: consume an identity-issued
- * action approval bound to this exact action type and payload hash, refusing missing, mismatched, reused
- * or self-approved requests with `PRECONDITION_FAILED`.
- */
 export async function consumeSupportApproval(
   approvals: ActionApprovalConsumer,
   opts: {

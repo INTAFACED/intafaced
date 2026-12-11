@@ -12,7 +12,6 @@ type Checked = Pick<QuantBacktestResult, 'totals' | 'variantCount' | 'coverage' 
 
 const abs = (value: Amount) => (value < 0n ? -value : value);
 
-/** A measured figure against a threshold: warning above it, clear at or under it, not set while the owner left it blank. */
 function judged(name: QuantCheck['name'], figure: Amount, threshold: string | null, evidence: QuantCheck['evidence']): QuantCheck {
   if (threshold === null) return { name, status: 'not_set', threshold, evidence };
   return { name, status: figure > parseAmount(threshold) ? 'warning' : 'clear', threshold, evidence };
@@ -25,7 +24,6 @@ const notApplicable = (name: QuantCheck['name'], reason: string, threshold: stri
   evidence: { reason },
 });
 
-/** The run's whole-window return in percent of the starting cash. */
 export function returnOf(totals: QuantBacktestResult['totals']): QuantMetric {
   const start = parseAmount(totals.startCash);
   return percent(sub(parseAmount(totals.endEquity), start), start);
@@ -43,7 +41,6 @@ export function checksOf(
 ): QuantCheck[] {
   const checks: QuantCheck[] = [];
 
-  // Overfitting: how far the out-of-sample return falls below the in-sample one, in percentage points.
   const isReturn = sections?.inSample.returnPercent.value ?? null;
   const oosReturn = sections?.outOfSample.returnPercent.value ?? null;
   if (!sections) checks.push(notApplicable('sample_gap', 'not_split', thresholds.maxSampleGapPercent));
@@ -60,7 +57,6 @@ export function checksOf(
     );
   }
 
-  // Overfitting: many variants tried makes a good-looking one more likely to be luck.
   if (result.variantCount === null) checks.push(notApplicable('variant_count', 'not_counted', thresholds.maxVariants));
   else {
     checks.push(
@@ -68,7 +64,6 @@ export function checksOf(
     );
   }
 
-  // Sensitivity: the same run started one bar later. A large move means the result leans on its first bar.
   const base = returnOf(result.totals).value;
   const offset = result.offsetRun?.returnPercent.value ?? null;
   if (result.offsetRun === undefined) checks.push(notApplicable('bar_offset', 'not_run', thresholds.maxOffsetShiftPercent));
@@ -86,7 +81,6 @@ export function checksOf(
     );
   }
 
-  // Bars: time bars built from the exchange's own trades; a bar size outside the standard time sizes warns.
   const standard = (QUANT_BAR_SIZES as readonly string[]).includes(result.coverage.barSize);
   checks.push({
     name: 'bar_type',

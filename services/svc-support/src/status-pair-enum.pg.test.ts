@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * L1240 — a status_changed row may name only a ticket status, and the two sides differ.
- * Same per-run database as audit-delete-refused.pg.test.ts. The migrated name
- * ends in _test and is never intafaced_test. The postgres database is admin only.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

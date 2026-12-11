@@ -10,12 +10,6 @@ import { AuthService } from './auth-service.js';
 import { deviceKeyHash, TrustedDeviceError, type DeviceAuthorisationDetails } from './trusted-devices.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * Trusted devices and new-device sign-in (I-signin-sessions-07; J-identity-02 #5). Sign-up trusts its device; with the
- * check on, any other browser waits after every factor passed and is approved by the mailed code or from a trusted
- * session, completing once; removal ends that device's sessions. Every number here is a TEST fixture.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
 const POLICY = { check: true, flowTtlSeconds: 600, maxAttempts: 3 } as const;
@@ -81,7 +75,6 @@ if (!available) {
     expect(err).toBeInstanceOf(TrustedDeviceError);
     return err as TrustedDeviceError;
   };
-  /** A sign-in from a browser with no trusted key for the account: the waiting sign-in it is handed. */
   const newDevice = async (who: { email: string }, deviceKey: string | null = null): Promise<DeviceAuthorisationDetails> => {
     const err = await refused(auth.login({ identifier: who.email, password: PASSWORD, deviceKey }));
     expect(err.code).toBe('auth.device_authorisation_required');
@@ -119,7 +112,6 @@ if (!available) {
         Array<{ trusted_device_id: string | null }>
       >`SELECT trusted_device_id FROM sessions WHERE id = ${session.sessionId}`;
       expect(row!.trusted_device_id).toEqual(expect.any(String));
-      // Only the key's hash is kept.
       expect(JSON.stringify(await db.sql`SELECT * FROM trusted_devices`)).not.toContain(who.deviceKey);
     });
 
@@ -129,7 +121,6 @@ if (!available) {
       const second = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD, deviceKey: first.deviceKey });
       expect(second.deviceKey).toBe(first.deviceKey);
       await auth.login({ identifier: `${handle}@example.com`, password: PASSWORD, deviceKey: first.deviceKey });
-      // A malformed key is never stored; the browser gets a fresh one.
       const third = await auth.register({ handle: `${handle}b`, email: `${handle}b@example.com`, password: PASSWORD, deviceKey: 'short' });
       expect(third.deviceKey).not.toBe('short');
     });
@@ -150,7 +141,6 @@ if (!available) {
       });
       expect(codesTo(who.email)).toHaveLength(1);
       expect(codesTo(who.email)[0]).toMatch(/^\d{6}$/);
-      // Another account's device key is not this account's device.
       await newDevice(who, other.deviceKey);
       expect(await count('SELECT count(*)::int AS n FROM sessions WHERE revoked = false')).toBe(2);
     });
@@ -161,13 +151,10 @@ if (!available) {
       const session = await auth.deviceApprove({ flowId: waiting.flowId, secret: waiting.secret, code: codesTo(who.email)[0]! });
       expect(session).toMatchObject({ userId: who.userId, deviceKey: expect.any(String) });
       expect(await count(`SELECT count(*)::int AS n FROM trusted_devices WHERE user_id = '${who.userId}' AND removed_at IS NULL`)).toBe(2);
-      // One "new device sign-in" notice (J-identity-06 #7): its inbox event and its mail to the proved address. Signing up
-      // on the first browser queued none.
       const newDeviceEvents = `SELECT count(*)::int AS n FROM security_factor_events WHERE user_id = '${who.userId}' AND change = 'new_device'`;
       const newDeviceMail = `SELECT count(*)::int AS n FROM mail_outbox WHERE user_id = '${who.userId}' AND purpose = 'factor-changed' AND detail = 'new_device'`;
       expect(await count(newDeviceEvents)).toBe(1);
       expect(await count(newDeviceMail)).toBe(1);
-      // The event names the device it trusted, unanswered, so Home's "Needs you" asks about it (work-items.ts).
       expect(
         await count(
           `SELECT count(*)::int AS n FROM security_factor_events e JOIN trusted_devices t ON t.id = e.trusted_device_id
@@ -176,7 +163,6 @@ if (!available) {
         ),
       ).toBe(1);
 
-      // Once only.
       expect((await refused(auth.deviceComplete({ flowId: waiting.flowId, secret: waiting.secret }))).code).toBe(
         'auth.device_authorisation_used',
       );
@@ -184,7 +170,6 @@ if (!available) {
         (await refused(auth.deviceApprove({ flowId: waiting.flowId, secret: waiting.secret, code: codesTo(who.email)[0]! }))).code,
       ).toBe('auth.device_authorisation_used');
       await auth.login({ identifier: who.email, password: PASSWORD, deviceKey: session.deviceKey! });
-      // The refused repeats and the trusted sign-in after them queued no second notice.
       expect(await count(newDeviceEvents)).toBe(1);
       expect(await count(newDeviceMail)).toBe(1);
     });
@@ -216,7 +201,6 @@ if (!available) {
       expect(await guess(0, wrongFor(0))).toBe('auth.code_invalid');
       expect(await guess(1, wrongFor(1))).toBe('auth.code_invalid');
       expect(await guess(2, wrongFor(2))).toBe('auth.too_many_attempts');
-      // The allowance is spent: even the first request's right code is refused, and nothing signed in.
       expect(await guess(0, codes[0]!)).toBe('auth.too_many_attempts');
       expect(await count(`SELECT count(*)::int AS n FROM sessions WHERE user_id = '${who.userId}'`)).toBe(1);
     });
@@ -238,7 +222,6 @@ if (!available) {
       expect((await refused(auth.deviceComplete({ flowId: waiting.flowId, secret: waiting.secret }))).code).toBe(
         'auth.device_authorisation_pending',
       );
-      // Another account cannot approve it, even from its own trusted device.
       expect(
         (await refused(auth.deviceApproveFromSession({ flowId: waiting.flowId, userId: stranger.userId, sessionId: stranger.sessionId })))
           .code,
@@ -250,7 +233,6 @@ if (!available) {
       expect((await refused(auth.deviceComplete({ flowId: waiting.flowId, secret: waiting.secret }))).code).toBe(
         'auth.device_authorisation_used',
       );
-      // Approved twice, completed once: one "new device sign-in" notice (J-identity-06 #7).
       expect(
         await count(`SELECT count(*)::int AS n FROM security_factor_events WHERE user_id = '${who.userId}' AND change = 'new_device'`),
       ).toBe(1);
@@ -416,7 +398,6 @@ if (!available) {
         trustedBy: 'sign-in',
         newDeviceCheck: 'on',
       });
-      // Approved from the sign-up device instead, the same request is proved.
       const second = await newDevice(who);
       await auth.deviceApproveFromSession({ flowId: second.flowId, userId: who.userId, sessionId: who.sessionId });
       const proved = await auth.deviceComplete({ flowId: second.flowId, secret: second.secret });

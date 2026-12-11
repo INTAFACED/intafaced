@@ -1,7 +1,3 @@
-/**
- * `subAccounts.update`: edit the label and purpose of one own sub-account (RC-identity-14). Session only, step-up.
- * The id in the answer is always the id that was edited; it never changes.
- */
 import { z } from 'zod';
 import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
@@ -32,7 +28,6 @@ export function createSubAccountEditProcedures(service: SubAccountEditService | 
         z
           .object({
             subAccountId: z.string().guid(),
-            // Wide wire bounds only; the service checks the real limits and answers identity.sub_account_label_invalid.
             label: z.string().max(4096),
             purpose: z.string().max(4096).nullable(),
             stepUpApprovalId: z.string().guid(),

@@ -61,7 +61,6 @@ function parent(over: Partial<TwapParent> = {}): TwapParent {
   } as TwapParent;
 }
 
-/** An algo port that records each call and answers what the test sets. */
 function fakeAlgo(answers: Partial<Record<keyof AlgoRestPort, (...args: unknown[]) => unknown>> = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const algo = new Proxy(
@@ -161,7 +160,6 @@ describe('the algo order public API (CB-execution-08, J-copy-bots-otc-19 #7)', (
       expect(odd.statusCode, String(kind)).toBe(400);
       expect(odd.json()).toMatchObject({ intafacedCode: 'trade.validation_failed' });
     }
-    // A field the order does not take is refused, never dropped.
     const extra = await app.inject({ method: 'POST', url: '/api/v1/algo', payload: { ...TWAP, stopPrice: '1' } });
     expect(extra.statusCode).toBe(400);
     expect(extra.json()).toMatchObject({ intafacedCode: 'trade.validation_failed' });
@@ -348,10 +346,8 @@ describe('the algo order API: create, amend, cancel and query with one state for
 describe('the algo order API on the person’s venue account (J-cex-spot-15 #6)', () => {
   const VENUE_ID = 'aaaaaaaa-0000-4000-8000-0000000000a1';
   const OWNER_ADDR = '0x00000000000000000000000000000000000000a6';
-  /** A venue engine that records each call, holds one id, and answers it as the engine's view. */
   function fakeVenue() {
     const calls: Array<[string, unknown[]]> = [];
-    // The fields these routes pass through, not a whole view: the route answers whatever the engine answers.
     const view = (over: Record<string, unknown> = {}) =>
       ({ id: VENUE_ID, kind: 'twap', state: 'live', status: 'active', ...over }) as never;
     const venue = partial<VenueAlgoOrders>({
@@ -380,7 +376,6 @@ describe('the algo order API on the person’s venue account (J-cex-spot-15 #6)'
     expect(calls.map(([name]) => name)).toEqual(['create', 'get', 'amend', 'cancel']);
     expect(calls[0]![1]).toEqual([body, 'DE']);
     expect(calls[2]![1]).toEqual([VENUE_ID, { totalQty: parseAmount('0.0006') }]);
-    // Our own book was never asked.
     expect(book).toEqual([]);
   });
 

@@ -15,8 +15,6 @@ import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { liveCheck } from './check.js';
 
-// AL-live-02 (J-algo-dev-06 #6 #7): the deploy wizard's compile check names every order a live deploy can't place, and
-// Deploy with the platform's live switch off refuses `quant.live_disabled` and writes nothing.
 const SECRET = 'a-quant-live-deploy-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -109,7 +107,6 @@ describe('live compile check (AL-live-02)', () => {
       { source: 'stop_loss', block: null, type: 'stop', percent: '2', supported: false, code: 'trade.order_type_unsupported' },
       { source: 'take_profit', block: null, type: 'take_profit', percent: '5', supported: false, code: 'trade.order_type_unsupported' },
     ]);
-    // A version with nothing to place does not compile.
     expect(liveCheck({ blocks: [], modules: null }).compiles).toBe(false);
   });
 

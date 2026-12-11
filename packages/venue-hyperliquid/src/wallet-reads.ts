@@ -3,7 +3,7 @@ import type { FetchLike } from './core.js';
 import { HyperliquidReads } from './reads.js';
 
 /**
- * A person's own-wallet reads of the Hyperliquid TEST network, made from their own browser.
+ * External: A person's own-wallet reads of the Hyperliquid TEST network, made from their own browser.
  *
  * The venue limits each IP by the weight of its requests a minute (1,200). Read through the box's venue server, every
  * desk's per-wallet reads (fills, open orders, balances, positions) left from the box's one IP, so one trading tester
@@ -21,23 +21,18 @@ import { HyperliquidReads } from './reads.js';
  * After the person's own signed action, `forgetOwnReads` drops what was kept, so the desk reads its result straight away.
  */
 export interface HyperliquidWalletReadsOptions {
-  /** The browser's own `fetch`. */
   readonly fetch: FetchLike;
   readonly clock?: () => Date;
   readonly timeoutMs?: number;
-  /** The HIP-3 perp DEXs read beside the main one, as the venue server names them; none when omitted. */
   readonly perpDexs?: readonly string[];
-  /** Where a listing warning goes; the browser has no standard error. */
   readonly warn: (message: string) => void;
 }
 
 export class HyperliquidWalletReads extends HyperliquidReads {
-  /** Every account this page has read, so an action of the person's drops all of their kept reads. */
   private readonly readUsers = new Set<string>();
 
   constructor(options: HyperliquidWalletReadsOptions) {
     super({
-      // See above: the door names this reader only for its live TEST venue, which checked APP_ENV itself.
       appEnv: 'test',
       fetch: options.fetch,
       shareReads: true,
@@ -48,7 +43,6 @@ export class HyperliquidWalletReads extends HyperliquidReads {
     });
   }
 
-  /** The person signed an action through the door: every kept read of their accounts is read again. */
   forgetOwnReads(): void {
     this.forgetReads([...this.readUsers]);
   }

@@ -17,8 +17,6 @@ import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { createMemoryLifecycleRepository } from './memory-repository.js';
 
-// AL-lifecycle-01 (J-algo-dev-06 #1 #2): the promotion gate reads stored runs and the owner's stored criteria only; a
-// blank criterion refuses by name and writes nothing; an approval is one stage row and one decision row, once.
 const SECRET = 'a-quant-lifecycle-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -79,7 +77,6 @@ const history: HistoryPort = {
 const fees = { wired: true, fee: async () => ({ version: 'local-test:v1', makerBps: 8, takerBps: 10 }) } as FeePort;
 
 function setup() {
-  // The run store stamps a paper start with the wall clock, so the router's clock starts there too.
   let clock = Date.now();
   const lifecycle = createMemoryLifecycleRepository(() => new Date(clock));
   const app = createQuantRouter({
@@ -92,7 +89,6 @@ function setup() {
     history,
     fees,
     now: () => clock,
-    // The boot values leave the shortfall blank, as the test stack does: no run can pass until an operator sets it.
     judgement: {
       ...NO_JUDGEMENT,
       criteria: { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: null, maxPValue: '1' },
@@ -152,7 +148,6 @@ async function paper(a: T['a'], strategyId: string) {
   });
 }
 
-/** A version that holds every piece of evidence: a passing out-of-sample verdict and a paper run of 90 minutes. */
 async function ready(t: T) {
   await t.set('oos.maxShortfallPercent', '1000');
   const s = await saved(t.a);
@@ -173,7 +168,6 @@ describe('promotion gate (AL-lifecycle-01)', () => {
     expect(rejected.decision.decision).toBe('rejected');
     await t.set('gate.paperMinutes', '60');
     await t.a.lifecycle.promote({ strategyId: s.id, strategyVersion: 1, seq: 1 });
-    // A lost reply's retry and a fresh press add nothing to the audit.
     await t.a.lifecycle.promote({ strategyId: s.id, strategyVersion: 1, seq: 1 });
     await expect(t.a.lifecycle.promote({ strategyId: s.id, strategyVersion: 1, seq: 2 })).rejects.toThrow(
       /^quant\.stage_transition_invalid/,
@@ -202,7 +196,6 @@ describe('promotion gate (AL-lifecycle-01)', () => {
     expect(first!.decision.criteria).toContainEqual({ name: 'paperMinutes', value: '600' });
     expect(audit.rows.filter((row) => row.stage !== null)).toHaveLength(1);
 
-    // A developer's session cannot read the operator audit.
     await expect(t.a.ops.lifecycle.audit()).rejects.toThrow();
   });
 });

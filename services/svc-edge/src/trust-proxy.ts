@@ -1,29 +1,9 @@
-/**
- * Trusted reverse-proxy parsing and peer matching for `EDGE_TRUST_PROXY`.
- *
- * Accepts comma-separated IPv4/IPv6 addresses or CIDRs (prefix >= 1). Rejects
- * `"true"`, `"false"`, bare hop counts (`"1"`), `/0` wildcards, and malformed
- * entries: Fastify's raw string parser throws on `"true"`, treats `"1"` as
- * `0.0.0.1`, and fails closed on numeric hop counts because hop-count-only
- * trust cannot verify the immediate peer.
- *
- * Unset or blank/whitespace disables proxy trust everywhere — Fastify `req.ip`,
- * readiness reporting, and geo-header trust — so an empty `EDGE_TRUST_PROXY`
- * never falls through to trusting caller headers.
- *
- * Both Fastify's `trustProxy` callback and per-request geo-header checks call
- * the same `isTrustedPeer` matcher against `req.socket.remoteAddress`, so an
- * untrusted peer can neither spoof `X-Forwarded-For` nor claim a country via
- * `EDGE_GEO_COUNTRY_HEADER`.
- */
 import { BlockList, isIP } from 'node:net';
 
 export interface EdgeTrustProxy {
   readonly enabled: boolean;
   readonly entries: readonly string[];
-  /** Pass to `Fastify({ trustProxy })`. `false` when disabled. */
   readonly fastifyTrustProxy: false | ((address: string, hop: number) => boolean);
-  /** True iff `remoteAddress` matches a configured proxy address or CIDR. */
   isTrustedPeer(remoteAddress: string | null | undefined): boolean;
 }
 
@@ -75,10 +55,6 @@ function addEntry(blockList: BlockList, entry: string): boolean {
   return false;
 }
 
-/**
- * Parse `EDGE_TRUST_PROXY`. Undefined or whitespace-only returns a disabled
- * policy; any other invalid string throws.
- */
 export function parseEdgeTrustProxy(raw: string | undefined): EdgeTrustProxy {
   if (raw === undefined) return DISABLED;
   const trimmed = raw.trim();
@@ -111,7 +87,6 @@ export function parseEdgeTrustProxy(raw: string | undefined): EdgeTrustProxy {
   };
 }
 
-/** Zod validator for `EDGE_TRUST_PROXY` (`env.ts`). Blank/unset is valid (off). */
 export function edgeTrustProxyValid(raw: string | undefined): boolean {
   try {
     parseEdgeTrustProxy(raw);
@@ -124,11 +99,6 @@ export function edgeTrustProxyValid(raw: string | undefined): boolean {
 let cachedRaw: string | undefined;
 let cachedPolicy: EdgeTrustProxy = DISABLED;
 
-/**
- * Peer check against a live env string (e.g. `process.env.EDGE_TRUST_PROXY`).
- * Fails closed on unset, empty, or invalid values and caches the last compiled
- * `BlockList` so per-request checks do not re-parse unchanged env strings.
- */
 export function isTrustedProxyPeerFromEnv(raw: string | undefined, remoteAddress: string | null | undefined): boolean {
   if (raw !== cachedRaw) {
     cachedRaw = raw;

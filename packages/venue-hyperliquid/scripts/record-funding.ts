@@ -1,13 +1,3 @@
-/**
- * RECORD THE FUNDING HISTORY — writes `src/fixtures/funding-btc-perp.json`, the answers the adapter's `fundingHistory`
- * test plays back (src/funding-history.recorded.test.ts). Never mainnet; every figure is TEST.
- *
- *   APP_ENV=test pnpm --filter @intafaced/venue-hyperliquid record:funding && pnpm exec prettier --write packages/venue-hyperliquid/src/fixtures/funding-btc-perp.json
- *
- * Every call goes to the live test network and is kept as the venue answered it (`source: testnet`): the listing the
- * adapter reads to find the perpetual, then the venue's `fundingHistory` on BTC over the day before the recording's
- * clock. No account is read. The spot listing is cut as `record-order` cuts it.
- */
 import fs from 'node:fs';
 import { HL_TESTNET_API_URL } from '../src/signing.js';
 import { HyperliquidTestnetUserVenue } from '../src/venue.js';
@@ -21,10 +11,6 @@ const SPOT_PAIRS_KEPT = 8;
 const live: FetchLike = (url, init) => globalThis.fetch(url, init);
 const calls: HlRecordedCall[] = [];
 
-/**
- * The spot listing cut to its first pairs. Each token's `tokenId` is dropped: the adapter never reads it, and a 32-hex
- * id reads to a secret scanner as a key.
- */
 function trimSpot(answer: unknown): unknown {
   const spot = answer as { tokens: { index: number; tokenId?: string }[]; universe: { tokens: number[]; index: number }[] };
   const universe = [...spot.universe].sort((x, y) => x.index - y.index).slice(0, SPOT_PAIRS_KEPT);

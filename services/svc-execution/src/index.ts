@@ -60,14 +60,6 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-execution — house tenancy (D26-P0-01) + OMS plan/execute (D26-P1-X3).
- *
- * External spot venues construct adapters from EXECUTION_VENUE_IDS + per-venue EXECUTION_VENUE_{ID}_* credentials.
- * /ready reports constructed/configured + unprobed (this process does not ping venues).
- * Internal-book legs use the same OMS route and an explicitly injected submit adapter; no second book is created here.
- * In-memory sealed registry.
- */
 const registry = new SealedHouseTenantRegistry();
 const executionVenueIds = parseExecutionVenueIds(env.EXECUTION_VENUE_IDS);
 const venueTradeMaps = buildExecutionVenueTradeMapsWithOperatorSupplement(executionVenueIds);
@@ -92,7 +84,6 @@ const pauseStore = new FileAlgoPauseStore(algoPauseJournalPath(emsStorePath));
 const fillConfirmStore = new FileFillConfirmStore(fillConfirmJournalPath(emsStorePath));
 const manualFillStore = new FileManualFillStore(manualFillJournalPath(emsStorePath));
 const fillAssignStore = new FileFillAssignStore(fillAssignJournalPath(emsStorePath));
-// Per-service keys (S2S v3): with no S2S_AUTH_MODE the calls to matching and identity stay on the shared secret alone.
 const s2s = s2sFromEnv(env, 'svc-execution');
 const outgoingS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const appRouter = createExecutionRouter(
@@ -114,7 +105,7 @@ const appRouter = createExecutionRouter(
   pauseStore,
   parentStore,
   algoJobs,
-  undefined, // paper default off
+  undefined,
   fillConfirmStore,
   manualFillStore,
   fillAssignStore,
@@ -127,7 +118,6 @@ const appRouter = createExecutionRouter(
   outgoingS2s,
 );
 const internalSecret = process.env.INTERNAL_SERVICE_SECRET;
-// Inbound doors: with no S2S_AUTH_MODE they stay on the shared secret alone.
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 const edgeContext = createEdgeContext({
   secret: env.EDGE_PRINCIPAL_SECRET,

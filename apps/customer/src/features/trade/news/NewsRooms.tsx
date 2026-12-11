@@ -21,6 +21,7 @@ import {
   type NewsItem,
   type Priority,
 } from './news-model';
+import { Stamp } from '../../../shared/Stamp';
 
 const STORED_NEWS: readonly NewsItem[] = [];
 const STORED_EVENTS: readonly CalendarEvent[] = [];
@@ -150,7 +151,7 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
                   <strong>{item.title}</strong>
                   <span className="lt-hint">
                     {' '}
-                    · {t('source')}: {item.source} · {t('published')}: {item.publishedAt}
+                    · {t('source')}: {item.source} · {t('published')}: <Stamp at={item.publishedAt} />
                   </span>
                 </li>
               ))}
@@ -237,7 +238,9 @@ export function CalendarRoom({ events = STORED_EVENTS }: { events?: readonly Cal
               <tbody>
                 {timeline.map((event) => (
                   <tr key={event.id}>
-                    <td data-label={t('time')}>{event.releaseAt}</td>
+                    <td data-label={t('time')}>
+                      <Stamp at={event.releaseAt} />
+                    </td>
                     <td data-label={t('event')}>{event.title}</td>
                     <td data-label={t('priority')}>{t(event.priority)}</td>
                     <td

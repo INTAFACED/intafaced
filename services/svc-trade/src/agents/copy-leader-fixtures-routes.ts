@@ -1,10 +1,3 @@
-/**
- * S2S copy-leader performance fixtures for svc-agents copy-intel live plane.
- *
- * Empty store = honest `no_live_leaders`. Operator publishes audited rows via
- * POST publish — never seeded with invented PnL or win rates.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -47,15 +40,9 @@ export type CopyLeaderFixturesOk = {
 
 export type CopyLeaderFixturesRouteDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly store?: CopyLeaderFixturesStore;
-  /** `INTERNAL_SERVICE_BODY_BIND`. Isolated tests default to accept-both. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests install retention. Production index already called
-   * `retainRawBody` on the same Fastify instance.
-   */
   readonly installRawBody?: boolean;
 };
 

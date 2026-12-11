@@ -1,17 +1,8 @@
-/**
- * connect.latency-grading product policy — measurement not estimate (§27 / D-S-18).
- *
- * Consolidates the public honesty posture from `latency.ts`. Does not invent
- * threshold magnitudes, letter→bps scaling, or venue wiring order.
- */
-
-/** REST door — routing still consumes this. WS handshake is a second member. */
 export const LATENCY_GRADING_MEASUREMENT = 'rest-round-trip' as const;
 export const LATENCY_GRADING_WS_MEASUREMENT = 'ws-round-trip' as const;
 
 export type LatencyPolicySummary = ReturnType<typeof describeLatencyGradingPolicy>;
 
-/** Public honesty board for connect.latency-grading fabric grading. */
 export function describeLatencyGradingPolicy() {
   return {
     measurement: LATENCY_GRADING_MEASUREMENT,
@@ -27,7 +18,6 @@ export function describeLatencyGradingPolicy() {
     inventsDefaultGrade: false as const,
     inventsVenueList: false as const,
     wsRoundTripMeasured: true as const,
-    /** Depth-delta travel after the socket is open — not handshake. */
     streamLagNotMeasured: true as const,
   };
 }

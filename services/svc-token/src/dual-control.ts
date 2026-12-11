@@ -1,8 +1,3 @@
-/**
- * Operator treasury-value dual-control. Missing/same confirm refuses.
- * Job HMAC twins (mintEpoch / yield.runWindow / buyback.runWindow) stay
- * service doors — not this. No invented second caller.
- */
 export const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {

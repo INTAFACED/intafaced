@@ -8,7 +8,6 @@ const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
-/** The info answers `markets` reads: a perp listing, a spot listing and the account's fee rates. */
 const INFO: Record<string, unknown> = {
   meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }] },
   spotMeta: {

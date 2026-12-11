@@ -43,6 +43,7 @@ import {
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { localeDateTime, localeTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
@@ -351,7 +352,7 @@ export default function PayYourself({
           <div role="alert" data-testid="pay-refusal">
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
-            {refusal.code ? <code>{refusal.code}</code> : null}
+            {refusal.code ? <RefusalReference code={refusal.code} /> : null}
           </div>
         ) : null}
         {ask && payIn ? (

@@ -98,7 +98,6 @@ function trackingSubmit(): { calls: SubmitRequest[]; submit: OmsSubmitFn } {
   };
 }
 
-/** Record is accepted and then dropped, so a following list never shows the child. */
 function storeThatDropsRecords(): EmsOrderStore {
   return {
     record() {},

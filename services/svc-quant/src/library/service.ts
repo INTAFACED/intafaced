@@ -52,13 +52,11 @@ import {
   type StoredModeration,
 } from './repository.js';
 
-/** The owner's realism checklist: stored content with a version, never text written in code. */
 export interface RealismChecklist {
   readonly version: string;
   readonly items: readonly string[];
 }
 
-/** `QUANT_REALISM_CHECKLIST` as JSON `{ "version": "...", "items": ["..."] }`; blank or unreadable is unset. */
 export function parseRealismChecklist(raw: string | undefined): RealismChecklist | null {
   if (!raw?.trim()) return null;
   try {
@@ -71,7 +69,6 @@ export function parseRealismChecklist(raw: string | undefined): RealismChecklist
   }
 }
 
-/** `QUANT_LIBRARY_LICENCES` as `|`-separated names; blank is unset. */
 export function parseLicences(raw: string | undefined): string[] | null {
   const names = (raw ?? '')
     .split('|')
@@ -86,12 +83,10 @@ export interface LibraryDeps {
   readonly runs: RunRepository;
   readonly licences: readonly string[] | null;
   readonly checklist: RealismChecklist | null;
-  /** The owner's queue page size (`library.queuePageSize`) as an operator stored it; null is not set. */
   readonly queuePageSize: () => Promise<string | null>;
   readonly now: () => number;
 }
 
-/** Which state each action needs: hide a listed one, unhide a hidden one, remove one that is listed or hidden. */
 const MODERATION_FROM: Record<QuantModerationAction, readonly string[]> = {
   hide: ['listed'],
   unhide: ['hidden'],
@@ -113,7 +108,6 @@ const listingKey = (strategyId: string, version: number) => `quant.listing:${str
 const cloneKey = (listingId: string) => `quant.library.clone:${listingId}`;
 const newestOf = (strategy: StrategyDetail) => Math.max(...strategy.versions.map((row) => row.version));
 
-/** The strategy library (J-algo-dev-09): publish checks, listings, invite-only access, clones and reviews. */
 export function createLibrary(deps: LibraryDeps) {
   const { library, strategies, runs } = deps;
   const at = () => new Date(deps.now());
@@ -134,7 +128,6 @@ export function createLibrary(deps: LibraryDeps) {
   async function listingOrFail(listingId: string): Promise<StoredListing> {
     return (await library.listing(listingId)) ?? notFound();
   }
-  /** A listing the caller may reach: a hidden or removed one reads as not found to everyone but its owner. */
   async function reachable(listingId: string, accountId: string): Promise<StoredListing> {
     const listing = await listingOrFail(listingId);
     if (listing.ownerId !== accountId && moderationState(await library.moderation(listing.id)) !== 'listed') notFound();
@@ -172,7 +165,6 @@ export function createLibrary(deps: LibraryDeps) {
     return entryOf(listing, await headOf(listing), await library.moderation(listing.id), await library.disputes([listing.id]));
   }
 
-  /** The newest finished bar backtest of exactly this version of the account's strategy. */
   async function backtestOf(
     accountId: string,
     strategyId: string,
@@ -196,7 +188,6 @@ export function createLibrary(deps: LibraryDeps) {
     return null;
   }
 
-  /** Whether the account has any finished run of one of its strategies: a backtest, or a paper run that stopped. */
   async function hasRun(accountId: string, strategyId: string): Promise<boolean> {
     const page = await runs.history({
       userId: accountId,
@@ -242,7 +233,6 @@ export function createLibrary(deps: LibraryDeps) {
     };
   }
 
-  /** The caller's access to a listing, and how many access rows they have on it. */
   async function accessOf(listing: StoredListing, accountId: string): Promise<{ access: QuantListingPreview['access']; rows: number }> {
     if (listing.ownerId === accountId) return { access: 'owner', rows: 0 };
     const mine = (await library.access(listing.id)).filter((row) => row.userId === accountId);
@@ -328,11 +318,6 @@ export function createLibrary(deps: LibraryDeps) {
       return reading;
     },
 
-    /**
-     * Lists one version under `quant.listing:<strategy>:v<version>`. A version that is no longer the newest refuses
-     * `quant.listing_stale`; then every check runs again on the server and the first failing one refuses by name; then
-     * the checklist must be accepted at its current version. The same publish twice returns the one listing.
-     */
     async publish(accountId: string, input: QuantListingPublishInput): Promise<QuantListing> {
       const found = await strategies.get({ accountId, id: input.strategyId });
       if (!found || found.deletedAt) throw new QuantError(QUANT_STUDIO_NOT_FOUND, 'strategy not found');
@@ -374,7 +359,6 @@ export function createLibrary(deps: LibraryDeps) {
       return Promise.all((await library.listingsOf(accountId)).map(listingView));
     },
 
-    /** Open and protected listings that are not stale, in registration order; never by return. */
     async browse(input: { tag: QuantLibraryTag | null; limit: number; cursor: string | null }): Promise<QuantLibraryPage> {
       let after = 0;
       if (input.cursor) {
@@ -413,7 +397,6 @@ export function createLibrary(deps: LibraryDeps) {
       return { listingId: listing.id, title: listing.title, visibility: listing.visibility, access, rows };
     },
 
-    /** The strategy page. An invite-only listing without a grant refuses; a protected listing never returns its source. */
     async get(accountId: string, listingId: string): Promise<QuantListingPage> {
       const listing = await reachable(listingId, accountId);
       await readable(listing, accountId);
@@ -458,7 +441,6 @@ export function createLibrary(deps: LibraryDeps) {
       };
     },
 
-    /** Asks the owner of an invite-only listing for access, under `<listing>:<caller>:request:<seq>`. */
     async request(accountId: string, input: { listingId: string; seq: number }): Promise<QuantListingPreview> {
       const listing = await reachable(input.listingId, accountId);
       if (listing.visibility !== 'invite' || listing.ownerId === accountId) {
@@ -468,7 +450,6 @@ export function createLibrary(deps: LibraryDeps) {
       return this.preview(accountId, listing.id);
     },
 
-    /** The owner grants or revokes one person's access, under `<listing>:<person>:<action>:<seq>`. */
     async setAccess(
       accountId: string,
       input: { listingId: string; userId: string; seq: number },
@@ -485,10 +466,6 @@ export function createLibrary(deps: LibraryDeps) {
       return listingView(listing);
     },
 
-    /**
-     * Copies the listed version into the caller's library as a new strategy at version 1, its lineage kept. A protected
-     * listing refuses `quant.listing_source_protected`; an invite-only one needs a grant. One clone per person per listing.
-     */
     async clone(accountId: string, listingId: string): Promise<QuantLineage> {
       const listing = await reachable(listingId, accountId);
       await readable(listing, accountId);
@@ -538,7 +515,6 @@ export function createLibrary(deps: LibraryDeps) {
       };
     },
 
-    /** Where one of the caller's strategies came from; null for one they wrote. */
     async lineage(accountId: string, strategyId: string): Promise<QuantLineage | null> {
       const found = await strategies.get({ accountId, id: strategyId });
       if (!found) throw new QuantError(QUANT_STUDIO_NOT_FOUND, 'strategy not found');
@@ -554,7 +530,6 @@ export function createLibrary(deps: LibraryDeps) {
       };
     },
 
-    /** A review, once per person, only after their own clone of the listing has a finished run. */
     async review(accountId: string, input: { listingId: string; text: string }): Promise<QuantListingPage> {
       const listing = await reachable(input.listingId, accountId);
       await readable(listing, accountId);
@@ -575,10 +550,6 @@ export function createLibrary(deps: LibraryDeps) {
       return this.get(accountId, listing.id);
     },
 
-    /**
-     * The review queue (AL-library-03): every listing oldest first, with the facts its publish check relied on, its state,
-     * its audit rows and its disputes, never its source. The owner's page size (`library.queuePageSize`) blank refuses.
-     */
     async queue(input: { cursor: string | null }): Promise<QuantModerationQueue> {
       const raw = (await deps.queuePageSize())?.trim() ?? '';
       const pageSize = Number(raw);
@@ -606,11 +577,6 @@ export function createLibrary(deps: LibraryDeps) {
       return { pageSize, entries, nextCursor: rows.length === pageSize ? String(rows.at(-1)!.seq) : null };
     },
 
-    /**
-     * Hides, unhides or removes one listing, as one audit row under `quant.moderation:<listing>:<seq>` naming the actor
-     * and the reason. A blank reason refuses and writes nothing; so does an action the listing's state does not take. The
-     * same (listing, seq) again returns the first row: a lost reply is safe to repeat.
-     */
     async moderate(
       actor: string,
       input: { listingId: string; reason: string; seq: number },
@@ -633,7 +599,6 @@ export function createLibrary(deps: LibraryDeps) {
       return entry(listing);
     },
 
-    /** Opens a dispute on a listing with its support ticket reference, under (listing, seq). */
     async openDispute(
       actor: string,
       input: { listingId: string; reason: string; ticketRef: string; seq: number },
@@ -648,7 +613,6 @@ export function createLibrary(deps: LibraryDeps) {
       return entry(listing);
     },
 
-    /** Resolves an open dispute with a reason; a second resolution returns the first. */
     async resolveDispute(actor: string, input: { disputeId: string; reason: string }): Promise<QuantModerationEntry> {
       const found = await library.dispute(input.disputeId);
       if (!found) throw new QuantError(QUANT_DISPUTE_NOT_FOUND, 'dispute not found');

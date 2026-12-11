@@ -48,7 +48,6 @@ afterEach(() => {
   vi.useRealTimers();
   resetEdgeAuthorityState();
 });
-/** Status of one read, so the old null/not-null assertions stay about the same facts. */
 const readEdgeAuthority = async (...args: Parameters<typeof readAuthority>) => {
   const read = await readAuthority(...args);
   return read.status === 'eligible' ? read.proof : read.status;
@@ -113,7 +112,6 @@ describe('HTTP perimeter current identity authority', () => {
   });
   it('rejects revoked, stale, wrapped, foreign-subject or malformed proofs without positive caching', async () => {
     const { principal } = await bearer();
-    // Identity answered "no" (or sent something that proves nothing): refused.
     for (const proof of [
       { status: 'denied', subject, checkedAt: new Date().toISOString(), code: 'auth.credential_revoked' },
       { ...eligible(), checkedAt: '2020-01-01T00:00:00.000Z', leaseExpiresAt: '2020-01-01T00:00:05.000Z' },
@@ -122,7 +120,6 @@ describe('HTTP perimeter current identity authority', () => {
       expect(await readEdgeAuthority(principal, { ...base, fetch: async () => Response.json({ result: { data: proof } }) })).toBe(
         'refused',
       );
-    // A wrapped or malformed answer is "could not ask", never an eligible one.
     for (const proof of [{ json: eligible() }, { status: 'eligible' }])
       expect(await readEdgeAuthority(principal, { ...base, fetch: async () => Response.json({ result: { data: proof } }) })).toBe(
         'unavailable',

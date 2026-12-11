@@ -1,9 +1,3 @@
-/**
- * Compliance review of VIP applications on Postgres (SP-fees-vip-04 part 2, J-cex-spot-10 #7): a decision needs a second
- * operator's approval bound to it, an approval with no trial published leaves `approved_no_trial` and the grant refuses
- * `vip.trial_unset`, a trial granted is the tier an order is charged at while it lasts, the same approval again answers
- * what it decided, and every refusal writes nothing. TEST rules, a TEST key and TEST people only.
- */
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuthError } from '@intafaced/auth';
@@ -119,7 +113,6 @@ async function apply(userId: string = ALICE, requestId = 'vip-request-1'): Promi
 }
 
 let approvalSeq = 0;
-/** A consumable approval for a review, bound as the door binds it; `approverId` may be overridden to test four eyes. */
 function approveReview(
   approvals: MemoryApprovalBook,
   applicationId: string,
@@ -220,7 +213,6 @@ describe('deciding a VIP application', () => {
     expect(await counts()).toEqual(before);
     const [row] = await sql()<Array<{ status: string }>>`SELECT status FROM trade.vip_applications WHERE id = ${id}`;
     expect(row!.status).toBe('approved_no_trial');
-    // The refusal came before the approval: it is still there to use once the owner publishes a trial.
     const later = desk(TRIAL, approvals).admin;
     const granted = await later.grantTrial(writer(), { applicationId: id, reason: REASON, ...grant });
     expect(granted.application.status).toBe('approved');
@@ -247,7 +239,6 @@ describe('deciding a VIP application', () => {
     expect(await feeTierAt(sql(), TRIAL, ALICE, new Date(clock.getTime() + 1000))).toBe('test-vip-2');
     expect(await feeTierAt(sql(), TRIAL, ALICE, new Date(clock.getTime() + 30 * DAY))).toBe('regular');
     expect(await feeTierAt(sql(), TRIAL, BOB, new Date(clock.getTime() + 1000))).toBe('regular');
-    // A programme that no longer names the trial's tier charges at regular.
     const renamed = schedule(null);
     if (renamed.published !== true || !renamed.tierProgram) throw new Error('no programme');
     const dropped: OwnerFeeSchedule = {
@@ -352,7 +343,6 @@ describe('deciding a VIP application', () => {
     const { admin, approvals } = desk(TRIAL);
     const id = await apply();
     const ids = approveReview(approvals, id, 'approve', { tierId: 'test-vip-2', days: 30 });
-    // Identity answers a consume of the same approval and operation again, as the real one does.
     const once = approvals.consume.bind(approvals);
     let first: Awaited<ReturnType<typeof once>> | undefined;
     approvals.consume = async (input) => (first ??= await once(input));
@@ -373,7 +363,6 @@ describe('deciding a VIP application', () => {
     const ids = approveReview(approvals, id, 'approve', { tierId: 'test-vip-2', days: 30 });
     const send = () => admin.review(writer(), { applicationId: id, decision: 'approve', reason: REASON, ...ids });
     let twin: ReturnType<typeof send> | undefined;
-    // The second request has passed its replay check and read the application pending; the twin decides it in full now.
     const admin = new VipReviewAdmin({
       sql: sql(),
       approvals,
@@ -419,7 +408,6 @@ describe('deciding a VIP application', () => {
       'vip.trial_active',
     );
     expect(await counts()).toEqual(before);
-    // Once it has ended, a fresh review can grant one, with the approval that was not spent.
     clock = new Date(clock.getTime() + 31 * DAY);
     const granted = await admin.review(writer(), { applicationId: second, decision: 'approve', reason: REASON, ...ids });
     expect(granted.application.trial).toMatchObject(trial);
@@ -427,7 +415,6 @@ describe('deciding a VIP application', () => {
 
   it('spans whole 24-hour days whatever the session time zone', async () => {
     const id = await apply();
-    // A connection whose time zone has a clock change inside the trial: still exactly 30 × 24 hours, and the CHECK holds.
     const newYork = postgres(db!.url, { max: 1, connection: { TimeZone: 'America/New_York' } });
     try {
       const approvals = new MemoryApprovalBook();
@@ -503,7 +490,6 @@ describe('reading applications and proofs', () => {
       Array<{ kind: string; object_id: string; reason: string }>
     >`SELECT kind, object_id, reason FROM trade.operator_audit`;
     expect(audits).toEqual([{ kind: 'vip_application.proof_view', object_id: id, reason: REASON }]);
-    // An operator without the compliance scope opens nothing, and nothing more is audited.
     const writerOnly = principalFor(OP, ['admin:read', 'admin:write']);
     expect(await refusal(admin.proof(writerOnly, { applicationId: id, reason: REASON }))).toBe('scope.denied');
     expect(await sql()`SELECT 1 FROM trade.operator_audit`).toHaveLength(1);

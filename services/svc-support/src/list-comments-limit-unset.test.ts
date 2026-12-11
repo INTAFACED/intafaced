@@ -4,14 +4,6 @@ import { userCopy } from './user-copy.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
 import { callerAs } from './testing/router-caller.js';
 
-/**
- * listComments page size is refuse-closed when unset.
- *
- * listComments called store.listComments(ticketId) with no page, so omit
- * dumped every comment on the ticket. Blank must refuse. Owner/client may
- * pass 100 explicitly.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 
 describe('listComments limit unset refuse', () => {
