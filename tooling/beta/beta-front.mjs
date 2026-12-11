@@ -859,12 +859,7 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
-export function frontJoin({
-  upstream = JOIN.upstream,
-  dir = LIVE_DIR,
-  invitedFile = path.join(dir, 'invited.json'),
-  cacheMs = 1000,
-} = {}) {
+export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
   refuseLiveFilesUnderTest({ invitedFile });
   const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
   return http.createServer((req, res) => {

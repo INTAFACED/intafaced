@@ -132,8 +132,7 @@ function closeUnauthorized(socket: WebSocket): void {
   } catch {
     try {
       socket.terminate();
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -141,15 +140,13 @@ function closeExpired(socket: WebSocket): void {
   if (socket.readyState === socket.OPEN) {
     try {
       socket.send(JSON.stringify({ type: 'error', code: TOKEN_EXPIRED_CODE }));
-    } catch {
-    }
+    } catch {}
   }
   closeUnauthorized(socket);
   const cut = setTimeout(() => {
     try {
       socket.terminate();
-    } catch {
-    }
+    } catch {}
   }, EXPIRED_CLOSE_GRACE_MS);
   cut.unref?.();
 }
@@ -439,8 +436,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
         log.warn({ err: String(err) }, 'ws-private: unreadable upgrade URL');
         try {
           reject(socket, 400, 'Bad Request');
-        } catch {
-        }
+        } catch {}
         return;
       }
       if (url.pathname !== PRIVATE_STREAM_PATH) return;
@@ -576,8 +572,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             lease.dispose();
             try {
               ws.terminate();
-            } catch {
-            }
+            } catch {}
             return;
           }
 
@@ -587,8 +582,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
           const sendCod = (frame: string) => {
             try {
               if (ws.readyState === ws.OPEN) sink.send(frame);
-            } catch {
-            }
+            } catch {}
           };
           const unlisten = cod.listen(userId, sendCod);
           ws.on('pong', () => {
@@ -690,13 +684,11 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             for (const channel of announced) {
               sink.send(JSON.stringify({ channel, type: 'ready', userId, bus }));
             }
-          } catch {
-          }
+          } catch {}
           const replay = (frame: string) => {
             try {
               sink.send(frame);
-            } catch {
-            }
+            } catch {}
           };
           cod.replayLastFire(userId, replay);
           log.info({ userId }, 'ws-private: client connected');
@@ -706,8 +698,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
         log.warn({ err: String(err) }, 'ws-private: upgrade failed');
         try {
           reject(socket, 500, 'Internal Server Error');
-        } catch {
-        }
+        } catch {}
       }
     })();
   };
@@ -810,8 +801,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
         seats.get(client)?.lease.dispose();
         try {
           client.close(CLOSE_GOING_AWAY, closeReason(copy));
-        } catch {
-        }
+        } catch {}
       }
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },

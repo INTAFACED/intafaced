@@ -44,8 +44,7 @@ export const SET_ASIDE_CONDITIONS = {
   retryOnce: 'a failed journey test is retried at most once, and only in a CI run on main',
 };
 export const SET_ASIDE_MAX_DAYS = 7;
-export const mainSetAsideDays = (text) =>
-  !/set.?aside/i.test(String(text ?? '')) ? 'none' : (setAsideDays(text) ?? 'unreadable');
+export const mainSetAsideDays = (text) => (!/set.?aside/i.test(String(text ?? '')) ? 'none' : (setAsideDays(text) ?? 'unreadable'));
 export const setAsideCap = (mainDays) =>
   mainDays === 'none' ? SET_ASIDE_MAX_DAYS : Number.isInteger(mainDays) && mainDays >= 1 ? Math.min(mainDays, SET_ASIDE_MAX_DAYS) : null;
 

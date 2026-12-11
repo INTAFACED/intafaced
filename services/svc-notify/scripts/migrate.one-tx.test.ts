@@ -60,8 +60,7 @@ async function openAdmin(): Promise<{ sql: postgres.Sql; url: string } | null> {
         WHERE rolname = current_user
       `;
       if (rows[0]?.ok) return { sql, url };
-    } catch {
-    }
+    } catch {}
     await sql.end({ timeout: 1 }).catch(() => undefined);
   }
   return null;

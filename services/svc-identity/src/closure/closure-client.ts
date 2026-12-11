@@ -113,8 +113,7 @@ export function httpClosureChecker(options: {
           const text = await response.text();
           const parsed = parseClosureCheckResponse(response.status, text);
           if (parsed.ok) return parsed;
-        } catch {
-        }
+        } catch {}
       }
       return { ok: false };
     },

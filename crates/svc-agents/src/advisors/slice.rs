@@ -4,7 +4,7 @@ use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
 
 use super::Advisors;
-use super::coach_run::{CoachAsk, PgRunStore, run_coach_answer};
+use super::coach_run::{CoachAsk, JournalAsk, PgRunStore, run_coach_answer, run_coach_journal};
 use super::drafts::{
     GrowthAsk, InstallAsk, LaunchAsk, ScreeningAsk, draft_screening, growth_propose, launch_assess,
     marketplace_install, refuse_kyc_review,
@@ -64,6 +64,7 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
             ))
         }
         "coach.runSession" => coach_run(ctx, d, user).map_err(to_trpc)?,
+        "coach.journal" => coach_journal(ctx, d, user).map_err(to_trpc)?,
         "launch.assess" => launch_assess(&LaunchAsk {
             deployer: text(input, "deployer"),
             as_badge: flag(input, "asBadge"),
@@ -129,6 +130,31 @@ fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> 
             request_id: text(input, "requestId").unwrap_or_default(),
             question: text(input, "question").unwrap_or_default(),
             lesson_slug: text(input, "lessonSlug").filter(|s| !s.is_empty()),
+        },
+        ctx.now,
+    )?;
+    Ok(result.to_json())
+}
+
+fn coach_journal(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {
+    let pool = d.store.pool()?;
+    let x = Rt {
+        rt: d.rt,
+        pool,
+        gateway: &d.gateway.gateway,
+        m: d.m,
+        now: ctx.now,
+    };
+    let input = &ctx.input;
+    let result = run_coach_journal(
+        &x,
+        &PgRunStore(pool),
+        d.advisors.journal.as_deref(),
+        &JournalAsk {
+            user_id: user,
+            request_id: text(input, "requestId").unwrap_or_default(),
+            question: text(input, "question").unwrap_or_default(),
+            owner: text(input, "owner").unwrap_or_default(),
         },
         ctx.now,
     )?;

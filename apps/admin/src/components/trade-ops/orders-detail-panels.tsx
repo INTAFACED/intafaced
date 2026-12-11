@@ -38,15 +38,7 @@ function ReadPanel({ title, action, orderId, what }: { title: string; action: 'f
   );
 }
 
-export function OrderDetailPanels({
-  orderId,
-  cancellable,
-  reads = true,
-}: {
-  orderId: string;
-  cancellable: boolean;
-  reads?: boolean;
-}) {
+export function OrderDetailPanels({ orderId, cancellable, reads = true }: { orderId: string; cancellable: boolean; reads?: boolean }) {
   const [result, setResult] = useState<Outcome<unknown> | null>(null);
   return (
     <div className="grid gap-4 lg:grid-cols-2">

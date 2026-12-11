@@ -14,7 +14,7 @@ export function mirrorOccupiesConcurrencySlot(status: string | null | undefined)
   return !(isOrderStatus(trimmed) && ORDER_FINAL[trimmed]);
 }
 
-function present(raw: string | number | null | undefined): string | undefined {
+export function presentLimit(raw: string | number | null | undefined): string | undefined {
   if (raw === undefined || raw === null) return undefined;
   const trimmed = String(raw).trim();
   return trimmed ? trimmed : undefined;
@@ -36,16 +36,20 @@ export function parseOptionalConcurrent(raw: number | null | undefined, owner: '
 }
 
 export function parseOptionalDrawdown(raw: string | null | undefined, owner: 'follower' | 'leader'): Amount | undefined {
-  const presentRaw = present(raw);
+  const presentRaw = presentLimit(raw);
   if (!presentRaw) return undefined;
+  return parsePositiveLimit(presentRaw, 'drawdown', owner);
+}
+
+export function parsePositiveLimit(raw: string, axis: 'allocation' | 'loss' | 'drawdown', owner: 'follower' | 'leader'): Amount {
   let amount: Amount;
   try {
-    amount = parseAmount(presentRaw);
+    amount = parseAmount(raw);
   } catch {
-    throw new CopyError(`${owner} drawdown limit must be a valid decimal amount`, 'trade.copy_envelope_invalid');
+    throw new CopyError(`${owner} ${axis} limit must be a valid decimal amount`, 'trade.copy_envelope_invalid');
   }
   if (amount <= 0n) {
-    throw new CopyError(`${owner} drawdown limit must be strictly positive`, 'trade.copy_envelope_invalid');
+    throw new CopyError(`${owner} ${axis} limit must be strictly positive`, 'trade.copy_envelope_invalid');
   }
   return amount;
 }
@@ -58,7 +62,7 @@ export function assertLeverageUnsupported(raw: string | number | null | undefine
   } else if (raw !== undefined && raw !== null && typeof raw !== 'string') {
     throw new CopyError('maxLeverage must be a number or a decimal string', 'trade.copy_envelope_invalid');
   }
-  if (present(raw) === undefined) return;
+  if (presentLimit(raw) === undefined) return;
   throw new CopyError('Copy places spot limit orders only — leverage is unsupported', 'trade.copy_leverage_unsupported');
 }
 

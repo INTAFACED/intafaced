@@ -25,6 +25,5 @@ export function keepMode(mode: SwapMode, manualSeen: boolean): void {
     const kept = store();
     kept?.setItem(MODE_KEY, mode);
     if (manualSeen) kept?.setItem(SEEN_KEY, '1');
-  } catch {
-  }
+  } catch {}
 }

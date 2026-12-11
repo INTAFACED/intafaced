@@ -69,15 +69,13 @@ function readStoredCode(): string | null {
 function storeCode(code: string): void {
   try {
     window.localStorage.setItem(STORE_KEY, code);
-  } catch {
-  }
+  } catch {}
 }
 
 function forgetCode(): void {
   try {
     window.localStorage.removeItem(STORE_KEY);
-  } catch {
-  }
+  } catch {}
 }
 
 const dateText = (iso: string) =>

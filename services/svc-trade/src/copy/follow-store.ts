@@ -1,6 +1,6 @@
 import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
-import type { Sql } from 'postgres';
+import type { ReservedSql, Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
 import { drawdownDecision, mirrorOccupiesConcurrencySlot } from './follow-limits-extra.js';
@@ -205,10 +205,6 @@ function mirrorKey(followId: string, fillId: string): string {
   return `${followId}\0${fillId}`;
 }
 
-function settleKey(followId: string, fillId: string): string {
-  return `${followId}\0${fillId}`;
-}
-
 function pendingFeeShareClaim(followId: string, fillId: string, leaderId: string, followerId: string): StoredSettledFeeShare {
   return {
     fillId,
@@ -281,20 +277,8 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     this.follows.delete(followId);
     dropFollowSessionKey(followId);
     this.exposure.delete(followId);
-    for (const key of [...this.mirrored.keys()]) {
-      if (key.startsWith(`${followId}\0`)) {
-        this.mirrored.delete(key);
-      }
-    }
-    for (const key of [...this.settled.keys()]) {
-      if (key.startsWith(`${followId}\0`)) {
-        this.settled.delete(key);
-      }
-    }
-    for (const key of [...this.placed.keys()]) {
-      if (key.startsWith(`${followId}\0`)) {
-        this.placed.delete(key);
-      }
+    for (const map of [this.mirrored, this.settled, this.placed]) {
+      for (const key of [...map.keys()]) if (key.startsWith(`${followId}\0`)) map.delete(key);
     }
   }
 
@@ -331,11 +315,9 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     return total;
   }
 
-  async lockReserves(): Promise<void> {
-  }
+  async lockReserves(): Promise<void> {}
 
-  async lockFollowerLeader(): Promise<void> {
-  }
+  async lockFollowerLeader(): Promise<void> {}
 
   async countActiveFollowsByLeader(leaderId: string): Promise<number> {
     let n = 0;
@@ -356,13 +338,8 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
   async addExposureIfUnderCap(followId: string, delta: Amount, maxAggregate: Amount): Promise<AddExposureResult> {
     return this.exclusive(`exp:${followId}`, () => {
       const current = this.exposure.get(followId) ?? 0n;
-      if (delta < 0n) {
-        return { ok: false as const, current };
-      }
       const next = current + delta;
-      if (next > maxAggregate) {
-        return { ok: false as const, current };
-      }
+      if (delta < 0n || next > maxAggregate) return { ok: false as const, current };
       this.exposure.set(followId, next);
       return { ok: true as const, newExposure: next };
     });
@@ -392,7 +369,7 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
   async savePendingFeeShareReserve(followId: string, fillId: string, reserved: Amount): Promise<void> {
     if (reserved <= 0n) return;
     const id = canonicalizeCopyFillId(fillId);
-    const key = settleKey(followId, id);
+    const key = mirrorKey(followId, id);
     const cur = this.settled.get(key);
     if (!cur || !isPendingFeeShareClaim(cur)) {
       throw new CopyError(
@@ -413,7 +390,7 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     fillId: string,
   ): Promise<ReserveEarningsResult> {
     const id = canonicalizeCopyFillId(fillId);
-    const cur = this.settled.get(settleKey(followId, id));
+    const cur = this.settled.get(mirrorKey(followId, id));
     if (cur && isPendingFeeShareClaim(cur) && cur.cappedLeaderShare > 0n) {
       const stats = this.period.get(pairKey) ?? { earningsPaid: 0n, roundTrips: 0 };
       return { reserved: cur.cappedLeaderShare, newPaid: stats.earningsPaid, roundTrips: stats.roundTrips };
@@ -475,13 +452,8 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
       }
 
       const current = this.exposure.get(input.followId) ?? 0n;
-      if (input.plan.notional < 0n) {
-        return { status: 'cap_exceeded' as const, current };
-      }
       const nextExposure = current + input.plan.notional;
-      if (nextExposure > input.maxAggregate) {
-        return { status: 'cap_exceeded' as const, current };
-      }
+      if (input.plan.notional < 0n || nextExposure > input.maxAggregate) return { status: 'cap_exceeded' as const, current };
 
       const follow = this.follows.get(input.followId);
       let nextPeak: Amount | null = null;
@@ -531,7 +503,7 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
   }
 
   async getSettledFeeShare(followId: string, fillId: string): Promise<StoredSettledFeeShare | null> {
-    return this.settled.get(settleKey(followId, canonicalizeCopyFillId(fillId))) ?? null;
+    return this.settled.get(mirrorKey(followId, canonicalizeCopyFillId(fillId))) ?? null;
   }
 
   async runFeeShareSettleOnce(
@@ -551,19 +523,19 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
       } else {
         const follow = this.follows.get(followId);
         const claim = pendingFeeShareClaim(followId, id, follow?.leaderId ?? '', follow?.followerId ?? '');
-        this.settled.set(settleKey(followId, id), claim);
+        this.settled.set(mirrorKey(followId, id), claim);
         this.settledByFill.set(id, claim);
         insertedThisCall = true;
       }
       const ctx: FeeShareSettleOnceContext = { insertedThisCall, reservedThisCall: false };
       try {
         const record = await run(ctx);
-        this.settled.set(settleKey(followId, id), record);
+        this.settled.set(mirrorKey(followId, id), record);
         this.settledByFill.set(id, record);
         return { status: 'claimed' as const, record };
       } catch (err) {
         if (shouldUnclaimCopyFeeShareClaim(ctx.insertedThisCall, err, ctx.reservedThisCall)) {
-          this.settled.delete(settleKey(followId, id));
+          this.settled.delete(mirrorKey(followId, id));
           const cur = this.settledByFill.get(id);
           if (cur?.followId === followId) this.settledByFill.delete(id);
         }
@@ -775,6 +747,69 @@ function rowToMirrored(row: MirroredFillRow): StoredMirrorPlan {
 
 const ReleasedPlanRow = z.object({ notional: z.string() });
 
+async function reserveEarningsIn(
+  tx: Queryable,
+  { pairKey, amount, cap }: { pairKey: string; amount: Amount; cap: Amount },
+): Promise<ReserveEarningsResult> {
+  await tx`
+    INSERT INTO copy_period_stats (pair_key, earnings_paid, round_trips, updated_at)
+    VALUES (${pairKey}, 0, 0, now())
+    ON CONFLICT (pair_key) DO NOTHING
+  `;
+  const rows = await tx<Array<{ earnings_paid: string; round_trips: number }>>`
+    SELECT earnings_paid::text, round_trips
+      FROM copy_period_stats
+     WHERE pair_key = ${pairKey}
+     FOR UPDATE
+  `;
+  const row = rows[0]!;
+  const paid = parseAmount(String(row.earnings_paid));
+  const remaining = cap > paid ? cap - paid : 0n;
+  const want = amount > 0n ? amount : 0n;
+  const reserved = want <= remaining ? want : remaining;
+  const newPaid = paid + reserved;
+  const roundTrips = row.round_trips + 1;
+  await tx`
+    UPDATE copy_period_stats
+       SET earnings_paid = ${formatAmount(newPaid)},
+           round_trips = ${roundTrips},
+           updated_at = now()
+     WHERE pair_key = ${pairKey}
+  `;
+  return { reserved, newPaid, roundTrips };
+}
+
+async function stampPendingFeeShareReserve(q: Queryable, { followId, fillId }: { followId: string; fillId: string }, reserved: Amount) {
+  const rows = await q<Array<{ fill_id: string }>>`
+    UPDATE copy_settled_fee_shares
+       SET capped_leader_share = ${formatAmount(reserved)}
+     WHERE follow_id = ${followId} AND fill_id = ${fillId}
+       AND settled = false
+       AND skipped_reason IS NULL
+    RETURNING fill_id
+  `;
+  if (rows.length === 0) {
+    throw new CopyError('Pending fee-share reserve stamp matched 0 rows — refuse rather than post unstamped', 'trade.copy_settle_refused');
+  }
+}
+
+async function holdAdvisoryLock<T>(connection: ReservedSql, key: string, run: () => Promise<T>): Promise<T> {
+  let locked = false;
+  try {
+    await connection`SELECT pg_advisory_lock(hashtext(${key}))`;
+    locked = true;
+    return await run();
+  } finally {
+    try {
+      if (locked) {
+        await connection`SELECT pg_advisory_unlock(hashtext(${key}))`;
+      }
+    } finally {
+      connection.release();
+    }
+  }
+}
+
 export class SqlCopyFollowStore implements CopyFollowStore {
   constructor(
     private readonly sql: Sql,
@@ -794,14 +829,13 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     } catch (err) {
       try {
         await this.sql.unsafe('ROLLBACK');
-      } catch {
-      }
+      } catch {}
       throw err;
     }
   }
 
-  private async withAdvisoryLock<T>(key: string, run: () => Promise<T>): Promise<T> {
-    if (typeof this.sql.reserve !== 'function') {
+  private async withAdvisoryLock<T>(key: string, run: () => Promise<T>, onThisConnection = false): Promise<T> {
+    if (onThisConnection || typeof this.sql.reserve !== 'function') {
       await this.sql`SELECT pg_advisory_lock(hashtext(${key}))`;
       try {
         return await run();
@@ -809,40 +843,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
         await this.sql`SELECT pg_advisory_unlock(hashtext(${key}))`;
       }
     }
-    const connection = await this.sql.reserve();
-    let locked = false;
-    try {
-      await connection`SELECT pg_advisory_lock(hashtext(${key}))`;
-      locked = true;
-      return await run();
-    } finally {
-      try {
-        if (locked) {
-          await connection`SELECT pg_advisory_unlock(hashtext(${key}))`;
-        }
-      } finally {
-        connection.release();
-      }
-    }
+    return holdAdvisoryLock(await this.sql.reserve(), key, run);
   }
 
   async runFollowExclusive<T>(followId: string, run: (lockedStore: CopyFollowStore) => Promise<T>): Promise<T> {
     const connection = await this.sql.reserve();
-    const lockKey = `copy-follow:${followId}`;
-    let locked = false;
-    try {
-      await connection`SELECT pg_advisory_lock(hashtext(${lockKey}))`;
-      locked = true;
-      return await run(new SqlCopyFollowStore(connection, followId));
-    } finally {
-      try {
-        if (locked) {
-          await connection`SELECT pg_advisory_unlock(hashtext(${lockKey}))`;
-        }
-      } finally {
-        connection.release();
-      }
-    }
+    return holdAdvisoryLock(connection, `copy-follow:${followId}`, () => run(new SqlCopyFollowStore(connection, followId)));
   }
 
   async saveFollow(follow: CopyFollow, exposure: Amount = 0n): Promise<void> {
@@ -932,7 +938,8 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   private followColumns() {
-    return this.sql`max_notional_per_order::text, max_aggregate_exposure::text,
+    return this
+      .sql`follow_id, follower_id, leader_id, region, permitted_markets, max_notional_per_order::text, max_aggregate_exposure::text,
       max_loss::text, max_slippage_bps, max_concurrent, max_drawdown::text,
       peak_result::text, expires_at, fee_share_killed, relationship_state,
       exposure::text, created_at, fixed_order_size::text, place_grant, copy_rules,
@@ -962,14 +969,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async getFollow(followId: string): Promise<CopyFollow | null> {
-    const rows = await this.sql<FollowRow[]>`
-      SELECT follow_id, follower_id, leader_id, region, permitted_markets,
-             ${this.followColumns()}
+    const [row] = await this.sql<FollowRow[]>`
+      SELECT ${this.followColumns()}
         FROM copy_follows
        WHERE follow_id = ${followId}
        LIMIT 1
     `;
-    const row = rows[0];
     return row ? followFromRow(row) : null;
   }
 
@@ -982,18 +987,13 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async listFollows(): Promise<CopyFollow[]> {
-    const rows = await this.sql<FollowRow[]>`
-      SELECT follow_id, follower_id, leader_id, region, permitted_markets,
-             ${this.followColumns()}
-        FROM copy_follows
-    `;
+    const rows = await this.sql<FollowRow[]>`SELECT ${this.followColumns()} FROM copy_follows`;
     return rows.map(followFromRow);
   }
 
   async listCopyingFollows(now: Date, states: readonly CopyRelationshipState[] = ['ACTIVE']): Promise<CopyFollow[]> {
     const rows = await this.sql<FollowRow[]>`
-      SELECT follow_id, follower_id, leader_id, region, permitted_markets,
-             ${this.followColumns()}
+      SELECT ${this.followColumns()}
         FROM copy_follows
        WHERE place_grant IS NOT NULL AND session_key_hash IS NOT NULL AND NOT session_key_revoked
          AND coalesce(relationship_state, 'ACTIVE') IN ${this.sql([...states])} AND expires_at > ${now} AND copy_cursor_at IS NOT NULL
@@ -1012,21 +1012,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async listFollowsByFollower(followerId: string, limit?: number): Promise<CopyFollow[]> {
-    const rows =
-      limit === undefined
-        ? await this.sql<FollowRow[]>`
-            SELECT follow_id, follower_id, leader_id, region, permitted_markets,
-                   ${this.followColumns()}
-              FROM copy_follows
-             WHERE follower_id = ${followerId}
-          `
-        : await this.sql<FollowRow[]>`
-            SELECT follow_id, follower_id, leader_id, region, permitted_markets,
-                   ${this.followColumns()}
-              FROM copy_follows
-             WHERE follower_id = ${followerId}
-             LIMIT ${limit}
-          `;
+    const rows = await this.sql<FollowRow[]>`
+      SELECT ${this.followColumns()}
+        FROM copy_follows
+       WHERE follower_id = ${followerId}
+       ${limit === undefined ? this.sql`` : this.sql`LIMIT ${limit}`}
+    `;
     return rows.map(followFromRow);
   }
 
@@ -1041,10 +1032,9 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async getExposure(followId: string): Promise<Amount> {
-    const rows = await this.sql<Array<{ exposure: string }>>`
+    const [row] = await this.sql<Array<{ exposure: string }>>`
       SELECT exposure::text FROM copy_follows WHERE follow_id = ${followId} LIMIT 1
     `;
-    const row = rows[0];
     if (!row) return 0n;
     return parseAmount(String(row.exposure));
   }
@@ -1064,7 +1054,7 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     }
     const deltaStr = formatAmount(delta);
     const maxStr = formatAmount(maxAggregate);
-    const rows = await this.sql<Array<{ exposure: string }>>`
+    const [row] = await this.sql<Array<{ exposure: string }>>`
       UPDATE copy_follows
          SET exposure = exposure + ${deltaStr}::numeric,
              updated_at = now()
@@ -1072,7 +1062,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
          AND exposure + ${deltaStr}::numeric <= ${maxStr}::numeric
       RETURNING exposure::text
     `;
-    const row = rows[0];
     if (row) {
       return { ok: true, newExposure: parseAmount(String(row.exposure)) };
     }
@@ -1080,13 +1069,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async getPeriodStats(pairKey: string): Promise<CopyPeriodStats> {
-    const rows = await this.sql<Array<{ earnings_paid: string; round_trips: number }>>`
+    const [row] = await this.sql<Array<{ earnings_paid: string; round_trips: number }>>`
       SELECT earnings_paid::text, round_trips
         FROM copy_period_stats
        WHERE pair_key = ${pairKey}
        LIMIT 1
     `;
-    const row = rows[0];
     if (!row) return { earningsPaid: 0n, roundTrips: 0 };
     return {
       earningsPaid: parseAmount(String(row.earnings_paid)),
@@ -1106,53 +1094,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async reserveEarnings(pairKey: string, amount: Amount, cap: Amount): Promise<ReserveEarningsResult> {
-    return await this.withSessionTxn(async (tx) => {
-      await tx`
-        INSERT INTO copy_period_stats (pair_key, earnings_paid, round_trips, updated_at)
-        VALUES (${pairKey}, 0, 0, now())
-        ON CONFLICT (pair_key) DO NOTHING
-      `;
-      const rows = await tx<Array<{ earnings_paid: string; round_trips: number }>>`
-        SELECT earnings_paid::text, round_trips
-          FROM copy_period_stats
-         WHERE pair_key = ${pairKey}
-         FOR UPDATE
-      `;
-      const row = rows[0]!;
-      const paid = parseAmount(String(row.earnings_paid));
-      const remaining = cap > paid ? cap - paid : 0n;
-      const want = amount > 0n ? amount : 0n;
-      const reserved = want <= remaining ? want : remaining;
-      const newPaid = paid + reserved;
-      const roundTrips = row.round_trips + 1;
-      await tx`
-        UPDATE copy_period_stats
-           SET earnings_paid = ${formatAmount(newPaid)},
-               round_trips = ${roundTrips},
-               updated_at = now()
-         WHERE pair_key = ${pairKey}
-      `;
-      return { reserved, newPaid, roundTrips };
-    });
+    return await this.withSessionTxn((tx) => reserveEarningsIn(tx, { pairKey, amount, cap }));
   }
 
   async savePendingFeeShareReserve(followId: string, fillId: string, reserved: Amount): Promise<void> {
     if (reserved <= 0n) return;
-    const id = canonicalizeCopyFillId(fillId);
-    const rows = await this.sql<Array<{ fill_id: string }>>`
-      UPDATE copy_settled_fee_shares
-         SET capped_leader_share = ${formatAmount(reserved)}
-       WHERE follow_id = ${followId} AND fill_id = ${id}
-         AND settled = false
-         AND skipped_reason IS NULL
-      RETURNING fill_id
-    `;
-    if (rows.length === 0) {
-      throw new CopyError(
-        'Pending fee-share reserve stamp matched 0 rows — refuse rather than post unstamped',
-        'trade.copy_settle_refused',
-      );
-    }
+    await stampPendingFeeShareReserve(this.sql, { followId, fillId: canonicalizeCopyFillId(fillId) }, reserved);
   }
 
   async reserveAndStampPendingFeeShare(
@@ -1164,7 +1111,7 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   ): Promise<ReserveEarningsResult> {
     const id = canonicalizeCopyFillId(fillId);
     return await this.withSessionTxn(async (tx) => {
-      const pendingRows = await tx<Array<{ capped_leader_share: string }>>`
+      const [pending] = await tx<Array<{ capped_leader_share: string }>>`
         SELECT capped_leader_share::text
           FROM copy_settled_fee_shares
          WHERE follow_id = ${followId} AND fill_id = ${id}
@@ -1172,17 +1119,15 @@ export class SqlCopyFollowStore implements CopyFollowStore {
            AND skipped_reason IS NULL
          FOR UPDATE
       `;
-      const pending = pendingRows[0];
       if (pending) {
         const already = parseAmount(String(pending.capped_leader_share));
         if (already > 0n) {
-          const statsRows = await tx<Array<{ earnings_paid: string; round_trips: number }>>`
+          const [stats] = await tx<Array<{ earnings_paid: string; round_trips: number }>>`
             SELECT earnings_paid::text, round_trips
               FROM copy_period_stats
              WHERE pair_key = ${pairKey}
              LIMIT 1
           `;
-          const stats = statsRows[0];
           return {
             reserved: already,
             newPaid: stats ? parseAmount(String(stats.earnings_paid)) : already,
@@ -1191,48 +1136,9 @@ export class SqlCopyFollowStore implements CopyFollowStore {
         }
       }
 
-      await tx`
-        INSERT INTO copy_period_stats (pair_key, earnings_paid, round_trips, updated_at)
-        VALUES (${pairKey}, 0, 0, now())
-        ON CONFLICT (pair_key) DO NOTHING
-      `;
-      const rows = await tx<Array<{ earnings_paid: string; round_trips: number }>>`
-        SELECT earnings_paid::text, round_trips
-          FROM copy_period_stats
-         WHERE pair_key = ${pairKey}
-         FOR UPDATE
-      `;
-      const row = rows[0]!;
-      const paid = parseAmount(String(row.earnings_paid));
-      const remaining = cap > paid ? cap - paid : 0n;
-      const want = amount > 0n ? amount : 0n;
-      const reserved = want <= remaining ? want : remaining;
-      const newPaid = paid + reserved;
-      const roundTrips = row.round_trips + 1;
-      await tx`
-        UPDATE copy_period_stats
-           SET earnings_paid = ${formatAmount(newPaid)},
-               round_trips = ${roundTrips},
-               updated_at = now()
-         WHERE pair_key = ${pairKey}
-      `;
-      if (reserved > 0n) {
-        const stamped = await tx<Array<{ fill_id: string }>>`
-          UPDATE copy_settled_fee_shares
-             SET capped_leader_share = ${formatAmount(reserved)}
-           WHERE follow_id = ${followId} AND fill_id = ${id}
-             AND settled = false
-             AND skipped_reason IS NULL
-          RETURNING fill_id
-        `;
-        if (stamped.length === 0) {
-          throw new CopyError(
-            'Pending fee-share reserve stamp matched 0 rows — refuse rather than post unstamped',
-            'trade.copy_settle_refused',
-          );
-        }
-      }
-      return { reserved, newPaid, roundTrips };
+      const result = await reserveEarningsIn(tx, { pairKey, amount, cap });
+      if (result.reserved > 0n) await stampPendingFeeShareReserve(tx, { followId, fillId: id }, result.reserved);
+      return result;
     });
   }
 
@@ -1253,14 +1159,13 @@ export class SqlCopyFollowStore implements CopyFollowStore {
 
   async getMirroredFill(followId: string, fillId: string): Promise<StoredMirrorPlan | null> {
     const id = canonicalizeCopyFillId(fillId);
-    const rows = await this.sql<MirroredFillRow[]>`
+    const [row] = await this.sql<MirroredFillRow[]>`
       SELECT fill_id, follow_id, follower_id, leader_id, market_id, side,
              qty::text, notional::text, next_exposure::text
         FROM copy_mirrored_fills
        WHERE follow_id = ${followId} AND fill_id = ${id}
        LIMIT 1
     `;
-    const row = rows[0];
     return row ? rowToMirrored(row) : null;
   }
 
@@ -1291,25 +1196,23 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     const maxStr = formatAmount(input.maxAggregate);
 
     return await this.withSessionTxn(async (tx) => {
-      const followRows = await tx<Array<{ exposure: string; peak_result: string | null }>>`
+      const [followRow] = await tx<Array<{ exposure: string; peak_result: string | null }>>`
         SELECT exposure::text, peak_result::text AS peak_result
           FROM copy_follows
          WHERE follow_id = ${input.followId}
          FOR UPDATE
       `;
-      const followRow = followRows[0];
       if (!followRow) {
         return { status: 'cap_exceeded' as const, current: 0n };
       }
 
-      const existingRows = await tx<MirroredFillRow[]>`
+      const [existing] = await tx<MirroredFillRow[]>`
         SELECT fill_id, follow_id, follower_id, leader_id, market_id, side,
                qty::text, notional::text, next_exposure::text
           FROM copy_mirrored_fills
          WHERE follow_id = ${input.followId} AND fill_id = ${fillId}
          LIMIT 1
       `;
-      const existing = existingRows[0];
       if (existing) {
         return { status: 'duplicate' as const, plan: rowToMirrored(existing) };
       }
@@ -1401,7 +1304,7 @@ export class SqlCopyFollowStore implements CopyFollowStore {
 
   async getSettledFeeShare(followId: string, fillId: string): Promise<StoredSettledFeeShare | null> {
     const id = canonicalizeCopyFillId(fillId);
-    const rows = await this.sql<SettledFeeShareRow[]>`
+    const [row] = await this.sql<SettledFeeShareRow[]>`
       SELECT fill_id, follow_id, leader_id, follower_id, asset_id,
              protocol_fee::text, applied_share_bps, gross_leader_share::text,
              capped_leader_share::text, skipped_reason, settled
@@ -1409,13 +1312,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
        WHERE follow_id = ${followId} AND fill_id = ${id}
        LIMIT 1
     `;
-    const row = rows[0];
     return row ? rowToSettled(row) : null;
   }
 
   private async getSettledFeeShareByFillId(fillId: string): Promise<StoredSettledFeeShare | null> {
     const id = canonicalizeCopyFillId(fillId);
-    const rows = await this.sql<SettledFeeShareRow[]>`
+    const [row] = await this.sql<SettledFeeShareRow[]>`
       SELECT fill_id, follow_id, leader_id, follower_id, asset_id,
              protocol_fee::text, applied_share_bps, gross_leader_share::text,
              capped_leader_share::text, skipped_reason, settled
@@ -1423,7 +1325,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
        WHERE fill_id = ${id}
        LIMIT 1
     `;
-    const row = rows[0];
     return row ? rowToSettled(row) : null;
   }
 
@@ -1491,8 +1392,7 @@ export class SqlCopyFollowStore implements CopyFollowStore {
               DELETE FROM copy_settled_fee_shares
                WHERE follow_id = ${followId} AND fill_id = ${id}
             `;
-          } catch {
-          }
+          } catch {}
         }
         throw err;
       }
@@ -1517,27 +1417,17 @@ export class SqlCopyFollowStore implements CopyFollowStore {
       const saved = (await this.getSettledFeeShare(followId, id)) ?? record;
       return { status: 'claimed' as const, record: saved };
     };
-    const fillLockKey = `copy-settle-fill:${id}`;
-    if (this.lockedFollowId === followId) {
-      await this.sql`SELECT pg_advisory_lock(hashtext(${fillLockKey}))`;
-      try {
-        return await settleOnce();
-      } finally {
-        await this.sql`SELECT pg_advisory_unlock(hashtext(${fillLockKey}))`;
-      }
-    }
-    return this.withAdvisoryLock(fillLockKey, settleOnce);
+    return this.withAdvisoryLock(`copy-settle-fill:${id}`, settleOnce, this.lockedFollowId === followId);
   }
 
   async getPlacedMirror(followId: string, fillId: string): Promise<StoredPlacedMirror | null> {
     const id = canonicalizeCopyFillId(fillId);
-    const rows = await this.sql<PlacedMirrorRow[]>`
+    const [row] = await this.sql<PlacedMirrorRow[]>`
       SELECT follow_id, fill_id, order_id, client_order_id, price::text
         FROM copy_placed_mirrors
        WHERE follow_id = ${followId} AND fill_id = ${id}
        LIMIT 1
     `;
-    const row = rows[0];
     return row ? rowToPlacedMirror(row) : null;
   }
 

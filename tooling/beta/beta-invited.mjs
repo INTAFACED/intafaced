@@ -296,8 +296,7 @@ function partnerToolDoor(ctx) {
     let json = null;
     try {
       json = JSON.parse(text);
-    } catch {
-    }
+    } catch {}
     return { status: res.status, json, text: text.slice(0, 300) };
   };
 }

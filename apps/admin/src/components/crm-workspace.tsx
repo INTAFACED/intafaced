@@ -286,8 +286,7 @@ function syncEnquiryUrl(enquiryId: string | null) {
   try {
     if (window.location.pathname === '/crm')
       window.history.replaceState(window.history.state, '', enquiryId ? `/crm?enquiry=${enquiryId}` : '/crm');
-  } catch {
-  }
+  } catch {}
 }
 export function StaleDraftWarning({
   busy,

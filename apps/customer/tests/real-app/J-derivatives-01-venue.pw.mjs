@@ -21,6 +21,7 @@ import {
 import { setVenueRouting } from './venue-routing.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
+import { grouped } from './home-steps.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
@@ -527,7 +528,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
   await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   await expect(row.locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl);
-  await expect(row.locator('[data-cell="margin"]')).toHaveText(p.margin);
+  await expect(row.locator('[data-cell="margin"]')).toHaveText(grouped(p.margin));
   // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');

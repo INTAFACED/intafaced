@@ -2,13 +2,7 @@ import type { OmsVenueExecution as VenueExecution } from './oms-trade-submit.js'
 import type { ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import type { Amount } from '@intafaced/ledger-client';
 
-export type EmsOrderState =
-  | 'ACKNOWLEDGED'
-  | 'REJECTED'
-  | 'UNWIRED'
-  | 'SUBMIT_UNKNOWN'
-  | 'OUTCOME_UNKNOWN'
-  | 'CANCELED';
+export type EmsOrderState = 'ACKNOWLEDGED' | 'REJECTED' | 'UNWIRED' | 'SUBMIT_UNKNOWN' | 'OUTCOME_UNKNOWN' | 'CANCELED';
 
 export type EmsOrderAck = {
   readonly clientOrderId: string;

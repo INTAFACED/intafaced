@@ -14,8 +14,7 @@ export function createBankOwnSpacesClient(options: {
     const url = new URL(options.bankUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/spaces.ownedAccounts`;
-  } catch {
-  }
+  } catch {}
   return {
     async list(raw) {
       if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;

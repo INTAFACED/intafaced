@@ -1756,8 +1756,7 @@ export class MatchedFuturesOrders {
     if (this.deps.publishPosition) {
       try {
         await this.deps.publishPosition(positionId);
-      } catch {
-      }
+      } catch {}
     }
     await this.releaseWhenDone(input.orderId);
   }
@@ -1984,8 +1983,7 @@ export class MatchedFuturesOrders {
     if (this.deps.publishPosition) {
       try {
         await this.deps.publishPosition(fill.position_id);
-      } catch {
-      }
+      } catch {}
     }
   }
 
@@ -2103,8 +2101,7 @@ export class MatchedFuturesOrders {
 
     const qty = formatAmount(parseAmount(fill.qty));
     const moved = fill.closes_position
-      ?
-        await tx`
+      ? await tx`
           UPDATE trade.positions
              SET status = ${order.liquidation_rung_id != null ? 'liquidated' : 'closed'}, closed_at = now(), updated_at = now()
            WHERE id = ${fill.position_id} AND status = 'open' AND size = ${qty}::numeric
@@ -2699,9 +2696,7 @@ export class MatchedFuturesOrders {
          ${input.label ? sql`AND o.order_label = ${input.label}` : sql``}
          ${input.origin ? sql`AND o.origin = ${input.origin}` : sql``}
          ${input.status ? sql`AND o.status = ${input.status}` : sql``}
-         ${
-           before ? sql`AND (o.created_at, o.id) < (SELECT c.created_at, c.id FROM trade.futures_orders c WHERE c.id = ${before})` : sql``
-         }
+         ${before ? sql`AND (o.created_at, o.id) < (SELECT c.created_at, c.id FROM trade.futures_orders c WHERE c.id = ${before})` : sql``}
        ORDER BY o.created_at DESC, o.id DESC
        LIMIT ${input.limit}
     `,

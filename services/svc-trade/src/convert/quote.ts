@@ -284,11 +284,7 @@ export function buildFirmConvertQuote(input: {
   return quote;
 }
 
-export function acceptConvertQuote(input: {
-  quote: FirmConvertQuote;
-  now: Date;
-  assertedPrice?: Amount | null;
-}): BoundConvertFill {
+export function acceptConvertQuote(input: { quote: FirmConvertQuote; now: Date; assertedPrice?: Amount | null }): BoundConvertFill {
   assertFirmConvertQuote(input.quote);
   const expiresAt = Date.parse(input.quote.expiresAt);
   if (!Number.isFinite(expiresAt)) {

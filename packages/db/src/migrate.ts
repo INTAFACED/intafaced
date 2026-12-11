@@ -1,11 +1,6 @@
 import type { Config } from 'drizzle-kit';
 
-export function drizzleConfig(options: {
-  schema: string;
-  schemaPath?: string;
-  out?: string;
-  url?: string;
-}): Config {
+export function drizzleConfig(options: { schema: string; schemaPath?: string; out?: string; url?: string }): Config {
   const url = options.url ?? process.env.DATABASE_URL ?? `postgres://svc_${options.schema}:svc_${options.schema}@localhost:5432/intafaced`;
 
   return {
