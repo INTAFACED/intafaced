@@ -617,6 +617,17 @@
   .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='order'], [hidden])) {
     padding-block-end: 0;
   }
+  /* A next step the account panel asks for (sign in, verify, make a wallet) is the new tester's one way on: the plot
+     gives up 5rem of its held height, so the step's key and its line lie whole on the first screen, above the dock
+     (issues 13090, 14955). */
+  .pd-phone-part[data-tab='chart']:has([data-testid='venue-next-step']) .pdc-main > .chart-body {
+    min-block-size: 13rem;
+  }
+  /* The book is drawn whole in the Chart part, which scrolls: its foot stays under it, never floating at the part's edge
+     over the book head's keys (as in a scrolling panel, chart.css). */
+  .pd-phone-part[data-tab='chart'] .pdc-book-foot {
+    position: static;
+  }
   .pd-phone-part:not([data-tab='order'], [hidden]) {
     flex: 1 1 0;
     min-block-size: 0;
