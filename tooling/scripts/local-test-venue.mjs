@@ -313,6 +313,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
   const hl = await import(pathToFileURL(VENUE_HL_DIST).href);
   const file = recording ? hlRecordingPath(recording) : null;
   let fetch;
+  let onStreamed;
   let misses = () => [];
   if (kind === 'hl-recorded') {
     // A journey's own recording, replayed for the run's TEST wallet; without one, the package's recorded TEST order.
@@ -326,13 +327,20 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     // each, so a run cut short still leaves what it saw. The trader is the run's address, never its key.
     const calls = [];
     const live = hl.recordingFetch((url, init) => globalThis.fetch(url, init), calls);
-    fetch = async (url, init) => {
-      const res = await live(url, init);
+    const save = () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
       fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note), null, 2)}\n`);
       fs.renameSync(`${file}.tmp`, file);
+    };
+    fetch = async (url, init) => {
+      const res = await live(url, init);
+      save();
       return res;
+    };
+    onStreamed = (body, text) => {
+      live.streamed(body, text);
+      save();
     };
   }
   const source = { kind, recording, trader, misses: () => misses() };
@@ -351,6 +359,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     perpDexs,
     live,
     ...(fetch ? { fetch } : {}),
+    ...(onStreamed ? { marketStream: true, onStreamed } : {}),
   });
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', label: 'TEST', url: started.url, venue: started.venue.venue.id, kind, recording, trader })}\n`,
