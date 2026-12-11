@@ -1,6 +1,7 @@
 // World: book, gates, restart
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, journeyState, ROOT, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
@@ -17,6 +18,7 @@ import {
   venueAccount,
   venueForThisFile,
   venueRecord,
+  walletDoorAct,
 } from './venue.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -1078,7 +1080,22 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   expect(toUnits(before.view.today.loss)).toBe(await venueLoss(owner, before.view.today.since));
 
   // TEST setup, not this step: the TEST venue holds the account in standard mode (`/test/account-mode`, the simulator's
-  // TEST control), where spot and perps are two balances, so there is something to move between them.
+  // TEST control), where spot and perps are two balances, so there is something to move between them. The simulator
+  // changes the mode only with no order open, so the orders #2 to #9 left resting are cancelled first, each signed by
+  // the person's own wallet key through our door, one per signed batch; a cancel opens nothing and is no closed trade.
+  const key = privateKeyToAccount(s.walletKey);
+  const session = await api(s.account);
+  // The TEST venue takes a cancel by the order's venue client id only in a batch, off unless its TEST switch sets one.
+  expect((await testVenue('/test/switches', { cancelsPerAction: 2 })).status).toBe(200);
+  try {
+    for (const o of (await venueRecord(owner, '/open-orders')).value)
+      await walletDoorAct(session, key, {
+        intent: { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId }] },
+      });
+  } finally {
+    await testVenue('/test/switches', { cancelsPerAction: null });
+  }
+  expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
   const set = await testVenue('/test/account-mode', { account: await venueAccount(owner), mode: 'standard' });
   expect(set.status, JSON.stringify(set.body)).toBe(200);
   expect(set.body.mode).toBe('standard');
