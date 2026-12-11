@@ -1,7 +1,7 @@
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { recordSuccess, reserveAttempt } from './attempt-lockout.js';
+import { recordSuccess, reserveAttempt, type Reservation } from './attempt-lockout.js';
 import { AuthError } from './auth-service.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
 import { PlaceDoor, PlaceDoorError } from './place-door.js';
@@ -29,8 +29,9 @@ export async function redeemRecoveryCode<T>(
 ): Promise<T> {
   const trimmed = typeof input.code === 'string' ? input.code.trim() : '';
   if (!trimmed) throw input.make('Recovery code missing', 'auth.recovery_missing');
+  let mfa: Reservation<'mfa'>;
   try {
-    await reserveAttempt(sql, input.userId, 'mfa');
+    mfa = await reserveAttempt(sql, input.userId, 'mfa');
   } catch (err) {
     if (isForeignKeyViolation(err)) throw input.make('User not found', 'auth.not_found');
     throw err;
@@ -49,7 +50,7 @@ export async function redeemRecoveryCode<T>(
       if (input.beforeCode) await input.beforeCode(tx);
       const hashes = asStringList(user.recovery_code_hashes);
       if (hashes.length === 0) throw input.make('Recovery code spent', 'auth.recovery_spent');
-      const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+      const idx = await indexOfVerifiedRecoveryCode(mfa, hashes, trimmed);
       if (idx < 0) throw input.make('Recovery code invalid', 'auth.recovery_invalid');
       const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
       await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${input.userId}`;

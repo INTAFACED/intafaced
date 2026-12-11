@@ -53,7 +53,6 @@ export interface StatusInputs {
   candles: Loadable<unknown>;
   lastTrade: Loadable<number | null>;
   lastTradeSeenMs?: number | null;
-  /** When the market's own price feed stopped, as its venue reports it (its last tick); null or absent while it runs. */
   feedStoppedAtMs?: number | null;
   pollIntervalMs: number;
 }
@@ -70,7 +69,6 @@ export interface DataStatus {
   delayedBy: 'class' | 'age' | null;
   staleBy: 'feed' | 'age' | null;
   staleAgeSeconds: number | null;
-  /** The last tick of a price feed its venue reports stopped, and its age in seconds; null while it runs. */
   feedStoppedAtMs: number | null;
   stoppedAgeSeconds: number | null;
   orderEntry: 'open' | 'refused';

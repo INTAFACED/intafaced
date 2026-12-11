@@ -3,10 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { MemoryLedger, insuranceFund, parseAmount, railBoundary, recipes, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { postDisputeOpening, postDisputeShortfall, postDisputeShortfallRecovered, postDisputeWon } from './chargeback-ledger.js';
 
-// Every chargeback post takes the ledger's answer as booked only when it is the answer to that post: the same key,
-// module and reason, and every leg on the same account, side and amount. An answer off in any one fact is refused with
-// pay.ledger_receipt_mismatch, and an honest answer is returned as the post's transaction.
-
 const MERCHANT = '33333333-3333-4333-8333-333333333333';
 const MERCHANT_USER = '44444444-4444-4444-8444-444444444444';
 const PAYMENT = 'pay-cb-prop';
@@ -15,7 +11,6 @@ const RAIL = 'card-sandbox';
 type Post = 'opening' | 'shortfall' | 'won' | 'recovered';
 type Tamper = 'honest' | 'foreign' | 'key' | 'module' | 'reason' | 'blank id' | 'amount' | 'side' | 'dropped leg';
 
-/** Cents as a ledger amount string, at least one cent. */
 const money = fc.integer({ min: 1, max: 1_000_000 }).map((c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, '0')}`);
 
 function tampered(tx: LedgerTx, how: Tamper, foreign: LedgerTx, leg: number): LedgerTx {

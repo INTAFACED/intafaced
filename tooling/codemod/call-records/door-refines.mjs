@@ -1,5 +1,3 @@
-// Each Rust door's named checks, by the TypeScript source text of the refine, kept from the crates' recorders
-// (scripts/record-door.mjs) when they were deleted with the services they read.
 export const DOOR_REFINES = {
   'crates/svc-academy': {
     'value=>(value.grantId?1:0)+(value.publicId?1:0)===1': 'grant_or_public_id',

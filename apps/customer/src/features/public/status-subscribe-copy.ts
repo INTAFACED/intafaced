@@ -30,6 +30,7 @@ export const statusSubscribeCopy = defineCopy('public-status-subscribe', {
   confirmedTitle: 'You’re subscribed',
   manageTitle: 'Your status updates',
   manageLoading: 'Loading your subscription…',
+  manageFailed: 'Couldn’t load your subscription. Try again later.',
   manageAddress: 'Address',
   manageState: 'State',
   state_active: 'Active',

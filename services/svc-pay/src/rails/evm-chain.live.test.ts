@@ -75,15 +75,7 @@ async function payEvmReachable(): Promise<boolean> {
   return false;
 }
 
-/**
- * Give the derived senders a balance outright.
- *
- * `anvil_setBalance` is anvil-only on purpose — it cannot silently work against
- * a real node — and the client-version check runs FIRST, so the refusal happens
- * before anything is written. This mirrors `assertDisposableChain` in
- * svc-protocol's `scripts/dev-chain.ts`; svc-pay cannot import that file
- * (services do not import each other's source), so the check is restated here.
- */
+/** External: anvil_setBalance exists only on anvil; real nodes reject it. */
 async function fundFromNothing(addresses: readonly Address[]): Promise<void> {
   const client = createPublicClient({ chain: chainDef, transport: http(RPC) });
   const version = (await client.request({ method: 'web3_clientVersion' } as never)) as string;

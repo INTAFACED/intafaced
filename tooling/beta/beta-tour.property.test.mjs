@@ -4,8 +4,6 @@ import vm from 'node:vm';
 import fc from 'fast-check';
 import { tourScript, viewerToken } from './beta-front.mjs';
 
-// One browser on the tour: its own storage; each page load runs the tour's script on a page with no fields, and the
-// chip's address is read back. Its Start over button is pressed through the chip, as a viewer presses it.
 function browser(script) {
   const items = new Map();
   let nodes = {};
@@ -29,7 +27,6 @@ function browser(script) {
   return { page, again: () => nodes.again.onclick() };
 }
 
-// A viewer's tours: several browsers (a laptop, a phone, a second window), each loading pages and pressing Start over.
 const walks = fc.record({
   email: fc.emailAddress(),
   browsers: fc.array(fc.array(fc.constantFrom('page', 'again'), { maxLength: 6 }), { minLength: 2, maxLength: 5 }),

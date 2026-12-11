@@ -184,6 +184,8 @@ describe('sweepOwnFunds', () => {
         if (body.type === 'userNonFundingLedgerUpdates') {
           return { ok: true, status: 200, text: async () => JSON.stringify(ledgerUpdates) };
         }
+        // The builder account is in standard mode, the one the venue requires for builder fees: spot and perps apart.
+        if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('default') };
         return { ok: false, status: 400, text: async () => `unexpected info ${String(body.type)}` };
       }
       exchangeBodies.push(body);
@@ -249,6 +251,7 @@ describe('sweepOwnFunds', () => {
               text: async () => JSON.stringify({ balances: spotUsdc ? [{ coin: 'USDC', total: spotUsdc, hold: '0' }] : [] }),
             };
           }
+          if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('default') };
           return { ok: false, status: 400, text: async () => `unexpected info ${String(body.type)}` };
         }
         exchangeBodies.push(body);

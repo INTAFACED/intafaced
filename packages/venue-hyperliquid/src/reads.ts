@@ -624,9 +624,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
-    const { spot, perps, time } = await this.spotAndPerps(this.user(account));
+    const user = this.user(account);
+    const [mode, { spot, perps, time }] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
     const list: UserVenueBalance[] = [...spot];
-    for (const p of perps) list.push({ ...p, asset: PERP_COLLATERAL_ASSET });
+    if (mode !== 'unified' && mode !== 'portfolio_margin') for (const p of perps) list.push({ ...p, asset: PERP_COLLATERAL_ASSET });
     list.sort((a, b) => a.asset.localeCompare(b.asset));
     return this.asOf(list, time);
   }

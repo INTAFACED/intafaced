@@ -1899,7 +1899,6 @@ function TicketFields({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A well-formed number at or below zero; a malformed one is left to the step check that names it. */
 function notAboveZero(value: string): boolean {
   try {
     return parseAmount(value) <= 0n;

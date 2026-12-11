@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 
-/** A panel: raised with a lit top edge, divided inside by hairlines, never boxed. */
 export function Panel({
   title,
   count,

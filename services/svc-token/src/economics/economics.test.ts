@@ -418,18 +418,6 @@ describe('staking — access tiers (§4.3 gates)', () => {
   });
 });
 
-/**
- * THE SCHEDULE, WRITTEN OUT.
- *
- * Hardcoded on purpose. The previous version of these tests asserted
- * `feeDiscountBps(step.minStake) === step.discountBps` by reading the expectation back out of
- * the same array it was testing, so it passed for ANY set of numbers — and it did, while the
- * TS table used to be copied out of itself, so any numbers passed. An expectation that is
- * derived from the thing under test cannot fail, and a test that cannot fail is not a test.
- *
- * Change a number in `staking.ts` and this table must be changed to match, deliberately, by
- * hand. That friction is the feature.
- */
 const PUBLISHED_FEE_DISCOUNTS: ReadonlyArray<readonly [minStake: string, discountBps: number]> = [
   ['0', 0],
   ['1000', 1_000],

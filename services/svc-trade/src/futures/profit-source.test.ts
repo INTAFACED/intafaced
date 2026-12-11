@@ -172,20 +172,6 @@ describe('checkProfitBound', () => {
   });
 });
 
-/**
- * ABSENCE AND ERROR ARE DIFFERENT ANSWERS.
- *
- * `profitSourceFromConfig` treats "nobody decided" and "somebody decided wrong"
- * identically — both throw — and `index.ts` called it at module scope. Since
- * `.env.example` ships the variable commented out and compose passes
- * `${TRADE_FUTURES_PROFIT_SOURCE:-}`, that made the ABSENT case a crash-loop of
- * the whole of svc-trade: spot, ticker, orderbook, balances, fees, positions
- * and the websocket feeds, over a futures payout pot.
- *
- * The optional constructor splits the two, and the split is narrow on purpose:
- * only ABSENCE becomes `null`. Everything the owner actually wrote is validated
- * exactly as strictly as before.
- */
 describe('optionalProfitSourceFromConfig', () => {
   it('returns null when nobody has named an account', () => {
     expect(optionalProfitSourceFromConfig(undefined)).toBeNull();

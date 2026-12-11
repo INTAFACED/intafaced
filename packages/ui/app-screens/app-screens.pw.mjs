@@ -1,12 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-// The APP system's 24 behaviours that live on Home, Money and Move money, ported from the system's own behaviour check:
-// each is something a person does and must see happen.
-
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const laptop = { viewport: { width: 1440, height: 900 } };
 
-/** Visible keys and quick-action discs drawn in lime: the system allows exactly one per screen. */
 const limeKeys = (page) =>
   page.evaluate(() => {
     const probe = document.createElement('span');

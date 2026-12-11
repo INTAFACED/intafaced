@@ -224,7 +224,6 @@ const P = {
   cspViolations: path.join(STATE, 'csp-violations.jsonl'),
   admin: path.join(REPO, 'apps', 'admin'),
   adminBuildId: path.join(REPO, 'apps', 'admin', '.next', 'BUILD_ID'),
-  // `off` after a `start --no-admin`: the console and its TLS front were left out on purpose, so their rows read off.
   adminWanted: path.join(STATE, 'admin-wanted'),
 };
 
@@ -600,7 +599,6 @@ function markPostgres() {
 }
 
 function asPgUser(cmd, args, options) {
-  // runuser lives in /usr/sbin or /sbin, which baseEnv()'s PATH leaves out on purpose.
   const runuser = PG_OS_USER && ['/usr/sbin/runuser', '/sbin/runuser'].find((f) => fs.existsSync(f));
   if (PG_OS_USER && !runuser) fail(`running as root needs runuser to start Postgres as ${PG_OS_USER}`);
   const r = PG_OS_USER
@@ -1406,7 +1404,6 @@ const EDGE_UPSTREAMS = {
   CAMPAIGNS_URL: 'campaigns',
 };
 
-/** Edge upstreams that are intentionally not started, each with the reason. The Customer app calls none of them except where noted. */
 const EDGE_ABSENT = {
   CONNECT_URL: 'Operator data-lake door; not a customer door.',
 };
@@ -1418,10 +1415,6 @@ const SERVICES = [
   trade,
   pay,
   bank,
-  // ── Services behind the Customer's More door, Notifications, P2P and Trade tools ──
-  // Same wiring as above: commonEnv() (edge principal, internal service secret, screening
-  // pass-through), own schema + role, loopback only. Anything that needs a real outside
-  // provider is left unconnected on purpose; each limit is listed in docs/LOCAL-TEST-STACK.md.
   token,
   p2p,
   academy,
@@ -2319,11 +2312,6 @@ async function healthTable({ gateMarket = false } = {}) {
   return healthAllOk(rows, { gateMarket, marketBad });
 }
 
-/**
- * One service's health row. A halted indexer still answers /health, so its /ready is read too (`halt`) and names the
- * halt. A service the start leaves out on purpose (absentWhy) reads "absent", which doesn't fail the start; DOWN still
- * does. `read` and `halt` are the script's own reads (a test passes its own).
- */
 export async function serviceHealthRow(
   n,
   {

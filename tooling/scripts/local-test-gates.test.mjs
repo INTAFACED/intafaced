@@ -541,7 +541,6 @@ assert.deepEqual(
     assert.match(l.displayName, /TEST/);
     assert.equal(l.symbol, `${l.baseAsset}/${l.quoteAsset}`);
     if (UNQUOTED_TEST_SPOT.includes(l.symbol)) {
-      // Unquoted on purpose: no TEST price and not in the market maker's defaults.
       assert.equal(Object.hasOwn(TEST_PRICES, l.symbol), false, `${l.symbol} must stay unquoted`);
       assert.equal(DEFAULT_SYMBOLS.includes(l.symbol), false, `${l.symbol} is not in the market maker's defaults`);
     } else {
