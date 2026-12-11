@@ -43,6 +43,7 @@ const PG = process.env.CX8_POSTGRES ?? 'postgres://intafaced:intafaced@127.0.0.1
 // SMOKE RIG ONLY — not a production value; Nitro 2026-10-14
 const ADMISSION_SECRET = randomBytes(36).toString('base64url');
 
+// SMOKE RIG ONLY — generated fresh each run, never stored
 const TOTP_SECRET_KEY = randomBytes(32).toString('hex');
 const SIGNIN_CHALLENGE_KEY = randomBytes(32).toString('hex');
 const FLOW_SUBJECT_KEY = randomBytes(32).toString('hex');
@@ -183,7 +184,9 @@ function startIdentity(founderPair = null) {
           IDENTITY_FOUNDER_INVITE_HASHES: FOUNDER_INVITE_HASHES.join(','),
           IDENTITY_FOUNDER_INVITE_EXPIRES_AT: FOUNDER_INVITE_EXPIRES_AT,
         }),
+    // SMOKE RIG ONLY — a throwaway founder pair, fresh each run
     IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:compliance',
+    // SMOKE RIG ONLY — not owner decisions: a link lives 10 minutes, five asks an hour.
     IDENTITY_MAIL_TRANSPORT: 'local-outbox',
     IDENTITY_LOCAL_MAIL_OUTBOX: MAIL_OUTBOX,
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
@@ -196,6 +199,8 @@ function startIdentity(founderPair = null) {
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
     IDENTITY_FLOW_SUBJECT_KEY: FLOW_SUBJECT_KEY,
     REGISTRATION_OPEN: 'true',
+    // SMOKE RIG ONLY — not owner decisions: a high failure count so the smoke's own sign-ins never need one, a light
+    // difficulty, a two-minute token and a key fresh each run.
     IDENTITY_SIGNIN_CHALLENGE_AFTER_FAILURES: '500',
     IDENTITY_SIGNIN_CHALLENGE_BITS: '12',
     IDENTITY_SIGNIN_CHALLENGE_TTL_SECONDS: '120',
@@ -388,6 +393,7 @@ async function main() {
     JWT_ISSUER: common.JWT_ISSUER,
     JWT_AUDIENCE: common.JWT_AUDIENCE,
     ORDER_PATH_SMOKE_STRICT: '1',
+    // SMOKE RIG ONLY — throwaway accounts, fresh each run
     CX8_FOUNDERS_JSON: JSON.stringify(founders),
     EDGE_PRINCIPAL_SECRET: EDGE,
     INTERNAL_SERVICE_SECRET: SECRET,
