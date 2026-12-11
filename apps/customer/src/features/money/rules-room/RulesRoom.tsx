@@ -1,4 +1,3 @@
-// volt-room: /bank/rules
 import { BANK_RULES_GET } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_CREATE_MONEY_RULE } from '@intafaced/contracts/bank-rules-procedures';
 import { BANK_RULES_SET_REMINDER } from '@intafaced/contracts/bank-rules-procedures';

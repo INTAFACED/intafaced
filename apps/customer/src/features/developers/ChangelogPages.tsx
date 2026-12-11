@@ -1,5 +1,3 @@
-// volt-room: /developers/changelog
-// volt-room: /developers/changelog/upcoming
 import { useState } from 'react';
 import { Checkbox, Select } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';

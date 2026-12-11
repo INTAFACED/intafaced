@@ -1,4 +1,3 @@
-// volt-room: /predict
 import { useId } from 'react';
 import { Button, Field, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SectionTabs } from '@intafaced/ui/lit/templates';

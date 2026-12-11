@@ -413,7 +413,14 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public' },
   { path: '/partner', title: 'Partners', description: 'Work with Intafaced', area: 'public' },
   { path: '/developers', title: 'Developers', description: 'Connect to Intafaced from your own code', area: 'public' },
-  { path: '/developers/hosts', title: 'Base addresses', description: 'Hosts per protocol, environment and region', area: 'public' },
+  {
+    path: '/developers/hosts',
+    title: 'Base addresses',
+    description: 'Hosts per protocol, environment and region',
+    area: 'public',
+    alias: '/developers?at=hosts',
+    inPlace: true,
+  },
   { path: '/developers/status', title: 'Service status', description: 'Components, incidents and maintenance', area: 'public' },
   { path: '/developers/changelog', title: 'Changelog', description: 'What changed in the developer interfaces', area: 'public' },
   {

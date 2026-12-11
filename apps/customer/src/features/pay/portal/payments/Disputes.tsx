@@ -1,7 +1,3 @@
-// volt-room: /pay/disputes
-// volt-room: /pay/disputes/:disputeId
-// volt-room: portal:disputes
-// volt-room: portal:dispute
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FileField, TextAreaField } from '@intafaced/ui/lit/templates';

@@ -1,4 +1,3 @@
-// volt-room: /academy/videos
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ACADEMY_VIDEOS } from '@intafaced/contracts/academy-videos-procedures';

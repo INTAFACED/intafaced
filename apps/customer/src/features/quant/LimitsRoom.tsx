@@ -1,4 +1,3 @@
-// volt-room: /quant/limits
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
 import { ReadView } from '../../shared/record/record-parts';

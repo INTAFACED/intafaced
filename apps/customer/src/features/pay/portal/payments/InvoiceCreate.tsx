@@ -1,5 +1,3 @@
-// volt-room: /pay/invoices/new
-// volt-room: portal:invoice-new
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';

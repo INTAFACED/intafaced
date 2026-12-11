@@ -1,4 +1,3 @@
-// volt-room: /dex/pools/new
 import { useId, useMemo, useState } from 'react';
 import { POOL_FEE_CAP_BPS, type LiquidityPoolExists } from '@intafaced/contracts/protocol-liquidity';
 import { Button, Field } from '@intafaced/ui/lit';

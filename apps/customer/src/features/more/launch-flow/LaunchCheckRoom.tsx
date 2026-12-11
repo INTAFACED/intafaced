@@ -1,4 +1,3 @@
-// volt-room: /launch/check
 import { useState } from 'react';
 import { AGENTS_LAUNCH_ASSESS } from '@intafaced/contracts/agents-launch-procedures';
 import { Button, Field } from '@intafaced/ui/lit';

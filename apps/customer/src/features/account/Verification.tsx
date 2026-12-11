@@ -1,4 +1,3 @@
-// volt-room: /verification
 import { useRef, useState } from 'react';
 import { Button, Field, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
 import { Dialog, FlowTemplate, SelectField, StatusChip } from '@intafaced/ui/lit/templates';

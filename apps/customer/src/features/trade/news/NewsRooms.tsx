@@ -1,5 +1,3 @@
-// volt-room: /trade/news
-// volt-room: /trade/calendar
 import { TradeSubNav } from '../screen/TradeSubNav';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
