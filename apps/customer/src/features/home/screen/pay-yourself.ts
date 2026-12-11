@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
-const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDT', 'USD', 'TESTUSD'];
+const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD', 'TESTUSD'];
 export const PAY_ASSET = 'USDC';
 
 export interface SourceFigure {

@@ -247,6 +247,7 @@ describe('route table', () => {
     expect(opensInPlace('/status/confirm?token=abc')).toBe('/status?token=abc&at=confirm');
     expect(opensInPlace('/status/manage?token=abc')).toBe('/status?token=abc&at=manage');
     expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
+    expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();
     for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
