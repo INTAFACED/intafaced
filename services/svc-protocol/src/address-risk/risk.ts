@@ -8,12 +8,6 @@ import {
 } from '@intafaced/contracts/protocol-address-risk';
 import { getAddress as toChecksum, isAddress, type Address } from 'viem';
 
-/**
- * Address risk (D-developer-compliance-01): the published labels about an address, the open-report count and whether a
- * sanctions list is loaded, and the scam report a signed-in person files. A label is a record, not a verdict. The public
- * read never carries who reported or what they wrote. With no AML list source connected the sanctioned set is empty and
- * the read says `not_loaded`, never that the address is clean.
- */
 export const REPORT_DUPLICATE = 'protocol.reports.duplicate' as const;
 const REPORT_ADDRESS_INVALID = 'protocol.reports.address_invalid' as const;
 const REPORT_EVIDENCE_INVALID = 'protocol.reports.evidence_invalid' as const;
@@ -46,18 +40,12 @@ export type NewReport = Omit<ReportRecord, 'id' | 'createdAt'>;
 export interface AddressRiskStore {
   labels(chainId: number, address: Address): Promise<LabelRecord[]>;
   openReportCount(chainId: number, address: Address): Promise<number>;
-  /**
-   * Writes the report and its queue row in one transaction; `duplicate` when the key already has an open report, and that
-   * refusal is counted on the open report.
-   */
   insertReport(report: NewReport): Promise<{ kind: 'created'; report: ReportRecord } | { kind: 'duplicate' }>;
-  /** Whether the address is a blocked token, and whether an approved onboarding checklist makes it a permissioned one. */
   tokenStanding(chainId: number, address: Address): Promise<TokenStanding>;
 }
 
 export type TokenStanding = Pick<ProtocolAddressRisk, 'blocked' | 'permissioned'>;
 
-/** The business idempotency key: one open report per reporter, chain and address. */
 const reportKey = (reporterId: string, chainId: number, address: Address) => `report:${reporterId}:${chainId}:${address.toLowerCase()}`;
 
 function highestReputation(labels: readonly Pick<LabelRecord, 'reputation'>[]): AddressReputation {

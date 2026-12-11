@@ -39,7 +39,6 @@ const STATUS: Record<string, TRPCError['code']> = {
   [BRIDGE_TOO_MANY_WAITING]: 'CONFLICT',
 };
 
-/** A bridge refusal leaves with its code leading the message, as the record lists it; anything else goes on as thrown. */
 function bridgeTrpcError(err: unknown): unknown {
   if (err instanceof BridgeRoutesError || err instanceof BridgeTransferError)
     return new TRPCError({ code: STATUS[err.code] ?? 'SERVICE_UNAVAILABLE', message: err.message, cause: err });
@@ -54,7 +53,6 @@ async function answering<T>(run: () => Promise<T> | T): Promise<T> {
   }
 }
 
-/** Refuses every transfer call when the service was started without the transfers' table. */
 const unwired = () => Promise.reject(new BridgeTransferError(BRIDGE_PROVIDER_UNSET, 'bridge transfers are not wired in this process'));
 const unwiredStore: BridgeTransferStore = {
   insert: unwired,
@@ -65,12 +63,6 @@ const unwiredStore: BridgeTransferStore = {
   advance: unwired,
 };
 
-/**
- * `bridge.*` (D-bridge-chain-03). The route table the owner published, and the person's transfers on it: the intent is
- * stored before the burn, the wallet signs the burn and the mint, and each row is brought up to date from the chains and
- * the provider's attestation. Nothing here signs, holds a key or posts to the ledger. With no provider connected (the
- * owner has chosen none) a transfer refuses `bridge.provider_unset`.
- */
 export function createBridgeRouter(
   deps: {
     loadRoutes?: (() => unknown) | undefined;

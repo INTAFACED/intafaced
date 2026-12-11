@@ -8,35 +8,6 @@ import { SessionRelay } from '../session/relay.js';
 import { createEdgeContext } from '@intafaced/contracts';
 import { devChainReachable, devRpcUrl, DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 
-/**
- * ═══════════════════════════════════════════════════════════════════════════
- * A LOCAL DEV CHAIN MUST NOT BECOME SOMETHING PRODUCTION QUIETLY NEEDS
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * The `evm` service in docker-compose.yml is dev-only, and the point of this
- * file is that its absence changes nothing about how svc-protocol behaves.
- * Stop the container, unset the env, deploy to an environment that has no
- * chain — every dependent path must still refuse with the typed code it shipped
- * with, and none of them may start answering because "there is usually a chain
- * now".
- *
- * ── Why this exists alongside router.mount.test.ts ─────────────────────────
- *
- * That suite proves the same contract with a hand-built chain stub. It is a
- * good test and it has a blind spot it names itself: a stub throws the error
- * the test author expected. This one uses the REAL `ProtocolChain`, with real
- * viem, pointed at a real TCP port with nothing listening on it — so the error
- * being classified is one the network produced, not one a test wrote down.
- *
- * That distinction is exactly where `classifyChainError` could rot: viem
- * re-wraps errors as it bubbles them through the transport, so the shape a stub
- * asserts can drift from the shape a socket actually produces on a viem
- * upgrade, and nothing would notice.
- *
- * No chain is needed to run this. That is the whole idea.
- */
-
-/** A port nothing is listening on — bound to learn the number, then released. */
 async function closedPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -78,15 +49,12 @@ function routerFor(chain: ProtocolChain) {
   }).createCaller(anonymous());
 }
 
-/** A plausible deployed TokenFactory. Configured, and on a chain nobody can reach. */
 const TOKEN_FACTORY: Address = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
 
 const deadChain = new ProtocolChain({
   chainId: DEV_CHAIN_ID,
   rpcUrl: DEAD_RPC,
   entryPoint: ENTRYPOINT,
-  // Real, correct addresses — from the dev deployment. The point is that
-  // CONFIGURED addresses buy nothing when nobody can reach the chain they are on.
   factory: FACTORY,
   implementation: IMPLEMENTATION,
   tokenFactory: TOKEN_FACTORY,
@@ -111,7 +79,6 @@ describe('a real ProtocolChain pointed at a closed socket', () => {
       observedChainId: null,
       blockNumber: null,
       suiteConfigured: true,
-      // Configured is not deployed. Nobody looked, so nothing is claimed.
       suiteDeployed: false,
       refusalCode: 'protocol.chain_unreachable',
     });
@@ -153,16 +120,11 @@ describe('the router with no chain behind it — unchanged behaviour', () => {
   });
 });
 
-/**
- * The token factory, with no chain behind it: configured is not deployed, and the status surface says so as data rather
- * than throwing. The launch calls themselves are gone (nothing called them); `chainStatus` is what still reads the factory.
- */
 describe('the token factory, with no chain behind it', () => {
   it('reports launchUsable:false on chainStatus so a surface renders the outage', async () => {
     await expect(routerFor(deadChain).chainStatus()).resolves.toMatchObject({
       reachable: false,
       tokenFactoryConfigured: true,
-      // Configured is not deployed, and nobody looked.
       tokenFactoryDeployed: false,
       launchUsable: false,
       refusalCode: 'protocol.chain_unreachable',
@@ -176,19 +138,11 @@ describe('the token factory, with no chain behind it', () => {
       entryPoint: ENTRYPOINT,
       factory: FACTORY,
       implementation: IMPLEMENTATION,
-      // `tokenFactory` omitted entirely — the other spelling of absence, which
-      // the client collapses to the zero address so only one is reachable here.
     });
     await expect(routerFor(unconfigured).chainStatus()).resolves.toMatchObject({ tokenFactoryConfigured: false, launchUsable: false });
   });
 });
 
-/**
- * The dev chain answering for the wrong chain id must be refused just as hard.
- * A CREATE2 address is only meaningful on the chain its factory sits on, so a
- * mismatched RPC makes every prediction an address the user can fund and never
- * reach. Needs a live node to be a real test, so it skips without one.
- */
 describe('a chain id the service does not derive addresses for', () => {
   it('names both ids on the refusal and on status(), and leaves the endpoint out', async () => {
     const SECRET = 'fk_test_secret_key';

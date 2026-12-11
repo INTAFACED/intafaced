@@ -15,43 +15,22 @@ import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedu
 import { s2sRequestHeaders, serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
 import type { ServiceSigner } from '@intafaced/contracts/service-keys';
 
-/**
- * THE EMBEDDED-WALLET PROVIDER INTERFACE (J-wallet-22, OWNER 237). The owner's provider makes the person's wallet and
- * keeps its key; the key signs only after the person's own passkey. svc-protocol reaches the provider through one adapter
- * and only ever asks it one thing: make (or return) the person's wallet bound to their passkey.
- * The answer carries key material, and no method here can sign: signing, export and recovery run between the
- * person's browser and the provider, never through INTAFACED.
- *
- * Adapters: `test`, the labelled TEST provider (tooling/scripts/local-test-wallet-provider.mjs), refused outside APP_ENV
- * dev or test; `turnkey`, the owner's provider, reached through svc-identity, which holds its API key
- * (`identityProvisionAdapter`): svc-protocol declares no key of any kind. `privy` is known but unwired and refuses
- * `wallet.embedded_provider_unwired`. No vendor SDK is in this build.
- */
-
 export interface ProviderWallet {
   readonly walletId: string;
   readonly address: Address;
-  /** The INTAFACED person the provider bound the wallet to. */
   readonly ownerRef: string;
 }
 
 export interface EmbeddedWalletProviderAdapter {
   readonly info: ProtocolEmbeddedWalletProvider;
-  /**
-   * Makes the person's one wallet, bound to their passkey, or returns the one the provider already holds for them (the
-   * provider is idempotent on `ownerRef` and on `idempotencyKey`). Throws `ProviderUnavailableError` when it cannot be
-   * reached or answers with an error.
-   */
   createWallet(input: {
     ownerRef: string;
     idempotencyKey: string;
     passkey: EmbeddedWalletPasskey;
-    /** The person's own edge-signed principal from this request (`forwardedPrincipalHeaders`), passed on unchanged. */
     forwarded?: Record<string, string>;
   }): Promise<ProviderWallet>;
 }
 
-/** The provider answered, and refused to make the wallet with what it was given (a 4xx): not down, and retrying won't help. */
 export class ProviderRefusedError extends Error {
   constructor(
     readonly providerName: string,
@@ -62,7 +41,6 @@ export class ProviderRefusedError extends Error {
   }
 }
 
-/** The provider did not answer, or answered with an error. The message never carries the provider's body. */
 export class ProviderUnavailableError extends Error {
   constructor(
     readonly providerName: string,
@@ -73,32 +51,22 @@ export class ProviderUnavailableError extends Error {
   }
 }
 
-/**
- * The labelled TEST provider kept beside the owner's on a beta, for the accounts svc-identity routes there (its
- * `embeddedWallet.route`): the automated walkers', so our own checks spend nothing at the paid provider.
- */
 export interface EmbeddedWalletTestRoute {
   readonly adapter: EmbeddedWalletProviderAdapter;
   route(forwarded: Record<string, string> | undefined): Promise<IdentityEmbeddedWalletRoute>;
 }
 
-/** The owner's provider setting, read once at boot. */
 export type EmbeddedWalletSetting =
   | { readonly kind: 'unset' }
   | { readonly kind: 'unwired'; readonly id: EmbeddedWalletProviderId }
   | { readonly kind: 'ready'; readonly adapter: EmbeddedWalletProviderAdapter; readonly testRoute?: EmbeddedWalletTestRoute };
 
 export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
-/** How long svc-protocol waits for the provider before it says the provider is down. */
 const PROVIDER_TIMEOUT_MS = 8000;
 
-/** How svc-protocol signs service-to-service `embeddedWallet.provision` calls to svc-identity. */
 export interface IdentityProvisionAuth {
-  /** Shared secret for v2 body-bound HMAC (used when S2S v3 is off or in `dual` mode). */
   readonly internalSecret?: string | undefined;
-  /** S2S v3 mode (`dual` or `keypair`, from `s2sFromEnv`). */
   readonly s2sMode?: ServiceAuthMode | undefined;
-  /** svc-protocol's own S2S v3 signer (from `s2sFromEnv`). */
   readonly signer?: ServiceSigner | undefined;
 }
 
@@ -173,18 +141,6 @@ function requireIdentityProvisionSigner(auth: IdentityProvisionAuth | undefined)
     });
 }
 
-/**
- * `PROTOCOL_EMBEDDED_WALLET_PROVIDER`, read once at boot. Blank is unset: creating refuses
- * `wallet.embedded_provider_unset`. `TEST:test` is the labelled TEST provider and refuses to boot unless the RAW
- * `APP_ENV` is exactly dev or test, or the process is in the beta posture (`rawBetaPosture`: raw
- * `INTAFACED_BETA_POSTURE` `test-networks` beside APP_ENV `staging`), where it stays labelled TEST and never passes for a real
- * one; it needs
- * `PROTOCOL_EMBEDDED_WALLET_TEST_URL`, a loopback URL. `TEST:test-no-export` is the same TEST provider standing in for a
- * provider whose plan offers no key export (J-wallet-22 #5): it reports `export: false`, so the room says so. `turnkey` is the
- * owner's provider, made through svc-identity at `identityUrl` with service-to-service auth (`auth`), refusing to boot when either is blank. `privy` is
- * known and unwired in this build. Anything
- * else refuses to boot, so a mistyped provider never reads as unset.
- */
 export function embeddedWalletFromSetting(
   raw: string | undefined,
   testUrl: string | undefined,
@@ -251,18 +207,12 @@ function requireIdentityUrl(raw: string | undefined): string {
   try {
     const url = new URL(value);
     if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
-  } catch {
-    // refused below
-  }
+  } catch {}
   throw new Error(
     'PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey needs IDENTITY_URL, svc-identity’s URL, which holds the provider’s key. Refusing to boot.',
   );
 }
 
-/**
- * Asks svc-identity where the person's new wallet is made, with their own forwarded principal. No principal, no answer,
- * or an answer it cannot read is the provider being down: a wallet is never made at the paid provider by default.
- */
 function identityRouteClient(identityUrl: string, fetcher: typeof fetch = fetch): EmbeddedWalletTestRoute['route'] {
   return async (forwarded) => {
     if (!forwarded || Object.keys(forwarded).length === 0)
@@ -291,30 +241,19 @@ function identityRouteClient(identityUrl: string, fetcher: typeof fetch = fetch)
   };
 }
 
-/** The room names where the key is kept without naming the vendor (user-facing copy names no partner). */
 const OWNER_PROVIDER_DISPLAY_NAME = 'your wallet provider';
 
-/** The owner's provider as the room names it. Export and a second passkey are not offered by this build's page. */
 export const OWNER_PROVIDER_INFO: ProtocolEmbeddedWalletProvider = Object.freeze({
   id: 'turnkey',
   displayName: OWNER_PROVIDER_DISPLAY_NAME,
   test: false,
-  // Export and a second passkey run in the provider's own browser flow, which this build's page does not carry yet:
-  // the room says so in words instead of offering a button that fails.
   capabilities: Object.freeze({ export: false, recovery: false }),
 });
 
-/** The labelled TEST provider as the room names it. */
 export function testProviderInfo(offers: { export: boolean } = { export: true }): ProtocolEmbeddedWalletProvider {
   return { id: 'test', displayName: TEST_PROVIDER_DISPLAY_NAME, test: true, capabilities: { export: offers.export, recovery: true } };
 }
 
-/**
- * The owner's provider (`turnkey`), reached through svc-identity's `embeddedWallet.provision`, which holds the provider's
- * API key. The call is signed service-to-service as `svc-protocol` and carries the person's own edge-signed principal,
- * so svc-identity makes the wallet only when svc-protocol asks for that person; without one nothing is asked. A 409 is
- * the provider refusing the passkey; any other failure is down.
- */
 export function identityProvisionAdapter(
   identityUrl: string,
   fetcher: typeof fetch = fetch,
@@ -336,7 +275,6 @@ export function identityProvisionAdapter(
           method: sent.method,
           headers: { 'content-type': 'application/json', ...input.forwarded, ...serviceHeaders },
           body: sent.body,
-          // svc-identity waits up to PROVIDER_TIMEOUT_MS for the provider itself.
           signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS + 2000),
         });
       } catch {
@@ -364,14 +302,9 @@ function readWallet(body: unknown): ProviderWallet | null {
   if (typeof walletId !== 'string' || !/^[A-Za-z0-9_/-]{1,160}$/.test(walletId)) return null;
   if (typeof address !== 'string' || !isAddress(address, { strict: false })) return null;
   if (typeof ownerRef !== 'string' || !ownerRef) return null;
-  // Only these three fields leave this function: anything else the provider sent is dropped, never stored or logged.
   return { walletId, address: getAddress(address), ownerRef };
 }
 
-/**
- * The labelled TEST provider's server-side adapter. It speaks to the TEST provider process's `/server/*` routes over
- * loopback. The process holds every TEST key itself (memory and its own state file), never in a svc-* database or log.
- */
 export function testProviderAdapter(
   origin: string,
   fetcher: typeof fetch = fetch,

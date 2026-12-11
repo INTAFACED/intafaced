@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Wire shapes for the outbound travel rule (W-compliance-notices-04). Every input object is `.strict()`. Amounts are
- * decimal strings, never numbers. An unset rule or wait limit is the absence of a row, never a parse default.
- */
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 const assetId = z.string().regex(/^[A-Za-z0-9._-]{1,32}$/);
 const networkId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -14,7 +10,6 @@ const text = z.string().trim().min(1).max(500);
 const ENTITIES = ['individual', 'business'] as const;
 export type Entity = (typeof ENTITIES)[number];
 
-/** The IVMS101-shaped fields an owner can require. */
 const TRAVEL_RULE_FIELDS = [
   'originator_name',
   'originator_address',
@@ -56,7 +51,6 @@ export const setRuleInputSchema = z
     entity: z.enum(ENTITIES),
     assetId,
     applies: z.boolean(),
-    /** At or above this amount of the asset the rule applies. Required with `applies`, absent without it. */
     threshold: amount.optional(),
     fields: z.array(field).max(TRAVEL_RULE_FIELDS.length),
     reason,
@@ -93,7 +87,6 @@ export const setWaitLimitsInputSchema = z
 export type SetWaitLimitsInput = z.infer<typeof setWaitLimitsInputSchema>;
 
 export const waitLimitsViewSchema = z.object({
-  /** Null while the owner has set none; a required transfer then cannot be opened. */
   pendingSeconds: z.number().int().nullable(),
   repairSeconds: z.number().int().nullable(),
   setBy: z.string().nullable(),
@@ -111,7 +104,6 @@ export const assessmentViewSchema = z.object({
   result: z.enum(['required', 'not_required', 'need_more_info']),
   ruleVersion: z.number().int(),
   fields: z.array(field),
-  /** The required fields not in `collected`. Empty when the rule does not apply. */
   missing: z.array(field),
 });
 export type AssessmentView = z.infer<typeof assessmentViewSchema>;
@@ -127,7 +119,6 @@ export const openInputSchema = z
   .strict();
 export type OpenInput = z.infer<typeof openInputSchema>;
 
-/** The IVMS101-shaped message body. The amount, asset and network are taken from the transfer, not from the client. */
 const personText = text;
 export const messageInputSchema = z
   .object({
@@ -190,7 +181,6 @@ export const transferViewSchema = z.object({
   status: z.enum(TRANSFER_STATUSES),
   displayStatus: z.enum(DISPLAY_STATUSES),
   waitDeadline: z.string().datetime({ offset: true }).nullable(),
-  /** `vendor.travelrule` while the counterparty network is not connected, else null. */
   blocker: z.literal('vendor.travelrule').nullable(),
   openedAt: z.string().datetime({ offset: true }),
 });
@@ -218,12 +208,10 @@ export type ListInput = z.infer<typeof listInputSchema>;
 export const transferIdInputSchema = z.object({ transferId: z.string().guid() }).strict();
 export const expireResultSchema = z.object({ expired: z.array(z.string().guid()) });
 
-/** What the customer sees on their own withdrawal. No operator notes and no rule internals beyond what to supply. */
 export const customerStatusSchema = z.object({
   withdrawalId: z.string().guid(),
   status: z.enum(TRANSFER_STATUSES),
   displayStatus: z.enum(DISPLAY_STATUSES),
-  /** The fields the customer still has to give, while the transfer waits for them. */
   fieldsToCollect: z.array(field),
   waitDeadline: z.string().datetime({ offset: true }).nullable(),
   blocker: z.literal('vendor.travelrule').nullable(),

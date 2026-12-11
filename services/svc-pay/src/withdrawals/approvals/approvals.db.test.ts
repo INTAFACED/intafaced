@@ -23,7 +23,6 @@ import { createWithdrawalApprovalGuards } from './guard.js';
 import { WithdrawalApprovalService, approvalMoneyOf, type WithdrawalApprovalMoney, type WithdrawalTerms } from './service.js';
 import type { SetPolicyInput } from './schemas.js';
 
-/** Multi-approval for withdrawals against a real Postgres and the reference ledger. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -52,7 +51,6 @@ const TEAM = 'bbbbbbbb-0000-4000-8000-000000000001';
 const OPERATOR = '99999999-9999-4999-8999-999999999999';
 const DESTINATION = { kind: 'bank', ref: 'DE89370400440532013000' };
 
-/** Who the bank would call eligible. Anyone not listed is not on the team. */
 class FakeTeam implements BankApproverEligibilityPort {
   eligible = new Set([A1, A2, A3]);
   down = false;
@@ -89,7 +87,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     await db.sql`
       TRUNCATE pay.withdrawal_approval_events, pay.withdrawal_approval_decisions, pay.withdrawal_approval_requests,
                pay.withdrawals, pay.deposits RESTART IDENTITY CASCADE`;
-    // The policy history is append-only by trigger, so each test uses its own asset-free user key instead of truncating.
     ledger = new MemoryLedger();
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]);
     money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, {
@@ -157,8 +154,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     throw new Error('expected a refusal');
   }
 
-  // ── policy ────────────────────────────────────────────────────────────────
-
   it('with no policy a request refuses policy_unset and the direct door is never gated', async () => {
     await expect(code(service.propose(USER, ask()))).resolves.toBe('withdrawal_approval.policy_unset');
     await expect(
@@ -184,13 +179,11 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       destination: DESTINATION,
       clientRef: 'direct-1',
     });
-    // 30 already left in the window; another 30 reaches 60 >= 50: the direct door refuses and a request is allowed.
     await expect(
       code(service.assertDirectAllowed({ userId: USER, assetId: 'USDT', amount: amt('30'), clientRef: 'direct-2' })),
     ).resolves.toBe('withdrawal_approval.required');
     const req = await service.propose(USER, ask('split-2', '30'));
     expect(req.status).toBe('pending');
-    // A window that has passed forgets it.
     clock = new Date(clock.getTime() + 3601 * 1000);
     await expect(
       service.assertDirectAllowed({ userId: USER, assetId: 'USDT', amount: amt('30'), clientRef: 'direct-3' }),
@@ -268,12 +261,9 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(refused.reason).toMatchObject({ code: 'pay.guard_withdrawal_approval_required' });
   });
 
-  // ── the approvals ─────────────────────────────────────────────────────────
-
   it('2-of-3: the same person approving twice counts once; the second distinct approver runs the withdrawal once', async () => {
     await service.setPolicy('founder', policy());
     const req = await service.propose(USER, ask());
-    // No hold, no row, no rail until the approvals exist.
     expect(await rowOf('w-1')).toBeUndefined();
     expect(await availableOf()).toBe('100');
 
@@ -289,7 +279,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(done.approvalCount).toBe(2);
     expect((await rowOf('w-1'))?.status).toBe('sent');
     expect(await availableOf()).toBe('40');
-    // A third approver after the fact changes nothing and sends nothing more.
     expect((await service.approve(A3, req.id)).status).toBe('executed');
     expect(await availableOf()).toBe('40');
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -325,12 +314,9 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     const b = await service.propose(USER, ask());
     expect(b.id).toBe(a.id);
     await expect(code(service.propose(USER, ask('w-1', '70')))).resolves.toBe('withdrawal_approval.conflict');
-    // Raising the threshold later does not change a request already made.
     await service.setPolicy('founder', policy({ requiredApprovals: 1 }));
     expect((await service.get(USER, a.id)).requiredApprovals).toBe(2);
   });
-
-  // ── hold at submission ────────────────────────────────────────────────────
 
   it('hold at submit: the amount is held once at submission and the last approval sends it', async () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
@@ -339,7 +325,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(row.status).toBe('pending');
     expect(await availableOf()).toBe('40');
     expect(await holdOf(row.id)).toBe('60');
-    // A retried submit holds nothing more.
     await service.propose(USER, ask());
     expect(await availableOf()).toBe('40');
 
@@ -381,7 +366,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(second).toMatchObject({ expired: 0, released: 0, resumed: 0 });
     expect(await availableOf()).toBe('100');
     expect((await rowOf('w-1'))?.failure_code).toBe('withdrawal.canceled');
-    // The reference is dead: neither door reopens it.
     await expect(code(service.assertDirectAllowed({ userId: USER, assetId: 'USDT', amount: amt('60'), clientRef: 'w-1' }))).resolves.toBe(
       'withdrawal_approval.required',
     );
@@ -392,7 +376,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
     const req = await service.propose(USER, ask());
     clock = new Date(clock.getTime() + 601 * 1000);
-    // The expiry commits; the release never ran.
     await db.sql`UPDATE pay.withdrawal_approval_requests SET status = 'expired' WHERE id = ${req.id}`;
     expect(await availableOf()).toBe('40');
     const swept = await service.settleDue('system');
@@ -437,8 +420,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(await availableOf()).toBe('100');
   });
 
-  // ── crash and refusal at dispatch ─────────────────────────────────────────
-
   it('a crash between the last approval and the dispatch resumes under the same key and sends once', async () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
     const req = await service.propose(USER, ask());
@@ -450,7 +431,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(row.status).toBe('pending');
     expect(await availableOf()).toBe('40');
 
-    // The restart: the sweep runs the same frozen terms.
     executeFault = null;
     const swept = await service.settleDue('system');
     expect(swept).toMatchObject({ resumed: 1, failures: [] });
@@ -459,7 +439,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect((await rowOf('w-1'))?.status).toBe('sent');
     expect(await availableOf()).toBe('40');
     expect(await settleCount(row.id)).toBe(1);
-    // A repeat of the sweep, and of the approval, send nothing more.
     expect((await service.settleDue('system')).resumed).toBe(0);
     await service.approve(A3, req.id);
     expect(await availableOf()).toBe('40');
@@ -497,7 +476,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(await availableOf()).toBe('100');
   });
 
-  // A refusal that is not a PayError (a guard, a purchase hold, a quote) is as final as one that is.
   it('a guard refusal at dispatch ends the request failed with its code and gives the held amount back once', async () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
     const req = await service.propose(USER, ask());
@@ -534,7 +512,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  // The sweep reports a refusal with the same code the request records.
   it('a guard, quote or purchase-hold refusal in the sweep is reported with the code the request records', async () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
     const faults: Array<[string, string, () => Error]> = [
@@ -591,8 +568,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(await availableOf()).toBe('100');
   });
 
-  // ── reads ─────────────────────────────────────────────────────────────────
-
   it('a request reads for its initiator and for an eligible approver, and as not found for anyone else', async () => {
     await service.setPolicy('founder', policy());
     const req = await service.propose(USER, ask());
@@ -630,8 +605,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     await expect(db.sql`UPDATE pay.withdrawal_approval_events SET kind = 'x' WHERE request_id = ${req.id}`).rejects.toThrow(/append-only/);
     await expect(db.sql`DELETE FROM pay.withdrawal_approval_decisions WHERE request_id = ${req.id}`).rejects.toThrow(/append-only/);
   });
-
-  // ── a send out of the platform ────────────────────────────────────────────
 
   describe('under the send-out door as index.ts wires it', () => {
     const OUT_ADDRESS = '0x00000000000000000000000000000000000000aa';
@@ -672,7 +645,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       await outService.setPolicy('founder', policy());
       const req = await outService.propose(USER, sendAsk());
       expect(req.status).toBe('pending');
-      // An approver reads the network the send goes out on before approving it.
       expect(req.networkId).toBe('base-sepolia');
       await expect(outService.get(A1, req.id)).resolves.toMatchObject({ networkId: 'base-sepolia' });
       await outService.approve(A1, req.id);
@@ -681,7 +653,6 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       expect(sent).toEqual([
         expect.objectContaining({ clientRef: 'w-out', rail: 'crypto-native', networkId: 'base-sepolia', quoteRef: 'q:1' }),
       ]);
-      // The same client reference on another network or quote is another withdrawal, never a retry of this one.
       await expect(code(outService.propose(USER, sendAsk({ networkId: 'ethereum' })))).resolves.toBe('withdrawal_approval.conflict');
       await expect(code(outService.propose(USER, sendAsk({ quoteRef: 'q:2' })))).resolves.toBe('withdrawal_approval.conflict');
     });

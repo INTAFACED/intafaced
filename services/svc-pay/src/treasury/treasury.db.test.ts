@@ -156,7 +156,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
   it('a payout exactly AT the limit is admitted; one minor unit over is refused (pending payouts counted from the admission book)', async () => {
     const m = await open().createMerchant({ userId: USER, pricing: { feeBps: 0 } });
     const first = await settledWindow(m.id, '10', 'w-1');
-    // Leave the first payout pending: process dies after the hold, before the rail answers.
     crashOnPayout = true;
     await expect(
       service(limitsEnv({ USDT: '25' })).payoutSettlement({ settlementId: first.id, railId: 'crypto-native', destination: DEST }),
@@ -174,7 +173,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
     ).rejects.toMatchObject({ code: 'pay.guard_treasury_exposure_exceeded', kind: 'refused' });
     expect(await admissions()).toBe(1);
 
-    // The same payout under a limit raised by exactly one minor unit is admitted.
     const raised = formatAmount(amt('25') + 1n);
     expect(raised).toBe(`25.${'0'.repeat(17)}1`);
     const paid = await service(limitsEnv({ USDT: raised })).payoutSettlement({
@@ -205,7 +203,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
     const m = await open().createMerchant({ userId: USER, pricing: { feeBps: 0 } });
     const a = await settledWindow(m.id, '10', 'w-a');
     const b = await settledWindow(m.id, '10', 'w-b');
-    // Both pay out the moment they pass the guard; hold each admitted one open by crashing at the rail.
     crypto.payout = async () => {
       throw new Error('process died');
     };
@@ -241,7 +238,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
     const wired = composeGuards(createW5HaltsGuards({ sql, env: limitsEnv({ USD: '10' }), conversionInventory: inventory }));
     await expect(wired.beforeConversion(ctx(amt('3')))).resolves.toBeUndefined();
     await expect(wired.beforeConversion(ctx(amt('3') + 1n))).rejects.toMatchObject({ code: 'pay.guard_treasury_exposure_exceeded' });
-    // A replay or recovery is not new exposure.
     await expect(wired.beforeConversion(ctx(amt('99'), { kind: 'recovery', reason: 'ledger_already_booked' }))).resolves.toBeUndefined();
 
     const noLimit = composeGuards(createW5HaltsGuards({ sql, env: { PAY_TREASURY_LIMITS: 'required' }, conversionInventory: inventory }));
@@ -268,7 +264,7 @@ describe('W5 treasury exposure (real Postgres)', () => {
         ('u2', 'USDT', 3, 'crypto-native', '{}'::jsonb, 'c2', 'pending')`;
 
     it('required: a withdrawal that would take exposure over the limit is refused; at the limit it passes', async () => {
-      await seedInFlight(); // 7 in flight
+      await seedInFlight();
       const guards = composeGuards(createW5HaltsGuards({ sql, env: limitsEnv({ USDT: '10' }) }));
       await expect(guards.beforeUserMoneyWithdrawal(withdrawalCtx({ amount: amt('3') + 1n }))).rejects.toMatchObject({
         code: 'pay.guard_treasury_exposure_exceeded',
@@ -293,7 +289,7 @@ describe('W5 treasury exposure (real Postgres)', () => {
     });
 
     it('required: a retry of a pending claim (no hold yet) is not counted twice against itself', async () => {
-      await seedInFlight(); // 7 in flight, of which u2/c2 is 3 and pending
+      await seedInFlight();
       const guards = composeGuards(createW5HaltsGuards({ sql, env: limitsEnv({ USDT: '7' }) }));
       await expect(
         guards.beforeUserMoneyWithdrawal(withdrawalCtx({ userId: 'u2', clientRef: 'c2', amount: amt('3') })),
@@ -333,11 +329,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
       const PAUSE_KEY = 4_242_424;
       const retrier = '22222222-2222-4222-8222-222222222222';
       const fresher = '33333333-3333-4333-8333-333333333333';
-      // Exposure counts money IN FLIGHT (`pending`/`held`); a `sent` withdrawal has left and no
-      // longer counts. So "exactly one" only holds while the retry is still in flight when the fresh
-      // reads exposure. Hold the retry at its rail call until the fresh has its answer. Without this
-      // gate a slow runner can let the retry reach `sent` first, and the fresh is then (correctly)
-      // admitted: CI run 38740465686.
       let releaseRetryRail!: () => void;
       const retryRailGate = new Promise<void>((resolve) => (releaseRetryRail = resolve));
       const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
@@ -360,13 +351,9 @@ describe('W5 treasury exposure (real Postgres)', () => {
           creditedBy: '99999999-9999-4999-8999-999999999999',
         });
       const bank = { kind: 'bank', ref: 'DE89370400440532013000' };
-      // The retrier's earlier attempt was refused by the rail: terminal `failed`, attempts advanced.
       await sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts, failure_code)
         VALUES (${retrier}, 'USDT', 10, 'card-sandbox', ${sql.json(bank)}, 'retry-me', 'failed', 1, 'rail.failed')`;
 
-      // Test-only barrier. The failed -> pending reset parks on a session advisory lock this test
-      // holds. Wherever the reset runs, the paused retry is observable and deterministic: inside the
-      // claim transaction (the fix) it still holds the treasury lock; outside it (the bug) it does not.
       await sql.unsafe(`
         CREATE OR REPLACE FUNCTION pay.test_pause_failed_retry() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -403,18 +390,14 @@ describe('W5 treasury exposure (real Postgres)', () => {
           (r) => r.status,
           (e: { code?: string }) => `refused ${e.code}`,
         );
-        await waiters(1); // the retry is parked at the reset, past the guard
+        await waiters(1);
         const fresh = money.withdraw(request(fresher, 'fresh')).then(
           (r) => r.status,
           (e: { code?: string }) => `refused ${e.code}`,
         );
-        // The fresh withdrawal must be QUEUED behind the retry's treasury lock. Under the bug it is not
-        // (the retry's lock is already gone), so this never reaches two and the test fails here.
         await waiters(2);
         await held`SELECT pg_advisory_unlock(${PAUSE_KEY})`;
 
-        // The retry is parked at its rail call (claimed, held, still counted), so the fresh one,
-        // which reads exposure once the retry's claim commits, must see it and be refused.
         expect(await fresh).toBe('refused pay.guard_treasury_exposure_exceeded');
         releaseRetryRail();
         expect(await retry).toBe('sent');
@@ -432,7 +415,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
       >`SELECT COALESCE(SUM(amount), 0)::text AS total FROM pay.withdrawals WHERE status = 'sent'`;
       expect(sent[0]!.total).toBe('10.000000000000000000');
       expect(await sql`SELECT 1 FROM pay.withdrawals WHERE user_id = ${fresher}`).toHaveLength(0);
-      // Longer than the ~5 s `waiters` budget, so a regression fails with its message, not a timeout.
     }, 15_000);
 
     it('off (the default): withdrawals are not limit-checked, with no limits or with limits that would be exceeded', async () => {
@@ -458,7 +440,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
     it('off: payouts and conversions are not limit-checked (no limits, or limits that would be exceeded), halts still apply, exposure is still readable', async () => {
       const m = await open().createMerchant({ userId: USER, pricing: { feeBps: 0 } });
       const settlement = await settledWindow(m.id, '10', 'w-off');
-      // Limit of 1 would refuse a 10 payout under `required`.
       const env = { PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify({ USDT: '1' }) };
       crashOnPayout = true;
       await expect(
@@ -483,7 +464,6 @@ describe('W5 treasury exposure (real Postgres)', () => {
         }),
       ).resolves.toBeUndefined();
 
-      // Halts are always on, whatever the flag says.
       await sql`INSERT INTO pay.halts (scope, target, halted, reason, source, actor_user_id, version) VALUES ('conversion', 'global', true, 'drill', 'operator', ${USER}, 1)`;
       await expect(
         conv.beforeConversion({
