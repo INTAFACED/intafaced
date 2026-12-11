@@ -8,7 +8,7 @@ import { useRunning } from '../../../../shared/running';
 import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sync';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../../app/location';
-import { useEventListener, useMediaQuery, useWhenSet } from '../../../../shared/outside';
+import { useEventListener, useMediaQuery, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
@@ -202,6 +202,9 @@ export function PerpsFrame(parts: DeskParts) {
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
   const tab = shownTab(pickedIn, layout.id, tabs, desk);
+  const [later, setLater] = useState(false);
+  useTimeout(() => setLater(true), later ? null : 4000);
+  const shownIds = new Set((tabs.find((one) => one.tab === tab)?.panels ?? []).map((panel) => panel.id));
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
@@ -452,7 +455,9 @@ export function PerpsFrame(parts: DeskParts) {
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? desk.panels
+                .filter((panel) => wide || later || shownIds.has(panel.id))
+                .map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
