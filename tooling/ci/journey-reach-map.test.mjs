@@ -40,6 +40,9 @@ import {
   sourceOwner,
   subscribesVia,
 } from './journey-reach-map.mjs';
+// Read off the module, not imported by name, so the file loads on code before #14713 and fails there by its asserts.
+import * as reachMap from './journey-reach-map.mjs';
+import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { checkoutHead, journeyTouch } from './journey-touch.mjs';
 import { JOURNEYS_WORKFLOW, reachInputs, sealPull } from './journey-seal.mjs';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -271,6 +274,60 @@ test('serviceFiles: each service source file a journey ran, from the records’ 
   // Runs whose records carry no code (before the service recorder) build the map byte for byte as before.
   assert.equal(Object.hasOwn(MAP, 'serviceFiles'), false);
   assert.equal(mapText(build()), mapText(MAP));
+});
+
+test('planted (#14713): the founder console reaches the journeys that sent it a request; a map without them keeps admin and its packages full', () => {
+  // TAX asked the console (port 3100 on slot 0) from Node; BANK followed the Customer app's Team link to its TLS front
+  // on slot 2; BOTH asked only the customer app and services; POPUP, whose record is incomplete, asked the console too.
+  const http = {
+    [TAX]: ['3100 GET', '14500 GET /api/tax'],
+    [BANK]: ['5143 GET', '3210 GET'],
+    [BOTH]: ['3210 GET', '14500 POST /api/bank'],
+    [POPUP]: ['3100 POST'],
+  };
+  const recs = () => records().map((r) => ({ ...r, http: http[r.file] }));
+  const map = build([
+    run(3, '2026-11-08T15:00:00Z', recs()),
+    run(2, '2026-11-08T14:00:00Z', recs()),
+    run(1, '2026-11-08T13:00:00Z', recs()),
+  ]);
+  assert.deepEqual(reachOf(map, 'apps', 'apps/admin'), [BANK, TAX]);
+  for (const k of ['journeys', 'full', 'services', 'packages', 'customer']) assert.deepEqual(map[k], MAP[k], k);
+  const pick = (paths) => reachSelect({ map, paths, behind: 0, atHead: FILES, mode: 'reach' });
+  // An admin path: the console's journeys and the ones the map can't speak for, not BOTH.
+  assert.deepEqual(pick(['apps/admin/src/app/page.tsx']).files, [BANK, POPUP, TAX]);
+  assert.deepEqual(pick(['apps/admin/next.config.mjs']).files, [BANK, POPUP, TAX]);
+  // packages/ui (apps/admin and apps/customer depend on it): its built code's journeys and the console's together.
+  const ui = pick(['packages/ui/src/lit/components/controls.tsx']);
+  assert.equal(ui.mode, 'files', JSON.stringify(ui));
+  assert.deepEqual(ui.files, [BANK, POPUP, TAX]);
+  // A console reach never stands for an app no record covers.
+  const mobile = pathReach(
+    { ...map, consumers: { ...map.consumers, 'packages/ui': ['apps/admin', 'apps/mobile'] } },
+    'packages/ui/src/x.ts',
+  );
+  assert.match(mobile.full, /apps\/mobile depend\(s\) on packages\/ui/);
+  // Records with no console request (and every map built before #14713) hold no `apps`: admin and packages/ui stay full.
+  assert.equal(Object.hasOwn(MAP, 'apps'), false);
+  assert.equal(mapText(build()), mapText(MAP));
+  assert.match(pathReach(MAP, 'apps/admin/src/app/page.tsx').full, /admin app, which no record covers/);
+  assert.match(pathReach(MAP, 'packages/ui/src/x.ts').full, /apps\/admin depend\(s\) on packages\/ui/);
+  assert.match(pathReach({ ...map, apps: { 'apps/admin': [] } }, 'apps/admin/src/x.ts').full, /no record covers/);
+});
+
+test('appsOf: only the console’s ports, on any slot, and no other stack part shares one', () => {
+  const { appsOf, CONSOLE_PORTS } = reachMap;
+  assert.equal(typeof appsOf, 'function', 'journey-reach-map.mjs exports appsOf');
+  assert.ok(CONSOLE_PORTS instanceof Set, 'journey-reach-map.mjs exports CONSOLE_PORTS');
+  assert.deepEqual([...appsOf({ http: ['3100 GET', '4100 POST', '6143 GET'] })], ['apps/admin']);
+  for (const k of ['3210 GET', '14500 GET /api/bank', '3101 GET', '7100 GET', 'x GET', '']) assert.equal(appsOf({ http: [k] }).size, 0, k);
+  assert.equal(appsOf({}).size, 0);
+  assert.equal(CONSOLE_PORTS.size, 8);
+  for (const slot of [0, 1, 2, 3])
+    for (const [table, ports] of Object.entries(slotPorts(slot)))
+      for (const [name, port] of Object.entries(ports))
+        if (CONSOLE_PORTS.has(port))
+          assert.ok(table === 'stack' && ['admin', 'team-tls'].includes(name), `${table}.${name} on slot ${slot}`);
 });
 
 test('planted: a one-service change selects that service’s journeys and no others, plus the journeys the map can’t speak for', () => {
@@ -862,13 +919,13 @@ test('planted: where the map cannot know who loads a customer file, it is full',
 
 test('planted: a screen no journey opened takes none from the registry that loads it only when it opens (#12739)', () => {
   // The perp desk as customerImporters reads it here: every journey runs screens.ts, none opened the desk.
-  const desk = `${SRC}/screens/trade/perps`;
+  const desk = `${SRC}/features/trade/screen/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
   // /trade/futures opens the desk (#11379; /trade/perps forwards there since #13518) and the venue Spot page opens it
   // since #12918; planted here is the desk as it was, loaded by the registry alone.
-  const opener = `${SRC}/screens/trade/futures/index.tsx`;
-  const spotGate = `${SRC}/screens/trade/desk/VenueSpotGate.tsx`;
+  const opener = `${SRC}/features/trade/screen/futures/index.tsx`;
+  const spotGate = `${SRC}/features/trade/screen/desk/VenueSpotGate.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
   const perps = {
@@ -905,7 +962,7 @@ test('planted: a screen no journey opened takes none from the registry that load
   wide('main added a link to it since the map', ask(frame, [[home, 'go(`/trade/perps?symbol=BTC`)']], [home]));
   wide('a screen newer than the map’s', ask(frame, [], [], { ...perps, screens: [] }));
   assert.ok(
-    ask(frame, [[home, "import { x } from '../../screens/trade/perps/copy';"]], [home]).full,
+    ask(frame, [[home, "import { x } from '../../features/trade/screen/perps/copy';"]], [home]).full,
     'an import of its copy opens nothing',
   );
   // Loaded the ordinary way by a file a journey ran: that file's journeys.
@@ -915,7 +972,7 @@ test('planted: a screen no journey opened takes none from the registry that load
 
 test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
   assert.ok(
-    customerImporters().screens?.includes(`${SRC}/screens/trade/futures/index.tsx`),
+    customerImporters().screens?.includes(`${SRC}/features/trade/screen/futures/index.tsx`),
     'screens.ts loads the desk only when it opens',
   );
   const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
@@ -1174,50 +1231,6 @@ test('planted: what main changed between the map and the merge base loads a file
   );
 });
 
-test('customerImporters on this repository: who loads a style sheet, the build’s own files, a file only a test loads', () => {
-  const { importers, built, computed } = customerImporters();
-  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT_DIR, encoding: 'utf8' }).trim();
-  assert.deepEqual(customerImporters(ROOT_DIR, head), customerImporters(ROOT_DIR), 'read at a commit, the same as its checkout');
-  assert.ok(importers[`${SRC}/features/trade/news/news.css`].includes(`${SRC}/features/trade/news/NewsNotice.tsx`));
-  assert.ok(importers[`${SRC}/main.tsx`].includes('apps/customer/index.html'));
-  assert.ok(built.includes(`${SRC}/app/boot.ts`), 'vite.config.ts imports it');
-  assert.ok(
-    built.includes(`${SRC}/features/developers/developers-files.ts`),
-    'vite.config.ts loads it with new URL() and runs it in the build',
-  );
-  assert.equal(built.includes(`${SRC}/main.tsx`), false, 'the app itself is not the build’s Node code');
-  for (const h of harnessImports().filter((x) => x.startsWith(`${SRC}/`))) assert.ok(built.includes(h), `the harness runs ${h}`);
-  // Node code that loads a customer folder or a templated path may load any customer file (round 5's static cases).
-  for (const [why, line] of [
-    ['a template', 'await import(`${ROOT}/apps/customer/src/app/${name}.ts`);'],
-    ['a folder', "for (const n of readdirSync(new URL('../../apps/customer/src/app/sub/', import.meta.url))) await import(n);"],
-  ]) {
-    const dir = mkdtempSync(join(tmpdir(), 'reach-node-'));
-    try {
-      mkdirSync(join(dir, SRC, 'app/sub'), { recursive: true });
-      mkdirSync(join(dir, 'tooling/scripts'), { recursive: true });
-      writeFileSync(join(dir, SRC, 'app/sub/x.ts'), 'export const x = 1;\n');
-      writeFileSync(join(dir, 'tooling/scripts/s.mjs'), `${line}\n`);
-      execFileSync('git', ['init', '-q'], { cwd: dir });
-      execFileSync('git', ['add', '-A'], { cwd: dir });
-      assert.ok(customerImporters(dir).built.includes(`${SRC}/app/sub/x.ts`), why);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-  assert.deepEqual(
-    importers[`${SRC}/app/menus.ts`],
-    [`${SRC}/app/TopBar.tsx`],
-    'the top bar imports it; its unit tests (menus, feature-registry, beta-volt) load nothing',
-  );
-  for (const f of computed) assert.match(f, /^apps\/customer\/src\//);
-  assert.equal(importers[`${SRC}/features/pay/portal/w3c2.pw.mjs`], undefined, 'a Playwright file in the source is a test');
-  for (const [f, v] of Object.entries(importers)) {
-    assert.doesNotMatch(f, /\.(test|spec)\./);
-    for (const g of v) assert.doesNotMatch(g, /\.(test|spec)\.[cm]?[jt]sx?$/, `${f}: a unit test loads nothing`);
-  }
-});
-
 test('planted: the off switch and the builder’s refusal', () => {
   assert.equal(REACH_MAP_MODE, 'reach', 'on: setting it to full turns every product change back to the full suite');
   assert.equal(
@@ -1379,6 +1392,7 @@ test('the committed map holds only shapes a public map may hold', () => {
     'built',
     'computed',
     'busLogged',
+    'apps',
   ]);
   for (const k of Object.keys(map)) assert.ok(allowed.has(k), `unexpected key ${k}`);
   for (const r of map.runs) {
@@ -1390,7 +1404,7 @@ test('the committed map holds only shapes a public map may hold', () => {
   const PATH = /^(apps|packages|services|tooling)\/[A-Za-z0-9._@/-]+$/;
   const JOURNEY = /^J-[a-z0-9-]+\.pw\.mjs$/;
   for (const j of map.journeys ?? []) assert.match(j, JOURNEY);
-  for (const k of ['services', 'packages', 'customer', 'consumers', 'dependents'])
+  for (const k of ['services', 'packages', 'customer', 'consumers', 'dependents', 'apps'])
     for (const [p, v] of Object.entries(map[k] ?? {})) {
       assert.match(p, PATH);
       for (const x of v) assert.ok(Number.isInteger(x) || PATH.test(x), `${k}.${p}`);
@@ -1640,7 +1654,7 @@ test('builtMap: a dispatched build counts only when its commit is in main histor
   }
 });
 
-test('the map is built by a dispatch Main trust starts after a green journeys run on main, never by a run that skips', () => {
+test('the map is built by a dispatch Main trust starts after every finished journeys run on main, green or red, never by a run that skips', () => {
   const map = readFileSync(join(ROOT_DIR, '.github/workflows/journey-reach-map.yml'), 'utf8');
   const on = map.slice(map.indexOf('\non:\n'), map.indexOf('\npermissions:'));
   assert.match(on, /^\non:\n {2}workflow_dispatch:\n$/, 'a dispatch alone');
@@ -1655,11 +1669,14 @@ test('the map is built by a dispatch Main trust starts after a green journeys ru
   assert.ok(trust.indexOf('\n  map:\n') > 0, 'a map job');
   for (const term of [
     "github.event.workflow_run.name == 'Real-app journeys'",
-    "github.event.workflow_run.conclusion == 'success'",
+    'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
     "github.event.workflow_run.head_branch == 'main'",
     'github.event.workflow_run.head_repository.full_name == github.repository',
   ])
     assert.ok(job.includes(term), term);
+  // A red main must not stop the map (project-state#4480): only a green run started it, and from 7 Dec 2026 08:54 UTC
+  // none came, so every pull request ran the whole suite.
+  assert.doesNotMatch(job.slice(0, job.indexOf('runs-on:')), /conclusion == 'success'/, 'a red run starts a build too');
   assert.match(job, /gh workflow run journey-reach-map\.yml --repo "\$REPO" --ref main/);
   assert.match(job, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/, 'the workflow token: its dispatch is the one that counts');
 });

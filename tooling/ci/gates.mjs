@@ -45,6 +45,7 @@ import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 const ROOT = process.cwd();
 const CI_DIR = join(ROOT, 'tooling', 'ci');
@@ -258,7 +259,7 @@ export const GATES = [
     doctrine: '§14',
     why:
       'every service a compose file runs starts tracing: a Node entry calls startTelemetry and registerProcessHooks, ' +
-      'the Java gateway loads the OpenTelemetry agent. svc-mining-pool ran with no tracer and svc-fix with none at all, ' +
+      'a Java service loads the OpenTelemetry agent. svc-mining-pool ran with no tracer, ' +
       'and only a report-only script ever said so.',
   },
   {
@@ -336,12 +337,16 @@ export const NOT_GATES = {
   'menu-reach.mjs':
     "which journey steps showed a screen no link path reaches from the front page or Home on the hosted beta's build, from a journeys run's crawl record (menu-reach.pw.mjs) and recorded screens, for project-state's count. Not a doctrine gate: it judges nothing and needs a run's report; real-app-journeys.yml runs it with its tests, menu-reach.test.mjs.",
   'gates.mjs': 'this runner — it is the list, so it cannot be an entry in itself.',
+  'test-delta.mjs':
+    "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':
     "not a gate: reads how long the newest pull request Real-app journeys runs took per attempt and how evenly their shards ended, against ask #3676 row 8's bars, by hand from GitHub's API (project-state#4415). It judges no change. Its tests are journey-run-times.test.mjs.",
   'brief-cases.mjs':
     "not a gate: scores the CI review's and the proof reader's briefs on the real cases beside them, by hand, on the signed-in reviewer CLI (project-state#2847: nothing runs on every push). Its tests are brief-cases.test.mjs.",
   'architecture-map.mjs':
     "not a gate: writes docs/ARCHITECTURE.md's count block (`node tooling/ci/architecture-map.mjs`). Its gate repeated architecture-map.test.mjs, whose first case fails when the committed doc is stale or a table drifted, and tooling-tests runs that on every PR.",
+  'service-names.mjs':
+    "not a gate of its own: service-names.test.mjs's first case fails when code names an svc-* with no folder in services/ or crates/ and no module in the registry (#14332), and tooling-tests runs that on every PR. A gate here would run the same scan twice.",
   'custody-layer-check.mjs':
     'not a gate on its own: check 4 of custody-scan.mjs (the custody switch, OWNER 226), imported and run by it, so the `custody` gate runs it. A separate module so its plants can run in a sandbox copy without touching the tree.',
   'api-budget.mjs':
@@ -378,10 +383,14 @@ export const NOT_GATES = {
     'runs from main-bisect.yml, started by Main trust when a main run has failed twice: walks the commits since the last green and comments the first one where the failing test files fail. Needs a token, a red run and the test infrastructure, so a laptop verify has no input. bisect-main.test.mjs runs the search on fixtures.',
   'test-shards.mjs':
     'splits the test suite into the shards of the Tests job (SHARD_COUNT in ci-affected.mjs) on a run-everything change. Not a doctrine gate: it prints package lists for turbo and asserts nothing about the code. test-shards.test.mjs proves every package with a test script runs exactly once (whole in one shard, or as each of its SPLIT pieces once), fails on a dropped, repeated or lost piece.',
+  'test-seconds.mjs':
+    "not a gate: writes tooling/ci/test-seconds.json, each package's measured test seconds from main's ci.yml Tests job logs, which test-shards.mjs packs the shards and splits the slow packages by (#14466), and tooling/ci/test-file-seconds.json, each split package's measured file times, which tooling/vitest/timed-shard.mjs packs its pieces by (#14586). Needs a GitHub token and main's runs, so a laptop verify has no input; it is run by hand and its file reviewed in a pull request. Its tests are test-seconds.test.mjs.",
   'main-trust.mjs':
     'runs from main-trust.yml after a CI run on main finishes: re-runs a red run once, opens red / flaky issues, publishes the last-green branch. Needs a GitHub token and a finished run, so a laptop verify has no input. main-trust.test.mjs checks the decision table and parser.',
   'journeys-revert.mjs':
     'runs from main-trust.yml (trigger) and main-bisect.yml (find, open): when a journey step that passed on main fails outright (or a step new to main fails outright on its first run, in a journey file changed since the run before), it finds the one pull request that broke it (the commits whose files reach the failing journeys, proven by the probe) and opens its revert with squash auto-merge through the normal seal, never more than one per red and never a revert of a revert; after each journeys run on main (spent) it closes an open revert whose failing steps passed outright with the culprit still in. Needs a token, a red run and the factory App key, so a laptop verify has no input. journeys-revert.test.mjs checks the break rule, the narrowing and the refusals.',
+  'journeys-next.mjs':
+    "runs from main-trust.yml's post-merge job after a Real-app journeys run on main ends red: with no other main run queued or going and none newer ended, it starts one full run on main by hand, at most once per head, so a red main never waits for the next merge to be run again. Needs a token and a finished run, so a laptop verify has no input. journeys-next.test.mjs checks the decision and the one dispatch.",
   'journeys-revert-probe.mjs':
     'runs from main-bisect.yml when commits can reach the failing journeys: with at most 16 candidates, each one is probed at once on its own runner and fresh local test stack (journeys-revert-probe.sh) and `decide` names the oldest commit of the failing run that ends at the red one; past 16, one runner runs the binary search. Needs the stack, so a laptop verify has no input. journeys-revert-probe.test.mjs checks the search and the report reading.',
   'journeys-revive.mjs':
@@ -400,6 +409,10 @@ export const NOT_GATES = {
     'PR-only guard: needs the PR diff against origin/main and, when it changes REVIEW.md or READ.md, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rule it is judged by. It refuses a change to either brief without brief-cases.mjs’s old and new `Brief-score:` lines in the body (project-state#2972). Its tests are brief-score-guard.test.mjs.',
   'journey-list-guard.mjs':
     'PR-only guard: needs the PR’s docs/roadmap/journeys.json against that of the main its checkout was built on (its merge base with origin/main, so main moving on after GitHub made the merge is not read as a drop) and, when something is dropped, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rules it is judged by. It refuses a journey or step on main dropped from journeys.json or its live count without a `Journey-retired: J-bank-13 #2 (OWNER <n>)` body line, and a step slice id not in docs/roadmap/slices.json (OWNER 1; intafaced #7438). Its tests are journey-list-guard.test.mjs.',
+  'test-snap.mjs':
+    'not a scan: it deletes the test files the 90-day rule frees (test-catches.mjs free) and the code only they reached, run by hand or by the monthly snap to make a pull request (project-state#4594); it judges no change. CI judges its output like any other diff. Its tests are test-snap.test.mjs.',
+  'test-catches.mjs':
+    "not a scan: it writes tooling/ci/test-catches.json, each test file's last catch in 90 days read from GitHub (project-state row d76, the 90-day rule), run by hand before a pull request that cuts tests; it needs a GitHub sign-in and thousands of reads, so neither verify nor CI runs it. test-diff-guard.mjs check 8 reads the list it writes. Its tests are test-catches.test.mjs.",
   'test-diff-guard.mjs':
     'PR-only guard: needs the PR diff against origin/main and the PR body, so a laptop verify has no input. CI runs main’s copy of it from the `gates` job, so a PR cannot loosen the rules it is judged by. A test deleted or loosened after it failed on an earlier head of the PR fails with no line that clears it. It covers unit tests, the browser harnesses and look sweeps (`*.pw.mjs`; a changed journey step file `J-*.pw.mjs` on a pull request the test judge runs for is the judge’s, `judged-paths.mjs` leftToJudge). test-diff-guard.test.mjs checks the matcher.',
   'look-drift.mjs':
@@ -424,6 +437,8 @@ export const NOT_GATES = {
     "merge-seal step: for a gate-file or Customer-room change, needs the `CI review` job (ci-review.yml, a pull_request_target run of the default branch's copy) to have passed its `Verdict` step on the PR's exact head, read from the Actions API; a FAIL on that head stands, and no comment or status counts. Needs a GitHub token and a head sha, so a laptop verify cannot run it; review-marker.test.mjs and ci-review.test.mjs check the verdict reader and which changes need the review.",
   'ci-jobs-seal.mjs':
     'merge-seal step: CI’s jobs on the pull request’s exact head (ci.yml’s Affected tests, Doctrine gates, Format, Typecheck & build, every Tests shard, Rust and the Look gate when the change needs them, and any other job that ran red), read through the Actions API, held to `sealNeeded` with the default branch classifying the changed files (`classify`). It fails when main changed a lint rule, a ceiling, the gate list or a script a gate runs (`watchedRules`, read from this list and ci.yml’s “rules from main” steps; main’s history read through git) after CI’s run on the head took main’s rules, so a change green before a new rule merges only once CI has judged it by that rule (project-state#3326). It runs in merge-seal.yml on pull_request_target, so the seal is the default branch’s whatever a pull request changes (R3 C3 piece 2). Needs a GitHub token and a head, so a laptop verify has no input; `ci-jobs-seal.test.mjs` holds its planted cases.',
+  'year-ahead-issue.mjs':
+    'not a gate: keeps the one bug issue for a red run of the nightly year-ahead tests (.github/workflows/year-ahead.yml, #14664), naming each failing test and the date it depends on; it checks no change. Its tests are year-ahead-issue.test.mjs.',
   'hl-venue-daily.mjs':
     'not a gate: lists the venue files the daily Hyperliquid run takes live on main (.github/workflows/hl-venue-daily.yml); it checks no change. Its tests are hl-venue-daily.test.mjs.',
   'open-flaky.mjs':
@@ -469,6 +484,8 @@ export const NOT_GATES = {
     'a library, not a scan: the one list of the paths the test judge rules on (`JUDGE_PATHS`, `judgedFile`), with no imports, that test-judge.mjs (which changes need its verdict) and test-diff-guard.mjs (which changes it leaves to the judge) both import, so the two cannot disagree; its `leftToJudge` is the one rule for which changes the guard leaves to the judge (the CI review’s test part).',
   'test-typecheck.mjs':
     'runs under the turbo `typecheck` task, not here. Every package script is now `node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs`, because type-checking a test file needs the workspace deps BUILT for their `.d.ts` — which `typecheck` already declares via `dependsOn: ["^build"]` and which a doctrine gate, by design, cannot: gates run first and take ~2s, before any build exists. Wiring it there would either make the fast pre-flight slow or make it wrong. So `pnpm typecheck`, `pnpm verify` and CI all run it, in parallel and turbo-cached (the script is a globalDependency, so editing the pinned list busts that cache). It is a ratchet in the same shape as the since-deleted fabricated-money-scan: 70 pre-existing test type errors frozen by exact text AND count, a new one is red, and a FIXED one is red too until its row is deleted — so the list can only shrink. Run it repo-wide by hand with `node tooling/ci/test-typecheck.mjs --all`.',
+  'main-base.mjs':
+    "the base commit a push to main diffs against (main's newest green CI run), for ci.yml's Affected tests job. NOT a GATES entry: it reads main's runs and judges nothing; its tests run with the tooling tests.",
   'base-failures.mjs':
     "not a gate: the Tests job's own verdict on a pull request whose unit tests failed (ci.yml, `Failures main already has`): a failure main's run recorded the same way on the pull request's base, or on the nearest commit before it with a finished record, doesn't hold it, a protected test never is excused, and main's own runs stay red. It reads that job's results, so it runs there, not here. Its tests are base-failures.test.mjs.",
   'test-results-reporter.mjs':
@@ -547,6 +564,36 @@ export function gateAnnotation(gate) {
   return `::error title=${esc(gate.id).replaceAll(':', '%3A').replaceAll(',', '%2C')}::Doctrine gate ${esc(gate.id)} failed: ${esc(gate.doctrine)}`;
 }
 
+/**
+ * Gates that run with nothing beside them. `tooling-tests` runs first: it keeps the runner's cores busy itself, four
+ * files at once, and gates beside it only slowed it (#14751: 220 → 244 and 267 s). `money-property-mutation` runs last:
+ * it rewrites packages/ledger-client/src/money.ts in the checkout while it runs, and a gate reading the tree beside it
+ * (brand, secrets, fabricated-money, dead-code…) could read a mutant. Every other gate only reads the checkout (a gate
+ * writes into it only behind `--write`, which `pnpm gates` never passes; the rest write in their own temporary folders),
+ * so they run GATES_AT_ONCE at a time between the two: one at a time they took 44 s on main's run 48112037674.
+ */
+export const GATES_FIRST = new Set(['tooling-tests']);
+export const GATES_LAST = new Set(['money-property-mutation']);
+/** How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
+export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
+
+/** Every gate, run as GATES_FIRST, GATES_LAST and GATES_AT_ONCE say; the results in the list's order. */
+export async function runGates(gates, run = runGate, atOnce = GATES_AT_ONCE) {
+  const results = Array.from({ length: gates.length });
+  const at = (pick) => gates.flatMap((g, i) => (pick(g) ? [i] : []));
+  const queue = (list) => async () => {
+    while (list.length) {
+      const i = list.shift();
+      results[i] = await run(gates[i]);
+    }
+  };
+  const middle = queue(at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id)));
+  await queue(at((g) => GATES_FIRST.has(g.id)))();
+  await Promise.all(Array.from({ length: atOnce }, middle));
+  await queue(at((g) => GATES_LAST.has(g.id)))();
+  return results;
+}
+
 // ── Run ────────────────────────────────────────────────────────────────────
 /**
  * Guarded so this file can be IMPORTED as data without the import running 32
@@ -618,15 +665,12 @@ async function main() {
 
   const failed = [];
   const advisoryNoise = [];
-  let totalMs = 0;
+  const started = Date.now();
 
-  // One gate at a time.
-  const results = [];
-  for (const gate of gates) results.push(await runGate(gate));
+  const results = await runGates(gates);
 
   for (const [i, gate] of gates.entries()) {
     const { ok, output, ms } = results[i];
-    totalMs += ms;
 
     // Every gate is run. None is skipped because an earlier one failed — you
     // should see every broken gate in one run, not discover them one push apart.
@@ -670,5 +714,5 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${totalMs}ms total\n`);
+  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${Date.now() - started}ms\n`);
 }

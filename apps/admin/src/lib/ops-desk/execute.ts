@@ -127,7 +127,7 @@ interface VenueCostAnswer {
   readonly version: number;
 }
 
-export function readVenueCostAnswer(raw: unknown): VenueCostAnswer | null {
+function readVenueCostAnswer(raw: unknown): VenueCostAnswer | null {
   if (!isRecord(raw)) return null;
   const { key, period, category, amount, asset, version } = raw;
   return typeof key === 'string' &&

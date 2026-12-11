@@ -32,15 +32,15 @@
   margin: 0;
 }
 .quant-history-body h3 {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
+  font-size: 1.2143rem;
+  line-height: 1.5714rem;
   font-weight: 600;
 }
 .quant-history-body h4 {
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  font-size: 0.9286rem;
+  line-height: 1.4286rem;
   font-weight: 400;
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .quant-history-header,
 .quant-history-identity,
@@ -50,8 +50,8 @@
   gap: var(--if-space-2);
 }
 .quant-history-reference {
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
   overflow-wrap: anywhere;
 }
 .quant-history-windows {
@@ -63,7 +63,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--if-space-1);
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   padding-top: var(--if-space-3);
   min-width: 0;
 }
@@ -71,7 +71,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--if-space-3);
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   padding-top: var(--if-space-3);
 }
 .quant-history-activity > section {
@@ -104,20 +104,20 @@
   overflow-wrap: anywhere;
 }
 .quant-history-limits {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .quant-history-evidence {
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
 }
 .quant-history-evidence summary {
   min-height: 44px;
   padding: var(--if-space-3) 0;
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
   cursor: pointer;
 }
 .quant-history-evidence summary:focus-visible,
 .quant-catalogue summary:focus-visible {
-  outline: 2px solid var(--if-focus);
+  outline: 2px solid var(--lit-focus);
   outline-offset: 3px;
 }
 .quant-history-evidence > section {
@@ -155,17 +155,17 @@
   gap: var(--if-space-4);
 }
 .quant-catalogue {
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   margin-bottom: var(--if-space-4);
 }
 .quant-catalogue summary {
   min-height: 44px;
   padding: var(--if-space-3) 0;
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
   cursor: pointer;
 }
 .quant-latest-failure {
-  border-left: 2px solid var(--if-lime);
+  border-inline-start: 0.1429rem solid var(--lit-text-1);
   padding-left: var(--if-space-3);
   display: flex;
   flex-direction: column;

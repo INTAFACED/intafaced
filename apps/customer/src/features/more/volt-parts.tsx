@@ -9,7 +9,9 @@ import { FailureNote } from '../../shared/failure-note';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { uiCopy } from '../../shared/ui-copy';
-import { t as copyText } from './copy';
+import { voltPartsCopy } from './volt-parts-copy';
+
+const copyText = voltPartsCopy.t;
 
 export { FailureNote };
 
@@ -61,17 +63,28 @@ export function KitRead<T>({
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
   return (
     <section {...rest}>
-      {title ? <h2>{title}</h2> : null}
+      {title ? <h2 className="lt-heading">{title}</h2> : null}
       {children}
     </section>
   );
 }
 
 /** A table in a region of its own, named, that scrolls by keyboard when it is wider than the room. */
-export function ScrollTable({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
+export function ScrollTable({
+  label,
+  headers,
+  stack,
+  children,
+}: {
+  label: string;
+  headers: readonly ReactNode[];
+  /** Too many columns for its panel: each row stacks as labelled fields (every cell carries `data-label`). */
+  stack?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div role="region" aria-label={label} tabIndex={0}>
-      <table className="lt-table">
+      <table className="lt-table" data-stack={stack ? 'always' : undefined}>
         <thead>
           <tr>
             {headers.map((head, index) => (
@@ -103,21 +116,21 @@ export function KitLimit({
   return (
     <div className="lt-stack">
       <small className="lt-hint">
-        {copyText('common.showing')}
+        {copyText('showing')}
         {count}
-        {copyText('common.requested.limit')}
+        {copyText('requestedLimit')}
         {limit}
-        {copyText('common.this.service.publishes.no.continuation.cursor')}
+        {copyText('atATime')}
       </small>
       {count >= limit && limit < cap ? (
         <Button tone="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          {copyText('common.load.a.larger.window')}
+          {copyText('showMore')}
         </Button>
       ) : count >= cap ? (
         <small className="lt-hint">
-          {copyText('common.the.published.limit.is')}
+          {copyText('publishedLimit')}
           {cap}
-          {copyText('common.older.rows.cannot.be.requested.here')}
+          {copyText('olderRows')}
         </small>
       ) : null}
     </div>

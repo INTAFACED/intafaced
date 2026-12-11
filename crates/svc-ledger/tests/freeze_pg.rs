@@ -28,15 +28,13 @@ use svc_ledger::clock::{self, SKEW_BOUND_UNSET, WRITES_BLOCKED_CLOCK_SKEW, syste
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, Command, FreezeRelay, MemoryBus, SUBJECT};
-use svc_ledger::migrate::FILES;
 use svc_ledger::status::{self, FreezeState, read_freeze};
 
 const CHECKER: &str = "22222222-2222-4222-8222-222222222222";
 const APPROVER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

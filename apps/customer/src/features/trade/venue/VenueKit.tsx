@@ -29,7 +29,7 @@ import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
-import { useDeskView } from '../../../screens/trade/futures/desk-view';
+import { useDeskView } from '../screen/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
@@ -619,7 +619,7 @@ export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<Venue
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
+ * The new perp desk's look for a venue table (features/trade/screen/perps): the person arranges it (columns, sort, filters:
  * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {
@@ -897,6 +897,7 @@ export function OrdersTable({
   select,
   desk,
   hidden: hiddenProp,
+  read,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -913,18 +914,27 @@ export function OrdersTable({
   /** The new perp desk's look. */
   desk?: DeskTableLook;
   hidden?: boolean;
+  /**
+   * The open-orders read's last failure and the venue's name: shown in the venue's words, and a failed read with no
+   * answer kept is never drawn as "No open orders".
+   */
+  read?: { failure: { message: string; code?: string } | null; venueName: string };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const rows = finished ?? orders?.value ?? [];
+  const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
       <TestMark test={test} />
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
       {rows.length === 0 ? (
-        (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        failure && !orders ? null : (
+          (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        )
       ) : (
         <Table
           caption={finished ? t('Finished orders') : t('Open orders')}

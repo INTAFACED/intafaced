@@ -10,12 +10,12 @@ import type { Market } from './types.js';
  * Trade does not swallow the refuse as a fill.
  */
 
-export const MARKET_REDUCE_ONLY = 'market_reduce_only' as const;
+const MARKET_REDUCE_ONLY = 'market_reduce_only' as const;
 
 const MARKET_REDUCE_ONLY_MESSAGE =
   'market is reduce-only — submits that would open or increase are refused; trade does not swallow this as a fill';
 
-export function matchingMarketReduceOnlyRefuse(
+function matchingMarketReduceOnlyRefuse(
   rejected: { readonly code: string; readonly message?: string } | null | undefined,
 ): TradeError | null {
   if (rejected?.code !== MARKET_REDUCE_ONLY) return null;
@@ -25,7 +25,7 @@ export function matchingMarketReduceOnlyRefuse(
   );
 }
 
-export function matchingSubmitMarketReduceOnlyRefuse(
+function matchingSubmitMarketReduceOnlyRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;

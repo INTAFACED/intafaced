@@ -14,10 +14,10 @@
  *
  * All amounts are scaled bigint (ledger-client SCALE); decimal strings only at the edge.
  */
-import { formatAmount, parseAmount, SCALE, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, SCALE, type Amount } from '@intafaced/ledger-client';
 
 export const LIQUIDATION_FEE_UNSET = 'fee_unset' as const;
-export const LIQUIDATION_FEE_FRACTION_INVALID = 'trade.liquidation_fee_fraction_invalid' as const;
+const LIQUIDATION_FEE_FRACTION_INVALID = 'trade.liquidation_fee_fraction_invalid' as const;
 export const LIQUIDATION_FEE_LEDGER_JOB_PENDING = 'ledger_job_pending' as const;
 
 /** Our own terms, in plain words, for the statement and the desk. */
@@ -32,7 +32,7 @@ export type FeeFractionResult =
  * Parse the owner fee fraction (`TRADE_FUTURES_LIQUIDATION_FEE_FRACTION`, a decimal string in [0, 1]).
  * Blank is `null` (fee unset). A malformed or out-of-range value refuses with a typed code; it is never clamped.
  */
-export function parseLiquidationFeeFraction(raw: string | undefined | null): FeeFractionResult {
+function parseLiquidationFeeFraction(raw: string | undefined | null): FeeFractionResult {
   const trimmed = (raw ?? '').trim();
   if (trimmed === '') return { ok: true, fraction: null };
   if (!/^\d+(\.\d+)?$/.test(trimmed)) {
@@ -71,7 +71,7 @@ export type LiquidationFeePlan =
     };
 
 /** Fee idempotency key: a business key bound to the rung, so a replay reuses it. */
-export function liquidationFeeKey(rungId: string): string {
+function liquidationFeeKey(rungId: string): string {
   if (rungId.trim() === '') throw new Error('liquidation fee key needs a rung id');
   return `${rungId}:fee`;
 }
@@ -91,25 +91,8 @@ export function planLiquidationFee(input: PlanLiquidationFeeInput): LiquidationF
   };
 }
 
-/** Wire form for the desk and the customer statement: decimal strings, the reason, and the explanation. */
-export function presentLiquidationFeePlan(plan: LiquidationFeePlan): {
-  fee: string;
-  feeState: string;
-  charged: false;
-  chargeReason: string;
-  explanation: string;
-} {
-  return {
-    fee: formatAmount(plan.fee),
-    feeState: plan.state,
-    charged: false,
-    chargeReason: plan.state === LIQUIDATION_FEE_UNSET ? LIQUIDATION_FEE_UNSET : plan.chargeState,
-    explanation: LIQUIDATION_FEE_EXPLANATION,
-  };
-}
-
 /** Typed boot refusal for a malformed owner fee fraction. */
-export class LiquidationFeeConfigError extends Error {
+class LiquidationFeeConfigError extends Error {
   readonly code = LIQUIDATION_FEE_FRACTION_INVALID;
   constructor(message: string) {
     super(`${LIQUIDATION_FEE_FRACTION_INVALID}: ${message}`);
@@ -117,7 +100,7 @@ export class LiquidationFeeConfigError extends Error {
   }
 }
 
-export const LIQUIDATION_FEE_FRACTION_ENV = 'TRADE_FUTURES_LIQUIDATION_FEE_FRACTION' as const;
+const LIQUIDATION_FEE_FRACTION_ENV = 'TRADE_FUTURES_LIQUIDATION_FEE_FRACTION' as const;
 
 /**
  * Boot loader for the owner fee fraction. Unset or blank is `null` (fee unset: nothing is charged and the

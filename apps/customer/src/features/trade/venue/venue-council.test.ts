@@ -3,8 +3,7 @@ import { preparedStep, type KeptSignature, type PreparedAnswer } from '../venue-
 import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
-import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
-import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
+import * as spotGate from '../screen/desk/VenueSpotGate';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
 /** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
@@ -179,10 +178,5 @@ describe('honest venue words', () => {
     expect(t('Builder fee owner blank')).toMatch(/owner value that is blank/);
     expect(builderApprovalLine(true, null)).toBe('Not known');
     expect(builderApprovalLine(true, true)).toBe('Builder approved');
-  });
-
-  it('labels the venue’s lot size as the lot size', () => {
-    const f = futuresVenueCopy.forLocale('en').t;
-    expect(f('Lot size')).toBe('Lot size');
   });
 });

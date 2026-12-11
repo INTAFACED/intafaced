@@ -49,6 +49,7 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
     '.github/workflows/ci.yml',
     'tooling/ci/ci-affected.mjs',
     'tooling/ci/test-shards.mjs',
+    'tooling/ci/test-seconds.json',
     'tooling/ci/cross-package-reads.mjs',
     'tooling/ci/test-read-edges.json',
     'tooling/ci/test-typecheck.mjs',

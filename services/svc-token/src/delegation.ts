@@ -9,7 +9,7 @@ import { TokenError } from './token-service.js';
  * own delegate. The read is a null delegatee with that blocker, not a weight.
  */
 
-export const DELEGATION_UNAVAILABLE = 'token.delegation_unavailable' as const;
+const DELEGATION_UNAVAILABLE = 'token.delegation_unavailable' as const;
 export const DELEGATION_BLOCKER = 'no_chain_service' as const;
 
 /** Member ids only. A chain address is not a delegation this service can store. */

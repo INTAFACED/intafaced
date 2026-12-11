@@ -9,13 +9,13 @@ import type { P2P_MODERATION } from '@intafaced/contracts/p2p-procedures';
  * `ok: true`. Named ids are `configured` + `p2p.moderation_unprobed`.
  * An empty list is `absent` + `p2p.moderation_unreachable`.
  */
-export const P2P_MODERATION_UNREACHABLE = 'p2p.moderation_unreachable' as const;
+const P2P_MODERATION_UNREACHABLE = 'p2p.moderation_unreachable' as const;
 export const P2P_MODERATION_UNPROBED = 'p2p.moderation_unprobed' as const;
 
 /** The shape is the record's (`P2P_MODERATION`), which health, a dispute and the backlog answer with. */
 export type ModerationHonesty = z.infer<typeof P2P_MODERATION>;
 
-export function moderationHonesty(configured: boolean): ModerationHonesty {
+function moderationHonesty(configured: boolean): ModerationHonesty {
   if (!configured) {
     return { status: 'absent', code: P2P_MODERATION_UNREACHABLE };
   }

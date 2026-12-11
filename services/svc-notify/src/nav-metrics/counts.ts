@@ -30,23 +30,6 @@ export function windowDays(now: Date, days: number): { from: string; to: string 
   return { from: utcDay(start), to: utcDay(now) };
 }
 
-export class MemoryNavMetricStore implements NavMetricStore {
-  private readonly counts = new Map<string, number>();
-
-  async count(kind: NavMetricKind, at: Date): Promise<void> {
-    const key = `${kind}:${utcDay(at)}`;
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-  }
-
-  async read(kind: NavMetricKind, from: string, to: string): Promise<NavMetricDay[]> {
-    return [...this.counts]
-      .filter(([key]) => key.startsWith(`${kind}:`))
-      .map(([key, count]) => ({ day: key.slice(kind.length + 1), count }))
-      .filter((row) => row.day >= from && row.day <= to)
-      .sort((a, b) => a.day.localeCompare(b.day));
-  }
-}
-
 /** On notify.nav_metric_counts (0036_notify_nav_metric_counts.sql). */
 export class SqlNavMetricStore implements NavMetricStore {
   constructor(private readonly sql: Sql) {}

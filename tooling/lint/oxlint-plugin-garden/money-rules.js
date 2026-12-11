@@ -109,7 +109,7 @@ const SCOPES = [
     where: 'a money folder (data/, the desk, the Options room)',
     kinds: (rel) =>
       (rel.startsWith('data/') && !rel.split('/').some((d) => d.startsWith('__')) && !/chart|sparkline/iu.test(rel.split('/').pop())) ||
-      /^screens\/trade\/(desk|options)\/[^/]+$/u.test(rel)
+      /^features\/trade\/screen\/(desk|options)\/[^/]+$/u.test(rel)
         ? FOLDER_KINDS
         : null,
   },

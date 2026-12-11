@@ -178,6 +178,22 @@ describe('deposit network picker', () => {
     expect(host.textContent).toContain('No networks are published for BTC.');
   });
 
+  it('marks each switched-off network option data-halted, and no open one (J-wallet-01-custodial reads the mark)', async () => {
+    const withOff = {
+      status: 'ready',
+      data: {
+        assets: catalogue.assets,
+        halted: [{ assetId: 'USDT', networkId: 'base', label: 'Base', haltNote: null, blockedBy: 'registry', assetState: 'halted' }],
+      },
+    };
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={withOff as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    const options = [...host.querySelector('select')!.options];
+    expect(options.filter((o) => o.dataset.halted === 'true').map((o) => o.value)).toEqual(['base']);
+    expect(options.filter((o) => o.value && o.dataset.halted === undefined).map((o) => o.value)).toEqual(['ethereum', 'tron']);
+  });
+
   it('with custody unset keeps the old blocker reason and offers no retry; a failed read offers one', async () => {
     await mount(
       <DepositNetworkPicker asset="USDT" catalogue={unset as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,

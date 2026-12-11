@@ -7,9 +7,7 @@ import {
   boundOf,
   findByName,
   isBadBound,
-  listSymbols,
   orderRows,
-  orderedColumns,
   resultsCsv,
   resultsFileName,
   screen,
@@ -142,24 +140,6 @@ describe('export', () => {
     ]);
     expect(resultsFileName('My Momentum!')).toBe('screen-my-momentum.csv');
     expect(resultsFileName(null)).toBe('screen-results.csv');
-  });
-  it('orders picked columns as the table draws them', () => {
-    expect(orderedColumns(['low', 'last', 'change'])).toEqual(['last', 'change', 'low']);
-  });
-  it('reads a watchlist in section order', () => {
-    const lists = [
-      {
-        id: 'main',
-        name: 'Watchlist',
-        flag: null,
-        sections: [
-          { id: 'a', title: 'A', collapsed: false, symbols: ['ETH/USDT'] },
-          { id: 'b', title: 'B', collapsed: false, symbols: ['BTC/USDT'] },
-        ],
-      },
-    ];
-    expect(listSymbols(lists, 'main')).toEqual(['ETH/USDT', 'BTC/USDT']);
-    expect(listSymbols(lists, 'gone')).toBeNull();
   });
 });
 

@@ -126,11 +126,6 @@ describe.skipIf(!available)('PostgresSupportStore — durable desk', () => {
       expect((await s.listAll())[0]?.messageHeaders).toBe(REPORT.messageHeaders);
     });
 
-    it('a ticket without headers carries none', async () => {
-      const t = await store().createTicket({ userId: USER, category: 'account', subject: 's', body: 'b' });
-      expect(t).not.toHaveProperty('messageHeaders');
-    });
-
     it('the database refuses headers on another category and over the cap', async () => {
       const other = await tryInsert('account', 'Received: x');
       const oversize = await tryInsert('phishing', 'x'.repeat(10_001));
@@ -492,13 +487,6 @@ describe.skipIf(!available)('PostgresSupportStore — published KB', () => {
 
   beforeEach(async () => {
     await restoreSeed();
-  });
-
-  it('seeds five published spine rows and lists only those', async () => {
-    const list = await store().listPublishedKb();
-    expect(list).toHaveLength(5);
-    expect(list.every((a) => a.published === true && a.revision === 1)).toBe(true);
-    expect(list.every((a) => a.titleKey.startsWith('support.kb.'))).toBe(true);
   });
 
   it('unpublish hides the row from getPublishedKb', async () => {

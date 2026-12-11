@@ -28,6 +28,8 @@
         "crates/*/scripts/*.mjs",
         // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
         "tooling/design/volt-prune.mjs",
+        // Started by path from .github/workflows/dex-shadow.yml: the svc-dex shadow bench (project-state#4572).
+        "tooling/bench/shadow/{dex-requests,floor-server}.mjs",
         // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
         "tooling/scripts/rust-dead-code.mjs",
         // Started by path: the codemods' oxlint plugins (jsPlugins), the setup script runtime-safety.test.mjs runs, the
@@ -105,7 +107,7 @@
         // browser-harness.mjs; copy.ts names gen-copy.mjs as the generator it is written by.
         "src/features/home/screen/harness/pro.tsx",
         "src/features/more/browser-harness.mjs",
-        "src/screens/trade/copybots/gen-copy.mjs",
+        "src/features/trade/screen/copybots/gen-copy.mjs",
         // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
         // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
         "tests/p2p-checkout-copy.node-browser.mjs",

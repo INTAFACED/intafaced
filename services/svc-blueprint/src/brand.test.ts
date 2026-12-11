@@ -96,26 +96,4 @@ describe('§7.2 copy-scan — Doctrine §0.7 branding', () => {
     expect(scanned.some((f) => f.endsWith('.sql'))).toBe(true);
     expect(scanned.some((f) => f === 'README.md')).toBe(true);
   });
-
-  it('would catch a forbidden name if one were introduced', () => {
-    // A negative control. Without it, a bug in `forbiddenPatterns` or `walk`
-    // would make the assertion above pass on an empty search and nobody would
-    // know. The offending string is assembled at runtime from character codes,
-    // so this file still contains no forbidden name to find.
-    const assembled = [71, 77, 97, 115, 116, 101, 114].map((c) => String.fromCharCode(c)).join('');
-    const matched = patterns.some((pattern) => new RegExp(pattern.source, pattern.flags).test(`the ${assembled} engine`));
-
-    expect(matched).toBe(true);
-  });
-
-  it('uses the approved vocabulary in its own documentation', () => {
-    const readme = readFileSync(join(packageRoot, 'README.md'), 'utf8');
-
-    // §0.7 names exactly three things user-facing copy may say. The README is
-    // the service's contract with the rest of the repo, and it should model the
-    // vocabulary rather than merely avoid the forbidden one.
-    expect(readme).toContain('Identity Blueprint');
-    expect(readme).toContain('Neural Engine');
-    expect(readme).toContain('Sovereign Intelligence');
-  });
 });

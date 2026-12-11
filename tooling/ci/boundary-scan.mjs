@@ -352,8 +352,6 @@ export function scan(root = ROOT) {
   return { findings, files, schemas: schemas.length };
 }
 
-const key = (f) => `${f.rule} ${f.file} ${f.detail}`;
-
 /** Splits findings into the ones the allowlist covers and the ones it does not, and lists allow entries that matched nothing. */
 export function applyAllow(findings, allow) {
   const used = new Set();

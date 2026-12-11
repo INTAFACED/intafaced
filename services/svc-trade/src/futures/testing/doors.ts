@@ -10,10 +10,9 @@ import type { AnyRouter } from '@trpc/server';
 import type { Principal } from '@intafaced/auth';
 import { loadEnv } from '@intafaced/config';
 import { partial } from '@intafaced/service-kit/testing';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { tradeEnvSchema, type Env } from '../../env.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../../private-rest.js';
-import { registerPublicRest, type PublicRestDeps } from '../../public-rest.js';
 import { createTradeRouter } from '../../router.js';
 import type { TradeService } from '../../spot/trade-service.js';
 import { PositionService, type PositionRow, type PositionServiceDeps } from '../position-service.js';
@@ -28,12 +27,6 @@ export function tradeRouterPaths(): string[] {
   return Object.keys(router._def.procedures as Record<string, unknown>).sort();
 }
 
-/** A caller of the trade router as an anonymous public client (no principal), with no optional desk wired. */
-export function publicTradeCaller(trade: TradeService = {} as TradeService) {
-  const context = createEdgeContext({ secret: DOOR_SECRET, serviceName: 'svc-trade' });
-  return createTradeRouter(trade).createCaller(context({ headers: {}, id: 'req-futures-door' }));
-}
-
 /**
  * The service's env as its own schema parses it, with `unset` keys removed from the process env and `set` keys given.
  * What the host reads for a variable nobody set is the schema's answer here.
@@ -45,8 +38,8 @@ export function tradeEnvWith(set: Record<string, string> = {}, unset: readonly s
   return loadEnv(tradeEnvSchema, source);
 }
 
-export const DOOR_MARKET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-export const DOOR_NOW = new Date('2026-09-03T00:00:00.000Z');
+const DOOR_MARKET_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const DOOR_NOW = new Date('2026-09-03T00:00:00.000Z');
 
 /** One stored open futures row as `SELECT p.*, m.symbol, m.contract_size` returns it. */
 export function storedPositionRow(over: Partial<PositionRow> = {}): PositionRow {
@@ -128,22 +121,6 @@ export function doorHeaders(userId: string = DOOR_USER_ID): Record<string, strin
     'x-intafaced-principal-sig': signPrincipalHeader(encoded, DOOR_SECRET, 'DE'),
     'x-intafaced-region': 'DE',
   };
-}
-
-/** The public REST app as `registerPublicRest` builds it, over no markets unless the test names some. */
-export async function publicRestDoor(deps: Partial<PublicRestDeps> = {}): Promise<FastifyInstance> {
-  const app = Fastify();
-  registerPublicRest(app, {
-    markets: async () => [],
-    marketBySymbol: async () => null,
-    depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-    publicTape: async () => [],
-    candles: async () => [],
-    now: () => 1_700_000_000_000,
-    ...deps,
-  });
-  await app.ready();
-  return app;
 }
 
 /** The private REST app as `registerPrivateRest` builds it, with only the deps the test names. */

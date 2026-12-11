@@ -25,10 +25,13 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   // Agents (/agents*) and contract-escrow P2P (/p2p, /uc/order) are live on the beta (#12371).
   assert.equal(profileOff('agents', desk), false);
   assert.equal(profileOff('p2p', desk), false);
+  // The join host serves the beta's invitation site (project-state decision PR #4539).
+  assert.equal(profileOff('invitation', desk), false);
+  // Learn and its lessons are on the beta, with the courses svc-academy publishes.
+  assert.equal(profileOff('academy', desk), false);
   for (const name of [
     'matching',
     'token',
-    'academy',
     'market',
     'blueprint',
     'execution',
@@ -36,7 +39,6 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
     'dex',
     'campaigns',
     'video-store',
-    'invitation',
     'apex',
     'admin',
     'team-tls',
@@ -51,8 +53,8 @@ test('an unknown profile refuses, naming the ones there are', () => {
 });
 
 test("edge is told each off service's route, and only those", () => {
-  const upstreams = { IDENTITY_URL: 'identity', ACADEMY_URL: 'academy', BANK_URL: 'bank', DEX_URL: 'dex' };
-  assert.deepEqual(edgeUpstreamsOff(upstreams, desk), ['ACADEMY_URL', 'DEX_URL']);
+  const upstreams = { IDENTITY_URL: 'identity', MARKET_URL: 'market', BANK_URL: 'bank', DEX_URL: 'dex' };
+  assert.deepEqual(edgeUpstreamsOff(upstreams, desk), ['MARKET_URL', 'DEX_URL']);
   assert.deepEqual(edgeUpstreamsOff(upstreams, {}), []);
 });
 
@@ -122,7 +124,6 @@ test('a launch-desk journey the profile cannot run is one the beta does not show
     if (why.blockedRoom) assert.equal(blockedFeatureFor(why.blockedRoom)?.status, 'blocked', `${why.blockedRoom} is shown on the beta`);
     if (why.wholeTesterBuild) {
       assert.equal(profileOff('admin', desk), true, 'the beta runs the founder console');
-      assert.equal(profileOff('invitation', desk), true, 'the beta runs the join host');
     }
   }
 });
@@ -133,9 +134,9 @@ test('the journey check fails on the faults it guards', () => {
   assert.deepEqual(launchDeskNeedsOff(quantOff)['J-wallet-13'], ['J-wallet-13.pw.mjs: quant (/api/quant/trpc/studio.save)']);
   // A planted call to, or restart of, a process the profile leaves off, in a launch-desk file, fails.
   const planted = launchDeskNeedsOff(onDesk, (f) =>
-    f === 'J-cex-spot-01.pw.mjs' ? "await api(who).get('/api/academy/trpc/courses.list'); restartService('dex');" : '',
+    f === 'J-cex-spot-01.pw.mjs' ? "await api(who).get('/api/market/trpc/listings.list'); restartService('dex');" : '',
   );
   assert.deepEqual(planted, {
-    'J-cex-spot-01': ['J-cex-spot-01.pw.mjs: academy (/api/academy/trpc/courses.list)', 'J-cex-spot-01.pw.mjs: dex (restart)'],
+    'J-cex-spot-01': ['J-cex-spot-01.pw.mjs: market (/api/market/trpc/listings.list)', 'J-cex-spot-01.pw.mjs: dex (restart)'],
   });
 });

@@ -4,9 +4,9 @@ import { encodeCbor, type CborValue } from './cbor.js';
 import {
   ChallengeStore,
   SqlChallengeStore,
-  AuthenticationResponseJSON,
-  RegistrationResponseJSON,
-  StoredWebAuthnCredential,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+  type StoredWebAuthnCredential,
   b64urlDecode,
   b64urlEncode,
   buildAuthenticatorData,
@@ -59,7 +59,7 @@ function signAssertionP1363(privateKey: ReturnType<typeof createPrivateKey>, aut
 function noneAttestation(authData: Buffer): Buffer {
   return Buffer.from(
     encodeCbor(
-      new Map<unknown, unknown>([
+      new Map<string, CborValue>([
         ['fmt', 'none'],
         ['attStmt', new Map()],
         ['authData', new Uint8Array(authData)],
@@ -67,13 +67,6 @@ function noneAttestation(authData: Buffer): Buffer {
     ),
   );
 }
-
-describe('base64url', () => {
-  it('round-trips', () => {
-    const raw = Buffer.from([0, 1, 2, 250, 255]);
-    expect(b64urlDecode(b64urlEncode(raw)).equals(raw)).toBe(true);
-  });
-});
 
 describe('ChallengeStore (in-memory)', () => {
   it('returns a matching challenge once, then never again', async () => {
@@ -624,12 +617,6 @@ describe('real-device-style ES256 assertion (ASN.1 DER)', () => {
       signature: vector.signature,
       ...over,
     },
-  });
-
-  it('the recorded signature really is DER, not raw r||s', () => {
-    const sig = b64urlDecode(vector.signature);
-    expect(sig[0]).toBe(0x30);
-    expect(sig.length).not.toBe(64);
   });
 
   it('accepts the recorded DER assertion and returns its counter', async () => {

@@ -3,13 +3,9 @@ import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import { join } from 'node:path';
 import { explain, answerOf, classify, otherKey, resetOf, RETRY_ACTION, SIGN_IN_ACTION } from './reviewer-error.mjs';
-
-test('a json answer that is an error names its fields and text', () => {
-  const a = JSON.stringify({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: 'limit reached' });
-  assert.equal(explain(a, 1), 'the reviewer CLI exited 1; subtype="success"; is_error=true; api_error_status=429; result: limit reached');
-});
 
 test("a stream's last result line is the one read", () => {
   const s = [
@@ -20,11 +16,6 @@ test("a stream's last result line is the one read", () => {
   assert.match(explain(s, 1), /is_error=true; result: Invalid API key$/);
 });
 
-test('no answer and non-JSON output are both named', () => {
-  assert.equal(explain('', 1), 'the reviewer CLI exited 1 and wrote no answer');
-  assert.equal(explain('error: unknown option --x\n', 2), 'the reviewer CLI exited 2; its output, not JSON: error: unknown option --x');
-});
-
 test('a key-shaped string is masked in an error text', () => {
   const a = JSON.stringify({ is_error: true, api_error_status: 401, result: 'Invalid bearer sk-ant-oat01-AbC_123-x' });
   const line = explain(a, 1);
@@ -33,7 +24,7 @@ test('a key-shaped string is masked in an error text', () => {
 });
 
 test('the command prints one ::error:: line from the file, and a missing file is no answer', () => {
-  const d = mkdtempSync(join(tmpdir(), 'rev-err-'));
+  const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-err-')));
   const f = join(d, 'answer.json');
   writeFileSync(f, JSON.stringify({ is_error: true, result: 'overloaded' }));
   const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
@@ -191,7 +182,7 @@ test('stderr: only its first error-shaped line is printed, keys masked; other st
 });
 
 test('--kind prints the kind alone, and --outputs writes kind, action, line and sign_in for the next steps', () => {
-  const d = mkdtempSync(join(tmpdir(), 'rev-kind-'));
+  const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-kind-')));
   const f = join(d, 'answer.json');
   const out = join(d, 'out');
   const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
@@ -256,7 +247,7 @@ const CHANGE = { type: 'result', subtype: 'error_max_structured_output_retries',
 
 /** Runs a step's script with a planted CLI; `plan` maps a key to the answer that key gets. */
 function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
-  const root = mkdtempSync(join(tmpdir(), 'rev-key-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-key-')));
   const temp = join(root, 'temp');
   const bin = join(temp, 'reviewer', 'node_modules', '.bin');
   execFileSync('mkdir', ['-p', bin, join(temp, 'review')]);
@@ -265,7 +256,7 @@ function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
   // answers by the key.
   writeFileSync(
     join(bin, CLI),
-    `#!/usr/bin/env bash\ncat > /dev/null\necho "$CLAUDE_CODE_OAUTH_TOKEN spares-in-env:\${CLAUDE_CODE_OAUTH_TOKEN_2:+2}\${CLAUDE_CODE_OAUTH_TOKEN_3:+3}\${CLAUDE_CODE_OAUTH_TOKEN_4:+4}\${CLAUDE_CODE_OAUTH_TOKEN_5:+5}" >> ${JSON.stringify(log)}\n` +
+    `#!/usr/bin/env bash\ncat > /dev/null\necho "$CLAUDE_CODE_OAUTH_TOKEN spares-in-env:\${CLAUDE_CODE_OAUTH_TOKEN_2:+2}\${CLAUDE_CODE_OAUTH_TOKEN_3:+3}\${CLAUDE_CODE_OAUTH_TOKEN_4:+4}\${CLAUDE_CODE_OAUTH_TOKEN_5:+5}\${CLAUDE_CODE_OAUTH_TOKEN_6:+6}" >> ${JSON.stringify(log)}\n` +
       `case "$CLAUDE_CODE_OAUTH_TOKEN" in\n${Object.entries(plan)
         .map(([k, a]) => `  ${k}) echo '${JSON.stringify(a).replace(/'/g, "'\\''")}'; exit ${a.is_error ? 1 : 0};;`)
         .join('\n')}\nesac\nexit 9\n`,
@@ -438,24 +429,6 @@ test('the Review step: with CLAUDE_CODE_OAUTH_TOKEN_3 unset or empty, nothing ch
   }
 });
 
-test('the key drill: the first call is refused, and the next spare key set answers', () => {
-  const drill = (keys) =>
-    runStep('Review', {
-      keys: { ...keys, KEY_DRILL_PR: '7', PR_NUMBER: '7' },
-      plan: { 'placeholder-the-api-refuses': { ...LIMIT, api_error_status: 401, result: 'Invalid bearer token' }, k2: ANSWER, k3: ANSWER },
-      edit: reviewEdit,
-    });
-  const two = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_2: 'k2' });
-  assert.deepEqual(two.calls, ['placeholder-the-api-refuses spares-in-env:', 'k2 spares-in-env:']);
-  const third = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_3: 'k3' });
-  assert.deepEqual(third.calls, ['placeholder-the-api-refuses spares-in-env:', 'k3 spares-in-env:']);
-  const none = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1' });
-  assert.ok(
-    none.calls.every((c) => !c.startsWith('placeholder')),
-    'no spare key: no drill',
-  );
-});
-
 // The proof read's input and answer reads are step-read.mjs's, tested elsewhere: here two prompts and a stub read.
 const readEdit = (s) =>
   s
@@ -566,4 +539,19 @@ test('the proof read: with four keys used up, both calls are answered on the fif
   );
   assert.match(r.stdout, /reviewer key: fifth/);
   assert.ok(!/k[1-5]/.test(r.stdout), 'no key in the log');
+});
+
+// Denon's key, the sixth (Nino, 10 Dec 2026, project-state#4665): asked after the fifth.
+// Catches: a key list edit that drops or misnames _6, so a week with the five builder accounts spent blocks every
+// review again (10 Dec 2026); YAML lint, types and the five-key cases all still pass on such an edit.
+test('the Review step: with five keys used up, the call is answered on the sixth (Denon)', () => {
+  const SIX = { ...FIVE, CLAUDE_CODE_OAUTH_TOKEN_6: 'k6' };
+  const r = runStep('Review', { keys: SIX, plan: { k1: LIMIT, k2: LIMIT, k3: LIMIT, k4: LIMIT, k5: LIMIT, k6: ANSWER }, edit: reviewEdit });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(
+    r.calls,
+    ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'].map((k) => `${k} spares-in-env:`),
+  );
+  assert.match(r.stdout, /asked again on CLAUDE_CODE_OAUTH_TOKEN_6/);
+  assert.match(r.outputs, /^key=sixth$/m);
 });

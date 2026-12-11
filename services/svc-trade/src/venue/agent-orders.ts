@@ -396,6 +396,26 @@ export class AgentOrders {
   }
 
   /**
+   * #12: each revoked assistant whose venue revoke the person's wallet has not signed yet (or whose signed revoke the
+   * venue has not taken), one per agent account, with the key it was revoked under: the page asks the wallet again from
+   * this after a reload, since the connection itself has ended and is no longer listed. Reads only.
+   */
+  async revokesWaiting(principal: Principal): Promise<readonly { readonly keyId: string; readonly accountId: string }[]> {
+    assertPerson(principal);
+    const out: { keyId: string; accountId: string }[] = [];
+    const seen = new Set<string>();
+    for (const c of await this.deps.connections.listEnded(principal.userId)) {
+      if (seen.has(c.accountId)) continue;
+      seen.add(c.accountId);
+      const stored = await this.deps.door.stored(principal, agentRevokeKey(c.accountId));
+      if (!stored) continue;
+      const taken = stored.lastOutcome?.definite === true && stored.lastOutcome.accepted;
+      if (!taken) out.push({ keyId: c.keyId, accountId: c.accountId });
+    }
+    return out;
+  }
+
+  /**
    * #12: the person revokes their assistant, from their own session (never an API key). In order, each step safe to
    * repeat, so a crash anywhere is finished by the same call again:
    *   1. The key's connection ends: from then on the key places nothing on the agent account (identity's own revoke of

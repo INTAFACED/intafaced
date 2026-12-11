@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const dir = process.env.MORE_ORIGINAL_EVIDENCE || '/tmp/intafaced-more-original';
 mkdirSync(dir, { recursive: true });
@@ -119,7 +118,6 @@ const modes = {
   },
 };
 const markerKey = 'intafaced:more:pending:' + owner + ':market';
-const results = [];
 async function network(context, mode = 'purchase', outcome = 'success', overrides = {}) {
   const calls = { reads: [], writes: [], journals: [], errors: [] };
   const observeErrors = (page) => page.on('pageerror', (e) => calls.errors.push(e.message));

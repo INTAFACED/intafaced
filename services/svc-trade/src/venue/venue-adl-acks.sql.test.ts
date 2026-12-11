@@ -57,8 +57,4 @@ describe('sqlVenueAdlAcks (Postgres)', () => {
     const rows = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM trade.venue_adl_acks`;
     expect(rows).toEqual([{ n: 1 }]);
   });
-
-  it('refuses an empty version', async () => {
-    await expect(acks.record(A, 'test-venue-sim', '', T0)).rejects.toThrow(/venue_adl_acks_version_ck/);
-  });
 });

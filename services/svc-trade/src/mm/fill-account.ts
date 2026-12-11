@@ -14,8 +14,6 @@ import { HOUSE_MM_USER_UUID } from '../spot/ids.js';
 /** Matching STP account for house market-maker — distinct from user UUIDs. */
 export const MM_MATCHING_ACCOUNT_ID = 'house:market-maker';
 
-export { HOUSE_MM_USER_UUID };
-
 /**
  * Recover the matching STP account for a fill leg.
  *
@@ -31,13 +29,4 @@ export function recoverMatchingAccountId(input: { eventAccountId?: string | null
   const fromOrder = (input.orderUserId ?? '').trim();
   if (fromOrder === HOUSE_MM_USER_UUID) return MM_MATCHING_ACCOUNT_ID;
   return fromOrder;
-}
-
-/**
- * True when a fill accountId is missing or is the house bookkeeping UUID.
- * A seeded MM fill that answers true here looks like an anonymous customer.
- */
-export function looksLikeAnonymousCustomerFill(accountId: string): boolean {
-  const id = accountId.trim();
-  return id.length === 0 || id === HOUSE_MM_USER_UUID;
 }

@@ -771,6 +771,21 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       expect(await total(sub, 'BTC')).toBe(btc);
     });
 
+    // Catches: a revoke the wallet has not signed dropping out of every read once its connection ends, so a reload loses the only way to finish it; types miss it, the connection list is right to be empty.
+    it('a revoke the wallet has not signed stays listed after the connection ends, until the venue takes it (#14870)', async () => {
+      const { keyId, account } = await withResting();
+      expect(await orders.revokesWaiting(person)).toEqual([]);
+      const view = await orders.revoke(person, keyId);
+      // The page is reloaded here: the connection is gone, but the revoke the wallet was asked for is still listed.
+      expect(await orders.connections(person)).toEqual([]);
+      expect(await orders.revokesWaiting(person)).toEqual([{ keyId, accountId: account.accountId }]);
+      // Asked again from that list, the same stored revoke comes back, and once signed nothing waits.
+      const again = await orders.revoke(person, keyId);
+      expect(again.next?.prepared.digest).toBe(view.next?.prepared.digest);
+      await orders.revoke(person, keyId, { actionKey: again.next!.actionKey, signature: await sign(again.next!.prepared) });
+      expect(await orders.revokesWaiting(person)).toEqual([]);
+    });
+
     it('a repeat sends nothing new: the same cancel, the same stored revoke, never a second signature', async () => {
       const { keyId } = await withResting();
       const first = await orders.revoke(person, keyId);

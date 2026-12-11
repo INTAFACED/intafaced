@@ -21,6 +21,7 @@ import { ActionRequired, RequestEntry } from './HelpFrontDoor';
 import { helpCentreSwitchedOff, useHelpCentre } from './help-centre';
 import { HelpLibraryNav } from './HelpLibrary';
 import { kbArticleText } from './kb-text';
+import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, Waiting } from '../more';
@@ -393,6 +394,7 @@ export function PublicHelp() {
               <p>{t('bodyUnavailable')}</p>
             )}
           </article>
+          {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
           {selection.version !== undefined && (
             <div className="lt-stack">
               <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">

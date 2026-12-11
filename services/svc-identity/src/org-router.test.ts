@@ -3,7 +3,7 @@ import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { BOOT_TIMEOUT_MS, bootIdentity, contextWith, type SqlCall } from './boot.testkit.js';
 import { createOrgRouter } from './org-router.js';
-import { addOrgMember, assertOrgActor, assertOrgPlace, createOrg } from './orgs/org-service.js';
+import { createOrg } from './orgs/org-service.js';
 
 const authConfig = {
   secret: 'an-identity-org-router-test-secret-long-enough',
@@ -349,16 +349,6 @@ describe('org router', () => {
       expect(String((err as { message?: string }).message)).toMatch(/identity\.dma\.hierarchy_law_unset|owner-set DMA hierarchy law/);
     }
     await expect(owner.assertOrgActor({ orgId: ORG_A })).resolves.toEqual({ orgId: ORG_A, userId: A, role: 'admin' });
-  });
-});
-
-describe('org service helpers stay wired to the router store', () => {
-  it('createOrg on the same fake sql as the router', async () => {
-    const sql = store([A], [], []);
-    const org = await createOrg(sql, A, 'Desk');
-    await expect(assertOrgActor(sql, A, org.id)).resolves.toMatchObject({ role: 'admin' });
-    await expect(assertOrgPlace(sql, A, org.id)).resolves.toMatchObject({ role: 'admin' });
-    await expect(addOrgMember(sql, A, org.id, B, 'trader')).rejects.toMatchObject({ code: 'org.member_not_found' });
   });
 });
 

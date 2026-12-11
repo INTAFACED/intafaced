@@ -5,11 +5,16 @@ import { authoredRefusal, type ApiClient } from '../../../shared/api';
 import { venueApi, type VenueApi } from '../venue-api';
 
 /**
- * True inside a venue desk whose person has not verified their identity: trading is closed, and the desk shows the
- * venue's public market data, as it does to a person who is not signed in. The door's own reads refuse them.
+ * Set inside a venue desk drawn from the venue's public market data, where trading is closed until one step: `verify`,
+ * a person who has not verified their identity, whom the door's own reads refuse; `sign-in`, a person who is not signed in,
+ * for whom the desk asks the door nothing private at all.
  */
-export const UnverifiedContext = createContext(false);
-export const useUnverified = () => useContext(UnverifiedContext);
+export type PublicStep = 'verify' | 'sign-in';
+export const UnverifiedContext = createContext<PublicStep | null>(null);
+/** True on a desk drawn from public data alone, whichever step it waits for. */
+export const useUnverified = () => useContext(UnverifiedContext) !== null;
+/** The one step this public desk waits for, or null on a person's own desk. */
+export const usePublicStep = () => useContext(UnverifiedContext);
 
 /** The venue's reads with its market data taken from the public routes. The venue's trade prints have none. */
 export function publicVenueApi(api: ApiClient): VenueApi {

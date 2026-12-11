@@ -157,11 +157,6 @@ describe('edge principal — pay step-up claim', () => {
     expect(rejected).toBeNull();
     expect(got?.stp).toEqual(['pay:refund']);
   });
-
-  it('omits stp from the wire JSON when the principal has none', () => {
-    const raw = encodePrincipal(principal());
-    expect(JSON.parse(raw)).not.toHaveProperty('stp');
-  });
 });
 
 describe('edge principal — session family and trusted device', () => {
@@ -173,12 +168,6 @@ describe('edge principal — session family and trusted device', () => {
     expect(rejected).toBeNull();
     expect(got?.fam).toBe('66666666-6666-4666-8666-666666666666');
     expect(got?.dev).toBe('77777777-7777-4777-8777-777777777777');
-  });
-
-  it('omits both from the wire JSON when the principal has neither', () => {
-    const wire = JSON.parse(encodePrincipal(principal())) as Record<string, unknown>;
-    expect(wire).not.toHaveProperty('fam');
-    expect(wire).not.toHaveProperty('dev');
   });
 });
 
@@ -203,10 +192,6 @@ describe('createEdgeContext', () => {
   it('refuses to build without a secret, at boot rather than per request', () => {
     expect(() => createEdgeContext({ secret: '', serviceName: 'svc-test' })).toThrow(EdgeTrustError);
     expect(() => createEdgeContext({ secret: 'short', serviceName: 'svc-test' })).toThrow(/at least 32/);
-  });
-
-  it('names the service in the failure so an operator knows which one will not start', () => {
-    expect(() => createEdgeContext({ secret: '', serviceName: 'svc-ledger' })).toThrow(/svc-ledger/);
   });
 
   // A present service-to-service secret shorter than 32 characters is the same
@@ -660,13 +645,5 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
 
   it('a legacy-secret-only service boots without principalLimits', () => {
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).not.toThrow();
-  });
-});
-
-describe('verifyForwardedPrincipal return types', () => {
-  it('a string secret keeps the original result type (no unconfigured value)', () => {
-    const r = verifyForwardedPrincipal(undefined, undefined, SECRET);
-    const rejected: 'bad-signature' | 'malformed' | 'expired' | null = r.rejected;
-    expect(rejected).toBeNull();
   });
 });

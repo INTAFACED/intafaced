@@ -182,7 +182,7 @@ function splitOf(split: QuantBacktestInput['split'], fromMs: number, toMs: numbe
 const DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/i;
 
 /** Where the owner's holdout begins: a fixed instant, or a span back from the request. Null when blank or empty. */
-export function holdoutStartMs(setting: string | null, now: number): number | null {
+function holdoutStartMs(setting: string | null, now: number): number | null {
   if (!setting) return null;
   const span = DURATION.exec(setting);
   if (span) {

@@ -264,31 +264,6 @@ async function heldCaseId(query: Query, source: ReviewSource, paymentRef: string
   throw new FraudReviewError(`No fraud review case held:${paymentRef}`, 'pay.fraud_review_not_found');
 }
 
-export async function assertScreeningReviewHasCase(query: Query, subjectKind: string, subjectKey: string): Promise<void> {
-  const held = await query<Array<{ status: string }>>`
-    SELECT status FROM pay.screening_cases
-     WHERE subject_kind = ${subjectKind} AND subject_key = ${subjectKey}`;
-  if (held[0]?.status !== 'review') return;
-  const paymentRef = `screening:${subjectKind}:${subjectKey}`;
-  const found = await readBySourceAndRef(query, 'screening.review', paymentRef);
-  if (!found) {
-    throw new FraudReviewError(`held payment ${paymentRef} has no fraud review case`, 'pay.fraud_review_missing_case');
-  }
-}
-
-export async function assertFlaggedPaymentHasCase(query: Query, paymentId: string): Promise<void> {
-  const flags = await query<Array<{ id: string }>>`
-    SELECT id FROM pay.control_audit
-     WHERE kind = 'payment.captured_over_cap'
-       AND outcome = 'flagged'
-       AND after->>'paymentId' = ${paymentId}`;
-  if (!flags[0]) return;
-  const found = await readBySourceAndRef(query, 'control.captured_over_cap', paymentId);
-  if (!found) {
-    throw new FraudReviewError(`held payment ${paymentId} has no fraud review case`, 'pay.fraud_review_missing_case');
-  }
-}
-
 export class PostgresFraudReviewQueue {
   constructor(private readonly sql: Sql) {}
 

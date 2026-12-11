@@ -18,7 +18,6 @@ import {
   venueBalance,
   venueForThisFile,
   venueInfo,
-  venueRecord,
 } from './venue.mjs';
 
 // J-portfolio-04 #2 on the person's own venue account (docs/roadmap/journeys.json; project-state operation-zero/modules/

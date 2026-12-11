@@ -5,6 +5,7 @@
  *
  *   127.0.0.1:6211 -> 127.0.0.1:6210  the Customer app, served to https://beta.intafaced.com
  *   127.0.0.1:6291 -> 127.0.0.1:6290  the TEST mailbox, served to https://beta-mail.intafaced.com
+ *   127.0.0.1:6221 -> 127.0.0.1:6220  the invitation site (the join host), served to https://join.intafaced.com
  *
  * The stack only knows its loopback origin (http://localhost:6210): its Host check, Edge's and svc-ws's origin lists,
  * passkeys. Nothing in the stack's environment changes (beta-host.mjs check stays green); this front translates instead:
@@ -26,10 +27,16 @@
  *     A service token (the automated public walk's) names no email; it is the one walker viewer SERVICE_VIEWER (#11637).
  *   - Every identity call a viewer the Access token names makes for their own account that names an address (sign-up,
  *     code and password sign-in, the password reset, an email change: ADDRESS_CALLS, which the test checks against
- *     svc-identity's router), with any address but one of that viewer's TEST addresses (the token, or the token, a dot
- *     and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
+ *     svc-identity's router), with any address but that viewer's own Access email or one of their TEST addresses (the
+ *     token, or the token, a dot and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
  *     the viewer's mailbox, no other account is approved or funded (beta-invited.mjs invitedOwner), and nobody is told a
  *     code is on its way that never comes. The refusal names the address to use and the mailbox (#11217, #11578).
+ *   - The one real address a viewer may use is the email Access verified for them (#14902): Access mailed that inbox a
+ *     code and checked it, so on the beta it is theirs. The stack's mail to it lands in the box's TEST outbox like all
+ *     its mail; the watch script asks OWN_CODE_PATH for that address's newest code once the code field shows, and the
+ *     front answers it (from the mailbox's `/code?own=1`) only when the address the page typed is exactly that email, so
+ *     the person types no code beyond Access's own and never opens the mailbox. That call also records the viewer with
+ *     their email in invited.json (beta-invited.mjs), so the account is approved and funded like a TEST address's.
  *   - Refused before anything else (#12398): a viewer removed with `beta-host.mjs revoke`, a request whose raw path is
  *     not its normal form (normalPath: Edge would forward another path than the one checked here), and the code-less
  *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
@@ -48,6 +55,14 @@
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
  * what a builder must fix. Every request a viewer makes marks them seen in seen.json, which the round counts, so a tester
  * who signs in by passkey and never opens the mailbox holds the beta too.
+ *
+ * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
+ * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
+ * TOUR_SCRIPT_PATH, which types into empty, visible fields what a tester would: one of the viewer's own TEST addresses,
+ * the About you answers, a generated password, the Full verification request, and each mailed code, read from
+ * TOUR_CODE_PATH: the mailbox's own `/code` (beta-host.mjs tourCode), so it answers only the viewer's own newest code,
+ * behind every gate the mailbox page has. It presses nothing; every check runs as it does for anyone. Without the
+ * cookie the front serves exactly what it did before, and the cookie never reaches the stack.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -63,14 +78,26 @@ const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
+/** The site a new tester starts from, where TOUR_ON_PATH sends the viewer when it names no beta path. */
+export const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
+/** The join host: the stack's invitation site, behind the same Access sign-in as the beta (project-state decision PR #4539). */
+export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
+const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
+const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
 const servedHosts = (publicHost, port) => new Set([publicHost, `localhost:${port}`, `127.0.0.1:${port}`]);
 const APP_HOSTS = servedHosts(new URL(PUBLIC_ORIGIN).host, APP.listen);
 const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
+const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
 export const VIEWER_HEADER = 'x-beta-viewer';
+/**
+ * The viewer's own Access email, which the front alone sets beside VIEWER_HEADER on its OWN_CODE_PATH call to the
+ * mailbox (#14902); the mailbox keeps it only when VIEWER_HEADER is that email's token.
+ */
+export const OWN_EMAIL_HEADER = 'x-beta-viewer-email';
 
 /**
  * The token a viewer's TEST addresses start with: their Access email, lowercased, every other character a dash, then a
@@ -101,14 +128,30 @@ const SERVICE_VIEWER = `zenyoda-service-walk-${createHash('sha256').update('beta
  * their email, a service token's SERVICE_VIEWER; null without a token, or with one that names neither.
  */
 export function viewerFromAccess(headers) {
+  const claims = accessClaims(headers);
+  if (claims?.email) return viewerToken(claims.email);
+  return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
+}
+
+/**
+ * The email Cloudflare Access verified for this viewer, lowercased (#14902), or null: none for a service token or with
+ * no token. Access mailed that inbox a code and checked it before the tunnel let the request through, so on the beta it
+ * is the viewer's own, beside their TEST addresses.
+ */
+function viewerEmailFromAccess(headers) {
+  const email = accessClaims(headers)?.email;
+  return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
+}
+
+/** The Access token's claims, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie; null when unreadable. */
+function accessClaims(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   const jwt = String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
   const payload = jwt.split('.')[1];
   if (!payload) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (claims?.email) return viewerToken(claims.email);
-    return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
+    return claims && typeof claims === 'object' ? claims : null;
   } catch {
     return null;
   }
@@ -172,11 +215,15 @@ export const ADDRESS_FIELDS = Object.freeze(['email', 'newEmail', 'identifier'])
 /** The most of a body the front reads to check its address; a longer one is refused by size. */
 const ADDRESS_CALL_MAX_BYTES = 16 * 1024;
 
-/** Whether `email` is one of `token`'s TEST addresses: the token, or the token, a dot and more, at local-test.invalid. */
-function viewerAddress(email, token) {
+/**
+ * Whether `email` is the viewer's own: one of `token`'s TEST addresses (the token, or the token, a dot and more, at
+ * local-test.invalid), or exactly `own`, the email Access verified for them (#14902).
+ */
+function viewerAddress(email, token, own = null) {
   const e = String(email ?? '')
     .trim()
     .toLowerCase();
+  if (own && e === own) return true;
   const at = e.lastIndexOf('@');
   if (!token || at < 1 || e.slice(at + 1) !== TEST_DOMAIN) return false;
   const local = e.slice(0, at);
@@ -211,28 +258,30 @@ function identityCallsOf(url) {
 /** Whether a request names a call the front refuses outright (REFUSED_CALLS). */
 const refusedCall = (url) => identityCallsOf(url).some((name) => REFUSED_CALLS.includes(name));
 
-/** Whether any address field anywhere in `input` names an address other than `token`'s TEST addresses. */
-function namesOtherAddress(input, token) {
+/** Whether any address field anywhere in `input` names an address other than the viewer's own (viewerAddress). */
+function namesOtherAddress(input, token, own) {
   if (!input || typeof input !== 'object') return false;
   if (!Array.isArray(input) && input.channel === 'email' && input.email == null) return true;
   return Object.entries(input).some(([key, value]) => {
     if (ADDRESS_FIELDS.includes(key) && value != null) {
       const handle = key === 'identifier' && typeof value === 'string' && !value.includes('@');
-      if (!handle && !viewerAddress(value, token)) return true;
+      if (!handle && !viewerAddress(value, token, own)) return true;
     }
-    return namesOtherAddress(value, token);
+    return namesOtherAddress(value, token, own);
   });
 }
 
+/** What a refusal names first: the email the viewer signed in to the beta with (#14902), the only real address it takes. */
+const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
 const REFUSAL_COPY = {
   'sign-up': (token) =>
-    `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   code: (token) =>
-    `On the beta, sign in or sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   'sign-in': (token) =>
-    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}) or your handle, not your own email. Your codes arrive only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, sign in with ${OWN_FIRST}, your handle, or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
   other: (token) =>
-    `On the beta, use the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: every code and link arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+    `On the beta, use ${OWN_FIRST} or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
 };
 
 /**
@@ -240,14 +289,14 @@ const REFUSAL_COPY = {
  * (the app shows its message), or null when it may pass. A body the front cannot read is refused too: the stack reads
  * some bodies JSON.parse does not (a byte-order mark), so passing it on would let an address past the check.
  */
-function addressRefusal(calls, text, token) {
+function addressRefusal(calls, text, token, own = null) {
   let input;
   try {
     input = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     input = undefined;
   }
-  if (input !== undefined && !namesOtherAddress(input, token)) return null;
+  if (input !== undefined && !namesOtherAddress(input, token, own)) return null;
   const kind = ADDRESS_CALLS[calls[0]] ?? 'other';
   const code = kind === 'sign-up' ? 'beta.signup_address_not_yours' : 'beta.address_not_yours';
   return JSON.stringify({ error: { message: REFUSAL_COPY[kind](token), code: -32600, data: { code, httpStatus: 400 } } });
@@ -257,7 +306,7 @@ function withoutAccessCookie(cookie) {
   const kept = String(cookie)
     .split(';')
     .map((p) => p.trim())
-    .filter((p) => p && !/^CF_Authorization=/i.test(p));
+    .filter((p) => p && !/^CF_Authorization=/i.test(p) && !p.startsWith(`${TOUR_COOKIE}=`));
   return kept.length ? kept.join('; ') : null;
 }
 
@@ -275,7 +324,7 @@ function callerAddress(headers, peer) {
  * Request headers for the app upstream. `upgrade` keeps Connection/Upgrade for a WebSocket handshake; `peer` is this
  * front's TCP peer (cloudflared's address), the caller's address when Cloudflare named none.
  */
-export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}) {
+export function appRequestHeaders(headers, { upgrade = false, peer = null, site = APP, publicOrigin = PUBLIC_ORIGIN } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
     const lk = k.toLowerCase();
@@ -286,10 +335,10 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}
   }
   const caller = callerAddress(out, peer);
   if (caller) out['x-forwarded-for'] = caller;
-  out.host = APP.upstreamHost;
-  if (out.origin === PUBLIC_ORIGIN) out.origin = APP.upstreamOrigin;
-  if (typeof out.referer === 'string' && (out.referer === PUBLIC_ORIGIN || out.referer.startsWith(`${PUBLIC_ORIGIN}/`)))
-    out.referer = APP.upstreamOrigin + out.referer.slice(PUBLIC_ORIGIN.length);
+  out.host = site.upstreamHost;
+  if (out.origin === publicOrigin) out.origin = site.upstreamOrigin;
+  if (typeof out.referer === 'string' && (out.referer === publicOrigin || out.referer.startsWith(`${publicOrigin}/`)))
+    out.referer = site.upstreamOrigin + out.referer.slice(publicOrigin.length);
   if (out.cookie !== undefined) {
     const c = withoutAccessCookie(Array.isArray(out.cookie) ? out.cookie.join('; ') : out.cookie);
     if (c) out.cookie = c;
@@ -299,18 +348,18 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}
 }
 
 /** A Location on the loopback origin points at the public origin; anything else is left as it is. */
-export function publicLocation(location) {
-  for (const o of LOOPBACK_ORIGINS) {
-    if (location === o || location.startsWith(`${o}/`)) return PUBLIC_ORIGIN + location.slice(o.length);
+export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+  for (const o of loopbacks) {
+    if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
   }
   return location;
 }
 
-function responseHeaders(ur) {
+function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   const out = {};
   for (const [k, v] of Object.entries(ur.headers)) {
     if (HOP.has(k)) continue;
-    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v) : v;
+    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v, loopbacks, publicOrigin) : v;
   }
   return out;
 }
@@ -329,6 +378,8 @@ function refuse(res, status, body) {
 /** The live beta's own folder on the box, where every file below lives. */
 const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
+/** Where the watch script reads the code mailed to the viewer's own Access email (#14902). */
+export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 /** Where the app's page sends an uncaught error or rejected promise. */
 export const BEACON_PATH = '/__beta/error';
@@ -487,12 +538,100 @@ export const WATCH_SCRIPT =
   // Each uncaught error and rejected promise of the app's own code (not an extension's), at most 5 a page (#12399).
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
-  `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n`;
+  `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
+  // #14902: a viewer who typed the email Access verified gets its mailed code filled and sent, at most once a code, so
+  // the one code they handle is Access's own. The front answers only for exactly that email (OWN_CODE_PATH).
+  `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
+  `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
+  `const tick=()=>{if(asking||!typed.includes('@'))return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"]')].find((x)=>!x.disabled&&x.value===''&&x.getClientRects().length>0);if(!el)return;asking=true;const purpose=el.name==='deviceCode'?'new-device-code':'signup-code,login-code';` +
+  `fetch('${OWN_CODE_PATH}?for='+encodeURIComponent(typed)+'&purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{if(!m||!m.code||used.includes(m.code)||el.value!==''||el.disabled)return;used=[m.code,...used].slice(0,20);try{sessionStorage.setItem(K+'-used',JSON.stringify(used))}catch{}const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,m.code);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));const f=el.form;if(f&&typeof f.requestSubmit==='function')setTimeout(()=>f.requestSubmit(),0)}).catch(()=>{}).finally(()=>{asking=false})};setInterval(tick,1500)})();\n`;
 
-/** The app's HTML with the watch script added in its head; anything else unchanged (null). */
-function withWatch(html) {
+/** The app's HTML with the watch script, and the tour's when it is on, added in its head; anything else unchanged (null). */
+function withWatch(html, tour = false) {
   const at = html.indexOf('</head>');
-  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${html.slice(at)}`;
+  const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
+  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
+}
+
+// ── The tour (#14350) ───────────────────────────────────────────────────────
+
+export const TOUR_COOKIE = 'intafaced_tour';
+const TOUR_ON_PATH = '/__tour/on';
+const TOUR_OFF_PATH = '/__tour/off';
+const TOUR_SCRIPT_PATH = '/__tour/tour.js';
+const TOUR_CODE_PATH = '/__tour/code';
+const TOUR_DAYS = 7;
+
+/** Whether this browser turned the tour on. */
+const tourOn = (headers) =>
+  String(headers.cookie ?? '')
+    .split(';')
+    .some((p) => p.trim() === `${TOUR_COOKIE}=1`);
+
+/** Where TOUR_ON_PATH sends the viewer: `next` when it is a beta path in its normal form, else the site. */
+function tourNext(url) {
+  const next = new URL(String(url ?? '/'), 'http://front.invalid').searchParams.get('next');
+  if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') && normalPath(next.split(/[?#]/)[0]))
+    return PUBLIC_ORIGIN + next;
+  return `${SITE_ORIGIN}/`;
+}
+
+/**
+ * The tour's script for `viewer` (their token is the start of every TEST address it types). Each browser's first tour,
+ * and each Start over, takes an address no earlier tour of that viewer used, `tour<time in base36><6 random>` (#14409);
+ * Start over also skips every id this browser toured before (`was`), so two in one millisecond never repeat (#14435),
+ * so a new browser walks the new tester's journey, never signs in as another browser's account; a browser that already
+ * toured by the old counter keeps its `tour<n>`. It fills a field only when
+ * it is empty and on screen, once; a select the app pre-chose (the country, the verification level) is set once per
+ * form. Codes come from TOUR_CODE_PATH, each one filled once. Its chip sits in a shadow root, out of the app's layout.
+ */
+export function tourScript(viewer) {
+  return `(()=>{'use strict';
+const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.invalid';
+const load=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch{}};
+const s=load();
+if(!Array.isArray(s.was))s.was=[];
+const stamp=()=>{const b=new Uint8Array(6);crypto.getRandomValues(b);const base=Date.now().toString(36)+Array.from(b,(x)=>(x%36).toString(36)).join('');let t=base;for(let k=0;t===s.id||s.was.includes(t);k+=1)t=base+k.toString(36);return t;};
+if(typeof s.id!=='string'||!/^[a-z0-9]+$/.test(s.id))s.id=s.n>0?String(s.n):stamp();
+if(typeof s.pw!=='string'||s.pw.length<16){const b=new Uint8Array(9);crypto.getRandomValues(b);s.pw='Tour-'+Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('')+'-Aa1';}
+if(!Array.isArray(s.used))s.used=[];
+save();
+const address=()=>V+'.tour'+s.id+'@'+D;
+const shown=(el)=>!!el&&!el.disabled&&el.getClientRects().length>0;
+const put=(el,v)=>{const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
+const fill=(sel,v)=>{for(const el of document.querySelectorAll(sel))if(shown(el)&&el.value==='')put(el,typeof v==='function'?v():v);};
+const once=new WeakSet();
+const choose=(sel,v)=>{for(const el of document.querySelectorAll(sel)){if(!shown(el)||once.has(el))continue;if(![...el.options].some((o)=>o.value===v))continue;once.add(el);if(el.value!==v)put(el,v);}};
+const asking={};
+const code=(sel,purpose)=>{const el=[...document.querySelectorAll(sel)].find((e)=>shown(e)&&e.value==='');if(!el||asking[purpose])return;asking[purpose]=true;
+fetch('${TOUR_CODE_PATH}?purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{
+if(m&&m.code&&!s.used.includes(m.code)&&shown(el)&&el.value===''){s.used=[m.code,...s.used].slice(0,30);save();put(el,m.code);}
+}).catch(()=>{}).finally(()=>{asking[purpose]=false;});};
+const tick=()=>{
+fill('input[name="identifier"]',address);
+code('input[name="code"]','signup-code,login-code');
+code('input[name="deviceCode"]','new-device-code');
+fill('input[name="legalName"]','TEST Tour Person');
+fill('input[name="dateOfBirth"]','1990-05-01');
+choose('select[name="country"]','DE');
+fill('select[name="nationality"]','DE');
+for(const no of document.querySelectorAll('input[type="radio"][name="usPerson"][value="no"]')){const group=document.querySelectorAll('input[type="radio"][name="usPerson"]');if(shown(no)&&![...group].some((r)=>r.checked))no.click();}
+fill('input[type="password"][name="password"]',s.pw);
+choose('[data-testid="verification__request"] select','full');
+fill('input[name="kyc-country"]','DE');
+};
+const chip=()=>{const host=document.createElement('div');host.id='intafaced-tour';const root=host.attachShadow({mode:'open'});
+root.innerHTML='<style>:host{all:initial}div{position:fixed;inset-block-end:.75rem;inset-inline-start:.75rem;z-index:2147483647;max-width:min(22rem,calc(100vw - 1.5rem));background:#0c0c0e;color:#f7f7f8;border:1px solid #ff6b00;border-radius:8px;padding:.5rem .75rem;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.5)}b{color:#ff6b00}code{font:11px ui-monospace,monospace;word-break:break-all;user-select:all}button{font:inherit;margin-block-start:.4rem;margin-inline-end:.4rem;padding:.15rem .6rem;background:#1b1b1f;color:#f7f7f8;border:1px solid #3a3a40;border-radius:4px;cursor:pointer}</style>'
++'<div role="status" aria-label="Tour"><b>Tour on</b> TEST<br>Address <code id="a"></code><br>Password <code id="p"></code><br><button id="again" type="button">Start over</button><button id="off" type="button">Turn off</button></div>';
+root.getElementById('a').textContent=address();root.getElementById('p').textContent=s.pw;
+root.getElementById('off').onclick=()=>{location.href='${TOUR_OFF_PATH}';};
+root.getElementById('again').onclick=()=>{s.was=[s.id,...s.was.filter((w)=>w!==s.id)].slice(0,200);s.id=stamp();save();fetch('/api/identity/trpc/auth.logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}).finally(()=>{location.href='/';});};
+document.body.appendChild(host);};
+const start=()=>{chip();tick();setInterval(tick,1000);};
+if(document.body)start();else addEventListener('DOMContentLoaded',start);
+})();
+`;
 }
 
 const wantsPage = (req) => (req.method === 'GET' || req.method === 'HEAD') && /\btext\/html\b/i.test(String(req.headers.accept ?? ''));
@@ -587,6 +726,19 @@ function refuseLiveFilesUnderTest(files) {
     );
 }
 
+/**
+ * Why a front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call.
+ * The app and join fronts both run it, so a tester removed with `beta-host.mjs revoke` (whose Access seat stays) reaches
+ * the stack through neither host.
+ */
+const refusalFrom = (invited) => (req) => {
+  const viewer = viewerFromAccess(req.headers);
+  if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
+  if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
+  if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
+  return null;
+};
+
 export function frontApp({
   upstream = APP.upstream,
   dir = LIVE_DIR,
@@ -602,6 +754,8 @@ export function frontApp({
   /** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
   seenFile = path.join(dir, 'seen.json'),
   answersFile = path.join(dir, 'answers.json'),
+  /** The TEST mailbox (beta-host.mjs serveMailbox), which answers the tour's code (TOUR_CODE_PATH). */
+  mailUpstream = MAIL.upstream,
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
   const status = statusReader(statusFile, cacheMs);
@@ -610,14 +764,7 @@ export function frontApp({
   const markSeen = seenRecorder(seenFile);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
-  /** Why the front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call. */
-  const refusalOf = (req) => {
-    const viewer = viewerFromAccess(req.headers);
-    if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
-    if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
-    if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
-    return null;
-  };
+  const refusalOf = refusalFrom(invited);
   const server = http.createServer((req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
@@ -628,6 +775,54 @@ export function frontApp({
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
     markSeen(who);
+    if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
+      req.resume();
+      const on = pathname === TOUR_ON_PATH;
+      const cookie = `${TOUR_COOKIE}=${on ? '1' : ''}; Path=/; Max-Age=${on ? TOUR_DAYS * 86400 : 0}; SameSite=Lax; Secure`;
+      return send(res, 302, 'text/plain; charset=utf-8', '', {
+        location: on ? tourNext(req.url) : `${PUBLIC_ORIGIN}/`,
+        'set-cookie': cookie,
+      });
+    }
+    const tour = tourOn(req.headers);
+    if (tour && pathname === TOUR_SCRIPT_PATH) {
+      if (!who) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      return send(res, 200, 'text/javascript; charset=utf-8', tourScript(who));
+    }
+    if (tour && pathname === TOUR_CODE_PATH) {
+      req.resume();
+      if (!who) return refuse(res, 403, 'no viewer');
+      if (req.method !== 'GET') return refuse(res, 405, 'GET');
+      const query = String(req.url ?? '').slice(pathname.length);
+      const headers = { host: MAIL.upstreamHost, accept: 'application/json', [VIEWER_HEADER]: who };
+      const up = http.request({ host: '127.0.0.1', port: mailUpstream, method: 'GET', path: `/code${query}`, headers }, (ur) => {
+        res.writeHead(ur.statusCode ?? 502, { ...responseHeaders(ur), 'cache-control': 'no-store' });
+        ur.pipe(res);
+      });
+      up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
+      return void up.end();
+    }
+    if (pathname === OWN_CODE_PATH) {
+      // #14902: the code the stack mailed to the viewer's own Access email, for the watch script to fill. Only when the
+      // address the page asked for (`for`) is exactly that email; any other answers nothing and never reaches the mailbox.
+      req.resume();
+      if (!who) return refuse(res, 403, 'no viewer');
+      if (req.method !== 'GET') return refuse(res, 405, 'GET');
+      const own = viewerEmailFromAccess(req.headers);
+      const asked = new URL(String(req.url ?? '/'), 'http://front.invalid').searchParams;
+      const wanted = String(asked.get('for') ?? '')
+        .trim()
+        .toLowerCase();
+      if (!own || wanted !== own) return send(res, 404, 'application/json; charset=utf-8', '{"code":null}');
+      const query = new URLSearchParams({ own: '1', purpose: String(asked.get('purpose') ?? '') });
+      const headers = { host: MAIL.upstreamHost, accept: 'application/json', [VIEWER_HEADER]: who, [OWN_EMAIL_HEADER]: own };
+      const up = http.request({ host: '127.0.0.1', port: mailUpstream, method: 'GET', path: `/code?${query}`, headers }, (ur) => {
+        res.writeHead(ur.statusCode ?? 502, { ...responseHeaders(ur), 'cache-control': 'no-store' });
+        ur.pipe(res);
+      });
+      up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
+      return void up.end();
+    }
     if (pathname === BEACON_PATH && req.method === 'POST') {
       if (!who) return refuse(res, 403, 'no viewer');
       const minute = Math.floor(Date.now() / 60_000);
@@ -719,7 +914,7 @@ export function frontApp({
         ur.on('data', (c) => chunks.push(c));
         ur.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
-          const body = Buffer.from(withWatch(text) ?? text, 'utf8');
+          const body = Buffer.from(withWatch(text, tour && Boolean(who)) ?? text, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);
@@ -746,7 +941,7 @@ export function frontApp({
         return refuse(res, 413, 'request too large');
       }
       const body = Buffer.concat(chunks);
-      const refusal = addressRefusal(calls, body.toString('utf8'), viewer);
+      const refusal = addressRefusal(calls, body.toString('utf8'), viewer, viewerEmailFromAccess(req.headers));
       if (!refusal) return void forward().end(body);
       failed(400, errorCodeOf(refusal));
       send(res, 400, 'application/json; charset=utf-8', refusal);
@@ -782,7 +977,8 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) {
       const lk = k.toLowerCase();
-      if (HOP.has(lk) || lk === 'cf-access-jwt-assertion' || lk === 'accept-encoding' || lk === VIEWER_HEADER) continue;
+      if (HOP.has(lk) || lk === 'cf-access-jwt-assertion' || lk === 'accept-encoding' || lk === VIEWER_HEADER || lk === OWN_EMAIL_HEADER)
+        continue;
       headers[lk] = v;
     }
     headers.host = MAIL.upstreamHost;
@@ -813,12 +1009,44 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
+/**
+ * The join host's front: the stack's invitation site at JOIN_PUBLIC_ORIGIN, with the same request rewrites as the app
+ * (Host, an Origin and Referer of exactly the public origin, the Access token dropped, the caller's own address).
+ */
+export function frontJoin({
+  upstream = JOIN.upstream,
+  dir = LIVE_DIR,
+  /** The invite list: a removed tester is refused here as on the app (refusalFrom). */
+  invitedFile = path.join(dir, 'invited.json'),
+  cacheMs = 1000,
+} = {}) {
+  refuseLiveFilesUnderTest({ invitedFile });
+  const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
+  return http.createServer((req, res) => {
+    if (!JOIN_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
+    const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress, site: JOIN, publicOrigin: JOIN_PUBLIC_ORIGIN });
+    const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
+      res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, JOIN_LOOPBACK_ORIGINS, JOIN_PUBLIC_ORIGIN));
+      ur.pipe(res);
+    });
+    up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'the join site is not up')));
+    req.pipe(up);
+  });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const app = frontApp();
   const mail = frontMail();
+  const join = frontJoin();
   for (const [s, name] of [
     [app, 'app'],
     [mail, 'mailbox'],
+    [join, 'join'],
   ]) {
     s.on('error', (err) => {
       console.error(`front ${name}: ${err.message}`);
@@ -827,4 +1055,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   app.listen(APP.listen, '127.0.0.1', () => console.error(`front: app on 127.0.0.1:${APP.listen} -> ${APP.upstream}`));
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
+  join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
 }

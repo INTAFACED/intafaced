@@ -8,7 +8,7 @@ import { assertFreezeReason, FreezeError, type FreezeRecord } from './freeze-sto
 
 /** Blank / non-integer / out of 1..500 affiliates.freezes window. Never invent 100. */
 export const IDENTITY_AFFILIATE_FREEZES_LIMIT_UNSET = 'identity.affiliate_freezes_limit_unset' as const;
-export const AFFILIATE_FREEZES_LIMIT_MAX = 500;
+const AFFILIATE_FREEZES_LIMIT_MAX = 500;
 
 export class AffiliateFreezesLimitUnsetError extends Error {
   constructor(
@@ -21,7 +21,7 @@ export class AffiliateFreezesLimitUnsetError extends Error {
 }
 
 /** Owner-published freeze roster window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
-export function publishedAffiliateFreezesLimit(value: number | undefined | null): number {
+function publishedAffiliateFreezesLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > AFFILIATE_FREEZES_LIMIT_MAX) {
     throw new AffiliateFreezesLimitUnsetError(
       'Affiliate freezes limit is unset — refuse to invent 100',

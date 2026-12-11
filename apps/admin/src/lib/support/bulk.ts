@@ -44,7 +44,7 @@ export interface BulkPolicyView {
   readonly cap: number | null;
 }
 
-export type BulkOutcome = 'changed' | 'unchanged' | 'refused';
+type BulkOutcome = 'changed' | 'unchanged' | 'refused';
 
 export interface BulkRow {
   readonly ticketId: string;

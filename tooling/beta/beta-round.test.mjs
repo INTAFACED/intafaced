@@ -6,13 +6,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
+import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
 import {
   BETA_MOVE_AT,
   BETA_SLOT,
   READY_WAIT_MS,
+  KEEP_MAX_H,
   askBack,
+  askKeep,
   askMove,
   betaPaths,
   decide,
@@ -28,6 +31,7 @@ import {
   syncFront,
   venueReadied,
 } from './beta-host.mjs';
+import * as host from './beta-host.mjs';
 import { frontApp, holdOf } from './beta-front.mjs';
 import { readKernelStart } from '../scripts/local-test-state.mjs';
 
@@ -39,14 +43,14 @@ const OLD = 'a'.repeat(40);
 const CEILING = 400;
 /** The marker a launch on the beta's own settings writes (BETA_STACK_SETTINGS) under `ceiling`; blank, the TEST provider. */
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
 const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
 
 function home() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-'));
+  const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-round-')));
   const paths = betaPaths(dir);
   fs.mkdirSync(path.join(paths.checkout, 'tooling', 'beta'), { recursive: true });
   fs.writeFileSync(path.join(paths.checkout, '.git'), 'gitdir: x\n');
@@ -65,6 +69,7 @@ function fakes(
     head = OLD,
     target = NEW,
     proven = { sha: target, run: 1, why: "the head of run 1, main's newest finished journeys run" },
+    gate = () => ({ ok: true, why: 'every money step the build served passed passes' }),
     check = PASS,
     checkFor = () => check,
     launch = 0,
@@ -88,6 +93,7 @@ function fakes(
   const io = {
     paidCeiling,
     proven: () => proven,
+    gate,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
@@ -262,7 +268,7 @@ test('readied: a market that is not a TEST pair has a last price; the TEST pairs
 // ── The front during a round ────────────────────────────────────────────────
 
 async function withFront(fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-'));
+  const dir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-')));
   const statusFile = path.join(dir, 'status.json');
   const app = http.createServer((req, res) => {
     if (req.url.startsWith('/api/')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
@@ -582,6 +588,132 @@ test("provenHead: a cancelled run, one without its merged report, or one missing
   assert.equal(provenHead(runs, (id) => ({ jobs: null, artifacts: reports[id] })).sha, null, 'jobs unread: not whole');
 });
 
+// ── A move never adds a money red (#14660) ──────────────────────────────────────────────────────────────
+
+/**
+ * Run 21298 on 3a7508e (7 Dec 2026), as the beta met it: J-agents-21 #3, a money step, failed there. Over a build whose
+ * run passed it, the move is refused; over a build whose run failed it too (run 21263 on 2ad26d109, the build the beta
+ * served then), it adds no money red and goes ahead. J-charts-desk-01 #1 stands for a step the money guard calls not money.
+ */
+const RUN_21298 = { id: 47922213633, run_number: 21298 };
+const RUN_21263 = { id: 47897346928, run_number: 21263 };
+const RUN_PASSED = { id: 47000000001, run_number: 21000 };
+const SHA_21298 = '3a7508e919b68e450609583fbc402d3c5f900efb';
+const SHA_21263 = '2ad26d109c' + '0'.repeat(30);
+const SHA_PASSED = 'd'.repeat(40);
+const MONEY = { 'J-agents-21#2': true, 'J-agents-21#3': true, 'J-charts-desk-01#1': false };
+const history = (runs) => ({
+  version: 1,
+  runs: Object.fromEntries(runs.map(([r, passed]) => [r.id, { number: r.run_number, attempt: 1, passed }])),
+});
+const gateOver = (servedSha, { histories = null, runsBySha = null } = {}) => {
+  const runOf = (sha) => (runsBySha ?? { [SHA_21298]: RUN_21298, [SHA_21263]: RUN_21263, [SHA_PASSED]: RUN_PASSED })[sha] ?? null;
+  const files = histories ?? {
+    [RUN_21298.id]: history([
+      [RUN_21298, ['J-agents-21#2']],
+      [RUN_21263, ['J-agents-21#2']],
+    ]),
+    [RUN_PASSED.id]: history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3', 'J-charts-desk-01#1']]]),
+  };
+  const read = [];
+  const gate = host.moneyGate({
+    sha: SHA_21298,
+    served: servedSha,
+    runOf,
+    historyOf: (run) => (read.push(run.run_number), files[run.id] ?? null),
+    money: MONEY,
+  });
+  return { gate, read };
+};
+
+test('#14660: run 21298 over a build whose money steps passed is refused, naming the step; over a build that failed it too, it goes ahead', () => {
+  const refused = gateOver(SHA_PASSED).gate;
+  assert.equal(refused.ok, false);
+  assert.deepEqual(refused.lost, ['J-agents-21#3'], 'a money step lost; the non-money step lost too is not counted');
+  assert.match(
+    refused.why,
+    /^1 money step that passed on run 21000 \(the build served, ddddddddd\) did not pass on run 21298 \(3a7508e91\): J-agents-21#3; the beta stays on ddddddddd$/,
+  );
+  // The build the beta served on 7 Dec: run 21263 failed J-agents-21 #3 as well, so the move adds no money red. Its
+  // passes come from run 21298's own stored history, so only one file is read.
+  const { gate: ahead, read } = gateOver(SHA_21263);
+  assert.equal(ahead.ok, true, ahead.why);
+  assert.deepEqual(read, [21298]);
+  assert.equal(gateOver(SHA_21298).gate.ok, true, 'the build served itself');
+});
+
+test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
+  assert.match(
+    gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,
+    /^3a7508e91 has no finished journeys run on main/,
+  );
+  assert.equal(
+    gateOver(SHA_PASSED, { histories: { [RUN_PASSED.id]: history([[RUN_PASSED, []]]) } }).gate.ok,
+    false,
+    'no stored passes on the target',
+  );
+  const unjudged = gateOver('e'.repeat(40)).gate;
+  assert.equal(unjudged.ok, true);
+  assert.match(unjudged.why, /has no finished journeys run to compare/);
+  const servedUnread = gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: history([[RUN_21298, []]]) } }).gate;
+  assert.equal(servedUnread.ok, false);
+  assert.match(servedUnread.why, /run 21000 on the build served, ddddddddd, stored no passes/);
+  // A step the money guard does not know is money.
+  assert.deepEqual(host.moneyLost(['J-new-01#1', 'J-charts-desk-01#1'], [], MONEY), ['J-new-01#1']);
+});
+
+test('#14660: provenHead keeps a judged head the money gate refuses, marked `stay`, so the beta stays and says why', () => {
+  const runs = [{ id: 2, run_number: 20, head_sha: 'b', status: 'completed', conclusion: 'failure' }];
+  const reportsOf = () => ({ jobs: [{ name: 'Journeys (shard 1 of 1)' }], artifacts: ['real-app-journeys', 'real-app-journeys-shard-1'] });
+  const got = provenHead(runs, reportsOf, () => ({ ok: false, why: '1 money step lost' }));
+  assert.deepEqual([got.sha, got.run, got.stay], ['b', 20, true]);
+  assert.equal(got.why, "main's newest finished journeys run, 20, is refused: 1 money step lost");
+  assert.equal(provenHead(runs, reportsOf, () => ({ ok: true })).stay, undefined);
+});
+
+test('#14660: a round whose judged head loses a money step stays where it is, and status says why', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
+  const why =
+    "main's newest finished journeys run, 7, is refused: 1 money step that passed on run 6 (the build served, aaaaaaaaa) did not pass on run 7 (bbbbbbbbb): J-agents-21#3; the beta stays on aaaaaaaaa";
+  const { io, seen } = fakes(paths, { proven: { sha: NEW, run: 7, stay: true, why } });
+  const end = await round(paths, io);
+  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, OLD);
+  assert.equal(end.why, why);
+  assert.match(
+    statusLine(readStatus(paths)),
+    /^up: serves aaaaaaaaa; main is at bbbbbbbbb; main's newest finished journeys run, 7, is refused: .*J-agents-21#3/,
+  );
+});
+
+test('#14660: `back` and `keep` to a commit that loses a money step are refused: the ask ends and the beta stays', async () => {
+  const no = (sha, served) => ({ ok: false, why: `${sha.slice(0, 9)} loses J-agents-21#3 over ${served.slice(0, 9)}` });
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));
+  askBack(paths, { sha: OLD, bad: NEW });
+  const { io, seen } = fakes(paths, { head: NEW, target: NEW, gate: no });
+  const back = await round(paths, io);
+  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+  assert.equal(back.sha, NEW);
+  assert.equal(back.held ?? null, null);
+  assert.equal(back.why, 'back to aaaaaaaaa is refused: aaaaaaaaa loses J-agents-21#3 over bbbbbbbbb');
+  assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
+  assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
+
+  const other = home();
+  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, new Date('2026-11-23T08:00:00Z'));
+  const keep = await round(other, fakes(other, { head: OLD, target: OLD, gate: no }).io);
+  assert.equal(keep.sha, OLD);
+  assert.equal(keep.kept ?? null, null);
+  assert.equal(keep.why, 'keep to ccccccccc is refused: ccccccccc loses J-agents-21#3 over aaaaaaaaa');
+  assert.equal(fs.existsSync(other.keep), false, 'the keep is removed');
+  assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
+});
+
 // ── While testers are on: a daily slot, on demand, and back to the last good commit (#11029) ──────────────
 
 /** Testers are on: someone invited has opened the TEST mailbox (beta-invited.mjs invited.json). */
@@ -816,7 +948,7 @@ test('a hold ends on demand (`beta-host.mjs move`); a held commit that fails is 
 });
 
 test('`beta-host.mjs back` takes only a commit on main, other than the one served, and defaults to the one before it', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-back-'));
+  const home = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-back-')));
   const paths = betaPaths(home);
   const g = (...args) => {
     const r = spawnSync('git', ['-C', paths.checkout, ...args], { encoding: 'utf8' });
@@ -938,16 +1070,6 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
 });
 
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-
 const portOpen = (port) =>
   new Promise((resolve) => {
     const s = net.connect({ host: '127.0.0.1', port });
@@ -956,20 +1078,22 @@ const portOpen = (port) =>
     s.setTimeout(500, () => (s.destroy(), resolve(false)));
   });
 
+/** Resolves with the port the fake container bound (`--port 0` asks the OS for a free one, so no two tests race for it). */
 const waitReady = (child) =>
   new Promise((resolve, reject) => {
     let buf = '';
     const onData = (chunk) => {
       buf += chunk;
-      if (buf.includes('READY')) {
+      const m = /READY (\d+)/.exec(buf);
+      if (m) {
         child.stdout.off('data', onData);
         child.off('exit', onExit);
-        resolve();
+        resolve(Number(m[1]));
       }
     };
     const onExit = (code) => {
       child.stdout.off('data', onData);
-      reject(new Error(`fake docker exited (${code}) before listening`));
+      reject(new Error(`fake docker exited (${code}) before listening: ${buf.trim() || 'no output'}`));
     };
     child.stdout.on('data', onData);
     child.once('exit', onExit);
@@ -1011,17 +1135,24 @@ if (args[0] === 'run') {
   const port = Number(m[1]);
   const child = spawn(
     process.execPath,
-    ['-e', 'import("node:net").then((n) => n.createServer().listen(' + port + ', "127.0.0.1", () => process.stdout.write("READY")))'],
+    [
+      '-e',
+      'import("node:net").then((n) => { const s = n.createServer(); s.once("error", (e) => { process.stdout.write("FAILED " + e.code); process.exit(1); }); s.listen(' +
+        port +
+        ', "127.0.0.1", () => process.stdout.write("READY " + s.address().port)); })',
+    ],
     { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
   );
-  child.stdout.once('data', () => {
+  child.stdout.once('data', (chunk) => {
+    const m = /READY (\\d+)/.exec(String(chunk));
+    if (!m) { process.stdout.write(String(chunk)); process.exit(1); }
     child.stdout.destroy();
     child.unref();
     const id = crypto.randomBytes(6).toString('hex');
     const rows = read().filter((r) => alive(r.pid));
-    rows.push({ id, pid: child.pid, labels, port });
+    rows.push({ id, pid: child.pid, labels, port: Number(m[1]) });
     write(rows);
-    process.stdout.write('READY');
+    process.stdout.write('READY ' + m[1]);
   });
   const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
   process.on('SIGTERM', stop).on('SIGINT', stop);
@@ -1078,6 +1209,45 @@ if (args[0] === 'run') {
   return { env, sh, containers, cleanup };
 }
 
+test('#14488: the fake docker binds the port the OS gives it, and a port already taken fails with its reason, not a silent exit', async () => {
+  const paths = home();
+  const docker = makeFakeDocker(paths.root);
+  const children = [];
+  const held = net.createServer();
+  try {
+    const start = (port) => {
+      const c = spawn('docker', ['run', '--rm', 'img', `anvil --port ${port}`], { env: docker.env, stdio: ['ignore', 'pipe', 'ignore'] });
+      children.push(c);
+      return waitReady(c);
+    };
+    // The race of the flaky run, made certain: the container's port is held by someone else when it binds.
+    await new Promise((resolve) => held.listen(0, '127.0.0.1', resolve));
+    await assert.rejects(start(held.address().port), /FAILED EADDRINUSE/);
+    // Port 0 is what the tests use instead: two containers, two distinct ports, both bound and recorded.
+    const a = await start(0);
+    const b = await start(0);
+    assert.notEqual(a, b);
+    for (const p of [a, b]) assert.equal(await portOpen(p), true, `container bound ${p}`);
+    assert.deepEqual(
+      docker
+        .containers()
+        .map((c) => c.port)
+        .sort(),
+      [a, b].sort(),
+    );
+  } finally {
+    held.close();
+    for (const c of children) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {
+        // already dead
+      }
+    }
+    docker.cleanup();
+  }
+});
+
 test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
   // Read new exports at run time, so this file loads on the code before the fix and fails here by its own assert.
   const { stopLeftoverAnvils } = await import('./beta-host.mjs');
@@ -1085,18 +1255,19 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
   const { CHAIN_PORTS } = await import('../scripts/local-test-chain.mjs');
   const paths = home();
   const docker = makeFakeDocker(paths.root);
-  const port = await freePort();
+  let port = 0;
   const children = [];
   const stranger = net.createServer();
   try {
     // Previous beta round writes its labelled anvil launcher and starts a container holding the slot port.
     assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
-    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '84532'], {
+    // Port 0: the OS picks a free slot port, held from here on by this container and then its replacement.
+    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', '0', '--chain-id', '84532'], {
       env: docker.env,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(prevClient);
-    await waitReady(prevClient);
+    port = await waitReady(prevClient);
     assert.equal(await portOpen(port), true, 'previous beta container bound the slot port');
     const first = docker.containers().find((c) => c.port === port);
     assert.ok(first, 'previous beta container recorded');
@@ -1195,58 +1366,48 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
   const children = [];
   try {
     assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
-    const pUnlabeled = await freePort();
-    const pOtherDir = await freePort();
-    const pOtherSlot = await freePort();
-    const pOwn = await freePort();
-
-    const startFakeContainer = async (args, port) => {
+    // Each container binds port 0 and reports the port the OS gave it (#14488: ports picked first could be taken before the bind).
+    const startFakeContainer = async (args) => {
       const c = spawn('docker', args, { env: docker.env, stdio: ['ignore', 'pipe', 'ignore'] });
       children.push(c);
-      await waitReady(c);
+      const port = await waitReady(c);
       assert.equal(await portOpen(port), true, `container bound ${port}`);
-      return c;
+      return port;
     };
 
-    await startFakeContainer(['run', '--rm', 'img', `anvil --port ${pUnlabeled}`], pUnlabeled);
-    await startFakeContainer(
-      [
-        'run',
-        '--rm',
-        '--label',
-        `${ANVIL_DIR_LABEL}=/tmp/some-other-beta`,
-        '--label',
-        `${ANVIL_SLOT_LABEL}=${BETA_SLOT}`,
-        'img',
-        `anvil --port ${pOtherDir}`,
-      ],
-      pOtherDir,
-    );
-    await startFakeContainer(
-      [
-        'run',
-        '--rm',
-        '--label',
-        `${ANVIL_DIR_LABEL}=${path.resolve(paths.root)}`,
-        '--label',
-        `${ANVIL_SLOT_LABEL}=${BETA_SLOT + 1}`,
-        'img',
-        `anvil --port ${pOtherSlot}`,
-      ],
-      pOtherSlot,
-    );
+    const pUnlabeled = await startFakeContainer(['run', '--rm', 'img', 'anvil --port 0']);
+    const pOtherDir = await startFakeContainer([
+      'run',
+      '--rm',
+      '--label',
+      `${ANVIL_DIR_LABEL}=/tmp/some-other-beta`,
+      '--label',
+      `${ANVIL_SLOT_LABEL}=${BETA_SLOT}`,
+      'img',
+      'anvil --port 0',
+    ]);
+    const pOtherSlot = await startFakeContainer([
+      'run',
+      '--rm',
+      '--label',
+      `${ANVIL_DIR_LABEL}=${path.resolve(paths.root)}`,
+      '--label',
+      `${ANVIL_SLOT_LABEL}=${BETA_SLOT + 1}`,
+      'img',
+      'anvil --port 0',
+    ]);
 
     // None of the three strangers match this beta's anvil directory + slot.
     assert.deepEqual(stopLeftoverAnvils(paths, { sh: docker.sh }), { stopped: [], line: null });
     for (const p of [pUnlabeled, pOtherDir, pOtherSlot]) assert.equal(await portOpen(p), true, `stranger on ${p} kept running`);
 
     // Start this beta's own container, and record a live chain supervisor process: stopLeftoverAnvils must leave it alone.
-    const ownClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(pOwn), '--chain-id', '84532'], {
+    const ownClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', '0', '--chain-id', '84532'], {
       env: docker.env,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(ownClient);
-    await waitReady(ownClient);
+    const pOwn = await waitReady(ownClient);
     assert.equal(await portOpen(pOwn), true);
 
     const chainArgv = [process.execPath, '-e', 'setInterval(() => {}, 1000)'];
@@ -1286,4 +1447,100 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
     }
     docker.cleanup();
   }
+});
+
+test("a keep moves the beta to a commit of main and holds it while a tester's day runs there, then main moves (project-state#4286)", async () => {
+  // The clock of fakes(): 2026-11-23 09:00 UTC. Nobody invited, so without the keep each round follows main.
+  const at = new Date('2026-11-23T08:00:00Z');
+  const paths = home();
+  fs.writeFileSync(
+    paths.status,
+    JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T06:00:00Z' }),
+  );
+  askKeep(paths, { sha: OLD, until: '2026-11-24T10:00:00Z', by: 'tester 202611230800' }, at);
+  const kept = await round(paths, fakes(paths, { head: OLD, target: NEW }).io);
+  assert.equal(kept.sha, OLD, 'main waits while the tester is live on the commit served');
+  assert.deepEqual(kept.kept, { sha: OLD, until: '2026-11-24T10:00:00.000Z', by: 'tester 202611230800' });
+  assert.match(kept.why, /^kept on aaaaaaaaa until 2026-11-24 10:00 UTC for tester 202611230800 \(beta-host\.mjs move ends it\)$/);
+  assert.match(statusLine(readStatus(paths)), /^up: serves aaaaaaaaa; main is at bbbbbbbbb; kept on aaaaaaaaa/);
+  // `keep <sha> now`: the next round lets it go and follows main.
+  askKeep(paths, { sha: OLD, until: '2026-11-23T08:59:00Z' }, at);
+  const freed = await round(paths, fakes(paths, { head: OLD, target: NEW }).io);
+  assert.equal(freed.sha, NEW);
+  assert.equal(freed.kept ?? null, null);
+  assert.equal(fs.existsSync(paths.keep), false, 'a spent keep is removed');
+
+  // A keep on another commit of main (the launch candidate) moves the beta there, though main is newer, and keeps it.
+  const other = home();
+  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, at);
+  const went = await round(other, fakes(other, { head: OLD, target: NEW }).io);
+  assert.equal(went.sha, THIRD, 'moved to the kept commit, not main');
+  assert.match(went.why, /^kept on ccccccccc until 2026-11-24 10:00 UTC for the launch candidate/);
+  assert.equal((await round(other, fakes(other, { head: THIRD, target: NEW }).io)).sha, THIRD, 'and stays while main moves on');
+  // A kept commit that fails to come up is refused, and the keep goes: the beta follows main again.
+  const bad = home();
+  fs.writeFileSync(bad.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(bad.served, JSON.stringify({ good: OLD, refused: { sha: THIRD, reason: 'x' } }));
+  askKeep(bad, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, at);
+  const after = await round(bad, fakes(bad, { head: OLD, target: NEW }).io);
+  assert.equal(after.sha, NEW);
+  assert.equal(fs.existsSync(bad.keep), false);
+
+  // A move on demand ends a keep.
+  const asked = home();
+  fs.writeFileSync(asked.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(asked, { sha: OLD, until: '2026-11-24T10:00:00Z' }, at);
+  askMove(asked);
+  const moved = await round(asked, fakes(asked, { head: OLD, target: NEW }).io);
+  assert.equal(moved.sha, NEW);
+  assert.match(moved.why, /on demand/);
+  assert.equal(fs.existsSync(asked.keep), false);
+
+  // No ask freezes the beta past KEEP_MAX_H hours from when it was made, whatever its `until`.
+  const stuck = home();
+  fs.writeFileSync(stuck.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(stuck, { sha: OLD, until: '2027-01-01T00:00:00Z' }, new Date(Date.parse('2026-11-23T09:00:00Z') - KEEP_MAX_H * 3_600_000));
+  assert.equal((await round(stuck, fakes(stuck, { head: OLD, target: NEW }).io)).sha, NEW);
+});
+
+test('a keep written mid-wait starts the next round within 15 s; a keep the last round read waits out the interval (#14577)', async () => {
+  // The serve loop's wait between rounds; before #14577 it was inline and woke only for a move or a move back.
+  const { waitForRound } = host;
+  assert.equal(typeof waitForRound, 'function', 'the wait between rounds is its own function, so a keep can wake it');
+  const paths = home();
+  const at = new Date('2026-11-23T08:00:00Z');
+  const ms = 30 * 60_000;
+  // A fake clock the wait's sleeps advance; `onSleep` runs at each one, as another process would between them.
+  const run = async (since, onSleep = () => {}) => {
+    let t = 0;
+    let wrote = null;
+    await waitForRound(paths, {
+      ms,
+      since,
+      clock: () => t,
+      sleep: async (d) => {
+        if (onSleep(t)) wrote = t;
+        t += d;
+      },
+    });
+    return { took: t, wrote };
+  };
+
+  // The keep the last round already read (written before it started) does not wake the wait.
+  askKeep(paths, { sha: OLD, until: '2026-11-24T10:00:00Z' }, at);
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(paths.keep, old, old);
+  assert.equal((await run(Date.now())).took, ms, 'an old keep waits the whole interval');
+
+  // A keep asked two minutes into the wait starts the next round at the next look, within 15 s.
+  const since = Date.now();
+  const { took, wrote } = await run(since, (t) => {
+    if (t !== 120_000) return false;
+    askKeep(paths, { sha: NEW, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, at);
+    return true;
+  });
+  assert.equal(wrote, 120_000);
+  assert.ok(took - wrote <= 15_000, `the round started ${took - wrote} ms after the keep`);
+  assert.ok(took < ms);
 });

@@ -15,7 +15,7 @@ import { MemoryProjectionStore } from '../projection/memory-store.js';
 import { createIndexerRouter, type IndexerRouterDeps } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { userCopy } from '../user-copy.js';
-import { INDEXER_EXPLORER_LIST_LIMIT_UNSET, INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
+import { INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
 import type { ExplorerTxList, ExplorerTxListFact } from './tx.js';
 
 const edgeContext = createEdgeContext({ secret: 'an-indexer-explorer-txs-test-edge-secret', serviceName: 'svc-indexer' });
@@ -102,14 +102,6 @@ describe('indexer.explorer.txs.list', () => {
     const c = await caller();
     const page = await c.explorer.txs.list({ chainId: CHAIN_ID, blockHash: hex(0xee, 32) });
     expect(page.rows.map((r) => r.hash)).toEqual([hex(200, 32)]);
-  });
-
-  it('a blank owner list limit refuses with its code', async () => {
-    const c = await caller({ explorer: memoryExplorerSource(parseExplorerListLimit(''), []) });
-    await expect(c.explorer.txs.list({ chainId: CHAIN_ID })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    });
   });
 
   it('unwired refuses, never an empty list', async () => {

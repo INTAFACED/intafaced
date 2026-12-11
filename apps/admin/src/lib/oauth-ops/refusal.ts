@@ -36,7 +36,7 @@ const BY_OAUTH_CODE: Readonly<Record<string, Entry>> = {
 
 const OAUTH_CODE = /^oauth\.[a-z_]+$/;
 
-export function oauthCodeOf(message: string, code: string | null): string | null {
+function oauthCodeOf(message: string, code: string | null): string | null {
   const text = message.trim();
   if (OAUTH_CODE.test(text)) return text;
   return code && OAUTH_CODE.test(code) ? code : null;

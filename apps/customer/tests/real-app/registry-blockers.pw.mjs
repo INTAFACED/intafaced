@@ -68,6 +68,8 @@ const SWEEP = {
   p2p: { at: '/uc/ad', waitsFor: true },
   // The Web3 frame draws no shell note; Chain home's INTACHAIN line names the blocker in every state.
   'chain-protocol': { at: '/chain', shows: 'INTACHAIN: not launched. Blocked: no INTACHAIN chain service or validator set is running' },
+  // NOTIFY_SECURITY_PAGE_ON is off on the TEST stack until the owner approves the page's public text.
+  'security-page': { at: '/security', shows: 'This page is not published' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },

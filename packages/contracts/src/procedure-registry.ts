@@ -1444,6 +1444,8 @@ import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-
 
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
+import { IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST } from './identity-social-procedures.js';
+
 import {
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -2327,6 +2329,12 @@ import {
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -4412,6 +4420,8 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [IDENTITY_SIGNIN_METHODS];
 
+const part_identity_social_procedures: readonly ProcedureRecord[] = [IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST];
+
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -5330,6 +5340,12 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -6139,6 +6155,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
+  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,

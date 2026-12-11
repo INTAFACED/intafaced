@@ -22,8 +22,8 @@ import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_VERSION, type AdlDisclosureStore } from './adl-disclosure.js';
 
 export const ADL_UNCONFIGURED = 'trade.adl_unconfigured' as const;
-export const ADL_NO_ELIGIBLE_CANDIDATE = 'trade.adl_no_eligible_candidate' as const;
-export const ADL_DISCLOSURE_BEFORE_ACTION = 'trade.adl_disclosure_before_action' as const;
+const ADL_NO_ELIGIBLE_CANDIDATE = 'trade.adl_no_eligible_candidate' as const;
+const ADL_DISCLOSURE_BEFORE_ACTION = 'trade.adl_disclosure_before_action' as const;
 
 /**
  * Owner-supplied ADL parameters. Absent → refuse. Present fields must be
@@ -133,7 +133,7 @@ function assertPolicy(policy: AdlOwnerPolicy | null): policy is AdlOwnerPolicy {
  * Size to reduce under owner maxReduceBps. Integer bps arithmetic on Amount —
  * never float.
  */
-export function sizeUnderAdlCap(size: Amount, maxReduceBps: number): Amount {
+function sizeUnderAdlCap(size: Amount, maxReduceBps: number): Amount {
   if (size <= 0n || maxReduceBps <= 0) return 0n;
   return (size * BigInt(maxReduceBps)) / 10_000n;
 }

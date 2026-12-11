@@ -1,7 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
 import {
   CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_SOCKET_ID,
   CHARGEBACK_LEDGER_UNCOVERED_CODE,
   refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,
@@ -287,7 +286,6 @@ export const defaultDisputeCaseStore = new MemoryDisputeCaseStore();
 
 export {
   CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_SOCKET_ID,
   CHARGEBACK_LEDGER_UNCOVERED_CODE,
   refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,

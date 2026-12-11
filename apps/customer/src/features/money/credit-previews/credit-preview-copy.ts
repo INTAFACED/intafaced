@@ -141,4 +141,3 @@ const en = {
 
 export const creditPreviewWords: Readonly<Record<string, string>> = en;
 export const creditPreviewCopy = defineCopy('money.creditPreview', en);
-export type CreditPreviewCopyKey = keyof typeof en;

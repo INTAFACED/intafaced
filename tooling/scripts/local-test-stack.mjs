@@ -133,6 +133,7 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
+import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -972,12 +973,15 @@ const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
  * content), '' when there are none. A build made from a dirty tree vouches only for that same dirt.
  */
 /**
- * The state files a running service writes in its own folder of the checkout (`services/<name>/.data/`, the default of
- * paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder). They are no source and git does not
- * ignore them, so counting them made every restart after a journey that wrote one rebuild the whole stack (#7463). Only
- * this folder, one level under `services/`: any other untracked or edited file still counts.
+ * The files the running stack writes in the checkout: a service's state in its own folder (`services/<name>/.data/`,
+ * the default of paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder), and the Hyperliquid
+ * recordings the live venue rewrites after each call (`packages/venue-hyperliquid/recordings/`, local-test-venue.mjs
+ * `hlRecordingPath`; read at run time, built into nothing). They are no build input, so counting them made every restart
+ * after a journey that wrote one rebuild and restart the whole stack: #7463 for the state files, and #13608 for the
+ * recordings, where the daily live run's switch-off restarted every service, the world restore restarted them all
+ * again, and the restarts spent the box's venue weight. Only these folders: any other untracked or edited file still counts.
  */
-export const RUNTIME_STATE = ['services/*/.data/**'];
+export const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
 export function worktreeEdits(paths, exclude = [], repo = REPO) {
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
@@ -3748,13 +3752,21 @@ export function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
+/**
+ * The request-signing headers an API client sends itself (INTAFACED-REQ-V1, svc-edge api-key-request-sign.ts): Edge
+ * checks them, so they pass as nginx passes them. Dropping them made every signed key call through the Customer origin
+ * `auth.request_unsigned`, the copied MCP setup's included.
+ */
+const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
+
 /** Request headers to forward upstream: no hop-by-hop headers, and none only Edge may mint. */
-function proxyHeaders(req, { upgrade = false } = {}) {
+export function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();
     if (['connection', 'keep-alive', 'transfer-encoding', 'upgrade'].includes(lk) && !upgrade) continue;
-    if (lk.startsWith('x-intafaced-') || lk.startsWith('x-service-')) continue; // only Edge may mint these
+    // Only Edge may mint these, but for the client's own request signature.
+    if ((lk.startsWith('x-intafaced-') && !CLIENT_SIGNING_HEADERS.has(lk)) || lk.startsWith('x-service-')) continue;
     headers[k] = v;
   }
   headers['x-forwarded-for'] = forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? HOST, publicOrigin() !== null);
@@ -3781,6 +3793,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
   // nginx sets these on every response (`always`), errors included.
   const security = site.headers();
+  // Built text files go out brotli or gzip compressed, as a browser asks (static-encoding.mjs).
+  const encoded = encodedFiles();
   const send = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       ...security,
@@ -3864,12 +3878,18 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     }
     if (p.startsWith('/api/')) {
       const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
-        res.writeHead(ur.statusCode ?? 502, {
-          ...ur.headers,
-          ...API_SECURITY,
-          'cache-control': apiCacheControl(p, ur.headers['cache-control']),
-        });
-        ur.pipe(res);
+        // JSON and the other text answers go out compressed, as production's nginx sends them (static-encoding.mjs)
+        const status = ur.statusCode ?? 502;
+        const { encoding, vary } = apiEncoding(req.method, status, ur.headers, req.headers['accept-encoding']);
+        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
+        if (vary) headers.vary = ur.headers.vary ? `${ur.headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+        if (encoding) {
+          delete headers['content-length'];
+          headers['content-encoding'] = encoding;
+        }
+        res.writeHead(status, headers);
+        if (encoding) sendEncoded(ur, encoding, res);
+        else ur.pipe(res);
       });
       up.on('error', () =>
         res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'edge_unreachable' })),
@@ -3920,15 +3940,21 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
       }
     }
     if (target) {
-      const body = fs.readFileSync(target);
       const immutable = p.startsWith('/assets/');
-      res.writeHead(200, {
-        ...security,
-        'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
-        'content-length': body.length,
-        'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
-      });
-      return void res.end(req.method === 'HEAD' ? undefined : body);
+      return void encoded.read(target, req.headers['accept-encoding']).then(
+        ({ body, encoding, vary }) => {
+          res.writeHead(200, {
+            ...security,
+            'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
+            'content-length': body.length,
+            'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
+            ...(encoding ? { 'content-encoding': encoding } : {}),
+            ...(vary ? { vary: 'Accept-Encoding' } : {}),
+          });
+          res.end(req.method === 'HEAD' ? undefined : body);
+        },
+        () => send(res, 404, 'text/plain; charset=utf-8', 'not found'),
+      );
     }
     if (p.startsWith('/assets/')) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     let html;
@@ -3992,7 +4018,11 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     up.on('error', () => refuse(502, 'Bad Gateway', { error: 'ws_unreachable' }));
     up.end();
   });
-  server.listen(port, HOST);
+  server.listen(port, HOST, () => {
+    // The build's assets compressed before the first browser asks; a folder override or rebuild is compressed on demand.
+    const active = site.dist();
+    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'));
+  });
 }
 
 /**

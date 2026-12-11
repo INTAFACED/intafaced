@@ -32,8 +32,6 @@ const J04_LABEL = 'TEST J-p2p-04 transfer';
 /** The stack's TEST cash-in-person method (`local-test-gates.mjs p2p`), whose row carries cash rules. */
 const CASH_METHOD = 'test-cash-in-person';
 const AD = { price: '0.93', min: '10', max: '100' };
-// A part of a step whose door is not built yet refuses at once, so the run stays short.
-const UNBUILT = { timeout: 5_000 };
 
 test.describe.configure({ mode: 'default' });
 

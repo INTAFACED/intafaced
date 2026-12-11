@@ -474,8 +474,8 @@ test(`${J} #5 opens the module's settings page: compare cap, alert quotas, reten
 
     const context = await browser.newContext();
     const chart = await context.newPage();
-    // The chart reads the owner values as it opens; Add pressed before that answer says "Reading the compare limit": wait
-    // for the chart's own read of the blank cap, then press once.
+    // The chart reads the owner values as it opens, and Add waits for that answer: wait for the chart's own read
+    // of the blank cap, then press once.
     const read = await answerAfterNavigation(
       chart,
       (r) => r.url().includes('/api/v1/charts/owner-values'),

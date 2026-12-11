@@ -63,7 +63,7 @@ export interface MarketRegistry {
   markets(): Promise<readonly string[]>;
 }
 
-export class MarketRegistryError extends Error {
+class MarketRegistryError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
@@ -74,10 +74,10 @@ export class MarketRegistryError extends Error {
 }
 
 /** Blank / non-integer / out of 1..500 listing page refuses. Never invent 50. */
-export const WS_MARKETS_LIST_LIMIT_UNSET = 'ws.markets_list_limit_unset' as const;
+const WS_MARKETS_LIST_LIMIT_UNSET = 'ws.markets_list_limit_unset' as const;
 export const MARKETS_LIST_LIMIT_MAX = 500;
 
-export class MarketsListLimitUnsetError extends Error {
+class MarketsListLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof WS_MARKETS_LIST_LIMIT_UNSET,

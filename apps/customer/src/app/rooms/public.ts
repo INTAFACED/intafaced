@@ -439,6 +439,14 @@ export const publicRooms = areaRooms('public', publicCopy, [
     area: 'public',
   },
   {
+    // Market data files moved here from Trade (the owner's one-workspace plan of 4 Dec; issue 14349).
+    path: '/developers/downloads',
+    kit: true,
+    title: 'Data downloads',
+    description: 'Historical tick, book and trade files with checksums',
+    area: 'public',
+  },
+  {
     path: '/developers/sandbox/:sandboxId',
     title: 'Sandbox',
     description: 'One named sandbox and its keys',

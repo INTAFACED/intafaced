@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -106,12 +106,12 @@
 <div class="lt-grid lt-grid-main-side">
 <div class="lt-col-main">
 <section id="blueprint-crew" aria-label="Your crew" lang="en">
-<h2>Your crew</h2>
+<h2 class="lt-heading">Your crew</h2>
 <p class="lt-hint">Read your recorded placement and member roles. This request also prepares your Blueprint export; it won’t download a file.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">View own crew</button>
 </section>
 <section aria-labelledby="blueprint-shared-title" data-blueprint-shared="true" lang="en">
-<h2 id="blueprint-shared-title">View a shared card</h2>
+<h2 id="blueprint-shared-title" data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">View a shared card</h2>
 <p>Open a crew member’s or mentor’s card from their row, or paste the account code they gave you. Their sharing settings decide whether you can view it.</p>
 <form>
 <div class="lit-field-control">
@@ -129,7 +129,7 @@
 </form>
 </section>
 <section>
-<h2>Identity Blueprint</h2>
+<h2 class="lt-heading">Identity Blueprint</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -139,7 +139,7 @@
 </div>
 </section>
 <section>
-<h2>Share card</h2>
+<h2 class="lt-heading">Share card</h2>
 <label class="lt-field">
 <span id="_r_5_-label">Card size</span>
 <select aria-labelledby="_r_5_-label">
@@ -156,7 +156,7 @@
 </div>
 </section>
 <section>
-<h2>Mentor shortlist</h2>
+<h2 class="lt-heading">Mentor shortlist</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -167,14 +167,14 @@
 <p class="lt-hint">Accepting or declining a mentor match is not available on this page.</p>
 </section>
 <section>
-<h2>Your data</h2>
+<h2 class="lt-heading">Your data</h2>
 <div class="lt-actions">
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.more.blueprint.export.blueprint.json">Download your Blueprint data</span>
 </button>
 </div>
 <div class="lt-stack">
-<h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">
 <span lang="en" dir="ltr" data-i18n="customer.more.blueprint.erase.your.blueprint">Erase your Blueprint</span>
 </h3>
 <p>
@@ -194,7 +194,7 @@
 </div>
 <div class="lt-col-side">
 <section>
-<h2>Guided Blueprint session</h2>
+<h2 class="lt-heading">Guided Blueprint session</h2>
 <p class="lt-hint" id="blueprint-session-reason">Blueprint questions are not published, so a Blueprint cannot be created from here. The form below is switched off for that reason.</p>
 <form aria-describedby="blueprint-session-reason">
 <fieldset disabled="" class="lt-stack">

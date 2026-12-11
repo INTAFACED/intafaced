@@ -12,14 +12,14 @@ import { describeOptionsPolicy } from './options-policy.js';
 
 export const OPTIONS_TRACKER_ID = 'trade.options' as const;
 
-export const OPTIONS_MOUNTED_DOORS = ['policy'] as const;
+const OPTIONS_MOUNTED_DOORS = ['policy'] as const;
 
 export const OPTIONS_DONE_BAR_TEST_FILES = ['options-policy.test.ts', 'options-listing.test.ts', 'options-compose-wiring.test.ts'] as const;
 
 /** Paper European engine shipped; live settlement still Class X. */
 export const OPTIONS_HONEST_GAPS = ['gap.live_options_settlement'] as const;
 
-export function optionsDoorsInRouterSource(): readonly (typeof OPTIONS_MOUNTED_DOORS)[number][] {
+function optionsDoorsInRouterSource(): readonly (typeof OPTIONS_MOUNTED_DOORS)[number][] {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, '..', 'router.ts'), 'utf8');
   const start = src.search(/^\s{4}options:\s*router\(\{/m);

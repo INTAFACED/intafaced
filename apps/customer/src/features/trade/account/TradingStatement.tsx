@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { refusalCopy } from '../../../data/refusals';
-import { sha256Hex, statementRange } from '../../../screens/trade/desk/ledger';
+import { sha256Hex, statementRange } from '../screen/desk/ledger';
 import type { VenueStatementJob, VenueUp } from '../venue-api';
 import { useVenueApi } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';

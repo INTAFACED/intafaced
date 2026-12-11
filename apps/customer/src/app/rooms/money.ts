@@ -788,7 +788,7 @@ type BankRoomRow = {
   business?: true;
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
-  /** Draws only the kit's parts and templates, so it renders outside `.legacy-room` (`Room.kit`). */
+  /** Draws only the kit's parts and templates, so it renders in `.desk-room`, not `.bank-room` (`Room.kit`). */
   kit?: true;
 };
 
@@ -807,7 +807,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 }
 
 /** The money area's navigation rows for the Bank, in the table's order. */
-export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
+const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
   ({ path, title, description, business, hidden, kit }) => ({
     path,
     title,
@@ -895,6 +895,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
   },
   {
     path: '/portfolio/:asset/repeat-buy',
+    kit: true,
     title: 'Repeat buy',
     description: 'Scheduled asset purchases',
     door: 'Money',
@@ -933,6 +934,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
   // The page the new-address approval email links to (W-withdraw-09); identity's mail names this path.
   {
     path: '/approveAddress',
+    kit: true,
     title: 'Approve address',
     description: 'Approve a new withdrawal address',
     door: 'Money',

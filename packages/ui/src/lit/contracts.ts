@@ -136,6 +136,10 @@ export const roles = {
   'status-unknown': 'Money status unknown ("We are checking"), as text or icon; meets 4.5:1',
   'status-stale': 'A figure older than its freshness limit, as text; meets 4.5:1',
 
+  // A chart's studies: the moving averages and compared symbols, one hue each, drawn as lines and never as text
+  'study-1': 'First study line on a chart (a moving average, a compared symbol)',
+  'study-2': 'Second study line on a chart',
+  'study-3': 'Third study line on a chart',
   // Link groups: the colour of each group of desk panels that follow each other, shown as a small mark, never as text
   'link-1': 'Link group 1',
   'link-2': 'Link group 2',
@@ -196,6 +200,7 @@ export const typeRoles = {
   caption: "The desk's small capitals over a group of figures: the redesign's 10.5px",
   readout: "The desk chart's candle readout on a phone: the redesign's 11.5px",
   notice: "An empty desk list's words: the redesign's 15px",
+  menu: "A desk menu's rows and a small panel title: the reference's 14px",
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 

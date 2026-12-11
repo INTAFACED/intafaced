@@ -373,7 +373,10 @@ test(`${J} #3 confirms and signs: one opening order on the venue at the worked-o
   // The desk shows the position and its stop as the venue reports them.
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
-  await expect(row(page)).toContainText(size);
+  // The Qty cell itself, not the row: the row's Open P&L can carry the same digits ("-0.246" beside a size of 0.246).
+  await expect
+    .poll(async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), size), { timeout: 20_000 })
+    .toBe(true);
   const dialog = await exitOrders(page);
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1, { timeout: 15_000 });
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toContainText(`triggers at ${STOP}`);

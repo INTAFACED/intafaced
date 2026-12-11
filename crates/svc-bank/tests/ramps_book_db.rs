@@ -524,8 +524,7 @@ fn door_for(
 }
 
 fn bank_with(settings: Settings) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let registry = Registry::default();
     let mail = Mailbox::default();
     let devices = Devices::proved();

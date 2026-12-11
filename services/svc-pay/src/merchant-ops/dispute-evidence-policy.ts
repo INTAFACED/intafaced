@@ -6,10 +6,10 @@ import { MerchantOpsError } from './errors.js';
  * fee attached to it. 1 MiB matches the CHECK on
  * pay.merchant_dispute_evidence_content.
  */
-export const EVIDENCE_CONTENT_BYTE_CEILING = 1_048_576;
+const EVIDENCE_CONTENT_BYTE_CEILING = 1_048_576;
 
 /** Security allowlist. Metadata-only evidence may name other types; bytes may not. */
-export const EVIDENCE_CONTENT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'] as const;
+const EVIDENCE_CONTENT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'] as const;
 export type EvidenceContentType = (typeof EVIDENCE_CONTENT_TYPES)[number];
 
 export interface DisputeEvidenceScanner {

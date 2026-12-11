@@ -376,8 +376,7 @@ impl svc_bank::cards::RankTier for NoRank {
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let people = People::default();
     let desk = Desk::default();
     let ledger = Book::default();

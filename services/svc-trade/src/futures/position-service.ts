@@ -262,10 +262,10 @@ export const LIQUIDATION_IN_PROGRESS = 'trade.liquidation_in_progress';
 export const POSITION_UNDER_REVIEW = 'trade.position_under_review';
 
 /** Blank / non-integer / out of 1..500 listClosed limit refuse. Never invent 100. */
-export const TRADE_LIST_CLOSED_LIMIT_UNSET = 'trade.list_closed_limit_unset' as const;
-export const LIST_CLOSED_LIMIT_MAX = 500;
+const TRADE_LIST_CLOSED_LIMIT_UNSET = 'trade.list_closed_limit_unset' as const;
+const LIST_CLOSED_LIMIT_MAX = 500;
 
-export class ListClosedLimitUnsetError extends Error {
+class ListClosedLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_LIST_CLOSED_LIMIT_UNSET,
@@ -276,7 +276,7 @@ export class ListClosedLimitUnsetError extends Error {
 }
 
 /** Owner-published closed-positions window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
-export function publishedListClosedLimit(value: number | undefined | null): number {
+function publishedListClosedLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > LIST_CLOSED_LIMIT_MAX) {
     throw new ListClosedLimitUnsetError('listClosed limit is unset — refuse to invent 100', TRADE_LIST_CLOSED_LIMIT_UNSET);
   }
