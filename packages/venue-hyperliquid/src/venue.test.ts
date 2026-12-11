@@ -471,6 +471,34 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
   });
 
+  // Catches: Pay yourself on a unified or portfolio-margin account refused at prepare, since balances reports only USDC
+  // there and withdraw took only USDC-PERP; both are plain asset strings, so types pass it.
+  it('withdraw3 (#15182): a unified or portfolio-margin account withdraws the USDC its balances report; standard still refuses it', async () => {
+    const fake = fakeVenue();
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    const withdraw = {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('12.5'),
+      destination: OWNER,
+      withdrawalKey: 'withdraw:test-user:15182',
+    } as const;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      const venue = venueWith(fake);
+      const listed = (await venue.balances(account)).value.map((row) => row.asset);
+      expect(listed).toContain(withdraw.asset);
+      expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
+      const typed = (await venue.prepare(account, ownerSigner, withdraw)).typedData as UserSignedTypedData;
+      expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
+      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
+    }
+    for (const reported of ['default', 'dexAbstraction']) {
+      fake.info.userAbstraction = () => reported;
+      await refusedWith(venueWith(fake).prepare(account, ownerSigner, withdraw), 'not_offered');
+    }
+  });
+
   // External: The customer's wallet is held on the app chain (Base Sepolia, 84532: apps/customer eip1193.ts APP_CHAIN_ID), and
   // the app's signing sheet refuses a typed-data domain on any other chain before the wallet is asked; a wallet such as
   // MetaMask refuses one too. Hyperliquid takes the chain the action names in `signatureChainId` (the SDK signs under the
