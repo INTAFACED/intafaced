@@ -125,6 +125,12 @@ async function listedMakers(client) {
  */
 async function pickPair(page, scope, name, options = {}) {
   const select = scope.getByRole('combobox', { name });
+  // A native select (the app system's ChooseField) is picked by its value; its options are never "visible" to a click.
+  if ((await select.evaluate((node) => node.tagName, undefined, options)) === 'SELECT') {
+    await select.selectOption('BTC/USDT', options);
+    await expect(select).toHaveValue('BTC/USDT', options);
+    return;
+  }
   await expect(async () => {
     if ((await select.getAttribute('aria-expanded')) !== 'true') await select.click({ timeout: 5_000 });
     await page.getByRole('option', { name: 'BTC/USDT', exact: true }).click({ timeout: 5_000 });
