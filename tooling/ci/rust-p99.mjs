@@ -11,7 +11,7 @@ const NAME = 'Rust p99';
 const PORT = 45474;
 const UPSTREAM = 45998;
 const N = 18000;
-const ROUNDS = 3;
+const ROUNDS = 5;
 export const EXPECT = {
   'auth.challenge': 200,
   health: 200,

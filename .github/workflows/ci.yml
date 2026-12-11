@@ -714,7 +714,7 @@ jobs:
         run: '[ "$PARTS" = success ] || { echo "::error::the Rust parts finished $PARTS: the red one is a Rust (<part>) job of this run"; exit 1; }'
 
   # Rust p99 (tooling/ci/rust-p99.mjs, project-state#4696): the svc-dex this pull request builds, timed by main's bench
-  # (the request mix and native client of dex-shadow.yml, three rounds), keeps its whole-mix p99 under its ceiling in
+  # (the request mix and native client of dex-shadow.yml, the median of five rounds), keeps its whole-mix p99 under its ceiling in
   # main's tooling/ci/ceilings.json. Only when the change reaches svc-dex (rust-scope.mjs); main's guard judges, the
   # pull request's own only while main has none.
   rust-p99:
@@ -722,7 +722,7 @@ jobs:
     needs: [changes]
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25 # healthy run: about 6 min
+    timeout-minutes: 25 # healthy run: about 4 min
     permissions:
       contents: read
     env:
@@ -760,8 +760,7 @@ jobs:
         if: steps.reach.outputs.reach == 'true'
         run: |
           set -euo pipefail
-          guard=tooling/ci/rust-p99.mjs
-          if [ ! -f "$guard" ]; then echo "main has no $guard yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
+          if [ ! -f tooling/ci/rust-p99.mjs ]; then echo "main has no tooling/ci/rust-p99.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
           pnpm install --frozen-lockfile
           pnpm exec turbo run build --filter=@intafaced/svc-indexer...
           rustup toolchain install
@@ -770,8 +769,9 @@ jobs:
       - name: Rust p99 ceiling (rules from main)
         if: steps.reach.outputs.reach == 'true'
         run: |
+          guard=tooling/ci/rust-p99.mjs
           . tooling/bench/shadow/dex-env.sh
-          node tooling/ci/rust-p99.mjs --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
+          node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
   build:
