@@ -17,20 +17,20 @@ import { useWriteGuard } from './guard';
 import { LeadDesk, Leaderboard } from './LeadDesk';
 import { LeaderDirectory } from './LeaderDirectory';
 import { LeaderPage } from './LeaderPage';
-import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
+import { Badge, EmptyState, KeyValue, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
 import { localeDate } from '@intafaced/i18n/display';
 
 type TabId = 'leaders' | 'futures' | 'spot' | 'bots' | 'signal' | 'leaderboard' | 'follows' | 'lead' | 'rules';
 const TABS: readonly TabId[] = ['leaders', 'futures', 'spot', 'bots', 'signal', 'leaderboard', 'follows', 'lead', 'rules'];
-const TAB_MODE: Partial<Record<TabId, LeaderMode | null>> = {
-  leaders: null,
-  futures: 'futures',
-  spot: 'spot',
-  bots: 'bot',
-  signal: 'signal',
-};
+const DIRECTORIES = [
+  ['leaders', 'Leader directory', null],
+  ['futures', 'Futures leaders', 'futures'],
+  ['spot', 'Spot leaders', 'spot'],
+  ['bots', 'Bot leaders', 'bot'],
+  ['signal', 'Signal leaders', 'signal'],
+] as const satisfies readonly (readonly [TabId, string, LeaderMode | null])[];
 
 function leaderRefOf(pathname: string): string | null {
   const match = /^\/trade\/copy\/([^/]+)\/?$/.exec(pathname);
@@ -45,6 +45,14 @@ function leaderRefOf(pathname: string): string | null {
 const isVenueMarket = (symbol: string) => /^[A-Z0-9]+-[A-Z0-9]+$/i.test(symbol);
 
 type WizardStart = { open: boolean; leader: string; listed: LeaderRow | null };
+
+const exposure = (id: string, header: string, get: (r: Follow) => string): TableColumn<Follow> => ({
+  id,
+  header,
+  value: get,
+  numeric: true,
+  cell: (r) => `${displayAmount(get(r))} ${quoteAsset(r)}`.trim(),
+});
 
 export function CopyRoom({ path }: { path: string }) {
   const { t } = roomCopy.useCopy();
@@ -135,27 +143,9 @@ export function CopyRoom({ path }: { path: string }) {
         <Badge tone={STATE_TONE[r.relationshipState.toUpperCase()] ?? 'neutral'}>{t(stateWord(r.relationshipState) as 'Active')}</Badge>
       ),
     },
-    {
-      id: 'used',
-      header: t('Used'),
-      value: (r) => r.currentExposure,
-      numeric: true,
-      cell: (r) => `${displayAmount(r.currentExposure)} ${quoteAsset(r)}`.trim(),
-    },
-    {
-      id: 'left',
-      header: t('Left to use'),
-      value: (r) => r.remainingExposure,
-      numeric: true,
-      cell: (r) => `${displayAmount(r.remainingExposure)} ${quoteAsset(r)}`.trim(),
-    },
-    {
-      id: 'cap',
-      header: t('Most in total'),
-      value: (r) => r.maxAggregateExposure,
-      numeric: true,
-      cell: (r) => `${displayAmount(r.maxAggregateExposure)} ${quoteAsset(r)}`.trim(),
-    },
+    exposure('used', t('Used'), (r) => r.currentExposure),
+    exposure('left', t('Left to use'), (r) => r.remainingExposure),
+    exposure('cap', t('Most in total'), (r) => r.maxAggregateExposure),
     { id: 'ends', header: t('Permission ends'), value: (r) => localeDate(new Date(r.expiresAt)) },
     {
       id: 'open',
@@ -292,31 +282,13 @@ export function CopyRoom({ path }: { path: string }) {
         onChange={setTab}
       />
 
-      <TabPanel id={tabsId} value="leaders" current={tab}>
-        <PageSection title={t('Leader directory')} headingLevel={2}>
-          {tab === 'leaders' ? <LeaderDirectory api={api} mode={TAB_MODE.leaders ?? null} onFollow={followListed} /> : null}
-        </PageSection>
-      </TabPanel>
-      <TabPanel id={tabsId} value="futures" current={tab}>
-        <PageSection title={t('Futures leaders')} headingLevel={2}>
-          {tab === 'futures' ? <LeaderDirectory api={api} mode={TAB_MODE.futures ?? null} onFollow={followListed} /> : null}
-        </PageSection>
-      </TabPanel>
-      <TabPanel id={tabsId} value="spot" current={tab}>
-        <PageSection title={t('Spot leaders')} headingLevel={2}>
-          {tab === 'spot' ? <LeaderDirectory api={api} mode={TAB_MODE.spot ?? null} onFollow={followListed} /> : null}
-        </PageSection>
-      </TabPanel>
-      <TabPanel id={tabsId} value="bots" current={tab}>
-        <PageSection title={t('Bot leaders')} headingLevel={2}>
-          {tab === 'bots' ? <LeaderDirectory api={api} mode={TAB_MODE.bots ?? null} onFollow={followListed} /> : null}
-        </PageSection>
-      </TabPanel>
-      <TabPanel id={tabsId} value="signal" current={tab}>
-        <PageSection title={t('Signal leaders')} headingLevel={2}>
-          {tab === 'signal' ? <LeaderDirectory api={api} mode={TAB_MODE.signal ?? null} onFollow={followListed} /> : null}
-        </PageSection>
-      </TabPanel>
+      {DIRECTORIES.map(([id, title, mode]) => (
+        <TabPanel key={id} id={tabsId} value={id} current={tab}>
+          <PageSection title={t(title)} headingLevel={2}>
+            {tab === id ? <LeaderDirectory api={api} mode={mode} onFollow={followListed} /> : null}
+          </PageSection>
+        </TabPanel>
+      ))}
 
       <TabPanel id={tabsId} value="follows" current={tab}>
         <PageSection
@@ -340,16 +312,14 @@ export function CopyRoom({ path }: { path: string }) {
             />
           ) : (
             <Table
+              {...liveRows(follows)}
               label={t('My follows')}
               columns={followColumns}
               rows={follows.data ?? []}
               getRowId={(r) => r.followId}
-              status={follows.status === 'loading' ? 'loading' : follows.status === 'error' ? 'error' : 'ready'}
               refreshing={follows.refreshing && follows.data !== null}
-              onRetry={follows.reload}
               onRowActivate={(r) => setOpenFollowId(r.followId)}
               scroll
-              errorState={follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : undefined}
               emptyState={
                 <EmptyState
                   title={t('You aren’t following anyone')}

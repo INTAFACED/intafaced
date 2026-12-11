@@ -111,6 +111,10 @@ describe('a resting stop or take profit keeps its trigger through any amend (sto
         );
         if (prepared instanceof Error) {
           expect(prepared).toBeInstanceOf(VenueRefusalError);
+          expect((prepared as VenueRefusalError).refusal).toMatchObject({
+            code: 'not_offered',
+            detail: expect.stringContaining(`${c.takeProfit ? 'a take profit' : 'a stop loss'} changes only by moving its trigger`),
+          });
           expect(sent).toHaveLength(0);
           return;
         }

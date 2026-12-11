@@ -56,12 +56,6 @@ export type LeaderProfile = {
   readonly metrics: readonly LeaderMetric[];
 };
 
-function heldFigure(leader: LeaderDirectoryRow, key: CopyLeaderMetric): string | null | undefined {
-  if (key === 'publishedReturn') return leader.publishedReturn.value;
-  if (key === 'maximumDrawdown') return leader.maximumDrawdown.value;
-  return undefined;
-}
-
 export function presentLeaderProfile(
   leader: LeaderDirectoryRow,
   status: CopyLeaderCustomerStatus,
@@ -70,8 +64,8 @@ export function presentLeaderProfile(
   const metrics = COPY_LEADER_METRICS.map((key): LeaderMetric => {
     const definition = definitions.published === true ? (definitions.definitions[key] ?? null) : null;
     if (definition === null) return { key, value: null, reason: 'definition_unpublished', definition: null };
-    const figure = heldFigure(leader, key);
-    if (figure === undefined) return { key, value: null, reason: 'not_held', definition };
+    if (key !== 'publishedReturn' && key !== 'maximumDrawdown') return { key, value: null, reason: 'not_held', definition };
+    const figure = leader[key].value;
     if (figure === null) return { key, value: null, reason: 'no_published_record', definition };
     return { key, value: figure, reason: null, definition };
   });

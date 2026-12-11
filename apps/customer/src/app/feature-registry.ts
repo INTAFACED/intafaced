@@ -481,6 +481,7 @@ export const features: readonly Feature[] = [
       '/quant/editor',
       '/quant/tester',
       '/quant/optimise',
+      '/quant/share/:token',
     ],
     status: 'blocked',
     reason: 'Not a first-release customer path, or service/data not ready',
