@@ -38,9 +38,16 @@ export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   return { parts: shown, total, notCounted: shown.filter((p) => p.state === 'unread').map((p) => p.id) };
 }
 
-export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): { withdrawable: string; locked: string } {
-  const row = rows.find((r) => r.asset === PAY_ASSET);
-  return { withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
+/** External: Hyperliquid in standard mode pays out only from the perpetual account's USDC, which it reports as its own `USDC-PERP` row apart from spot `USDC`. */
+const PERP_PAY_ASSET = 'USDC-PERP';
+
+export function venueFigures(rows: readonly { asset: string; free: string; locked: string }[]): {
+  asset: string;
+  withdrawable: string;
+  locked: string;
+} {
+  const row = rows.find((r) => r.asset === PERP_PAY_ASSET) ?? rows.find((r) => r.asset === PAY_ASSET);
+  return { asset: row?.asset ?? PAY_ASSET, withdrawable: row?.free ?? '0', locked: row?.locked ?? '0' };
 }
 
 export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
