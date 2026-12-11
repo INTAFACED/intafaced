@@ -1,26 +1,9 @@
-/**
- * May this person be the other side of a new order? Asked of svc-identity, the only owner of account state
- * (`identity.users.status`), the way svc-bank asks before it credits a recipient (`svc-bank/src/recipient-state.ts`).
- *
- * WHY P2P ASKS (#4689). The edge refuses a frozen or closed person's own calls, so a frozen taker never reaches a
- * take. The ad's maker is not the caller: their ad stays on the board, and a take against it would lock the seller's
- * coin in escrow for a buyer who must not receive it, or ask a buyer to pay fiat to a seller who must not be paid.
- * So a take asks about the maker before it reserves anything.
- *
- * WHAT IS ASKED. Identity `GET /internal/account/:userId`, service-authenticated. Only the status is read.
- *   - `active`                     → may trade
- *   - `frozen`, `closed`, 404      → may not; one code for all three, so a taker learns nothing about the maker's account
- *   - no answer, non-2xx, a body that fails the schema or names another user, or no IDENTITY_URL → unknown: the take
- *     refuses and nothing is reserved.
- */
-
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { accountStateSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 export type CounterpartyStatus = 'active' | 'frozen' | 'closed' | 'not_found';
 
-/** Identity could not answer, or no IDENTITY_URL is set. */
 export class CounterpartyStateUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -29,11 +12,9 @@ export class CounterpartyStateUnavailableError extends Error {
 }
 
 export interface CounterpartyStatePort {
-  /** The account status, or throws `CounterpartyStateUnavailableError`. */
   statusOf(userId: string): Promise<CounterpartyStatus>;
 }
 
-/** No IDENTITY_URL: nobody can say the other side may trade, so every take refuses. */
 export function unconfiguredCounterpartyState(): CounterpartyStatePort {
   return {
     async statusOf() {
@@ -44,7 +25,6 @@ export function unconfiguredCounterpartyState(): CounterpartyStatePort {
 
 const FETCH_MS = 3_000;
 
-/** Server log only: the caller is told "could not check"; this line is where an operator learns why. */
 function logCheckFailure(detail: { userId: string; reason: string; httpStatus?: number }): void {
   console.error(JSON.stringify({ level: 'error', service: 'svc-p2p', event: 'p2p.counterparty_check_failed', ...detail }));
 }
@@ -100,7 +80,6 @@ export function createIdentityCounterpartyState(
   };
 }
 
-/** For tests: anyone not listed is `active`; `failWith` makes every ask throw, as identity down does. */
 export function memoryCounterpartyState(statuses: Readonly<Record<string, CounterpartyStatus>> = {}): CounterpartyStatePort & {
   set(userId: string, status: CounterpartyStatus): void;
   failWith(error: CounterpartyStateUnavailableError | null): void;

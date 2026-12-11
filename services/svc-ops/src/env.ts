@@ -11,10 +11,6 @@ import {
 } from '@intafaced/config';
 import { opsTestVenueSettingSchema } from './capital/test-venue.js';
 
-/**
- * svc-ops — durable outreach CRM / team / revenue / projects. No payroll, no
- * second money book. HTTP_PORT 4022: 4020 is tax; 4021 is reserved.
- */
 const blankAsAbsent = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
 

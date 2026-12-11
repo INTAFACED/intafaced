@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 
-// Self-mounts /trpc — must authenticate the edge principal. And it CALLS
-// svc-ledger, so it must also identify itself as a service. The two are
-// orthogonal: one says which user, the other says which service (#50).
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -52,7 +49,6 @@ const schema = serviceEnvSchema
        * `token_params` and owner-only.
        */
       EMISSIONS_EPOCH_MS: z.preprocess(
-        // A blank compose pass-through (`${EMISSIONS_EPOCH_MS:-}`) is "not set", not 0.
         (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
         z.coerce.number().int().positive().default(86_400_000),
       ),

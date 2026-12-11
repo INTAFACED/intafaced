@@ -1,15 +1,3 @@
-/**
- * Payout status is this function of the timeline, in time order.
- *
- * A rejected approval does not keep a later confirmation failed. A confirmation
- * does not survive a later reversal. `rail.sent` is not confirmation: send
- * without a confirm stays at the settlement's posted state.
- *
- * This function sees kinds only. `readPayoutLifecycle` appends one synthetic
- * kind when the settlement status column is ahead of the recorded timestamps,
- * so the derived status is never lower than that column.
- */
-
 const LIFECYCLE_KINDS = [
   'settlement.opened',
   'settlement.posted',

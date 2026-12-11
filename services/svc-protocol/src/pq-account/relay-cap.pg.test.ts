@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresRelaySendStore } from './relay-cap.pg.js';
 
-/** `protocol.pq_relay_sends` (20261206120000) on a real test database. Deletes only this file's rows. */
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migration = join(here, '..', '..', 'drizzle', '20261206120000_protocol_pq_relay_sends.sql');

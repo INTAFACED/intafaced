@@ -7,8 +7,6 @@ import { MemoryTwapParentStore } from './parent-store.js';
 import { persistAlgoAmend, persistAlgoMutation } from './hydrate-on-mutate.js';
 import type { CreateTwapInput } from './types.js';
 
-// SP-conditional-algo-04 (J-cex-spot-15 #6): a TWAP's quantity goes down, or its trigger moves while it waits; nothing
-// else is amended, and the algo API's states are mapped from the parent's status and its children's fills.
 const LOT = parseAmount('0.001');
 const USER = '22222222-2222-2222-2222-222222222222';
 
@@ -65,7 +63,6 @@ describe('TwapEngine.amend', () => {
     expect(amended.slicesPlanned).toBe(5);
     expect(amended.nextSliceIndex).toBe(2);
     expect(amended.children).toHaveLength(2);
-    // The same quantity again changes nothing.
     expect(e.amend(USER, p.id, { totalQty: parseAmount('0.007') })).toBe(amended);
   });
 
@@ -106,13 +103,11 @@ describe('an amend in the parent store', () => {
     const p = e.create(USER, input({ triggerPrice: parseAmount('80'), triggerAbove: true }), LOT);
     await persistAlgoMutation(e, store, p);
     const amended = e.amend(USER, p.id, { totalQty: parseAmount('0.005') });
-    // The create's write reads this as another parent under the same id and refuses it: the reason amend has its own write.
     await expect(persistAlgoMutation(e, store, amended)).rejects.toMatchObject({ code: 'trade.algo_duplicate_id' });
     await persistAlgoAmend(e, store, amended);
     const back = await store.load(p.id);
     expect(formatAmount(back!.parent.totalQty)).toBe('0.005');
     expect(back!.plan.map(formatAmount)).toEqual(['0.001', '0.001', '0.001', '0.001', '0.001']);
-    // Once stored, the same amended parent saves as usual (the scheduler's own saves on each tick).
     await persistAlgoMutation(e, store, amended);
   });
 

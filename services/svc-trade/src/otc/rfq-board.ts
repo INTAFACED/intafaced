@@ -1,11 +1,3 @@
-/**
- * The caller's RFQ board (J-copy-bots-otc-24 #5): each request with every quote it collected, grouped by the request's
- * status with a count per group, the best quote first and equal prices going to the quote asked earlier.
- *
- * Read from the durable otc_desk_quotes table, like the RFQ history. The window and the limit (counted in requests)
- * are required: a blank one refuses rather than invent a page size.
- */
-
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -13,10 +5,8 @@ import { assertRfqListWindow, publishedRfqListLimit, type RfqListQuery } from '.
 import { rankRfqQuotes, type OtcSide } from './rfq.js';
 import type { OtcQuoteLifecycle } from './quote-store.js';
 
-/** A request's status: settled or accepted once one quote is; live while a quote is still open and unexpired. */
 export type RfqBoardStatus = 'open' | 'accepted' | 'settled' | 'expired';
 
-/** The board's groups, in the order the room shows them. Every group is always present, with its count. */
 const RFQ_BOARD_STATUSES: readonly RfqBoardStatus[] = ['open', 'accepted', 'settled', 'expired'];
 
 export interface RfqBoardQuote {
@@ -28,7 +18,6 @@ export interface RfqBoardQuote {
   readonly spreadBps: number;
   readonly lifecycle: OtcQuoteLifecycle;
   readonly test: boolean;
-  /** 1 is the best quote of the request. */
   readonly rank: number;
   readonly best: boolean;
   readonly expiresAt: string;
@@ -47,7 +36,6 @@ export interface RfqBoardRequest {
 
 export interface RfqBoard {
   readonly groups: readonly { readonly status: RfqBoardStatus; readonly count: number; readonly requests: readonly RfqBoardRequest[] }[];
-  /** True when the window holds more requests than the limit: the counts are of the requests shown. */
   readonly more: boolean;
 }
 
@@ -74,12 +62,10 @@ const iso = (value: Date | string) => (value instanceof Date ? value : new Date(
 function statusOf(rows: readonly RfqBoardRow[], now: Date): RfqBoardStatus {
   if (rows.some((r) => r.lifecycle === 'settled')) return 'settled';
   if (rows.some((r) => r.lifecycle === 'bound')) return 'accepted';
-  // An open quote read after its expiry is expired (as rfq.get reads it); nothing is written here.
   if (rows.some((r) => r.lifecycle === 'open' && now.getTime() <= Date.parse(iso(r.expires_at)))) return 'open';
   return 'expired';
 }
 
-/** Group rows of otc_desk_quotes into the board. Requests keep the order given (newest first from the query). */
 export function buildRfqBoard(rows: readonly RfqBoardRow[], now: Date, more = false): RfqBoard {
   const byRfq = new Map<string, RfqBoardRow[]>();
   for (const row of rows) {
@@ -125,12 +111,10 @@ export function buildRfqBoard(rows: readonly RfqBoardRow[], now: Date, more = fa
   };
 }
 
-/** `trade.rfq.board`: the caller's requests in the window, newest first, at most `limit` requests. */
 export async function listRfqBoard(sql: Sql, principal: Principal, query: RfqListQuery, now: Date): Promise<RfqBoard> {
   requireScope(principal, 'trade:read');
   const window = assertRfqListWindow(query.from, query.to);
   const limit = publishedRfqListLimit(query.limit);
-  // A quote saved before requests had ids is its own request.
   const rows = await sql<(RfqBoardRow & { page_rank: number })[]>`
     WITH requests AS (
       SELECT COALESCE(rfq_id, quote_id) AS rid, MIN(created_at) AS at

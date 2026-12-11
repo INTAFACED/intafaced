@@ -12,12 +12,6 @@ import { parseActiveOrderCap, parseBuyerCancelLimit, parsePairLimits, pairLimitR
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-03 and P-disputes-security-15: a take over the ongoing-order cap, outside the pair's bounds, or over
- * a verification-level allowance refuses before anything is reserved, and the refusal carries the figures a person
- * needs (the open orders and the soonest deadline, the bounds, what is left and when it starts again).
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -77,7 +71,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
   let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
 
-  // A cancel limit far from every test but the ones about it.
   const ROOMY = { limit: 100, windowHours: 24 };
   const service = (
     takeLimits: (Omit<TakeLimits, 'buyerCancels'> & Partial<Pick<TakeLimits, 'buyerCancels'>>) | undefined,
@@ -162,12 +155,10 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const deadlines = [first, second].map((t) => t.deadlineAt?.toISOString()).sort();
     expect(refused.limit).toEqual({ until: deadlines[0], cap: '2', openTradeIds: expect.arrayContaining([first.id, second.id]) });
     expect(refused.limit?.openTradeIds).toHaveLength(2);
-    // Nothing reserved for the refused take.
     expect(ledger.journal()).toHaveLength(journal);
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(2);
     expect((await p2p.getOffer(offer.id)).remainingAmt).toBe(parseAmount('460'));
 
-    // A retry of a take that already exists is that take, not a third order.
     expect((await refusal(take(p2p, offer.id, '20', second.id))).code).toBe('p2p.trade_exists');
 
     await p2p.cancelTrade(first.id, TAKER, 'TEST changed my mind');
@@ -189,7 +180,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
   it('a fiat amount outside the pair bounds refuses with the bounds and no end time', async () => {
     const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS });
     const offer = await sellOffer(p2p);
-    // 10 USDT at 0.92 is 9.20 EUR, under the 9.50 minimum; 45 USDT is 41.40 EUR, over the 40 maximum.
     for (const amount of ['10', '45']) {
       const refused = await refusal(take(p2p, offer.id, amount));
       expect(refused.code).toBe('p2p.pair_limit_exceeded');
@@ -225,7 +215,7 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     });
     const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS }, limits);
     const offer = await sellOffer(p2p);
-    await take(p2p, offer.id, '20'); // 18.40 EUR of the 30 EUR day.
+    await take(p2p, offer.id, '20');
     const refused = await refusal(take(p2p, offer.id, '20'));
     expect(refused.code).toBe('p2p.verification_daily_limit');
     const [day] = await sql<
@@ -262,7 +252,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       priceType: 'fixed',
       price: parseAmount('0.92'),
       minAmt: parseAmount('10'),
-      // 30 x 0.92 = 27.6 EUR fits the basic level's 30 per order, as a buy ad must at post (P-ads-merchant-02).
       maxAmt: parseAmount('30'),
       totalAmt: parseAmount('100'),
       methods: ['sepa'],
@@ -300,10 +289,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     expect(refused.limit?.openTradeIds).toHaveLength(50);
   });
 
-  /**
-   * Moves a finished order's resolution as the clock or the sweeper would have written it. A terminal row is frozen
-   * by trigger, so the test lifts it for this one write only.
-   */
   const rewrite = async (tradeId: string, set: { hoursAgo?: number; reason?: string }) => {
     await sql.begin(async (tx) => {
       await tx`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
@@ -319,7 +304,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: { limit: 2, windowHours: 24 } });
     const offer = await sellOffer(p2p);
     const placed = await take(p2p, offer.id);
-    // The seller's cancel is not the buyer's; then the buyer cancels two, and an older cancel sits outside the window.
     await p2p.cancelTrade((await take(p2p, offer.id)).id, MAKER, 'TEST seller changed their mind');
     const old = await take(p2p, offer.id);
     await p2p.cancelTrade(old.id, TAKER, 'TEST');
@@ -327,7 +311,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const first = await take(p2p, offer.id);
     await p2p.cancelTrade(first.id, TAKER, 'TEST');
     expect((await take(p2p, offer.id)).status).toBe('escrowed');
-    // The payment window running out on the buyer counts as the buyer's.
     const lapsed = await take(p2p, offer.id);
     await p2p.cancelTrade(lapsed.id, TAKER, 'TEST');
     await rewrite(lapsed.id, { reason: 'timeout.payment_window_elapsed' });
@@ -336,7 +319,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const [oldest] = await sql<
       { until: Date }[]
     >`SELECT resolved_at + interval '24 hours' AS until FROM p2p.p2p_trades WHERE id = ${first.id}`;
-    // Each attempt starts only when awaited, so the second cannot reject unhandled while the first is pending.
     for (const attempt of [
       () => p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('20') }),
       () => take(p2p, offer.id),
@@ -346,10 +328,8 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
       expect(refused.limit).toEqual({ until: oldest!.until.toISOString(), cap: '2', windowHours: '24' });
     }
     expect(ledger.journal()).toHaveLength(journal);
-    // A retry of a take placed before the pause is that take.
     expect((await refusal(take(p2p, offer.id, '20', placed.id))).code).toBe('p2p.trade_exists');
 
-    // Once the oldest of the two leaves the window, buying is back.
     await rewrite(first.id, { hoursAgo: 25 });
     expect((await take(p2p, offer.id)).status).toBe('escrowed');
   });
@@ -362,14 +342,12 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const third = await take(p2p, ad.id);
 
     for (const trade of [first, second, third]) await p2p.cancelTrade(trade.id, TAKER, 'TEST');
-    // Spread them out so the earliest and the pause's end are different cancels.
     await rewrite(first.id, { hoursAgo: 3 });
     await rewrite(second.id, { hoursAgo: 2 });
     await rewrite(third.id, { hoursAgo: 1 });
 
     const until = async (id: string) =>
       (await sql<{ until: Date }[]>`SELECT resolved_at + interval '24 hours' AS until FROM p2p.p2p_trades WHERE id = ${id}`)[0]!.until;
-    // The earliest of the three stops counting first; buying returns only once the second newest leaves too.
     expect(await p2p.buyerCancelCount(TAKER)).toMatchObject({
       used: 3,
       cap: 2,
@@ -431,7 +409,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     const posted = await refusal(buyOffer(p2p, TAKER));
     expect(posted.code).toBe('p2p.buying_restricted');
     expect(posted.limit).toMatchObject({ cap: '2', windowHours: '24' });
-    // A seller filling the paused buyer's ad learns only that it takes no orders, nothing about the pause.
     const filled = await refusal(
       p2p.takeOffer({
         tradeId: crypto.randomUUID(),
@@ -444,7 +421,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
     );
     expect(filled.code).toBe('p2p.offer_not_active');
     expect(filled.limit).toBeUndefined();
-    // Selling is not paused.
     const buy = await buyOffer(p2p, MAKER);
     expect((await take(p2p, buy.id)).status).toBe('escrowed');
   });

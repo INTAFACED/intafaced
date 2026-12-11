@@ -1,16 +1,7 @@
-/**
- * Two-person approval for an owner-side configuration change.
- *
- * The approval is spent first and the approver checked after, the same order the
- * public notice board uses. A missing consumer (no identity URL or secret) refuses
- * by name; it never lets the change through on one person's word.
- */
-
 import { createHash } from 'node:crypto';
 import type { ActionApproval } from '@intafaced/contracts';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
 
-/** The action a second person approves for an owner-side configuration change; a different action's approval changes nothing. */
 export const OPS_CONFIG_ACTION = 'notify.config' as const;
 
 export type FourEyesCode = 'notify.approval_unavailable' | 'notify.approval_spent' | 'notify.approval_same_operator';
@@ -35,7 +26,6 @@ export type FourEyesInput = {
   readonly expectedVersion: string;
 };
 
-/** Spend the approval for exactly this change. Throws a typed code unless a different person approved it. */
 export async function spendFourEyes(approvals: NoticeApprovalConsumer | null, input: FourEyesInput): Promise<ActionApproval> {
   if (!approvals) throw new OpsConfigError('notify.approval_unavailable');
   let approval: ActionApproval;

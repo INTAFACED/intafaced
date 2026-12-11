@@ -24,7 +24,6 @@ interface Row {
 
 const LOCK = 'pay.custody_policy';
 
-/** The digest a `policy` config task names, so an approval can never publish rules edited after it was proposed. */
 function rulesHashOf(rules: readonly PolicyRule[]): string {
   return createHash('sha256').update(JSON.stringify(rules)).digest('hex');
 }
@@ -45,36 +44,18 @@ function view(r: Row): PolicyVersionView {
   };
 }
 
-/** The published rules in force, read on the caller's connection (the withdrawal claim's own transaction). */
 export async function loadPublishedPolicy(q: Sql): Promise<{ version: number; rules: PolicyRule[] } | null> {
   const rows = await q<Row[]>`SELECT version, rules FROM pay.custody_policy_versions WHERE status = 'published'`;
   const row = rows[0];
   return row ? { version: row.version, rules: row.rules } : null;
 }
 
-/**
- * What a customer has moved of one asset in the last `windowSeconds`, for cumulative rules. Same deny-list as the
- * D-148 allowance (limits/allowance.ts): every withdrawal that can still move value counts, including pending and held
- * ones; the claim being retried is excluded. The window runs on `created_at` (when the withdrawal was asked for).
- */
 export function withdrawalsUsedInWindow(q: Sql, exceptClientRef = ''): UsedInWindow {
   return async ({ initiator, assetId, windowSeconds }): Promise<Amount> => {
-    // The D-148 definition: window on `updated_at`, so a reopened old claim counts as today.
     return usedInWindow(q, { userId: initiator, assetId, exceptClientRef, windowSeconds });
   };
 }
 
-/**
- * Custody transaction policy (W-custody-ops-07): draft, validate, list, simulate, and publish through the existing
- * custody approval tasks (W-custody-ops-06).
- *
- * One open draft at a time; a published version is immutable (database trigger), so a change is a new draft and a
- * new version. There is no direct publish: a founder proposes `founderAdmin.custody.config.propose` with scope
- * `policy` and payload `{ version, rulesHash }` (both from `list`/`draft`), the owner-set quorum of registered approvers
- * (never the initiator) approves it, and the task runs `publishApplier`. The applier refuses a version that is not the
- * open draft or whose rules no longer hash to what was approved. Running it again for a version already published by
- * the same task does nothing. Simulate reads only.
- */
 export class CustodyPolicyService {
   constructor(private readonly deps: { readonly sql: Sql }) {}
 
@@ -120,7 +101,6 @@ export class CustodyPolicyService {
     });
   }
 
-  /** The `policy` config-task applier. Wired into the custody approval service by the custody router. */
   readonly publishApplier: TaskExecutor = async (task) => {
     const version = task.payload.version;
     const hash = task.payload.rulesHash;
@@ -132,7 +112,7 @@ export class CustodyPolicyService {
       const [row] = await tx<Row[]>`SELECT * FROM pay.custody_policy_versions WHERE version = ${version}`;
       if (!row) throw new CustodyTaskExecutionError('custody_policy.version_not_found', `no policy version ${version}`);
       if (row.status !== 'draft') {
-        if (row.approval_task_id === task.taskId) return; // a re-run of the task that published it
+        if (row.approval_task_id === task.taskId) return;
         throw new CustodyTaskExecutionError('custody_policy.not_draft', `policy version ${version} is ${row.status}, not the open draft`);
       }
       if (rulesHashOf(row.rules) !== hash) {
@@ -140,7 +120,6 @@ export class CustodyPolicyService {
       }
       const problems = validateRules(row.rules);
       if (problems.length > 0) throw new CustodyTaskExecutionError('custody_policy.draft_invalid', 'the draft has invalid rules');
-      // Dual control on record: the approvers whose decisions carried this task (never the initiator; the quorum enforces it).
       const approvers = await tx<Array<{ approver_id: string }>>`
         SELECT approver_id FROM pay.custody_task_decisions
          WHERE task_id = ${task.taskId} AND decision = 'approve' AND payload_hash = ${task.payloadHash}
@@ -156,7 +135,6 @@ export class CustodyPolicyService {
     });
   };
 
-  /** How a version (default: the published one) would decide a transaction. Writes nothing. */
   async simulate(input: PolicySimulateInput): Promise<PolicyDecisionView> {
     const rows =
       input.version === undefined

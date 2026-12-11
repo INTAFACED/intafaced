@@ -1,10 +1,3 @@
-/**
- * Founder desks that svc-ops owns: custody posture, joint-restore watermarks,
- * idempotency keys.
- *
- * Blank config refuses with a typed code. This module does not invent a
- * balance, a key, an alert, or a completed restore.
- */
 import { createHash } from 'node:crypto';
 import type { ActionApproval, ServiceAuthMode, ServiceSigner, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { founderAttestationVerdict } from '@intafaced/contracts/action-approval';
@@ -68,10 +61,6 @@ export interface WatermarkStamp {
   readonly recordedAt: string;
   readonly recordedBy: string;
   readonly approverId: string;
-  /**
-   * The service's own `integrity` when svc-ops read the stamped position live as it recorded the stamp; null when the
-   * live position was another one, the read failed, or the service keeps none. The joint check judges a non-null one.
-   */
   readonly integrity: string | null;
 }
 
@@ -124,7 +113,6 @@ export function approvalPayloadHash(actionType: string, fields: Record<string, s
     .digest('hex')}`;
 }
 
-/** Identity answers or the door refuses: the shared client bounds the call with a timeout (a timeout fails closed) and checks the CONSUMED echo. */
 export function createOpsApprovalClient(
   baseUrl: string,
   internalSecret: string,
@@ -157,10 +145,6 @@ export async function consumeFounderApproval(
     readonly targetId: string;
     readonly fields: Record<string, string>;
     readonly requesterId: string;
-    /**
-     * Identity's idempotency key for this consume (1 to 128 characters). With it, a retry after a crash between the
-     * consume and the write returns the consumed row; without it a retry is refused `action_approval.consumed`.
-     */
     readonly requestId?: string;
   },
 ): Promise<ActionApproval> {

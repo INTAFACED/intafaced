@@ -1,13 +1,3 @@
-/**
- * Unit card — registerTarget refuses unpublished verify TTL (never invent 15)
- *
- * 1. Promise: blank / omitted verifyTtlMinutes throws notify.verify_ttl_unset
- *    before a code is minted. Owner-explicit 15 still sends.
- * 2. Break: `?? 15` publishes a brute-force window nobody set.
- * 3. Done bar: unset throws NotifyVerifyTtlUnsetError; 15 is allowed
- * 4. Class N
- * 5. Paths: services/svc-notify/src/notify-service.ts
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';

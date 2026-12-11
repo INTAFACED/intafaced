@@ -3,19 +3,6 @@ import { B2bRampError } from './errors.js';
 import { loadB2bRampConfig, type B2bRampEnv } from './config.js';
 import { parseAsset, parsePositiveAmount, sameAmount } from './money.js';
 
-/**
- * BANK-STATEMENT RECONCILIATION SOCKET.
- *
- * A credit is admitted only when a stored bank line matches the merchant,
- * the asset, and the scaled amount, and that line has not already been
- * credited. The client's word is not an argument of this socket: there is
- * no field for "the client says USD settled". Recording a line is how a
- * bank adapter speaks. It is not a route.
- *
- * This does not post to the ledger. Settlement of the ramp is not built.
- * `ledgerPosted` is always false, and the table forbids any other value.
- */
-
 export interface BankStatementLine {
   readonly lineId: string;
   readonly merchantId: string;
@@ -23,7 +10,6 @@ export interface BankStatementLine {
   readonly asset: string;
   readonly reference: string;
   readonly postedAt: string;
-  /** Only a bank statement may create a line. Any other source is rejected. */
   readonly source: 'bank_statement';
 }
 
@@ -101,7 +87,6 @@ export class BankStatementReconciliation {
     private readonly env: B2bRampEnv,
   ) {}
 
-  /** Store one bank statement line. Repeating the same line is a no-op. A different payload for the same id is rejected. */
   async recordBankLine(line: BankStatementLine): Promise<{ lineId: string }> {
     if (line.source !== 'bank_statement') throw new B2bRampError('pay.b2b_ramp_line_rejected', 'bad_request');
     const lineId = parseToken(line.lineId, 'pay.b2b_ramp_line_rejected');
@@ -123,7 +108,6 @@ export class BankStatementReconciliation {
       if (inserted[0]) return { lineId };
     } catch (error) {
       const code = pgCode(error);
-      // 22003 is numeric overflow: a whole part past numeric(38,18) is a bad request, not an outage.
       if (code === '23503' || code === '23514' || code === '22P02' || code === '22003') {
         throw new B2bRampError('pay.b2b_ramp_line_rejected', 'bad_request');
       }
@@ -148,10 +132,6 @@ export class BankStatementReconciliation {
     return { lineId };
   }
 
-  /**
-   * Admit a credit for one bank line. Refuses while the flag is off, and
-   * refuses when no stored line matches. Does not post to the ledger.
-   */
   async credit(input: B2bCreditInput): Promise<B2bCreditResult> {
     this.assertEnabled();
     const amount = parsePositiveAmount(input.amount);
@@ -203,7 +183,6 @@ export class BankStatementReconciliation {
     });
   }
 
-  /** Read one admitted credit. While the flag is off this refuses, even in-process. */
   async get(creditId: string): Promise<B2bCreditResult | null> {
     this.assertEnabled();
     const rows = await this.sql<CreditRow[]>`

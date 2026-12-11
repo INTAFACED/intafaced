@@ -1,8 +1,3 @@
-/**
- * Accept and expire each load a quote, decide in memory, then save.
- * A firm accept must keep its fill price. An expired quote must not come back bound.
- * Concurrent accept and expire cannot both return success.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +39,6 @@ function quoteBody() {
   };
 }
 
-/** Both loads finish before either caller continues, so both decide from `open`. */
 function releaseAfterLoads(inner: SqlBlockQuoteStore, parties: number): BlockQuoteStore {
   let arrived = 0;
   let openGate: () => void = () => undefined;
@@ -69,7 +63,6 @@ function releaseAfterLoads(inner: SqlBlockQuoteStore, parties: number): BlockQuo
   };
 }
 
-/** One load returns a snapshot taken before the other writer committed. */
 function staleOnce(inner: SqlBlockQuoteStore, stale: BlockQuote): BlockQuoteStore {
   let pending: BlockQuote | null = stale;
   return {

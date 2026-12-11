@@ -5,27 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchant_permission_events.area, actor_id, and actor_scope are text NOT NULL.
- * 0009 already refuses a blank reason. These three columns do not. NOT NULL
- * still admits '' and a string of spaces. A grant or revoke with a blank area
- * or a blank actor is then a legal authorization event, and the triple index
- * returns it as the latest decision for that key. 0028 adds
- * CHECK (length(btrim(column)) > 0) on each column. area stays text. This
- * file does not name permission areas and does not create an enum.
- *
- * The table is append-only. A blank row already stored cannot be repaired in
- * place, so a failed ADD CONSTRAINT leaves that row. This file clears a
- * fixture with TRUNCATE, which the migration does not do.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * The fixture actor and the fixture area live only in this test. The area
- * string is not a permission area. The migration does not invent one.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0028_pay_merchant_permission_area_actor_not_blank.sql';
@@ -38,12 +17,10 @@ const REASON_CK = 'merchant_permission_events_reason_not_blank';
 const ACTION_CK = 'merchant_permission_events_action_known';
 const NOT_SELF_CK = 'merchant_permission_events_not_self';
 
-/** Checks 0009 already installs. 0028 must leave every one of them in place. */
 const BASE_CHECKS = [ACTION_CK, NOT_SELF_CK, REASON_CK];
 
 const WITH_ACTOR_CHECKS = [ACTION_CK, ACTOR_ID_CK, ACTOR_SCOPE_CK, AREA_CK, NOT_SELF_CK, REASON_CK];
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
 const FIXTURE_AREA = 'l873-fixture-area';

@@ -5,14 +5,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { registerInternalEmissions } from './internal-emissions.js';
 import { TokenError } from './token-service.js';
 
-/**
- * Cron mint boundary — kill-switch + auth + money wire.
- *
- * tRPC mintEpoch already refuses when emissionsEnabled is false. This is the
- * path the README prefers for production (external cron). Without this extract
- * the route was untestable and the kill-switch at the HTTP boundary had no proof.
- */
-
 const SECRET = 'test-internal-secret-for-token-emissions';
 
 async function build(opts: { emissionsEnabled: boolean; mintNextEpoch?: () => Promise<{ epoch: number; minted: bigint }> }) {

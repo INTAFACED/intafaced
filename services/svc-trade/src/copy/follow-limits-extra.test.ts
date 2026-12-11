@@ -1,8 +1,3 @@
-/**
- * COPYLIMITS acceptance. Amounts are worked by hand:
- * follower limit 100.5 against leader price 100 is 50 bps
- * (0.5 / 100 × 10000). Peak 100 minus current 60 is 40.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
@@ -318,7 +313,6 @@ describe('concurrency cap holds new buys only (#12975)', () => {
       fill('b2', { qty: '0.01', notional: '10', price: '1000' }),
       fill('s1', { qty: '0.01', notional: '10', price: '1000', side: 'sell' }),
     ];
-    // The b1 copy, bought and still open: what the leader's sell closes.
     const copied: CopiedPosition[] = [];
     const copy = service({ store, rows, copied });
     const followed = await copy.follow(principal, { ...baseFollow(), maxConcurrent: 1 });
@@ -492,7 +486,6 @@ describe('leverage is a typed door only', () => {
       code: 'trade.copy_leverage_unsupported',
     });
     expect(await copy.listMyFollows(principal, 10)).toEqual([]);
-    // A follow without it mirrors as a plain limit order: a price from the plan, and no leverage or margin to carry.
     const placed: PlaceFollowerOrderInput[] = [];
     const plain = service({ rows: [fill('lev-0', { qty: '1', notional: '100', price: '100' })], placed });
     const followed = await plain.follow(principal, baseFollow());

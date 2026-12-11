@@ -1,11 +1,4 @@
 import { PositionService, TradeService, layeredTradeService, layeredPositionService } from '../controls/test-admission.js';
-/**
- * Reducing risk is never blocked by the owner pre-trade limits (#4725), shown on the running services, PG-hard:
- * the limits' admission check runs on a futures open and never on its close, and a spot order that only shrinks a
- * position (reduce-only) or a seeded market-maker order is never sized against TRADE_MAX_ORDER, while the same order
- * without either is refused. Liquidation, ADL, the settlement and reconcile ticks cannot reach the limits at all
- * (pretrade-limits.test.ts, the module fences).
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +18,6 @@ import type { PlaceOrderInput } from '../spot/trade-service.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The admission check keeps its real code; each call is recorded.
 vi.mock('./pretrade-limits.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./pretrade-limits.js')>();
   return { ...real, checkOpenAdmission: vi.fn(real.checkOpenAdmission) };

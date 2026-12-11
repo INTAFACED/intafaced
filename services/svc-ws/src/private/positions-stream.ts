@@ -1,30 +1,9 @@
-/**
- * Sequenced private positions stream.
- *
- * Folds svc-trade `positionUpdated` into a per-account journal and seeds the
- * first snapshot from the caller's open-positions read, so a restart does not
- * report an empty book that was never read. A subscriber sees that snapshot,
- * then deltas whose sequence numbers increase by one. Snapshot, delta, and
- * heartbeat frames carry this process's `streamId`. A reconnect names that id
- * next to the last sequence it applied: missed deltas go out only when the id
- * matches and the tail is still retained. A missing or different id is a
- * seeded snapshot with `resume: 'gap'`. Heartbeats repeat the current sequence
- * and the clock the caller passed, so the age of the stream is the age of that
- * clock, not a time this file invents.
- *
- * Money stays decimal strings. A JSON number is refused and does not advance
- * the sequence. Another account's rows are not readable without `admin:read`.
- * svc-trade's open-positions read is the caller's own account. An unseeded book
- * never snapshots: a failed read is not stored, and an operator may see another
- * account only after that account's own subscribe has seeded it.
- */
 import { randomUUID } from 'node:crypto';
 const POSITIONS_CHANNEL = 'positions' as const;
 const POSITIONS_SOURCE_UNAVAILABLE = 'ws.positions_source_unavailable' as const;
 const POSITIONS_SNAPSHOT_UNAVAILABLE = 'ws.positions_snapshot_unavailable' as const;
 const POSITIONS_UNAUTHENTICATED = 'ws.unauthenticated' as const;
 const POSITIONS_FOREIGN_ACCOUNT = 'ws.positions_foreign_account' as const;
-/** Operator read of another account. A session without it is refused. */
 const POSITIONS_OPERATOR_SCOPE = 'admin:read' as const;
 
 const UNSIGNED = /^\d+(\.\d{1,18})?$/;
@@ -48,7 +27,6 @@ export interface PositionRow {
   readonly realizedPnl: string | null;
   readonly liquidationPrice: string | null;
   readonly marginMode: 'cross' | 'isolated' | null;
-  /** Signed decimal from a bus event. Null when the open-positions read did not publish it. Never a filled `"0"`. */
   readonly fundingPaid: string | null;
   readonly ts: string;
 }
@@ -96,13 +74,10 @@ export type PositionsErrorFrame = {
 
 export type PositionsFrame = PositionsSnapshotFrame | PositionsDeltaFrame | PositionsHeartbeatFrame | PositionsErrorFrame;
 
-/** Open positions for one account, read with that account's access token. */
 export type PositionsSeed = (userId: string, accessToken: string) => Promise<readonly unknown[]>;
 
 export interface PositionsStreamOptions {
-  /** How many deltas per account are kept for a resume. Default 256. */
   readonly retain?: number;
-  /** Process identity on every frame. Tests inject this; production draws a UUID. */
   readonly streamId?: string;
 }
 
@@ -115,7 +90,6 @@ interface StoredDelta {
 interface Book {
   sequence: number;
   dataAsOf: string | null;
-  /** True after a successful open-positions read. An unread book must not snapshot as empty. */
   seeded: boolean;
   seeding?: Promise<void>;
   readonly rows: Map<string, PositionRow>;
@@ -153,7 +127,6 @@ function text(value: unknown): string | undefined {
   return value;
 }
 
-/** Parse one position event. A number, a blank, or a bad decimal returns null — never coerced. */
 function positionRowFromUnknown(raw: unknown): PositionRow | null {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
@@ -246,12 +219,6 @@ function bookSignedOrNull(value: unknown, field: string): string | null {
   return value;
 }
 
-/**
- * Map one open-positions REST row onto a snapshot row.
- * `userId` is the verified socket principal. A missing `fundingPaid` stays null.
- * A JSON number throws so the whole read is refused. Bus events keep using
- * {@link positionRowFromUnknown}, which still requires a signed `fundingPaid`.
- */
 function positionRowFromBook(raw: unknown, userId: string): PositionRow {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('positions seed row is not an object');
@@ -335,7 +302,6 @@ export class PositionsStream {
     this.#attached = attached;
   }
 
-  /** Fold one `positionUpdated` payload. Returns false when the row is not a decimal-string position. */
   ingest(raw: unknown): boolean {
     if (!this.#attached) return false;
     const row = positionRowFromUnknown(raw);
@@ -440,12 +406,6 @@ export class PositionsStream {
     return created;
   }
 
-  /**
-   * A snapshot is required when the caller has no cursor, names another
-   * process, or the retained tail cannot continue `lastSequence`. Delta replay
-   * is only the matching-id contiguous case. An equal cursor on this process
-   * is a heartbeat.
-   */
   #needsSnapshot(book: Book, lastSequence: number | undefined, clientStreamId: string | undefined): boolean {
     if (lastSequence === undefined) return true;
     if (clientStreamId !== this.#streamId) return true;
@@ -464,13 +424,6 @@ export class PositionsStream {
     return book.deltas.filter((delta) => delta.sequence > lastSequence).sort((a, b) => a.sequence - b.sequence);
   }
 
-  /**
-   * A snapshot needs a successful open-positions read for this book.
-   * Events already folded do not count: the retained tail is not the account's
-   * book. Another account has no svc-trade read on the caller's token, so an
-   * unseeded operator subscribe is refused and `seed` is not called.
-   * A thrown read leaves `seeded` false, so the next subscribe reads again.
-   */
   async #ensureSeeded(
     book: Book,
     targetUserId: string,
@@ -583,18 +536,12 @@ export interface PositionsSubscribeContext {
   readonly stream: PositionsStream | null;
   readonly session: PositionsSession | null;
   readonly nowIso: string;
-  /** Socket access token. The seed read is this caller's own svc-trade request. */
   readonly accessToken?: string;
-  /** Omitted when no book port is wired. A cold subscribe then refuses instead of sending `positions: []`. */
   readonly seed?: PositionsSeed;
   send(frame: string): void;
   onDetach(detach: () => void): void;
 }
 
-/**
- * Private subscription router for `{ "op": "subscribe", "channel": "positions" }`.
- * Any other text returns false so cancel-on-disconnect still sees it.
- */
 export async function handlePositionsSubscribeText(text: string, input: PositionsSubscribeContext): Promise<boolean> {
   let body: unknown;
   try {

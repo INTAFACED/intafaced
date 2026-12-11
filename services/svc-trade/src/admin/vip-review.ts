@@ -1,17 +1,3 @@
-/**
- * Compliance review of VIP applications (SP-fees-vip-04 part 2, J-cex-spot-10 #7).
- *
- * An operator reads the applications and, with a stated reason, opens a proof file (each opening is audited). A decision
- * needs a second operator: identity's action approval `trade.vip_application_review`, bound to the application, its
- * status (`pending`), the decision, the reason and the trial the approval would grant, consumed once. Approving grants
- * the trial the owner publishes in the fee schedule (`tierProgram.trial {tierId, days}`). With none published, the
- * application is `approved_no_trial` and the grant refuses `vip.trial_unset` by name, nothing invented; once the owner
- * publishes one, `grantTrial` (its own approval, `trade.vip_trial_grant`) grants it and the application is `approved`.
- *
- * A trial is a row keyed `vip-trial:<userId>:<applicationId>`, one per application: the tier read (`feeTierAt`) charges
- * the higher of it and the person's snapshot tier while it lasts. It moves no money and no ledger write is imported.
- * The same approval sent again answers what it decided; an approval consumed for another application refuses.
- */
 import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -45,9 +31,7 @@ export type VipDecision = 'approve' | 'reject';
 export interface VipReviewDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
-  /** The proof key (`TRADE_VIP_PROOF_KEY`), or null: proofs cannot be opened (`vip.proof_key_unset`). */
   readonly proofKey: Buffer | null;
-  /** The owner fee schedule in force at a time. */
   readonly scheduleAt: (at: Date) => Promise<OwnerFeeSchedule>;
   readonly now: () => Date;
 }
@@ -71,7 +55,6 @@ export interface VipEventView {
   readonly at: string;
 }
 
-/** An application as compliance reads it: whose it is, its history and its trial. Never the file. */
 export interface VipReviewView extends VipApplicationView {
   readonly userId: string;
   readonly events: readonly VipEventView[];
@@ -80,7 +63,6 @@ export interface VipReviewView extends VipApplicationView {
 
 export interface VipReviewResult {
   readonly application: VipReviewView;
-  /** Why an approved application has no trial (`vip.trial_unset`), or null. */
   readonly trialRefusal: 'vip.trial_unset' | null;
 }
 
@@ -99,14 +81,12 @@ interface TrialRow {
 
 const LIST_MAX = 200;
 
-/** The trial the owner publishes now, or null: none, or no programme. */
 function trialRulesOf(schedule: OwnerFeeSchedule): VipTrialRules | null {
   return schedule.published === true ? (schedule.tierProgram?.trial ?? null) : null;
 }
 
 const scheduleVersionOf = (schedule: OwnerFeeSchedule): string => (schedule.published === true ? schedule.version : 'unset');
 
-/** What the review approval binds: the decision, its reason and the trial an approval would grant. */
 export function vipReviewPayload(input: {
   applicationId: string;
   decision: VipDecision;
@@ -122,12 +102,10 @@ export function vipReviewPayload(input: {
   };
 }
 
-/** What the trial grant approval binds. */
 export function vipTrialGrantPayload(input: { applicationId: string; reason: string; trial: VipTrialRules }): Record<string, unknown> {
   return { actionType: VIP_TRIAL_GRANT_ACTION, applicationId: input.applicationId, reason: input.reason, trial: input.trial };
 }
 
-/** Deciding an application is compliance's: `admin:write` and `admin:compliance`, as opening its proof. */
 function requireCompliance(principal: Principal): void {
   requireOperatorWrite(principal);
   requireScope(principal, 'admin:compliance');
@@ -136,7 +114,6 @@ function requireCompliance(principal: Principal): void {
 export class VipReviewAdmin {
   constructor(private readonly deps: VipReviewDeps) {}
 
-  /** Applications newest first, optionally by status, with the trial the owner publishes now and whether proofs open. */
   async list(
     principal: Principal,
     input: { status?: VipApplicationStatus | null; limit?: number },
@@ -152,10 +129,6 @@ export class VipReviewAdmin {
     return { applications: await this.present(rows), trialRules: trialRulesOf(schedule), proofKeyed: this.deps.proofKey !== null };
   }
 
-  /**
-   * One application's proof file, opened for a stated reason by compliance (`admin:compliance`, as the other identity
-   * document doors). Every opening is audited.
-   */
   async proof(
     principal: Principal,
     input: { applicationId: string; reason: string },
@@ -206,10 +179,6 @@ export class VipReviewAdmin {
     };
   }
 
-  /**
-   * Decide a pending application with a second operator's approval. Approve grants the trial the owner publishes, or
-   * leaves the application `approved_no_trial` and says `vip.trial_unset`. The same approval again answers the decision.
-   */
   async review(
     principal: Principal,
     input: { applicationId: string; decision: VipDecision; reason: string; approvalId: string; operationId: string },
@@ -224,7 +193,6 @@ export class VipReviewAdmin {
     return this.result(input.applicationId);
   }
 
-  /** The checks and the write of one review; `review` answers a refusal its own approval raced with that decision. */
   private async decide(
     principal: Principal,
     input: { applicationId: string; decision: VipDecision; approvalId: string; operationId: string },
@@ -278,10 +246,6 @@ export class VipReviewAdmin {
     });
   }
 
-  /**
-   * Grant the trial the owner now publishes to an application approved while none was (`approved_no_trial`), with a
-   * second operator's approval. Still none published: refuses `vip.trial_unset` and the application stays as it is.
-   */
   async grantTrial(
     principal: Principal,
     input: { applicationId: string; reason: string; approvalId: string; operationId: string },
@@ -295,7 +259,6 @@ export class VipReviewAdmin {
     return this.result(input.applicationId);
   }
 
-  /** The checks and the write of one trial grant; `grantTrial` answers a refusal its own approval raced with that grant. */
   private async grant(
     principal: Principal,
     input: { applicationId: string; approvalId: string; operationId: string },
@@ -354,17 +317,12 @@ export class VipReviewAdmin {
     });
   }
 
-  /** The approver may not also be the one who applies it: two people, or the approval proves nothing. */
   private twoPeople(principal: Principal, approverId: string): void {
     if (approverId.trim().toLowerCase() === principal.userId.trim().toLowerCase()) {
       throw new TradeOpsError('approval_mismatch', 'the operator who approved this cannot also apply it');
     }
   }
 
-  /**
-   * The decision an approval already made for this application, or null. One made for another application, or for
-   * another decision or reason, refuses: the same approval answers only the request it was consumed for.
-   */
   private async replay(
     approvalId: string,
     applicationId: string,
@@ -380,12 +338,6 @@ export class VipReviewAdmin {
     return this.result(applicationId);
   }
 
-  /**
-   * Wait for a decision's checks and write. The same approval sent twice at once (a double click, a client retry) passes
-   * the replay check twice and identity answers both consumes; the second then finds the decision made (before or inside
-   * its write), the trial it granted in force, or the approval's unique index. If that decision is this approval's own,
-   * answer it instead of refusing.
-   */
   private async settled(
     write: Promise<unknown>,
     approvalId: string,
@@ -404,12 +356,10 @@ export class VipReviewAdmin {
     }
   }
 
-  /** One trial decision per person at a time, so two applications cannot each grant a trial in force. */
   private async lockPerson(q: Queryable, userId: string): Promise<void> {
     await q`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.vip_trial:${userId}`}, 0))`;
   }
 
-  /** A person with a trial in force is granted no second one: a new trial waits until it ends, and a fresh review. */
   private async noTrialInForce(q: Queryable, userId: string, at: Date): Promise<void> {
     const [active] = await q<Array<{ ends_at: Date }>>`
       SELECT ends_at FROM trade.vip_trials WHERE user_id = ${userId} AND starts_at <= ${at.toISOString()} AND ends_at > ${at.toISOString()}
@@ -428,8 +378,6 @@ export class VipReviewAdmin {
     grantedBy: string,
     at: Date,
   ): Promise<void> {
-    // The tier is one the programme names above regular (fee-tiers.ts refuses any other); the row id is not a key, the
-    // trial is keyed by `trial_key`, one per application.
     await q`
       INSERT INTO trade.vip_trials (id, trial_key, user_id, application_id, tier_id, days, starts_at, ends_at, schedule_version, granted_by)
       VALUES (${randomUUID()}, ${`vip-trial:${userId}:${applicationId}`}, ${userId}, ${applicationId}, ${trial.tierId}, ${trial.days},

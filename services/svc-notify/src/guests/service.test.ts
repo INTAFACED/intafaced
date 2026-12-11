@@ -53,6 +53,23 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
   beforeEach(async () => {
     await db.truncateAll();
   });
+  it('keeps a single original business request across restart and refuses changed recipients', async () => {
+    const input = request();
+    const first = await new GuestNotificationService(db.sql, null).send(input);
+    expect(first).toMatchObject({
+      businessKey: input.businessKey,
+      status: 'refused',
+      code: 'guest.notification_unconfigured',
+      attemptedAt: null,
+      acceptedAt: null,
+    });
+    const restarted = new GuestNotificationService(db.sql, null);
+    expect(await restarted.send(input)).toEqual(first);
+    expect(await restarted.get({ businessKey: input.businessKey })).toEqual(first);
+    await expect(restarted.send({ ...input, recipientEmail: 'other@example.com' })).rejects.toMatchObject({
+      code: 'guest.request_conflict',
+    });
+  });
   it('accepts one contact acknowledgement on the actual socket and never claims questionnaire completion or delivery', async () => {
     const wire = await gateway((res) => {
       res.writeHead(202);
@@ -79,6 +96,40 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
     expect(wire.keys[0]).not.toContain(input.businessKey);
     expect(accepted).not.toHaveProperty('deliveredAt');
   });
+  it('erases prospect payload durably and blocks future enqueue, while replaying the original erase receipt', async () => {
+    const input = request();
+    const service = new GuestNotificationService(db.sql, null);
+    await service.send(input);
+    const erase = { requestId: randomUUID(), submissionId: input.submissionId };
+    const erased = await service.eraseSubmission(erase);
+    expect(erased).toMatchObject({ ...erase, erasedCount: 1 });
+    expect(await new GuestNotificationService(db.sql, null).eraseSubmission(erase)).toEqual(erased);
+    await expect(service.send({ ...input, businessKey: `new:${randomUUID()}` })).rejects.toMatchObject({ code: 'guest.submission_erased' });
+    expect(await service.get({ businessKey: input.businessKey })).toMatchObject({ status: 'refused', code: 'guest.submission_erased' });
+  });
+  it('gateway acceptance with a lost response stays unresolved across restart and is never blindly resent', async () => {
+    const wire = await gateway((res) => res.destroy());
+    const input = request();
+    const first = await new GuestNotificationService(db.sql, wire.email).send(input);
+    expect(first).toMatchObject({ status: 'unresolved', code: 'guest.acceptance_unknown', acceptedAt: null, reference: null });
+    expect(await new GuestNotificationService(db.sql, wire.email).send(input)).toEqual(first);
+    expect(wire.messages).toHaveLength(1);
+  });
+  it('a late gateway reply cannot promote an already unresolved outcome', async () => {
+    const wire = await gateway((res) => {
+      setTimeout(() => {
+        res.writeHead(202);
+        res.end('{"id":"too-late"}');
+      }, 60);
+    });
+    const input = request();
+    const service = new GuestNotificationService(db.sql, wire.email, { timeoutMs: 10 });
+    const first = await service.send(input);
+    expect(first).toMatchObject({ status: 'unresolved', code: 'guest.acceptance_unknown' });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(await service.get({ businessKey: input.businessKey })).toEqual(first);
+    expect(wire.messages).toHaveLength(1);
+  });
   it.each([0, -3600000])(
     'a delayed committed claim cannot first hand off after erase, including wall-clock shift %i',
     async (wallShift) => {
@@ -97,7 +148,7 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
         get(target, property, receiver) {
           if (property === 'begin')
             return async (...args: Parameters<typeof db.sql.begin>) => {
-              const result = await target.begin(...args); // Actual PostgreSQL COMMIT, not a fabricated claim.
+              const result = await target.begin(...args);
               committed();
               await delayedReturn;
               return result;
@@ -135,6 +186,97 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
       }
     },
   );
+  it('a still-live claim with insufficient remaining delivery budget never hands off', async () => {
+    const wire = await gateway((res) => {
+      res.writeHead(202);
+      res.end('{}');
+    });
+    let sawLiveLease = false;
+    const delayedSql = new Proxy(db.sql, {
+      get(target, property, receiver) {
+        if (property === 'begin')
+          return async (...args: Parameters<typeof db.sql.begin>) => {
+            const result = await target.begin(...args);
+            await db.sql`SELECT pg_sleep(0.2)`;
+            sawLiveLease =
+              (await db.sql`SELECT 1 FROM notify.guest_notifications WHERE status='attempting' AND lease_until>clock_timestamp()`)
+                .length === 1;
+            return result;
+          };
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const result = await new GuestNotificationService(delayedSql, wire.email, { timeoutMs: 900, leaseMs: 1000 }).send(request());
+    expect(sawLiveLease).toBe(true);
+    expect(result).toMatchObject({ status: 'unresolved', code: 'guest.acceptance_unknown', acceptedAt: null, reference: null });
+    expect(wire.messages).toHaveLength(0);
+  });
+  it('two concurrent workers share one durable claim and erasure refuses during the active attempt', async () => {
+    let release!: () => void;
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const wire = await gateway((res) => {
+      release = () => {
+        res.writeHead(202);
+        res.end('{}');
+      };
+      entered();
+    });
+    const input = request();
+    const service = new GuestNotificationService(db.sql, wire.email);
+    const first = service.send(input);
+    await started;
+    expect(await new GuestNotificationService(db.sql, wire.email).send(input)).toMatchObject({ status: 'attempting' });
+    await expect(service.eraseSubmission({ requestId: randomUUID(), submissionId: input.submissionId })).rejects.toMatchObject({
+      code: 'guest.delivery_in_progress',
+    });
+    release();
+    expect(await first).toMatchObject({ status: 'accepted' });
+    expect(wire.messages).toHaveLength(1);
+  });
+  it('a known pre-attempt configuration refusal can resume the same original request after wiring', async () => {
+    const input = request();
+    await new GuestNotificationService(db.sql, null).send(input);
+    const wire = await gateway((res) => {
+      res.writeHead(202);
+      res.end('{}');
+    });
+    expect(await new GuestNotificationService(db.sql, wire.email).send(input)).toMatchObject({ status: 'accepted' });
+    expect(wire.messages).toHaveLength(1);
+  });
+  it('PostgreSQL prevents mutation of original recipient, removal, or rewriting an attempted terminal result', async () => {
+    const wire = await gateway((res) => {
+      res.writeHead(202);
+      res.end('{}');
+    });
+    const input = request();
+    const accepted = await new GuestNotificationService(db.sql, wire.email).send(input);
+    expect(accepted.status).toBe('accepted');
+    await expect(db.sql`UPDATE notify.guest_notifications
+      SET payload = jsonb_set(payload, '{recipientEmail}', '"other@example.com"') WHERE id = ${accepted.notificationId}`).rejects.toMatchObject(
+      { code: '23514' },
+    );
+    await expect(db.sql`DELETE FROM notify.guest_notifications WHERE id = ${accepted.notificationId}`).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(db.sql`UPDATE notify.guest_notifications SET status = 'unresolved', code = 'guest.acceptance_unknown',
+      accepted_at = NULL WHERE id = ${accepted.notificationId}`).rejects.toMatchObject({ code: '23514' });
+  });
+  it('shares a durable recipient budget across concurrent replicas without burning retries', async () => {
+    const wire = await gateway((res) => {
+      res.writeHead(202);
+      res.end('{}');
+    });
+    const options = { addressMaxPerWindow: 1, addressWindowMs: 900000 };
+    const inputs = [request(), request()];
+    const results = await Promise.all(inputs.map((input) => new GuestNotificationService(db.sql, wire.email, options).send(input)));
+    expect(results.map((result) => result.status).sort()).toEqual(['accepted', 'refused']);
+    expect(results.find((result) => result.status === 'refused')).toMatchObject({ code: 'guest.address_rate_limited', attemptedAt: null });
+    await Promise.all(inputs.map((input) => new GuestNotificationService(db.sql, wire.email, options).send(input)));
+    expect(wire.messages).toHaveLength(1);
+  });
   it('gateway acceptance followed by a SQL-write failure expires to unresolved after restart, with no second send', async () => {
     const seen: Array<Record<string, unknown>> = [];
     const fetchImpl: typeof fetch = async (_input, init) => {
@@ -151,10 +293,6 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
       CREATE TRIGGER inject_guest_crash BEFORE UPDATE ON notify.guest_notifications FOR EACH ROW EXECUTE FUNCTION notify.inject_guest_crash();`);
     try {
       const input = request();
-      // Deadline stays 100ms. The old 120ms lease left 20ms after the claim, so a
-      // slow commit stored acceptance_unknown and never called the gateway. The
-      // lease is longer than a claim. The gateway answers in this turn, so the
-      // deadline is not a race against a socket. Lease expiry is moved in SQL.
       const options = { timeoutMs: 100, leaseMs: 30_000 };
       await expect(new GuestNotificationService(db.sql, email, options).send(input)).rejects.toMatchObject({
         code: 'guest.storage_unavailable',
@@ -189,8 +327,6 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
     expect(accepted.status).toBe(outcome);
     await service.eraseSubmission({ requestId: randomUUID(), submissionId: input.submissionId });
     expect(await service.get({ businessKey: input.businessKey })).toEqual({ ...accepted, reference: null });
-    // Privacy verification inspects owned durable storage: a receipt alone
-    // cannot prove the confidential original was actually purged.
     const [stored] =
       await db.sql`SELECT payload, fingerprint, reference, erased_at FROM notify.guest_notifications WHERE id = ${accepted.notificationId}`;
     expect(stored!.payload).toBeNull();
@@ -210,5 +346,18 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
     expect(wire.messages[0]).toMatchObject({ to: input.recipientEmail, kind, href: null });
     expect(wire.messages[0]!.text).toContain(input.message.staffText);
     expect(wire.messages[0]).not.toHaveProperty('html');
+  });
+  it('a permanent gateway rejection records no acceptance and never retries or retains its response body', async () => {
+    const wire = await gateway((res) => {
+      res.writeHead(403);
+      res.end('Private prospect content and token=secret');
+    });
+    const input = request();
+    const service = new GuestNotificationService(db.sql, wire.email);
+    const first = await service.send(input);
+    expect(first).toMatchObject({ status: 'refused', code: 'guest.gateway_refused', acceptedAt: null, reference: null });
+    expect(await service.send(input)).toEqual(first);
+    expect(wire.messages).toHaveLength(1);
+    expect(JSON.stringify(first)).not.toContain('token=secret');
   });
 });

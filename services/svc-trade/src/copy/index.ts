@@ -1,8 +1,3 @@
-/**
- * Copy module public surface (D-S-03 / SPEC-SOVEREIGN-ROUTING-AND-COPY Stage).
- * Class M — fee-share moves value via ledger-client only when §8 rates publish.
- */
-
 export {
   CopyService,
   ListMyFollowsLimitUnsetError,

@@ -4,7 +4,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
 import { csvCell } from '../convert/convert-history.js';
 
-/** Same database-protection bound as convert history. Not a commercial window. */
 const RFQ_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 const RFQ_LIST_LIMIT_MAX = 500;
 
@@ -108,10 +107,6 @@ function present(row: StoredRow): RfqHistoryRow {
   };
 }
 
-/**
- * Caller RFQs from the durable otc_desk_quotes table (migration 0026).
- * The quote store is not process memory.
- */
 export async function listRfqHistory(sql: Sql, principal: Principal, query: RfqListQuery): Promise<RfqListPage> {
   requireScope(principal, 'trade:read');
   const window = assertRfqListWindow(query.from, query.to);

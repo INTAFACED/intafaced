@@ -2,37 +2,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { createTranslator } from '@intafaced/i18n';
 import type { DeliveryReceipt, NotificationChannel, OutboundMessage, RefusalCode } from '../channels/channel.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import type { NotifySeverity } from '../preferences/mute.js';
 
-/**
- * Merchant email for events svc-pay already records. svc-pay publishes no bus
- * subjects (services/svc-pay/README.md). These names are the ones in the code
- * that records the fact:
- *
- *   payment.refunded — PayService.notifyPaymentEvent / MerchantWebhookEventType
- *   rail_refused     — pay.payout_outcomes.kind (payout failure terminal)
- *   dispute_due      — merchant notification kind for a response deadline
- *   invited          — pay.merchant_team_events.action
- *
- * Delivery is NotifyService.create plus the existing dispatcher. The mailbox
- * is the user's confirmed email target. A payload that carries `email` is
- * refused. Kill switches, MuteStore, and the per-channel claim live in the
- * dispatcher. A closed invite, or one past expiresAt, is refused before create.
- *
- * A blank email gateway is the registry's UnconfiguredChannel. The inbox row
- * keeps the real notice. params.code is notify.email_provider_unset, and the
- * read path adds that sentence under the notice. Nothing is handed to a transport.
- *
- * The TEST file channel is off unless NOTIFY_MERCHANT_EMAIL_TEST is exactly
- * "1", a directory is set, and the email gateway URL and token are both blank.
- */
-
-const MERCHANT_PAY_EVENT_NAMES = ['payment.refunded', 'rail_refused', 'dispute_due', 'invited'] as const;
+export const MERCHANT_PAY_EVENT_NAMES = ['payment.refunded', 'rail_refused', 'dispute_due', 'invited'] as const;
 export type MerchantPayEventName = (typeof MERCHANT_PAY_EVENT_NAMES)[number];
 
-const EMAIL_PROVIDER_UNSET = 'notify.email_provider_unset' as const;
+export const EMAIL_PROVIDER_UNSET = 'notify.email_provider_unset' as const;
 
 const idSchema = z
   .string()
@@ -163,10 +141,25 @@ function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/**
- * TEST email file. `channelsFromEnv` selects it only when the flag is "1",
- * a directory is set, and the email gateway URL and token are both blank.
- */
+export function renderMerchantEmail(event: MerchantPayEvent): RenderedMerchantEmail {
+  const spec = COPY[event.name];
+  const t = createTranslator('en', undefined, { mode: 'prod' });
+  const params = copyParams(event);
+  const subject = t.tUnsafe(spec.titleKey, params);
+  const body = t.tUnsafe(spec.bodyKey, params);
+  const href = portalPath(event);
+  const text = `${subject}\n\n${body}\n\nOpen the portal: ${href}\n`;
+  const html = [
+    '<!DOCTYPE html>',
+    '<html><body>',
+    `<p>${escapeHtml(subject)}</p>`,
+    `<p>${escapeHtml(body)}</p>`,
+    `<p><a href="${escapeHtml(href)}">${escapeHtml(href)}</a></p>`,
+    '</body></html>',
+  ].join('');
+  return { subject, text, html, href };
+}
+
 export class TestMerchantEmlChannel implements NotificationChannel {
   readonly channel = 'email' as const;
   readonly unavailableReason: RefusalCode | null = null;
@@ -247,9 +240,6 @@ function fromCreate(created: CreateResult): MerchantEmailResult {
     return { status: 'sent', notificationId };
   }
 
-  // A redelivery that did not accept a new send is the original event again.
-  // A retryable failure still in flight is not that: the caller may be the
-  // recovery pass, or the other side of a race that has not finished.
   if (!created.inserted) {
     const stillTrying = email?.status === 'failed' && email.retryable;
     if (!stillTrying) return { status: 'duplicate' };

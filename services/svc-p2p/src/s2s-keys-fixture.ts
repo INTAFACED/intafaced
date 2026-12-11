@@ -4,10 +4,6 @@ import type { Keyring, ServiceAuthMode, ServiceName, ServiceSigner } from '@inta
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
 
-/**
- * Shared by the `*-keys.test.ts` files: svc-p2p' outgoing calls signed with its own key, judged by the contracts
- * verifier fed the request exactly as it went on the wire. Keys are generated at runtime; none is stored.
- */
 export const SECRET = randomBytes(24).toString('hex');
 
 export type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
@@ -25,7 +21,6 @@ function makeKeys(audience: ServiceName) {
   };
 }
 
-/** A fetch that records the request and answers 200 with an empty JSON object. */
 function recorder(): { fetchImpl: typeof fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -47,7 +42,6 @@ function judged(s: Sent, verifier: ReturnType<typeof createServiceVerifier>, mod
   );
 }
 
-/** The four cases every outgoing client must pass. `call` makes one request through the client under test. */
 export function keyCases(label: string, audience: ServiceName, call: (fetchImpl: typeof fetch, s2s?: S2s) => Promise<void>): void {
   describe(`${label} with its own key`, () => {
     it('without a signing key the call is signed with the shared secret as before', async () => {

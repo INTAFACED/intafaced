@@ -4,63 +4,18 @@ import { isPublishedHighWaterBytes } from '../high-water-bytes.js';
 import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 
-/**
- * ALL-MARKETS TICKER FAN-OUT.
- *
- * One row per market: last price, 24 h change, high, low, volume, and the top of the book (bid, ask, spread). The rows come
- * from svc-trade's `GET /api/v1/tickers` (real, non-seeded taker fills — the
- * same numbers the REST ticker and the market table already show), polled by
- * `mux/poller.ts` only while somebody is subscribed. This hub owns no timer and
- * no I/O: the caller drives `ingest` and `flush` with a clock, so every rule
- * below is reachable from a test without waiting.
- *
- * ── The throttle
- *
- * A market's row is sent at most once per `throttleMs` (about one a second).
- * The throttle is trailing-edge and per market: a market that changes ten times
- * inside the window is sent once, with its newest values, as soon as the window
- * is over. A market that did not change is never sent. Rows that became
- * eligible together travel in ONE frame, so thirty markets are one message, not
- * thirty.
- *
- * ── Absence is not zero
- *
- * A field the source did not publish (a market that never traded has no 24 h
- * high) is `null` on the wire, never `"0"`. A market svc-trade omitted from the
- * map (matching holds no book for it) gets no row at all.
- *
- * ── Backpressure
- *
- * Same policy as depth, adapted to a latest-state feed: over the high-water mark
- * the update is dropped (a ticker row is state, so the next full snapshot
- * repairs any amount of loss); the client is marked lagging; on the first tick
- * where its buffer has drained it gets a full `snapshot`; one still over the
- * mark after `maxLagTicks` consecutive ticks is closed with 1013. No per-client
- * queue.
- */
-
 export const TICKER_UNAVAILABLE = 'ticker.unavailable' as const;
 
-/** One market's 24 h facts. Amounts are decimal strings; `null` is "not published", never zero. */
 export interface TickerRow {
-  /** Canonical market id (the same id `book` / `trades` use). */
   readonly market: string;
-  /** Unified symbol, e.g. `BTC/USDT`. */
   readonly symbol: string;
   readonly last: string | null;
-  /** Absolute 24 h change (last − open). */
   readonly change24h: string | null;
-  /** 24 h change in percent (not a ratio). */
   readonly changePct24h: string | null;
   readonly high: string | null;
   readonly low: string | null;
-  /** Base-asset volume over the 24 h window. */
   readonly volume: string | null;
   readonly quoteVolume: string | null;
-  /**
-   * Best bid and best ask on the book, and the spread between them (best ask minus best bid, exact in decimal), as
-   * svc-trade's ticker read publishes them (SP-markets-data-01 d; J-cex-spot-14 #8). `null` without both sides.
-   */
   readonly bid: string | null;
   readonly ask: string | null;
   readonly spread: string | null;
@@ -70,20 +25,16 @@ export interface TickerHubOptions {
   readonly highWaterBytes: number | undefined;
   readonly maxLagTicks: number | undefined;
   readonly maxConnections: number | undefined;
-  /** Minimum spacing between two sends of the same market. */
   readonly throttleMs: number;
-  /** Called (not awaited) when a subscriber arrives and there is nothing cached to give it. */
   readonly onDemand?: () => void;
 }
 
 interface Subscription {
   readonly sink: DepthSink;
-  /** `null` = every market. */
   readonly market: string | null;
   lagTicks: number;
   lagging: boolean;
   closed: boolean;
-  /** Has had its snapshot: the first frame a subscriber gets is always a full `snapshot`, never an `update`. */
   primed: boolean;
 }
 
@@ -110,11 +61,8 @@ export class TickerHub {
   readonly #options: TickerHubOptions;
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
-  /** Newest known row per market. Kept only while somebody is watching. */
   readonly #cache = new Map<string, TickerRow>();
-  /** What was last sent for a market, and when. */
   readonly #sent = new Map<string, { row: TickerRow; at: number }>();
-  /** Markets whose cached row differs from what was last sent. */
   readonly #dirty = new Set<string>();
   #unavailable = false;
   #droppedFrames = 0;
@@ -154,17 +102,10 @@ export class TickerHub {
     };
   }
 
-  /** The cached row for one market, if any. */
   rowFor(market: string): TickerRow | undefined {
     return this.#cache.get(market);
   }
 
-  /**
-   * Register a sink for every market (`market === null`) or one. Returns detach,
-   * or `null` when refused (the sink has already been closed with the reason).
-   * A new subscriber is handed the cached state at once, so it never waits a
-   * full poll for its first frame.
-   */
   attach(market: string | null, sink: DepthSink, now: number = Date.now()): (() => void) | null {
     if (!isPublishedHighWaterBytes(this.#options.highWaterBytes)) {
       sink.close(CLOSE_POLICY, resolveWsCopy(WS_COPY.highWaterBytesUnset));
@@ -198,7 +139,6 @@ export class TickerHub {
     };
   }
 
-  /** Client-requested repair: the full current state, once. Returns false when there is nothing true to send. */
   resync(sink: DepthSink, now: number = Date.now()): 'sent' | 'deferred' | 'absent' | 'not_subscribed' {
     const sub = [...this.#subscriptions].find((s) => s.sink === sink && !s.closed);
     if (!sub) return 'not_subscribed';
@@ -215,10 +155,6 @@ export class TickerHub {
     return 'sent';
   }
 
-  /**
-   * Take a fresh upstream map as the new truth. Rows the source no longer lists
-   * are dropped (absence, not a stale price). Then flush whatever is eligible.
-   */
   ingest(rows: readonly TickerRow[], now: number): void {
     if (this.#subscriptions.size === 0) return;
     const wasUnavailable = this.#unavailable;
@@ -238,15 +174,12 @@ export class TickerHub {
       this.#dirty.delete(market);
     }
 
-    // A subscriber that joined before anything was cached gets its first rows as a snapshot, not as an update: a client
-    // reads the stream as a snapshot then updates (J-cex-spot-14 #8).
     const primedNow = new Set<Subscription>();
     if (!wasUnavailable)
       for (const sub of this.#subscriptions)
         if (!sub.closed && !sub.primed && !this.#overHighWater(sub) && this.#sendSnapshot(sub, now)) primedNow.add(sub);
 
     if (wasUnavailable) {
-      // Everyone was told the feed was down; the first real state after it is a full snapshot.
       for (const sub of [...this.#subscriptions]) if (!sub.closed) this.#sendSnapshot(sub, now);
       for (const market of this.#dirty) this.#markSent(market, now);
       this.#dirty.clear();
@@ -255,10 +188,6 @@ export class TickerHub {
     this.flush(now, primedNow);
   }
 
-  /**
-   * Send what the throttle allows, and run the lag sweep. Call on every tick —
-   * a client that lagged into a quiet feed is still repaired.
-   */
   flush(now: number, snapshotted: ReadonlySet<Subscription> = new Set()): void {
     const repaired = new Set<Subscription>(snapshotted);
     const overNow = new Set<Subscription>();
@@ -313,7 +242,6 @@ export class TickerHub {
     }
   }
 
-  /** The upstream could not be read. Named once per down-edge; cached rows stop being truth. */
   markUnavailable(): void {
     if (this.#unavailable) return;
     this.#unavailable = true;
@@ -363,12 +291,10 @@ export class TickerHub {
     try {
       sub.sink.close(code, reason);
     } catch {
-      /* already gone */
     }
     if (this.#subscriptions.size === 0) this.#forgetAll();
   }
 
-  /** Nobody is watching, so nothing cached is truth any more. */
   #forgetAll(): void {
     this.#cache.clear();
     this.#sent.clear();

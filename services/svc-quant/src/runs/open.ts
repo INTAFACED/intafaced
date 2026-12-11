@@ -26,11 +26,6 @@ function refuse(code: typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_PO
   };
 }
 
-/**
- * Paper run store. No URL means run writes refuse by name.
- * Pool size is never invented. The result cap is the published constant,
- * not an environment default.
- */
 export function openRunRepository(
   env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
   quota?: QuotaGate,

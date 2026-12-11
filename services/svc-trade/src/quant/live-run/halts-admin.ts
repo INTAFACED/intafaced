@@ -3,7 +3,6 @@ import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { TradeOpsError } from '../../admin/common.js';
 import type { StrategyHaltDesk } from './halts.js';
 
-/** A desk refusal keeps its typed code in the message's last bracket, where the console reads it. */
 function fail(error: unknown): never {
   if (error instanceof TradeOpsError) {
     const code: TRPCError['code'] = error.code.endsWith('_not_found')
@@ -21,11 +20,6 @@ function fail(error: unknown): never {
   throw error;
 }
 
-/**
- * `admin.quantLive.*` (J-algo-dev-11; halts.ts): the risk desk over every person's live strategy runs. Reads are
- * `admin:read`; halting one strategy is one operator's `admin:write` with a reason; halting every strategy and every
- * restore is `propose` by one founder and `confirm` by a second.
- */
 export function quantLiveAdminRouter(desk?: StrategyHaltDesk | null) {
   const ready = (): StrategyHaltDesk => {
     if (!desk)

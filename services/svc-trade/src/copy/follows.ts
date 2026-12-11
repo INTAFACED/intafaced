@@ -1,11 +1,3 @@
-/**
- * Copy follow / unfollow — non-custody envelope (D-S-03 §2).
- *
- * Follower funds stay in the follower's account. This module records the
- * signed envelope (markets, caps, expiry) and never pools. Jurisdiction
- * screening runs before any follow is accepted — blank §8 list → refuse.
- */
-
 import type { AlgoPlaceGrant } from '../algo/durable-principal.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { copyNewIntentFenced, followRelationshipState, type CopyRelationshipState } from './copy-lifecycle.js';
@@ -16,38 +8,21 @@ import type { CopyJurisdictionLaw } from './fee-share-law.js';
 import type { CopySizingMode, CopySmartSync } from './follow-rules.js';
 
 export interface CopyEnvelope {
-  /** Markets the follower permits the session to trade. */
   readonly permittedMarkets: readonly string[];
-  /** Max notional per mirrored order (decimal string → Amount). */
   readonly maxNotionalPerOrder: Amount;
-  /** Max aggregate open exposure (decimal string → Amount). */
   readonly maxAggregateExposure: Amount;
-  /** Independent session loss cap — leader settings cannot raise this. */
   readonly maxLoss?: Amount;
-  /** Max |follower limit − leader fill| in whole basis points. Unset means the axis is off. */
   readonly maxSlippageBps?: number;
-  /** Max placed mirrors of this follow that are not yet terminal. */
   readonly maxConcurrent?: number;
-  /** Max drop from the follow's peak result. Does not close existing positions. */
   readonly maxDrawdown?: Amount;
-  /** Envelope expiry — unilateral revoke is always allowed before this. */
   readonly expiresAt: Date;
-  /** Quote amount each copied order uses. Unset means no fixed size; never defaulted. At most maxNotionalPerOrder. */
   readonly fixedOrderSize?: Amount;
-  /** How each copy is sized (CB-copy-05). Missing on follows made before the choice: fixed amount. Locked once made. */
   readonly sizingMode?: CopySizingMode;
-  /** Smart sync's two readings, taken when the follow starts. Present only in smart sync. */
   readonly smartSync?: CopySmartSync;
-  /** Most this follow copies into one market, counted over its copied buys (CB-copy-06). Unset means no such cap. */
   readonly maxPerMarket?: Amount;
-  /** Most this follow copies in one owner day, counted over its copied buys (CB-copy-06). Unset means no such cap. */
   readonly maxPerDay?: Amount;
 }
 
-/**
- * How much of the follower's own spot balance this follow may use (CB-copy-03). A svc-trade limit row, not a balance
- * and not a ledger hold: nothing posts when it is held or released, and each copied order takes its own order hold.
- */
 export interface CopyFollowReserve {
   readonly asset: string;
   readonly amount: Amount;
@@ -55,7 +30,6 @@ export interface CopyFollowReserve {
   readonly releasedAt: Date | null;
 }
 
-/** The reserve's business key. One per follow. */
 export function copyReserveKey(followId: string): string {
   return `copy.reserve:${followId}`;
 }
@@ -67,67 +41,39 @@ export interface CopyFollow {
   readonly envelope: CopyEnvelope;
   readonly region: string;
   readonly createdAt: Date;
-  /** Kill switch for fee-share on this follow (earnings stop; follow may remain). */
   readonly feeShareKilled: boolean;
-  /** sha256 of the auto-mirror session-key — never the raw token. */
   readonly sessionKeyHash?: string | null;
   readonly sessionKeyPrefix?: string | null;
-  /** Kill of the auto-mirror grant; follow may remain. */
   readonly sessionKeyRevoked?: boolean;
-  /** PTX-M26-R05 — ACTIVE ↔ PAUSED → STOPPING → DETACHED. Missing = ACTIVE. */
   readonly relationshipState?: CopyRelationshipState;
-  /** High-water mark of the result figure. Written when a mirror is planned. */
   readonly peakResult?: Amount;
-  /** Held with the follow; missing on follows made before the reserve existed. */
   readonly reserve?: CopyFollowReserve;
-  /**
-   * The follower's claims when they granted automatic copying, so the copy driver can place each copy as them until
-   * the envelope expires (the same durable grant the algo engine keeps). Every copy still takes its own live
-   * admission, and a revoked session key stops the driver. Missing until copying is granted.
-   */
   readonly placeGrant?: AlgoPlaceGrant;
-  /**
-   * The last leader fill the copy driver dealt with (copied or refused), or the moment copying was turned on. The
-   * driver reads only fills after it, so a fill is tried once and nothing from before copying was on is copied.
-   */
   readonly copyCursor?: CopyCursor;
 }
 
-/** A point in a leader's fills: their time, then id. A null fill id is the moment itself. */
 export type CopyCursor = { readonly at: Date; readonly fillId: string | null };
 
 export interface PresentCopyFollow {
   readonly followId: string;
   readonly followerId: string;
-  /** Leader user id when no listing row exists. Null when any listing row exists. */
   readonly leaderId: string | null;
-  /** Listing ref when a listing row exists. Null when the leader has no row. */
   readonly leaderRef: string | null;
   readonly permittedMarkets: readonly string[];
   readonly maxNotionalPerOrder: string;
   readonly maxAggregateExposure: string;
-  /** Quote amount each copied order uses; null when the follower chose no fixed size. */
   readonly fixedOrderSize: string | null;
-  /** How each copy is sized; locked while the follow is active. */
   readonly sizingMode: CopySizingMode;
-  /**
-   * Smart sync's follower reading when the follow started; null in fixed amount. The leader's balance reading stays
-   * in the service: a follower is never shown a leader's account size.
-   */
   readonly smartSync: { readonly followerTotal: string } | null;
-  /** Most per contract and per owner day; null when not set. */
   readonly maxPerMarket: string | null;
   readonly maxPerDay: string | null;
-  /** The reserve held for this follow; null on follows made before it existed. Not a balance and not a hold. */
   readonly reserve: { readonly asset: string; readonly amount: string; readonly released: boolean } | null;
   readonly maxLoss: string | null;
   readonly maxSlippageBps: number | null;
   readonly maxConcurrent: number | null;
   readonly maxDrawdown: string | null;
   readonly peakResult: string | null;
-  /** Cumulative session budget spent — mirrors durable store exposure, not net position. */
   readonly currentExposure: string;
-  /** Headroom under maxAggregateExposure; zero when exhausted. */
   readonly remainingExposure: string;
   readonly expiresAt: string;
   readonly region: string;
@@ -137,11 +83,9 @@ export interface PresentCopyFollow {
   readonly sessionKeyRevoked: boolean;
   readonly sessionKeyPrefix?: string;
   readonly sessionKeyId?: string;
-  /** Raw token — grantSessionKey only, never list/store. */
   readonly sessionKey?: string;
   readonly relationshipState: CopyRelationshipState;
   readonly newIntentFenced: boolean;
-  /** listed, suspended, delisted, or unknown when no listing exists. Never assumed listed. */
   readonly leaderStatus: CopyLeaderCustomerStatus;
 }
 
@@ -150,7 +94,6 @@ export function parseCopyEnvelope(input: {
   maxNotionalPerOrder: string;
   maxAggregateExposure: string;
   maxLoss?: string;
-  /** Blank means no fixed size. Zero, or above maxNotionalPerOrder, refuses. */
   fixedOrderSize?: string | null;
   expiresAt: Date | string;
   now: Date;
@@ -222,10 +165,6 @@ export function parseCopyEnvelope(input: {
   };
 }
 
-/**
- * Closed-region screen. Unpublished law = every region closed (never invent ISO).
- * Off-allowlist / blank region = blocked. Null = open.
- */
 export function copyRegionClosed(law: CopyJurisdictionLaw, region: string): CopyError | null {
   if (!law || law.published !== true) {
     logRefusalSpec('trade.copy_jurisdiction_blank');
@@ -241,7 +180,6 @@ export function copyRegionClosed(law: CopyJurisdictionLaw, region: string): Copy
   return null;
 }
 
-/** Screen region against owner-published allowlist. Blank law → refuse (never invent). */
 export function assertCopyRegionAllowed(law: CopyJurisdictionLaw, region: string): string {
   const closed = copyRegionClosed(law, region);
   if (closed) throw closed;

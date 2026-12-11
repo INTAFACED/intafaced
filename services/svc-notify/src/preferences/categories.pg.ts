@@ -1,8 +1,3 @@
-/**
- * Durable category choices and their history.
- * SQL matches drizzle/0012_notify_category_prefs.sql.
- */
-
 import type { Sql } from 'postgres';
 import type { CategoryPrefStore, SwitchableCategory } from './categories.js';
 import type { MuteableChannel } from './mute.js';

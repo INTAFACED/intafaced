@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { TokenError } from './token-service.js';
 import { TOKEN_REFUSAL_COPY, TOKEN_WIRE_COPY, userCopy } from './user-copy.js';
 
-/**
- * Every svc-token refusal code the customer can be shown has a sentence.
- * An unknown key stays the dotted name. No supply figure is written here.
- */
-
 const TOKEN_ERROR_CODES = [
   'token.stake_not_found',
   'token.stake_locked',

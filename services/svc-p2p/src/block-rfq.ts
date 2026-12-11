@@ -1,15 +1,3 @@
-/**
- * P2P block / RFQ (PTX-M12).
- *
- * A firm bilateral quote is not a book fill. The maker names size, price,
- * expiry, capacity and firmness; this service never sources or invents a mid
- * or the house model. Last look / undisclosed last look / a quote that is
- * not firm until expiry refuses with a named code. Accept honours the quoted
- * price. Expire refuses rather than requote. Give-up/allocation without a
- * named receiving account refuses — never invent maker, taker, house or
- * omnibus. Named still refuse-closed until owner law exists.
- */
-
 import { randomUUID } from 'node:crypto';
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { isSupportedFiat } from '@intafaced/config';
@@ -47,7 +35,6 @@ export class BlockRfqError extends Error {
   }
 }
 
-/** Absent and not-yours. One sentence, so a probe cannot tell them apart. */
 function missingQuote(): BlockRfqError {
   return new BlockRfqError('Block/RFQ quote not found', 'p2p.rfq_not_found');
 }
@@ -67,7 +54,6 @@ export const RFQ_LAST_LOOK_RESIDUAL =
 export const RFQ_UNLABELED_CAPACITY_RESIDUAL =
   'PTX-M12-R01 principal, matched-principal and agency must be labeled on the quote — refuse-closed; never invent which model the house is';
 
-/** Caller must name the receiving account. Blank/missing refuses — never invent. */
 export function parseNamedReceivingAccount(raw: string | null | undefined): string {
   const s = (raw ?? '').trim();
   if (!s) {
@@ -82,9 +68,7 @@ export function parseNamedReceivingAccount(raw: string | null | undefined): stri
 
 export type BlockRfqSide = 'buy' | 'sell';
 export type BlockQuoteLifecycle = 'open' | 'bound' | 'expired';
-/** Caller-labeled. Never defaulted to principal. */
 export type BlockQuoteCapacity = 'principal' | 'matched_principal' | 'agency';
-/** Only firm-until-expiry is allowed. Indicative / last-look refuse. */
 export type BlockQuoteFirmness = 'firm';
 
 const CAPACITIES = new Set<BlockQuoteCapacity>(['principal', 'matched_principal', 'agency']);
@@ -99,7 +83,6 @@ function lastLookSignal(raw: boolean | string | null | undefined): boolean {
   return s === 'true' || s === 'yes' || s === '1' || s === 'undisclosed' || s === 'last_look';
 }
 
-/** Last look, undisclosed last look, or not-firm-until-expiry — named refuse, never silent. */
 export function parseRequiredFirmness(input: { firmness?: string | null; lastLook?: boolean | string | null }): BlockQuoteFirmness {
   if (lastLookSignal(input.lastLook)) {
     throw new BlockRfqError(
@@ -129,7 +112,6 @@ export function parseRequiredFirmness(input: { firmness?: string | null; lastLoo
   return 'firm';
 }
 
-/** Principal / matched-principal / agency must be labeled. Never invent the house model. */
 export function parseRequiredCapacity(raw: string | null | undefined): BlockQuoteCapacity {
   const s = (raw ?? '')
     .trim()
@@ -162,7 +144,6 @@ export interface BlockQuote {
   readonly fillPrice: Amount | null;
   readonly capacity: BlockQuoteCapacity;
   readonly firmness: BlockQuoteFirmness;
-  /** Bound quotes are firm accepts, never matching-engine fills. */
   readonly bookFill: false;
 }
 
@@ -304,7 +285,6 @@ function buildBlockQuote(input: {
 }
 
 export function acceptBlockQuote(input: { quote: BlockQuote; now: Date; assertedPrice?: Amount | null }): BlockQuote {
-  // A bound quote is a firm accept that already happened; expiry must not turn its replay into a refusal.
   if (
     input.quote.lifecycle !== 'bound' &&
     (input.quote.lifecycle === 'expired' || Date.parse(input.quote.expiresAt) < input.now.getTime())

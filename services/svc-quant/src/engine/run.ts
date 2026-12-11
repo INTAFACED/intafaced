@@ -45,27 +45,17 @@ import { z } from 'zod';
 
 type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
 
-/**
- * Part of every run key. Raise it whenever a change to the engine can change a result, so a stored run from the older
- * engine is never answered for a request the newer engine would compute differently.
- */
 const ENGINE_VERSION = 2;
 
-/** Fields only the service may set (ENGINE MT-6, MT-7). A request that sends them is run, and they are ignored. */
 const SERVICE_ONLY_INPUTS = ['outOfSampleStatus', 'strategyVariantCount'] as const;
 
-/** The owner values a split run is judged against and kept clear of. Each is null while it is blank. */
 export interface Judgement {
   readonly criteria: QuantVerdictCriteria;
-  /** An instant with its UTC offset, or an ISO duration read as that long before the request. */
   readonly holdoutStart: string | null;
-  /** The thresholds the overfitting and sensitivity checks warn above. */
   readonly checks: QuantCheckThresholds;
-  /** The simulated account (ENGINE RK-5): our margin-call warning, and the venue's published rules, read per market. */
   readonly account: AccountJudgement;
 }
 
-/** Our margin-call warning, an owner value (null while blank), and the read of the venue's margin rules. */
 export interface AccountJudgement {
   readonly marginCallPercent: string | null;
   readonly venue: MarginRulesPort;
@@ -78,22 +68,15 @@ export const NO_JUDGEMENT: Judgement = {
   account: { marginCallPercent: null, venue: missingMarginRules() },
 };
 
-/** The account rules a margin run on `symbol` follows now: the venue's, read from it, and our warning beside them. */
 export async function accountRulesFor(account: AccountJudgement, symbol: string): Promise<QuantAccountRules> {
   const venue = await account.venue.rules(symbol);
   return { mode: 'netting', ...venue, marginCallPercent: account.marginCallPercent };
 }
 
-/** A delay longer than this many bars is refused as out of range: it would outlast most windows the history holds. */
 const MAX_DELAY_BARS = 100;
 
-/** The most runs one history page lists, published with `backtest.history`'s record. */
 export const BACKTEST_HISTORY_PAGE_MAX = QUANT_BACKTEST_HISTORY_PAGE_MAX;
 
-/**
- * Every bar backtest's run key starts with this. The older fills-language `backtest.run` stores kind 'backtest' too,
- * under a key the caller chose, and has no bar result to open, so history and rename keep to this prefix.
- */
 export const BAR_BACKTEST_KEY_PREFIX = 'algo:bt:';
 
 export function isBarBacktest(run: { readonly kind: string; readonly idempotencyKey: string }): boolean {
@@ -103,18 +86,14 @@ export function isBarBacktest(run: { readonly kind: string; readonly idempotency
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}:\d{2})$/i;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
-/** The strategy version a backtest runs, as the library stores it. */
 export interface StrategyAtVersion {
   readonly id: string;
   readonly version: number;
   readonly modules: QuantSignalRules | null;
-  /** The version's risk block. A bar backtest does not apply it, and a result says so when any limit is set. */
   readonly risk: { readonly maxDrawdown: string; readonly maxNotional: string; readonly kill: string };
-  /** The strategy's risk screen floor (AL-risk-01), the same for every version; null when it is blank. */
   readonly equityStop?: EquityStop | null;
 }
 
-/** Everything that decides a result, checked, with the derived run key (ENGINE BT-1). */
 export interface PreparedBacktest {
   readonly key: string;
   readonly strategyId: string;
@@ -133,9 +112,7 @@ export interface PreparedBacktest {
   readonly split: { readonly preset: QuantSplitPreset; readonly outOfSampleFromMs: number } | null;
   readonly criteria: QuantVerdictCriteria;
   readonly checks: QuantCheckThresholds;
-  /** The margin account, checked; null for a cash account. */
   readonly account: (MarginAccount & { readonly rules: QuantAccountRules & { readonly leverage: string } }) | null;
-  /** A holdout refusal waits until no stored run answers the key: a stored run reads back after the owner moves the holdout. */
   readonly holdout: { readonly enforced: boolean; readonly fromMs: number | null; readonly refusal: QuantError | null };
   readonly ignoredInputs: readonly string[];
   readonly equityStop: EquityStop | null;
@@ -144,7 +121,6 @@ export interface PreparedBacktest {
 function instantOf(name: string, raw: string): number {
   const text = raw.trim();
   const at = EXPLICIT_OFFSET.test(text) ? Date.parse(text) : Number.NaN;
-  // Date.parse rolls an impossible day forward (31 February becomes 3 March); a date that does not read back is refused.
   const day = /^(\d{4}-\d{2}-\d{2})T/.exec(text)?.[1];
   const offsetMs = offsetOf(text);
   if (!Number.isFinite(at) || !day || new Date(at + offsetMs).toISOString().slice(0, 10) !== day) {
@@ -153,7 +129,6 @@ function instantOf(name: string, raw: string): number {
   return at;
 }
 
-/** The offset written on an instant, in milliseconds east of UTC. */
 function offsetOf(text: string): number {
   const match = /([+-])(\d{2}):(\d{2})$/.exec(text);
   if (!match) return 0;
@@ -161,10 +136,6 @@ function offsetOf(text: string): number {
   return (match[1] === '-' ? -1 : 1) * minutes * 60_000;
 }
 
-/**
- * The out-of-sample split of the window (ENGINE BT-9): the latest half, third or quarter, or a chosen start, moved up to
- * the next bar open. Absent, the run is not split and its verdict says so.
- */
 function splitOf(split: QuantBacktestInput['split'], fromMs: number, toMs: number, spanMs: number): PreparedBacktest['split'] {
   if (!split) return null;
   const preset = split.preset.trim();
@@ -181,7 +152,6 @@ function splitOf(split: QuantBacktestInput['split'], fromMs: number, toMs: numbe
 
 const DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/i;
 
-/** Where the owner's holdout begins: a fixed instant, or a span back from the request. Null when blank or empty. */
 function holdoutStartMs(setting: string | null, now: number): number | null {
   if (!setting) return null;
   const span = DURATION.exec(setting);
@@ -193,10 +163,6 @@ function holdoutStartMs(setting: string | null, now: number): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-/**
- * Keeps the in-sample part clear of the owner's holdout when the run asks to. The in-sample part ends where the
- * out-of-sample part starts, or at the window's end when the run is not split. A run that does not ask says so.
- */
 function holdoutOf(enforced: boolean, setting: string | null, inSampleEndMs: number, now: number): PreparedBacktest['holdout'] {
   if (!enforced) return { enforced: false, fromMs: null, refusal: null };
   const fromMs = holdoutStartMs(setting, now);
@@ -221,10 +187,6 @@ function hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 12);
 }
 
-/**
- * Checks a backtest request in the order the form shows it, then reads the published fee for the strategy's symbol.
- * Every blank refuses by name and nothing runs; nothing is defaulted. `now` only decides whether the window has closed.
- */
 export async function prepareBacktest(
   input: QuantBacktestInput,
   strategy: StrategyAtVersion,
@@ -293,13 +255,8 @@ export async function prepareBacktest(
     ignoredInputs: SERVICE_ONLY_INPUTS.filter((name) => input[name] !== undefined),
     equityStop: strategy.equityStop ?? null,
   };
-  // The split and the holdout choice are part of the window.
   const windowHash = split || holdout.enforced ? hash([fromMs, toMs, split, holdout.enforced]) : hash([fromMs, toMs]);
-  // The owner's criteria and thresholds are stored with the run, not hashed into its key: the same inputs after the owner
-  // changes them read back the stored run, judged as it was, and stay one variant.
-  // A margin account changes the trades, so its leverage and the owner's levels are part of the key; a cash run's is as before.
   const margin = account ? [account.rules] : [];
-  // The floor changes the trades, so it is part of the key; a run with none keeps the key it had before the floor existed.
   const floor = prepared.equityStop ? [{ floor: formatAmount(prepared.equityStop.floor), policy: prepared.equityStop.policy }] : [];
   const paramsHash = hash([ENGINE_VERSION, rules, prepared.fillTiming, formatAmount(prepared.cash), prepared.riskSet, ...margin, ...floor]);
   const costsHash = hash([fee.version, feeRole, prepared.feeBps, formatAmount(prepared.slippageBps), prepared.delayBars]);
@@ -308,11 +265,6 @@ export async function prepareBacktest(
 
 const LEVERAGE = /^\d{1,4}(\.\d{1,2})?$/;
 
-/**
- * The margin account a run asks for (ENGINE RK-5, J-algo-dev-02 #5). The leverage is the developer's, from 1 up to the
- * venue's published maximum on the market; the venue closes the position at its published maintenance level; the margin
- * call is our own warning above that close. Any blank refuses by name and nothing runs; nothing is defaulted.
- */
 function accountOf(asked: NonNullable<QuantBacktestInput['simulatedAccount']>, rules: QuantAccountRules): PreparedBacktest['account'] {
   const leverageText = asked.leverage.trim();
   if (!leverageText) throw new QuantError(QUANT_ACCOUNT_RULE_UNSET, 'leverage — fill in the leverage; it is never assumed to be 1');
@@ -339,8 +291,6 @@ function accountOf(asked: NonNullable<QuantBacktestInput['simulatedAccount']>, r
       `leverage — must be from 1 up to the venue's published maximum of ${rules.maxLeverage} on ${market}`,
     );
   }
-  // The venue closes when equity falls to its maintenance share of the position's value: at the entry price that is a
-  // margin level of the maintenance percent times the leverage. Our warning must sit above it, or it would never warn first.
   const maintenanceRate = div(parseAmount(rules.maintenancePercent), parseAmount('100'), 'floor');
   const closeLevel = mul(parseAmount(rules.maintenancePercent), leverage, 'half-up');
   const marginCallPercent = parseAmount(rules.marginCallPercent);
@@ -358,7 +308,6 @@ function accountOf(asked: NonNullable<QuantBacktestInput['simulatedAccount']>, r
   };
 }
 
-/** The window's closed bars. An empty window refuses; no bar is invented. */
 export async function readWindowBars(prepared: PreparedBacktest, history: HistoryPort): Promise<Bar[]> {
   if (prepared.holdout.refusal) throw prepared.holdout.refusal;
   const barSize = prepared.rules.barSize as BarSize;
@@ -372,12 +321,6 @@ export async function readWindowBars(prepared: PreparedBacktest, history: Histor
   return bars;
 }
 
-/** Runs the engine on bars already read. The result holds only what this run computed. */
-/**
- * What a run stores: everything but its row id and what is derived from it on every read (the report, the log, the
- * split sections and the verdict), plus the owner's criteria as they stood when it ran. A run stored before the split
- * existed reads as not split, not counted and not enforcing the holdout.
- */
 const storedBacktestSchema = quantBacktestResultSchema
   .omit({ runId: true, metrics: true, log: true, sections: true, verdict: true, checks: true })
   .extend({
@@ -386,7 +329,6 @@ const storedBacktestSchema = quantBacktestResultSchema
     holdout: quantBacktestResultSchema.shape.holdout.default({ enforced: false, from: null }),
     ignoredInputs: quantBacktestResultSchema.shape.ignoredInputs.default([]),
     criteria: quantVerdictCriteriaSchema.default(NO_JUDGEMENT.criteria),
-    // Undefined on a run stored before the sensitivity run existed: its check says it was not run, not that bars were short.
     offsetRun: quantBacktestResultSchema.shape.offsetRun.optional(),
     account: quantBacktestResultSchema.shape.account.default(null),
     marginEvents: quantBacktestResultSchema.shape.marginEvents.default([]),
@@ -395,13 +337,11 @@ const storedBacktestSchema = quantBacktestResultSchema
   });
 export type StoredBacktest = z.infer<typeof storedBacktestSchema>;
 
-/** A stored bar backtest, or null when the response is not one (another run kind, or a run of the older fills form). */
 export function readStoredBacktest(response: unknown): StoredBacktest | null {
   const parsed = storedBacktestSchema.safeParse(response);
   return parsed.success ? parsed.data : null;
 }
 
-/** A stored run as the caller reads it: its row id, and the report, log, sections and verdict computed from it. */
 export function presentBacktest(stored: StoredBacktest, runId: string): QuantBacktestResult {
   const { criteria, checkThresholds, ...rest } = stored;
   const sections = stored.split ? sectionsOf(stored, stored.split.outOfSampleFrom) : null;
@@ -433,8 +373,6 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
       equityStop: prepared.equityStop,
     });
   const ran = simulate(bars);
-  // The sensitivity run: the same rules and costs from the window's second traded bar, by position, so a window that
-  // opens in a gap still starts one bar later. Under two bars left, there is none.
   const later = bars.slice(1);
   const offset = later.length >= 2 ? simulate(later) : null;
   return {

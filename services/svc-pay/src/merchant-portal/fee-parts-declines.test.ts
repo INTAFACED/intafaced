@@ -4,10 +4,6 @@ import { feeParts } from '../control/snapshots.js';
 import { safeFailure } from '../merchant-failure.js';
 import { declineSummary } from './analytics.js';
 
-/**
- * J-merchant-05 #5 (M-adv-payments-core-02): a stored fee shows its parts only when they add up to it exactly, an unknown
- * failure code reads as the generic sentence, and the decline rate is the service's own exact arithmetic.
- */
 describe('fee parts from the stored snapshot row', () => {
   it('splits a TEST 1.50 fee into its percentage part and flat part, which add up', () => {
     expect(feeParts({ fee: '1.5', bpsFee: '1', flatFee: '0.5', feeBeforeClamp: '1.5' })).toEqual([

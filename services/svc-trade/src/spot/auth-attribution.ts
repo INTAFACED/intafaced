@@ -1,9 +1,3 @@
-/**
- * CARD R-auth — session/API-key id on order/fill/ledger or named refuse.
- *
- * PTX-M01-R05. Stamp the signed principal's `sid` (session) and/or `kid`
- * (API key). Never mint a session. Passkey attestation stays in svc-identity.
- */
 import type { Principal } from '@intafaced/auth';
 import type { PostRecipeAttribution, PostRecipeCall, PostRecipeFillAttribution } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from './types.js';
@@ -12,7 +6,6 @@ export const AUTH_ATTRIBUTION_MISSING = 'trade.auth_attribution_missing' as cons
 
 const AUTH_ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; trade does not invent a session';
 
-/** House MM is a machine credential, not a user session. Not a UUID we mint. */
 export const HOUSE_MM_API_KEY_ID = 'house-mm' as const;
 
 export type AuthAttribution = {
@@ -66,19 +59,10 @@ export function houseMmAttribution(): AuthAttribution {
   return requireAuthAttribution(stampAuthAttribution({ sessionId: null, apiKeyId: HOUSE_MM_API_KEY_ID }));
 }
 
-/**
- * A door call stamped with who placed it: the ledger writes both ids into the post's meta, after the
- * recipe's own keys. Refuses `trade.auth_attribution_missing` when the stamp names neither.
- */
 export function withCallAttribution<C extends PostRecipeCall>(call: C, stamp: AuthAttribution): C & { attribution: PostRecipeAttribution } {
   return { ...call, attribution: doorStamp(stamp) };
 }
 
-/**
- * A fill's door call stamped with who placed each side: the ledger writes `makerSessionId`, `makerApiKeyId`,
- * `takerSessionId` and `takerApiKeyId` into the post's meta. Refuses `trade.auth_attribution_missing` when either stamp
- * names neither id.
- */
 export function withFillCallAttribution<C extends PostRecipeCall>(
   call: C,
   maker: AuthAttribution,

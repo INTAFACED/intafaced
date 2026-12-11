@@ -3,7 +3,6 @@ import { currentAuthorityInputSchema, currentAuthorityResultSchema } from '@inta
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { assertLiveCredential, createIdentityOwnershipClient, type LiveCredentialInput } from './live-credential.js';
 
-/** Private-read snapshot only. This port never supplies trading admission. */
 export interface CurrentAuthorityPort {
   read(subject: CurrentAuthorityInput, signal: AbortSignal, policy?: LiveCredentialInput): Promise<CurrentAuthorityResult>;
 }
@@ -12,7 +11,6 @@ export function createIdentityAuthorityClient(options: {
   baseUrl: string;
   secret: string;
   fetch?: typeof globalThis.fetch;
-  /** svc-ws's own key. With it the identity reads are key-signed; `dual` also sends the dedicated-secret form. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
 }): CurrentAuthorityPort {
   const url = new URL(options.baseUrl);
@@ -51,12 +49,9 @@ export function createIdentityAuthorityClient(options: {
       const data = envelope as { result?: { data?: unknown } } | null;
       const result = currentAuthorityResultSchema.parse(data?.result?.data);
       if (result.status === 'eligible' && subject.credential.kind === 'api_key') {
-        // The authority contract proves ownership/revocation. Existing key
-        // IP/origin/product/account policies remain identity-owned metadata.
         if (!policy) throw new Error('Private key policy context missing');
         const ownership = createIdentityOwnershipClient({
           baseUrl: base,
-          // Each read signs its own URL; no content-type goes out on these GETs, so none is signed.
           headers: (url) => sign('', { method: 'GET', url, contentType: '' }),
           fetch: (input, init) => {
             const headers = new Headers(init?.headers);

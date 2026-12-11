@@ -1,14 +1,3 @@
-/**
- * Request forms per type and ticket fields (SP-tickets-03).
- *
- * A field is one question; a form is the ordered questions of one request type. A support lead defines both at a
- * revision, with a reason on the audit row. How many live forms and fields the desk keeps is an owner value with no
- * default: blank refuses `support.form_cap_unset` / `support.field_cap_unset` before anything is written. A request sent
- * with a form is checked against the stored definition (`supportFormValuesProblem`, the same rule the customer form
- * applies) before the ticket exists, and its answers are kept beside it with the form revision they were checked against.
- *
- * No kind carries money, an account or an identity copy; a decimal answer is a decimal string with no currency.
- */
 import { type Queryable, requireConnection } from '@intafaced/db';
 import type {
   SupportCreateForm,
@@ -42,14 +31,8 @@ export class RequestFormError extends Error {
 type Kind = 'field' | 'form';
 type Stored<T> = { definition: T; revision: number; updatedAt: string };
 type Retirable = { retired?: boolean | undefined };
-/** What one write did: written, refused for a moved revision, or refused because it would pass the live cap. */
 export type PutResult = 'written' | 'stale' | 'cap_reached';
 
-/**
- * The rows the forms keep. Each write is one compare-and-set on the revision; a stale revision writes nothing. A write
- * that leaves the definition live also counts the other live rows of its kind against `cap` in the same step, so two
- * leads writing at once cannot pass the owner's cap.
- */
 export interface FormsStore {
   list<T>(kind: Kind): Promise<Stored<T>[]>;
   put<T extends Retirable>(
@@ -64,17 +47,11 @@ export interface FormsStore {
     approval?: ConsumedSupportApproval,
   ): Promise<PutResult>;
   values(ticketId: string): Promise<SupportTicketFieldValues | null>;
-  /** Keep the answers of a request once; a second write for the same request changes nothing. */
   recordValues(values: SupportTicketFieldValues, at: string): Promise<void>;
-  /**
-   * Run one definition change alone, fields and forms together: what `work` reads stays true until its write lands, so a
-   * field retired while a form that lists it is defined cannot both pass their checks.
-   */
   exclusive<R>(work: (store: FormsStore) => Promise<R>): Promise<R>;
 }
 
 export interface RequestFormCaps {
-  /** Live forms the desk may keep; null when the owner has not set it. */
   forms: number | null;
   fields: number | null;
 }
@@ -102,7 +79,6 @@ export class RequestForms {
     }));
   }
 
-  /** The live forms and the fields they use, for the customer request form. */
   async catalogue(): Promise<SupportRequestForms> {
     const [all, fields] = await Promise.all([this.forms(), this.fields()]);
     const forms = all.filter((form) => form.retired !== true).sort((a, b) => a.name.localeCompare(b.name));
@@ -110,7 +86,6 @@ export class RequestForms {
     return { forms, fields: fields.filter((field) => used.has(field.id)) };
   }
 
-  /** Every form and field, retired ones too, for the desk. */
   async all(): Promise<SupportRequestForms> {
     const [forms, fields] = await Promise.all([this.forms(), this.fields()]);
     return { forms, fields };
@@ -143,11 +118,6 @@ export class RequestForms {
     });
   }
 
-  /**
-   * A changed field must still fit everything live that uses it: no live form or dependent field may lose it by
-   * retirement, and each live form that lists it must still be valid with the new definition (a removed option a
-   * `showWhen` names, a new parent below it on the form).
-   */
   private async checkUsers(
     store: FormsStore,
     definition: Omit<SupportField, 'revision' | 'updatedAt'>,
@@ -175,7 +145,6 @@ export class RequestForms {
     if (cap === null) throw new RequestFormError('the form cap is not set', 'support.form_cap_unset');
     const { expectedRevision, reason, approvalId: _approvalId, operationId: _operationId, ...definition } = input;
     return this.store.exclusive(async (store) => {
-      // Retiring a form only takes it off the picker; it need not still fit fields that changed since.
       if (definition.retired !== true) assertFormFits(definition, new Map((await this.fields(store)).map((field) => [field.id, field])));
       return (await this.write(store, 'form', definition, expectedRevision, cap, by, reason, approval)) as SupportForm;
     });
@@ -201,7 +170,6 @@ export class RequestForms {
     return { ...definition, revision: expected + 1, updatedAt: at };
   }
 
-  /** Check a request's answers against its live form. Throws the typed refusal; returns what to keep beside the ticket. */
   async check(form: SupportCreateForm): Promise<Omit<SupportTicketFieldValues, 'ticketId'>> {
     const [forms, fields] = await Promise.all([this.forms(), this.fields()]);
     const stored = forms.find((row) => row.id === form.formId && row.retired !== true);
@@ -221,7 +189,6 @@ export class RequestForms {
   }
 }
 
-/** Refuse a form whose questions do not fit the fields they name: unknown or retired, repeated, or depending on a field below. */
 function assertFormFits(definition: Pick<SupportForm, 'fields'>, fields: ReadonlyMap<string, SupportField>): void {
   const seen = new Set<string>();
   const entries = new Map<string, SupportForm['fields'][number]>();
@@ -241,7 +208,6 @@ function assertFormFits(definition: Pick<SupportForm, 'fields'>, fields: Readonl
     }
     if (field.parent && !seen.has(field.parent.fieldId))
       throw new RequestFormError('a dependent field needs its parent above it on the form', 'support.form_definition_invalid');
-    // A dependent choice with its parent hidden has nothing to offer, so it hides under the same condition.
     const parentWhen = field.parent ? entries.get(field.parent.fieldId)?.showWhen : undefined;
     if (parentWhen && (entry.showWhen?.fieldId !== parentWhen.fieldId || entry.showWhen?.value !== parentWhen.value))
       throw new RequestFormError('a dependent field shows only when its parent does', 'support.form_definition_invalid');
@@ -288,7 +254,6 @@ export class MemoryFormsStore implements FormsStore {
   ): Promise<PutResult> {
     const key = `${kind}:${id}`;
     if ((this.rows.get(key)?.revision ?? 0) !== expected) return 'stale';
-    // Counted and written with no await between, so the check and the write are one step here too.
     const others = [...this.rows.entries()].filter(
       ([rowKey, row]) => rowKey.startsWith(`${kind}:`) && rowKey !== key && (row.definition as Retirable).retired !== true,
     ).length;
@@ -321,7 +286,6 @@ const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOStr
 const DEFINITIONS_LOCK = 'support.request_definitions';
 
 export class SqlFormsStore implements FormsStore {
-  /** `locked`: this store runs inside `exclusive`'s transaction, which already holds the definitions lock. */
   constructor(
     private readonly sql: Queryable,
     private readonly locked = false,
@@ -353,10 +317,8 @@ export class SqlFormsStore implements FormsStore {
     reason: string,
     approval?: ConsumedSupportApproval,
   ): Promise<PutResult> {
-    // One definition writer at a time, so the revision and the live count read here are what the write lands on.
     return this.exclusive(async (store) => {
       const tx = (store as SqlFormsStore).sql;
-      // The revision first, as the memory store does: a stale read is told so even when the cap is full.
       const [current] = await tx<{ revision: number }[]>`
         SELECT revision FROM support.request_definitions WHERE kind = ${kind} AND id = ${id}
       `;
