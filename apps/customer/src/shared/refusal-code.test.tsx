@@ -27,6 +27,8 @@ describe('a refusal code in the page', () => {
 });
 
 describe('a code with no line of its own', () => {
+  // Catches: the default line dropped or reduced to the bare code; every room calling RefusalCode without `line` would
+  // print a raw service code again, and types and lint see only a valid ReactNode.
   it('reads "Reference · <code>", never the bare code', () => {
     const html = renderToStaticMarkup(<RefusalCode code="agents.allowance_exceeded" />);
     expect(html).toContain('Reference');
