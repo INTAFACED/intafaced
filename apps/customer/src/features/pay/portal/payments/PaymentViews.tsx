@@ -20,13 +20,12 @@ import type { ListFilters } from '../ui/FilterRow';
 import { PortalReview } from '../ui/PortalReview';
 import { portalCopy as c } from './copy';
 
-/** The columns the list draws, as the address holds them (`cols=amount,status`). Unknown names are dropped; none means the default set. */
 export function usePaymentColumns(): [PaymentViewColumn[], (next: readonly PaymentViewColumn[]) => void] {
   const [raw, setRaw] = useUrlParam('cols');
   return [parseColumns(raw), (next) => setRaw(next.join(','))];
 }
 
-export function parseColumns(raw: string): PaymentViewColumn[] {
+function parseColumns(raw: string): PaymentViewColumn[] {
   const picked = raw
     .split(',')
     .map((name) => paymentViewColumnSchema.safeParse(name.trim()))
@@ -35,8 +34,7 @@ export function parseColumns(raw: string): PaymentViewColumn[] {
   return unique.length > 0 ? unique : [...PAYMENT_VIEW_DEFAULT_COLUMNS];
 }
 
-/** The list's filters as a view keeps them. A custom date range is not kept: a view holds a rolling window or none. */
-export function viewFiltersOf(filters: ListFilters): PaymentViewFilters {
+function viewFiltersOf(filters: ListFilters): PaymentViewFilters {
   const parsed = paymentViewFiltersSchema.safeParse({
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.search.trim() ? { search: filters.search.trim() } : {}),
@@ -56,11 +54,6 @@ function applyView(view: PaymentView, filters: ListFilters, setColumns: (next: r
   setColumns(view.columns);
 }
 
-/**
- * Saved views on the payments list (M-adv-payments-core-01): choose one to put its filters and columns back, pick the
- * columns, and save what is on the list under a name. Sharing a view with the team is for the owner and admins; anyone
- * else sees the choice switched off with the reason.
- */
 export function PaymentViewsBar({
   portal,
   filters,
@@ -112,7 +105,7 @@ export function PaymentViewsBar({
           review={
             <>
               <Field label={t('pv_name')} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-              <label className="field">
+              <label className="lt-field">
                 <span>
                   <input type="checkbox" checked={mayShare && shared} disabled={!mayShare} onChange={(e) => setShared(e.target.checked)} />{' '}
                   {t('pv_share')}
@@ -151,12 +144,12 @@ export function PaymentViewsBar({
         )}
       </div>
       <div>
-        <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="lt-link" aria-expanded={open} onClick={() => setOpen(!open)}>
           {t('pv_columns')}
         </button>
         {open && (
           <fieldset className="pp-filter-row">
-            <legend className="muted">{t('pv_columnsLegend')}</legend>
+            <legend className="lt-muted">{t('pv_columnsLegend')}</legend>
             {PAYMENT_VIEW_COLUMNS.map((col) => {
               const on = columns.includes(col);
               const last = on && columns.length === 1;
@@ -185,10 +178,6 @@ export function PaymentViewsBar({
   );
 }
 
-/**
- * The payer's email, masked as the service sends it. A role holding `payments.unmask` can ask for it in full with a
- * reason; the service writes the audit line before it answers. Anyone else gets no Unmask control at all.
- */
 export function PayerEmailCell({ portal, payment }: { portal: PortalApi; payment: Payment }) {
   const { t } = c.useCopy();
   const access = useOptionalMerchantAccess();
@@ -196,10 +185,10 @@ export function PayerEmailCell({ portal, payment }: { portal: PortalApi; payment
   const [reason, setReason] = useState('');
   const [clear, setClear] = useState<string | null>(null);
   const masked = payment.customerEmail ?? null;
-  if (!masked) return <span className="muted">{t('pay_emailNone')}</span>;
+  if (!masked) return <span className="lt-muted">{t('pay_emailNone')}</span>;
   if (clear !== null) return <span data-testid="payer-email-clear">{clear}</span>;
   return (
-    <span className="pp-actions">
+    <span className="lt-actions">
       <span data-testid="payer-email-masked">{masked}</span>
       {canUnmask && (
         <PortalReview
@@ -208,7 +197,7 @@ export function PayerEmailCell({ portal, payment }: { portal: PortalApi; payment
           ready={reason.trim().length >= PAYMENT_UNMASK_REASON_MIN}
           notReadyReason={t('pay_unmaskReasonShort')}
           review={
-            <label className="field">
+            <label className="lt-field">
               <span>{t('pay_unmaskReason')} *</span>
               <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} />
               <small>{t('pay_unmaskReasonHint')}</small>

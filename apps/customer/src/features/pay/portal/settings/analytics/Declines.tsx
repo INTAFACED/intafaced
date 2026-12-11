@@ -1,10 +1,4 @@
-import { EmptyState } from '../../../ui-kit';
-import { PaySection } from '../../../components';
-import { NotLiveCard } from '../../chrome/NotLiveCard';
-import { PortalFailure, PortalLoading } from '../../components';
-import { EntityList } from '../../ui/EntityList';
-import { Freshness } from '../../ui/Freshness';
-import { KpiStrip } from '../../ui/Kpi';
+import { Empty, EntityList, Failure, Freshness, KpiStrip, Loading, NotLive, Section } from '../../volt/parts';
 import { isNotLive, notLiveReason } from '../../refusal';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import type { ApiResult } from '../../../../../shared/api';
@@ -13,10 +7,6 @@ import { analyticsCopy as c } from './copy';
 import type { AnalyticsState } from './Controls';
 import type { Declines as DeclinesData } from './schemas';
 
-/**
- * Declines for the chosen period (M-adv-payments-core-02): the rate, the counts behind it and the reasons, all as
- * svc-pay worked them out (merchantAnalytics.declines). The page divides nothing: a rate it was not sent is not shown.
- */
 export function Declines({
   api,
   merchantId,
@@ -51,21 +41,21 @@ export function DeclinesView({
 }) {
   const { t } = c.useCopy();
   return (
-    <PaySection title={t('declinesTitle')} description={t('declinesBody')}>
+    <Section title={t('declinesTitle')} description={t('declinesBody')}>
       {resource.status === 'loading' ? (
-        <PortalLoading rows={2} />
+        <Loading rows={2} />
       ) : resource.status === 'failed' ? (
         isNotLive(resource.failure) ? (
-          <NotLiveCard reason={notLiveReason(resource.failure)} title={t('declinesOffTitle')} needs="merchantAnalytics.declines">
+          <NotLive reason={notLiveReason(resource.failure)} title={t('declinesOffTitle')} needs="merchantAnalytics.declines">
             {t('declinesOffBody')}
-          </NotLiveCard>
+          </NotLive>
         ) : (
-          <PortalFailure result={resource.failure} retry={reload} />
+          <Failure result={resource.failure} retry={reload} />
         )
       ) : (
         <DeclinesBody data={resource.data} state={state} test={test} />
       )}
-    </PaySection>
+    </Section>
   );
 }
 
@@ -76,7 +66,7 @@ function DeclinesBody({ data, state, test }: { data: DeclinesData; state: Analyt
     return (
       <>
         {freshness}
-        <EmptyState title={t('declinesNone')}>{t('declinesNoneBody')}</EmptyState>
+        <Empty title={t('declinesNone')}>{t('declinesNoneBody')}</Empty>
       </>
     );
   const period = state.preset === 'custom' ? t('yourDates') : t(`period_${state.preset}`);
@@ -96,7 +86,6 @@ function DeclinesBody({ data, state, test }: { data: DeclinesData; state: Analyt
             label: t('tileDeclineRate'),
             period,
             href: failed,
-            // A business that is not live yet carries the TEST tag on its figures, as its money does.
             value: test ? t('declineRateTest', { rate: data.rate }) : t('declineRateIs', { rate: data.rate }),
             note: data.rateStatus === 'rounded' ? t('declineRateRounded') : t('declineRateNote'),
           },
@@ -115,7 +104,6 @@ function DeclinesBody({ data, state, test }: { data: DeclinesData; state: Analyt
             { header: t('colCode'), cell: (r) => <code lang="und">{r.code}</code> },
             { header: t('colCount'), cell: (r) => r.count },
           ]}
-          card={(r) => ({ title: r.message, time: r.code, amount: r.count })}
         />
       )}
     </>

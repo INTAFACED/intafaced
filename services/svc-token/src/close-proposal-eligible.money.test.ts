@@ -5,6 +5,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Ledger-backed closeProposal eligible without PG: MemoryLedger is the book,
@@ -61,7 +62,7 @@ function sqlClose(opts: {
   return Object.assign(fn, {
     json: (v: unknown) => v,
     begin: async (_isolation: string, cb: (tx: unknown) => Promise<unknown>) => cb(fn),
-  }) as unknown as Sql;
+  }) as Sql;
 }
 
 async function fundedCloseService(
@@ -108,7 +109,7 @@ async function fundedCloseService(
   );
   const token = new TokenService(
     sqlClose({ active, onUpdate, eligible: ballot?.eligible, votes: ballot?.votes }),
-    ledger,
+    tokenLedgerOver(ledger),
     new MemoryEventBus('svc-token'),
     {
       assetId: 'IFC',

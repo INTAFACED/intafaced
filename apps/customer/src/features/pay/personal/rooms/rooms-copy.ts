@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// Personal Pay rooms (PP-order-02). Plain money words; each room says what is missing, never a number it does not have.
 const en = {
   back: 'Back to Pay',
   pay: 'Pay',
@@ -9,7 +8,8 @@ const en = {
   reference: 'Reference',
   notSet: 'Not set',
   blockedTitle: 'Not connected',
-  // Request detail
+  sectionsLabel: 'Room sections',
+  detailsTitle: 'Details',
   requestTitle: 'Payment request',
   requestLine: 'A request you made on this device.',
   requestTo: 'Paid to',
@@ -30,14 +30,12 @@ const en = {
   serverRequestTitle: 'Payment request',
   serverRequestLine: 'A request kept by the bank: paying it settles it once.',
   requestReason: 'The request service is not connected, so a request cannot be paid, rejected or expire. The link works as a payment link.',
-  // Scheduled
   scheduledTitle: 'Scheduled payments',
   scheduledLine: 'Payments set to go out on a date you pick.',
   scheduledNew: 'Schedule a payment',
   scheduledListTitle: 'Upcoming',
   scheduledEmpty: 'No scheduled payments.',
   scheduledReason: 'No service stores a payment for a later date, so a payment cannot be scheduled. Send pays now.',
-  // Contacts
   contactsTitle: 'Contacts',
   contactsLine: 'People you pay.',
   contactsRecentTitle: 'Paid from this device',
@@ -54,7 +52,6 @@ const en = {
   contactsSavedEmpty: 'No saved contacts.',
   contactsAdd: 'Add a contact',
   contactsReason: 'Saved contacts, groups and pools are not stored by any service. The list above is only the people this device has paid.',
-  // Group and pool
   groupTitle: 'Group',
   groupLine: 'People you pay together.',
   poolTitle: 'Pool',
@@ -65,7 +62,6 @@ const en = {
   poolAmount: 'Target',
   poolPaid: 'Paid in',
   groupReason: 'Groups and pools are not stored by any service, so this one cannot be read or changed.',
-  // Payment
   paymentTitle: 'Payment',
   paymentLine: 'One payment from your history.',
   paymentReceipt: 'Open the receipt',
@@ -77,7 +73,6 @@ const en = {
   paymentActivity: 'Open your activity',
   paymentProblem: 'Report a problem',
   paymentReason: 'Reporting a payment and getting it back are not connected. The receipt is the record.',
-  // A send the owner's review holds (PP-send-request-10): nothing has moved while it waits.
   heldInReview: 'In review',
   heldReleased: 'Released and sent',
   heldRejected: 'Not sent',
@@ -89,7 +84,14 @@ const en = {
   heldNote: 'Nothing has left your account. It is sent once the check passes; if it doesn’t, nothing moves.',
   heldRejectedNote: 'The check did not pass, so nothing was sent and nothing left your account.',
   heldReleasedNote: 'The check passed and the payment was sent.',
-  // Claim
+  sentConfirming: 'Confirming',
+  sentCompleted: 'Completed',
+  sentConfirmingNote:
+    'We’re confirming this payment with the bank that holds your money. It is sent at most once; check again in a moment.',
+  sentCompletedNote: 'This payment is complete.',
+  sentCheckAgain: 'Check again',
+  sentPartnerReference: '{bank} reference',
+  sentTransferId: 'Payment id',
   claimTitle: 'Claim a payment',
   claimLine: 'Someone sent you money before you had an account.',
   claimStepsTitle: 'How a claim works',
@@ -97,7 +99,6 @@ const en = {
   claimButton: 'Claim this payment',
   claimReason:
     'Sending to someone without an account is not connected, so nothing can be claimed and this address names no payment. The code in the address is not shown or kept.',
-  // Cases
   casesTitle: 'Cases',
   casesLine: 'Problems you reported with a payment.',
   casesListTitle: 'Your cases',
@@ -110,7 +111,6 @@ const en = {
   caseMessages: 'Messages',
   caseMessagesEmpty: 'No messages.',
   caseReply: 'Reply',
-  // Limits
   limitsTitle: 'Send limits',
   limitsLine: 'How much you can send.',
   limitsPerPayment: 'Largest single payment',
@@ -118,22 +118,20 @@ const en = {
   limitsUsedToday: 'Sent today',
   limitsTier: 'Your verification level',
   limitsReason: 'No limits are published, so none is shown. A blank limit is never replaced by a guess.',
-  // Fees
   feesTitle: 'Fees',
   feesLine: 'What a payment costs.',
   feesSend: 'Send to a person',
   feesRequest: 'Receive by request',
   feesGlobal: 'Send abroad',
   feesReason: 'No fee is published, so none is shown. A fee appears on the payment itself only when one is published.',
-  // Preferences
   preferencesTitle: 'Pay preferences',
   preferencesLine: 'How you pay and get paid.',
+  preferencesSection: 'Paying and getting paid',
   prefSource: 'Pay from',
   prefSourceHint: 'The balance a payment comes out of first.',
   prefFind: 'Let people find me by name, email or phone',
   prefReceipts: 'Send me a receipt for each payment',
   preferencesReason: 'Pay preferences are not stored by any service, so these controls are off and nothing is saved.',
-  // Scan
   scanTitle: 'Scan to pay',
   scanLine: 'Pay a person or a shop from a QR code.',
   scanCamera: 'Scan with the camera',
@@ -153,7 +151,6 @@ const en = {
   'scan.not_pay_code': 'That QR code is not a payment code from this app, so nothing was opened.',
   scanReason:
     'A payment code or link from this app opens Send, filled in for you to check, from the camera or an image. A shop or in-store code is not read here, so it opens nothing.',
-  // Payment link
   linkTitle: 'Payment link',
   linkLine: 'A link someone sent you to pay.',
   linkFrom: 'From',
@@ -162,7 +159,6 @@ const en = {
   linkPay: 'Pay',
   linkReason: 'Links made here open Send, filled in for you to check. This link names no payee the app can read.',
   linkCheckout: 'A merchant checkout link opens at /pay/checkout.',
-  // Bill
   invoiceTitle: 'Bill',
   invoiceLine: 'One bill you can pay.',
   invoiceBiller: 'Biller',

@@ -5,9 +5,7 @@
  * Pure arithmetic: notional / leverage, floored to integer scaled units via
  * ledger Amount bigints. Engine and risk still own whether the open is allowed.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THERE WAS NO CEILING AT ALL, AND THAT IS WHAT THIS FILE IS NOW ALSO FOR
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `grep -rn "MAX_LEVERAGE\|maxLeverage"` returned nothing on this repository.
  * `position-service.ts` took `leverage` off the request body, this function
@@ -38,9 +36,7 @@
  * ignore-and-substitute, so the caller learns* — and a margin requirement is a
  * price the caller pays.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE NUMBER IS THE LISTING OWNER'S.
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * An absent owner/listing cap is not permission to choose one. It disables
  * position opens and re-leverage while leaving the rest of svc-trade serving.
@@ -111,17 +107,6 @@ export function initialMargin(input: { size: Amount; entryPrice: Amount; leverag
   const margin = div(mul(input.size, input.entryPrice, 'ceil'), input.leverage, 'ceil');
   if (margin <= 0n) throw new Error('initial margin rounds to zero — raise size/price or lower leverage');
   return margin;
-}
-
-/** Test helper: parse decimal strings into Amounts then compute. */
-export function initialMarginFromDecimals(size: string, entryPrice: string, leverage: string): string {
-  const m = initialMargin({
-    size: parseAmount(size),
-    entryPrice: parseAmount(entryPrice),
-    leverage: parseAmount(leverage),
-  });
-  // format as integer string of scaled amount is internal; tests compare via parse
-  return m.toString();
 }
 
 /** Leverage is set in hundredths: the order path refuses a finer step, and so does the calculator. */

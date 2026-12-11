@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account room (J-wallet-09). English source; other languages fall back to English. No service sentence is
-// shown, except the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'Venue account',
   description: 'Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.',
@@ -47,6 +45,9 @@ const en = {
   rejectedTitle: 'You cancelled the signature',
   rejectedBody: 'Nothing was connected. Press Connect to try again.',
   walletFailedTitle: 'The wallet could not sign',
+  walletDeclinedTitle: 'Your wallet did not sign',
+  walletDeclinedBody: 'Your wallet said: “{words}” Nothing was connected. Press Connect to try again.',
+  signDeclinedBody: 'Your wallet said: “{words}” Nothing was signed or sent.',
   walletFailedBody: 'Nothing was connected. Check the wallet is on the right network and unlocked, then try again.',
   signatureTitle: 'The signature does not match this wallet',
   signatureBody: 'Nothing was connected. Sign with the wallet whose address is shown.',
@@ -104,9 +105,16 @@ const en = {
   signFailedBody: 'Nothing was signed or sent. Check the wallet is on the right network and unlocked, then try again.',
   cancelStepUp: 'Cancel',
   termsTitle: 'Deposit terms',
+  venueDepositsTitle: 'Deposits to your venue account',
+  venueDepositsLead: 'Send from your own wallet only on this network, as the venue publishes it. INTAFACED moves nothing.',
+  venueDepositsOpen: 'Deposit',
   termsNetwork: 'Network',
-  networkChain: 'chain {id}',
+  termsVenueName: 'The venue’s name for it',
+  termsAsset: 'Asset',
   termsMinimum: 'Minimum',
+  termsFee: 'Fee',
+  termsFeeValue: 'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee, in {gas}.',
+  termsFeeValueNoGas: 'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee.',
   termsMinimumValue: 'Deposits under {amount} TEST USDC are not credited by the venue.',
   termsMinimumNone: 'The venue publishes no minimum.',
   termsArrival: 'Arrival',
@@ -137,6 +145,17 @@ const en = {
   contractTick: 'I checked this address can receive TEST USDC on this network',
   destinationTitle: 'Check where the withdrawal goes',
   destinationBody: 'Enter an address on this network, and tick the box if it is a contract. Nothing was sent.',
+  linkNone:
+    'Connected in this browser only. Your account has no record of this wallet, so nothing is sent to it. Connect it once by signing.',
+  linkNoneAction: 'Connect to my account',
+  linkExpired: 'This wallet’s connection to your account has expired, so nothing is sent to it until it signs again.',
+  linkExpiredAction: 'Sign again',
+  linkLive: 'Connected to your account.',
+  linkBlocked: 'This wallet is on the sanctions list, so your account cannot use it.',
+  linkUnread: 'Your account’s record of this wallet could not be read.',
+  linkHidden: 'Connecting a wallet to your account is not in this build.',
+  networkWrong: 'This wallet is on another network. Connecting it to your account signs on {name}: switch it here first.',
+  switchNetwork: 'Switch network',
   otherTitle: 'That did not go through',
   otherBody: 'Nothing was connected or sent. Try again in a moment.',
 } as const;

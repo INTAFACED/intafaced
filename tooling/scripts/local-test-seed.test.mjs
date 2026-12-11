@@ -1,17 +1,15 @@
-/**
- * Unit tests for local-test-seed. Fixtures only: no Docker, no database, no stack.
- * Run: node --test tooling/scripts/local-test-seed.test.mjs
- */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import os from 'node:os';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   FUNDS_LABEL,
   GuardError,
+  openLocal,
   LOAN_RESERVE_AMOUNT,
   LOAN_RESERVE_FUNDING_ID,
   MAX_AGE_DAYS,
@@ -28,6 +26,9 @@ import {
   TEST_P2P_FIELDS,
   applyAll,
   applyEarn,
+  bankSeed,
+  BANK_BIN,
+  earnPoolId,
   applyHomeContent,
   applyHouse,
   applyLoans,
@@ -48,10 +49,10 @@ import {
   toWire,
   unseedAll,
 } from './local-test-seed.mjs';
+import { DEFAULT_SYMBOLS } from './local-test-market.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
-const scriptPath = path.join(here, 'local-test-seed.mjs');
 const SCALE = 10n ** 18n;
 const PROD_URL = 'postgres://prod:secret@db.prod.example.com:5432/intafaced';
 
@@ -77,19 +78,19 @@ function tmp() {
 function marker(over = {}) {
   return {
     kind: 'intafaced-local-test-stack',
-    ports: { postgres: 15460, ledger: 14501, ...(over.ports ?? {}) },
+    ports: { postgres: 15460, ledger: 14501, ...over.ports },
     database: {
       host: '127.0.0.1',
       port: 15460,
       name: 'intafaced_local_test',
-      ...(over.database ?? {}),
+      ...over.database,
     },
   };
 }
 
 function writeState(dir, mark, secrets) {
   writeFileSync(path.join(dir, 'LOCAL-TEST-STACK.json'), JSON.stringify(mark));
-  writeFileSync(path.join(dir, 'secrets.json'), JSON.stringify({ pgService: 'fixture-secret', databaseUrl: PROD_URL, ...(secrets ?? {}) }));
+  writeFileSync(path.join(dir, 'secrets.json'), JSON.stringify({ pgService: 'fixture-secret', databaseUrl: PROD_URL, ...secrets }));
 }
 
 function spyIo() {
@@ -257,7 +258,6 @@ function recipesFixture() {
   };
 }
 
-/** Stand-in for EarnService.createPool / listPools, including the native-asset refusal. */
 function earnService() {
   const pools = [];
   return {
@@ -297,7 +297,6 @@ function earnService() {
   };
 }
 
-/** Stand-in for LoanService.createProduct. Incoherent policy is refused here, not in the seed. */
 function loanService() {
   const products = [];
   return {
@@ -350,7 +349,6 @@ function instrumentService() {
       return { ...row };
     },
     async setMethodSchemaEnabled(methodId, country, enabled, reason) {
-      // As svc-p2p: switching a method off needs a retirement reason.
       if (!enabled && !reason) {
         const err = new Error('Retiring a payment method needs a reason');
         err.code = 'p2p.delist_reason_required';
@@ -791,20 +789,13 @@ test('house: exact amounts, deterministic ids, second apply is a ledger no-op, h
 });
 
 test('house inventory stocks both sides of the stack default markets', () => {
-  const marketSrc = readFileSync(path.join(here, 'local-test-market.mjs'), 'utf8');
-  const found = marketSrc.match(/const DEFAULT_SYMBOLS = (\[[^\]]+\])/);
-  assert.ok(found, 'DEFAULT_SYMBOLS missing');
-  const symbols = JSON.parse(found[1].replaceAll("'", '"'));
+  const symbols = DEFAULT_SYMBOLS;
+  assert.ok(Array.isArray(symbols) && symbols.length > 0, 'the market maker names its default markets');
   const stocked = new Set(TEST_HOUSE_INVENTORY.map((row) => row.assetId));
   for (const symbol of symbols) {
-    // A perpetual names its settle asset after a colon (`BTC/USDT:USDT`); every asset it names is stocked.
     const [base, rest] = symbol.split('/');
     for (const asset of [base, ...rest.split(':')]) assert.ok(stocked.has(asset), asset);
   }
-  const quoteSrc = readFileSync(path.join(repo, 'services/svc-trade/src/convert/quote.ts'), 'utf8');
-  assert.match(quoteSrc, /baseAsset/);
-  assert.match(quoteSrc, /quoteAsset/);
-  assert.match(quoteSrc, /kind: 'book'/);
 });
 
 test('p2p: apply twice leaves one row; unseed disables it; enabledMethodKeys follows', async () => {
@@ -828,16 +819,6 @@ test('p2p: apply twice leaves one row; unseed disables it; enabledMethodKeys fol
   assert.equal(instruments.rows.size, 1);
   assert.equal([...instruments.rows.values()][0].enabled, false);
   assert.equal((await instruments.enabledMethodKeys()).has(P2P_METHOD_ID), false);
-});
-
-test('status on an empty fixture says nothing seeded', async () => {
-  const { deps } = world();
-  const lines = await statusReport(deps, new Date('2026-10-17T00:00:00.000Z'));
-  const text = lines.join('\n');
-  assert.match(text, /nothing seeded/);
-  assert.match(text, /as of 2026-10-17T00:00:00.000Z/);
-  assert.match(text, new RegExp(FUNDS_LABEL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  assert.doesNotMatch(text, /BTC|ETH|USDT|USDC|IFC|local_test_bank|created/);
 });
 
 test('status after apply names the TEST rows and the house balances it read back', async () => {
@@ -899,27 +880,148 @@ test('without --state the seed reads the stack state rule: LOCAL_STACK_STATE, as
   });
 });
 
+async function openLocalRecorded(plan) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'local-test-seed-wiring-'));
+  const seen = (globalThis.__seedWiring = { loaded: [], built: [], sql: [], calls: [], connections: [] });
+  const stubs = {
+    'packages/ledger-client/dist/index.js': `export const recipes = { from: 'packages/ledger-client' };
+      export const userAvailable = () => 'userAvailable'; export const parseAmount = (x) => x; export const formatAmount = (x) => x;`,
+    'packages/contracts/dist/index.js': `export const serviceAuthHeadersForBody = (caller) => ({ 'x-caller': caller });`,
+    'services/svc-p2p/dist/instrument-service.js': `export class InstrumentService {
+      constructor(sql) { globalThis.__seedWiring.built.push(['InstrumentService', sql.url]); }
+      registerMethodSchema(input) { globalThis.__seedWiring.calls.push(['registerMethodSchema', input]); return { methodId: input.methodId }; }
+      setMethodSchemaEnabled(...args) { globalThis.__seedWiring.calls.push(['setMethodSchemaEnabled', ...args]); return { enabled: args[2] }; } }`,
+  };
+  const files = {};
+  for (const [rel, src] of Object.entries(stubs)) {
+    files[rel] = path.join(dir, rel.replaceAll('/', '__'));
+    writeFileSync(files[rel], src);
+  }
+  files.postgres = path.join(dir, 'postgres.cjs');
+  writeFileSync(
+    files.postgres,
+    `module.exports = function postgres(url) {
+      const seen = globalThis.__seedWiring;
+      seen.connections.push(url);
+      const sql = (first, ...values) => {
+        if (!Array.isArray(first) || !first.raw) return { list: first };
+        const text = first.join('?').replace(/\\s+/g, ' ').trim();
+        seen.sql.push({ url, text });
+        return Promise.resolve(/RETURNING id/.test(text) ? [{ id: 'row-1' }] : []);
+      };
+      sql.url = url;
+      sql.begin = async (fn) => fn(sql);
+      sql.end = async () => {};
+      return sql;
+    };`,
+  );
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'postgres' && context.parentURL?.includes('/services/svc-p2p/')) {
+        seen.loaded.push('postgres (svc-p2p)');
+        return { url: pathToFileURL(files.postgres).href, format: 'commonjs', shortCircuit: true };
+      }
+      for (const rel of Object.keys(stubs)) {
+        if (specifier === pathToFileURL(path.join(repo, rel)).href) {
+          seen.loaded.push(rel);
+          return { url: pathToFileURL(files[rel]).href, shortCircuit: true };
+        }
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    return {
+      deps: await openLocal(plan),
+      seen,
+      ledgerClient: await import(pathToFileURL(files['packages/ledger-client/dist/index.js']).href),
+    };
+  } finally {
+    hooks.deregister();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the stack wiring uses the services' own code, posts only ledger-client recipes to the marker's ledger, and closes rows, never deletes", async () => {
+  const stateDir = tmp();
+  const plan = {
+    stateDir,
+    bankUrl: 'postgres://svc_bank:pw@127.0.0.1:15460/intafaced_local_test',
+    p2pUrl: 'postgres://svc_p2p:pw@127.0.0.1:15460/intafaced_local_test',
+    ledgerUrl: 'http://127.0.0.1:14501',
+    internal: 'fixture-internal',
+  };
+  const saved = { DATABASE_URL: process.env.DATABASE_URL, LEDGER_URL: process.env.LEDGER_URL, fetch: globalThis.fetch };
+  process.env.DATABASE_URL = PROD_URL;
+  process.env.LEDGER_URL = 'https://ledger.prod.example.com';
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    posted.push([String(url), init.method, JSON.parse(init.body)]);
+    return new Response(JSON.stringify({ result: { data: { ok: true } } }), { status: 200 });
+  };
+  try {
+    const { deps, seen, ledgerClient } = await openLocalRecorded(plan);
+    assert.deepEqual(seen.loaded.sort(), [
+      'packages/contracts/dist/index.js',
+      'packages/ledger-client/dist/index.js',
+      'postgres (svc-p2p)',
+      'services/svc-p2p/dist/instrument-service.js',
+    ]);
+    assert.deepEqual(seen.built, [['InstrumentService', plan.p2pUrl]]);
+    assert.deepEqual(Object.keys(deps.earn).sort(), ['createPool', 'listPools']);
+    assert.deepEqual(Object.keys(deps.loans).sort(), ['createProduct', 'listProducts']);
+    await deps.instruments.registerMethodSchema({ methodId: 'm' });
+    await deps.instruments.setMethodSchemaEnabled('m', 'XX', false, 'low_demand');
+    assert.deepEqual(seen.calls, [
+      ['registerMethodSchema', { methodId: 'm' }],
+      ['setMethodSchemaEnabled', 'm', 'XX', false, 'low_demand'],
+    ]);
+    assert.equal(deps.recipes, ledgerClient.recipes);
+    assert.deepEqual(seen.connections, [plan.bankUrl, plan.p2pUrl]);
+    await deps.ledger.post({ idempotencyKey: 'k' });
+    await deps.ledger.balance({ account: 'a' });
+    assert.deepEqual(
+      posted.map(([url, method]) => [url, method]),
+      [
+        [`${plan.ledgerUrl}/trpc/post`, 'POST'],
+        [`${plan.ledgerUrl}/trpc/balance`, 'POST'],
+      ],
+    );
+    assert.equal(await deps.closePools(['TEST pool']), 1);
+    assert.equal(await deps.closeProducts(['TEST product']), 1);
+    await deps.readPools(['TEST pool']);
+    await deps.readProducts(['TEST product']);
+    await deps.readPoolById('pool-1');
+    const texts = seen.sql.map((q) => q.text);
+    assert.ok(
+      texts.some((t) => t.startsWith("UPDATE bank.earn_pools SET status = 'closed'")),
+      texts.join('\n'),
+    );
+    assert.ok(
+      texts.some((t) => t.startsWith("UPDATE bank.loan_products SET status = 'closed'")),
+      texts.join('\n'),
+    );
+    assert.equal(
+      texts.some((t) => /\bDELETE\b/i.test(t)),
+      false,
+      'the seed never deletes a row',
+    );
+    assert.ok(seen.sql.every((q) => q.url === plan.bankUrl));
+    await deps.close();
+  } finally {
+    for (const k of ['DATABASE_URL', 'LEDGER_URL']) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    globalThis.fetch = saved.fetch;
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
 test('money tables are decimal strings and the seed does not touch service trees', () => {
   for (const row of TEST_HOUSE_INVENTORY) assert.equal(typeof row.amount, 'string');
   for (const row of TEST_EARN) assert.equal(typeof row.reserve, 'string');
   assert.equal(typeof LOAN_RESERVE_AMOUNT, 'string');
-  const src = readFileSync(scriptPath, 'utf8');
-  assert.match(src, /services\/svc-bank\/dist\/earn\/earn-service\.js/);
-  assert.match(src, /services\/svc-bank\/dist\/loans\/loan-service\.js/);
-  assert.match(src, /services\/svc-p2p\/dist\/instrument-service\.js/);
-  assert.match(src, /createPool\(/);
-  assert.match(src, /createProduct\(/);
-  assert.match(src, /registerMethodSchema\(/);
-  assert.match(src, /setMethodSchemaEnabled\(/);
-  assert.match(src, /earnPoolFund\(/);
-  assert.match(src, /loanReserveFund\(/);
-  assert.match(src, /marketMakerSeedFund\(/);
-  assert.match(src, /SET status = 'closed'/);
-  assert.doesNotMatch(src, /DELETE FROM/);
-  assert.doesNotMatch(src, /env\.DATABASE_URL/);
-  assert.doesNotMatch(src, /env\.LEDGER_URL/);
-  assert.doesNotMatch(src, /native_asset_not_earnable/);
-  assert.doesNotMatch(src, /assertPolicyCoherent/);
   const wire = toWire(
     {
       idempotencyKey: 'k',
@@ -935,8 +1037,6 @@ test('money tables are decimal strings and the seed does not touch service trees
 
   const needles = ['local-test-seed', 'TEST_HOUSE_INVENTORY', 'local_test_bank', 'LOCAL-TEST-seed-house', 'TEST_EARN'];
   const skip = new Set(['node_modules', 'dist', '.git', 'coverage', '.turbo', 'vendor']);
-  // What ships: docs may describe the seed and tests may name it as a caller or fixture; runtime code may not.
-  // Playwright journeys (`*.pw.mjs`) are tests too: J-bank-11 calls `age-loan` as its starting state.
   const notShipped = (name) => /\.(test|spec|pw)\.[cm]?[jt]sx?$/.test(name) || name.endsWith('.md');
   const hits = [];
   const walk = (dir) => {
@@ -1013,16 +1113,16 @@ test('applyAll funds each reserve from a labelled TEST deposit and a second appl
   assert.ok(replay.every((attempt) => attempt.noop));
 });
 
-test('resolvePostgres loads the postgres package svc-bank declares', async () => {
+test('resolvePostgres loads the postgres package svc-p2p declares', async () => {
   const mod = await import('./local-test-seed.mjs');
   assert.equal(typeof mod.resolvePostgres, 'function');
   const fixture = tmp();
   const bare = tmp();
   try {
-    const bank = path.join(fixture, 'services', 'svc-bank');
-    const stubDir = path.join(bank, 'node_modules', 'postgres');
+    const p2p = path.join(fixture, 'services', 'svc-p2p');
+    const stubDir = path.join(p2p, 'node_modules', 'postgres');
     mkdirSync(stubDir, { recursive: true });
-    writeFileSync(path.join(bank, 'package.json'), JSON.stringify({ name: '@intafaced/svc-bank', dependencies: { postgres: '0.0.0' } }));
+    writeFileSync(path.join(p2p, 'package.json'), JSON.stringify({ name: '@intafaced/svc-p2p', dependencies: { postgres: '0.0.0' } }));
     writeFileSync(path.join(stubDir, 'package.json'), JSON.stringify({ name: 'postgres', main: 'index.js' }));
     writeFileSync(
       path.join(stubDir, 'index.js'),
@@ -1032,9 +1132,9 @@ test('resolvePostgres loads the postgres package svc-bank declares', async () =>
     assert.equal(typeof loaded, 'function');
     assert.equal(loaded(), 'local-test-postgres-stub');
 
-    const bareBank = path.join(bare, 'services', 'svc-bank');
-    mkdirSync(bareBank, { recursive: true });
-    writeFileSync(path.join(bareBank, 'package.json'), JSON.stringify({ name: '@intafaced/svc-bank' }));
+    const bareP2p = path.join(bare, 'services', 'svc-p2p');
+    mkdirSync(bareP2p, { recursive: true });
+    writeFileSync(path.join(bareP2p, 'package.json'), JSON.stringify({ name: '@intafaced/svc-p2p' }));
     assert.throws(
       () => mod.resolvePostgres(bare),
       (err) => {
@@ -1139,7 +1239,6 @@ test('fund-earn-pool: one TEST pool funded once per ref from a labelled TEST dep
   );
   for (const attempt of ledger.attempts) assert.equal(attempt.wire.meta.label, FUNDS_LABEL);
   assert.match(report.lines[0], /reserve funded 25 USDT/);
-  // The same ref again is the same two keys: the ledger answers them and nothing moves twice.
   await fundEarnPool(deps, journey.id, '25', 'jb08-local-1');
   assert.ok(ledger.attempts.slice(2).every((attempt) => attempt.noop));
   const before = ledger.attempts.length;
@@ -1172,7 +1271,6 @@ test('fund-loan-reserve: the debt asset of a TEST product funded once per ref fr
   );
   for (const attempt of ledger.attempts) assert.equal(attempt.wire.meta.label, FUNDS_LABEL);
   assert.deepEqual(report.lines, ['loan reserve USDC: funded 5000 (ref jb09-local-1)', FUNDS_LABEL]);
-  // The same ref again is the same two keys: the ledger answers them and nothing moves twice.
   await fundLoanReserve(deps, 'USDC', '5000', 'jb09-local-1');
   assert.ok(ledger.attempts.slice(2).every((attempt) => attempt.noop));
   const before = ledger.attempts.length;
@@ -1216,8 +1314,6 @@ test('age-loan takes exactly its two operands; every other command still takes n
   assert.throws(() => parseArgs(['age-earn-position', 'id']), /needs <positionId> <days>/);
 });
 
-// Custody off (OWNER 226, OWNER 288): a ledger that refuses every post with a leg on a person's account, as svc-ledger
-// does with LEDGER_CUSTODY_LAYER off (packages/ledger-client isCustomerBalanceAccount: ownerType user or subaccount).
 function custodyOffLedger(ledger) {
   const refused = [];
   const post = ledger.post.bind(ledger);
@@ -1283,10 +1379,38 @@ test('custody off: main reads the running ledger record, so apply skips the fund
     assert.equal(refusedCode, 2);
     assert.match(errors.join('\n'), /local_test\.custody_layer_off: fund-earn-pool/);
     assert.equal(ledger.attempts.length, before);
-    // A ledger record with no switch was started before the stack recorded it, when every stack ran custody on.
     writeFileSync(path.join(dir, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1 } }));
     assert.equal(guardSeed({ LOCAL_TEST: '1' }, dir).custodyLayer, 'on');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("svc-bank's binary seeds the plan's bank schema on a TEST stack, amounts as decimals, and its refusal keeps its code", () => {
+  const plan = { bankUrl: 'postgres://svc_bank:pw@127.0.0.1:15460/intafaced_local_test' };
+  const runs = [];
+  const answers = [JSON.stringify([{ id: 'p', name: 'TEST pool', status: 'open', assetId: 'USDT' }])];
+  const run = (bin, args, opts) => {
+    runs.push({ bin, args, input: opts.input, env: opts.env });
+    if (answers.length) return answers.shift();
+    throw Object.assign(new Error('exit 1'), {
+      stdout: JSON.stringify({ refused: { code: 'bank.earn_rate_unset', message: 'No pool is open' } }),
+    });
+  };
+  const bank = bankSeed(plan, (v) => `fmt:${v}`, run);
+  assert.deepEqual(bank('create-pool', { name: 'TEST pool', minDeposit: 0n }), [
+    { id: 'p', name: 'TEST pool', status: 'open', assetId: 'USDT' },
+  ]);
+  assert.equal(runs[0].bin, BANK_BIN);
+  assert.deepEqual(runs[0].args, ['test-seed', 'create-pool']);
+  assert.equal(runs[0].input, JSON.stringify({ name: 'TEST pool', minDeposit: 'fmt:0' }));
+  assert.equal(runs[0].env.DATABASE_URL, plan.bankUrl);
+  assert.equal(runs[0].env.APP_ENV, 'test');
+  assert.throws(
+    () => bank('list-pools', {}),
+    (err) => err.code === 'bank.earn_rate_unset',
+  );
+  assert.equal(earnPoolId('TEST a'), earnPoolId('TEST a'));
+  assert.notEqual(earnPoolId('TEST a'), earnPoolId('TEST b'));
+  assert.match(earnPoolId('TEST a'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
 });

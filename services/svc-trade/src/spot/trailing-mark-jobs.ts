@@ -13,9 +13,9 @@ import type { QuotedMarkSource } from '../futures/liquidation-tick.js';
 import { MatchingNoBookError, MatchingUnavailableError, type EngineMarkResult } from './matching-client.js';
 
 /** Enabled + markets with a blank / invalid interval refuses at boot. Never invent a tick rate. */
-export const TRADE_TRAILING_MARK_JOBS_INTERVAL_UNSET = 'trade.trailing_mark_jobs_interval_unset' as const;
+const TRADE_TRAILING_MARK_JOBS_INTERVAL_UNSET = 'trade.trailing_mark_jobs_interval_unset' as const;
 
-export class TrailingMarkJobsUnsetError extends Error {
+class TrailingMarkJobsUnsetError extends Error {
   readonly code = TRADE_TRAILING_MARK_JOBS_INTERVAL_UNSET;
   constructor(message: string) {
     super(message);

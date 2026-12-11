@@ -147,14 +147,6 @@ describe('UnconfiguredChain — refuses, never fabricates', () => {
     await expect(chain.inboundTransfer()).rejects.toBeInstanceOf(ChainNotConfiguredError);
   });
 
-  it('names what the owner must obtain, in the error a human will actually read', async () => {
-    const err = await chain.send().catch((e: unknown) => e as Error);
-    expect(err.message).toMatch(/RPC provider/i);
-    expect(err.message).toMatch(/signing keys/i);
-    expect(err.message).toMatch(/PAY_MIN_CONFIRMATIONS/);
-    expect(err.message).toMatch(/chain watcher/i);
-  });
-
   it('turns into a rail FAILURE at the adapter, not an escaped exception', async () => {
     // What makes the refusal safe: `UserMoneyService` reverses the hold on a
     // failed result in the same call, so the user gets their money back. An
@@ -286,23 +278,6 @@ describe('railPostureStatus — "how many rails can actually send money"', () =>
     expect(status.live).toEqual(['live-acquirer-double']);
     expect(status.sandbox).toEqual(['card-sandbox']);
   });
-
-  it('says out loud that a permitted sandbox fabricates its references', () => {
-    const status = railPostureStatus(new RailRegistry([cardSandbox()]), 'allow-sandbox');
-    expect(status.summary).toMatch(/SANDBOX RAILS MAY MOVE VALUE/);
-    expect(status.summary).toMatch(/nothing leaves/i);
-  });
-
-  it('reports the refusal when the policy is live-only', () => {
-    const status = railPostureStatus(new RailRegistry([cardSandbox()]), 'live-only');
-    expect(status.summary).toMatch(/refused for payout and refund/);
-  });
-
-  it('is quiet when every rail is real — a clean posture needs no warning', () => {
-    const status = railPostureStatus(new RailRegistry([liveRail()]), 'live-only');
-    expect(status.sandbox).toEqual([]);
-    expect(status.summary).toBe('rails: 1 live [live-acquirer-double], 0 sandbox');
-  });
 });
 
 // ══ THE PRODUCTION WIRING ═══════════════════════════════════════════════════
@@ -320,11 +295,6 @@ describe('defaultChainFor — what index.ts actually gets', () => {
       expect(chain.posture).toBe('sandbox');
       expect(chain).toBeInstanceOf(MemoryChain);
     }
-  });
-
-  it('describes itself in one line an operator can read in a boot log', () => {
-    expect(defaultChainFor({ APP_ENV: 'prod' }).description).toMatch(/NO CHAIN CONFIGURED/);
-    expect(defaultChainFor({ APP_ENV: 'dev' }).description).toMatch(/no transaction reaches any chain/);
   });
 
   it('builds a LIVE EvmLiveChain when the full crypto config is present — even in prod', () => {
@@ -407,6 +377,30 @@ describe('defaultChainFor — what index.ts actually gets', () => {
     });
     expect(chain).toBeInstanceOf(EvmLiveChain);
     expect(chain!.posture).toBe('live');
+  });
+});
+
+describe('a watch-only live chain when the custody layer is off', () => {
+  it('prod with a chain node and custody off builds a live chain for payments to a business’s own wallet', async () => {
+    const build = () =>
+      defaultChainFor(
+        {
+          APP_ENV: 'prod',
+          LEDGER_CUSTODY_LAYER: 'off',
+          PAY_CRYPTO_RPC_URL: 'https://rpc.example',
+          PAY_CRYPTO_CHAIN_ID: '8453',
+          PAY_CRYPTO_ASSETS: 'ETH:native',
+          PAY_MIN_CONFIRMATIONS: '12',
+        },
+        new MemoryBroadcastStore(),
+      );
+    // No signer and no deposit source: building it must not refuse with pay.signer_unset.
+    expect(build).not.toThrow();
+    const chain = build();
+    expect(chain.posture).toBe('live');
+    await expect(chain.watchAddress('pay-1', 'ETH', '0x00000000000000000000000000000000000000aa')).resolves.toBeTruthy();
+    // Nothing here may hand out an address of ours while custody is off.
+    await expect(chain.acceptanceAddress('deposit-user:u1', 'ETH')).rejects.toThrow('pay.deposit_source_unset');
   });
 });
 

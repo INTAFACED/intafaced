@@ -105,6 +105,8 @@ create → authorize → capture → (optional) refund
 
 There is **no second sandbox stack**. Sandbox is the same API against a simulated rail.
 
+A sandbox key reaches the **payment routes only** (`/payments` and its authorize, capture and refund). Balances, payment links, webhook endpoints and deliveries, and sub-merchant permissions hold live records with no sandbox mode, so a sandbox key gets `403` · `pay.sandbox_key_refused` there. Use a live key for them.
+
 This product surface does **not** mean a live card acquirer is live (Class X / `socket.psp-partners`).
 
 ---
@@ -162,6 +164,7 @@ Examples you will see early:
 | `pay.idempotency_required` | Mutating POST without `Idempotency-Key`                           |
 | `pay.idempotency_conflict` | Same key, different body                                          |
 | `pay.sandbox_rail_refused` | Live key named a sandbox rail (or sandbox value movement refused) |
+| `pay.sandbox_key_refused`  | Sandbox key on a route that is not a payment route                |
 | `pay.invalid_amount`       | Bad amount (not a decimal string, or non-positive)                |
 
 ---

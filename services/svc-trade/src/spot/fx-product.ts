@@ -1,4 +1,5 @@
-import { isScheduleOpen, TRADING_SCHEDULES, venueClock, type TradingSchedule } from '@intafaced/contracts';
+import type { TradingSchedule } from '@intafaced/contracts';
+import { isScheduleOpen, TRADING_SCHEDULES, venueClock } from '@intafaced/contracts/instruments';
 import { FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { TradeError, type Market } from './types.js';
 
@@ -12,9 +13,9 @@ import { TradeError, type Market } from './types.js';
 
 export const FX_PRODUCT = 'fx' as const;
 
-export const FX_NOT_SPOT_CODE = 'trade.fx_not_spot' as const;
+const FX_NOT_SPOT_CODE = 'trade.fx_not_spot' as const;
 export const FX_HOLIDAY_CALENDAR_UNPUBLISHED_CODE = 'trade.fx_holiday_calendar_unpublished' as const;
-export const FX_HOLIDAY_CODE = 'trade.fx_holiday' as const;
+const FX_HOLIDAY_CODE = 'trade.fx_holiday' as const;
 
 export function isFxProduct(market: Pick<Market, 'assetClass'>): boolean {
   return market.assetClass === 'forex';

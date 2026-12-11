@@ -5,9 +5,7 @@
  * position. A user auto-deleveraged without prior disclosure has been treated
  * dishonestly, whatever the docs say."
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS IS / IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * IS: a versioned disclosure the desk shows as product information, and a
  * durable, voluntary acknowledgement. No open waits on it (owner decision
@@ -21,7 +19,7 @@
 import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
-export { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
+export { ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
 export interface AdlDisclosureAck {
   readonly userId: string;

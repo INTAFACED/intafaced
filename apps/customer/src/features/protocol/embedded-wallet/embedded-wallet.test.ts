@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { clientRefusal, embeddedRefusal } from './EmbeddedWalletRoom';
+import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
-import { embeddedWalletClient, testProviderClient } from './provider-client';
+import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
 
-/** J-wallet-22: the room's refusals name the provider in words; the TEST client never acts without the person's passkey. */
 const { t } = embeddedWalletCopy.forLocale('en');
 const TEST: ProtocolEmbeddedWalletProvider = {
   id: 'test',
@@ -28,20 +27,21 @@ describe('embedded wallet refusals', () => {
     const down = embeddedRefusal(failed('wallet.embedded_provider_down'), TEST, t);
     expect(down.variant).toBe('unreachable');
     expect(down.body).toBe('TEST wallet provider is not answering. Nothing was made, signed or sent. Try again in a moment.');
-    expect(clientRefusal('down', TEST, t)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
-  });
-
-  it('#1 a blocked region names its reason', () => {
-    const r = embeddedRefusal(failed('denied.region_blocked', 'TEST region, not served at launch'), TEST, t);
-    expect(r).toMatchObject({ title: 'Not available in your region', reference: 'denied.region_blocked' });
-    expect(r.body).toContain('TEST region, not served at launch');
-  });
-
-  it('#6 a device whose passkey check does not pass is told it cannot sign', () => {
-    expect(clientRefusal('passkey', TEST, t).title).toBe('Your passkey check did not pass');
-    expect(clientRefusal('refused', TEST, t).body).toBe(
-      'TEST wallet provider did not accept the passkey check. Nothing was signed or sent.',
+    expect(clientRefusal('down', TEST, t, true)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
+    const lost = clientRefusal('down', TEST, t);
+    expect(lost).toMatchObject({ variant: 'unreachable', reference: 'wallet.embedded_provider_down' });
+    expect(lost.body).toBe(
+      'TEST wallet provider stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
     );
+  });
+
+  it('#11083 a provider over its signing limit is named as such, not as a refused passkey', () => {
+    expect(clientRefusal('busy', TEST, t)).toEqual({
+      variant: 'unreachable',
+      title: 'Your wallet provider is at its signing limit',
+      body: 'TEST wallet provider has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
+      reference: 'wallet.embedded_provider_busy',
+    });
   });
 });
 
@@ -51,6 +51,24 @@ describe('the TEST provider client', () => {
     expect(embeddedWalletClient({ ...TEST, test: false })).toBeNull();
     expect(embeddedWalletClient({ ...TEST, id: 'privy', test: false })).toBeNull();
     expect(embeddedWalletClient(null)).toBeNull();
+  });
+
+  it('the owner’s provider makes the passkey; sending, export and a second passkey stay unsupported', async () => {
+    const OWNER: ProtocolEmbeddedWalletProvider = {
+      id: 'turnkey',
+      displayName: 'your wallet provider',
+      test: false,
+      capabilities: { export: false, recovery: false },
+    };
+    expect(embeddedWalletClient(OWNER)).not.toBeNull();
+    expect(embeddedWalletClient({ ...OWNER, test: true })).toBeNull();
+    const made = { ok: true as const, data: PASSKEY };
+    const client = ownerProviderClient({ create: async () => made });
+    expect(await client.createPasskey()).toBe(made);
+    const tx = { chainId: 1, to: '0x0', data: '0x', value: '0x0', nonce: 0 };
+    for (const result of [await client.exportKey('w'), await client.addRecoveryPasskey('w'), await client.sendTransaction('w', tx)])
+      expect(result).toEqual({ ok: false, failure: 'unsupported' });
+    expect(await client.read('eth_chainId', [], 421614)).toBeNull();
   });
 
   it('signs only after the passkey answers the provider’s challenge for that exact message', async () => {
@@ -83,7 +101,7 @@ describe('the TEST provider client', () => {
     expect(await noPasskey.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'passkey' });
     expect(calls).toEqual(['challenge']);
     const down = testProviderClient({ post: async () => null, assert: async () => ({ ok: true, data: ASSERTION }) });
-    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down' });
+    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     const unreachable = testProviderClient({
       post: record(502, { error: 'provider_unreachable' }),
       assert: async () => ({ ok: true, data: ASSERTION }),
@@ -106,13 +124,11 @@ describe('the TEST provider client', () => {
     const atChallenge = testProviderClient({ post: async () => spent, assert });
     expect(await atChallenge.exportKey('w1')).toEqual({ ok: false, failure: 'spent' });
     expect(prompts).toBe(0);
-    // A second tab's challenge issued before the first export: the passkey answers and the provider still gives no key.
     const atExport = testProviderClient({
       post: async (path) => (path === 'challenge' ? { status: 200, body: { challenge: 'Y2g', allowCredentials: [] } } : spent),
       assert,
     });
     expect(await atExport.exportKey('w1')).toEqual({ ok: false, failure: 'spent' });
-    // A 410 that is not the provider's spent answer stays a plain refusal.
     const other = testProviderClient({ post: async () => ({ status: 410, body: { error: 'gone' } }), assert });
     expect(await other.exportKey('w1')).toEqual({ ok: false, failure: 'refused' });
     expect(clientRefusal('spent', TEST, t)).toEqual({

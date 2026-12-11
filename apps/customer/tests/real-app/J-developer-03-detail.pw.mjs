@@ -1,5 +1,6 @@
 // World: book
 import { test, expect } from './journey.mjs';
+import { VERSION_PIN } from './developer.mjs';
 import { EDGE, ORIGIN, api } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
@@ -78,6 +79,8 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   // The key-safety guidance shows even before the person has any key: a new account holds none.
   expect(await storedKeys()).toEqual([]);
   await page.goto('/uc/safe/api-keys');
+  // The list has loaded and is empty before the guidance is checked: the page shows the guidance while it loads too.
+  await expect(page.getByRole('status').filter({ hasText: 'You have no API keys.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Keeping a key safe' })).toBeVisible();
   await expect(rows()).toHaveCount(0);
   const secret = await createKey({ name: 'reader-1' });
@@ -125,7 +128,7 @@ test(`${J} #7 reads the permission-to-endpoint table, then calls a route without
   expect(ordersBefore).toEqual({ open: [], closed: [] });
   const res = await fetch(`${EDGE}/api/v1/orders`, {
     method: 'POST',
-    headers: { origin: ORIGIN, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    headers: { origin: ORIGIN, authorization: `Bearer ${key}`, 'content-type': 'application/json', ...VERSION_PIN },
     body: JSON.stringify({ symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '0.0001', price: '1' }),
   });
   const body = await res.json();

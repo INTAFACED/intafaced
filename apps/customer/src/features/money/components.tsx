@@ -1,15 +1,20 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { z, type ZodType } from 'zod';
+import { useRef, useState, type ReactNode } from 'react';
+import { useNativeFields } from '../../shared/native-fields';
+import { useMounted } from '../../shared/outside';
+import { type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
-import { useApi, useSession } from '../session/session';
-import { useResource, type Resource } from '../../shared/resource';
-import { authoredRefusal, type ApiResult } from '../../shared/api';
+import { amount, date } from './money-format';
+import { useSession } from '../session';
+import { held, useResource, type Resource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
+import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
+import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
-import { bankReads, bankWriteForReview, type BankRead, type BankWrite } from './contracts';
-import { createMoneyClient, type Space, type TransferDraft } from './client';
+import { sendWrite, writeName } from './write-flow';
+import { createMoneyClient, readSpaces, type Space, type TransferDraft } from './client';
 import {
   clearPendingOutcome,
   originalRecordRefs,
@@ -19,30 +24,69 @@ import {
 } from './pending-outcomes';
 import { settleRefusal } from './money-refusal-copy';
 import { StepUpConfirm } from './StepUpConfirm';
-import type { StepUpBegin } from '../account/security-step-up';
+import type { StepUpBegin } from '../account';
 
-export const PAGE_SIZE = 50;
-export const amount = (value: string | null | undefined, asset: string) =>
-  value == null ? copyText('components.unavailable') : `${displayAmount(value)} ${asset}`;
+const identities = new WeakMap<object, number>();
+let lastIdentity = 0;
+function identity(value: object): number {
+  let id = identities.get(value);
+  if (id === undefined) {
+    id = ++lastIdentity;
+    identities.set(value, id);
+  }
+  return id;
+}
+
+const PAGE_SIZE = 50;
+export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
-/** One date and time look across the app: "18 Oct, 01:05" in the viewer's zone, with a picked zone named. */
-export function date(value: string | null, seconds = false) {
-  if (!value) return copyText('components.none');
-  if (!Number.isFinite(Date.parse(value))) return copyText('components.date.unavailable');
-  return stamp(value, currentPreferences().timeZone, Date.now(), seconds);
-}
 export const bps = (value: number) => `${value / 100}%`;
-export function useBankRead<K extends BankRead>(procedure: K, input: unknown, enabled = true) {
+function useProfileWait(input: unknown): boolean {
+  const { profiles } = useSession();
+  return profiles?.unproved === true && typeof input === 'object' && input !== null && 'profile' in input;
+}
+export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'; readonly kind: 'query' }>(
+  record: R,
+  input: ProcedureInput<R>,
+  enabled = true,
+) {
   const { api, userId } = useSession();
-  return useResource<z.infer<(typeof bankReads)[K]>>(
+  const waits = useProfileWait(input);
+  return useResource<ProcedureOutput<R>>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
-      return api.query('bank', procedure, input, bankReads[procedure] as unknown as ZodType<z.infer<(typeof bankReads)[K]>>, { signal });
+      if (waits) return held();
+      return api.call(record, input, { signal });
     },
-    `${userId}:${procedure}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
+}
+export function useBankRecordAs<R extends AppProcedure & { readonly module: 'bank'; readonly kind: 'query' }, T>(
+  record: R,
+  input: ProcedureInput<R>,
+  schema: ZodType<T>,
+  enabled = true,
+) {
+  const { api, userId } = useSession();
+  const waits = useProfileWait(input);
+  return useResource<T>(
+    async (signal) => {
+      if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
+      if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
+      return callAs(api, record, input, schema, { signal });
+    },
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
+  );
+}
+export function useSpaces(limit: number) {
+  const { api, userId } = useSession();
+  return useResource<Space[]>(async (signal) => {
+    if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+    return readSpaces(api, limit, signal);
+  }, `${userId}:spaces.list:${limit}`);
 }
 export function ResourceView<T>({
   resource,
@@ -73,27 +117,24 @@ export function Section({
       <header>
         <div>
           <h2>{title}</h2>
-          {description && <p className="muted">{description}</p>}
+          {description && <p className="lt-muted">{description}</p>}
         </div>
-        {actions && <div className="actions">{actions}</div>}
+        {actions && <div className="lt-actions">{actions}</div>}
       </header>
       {children}
     </section>
   );
 }
 export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
+  if (count < limit) return null;
   return (
     <div className="money-continuation">
       <span>
         {count}
         <Text k="components.records.returned.requested.limit" />.{' '}
-        {count >= limit
-          ? limit < 200
-            ? copyText('components.more.records.may.exist')
-            : copyText('components.this.service.has.no.continuation.beyond.200')
-          : copyText('components.this.list.has.no.total.count.or')}
+        {limit < 200 ? copyText('components.more.records.may.exist') : copyText('components.this.service.has.no.continuation.beyond.200')}
       </span>
-      {count >= limit && limit < 200 && (
+      {limit < 200 && (
         <Button variant="secondary" onClick={onMore}>
           <Text k="components.load.up.to" />
           {Math.min(200, limit + 50)}
@@ -115,52 +156,34 @@ export type ActionField = {
   optional?: boolean;
   validate?: (value: string) => string | null;
 };
+export type BankWriteRecord = AppProcedure & { readonly module: 'bank'; readonly kind: 'mutation' };
 export type ActionSpec = {
   title: string;
-  procedure: BankWrite;
   fields?: ActionField[];
   initial?: Record<string, string>;
   facts?: [string, string][];
-  /** Rows shown above the fields while filling in the form (balance, pool, APR, term...). */
   formFacts?: [string, string][];
-  /** Rows worked out from what has been typed so far (estimates). Shown with the form and again in the review. */
   liveRows?: (values: Record<string, string>) => [string, string][];
   notes: string[];
   input: (values: Record<string, string>, requestId: string) => Record<string, unknown>;
   validate?: (input: Record<string, unknown>) => string | null;
-  /** Fresh read checks inside the Bank write lock, before journaling or POST. */
   preflight?: (input: Record<string, unknown>) => Promise<ApiResult<null>>;
-  /** Match returned fields to the original review where the wire exposes them. */
   verifyOutcome?: (data: unknown, input: Record<string, unknown>) => boolean;
-  /** Plain-words rows for a confirmed result, in place of the raw field list. Return null to fall back to it. */
   describeOutcome?: (data: unknown, input: Record<string, unknown>) => [string, string][] | null;
   transferSpaces?: Space[];
-  /**
-   * What the service itself says about this exact request, read when the review opens (fees and limits). Its rows show in
-   * the review; while it is reading, or when it names a reason, Confirm stays off and the reason is shown.
-   */
   reviewTerms?: {
     checking: string;
     read: (input: Record<string, unknown>, signal: AbortSignal) => Promise<{ rows: [string, string][]; blocked: string | null }>;
   };
-  /**
-   * A fresh second factor for this exact request (a send to another person): the `stepUp.begin` request naming its
-   * fields, and the words around it. Confirm becomes the code or passkey, and the single-use approval goes with the request.
-   */
   stepUp?: {
     request: (input: Record<string, unknown>) => StepUpBegin;
     words: { why: string; code: string; codeHint: string; codeShort: string; noFactor: string; sendWithout: string };
   };
   submit?: string;
   unit?: string;
-  /**
-   * The bank answers this exact request sent again under its reference with the first send's result (a loan repayment's
-   * `eventId`), so after an unknown outcome the person may send it again and nothing is collected twice. Never with
-   * `stepUp`: its approval is spent by the first send.
-   */
   resendSame?: boolean;
+  record: BankWriteRecord;
 };
-/** The original opened action's owner, API, mount and observed full-URL lifetime. */
 export type BankActionContext = { current: () => boolean };
 export const positiveMoney = (asset: string | undefined, name = 'amount', label = copyText('form.amount')): ActionField => ({
   name,
@@ -171,11 +194,6 @@ export const positiveMoney = (asset: string | undefined, name = 'amount', label 
     decimalSchema.safeParse(value).success && parseAmount(value) > 0n
       ? null
       : copyText('components.enter.an.exact.decimal.amount.greater.than'),
-});
-export const uuidField = (name: string, label: string): ActionField => ({
-  name,
-  label,
-  validate: (value) => (z.string().guid().safeParse(value).success ? null : copyText('components.enter.a.valid.id')),
 });
 export const startsField: ActionField = {
   name: 'startsAt',
@@ -198,7 +216,6 @@ export const cadenceField: ActionField = {
     }));
   },
 };
-/** A bank transfer schedule also takes a one-off; auto-invest keeps `cadenceField`, which has no 'once'. */
 export const scheduleCadenceField: ActionField = {
   name: 'cadence',
   get label() {
@@ -208,7 +225,6 @@ export const scheduleCadenceField: ActionField = {
     return [...cadenceField.options!, { value: 'once', label: copyText('form.once') }];
   },
 };
-/** An optional last date for a repeating order. Blank means it runs until cancelled. */
 export const endsField: ActionField = {
   name: 'endsAt',
   get label() {
@@ -223,7 +239,6 @@ export const endsField: ActionField = {
     Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now() ? null : copyText('components.choose.an.end.after.first.run'),
 };
 export const iso = (value: string) => new Date(value).toISOString();
-/** A one-off has no end date, and an end at or before the first run would never fire. */
 export function scheduleWindowIssue(input: Record<string, unknown>): string | null {
   if (typeof input.endsAt !== 'string') return null;
   if (input.cadence === 'once') return copyText('components.last.run.hint');
@@ -234,6 +249,15 @@ export function scheduleWindowIssue(input: Record<string, unknown>): string | nu
 const outputNames: Record<string, string> = {
   get ledgerTxId() {
     return copyText('components.ledger.transaction');
+  },
+  get partnerMoveId() {
+    return copyText('components.partner.move');
+  },
+  get heldBy() {
+    return copyText('components.held.by');
+  },
+  get ledgerPosting() {
+    return copyText('components.ledger.posting');
   },
   get drawLedgerTxId() {
     return copyText('components.draw.transaction');
@@ -324,7 +348,6 @@ function Outcome({ data, unit }: { data: unknown; unit?: string }) {
     );
   return <span>{data === null ? copyText('components.none') : String(data)}</span>;
 }
-/** Is a request built after an edit different from the one that was sent? Compared field by field, the reference included. */
 export function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
   return JSON.stringify(sent) !== JSON.stringify(edited);
 }
@@ -344,7 +367,7 @@ export function MutationDialog({
   const { api, userId, session } = useSession();
   const token = session?.accessToken ?? null;
   const sending = useRef<object | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const body = useRef<HTMLDivElement | null>(null);
   const original = useRef({ api, userId, token, spec, context });
   const actor = useRef({ api, userId, token });
@@ -352,10 +375,7 @@ export function MutationDialog({
   const [clearFailure, setClearFailure] = useState(false);
   const [values, setValues] = useState(spec.initial ?? {});
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  // The request that was last sent to the bank. A different request after it never reuses its reference.
   const lastSent = useRef<Record<string, unknown> | null>(null);
-  // This dialog's own journaled request while its outcome is unknown: sending it again sends exactly this, under this
-  // entry's reference, and clears the entry once the bank answers.
   const journaled = useRef<{ reservation: PendingReservation; input: Record<string, unknown> } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<'form' | 'review' | 'sending' | 'outcome'>((spec.fields?.length ?? 0) ? 'form' : 'review');
@@ -364,22 +384,20 @@ export function MutationDialog({
     spec.fields?.length ? null : spec.input(spec.initial ?? {}, requestId),
   );
   const reviewed = useRef(reviewInput);
-  // The service's terms for the request under review. Kept with the request they were read for, so a stale answer never shows.
-  const [terms, setTerms] = useState<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null } | null>(null);
+  const reading = spec.reviewTerms && stage === 'review' && reviewInput ? { terms: spec.reviewTerms, input: reviewInput } : null;
+  const termsRead = useResource(
+    (signal): Promise<ApiResult<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null }>> =>
+      reading
+        ? reading.terms
+            .read(reading.input, signal)
+            .catch(() => ({ rows: [] as [string, string][], blocked: copyText('components.review.check.failed.no.request.sent') }))
+            .then((read) => ({ ok: true, data: { for: reading.input, ...read } }))
+        : held(),
+    reading ? `review-terms:${identity(spec)}:${identity(reading.input)}` : 'review-terms:none',
+  );
+  const terms = useKept(termsRead.resource.status === 'ready' ? termsRead.resource.data : null);
   const termsFor = spec.reviewTerms && reviewInput ? (terms?.for === reviewInput ? terms : null) : null;
   const termsHold = Boolean(spec.reviewTerms) && (termsFor === null || termsFor.blocked !== null);
-  useEffect(() => {
-    if (!spec.reviewTerms || stage !== 'review' || !reviewInput) return;
-    const controller = new AbortController();
-    const input = reviewInput;
-    spec.reviewTerms
-      .read(input, controller.signal)
-      .catch(() => ({ rows: [], blocked: copyText('components.review.check.failed.no.request.sent') }))
-      .then((read) => {
-        if (!controller.signal.aborted) setTerms({ for: input, ...read });
-      });
-    return () => controller.abort();
-  }, [spec, stage, reviewInput]);
   const staged = useRef({ reviewInput, values });
   staged.current = { reviewInput, values };
   const rendering = {};
@@ -397,23 +415,7 @@ export function MutationDialog({
     actor.current.token === token &&
     context.current() &&
     api.canWrite();
-  useLayoutEffect(() => {
-    mounted.current = true;
-    // StrictMode replays setup after cleanup. Restore the current controlled
-    // state and initial fieldless review only within the original context.
-    if (current()) {
-      reviewed.current = staged.current.reviewInput;
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? [])
-        field.value = staged.current.values[field.name] ?? '';
-    }
-    return () => {
-      mounted.current = false;
-      sending.current = null;
-      reviewed.current = null;
-      if (!context.current()) staged.current = { reviewInput: null, values: {} };
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? []) field.value = '';
-    };
-  }, []);
+  useNativeFields(body, () => (current() ? staged.current.values : null));
   const admitted = () => current() && rendered.current === rendering;
   function edit() {
     if (!admitted() || sending.current) return;
@@ -440,8 +442,6 @@ export function MutationDialog({
       return;
     }
     let input = spec.input(values, requestId);
-    // After a refusal, an unchanged request may be sent again under the same reference. A changed one is a new request:
-    // the bank may have kept the first one's reference, and would answer the new terms with the old ones.
     if (lastSent.current && editedRequestChanged(lastSent.current, input)) {
       const fresh = crypto.randomUUID();
       input = spec.input(values, fresh);
@@ -457,31 +457,21 @@ export function MutationDialog({
     setReviewInput(input);
     setStage('review');
   }
-  // The request on the wire and what its reply settles to. A thrown or unreadable reply cannot prove the bank did nothing.
   async function post(input: Record<string, unknown>, sent: Record<string, unknown>) {
     let outcome: ApiResult<unknown>;
     try {
       outcome = spec.transferSpaces
         ? await createMoneyClient(api).transfer(spec.transferSpaces, sent as TransferDraft)
-        : await api.mutate(
-            'bank',
-            spec.procedure,
-            sent,
-            bankWriteForReview(spec.procedure, input).refine((data) => spec.verifyOutcome?.(data, input) ?? true),
-          );
+        : await sendWrite(api, spec, sent, input);
     } catch {
       outcome = { ok: false, reason: 'uncertain', message: copyText('components.the.original.bank.outcome.could.not.be') };
     }
-    // Local transfer validation precedes HTTP dispatch. Auth refusals occur
-    // before the Bank handler. Other failures cannot prove non-settlement.
-    // A typed refusal the bank makes before it posts or changes anything is definitive too, and says so in plain words.
-    const settled = settleRefusal(outcome, spec.procedure);
+    const settled = settleRefusal(outcome, writeName(spec));
     outcome = settled.outcome;
     const definitive =
       outcome.ok || outcome.code === 'money.invalid_transfer' || outcome.status === 401 || outcome.status === 403 || settled.refusedFirst;
     return { outcome, definitive };
   }
-  /** What a settled reply leaves journaled: a definitive one clears its original, anything else stays guarded and says so. */
   async function settle(outcome: ApiResult<unknown>, definitive: boolean, original: PendingReservation, live: () => boolean) {
     if (definitive) {
       try {
@@ -500,10 +490,6 @@ export function MutationDialog({
       };
     return outcome;
   }
-  /**
-   * One bank write at a time across this person's tabs. When the lock is held elsewhere, or the browser has none, nothing
-   * is sent, and `unsent` says how that reads for the caller.
-   */
   function underWriteLock(
     body: () => Promise<ApiResult<unknown>>,
     unsent: (reason: 'error' | 'not_supported', message: string) => ApiResult<unknown>,
@@ -520,17 +506,14 @@ export function MutationDialog({
     setStage('outcome');
     if (outcome.ok) onDone();
   }
-  // The confirmation answers after an async factor check; it must reach this render's submit, not the one it began with.
   const latestSubmit = useRef<(stepUpApprovalId?: string | null) => Promise<void>>(async () => {});
   latestSubmit.current = (approval) => submit(approval);
   async function submit(stepUpApprovalId?: string | null) {
     if (!admitted() || stage !== 'review' || sending.current || !reviewInput || reviewed.current !== reviewInput || termsHold) return;
-    // A step-up review sends only after its confirmation answered: an approval, or null for a person with no factor.
     if (spec.stepUp && stepUpApprovalId === undefined) return;
     const run = {};
     sending.current = run;
     const input = reviewInput;
-    // The approval is spent by this one call. It is sent, never journaled and never kept for a retry.
     const sent = stepUpApprovalId ? { ...input, stepUpApprovalId } : input;
     setStage('sending');
     const currentRun = () => current() && sending.current === run && reviewed.current === input;
@@ -559,7 +542,7 @@ export function MutationDialog({
           {
             reference: requestId,
             title: spec.title,
-            procedure: spec.procedure,
+            procedure: writeName(spec),
             recordRefs: originalRecordRefs(input),
           },
           currentRun,
@@ -570,18 +553,13 @@ export function MutationDialog({
       journaled.current = { reservation, input };
       onPendingChange();
       if (!currentRun()) {
-        // This original has not dispatched. Remove only its just-saved marker;
-        // a request already sent never reaches this non-dispatch cleanup.
         try {
           await clearPendingOutcome(reservation, () => true);
         } catch {
-          // Keep the conservative guard if durable storage cannot be cleared.
         }
         return authoredRefusal('aborted', { key: 'accountChanged' });
       }
       const { outcome, definitive } = await post(input, sent);
-      // Even a valid late reply cannot certify a departed private review.
-      // Retain its original minimal journal rather than publish or clear it.
       if (!currentRun()) return authoredRefusal('uncertain', { key: 'accountChanged' });
       const said = await settle(outcome, definitive, reservation, currentRun);
       if (currentRun()) onPendingChange();
@@ -592,7 +570,6 @@ export function MutationDialog({
     lastSent.current = input;
     finish(outcome);
   }
-  /** The journaled original this dialog may send again: its own, the last one it sent, under the reference it shows. */
   function resendable() {
     const original = journaled.current;
     return spec.resendSame &&
@@ -603,11 +580,6 @@ export function MutationDialog({
       ? original
       : null;
   }
-  /**
-   * After an unknown outcome, the same request again: the same body and reference, without a new journal entry or a
-   * fresh preflight (what it read has changed if the first send landed). The bank answers with the first send's result.
-   * Anything that stops it before it is sent leaves the outcome unknown, as it was.
-   */
   async function resend() {
     const original = resendable();
     if (!original || !admitted() || stage !== 'outcome' || sending.current || !userId) return;
@@ -620,7 +592,6 @@ export function MutationDialog({
     const unknown = (message: string): ApiResult<unknown> => ({ ok: false, reason: 'uncertain', message });
     const again = async (): Promise<ApiResult<unknown>> => {
       if (!currentRun()) return authoredRefusal('uncertain', { key: 'accountChanged' });
-      // Any other original with an unknown outcome still pauses every bank write.
       if (pendingOutcomes(userId).some((record) => record.reference !== reservation.reference))
         return unknown(copyText('components.an.original.bank.request.still.requires.recovery'));
       const { outcome, definitive } = await post(input, input);
@@ -640,7 +611,7 @@ export function MutationDialog({
     <Dialog title={stage === 'review' ? copyText('components.review.3', { value1: spec.title.toLowerCase() }) : spec.title} onClose={close}>
       <div className="money-dialog-body" ref={body}>
         {spec.notes.map((note) => (
-          <p className="muted" key={note}>
+          <p className="lt-muted" key={note}>
             {note}
           </p>
         ))}
@@ -663,34 +634,24 @@ export function MutationDialog({
             )}
             {spec.fields?.map((field) =>
               field.options ? (
-                <label className="field" key={field.name}>
-                  <span>{field.label}</span>
-                  <select
-                    name={field.name}
-                    value={values[field.name] ?? ''}
-                    onChange={(event) => {
-                      if (admitted() && !sending.current) setValues({ ...values, [field.name]: event.target.value });
-                    }}
-                    required={!field.optional}
-                    aria-label={field.label}
-                    aria-invalid={Boolean(errors[field.name])}
-                    aria-describedby={field.hint || errors[field.name] ? `${field.name}-help` : undefined}
-                  >
-                    <option value="">
-                      <Text k="components.choose" />
-                    </option>
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  {(field.hint || errors[field.name]) && (
-                    <small id={`${field.name}-help`} className={errors[field.name] ? 'error-text' : ''}>
-                      {errors[field.name] ?? field.hint}
-                    </small>
-                  )}
-                </label>
+                <SelectField
+                  key={field.name}
+                  label={field.label}
+                  name={field.name}
+                  value={values[field.name] ?? ''}
+                  onChange={(next) => {
+                    if (admitted() && !sending.current) setValues({ ...values, [field.name]: next });
+                  }}
+                  required={!field.optional}
+                  aria-label={field.label}
+                  aria-invalid={Boolean(errors[field.name])}
+                  hint={
+                    field.hint || errors[field.name] ? (
+                      <span className={errors[field.name] ? 'error-text' : undefined}>{errors[field.name] ?? field.hint}</span>
+                    ) : undefined
+                  }
+                  options={[{ value: '', label: copyText('components.choose') }, ...field.options]}
+                />
               ) : (
                 <Field
                   key={field.name}
@@ -774,7 +735,7 @@ export function MutationDialog({
             {stage === 'sending' ? (
               <Loading label={copyText('components.waiting.for.the.authoritative.outcome')} />
             ) : (
-              <div className="actions">
+              <div className="lt-actions">
                 {spec.stepUp ? (
                   <StepUpConfirm
                     request={() => spec.stepUp!.request(reviewInput!)}
@@ -838,7 +799,7 @@ export function MutationDialog({
                 </p>
                 {resendable() && (
                   <>
-                    <p className="muted">
+                    <p className="lt-muted">
                       <Text k="components.the.bank.answers.this.reference.with.its.first.result" />
                     </p>
                     <Button onClick={() => void resend()}>
@@ -856,7 +817,7 @@ export function MutationDialog({
                 </Button>
               </>
             )}
-            <div className="actions">
+            <div className="lt-actions">
               <Button variant="secondary" onClick={close}>
                 <Text k="components.close" />
               </Button>

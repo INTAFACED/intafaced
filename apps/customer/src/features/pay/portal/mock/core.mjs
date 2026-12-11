@@ -1,4 +1,3 @@
-// TEST DATA ONLY. Nothing here is a real merchant, customer, amount or id.
 import { NOT_MINE, DAY, MERCHANT_ID, TEAM, USER_ID, iso, ok, page, refuse, startOfDay } from './shared.mjs';
 import { fromU, isTaken, toU } from './world.mjs';
 
@@ -62,10 +61,8 @@ const HELD = {
   developer: [...READS, 'exports.create', 'webhooks.read', 'webhooks.manage', 'products.manage'],
   viewer: READS,
 };
-/** One flag per permission, as the service sends them. */
 const capabilitiesFor = (role) => Object.fromEntries(PERMISSIONS.map((key) => [key, HELD[role].includes(key)]));
 
-/** The service's permission catalogue (svc-pay merchant-plat-org-permission-catalogue.ts), rebuilt from the table above. */
 const AREA_OF = {
   team: 'team',
   disputes: 'risk',
@@ -111,7 +108,7 @@ const areaOf = (key) => {
   if (!area) throw new Error(`stand-in catalogue: no area for ${key}`);
   return area;
 };
-export function catalogue() {
+function catalogue() {
   const roles = Object.keys(HELD).map((role) => ({
     role,
     builtIn: true,
@@ -129,7 +126,6 @@ export function catalogue() {
   return { roles, areas };
 }
 
-/** The account itself: who is signed in, the headline numbers, the halts, and the in-app notifications. */
 export function createCoreMock(ctx) {
   const { scenario, now, state, activity, halted } = ctx;
   Object.assign(state, {
@@ -144,7 +140,6 @@ export function createCoreMock(ctx) {
             kybStatus: scenario === 'quiet' ? 'none' : 'approved',
             kybRef: scenario === 'quiet' ? null : 'TEST-dossier-001',
             feeBps: scenario === 'quiet' ? null : 150,
-            // The server marks the account's starting rate as a local TEST value (svc-pay starter-fee.ts).
             starterFee: scenario === 'quiet' ? null : { bps: 150, source: 'local_test' },
           },
     role: ctx.role,
@@ -172,7 +167,6 @@ export function createCoreMock(ctx) {
       {
         notificationId: 'n0000003-0000-4000-8000-000000000003',
         kind: 'team_change',
-        // named the way the Team page names them
         title: `${TEAM.developer.label} joined your team`,
         body: null,
         subjectType: null,
@@ -197,7 +191,6 @@ export function createCoreMock(ctx) {
     'team_change',
     'payout_destination',
   ];
-  // Four seconds behind the moment it is asked, every time: a clock frozen at start-up would read hours behind later.
   const fresh = {
     get asOf() {
       return iso(Date.now() - 4000);
@@ -205,15 +198,11 @@ export function createCoreMock(ctx) {
     lagSeconds: 4,
   };
   const world = ctx.world;
-  // The pages say "days are UTC days", and Analytics counts whole UTC days, so a window starts at midnight UTC: today is
-  // since midnight, 7 days is today and the six before, 30 days is today and the 29 before. Paid in on Payments, Captured
-  // on Home and Gross on Analytics are then the same figure for the same label.
   const WINDOW_START = {
     today: startOfDay(now),
     rolling_7d: startOfDay(now) - 6 * DAY,
     rolling_30d: startOfDay(now) - 29 * DAY,
   };
-  /** Every figure on Home and in the metrics reads is worked out from the world's payments in the window. */
   const snapshot = (preset) => {
     const empty = {
       merchantId: MERCHANT_ID,
@@ -277,7 +266,6 @@ export function createCoreMock(ctx) {
   };
 
   return {
-    /** Returns NOT_MINE for a procedure this part does not own. */
     async handle(procedure, input, route) {
       switch (procedure) {
         case 'payHalts.status':
@@ -295,10 +283,8 @@ export function createCoreMock(ctx) {
               : [],
           });
         case 'merchant.starterFee':
-          // No fee has been published for new accounts, so none is invented.
           return ok(route, { starterFee: null });
         case 'merchant.me':
-          // Only the owner has a record of their own; a team member's read is empty.
           return ok(route, ctx.role === 'owner' ? state.merchant : null);
         case 'merchant.myAccess': {
           if (ctx.myAccess === 'off') return NOT_MINE;
@@ -329,12 +315,10 @@ export function createCoreMock(ctx) {
             { id: 'card-sandbox', capabilities: ['authorize'], mode: 'sandbox', usable: true, healthy: true, latencyMs: 9 },
           ]);
         case 'merchantMetrics.snapshot':
-          return ok(route, snapshot(input.window?.preset ?? 'today'));
+          return ok(route, { ...snapshot(input.window?.preset ?? 'today'), window: input.window ?? { kind: 'preset', preset: 'today' } });
         case 'merchantMetrics.series':
           return ok(route, series(input));
         case 'merchantMetrics.settlementAssets':
-          // TEST: the stand-in settles in the world's assets. Each row is the stand-in ledger's own figure, zero before any
-          // payment, as svc-pay reads its ledger.
           return ok(route, {
             merchantId: MERCHANT_ID,
             asOf: iso(Date.now()),
@@ -344,7 +328,6 @@ export function createCoreMock(ctx) {
             }),
           });
         case 'merchantMetrics.partnerTerms':
-          // TEST: the stand-in partner has given no terms, so each reads "not known", as the TEST acquirer does by default.
           return ok(route, {
             merchantId: MERCHANT_ID,
             partner: 'TEST',

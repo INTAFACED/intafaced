@@ -9,8 +9,6 @@ import {
   assertTestnetUrl,
   HyperliquidNetworkRefusedError,
   l1TypedData,
-  L1_DOMAIN,
-  L1_TYPES,
   recoverTypedDataSigner,
   splitSignature,
   flatTypedDataDigest,
@@ -20,6 +18,7 @@ import {
   withdraw3Action,
   spotSendAction,
   sendAssetAction,
+  userSetAbstractionAction,
   typedDataDigest,
   USER_SIGNED_TYPES,
   type Eip712Field,
@@ -89,16 +88,6 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       const typed = l1TypedData(actionHash(v.action, v.vaultAddress, BigInt(v.nonce)));
       expect(typed.message.source).toBe('b');
       await expectSdkSigned(typed, v.testnet);
-    });
-
-    // The mainnet vector proves the same hash under source "a". The adapter itself refuses "a" (below), so the typed
-    // data is built here by hand and never reaches the venue.
-    it(`L1 hash, checked by its mainnet vector too: ${v.test}`, async () => {
-      const connectionId = actionHash(v.action, v.vaultAddress, BigInt(v.nonce));
-      await expectSdkSigned(
-        { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source: 'a', connectionId } },
-        v.mainnet,
-      );
     });
   }
 
@@ -297,6 +286,55 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
     expect(await recoverTypedDataSigner(typedData, signature)).toBe(signer.address.toLowerCase());
   });
 
+  // userSetAbstraction: the SDK's signing_test.py holds no signed vector for it (only its multi-sig wire enum),
+  // so, as with spotSend, its digest is checked against EIP-712 written out by hand from the SDK's
+  // USER_SET_ABSTRACTION_SIGN_TYPES (hyperliquid/utils/signing.py, commit 8d8e554f), with `address` as a 32-byte word.
+  it('userSetAbstractionAction: the SDK fields and types, and a digest equal to EIP-712 encoded by hand', async () => {
+    const { action, typedData } = userSetAbstractionAction({ user: DEST, abstraction: 'unifiedAccount', nonce: 1_700_000_000_789n });
+    expect(action).toEqual({
+      type: 'userSetAbstraction',
+      signatureChainId: '0x66eee',
+      hyperliquidChain: 'Testnet',
+      user: DEST,
+      abstraction: 'unifiedAccount',
+      nonce: 1_700_000_000_789,
+    });
+    expect(typedData.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typedData.types[typedData.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    for (const abstraction of ['disabled', 'unifiedAccount', 'portfolioMargin'] as const) {
+      expect(typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction, nonce: 1_700_000_000_789n }).typedData)).toBe(
+        handDigest(
+          'HyperliquidTransaction:UserSetAbstraction(string hyperliquidChain,address user,string abstraction,uint64 nonce)',
+          ['bytes32', 'address', 'bytes32', 'uint256'],
+          [str32('Testnet'), DEST, str32(abstraction), 1_700_000_000_789n],
+        ),
+      );
+    }
+    // The mode and the account are in the signed bytes: another of either is another digest.
+    expect(
+      typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction: 'portfolioMargin', nonce: 1_700_000_000_789n }).typedData),
+    ).not.toBe(typedDataDigest(typedData));
+    expect(
+      typedDataDigest(
+        userSetAbstractionAction({
+          user: '0x1719884eb866cb12b2287399b15f7db5e7d775ea',
+          abstraction: 'unifiedAccount',
+          nonce: 1_700_000_000_789n,
+        }).typedData,
+      ),
+    ).not.toBe(typedDataDigest(typedData));
+    const signer = privateKeyToAccount(keccak256(toHex('intafaced TEST userSetAbstraction')));
+    const signature = await signer.sign({ hash: typedDataDigest(typedData) });
+    expect(await recoverTypedDataSigner(typedData, signature)).toBe(signer.address.toLowerCase());
+    expect(() => userSetAbstractionAction({ user: DEST, abstraction: 'default' as never, nonce: 1n })).toThrow(/not a mode the venue sets/);
+    expect(() => userSetAbstractionAction({ user: '0x5e9e', abstraction: 'unifiedAccount', nonce: 1n })).toThrow(/not an address/);
+  });
+
   it('a vector checked against the wrong digest does not recover the SDK key (the check can fail)', async () => {
     const v = vectors.l1[0]!;
     const wrong = l1TypedData(actionHash(v.action, v.vaultAddress, BigInt(v.nonce) + 1n));
@@ -365,12 +403,5 @@ describe('msgpack encoder', () => {
   it('the written-out EIP-712 digest equals viem on the L1 struct', () => {
     const typed = l1TypedData(actionHash({ type: 'dummy', num: 1 }, null, 7n));
     expect(flatTypedDataDigest(typed.domain, 'Agent', typed.types.Agent, typed.message)).toBe(hashTypedData(typed));
-  });
-
-  it('key order changes the hash (why insertion order matters)', () => {
-    const a = actionHash({ type: 'dummy', num: 1 }, null, 0n);
-    const b = actionHash({ num: 1, type: 'dummy' }, null, 0n);
-    expect(a).not.toBe(b);
-    expect(hashTypedData(l1TypedData(a))).not.toBe(hashTypedData(l1TypedData(b)));
   });
 });

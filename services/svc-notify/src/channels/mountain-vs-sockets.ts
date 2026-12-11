@@ -46,20 +46,12 @@ export function socketIdForChannel(channel: ChannelId): NotifyChannelSocketId | 
   return CHANNEL_TO_SOCKET[channel];
 }
 
-/** Channel for a known notify §13 socket; null if unknown. */
-export function channelForSocketId(socketId: string): OutOfAppChannel | null {
-  for (const id of OUT_OF_APP_CHANNELS) {
-    if (CHANNEL_TO_SOCKET[id] === socketId) return id;
-  }
-  return null;
-}
-
-export function isNotifyChannelSocketId(value: string): value is NotifyChannelSocketId {
+function isNotifyChannelSocketId(value: string): value is NotifyChannelSocketId {
   return (NOTIFY_CHANNEL_SOCKET_IDS as readonly string[]).includes(value);
 }
 
 /** Every out-of-app channel maps 1:1 onto a distinct §13 socket. */
-export function channelSocketMatrixComplete(): boolean {
+function channelSocketMatrixComplete(): boolean {
   if (OUT_OF_APP_CHANNELS.length !== NOTIFY_CHANNEL_SOCKET_IDS.length) return false;
   const seen = new Set<string>();
   for (const id of OUT_OF_APP_CHANNELS) {
@@ -106,7 +98,7 @@ export function mountainVsSocketsStatusLine(): string {
   );
 }
 
-export function parseMountainVsSocketsStatusLine(line: string): {
+function parseMountainVsSocketsStatusLine(line: string): {
   readonly mountain: string;
   readonly sockets: number;
   readonly outOfApp: number;
@@ -140,18 +132,14 @@ export function mountainVsSocketsStatusLineMatches(): boolean {
   );
 }
 
-export function mountainVsSocketsExportHeader(): string {
+function mountainVsSocketsExportHeader(): string {
   return 'channel,plane,socket';
 }
 
-export function mountainVsSocketsExportLines(): readonly string[] {
+function mountainVsSocketsExportLines(): readonly string[] {
   return ['inapp,mountain,', ...OUT_OF_APP_CHANNELS.map((id) => `${id},socket,${CHANNEL_TO_SOCKET[id]}`)];
 }
 
 export function mountainVsSocketsExportText(): string {
   return [mountainVsSocketsExportHeader(), ...mountainVsSocketsExportLines()].join('\n');
-}
-
-export function isDeclaredHonestGap(id: string): boolean {
-  return (HONEST_GAPS as readonly string[]).includes(id);
 }

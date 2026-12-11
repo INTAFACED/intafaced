@@ -1,22 +1,18 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { PayFailure, PaySection, PayState, PayTime } from '../components';
+import { PayFailure, PaySection, PayState, PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { OrderReview as Review, Trade } from '../schemas';
 import { orderReviewCopy } from './order-review-copy';
 
-/**
- * One good or bad review per party of a completed order (svc-p2p `reviews.*`). The page shows the viewer's own review
- * once it exists, never a second form; the other party's review of them shows while it is visible.
- */
 export function OrderReview({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
   const { t } = orderReviewCopy.useCopy();
   const completed = trade.status === 'released';
   return (
     <PaySection title={t('title')} description={completed ? t('body') : undefined}>
-      {completed ? <ReviewPanel pay={pay} trade={trade} /> : <p className="muted">{t('onlyCompleted')}</p>}
+      {completed ? <ReviewPanel pay={pay} trade={trade} /> : <p className="lt-muted">{t('onlyCompleted')}</p>}
     </PaySection>
   );
 }
@@ -27,7 +23,7 @@ function ReviewPanel({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
   return (
     <PayState resource={query.resource} retry={query.reload}>
       {(reviews) => (
-        <div className="stack" data-testid="order-review">
+        <div className="lt-stack" data-testid="order-review">
           {reviews.mine ? (
             <MyReview pay={pay} trade={trade} review={reviews.mine} onChanged={query.reload} />
           ) : (
@@ -39,7 +35,7 @@ function ReviewPanel({ pay, trade }: { pay: PersonalPayApi; trade: Trade }) {
               {reviews.theirs.reply === null ? <ReplyForm pay={pay} trade={trade} onDone={query.reload} /> : null}
             </>
           ) : (
-            <p className="muted">{t('theirsNone')}</p>
+            <p className="lt-muted">{t('theirsNone')}</p>
           )}
         </div>
       )}
@@ -73,12 +69,11 @@ function ReviewView({ review, heading }: { review: Review; heading: string }) {
           </span>
         </p>
       ) : null}
-      {review.hidden ? <p className="muted">{t('hidden', { reason: review.hiddenReason ?? '' })}</p> : null}
+      {review.hidden ? <p className="lt-muted">{t('hidden', { reason: review.hiddenReason ?? '' })}</p> : null}
     </section>
   );
 }
 
-/** The viewer's own review, and its edit while the owner's window lasts; one with a reply or a hide stays as it is. */
 function MyReview({ pay, trade, review, onChanged }: { pay: PersonalPayApi; trade: Trade; review: Review; onChanged: () => void }) {
   const { t } = orderReviewCopy.useCopy();
   const [editing, setEditing] = useState(false);
@@ -89,9 +84,9 @@ function MyReview({ pay, trade, review, onChanged }: { pay: PersonalPayApi; trad
       {editing ? (
         <ReviewForm pay={pay} trade={trade} existing={review} onDone={onChanged} />
       ) : fixed ? (
-        <p className="muted">{t(review.hidden ? 'editHidden' : 'editReplied')}</p>
+        <p className="lt-muted">{t(review.hidden ? 'editHidden' : 'editReplied')}</p>
       ) : (
-        <Button variant="secondary" onClick={() => setEditing(true)}>
+        <Button tone="secondary" onClick={() => setEditing(true)}>
           {t('edit')}
         </Button>
       )}
@@ -99,7 +94,6 @@ function MyReview({ pay, trade, review, onChanged }: { pay: PersonalPayApi; trad
   );
 }
 
-/** One reply from the person a review is about. */
 function ReplyForm({ pay, trade, onDone }: { pay: PersonalPayApi; trade: Trade; onDone: () => void }) {
   const { t } = orderReviewCopy.useCopy();
   const [text, setText] = useState('');
@@ -116,19 +110,16 @@ function ReplyForm({ pay, trade, onDone }: { pay: PersonalPayApi; trade: Trade; 
   };
   return (
     <form
-      className="stack"
+      className="lt-stack"
       aria-label={t('replyLabel')}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
       }}
     >
-      <label className="field">
-        <span>{t('replyLabel')}</span>
-        <textarea value={text} maxLength={2000} onChange={(event) => setText(event.target.value)} />
-      </label>
-      <p className="muted">{t('replyOnce')}</p>
-      <Button type="submit" variant="secondary" disabled={!text.trim() || busy}>
+      <TextArea label={t('replyLabel')} value={text} maxLength={2000} onChange={setText} />
+      <p className="lt-muted">{t('replyOnce')}</p>
+      <Button type="submit" tone="secondary" disabled={!text.trim() || busy}>
         {t('reply')}
       </Button>
       {failure ? <PayFailure result={failure} retry={send} /> : null}
@@ -160,17 +151,17 @@ function ReviewForm({ pay, trade, existing, onDone }: { pay: PersonalPayApi; tra
   };
   return (
     <form
-      className="stack"
+      className="lt-stack"
       aria-label={t(existing ? 'editLabel' : 'formLabel')}
       onSubmit={(event) => {
         event.preventDefault();
         void leave();
       }}
     >
-      <div role="group" aria-label={t('ratingLabel')} className="row">
+      <div role="group" aria-label={t('ratingLabel')} className="lt-actions">
         <Button
           type="button"
-          variant={rating === 'good' ? 'primary' : 'secondary'}
+          tone={rating === 'good' ? 'primary' : 'secondary'}
           aria-pressed={rating === 'good'}
           onClick={() => setRating('good')}
         >
@@ -178,24 +169,18 @@ function ReviewForm({ pay, trade, existing, onDone }: { pay: PersonalPayApi; tra
         </Button>
         <Button
           type="button"
-          variant={rating === 'bad' ? 'primary' : 'secondary'}
+          tone={rating === 'bad' ? 'primary' : 'secondary'}
           aria-pressed={rating === 'bad'}
           onClick={() => setRating('bad')}
         >
           {t('bad')}
         </Button>
       </div>
-      <label className="field">
-        <span>{t('commentLabel')}</span>
-        <textarea value={comment} maxLength={2000} onChange={(event) => setComment(event.target.value)} />
-      </label>
+      <TextArea label={t('commentLabel')} value={comment} maxLength={2000} onChange={setComment} />
       {rating === 'bad' ? (
-        <label className="field">
-          <span>{t('explanationLabel')}</span>
-          <textarea value={explanation} maxLength={2000} required onChange={(event) => setExplanation(event.target.value)} />
-        </label>
+        <TextArea label={t('explanationLabel')} value={explanation} maxLength={2000} required onChange={setExplanation} />
       ) : null}
-      {existing ? null : <p className="muted">{t('onePerParty')}</p>}
+      {existing ? null : <p className="lt-muted">{t('onePerParty')}</p>}
       <Button type="submit" disabled={!ready || busy}>
         {busy ? t('leaving') : t(existing ? 'save' : 'leave')}
       </Button>

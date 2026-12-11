@@ -9,7 +9,7 @@ export const HOLD_STATE_LABEL: Readonly<Record<'requested' | 'under_review' | 'r
   released: 'Released',
 };
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.transfer_settled': 'This send has already been paid out or debited, so it can no longer be held. Nothing was changed.',
   'bank.transfer_not_holdable': 'This send has already failed, so there is nothing to hold.',
   'bank.hold_not_found': 'This send has no open hold.',

@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { countOf } from '../count-rule.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
+const skip = !existsSync(OXLINT) && 'no node_modules';
+const RULE = 'garden/no-hand-post-outcome';
+
+function lint(files) {
+  const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'garden-post-outcome-'));
+  try {
+    writeFileSync(join(dir, '.oxlintrc.json'), JSON.stringify({ ...config, jsPlugins: config.jsPlugins.map((p) => join(ROOT, p)) }));
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    let out = '';
+    try {
+      out = execFileSync(OXLINT, ['-c', '.oxlintrc.json', '--format', 'json', ...Object.keys(files)], { cwd: dir, encoding: 'utf8' });
+    } catch (e) {
+      out = String(e.stdout ?? '');
+    }
+    return JSON.parse(out).diagnostics ?? [];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const HOLD = 'services/svc-trade/src/spot/new-hold-outcome.ts';
+const SETTLE = 'services/svc-trade/src/convert/new-settle.ts';
+
+test('a hand reading of a failed post fires, and the message names refusedWith', skip, () => {
+  const diagnostics = lint({
+    [HOLD]: [
+      "import { LedgerError } from '@intafaced/ledger-client';",
+      'export const HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS = 7 * 60;',
+      'const DEFINITE_HOLD_REFUSAL_CODES = new Set([',
+      "  'ledger.insufficient_funds',",
+      "  'ledger.invalid_entry',",
+      "  'ledger.unbalanced',",
+      "  'ledger.owner_identity_space',",
+      "  'ledger.frozen',",
+      "  'ledger.unauthenticated',",
+      "  'ledger.freeze_attributed',",
+      "  'ledger.caller_unbound',",
+      "  'ledger.caller_forbidden',",
+      ']);',
+      "const NEVER_SENT_CAUSE_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);",
+      'export function classifyHoldPostError(err: unknown): string {',
+      "  if (err instanceof LedgerError && DEFINITE_HOLD_REFUSAL_CODES.has(err.code)) return 'refused';",
+      "  return NEVER_SENT_CAUSE_CODES.size > 0 ? 'unsent' : 'unknown';",
+      '}',
+    ].join('\n'),
+    [SETTLE]: [
+      "import { InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';",
+      "const FROZEN = 'ledger.frozen';",
+      'export async function settle(ledger: { postRecipe(r: unknown): Promise<unknown> }, plan: { hold: unknown; holdRelease: unknown }) {',
+      '  try { await ledger.postRecipe(plan.hold); } catch (err) {',
+      "    if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') await ledger.postRecipe(plan.holdRelease);",
+      "    if (!(err instanceof LedgerError) || err.code !== 'ledger.frozen') throw err;",
+      '    switch ((err as LedgerError).code) {',
+      "      case 'ledger.unauthenticated': return;",
+      '    }',
+      "    if (['ledger.invalid_entry'].includes((err as LedgerError).code)) return;",
+      '    if ((err as LedgerError).code === `ledger.unbalanced`) return;',
+      '    if (err instanceof InsufficientFundsError) await ledger.postRecipe(plan.holdRelease);',
+      '    if ((err as LedgerError).code === FROZEN) return;',
+      '  }',
+      '}',
+    ].join('\n'),
+  });
+  const { total, files } = countOf(diagnostics, RULE);
+  assert.deepEqual(files, { [HOLD]: 13, [SETTLE]: 7 });
+  assert.equal(total, 20);
+  for (const d of diagnostics.filter((x) => x.code === 'garden(no-hand-post-outcome)')) {
+    assert.match(d.message, /decide with '@intafaced\/ledger-client': `refusedWith\(err, \['ledger\.<code>'\]\)`/u);
+    assert.match(d.message, /Site by site: tooling\/lint\/post-outcome\/RECIPE\.md/u);
+  }
+});

@@ -1,4 +1,3 @@
-// TEST DATA ONLY. Nothing here is a real figure.
 import { NOT_MINE, DAY, iso, ok } from '../../mock/shared.mjs';
 import { fromU, isTaken, toU } from '../../mock/world.mjs';
 
@@ -9,11 +8,9 @@ const weekStart = (day) => {
   return dayOf(d.getTime() - back * DAY);
 };
 
-/** Volume and fees by day or week, worked out from the same payments every other page uses (mock/world.mjs). */
 export function createAnalyticsMock(ctx) {
   const { now } = ctx;
   const freshness = () => ({ asOf: iso(Date.now() - 90_000), lagSeconds: 90 });
-  /** One row per day and asset: captured payments, what they paid in, the fees taken on them, and what was refunded. */
   const rows = (from, to, asset) => {
     const by = new Map();
     for (const p of ctx.world.payments) {
@@ -45,7 +42,6 @@ export function createAnalyticsMock(ctx) {
       a.period === b.period ? b.assetCode.localeCompare(a.assetCode) : b.period.localeCompare(a.period),
     );
   };
-  /** Declines worked out the way svc-pay does: finished payments made in the window, the rate rounded down to 2 places. */
   const declines = (input) => {
     const from = String(input?.from ?? '').slice(0, 10);
     const to = String(input?.to ?? '').slice(0, 10);
@@ -78,6 +74,28 @@ export function createAnalyticsMock(ctx) {
       reasons: [...reasons.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
     };
   };
+  const rates = (grouped) => {
+    const by = new Map();
+    for (const g of grouped) {
+      const cur = by.get(g.assetCode) ?? { gross: 0n, fees: 0n };
+      by.set(g.assetCode, { gross: cur.gross + g.volume, fees: cur.fees + g.fees });
+    }
+    return [...by.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([assetCode, { gross, fees }]) => {
+        if (gross === 0n) return { assetCode, fees: fromU(fees), gross: '0', rate: null, rateStatus: 'no_volume' };
+        const q = (fees * 1_000_000n) / gross;
+        const exact = (fees * 1_000_000n) % gross === 0n;
+        const fraction = (q % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+        return {
+          assetCode,
+          fees: fromU(fees),
+          gross: fromU(gross),
+          rate: fraction ? `${q / 1_000_000n}.${fraction}` : `${q / 1_000_000n}`,
+          rateStatus: exact ? 'exact' : 'rounded',
+        };
+      });
+  };
   return {
     async handle(procedure, input, route) {
       if (procedure === 'merchantAnalytics.declines') return ok(route, declines(input));
@@ -103,6 +121,7 @@ export function createAnalyticsMock(ctx) {
         })),
         effectiveRate: null,
         effectiveRateReason: 'not_aggregated',
+        rates: rates(grouped),
         conversionCost: null,
         byRule: [],
       });

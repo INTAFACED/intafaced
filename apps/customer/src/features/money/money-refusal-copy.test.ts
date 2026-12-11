@@ -25,7 +25,6 @@ describe('words for the bank’s typed refusals', () => {
       expect(moneyRefusalCopy.coverage(locale).missing, locale).toEqual([]);
       for (const code of REFUSED_BEFORE_POSTING) expect(moneyRefusalWords(code, locale), `${locale} ${code}`).toBeTruthy();
     }
-    // The other languages are real translations, not the English sentence repeated.
     expect(moneyRefusalWords('bank.cards_disabled', 'es')).not.toBe(moneyRefusalWords('bank.cards_disabled', 'en'));
     expect(moneyRefusalWords('bank.cards_disabled', 'fr')).not.toBe(moneyRefusalWords('bank.cards_disabled', 'en'));
   });
@@ -78,7 +77,6 @@ describe('words for the bank’s typed refusals', () => {
       'bank.ramp_conflict',
     ]) {
       expect(REFUSED_BEFORE_POSTING.has(code), code).toBe(false);
-      // They still have words, in every language, and none of them says to start again or that nothing was sent.
       for (const locale of ['en', 'es', 'fr'] as const) expect(moneyRefusalWords(code, locale), `${locale} ${code}`).toBeTruthy();
       expect(moneyRefusalWords(code)).not.toMatch(/start a new|nothing was sent|nothing was changed/i);
       expect(moneyRefusalWords(code)).toMatch(/already holds/);
@@ -100,9 +98,23 @@ describe('reading a refusal that has come back', () => {
       expect(settled.refusedFirst, code).toBe(true);
       expect(settled.outcome).toMatchObject({ ok: false, reason: 'error', message });
     }
-    // Only on the create: the same code on another write is not taken as definite.
     expect(
       settleRefusal({ ok: false, reason: 'uncertain', status: 412, code: 'bank.space_limit_reached', message: 'x' }, 'loans.open')
+        .refusedFirst,
+    ).toBe(false);
+  });
+  it("takes a partner insufficient-funds refusal on a transfer as a definite no in the partner's own words", () => {
+    const message = 'The partner reports 7.345678 USDT in this account, less than 10. Nothing was moved.';
+    for (const procedure of ['transfers.create', 'transfers.toUser'] as const) {
+      const settled = settleRefusal(
+        { ok: false, reason: 'error', status: 409, code: 'bank.partner_insufficient_funds', message },
+        procedure,
+      );
+      expect(settled.refusedFirst, procedure).toBe(true);
+      expect(settled.outcome).toMatchObject({ ok: false, reason: 'error', message });
+    }
+    expect(
+      settleRefusal({ ok: false, reason: 'error', status: 409, code: 'bank.partner_insufficient_funds', message }, 'loans.open')
         .refusedFirst,
     ).toBe(false);
   });

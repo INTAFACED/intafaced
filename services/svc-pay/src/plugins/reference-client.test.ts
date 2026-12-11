@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { signPayload } from '../rails/webhook-signature.js';
+import { buildSignedHeaders } from '../merchant-webhooks.js';
 import {
   absoluteUrl,
   assertDecimalAmount,
@@ -20,21 +18,8 @@ import {
   signMerchantWebhook,
   verifyMerchantWebhook,
 } from './reference-client.js';
-import { FROZEN_CAPTURED_BODY, frozenWebhookVectors, MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
+import { frozenWebhookVectors, MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
 
-/**
- * Unit card — pay.plugins · D26-P1-P8
- *
- * 1. Promise: one real plugin path (TS reference client) or §13 for PHP CMS.
- * 2. Reachable break: store install lacked webhook-endpoint + authorize/capture builders.
- * 3. Done bar: payment lifecycle + webhook register/list/verify pins on public REST.
- * 4. Class N (no money movement in this client).
- * 5. Paths: services/svc-pay/src/plugins/** (+ docs/pay + §13 law).
- * 6. RED first: https refuse, missing idempotency, numeric amount.
- * 7. Collision: clear of settlement-ledger / payment-service (#1694 landed).
- */
-
-const here = dirname(fileURLToPath(import.meta.url));
 const clientOpts = {
   baseUrl: 'https://pay.example.test',
   apiKey: 'ifc_test_fixture_not_live',
@@ -160,23 +145,21 @@ describe('pay.plugins — TypeScript reference client', () => {
   it('documents header names merchants must verify', () => {
     expect(MERCHANT_WEBHOOK_HEADERS.signature).toBe('x-intafaced-signature');
     expect(MERCHANT_WEBHOOK_HEADERS.timestamp).toBe('x-intafaced-timestamp');
-    // Core merchant-webhooks must still advertise the signature header.
-    const mw = readFileSync(join(here, '../merchant-webhooks.ts'), 'utf8');
-    expect(mw).toMatch(/x-intafaced-signature/i);
-    expect(mw).toMatch(/X-Intafaced-Signature/);
-  });
-
-  it('captured vector body keeps amount as a string (contract break detector)', () => {
-    const parsed = JSON.parse(FROZEN_CAPTURED_BODY) as { data: { amount: unknown } };
-    expect(typeof parsed.data.amount).toBe('string');
-  });
-
-  it('does not ship PHP CMS plugin trees (honest reclassify)', () => {
-    // Presence of this module IS the product path; PHP CMS adapters stay out of CI.
-    const src = readFileSync(join(here, 'reference-client.ts'), 'utf8');
-    expect(src).toMatch(/not Woo\/Magento\/OpenCart PHP/);
-    // Real PHP integration markers — not English product names in comments.
-    expect(src).not.toMatch(/woocommerce_api|Mage::|class ControllerExtensionPayment/i);
+    // What svc-pay sends on a delivery carries exactly the headers this client documents, and they verify here.
+    const v = frozenWebhookVectors()[0]!;
+    const sent = buildSignedHeaders(v.secret, v.timestampSeconds, v.rawBody);
+    expect(sent[MERCHANT_WEBHOOK_HEADERS.timestamp]).toBe(v.timestampSeconds);
+    expect(sent[MERCHANT_WEBHOOK_HEADERS.signature]).toBe(v.signatureHex);
+    expect(
+      verifyMerchantWebhook({
+        secret: v.secret,
+        rawBody: v.rawBody,
+        signatureHex: sent[MERCHANT_WEBHOOK_HEADERS.signature]!,
+        timestampSeconds: sent[MERCHANT_WEBHOOK_HEADERS.timestamp]!,
+        now: new Date(Number(v.timestampSeconds) * 1000),
+        toleranceSeconds: 300,
+      }),
+    ).toBe(true);
   });
 
   it('public-door sendPluginRequest posts create-payment contract to a live HTTP stub', async () => {

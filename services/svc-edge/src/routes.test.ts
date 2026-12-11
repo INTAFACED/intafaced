@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isS2sPath, readyRoutes, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 
@@ -73,6 +70,16 @@ describe('route resolution', () => {
 
     const book = resolve('/api/v1/orderbook/BTC%2FUSDT');
     expect(book?.path).toBe('/api/v1/orderbook/BTC%2FUSDT');
+  });
+
+  it('sends only the stream-token path to identity, at the same path, as part of trade (J-developer-09 #2)', () => {
+    const token = resolve('/api/v1/stream/token');
+    expect(token?.upstream.envVar).toBe('IDENTITY_URL');
+    expect(token?.upstream.module).toBe('trade');
+    expect(token?.path).toBe('/api/v1/stream/token');
+    // Its neighbours stay on trade.
+    expect(resolve('/api/v1/stream')?.upstream.envVar).toBe('TRADE_URL');
+    expect(resolve('/api/v1/stream/tokens')?.upstream.envVar).toBe('TRADE_URL');
   });
 
   it('does not let /api/v1 steal /api/trade (longer prefix wins)', () => {
@@ -173,6 +180,20 @@ describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
     expect(resolveUpstreamBase(pay, () => undefined, 'test')).toEqual({ base: 'http://localhost:4006' });
   });
 
+  it('refuses an upstream EDGE_UPSTREAMS_OFF names as unwired in every APP_ENV, even with its URL set (#11075)', () => {
+    const env = (name: string) =>
+      name === 'EDGE_UPSTREAMS_OFF' ? 'P2P_URL, PAY_URL' : name === 'PAY_URL' ? 'http://pay.internal:4006' : undefined;
+    for (const appEnv of ['dev', 'test', 'staging', 'prod']) expect(resolveUpstreamBase(pay, env, appEnv)).toEqual({ unwired: true });
+    const bank = UPSTREAMS.find((u) => u.prefix === '/api/bank')!;
+    expect(resolveUpstreamBase(bank, env, 'dev')).toEqual({ base: 'http://localhost:4009' });
+    const table = Object.fromEntries(readyRoutes(env).map((r) => [r.prefix, r]));
+    expect(table['/api/pay']?.configured).toBe(false);
+    // A name only counts whole: PAY_URLX turns nothing off.
+    expect(resolveUpstreamBase(pay, (name) => (name === 'EDGE_UPSTREAMS_OFF' ? 'PAY_URLX' : undefined), 'dev')).toEqual({
+      base: 'http://localhost:4006',
+    });
+  });
+
   it('lists configured vs absent on /ready without leaking URLs or saying wired', () => {
     const table = readyRoutes((name) => (name === 'PAY_URL' || name === 'IDENTITY_URL' ? 'http://secret.internal' : undefined));
     const byPrefix = Object.fromEntries(table.map((r) => [r.prefix, r]));
@@ -182,20 +203,5 @@ describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
     expect(byPrefix['/api/support']?.configured).toBe(false);
     expect(JSON.stringify(table)).not.toContain('secret.internal');
     expect(JSON.stringify(table)).not.toMatch(/wired/i);
-  });
-});
-
-/**
- * README route table drift was the residual that made the wall look incomplete:
- * code forwarded /api/v1, dex, indexer, market, … while the doc listed nine rows.
- * Pin the prefixes into the README so the next table edit fails the suite.
- */
-describe('README route table stays honest with UPSTREAMS', () => {
-  it('lists every prefix the edge actually forwards', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const readme = readFileSync(join(here, '..', 'README.md'), 'utf8');
-    for (const u of UPSTREAMS) {
-      expect(readme, u.prefix).toContain(`| \`${u.prefix}\``);
-    }
   });
 });

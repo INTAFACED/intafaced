@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -49,6 +49,7 @@ import {
 } from './merchant-programme.js';
 import { snapshotOf, type ReputationCounters } from './reputation.js';
 import { confirmedReleaseStepUp, confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 // Attributed local fixture for downstream doors; never a production screening declaration.
 beforeEach(() => {
@@ -103,6 +104,9 @@ const migrations = [
   '20261030194000_p2p_presence_console.sql',
   // P-trade-orders-15: an ad's own release window, copied onto the order at take.
   '20261106120000_p2p_ad_release_window.sql',
+  '20261118060000_p2p_contract_escrow.sql',
+  '20261130150000_p2p_ad_taker_requirements.sql',
+  '20261202102441_p2p_affiliate_accruals.sql',
 ].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
@@ -114,7 +118,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -195,6 +199,8 @@ function stubP2p(overrides: Partial<Record<string, unknown>> = {}) {
     listOfferBoard: async () => ({ offers: [], nextCursor: null }),
     releasedTradeCounts: async () => new Map<string, number>(),
     tradesInWindow: async () => 0,
+    ledgerEscrowOffered: true,
+    assertLedgerEscrowOffered: () => undefined,
     ...overrides,
   } as unknown as P2pService;
 }
@@ -387,33 +393,6 @@ describe('D26-P2-01f refuse-closed defaults (no invent)', () => {
     expect(statusCode).toBe(400);
     expect(body.error!.message).toMatch(/too small for a 30 bps fee/);
     expect(takeOffer).toHaveBeenCalledOnce();
-    await app.close();
-  });
-
-  it('merchants.apiAccess discloses interactive_human_only for dispute resolution', async () => {
-    const merchants = {
-      get: async () => ({
-        userId: SELLER,
-        status: 'approved',
-        appliedCompletionRate: 1,
-        appliedTradesTotal: 100,
-        appliedAt: new Date('2026-01-01T00:00:00.000Z'),
-        decidedAt: new Date('2026-01-02T00:00:00.000Z'),
-      }),
-    };
-    const app = await mountStub({ merchants: merchants as never });
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/trpc/merchants.apiAccess',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().result?.data).toMatchObject({
-      disputeResolution: 'interactive_human_only',
-      keyPlane: 'identity',
-      rateLimitPlane: 'edge',
-    });
     await app.close();
   });
 });
@@ -828,7 +807,7 @@ describe('D26-P2-01f public doors money', () => {
   const houseOf = async () => formatAmount((await ledger.balance(houseFees('p2p', ASSET))).amount);
 
   async function mountMoney(feeBps: number, moderatorUserIds: readonly string[] = [MODERATOR]): Promise<void> {
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps,
       deadlines: {

@@ -1,14 +1,13 @@
 /** Browser hop for the custody approvals desk. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
-import type { RefusalView } from '@/lib/desk/refusal-copy';
+import type { RefusalView } from '@/lib/refusal-copy';
 import { TASK_STATUSES, type CustodyTask, type CustodyTaskDetail, type Decision } from './model';
 import type { CustodyOpsRead } from './server-types';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export type DecisionReply =
   { readonly ok: true; readonly action: Decision; readonly task: CustodyTask } | { readonly ok: false; readonly refusal: RefusalView };
 export type TaskReply = { readonly ok: true; readonly task: CustodyTaskDetail } | { readonly ok: false; readonly refusal: RefusalView };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 const UNKNOWN: RefusalView = {
   title: 'The console got an answer it could not read',
@@ -63,7 +62,7 @@ function readDetail(raw: unknown): CustodyTaskDetail | null {
 }
 
 /** Strict: anything that is not exactly a known answer is "outcome unknown", never a success. */
-export function readDecisionReply(raw: unknown): DecisionReply {
+function readDecisionReply(raw: unknown): DecisionReply {
   if (isRecord(raw) && raw.ok === false) return { ok: false, refusal: refusalOf(raw) };
   if (isRecord(raw) && raw.ok === true && (raw.action === 'approve' || raw.action === 'reject' || raw.action === 'cancel')) {
     const task = readTask(raw.task);
@@ -72,7 +71,7 @@ export function readDecisionReply(raw: unknown): DecisionReply {
   return { ok: false, refusal: UNKNOWN };
 }
 
-export function readTaskReply(raw: unknown): TaskReply {
+function readTaskReply(raw: unknown): TaskReply {
   if (isRecord(raw) && raw.ok === false) return { ok: false, refusal: refusalOf(raw) };
   if (isRecord(raw) && raw.ok === true) {
     const task = readDetail(raw.task);

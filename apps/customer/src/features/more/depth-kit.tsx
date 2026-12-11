@@ -1,9 +1,9 @@
+import { Text } from '@intafaced/ui/lit';
 import type { ReactNode } from 'react';
 import './depth.css';
 
 export type DepthState = 'ready' | 'blocked' | 'info' | 'paper';
 
-/** A small status mark. The label is authored copy supplied by the caller. */
 export function StatusPill({ state, children }: { state: DepthState; children: ReactNode }) {
   return <span className={`depth-pill depth-pill--${state}`}>{children}</span>;
 }
@@ -14,12 +14,10 @@ export type JourneyStep = {
   body: ReactNode;
   state: DepthState;
   stateLabel: ReactNode;
-  /** The named blocker, shown verbatim when the step cannot run. */
   reason?: ReactNode;
   action?: ReactNode;
 };
 
-/** An ordered journey. Every step states whether it can run and, if not, why. */
 export function Journey({ steps, label }: { steps: readonly JourneyStep[]; label: string }) {
   return (
     <ol className="depth-steps" aria-label={label}>
@@ -28,13 +26,15 @@ export function Journey({ steps, label }: { steps: readonly JourneyStep[]; label
           <span className="depth-step-index" aria-hidden="true">
             {index + 1}
           </span>
-          <div className="depth-step-main">
+          <div className="lt-stack">
             <div className="depth-step-head">
-              <h3>{step.title}</h3>
+              <Text as="h3" variant="label">
+                {step.title}
+              </Text>
               <StatusPill state={step.state}>{step.stateLabel}</StatusPill>
             </div>
             <p>{step.body}</p>
-            {step.reason ? <p className="depth-reason">{step.reason}</p> : null}
+            {step.reason ? <p className="lt-muted">{step.reason}</p> : null}
             {step.action ? <div className="depth-step-action">{step.action}</div> : null}
           </div>
         </li>
@@ -43,7 +43,6 @@ export function Journey({ steps, label }: { steps: readonly JourneyStep[]; label
   );
 }
 
-/** Row of at-a-glance numbers. A value is a real reading or a stated absence. */
 export function StatRow({ items }: { items: readonly { label: ReactNode; value: ReactNode; note?: ReactNode }[] }) {
   return (
     <dl className="depth-stats">
@@ -51,21 +50,24 @@ export function StatRow({ items }: { items: readonly { label: ReactNode; value: 
         <div key={index}>
           <dt>{item.label}</dt>
           <dd>{item.value}</dd>
-          {item.note ? <small>{item.note}</small> : null}
+          {item.note ? (
+            <Text as="small" variant="label">
+              {item.note}
+            </Text>
+          ) : null}
         </div>
       ))}
     </dl>
   );
 }
 
-/** A control that cannot run: shown disabled, with the reason next to it. */
 export function DisabledAction({ label, reason }: { label: ReactNode; reason: ReactNode }) {
   return (
     <div className="depth-disabled">
-      <button type="button" className="button button--primary" disabled aria-disabled="true">
+      <button type="button" className="lt-button lt-button-primary" disabled aria-disabled="true">
         {label}
       </button>
-      <p className="muted" role="note">
+      <p className="lt-muted" role="note">
         {reason}
       </p>
     </div>

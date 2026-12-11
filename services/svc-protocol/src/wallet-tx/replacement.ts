@@ -1,4 +1,5 @@
 import { getAddress, type Address, type Hash, type PublicClient } from 'viem';
+import type { ProtocolReplacement, ProtocolReplacementInput } from '@intafaced/contracts';
 import {
   FEE_ABOVE_CEILING,
   FEE_BUMP_UNSET,
@@ -7,9 +8,7 @@ import {
   TX_NOT_FOUND,
   TX_NOT_YOURS,
   TX_SPEEDUP_CREATE,
-  type ProtocolReplacement,
-  type ProtocolReplacementInput,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/protocol-wallet-tx';
 import { WalletTxRefusal } from './claim-link.js';
 
 /**
@@ -28,7 +27,7 @@ export interface ReplacementSetting {
 export type ReplacementChain = Pick<PublicClient, 'getTransaction' | 'getChainId'>;
 
 /** `ceil(fee × (10000 + bump) / 10000)`: at least the published bump above the old fee, never rounded down. */
-export function bumpFee(fee: bigint, bumpBps: number): bigint {
+function bumpFee(fee: bigint, bumpBps: number): bigint {
   const scaled = fee * BigInt(10_000 + bumpBps);
   return (scaled + 9_999n) / 10_000n;
 }

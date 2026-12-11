@@ -21,10 +21,10 @@ export const ELIGIBILITY_TIERS = ['none', 'basic', 'full', 'institutional'] as c
 export type EligibilityTier = (typeof ELIGIBILITY_TIERS)[number];
 const TIER_RANK: Record<EligibilityTier, number> = { none: 0, basic: 1, full: 2, institutional: 3 };
 
-export const IDENTITY_LEVEL_INSUFFICIENT = 'trade.identity_level_insufficient' as const;
-export const IDENTITY_LEVEL_UNAVAILABLE = 'trade.identity_level_unavailable' as const;
+const IDENTITY_LEVEL_INSUFFICIENT = 'trade.identity_level_insufficient' as const;
+const IDENTITY_LEVEL_UNAVAILABLE = 'trade.identity_level_unavailable' as const;
 /** No derivatives verification level is published: a blank setting refuses, it never means "no requirement". */
-export const IDENTITY_LEVEL_UNSET = 'trade.identity_level_unset' as const;
+const IDENTITY_LEVEL_UNSET = 'trade.identity_level_unset' as const;
 
 export type EligibilityRefusalCode = typeof IDENTITY_LEVEL_INSUFFICIENT | typeof IDENTITY_LEVEL_UNAVAILABLE | typeof IDENTITY_LEVEL_UNSET;
 
@@ -130,17 +130,6 @@ export async function assertIdentityLevel(store: EligibilityStore, input: { user
       currentTier: input.tier,
     });
   }
-}
-
-/** In-memory store for hermetic tests. `publish` is a test seam; production publishes through the operator door. */
-export function memoryEligibilityStore(): EligibilityStore & { publish(rules: EligibilityRules): void } {
-  const rulesList: EligibilityRules[] = [];
-  return {
-    publish: (rules) => void rulesList.push(rules),
-    async currentRules() {
-      return rulesList.reduce<EligibilityRules | null>((best, r) => (best === null || r.version > best.version ? r : best), null);
-    },
-  };
 }
 
 interface RulesRow {

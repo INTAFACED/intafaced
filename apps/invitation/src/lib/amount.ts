@@ -19,7 +19,7 @@
 export const AMOUNT_ERROR = 'Use digits, for example 150,000 or 150000.50';
 
 // Same shape the journey contract validates: no leading zeros, optional decimal part.
-export const AMOUNT_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/;
+const AMOUNT_DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/;
 // First group 1-3 digits, then groups of exactly three, one separator style (backreference).
 const AMOUNT_GROUPED = /^[1-9][0-9]{0,2}([, ])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]{1,18})?$/;
 

@@ -1,82 +1,48 @@
-// hand-declared-ok: svc-trade's user-venue door and session-key answers are declared in svc-trade (src/venue/session-key.ts), not in @intafaced/contracts.
-import { z } from 'zod';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import {
+  builderFeeApprovalSchema,
+  tradingDoorStatusSchema,
+  tradingOrderByKeySchema,
+  tradingPreparedSchema,
+  tradingSessionPreparedSchema,
+  tradingSessionStatusSchema,
+  tradingSubmitSchema,
+  type TradingDoorStatus,
+  type TradingOrderByKey,
+  type TradingPrepared,
+  type TradingSessionState,
+  type TradingSessionStatus,
+  type TradingSessionView,
+  type TradingSubmitAnswer,
+} from '@intafaced/contracts/protocol-trading-session';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
-import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
+import { keyGiveSchema, keyGivenSchema, uncertainOrderSchema } from './held-key';
+import {
+  browserChannel,
+  derived,
+  fromHex,
+  heldKey,
+  keepKey,
+  sealKey,
+  storage,
+  storeKey,
+  toHex,
+  type ChannelDeps,
+  type HeldKey,
+  type Storage,
+} from './session-key-channel';
 
-/**
- * The trading session (J-wallet-22 #8, slice D-venue-09): one approval per session, signed by the person's wallet after
- * their passkey, for a FRESH session key made here, on this device, beside the wallet provider's client. The key can
- * trade on the venue and can never withdraw or approve; orders in the session are signed by it with no passkey.
- *
- * The key never leaves this tab in a form that can sign: svc-trade is told its address only
- * (`POST /api/v1/venue/session/start`), and the key itself is kept in this tab's sessionStorage, which the browser
- * clears when the tab closes, and which a sign-out empties at once (shared/device-session-key.ts). It is used only
- * while svc-trade's record for THIS sign-in names the same address and the venue lists it live; after a sign-out the
- * next sign-in has no session, and the next session approves a new key. A key once used is never approved again (svc-trade refuses it).
- */
+export { heldKey, keepKey, type HeldKey } from './session-key-channel';
 
-// ── svc-trade's user-venue door, as this room reads it (services/svc-trade/src/venue/user-venue-rest.ts) ──────────────
-
-const doorStatusSchema = z.union([
-  z.object({ enabled: z.literal(false) }),
-  z.object({
-    enabled: z.literal(true),
-    available: z.literal(false),
-    refusal: z.object({ code: z.string(), detail: z.string() }).passthrough(),
-  }),
-  z.object({
-    enabled: z.literal(true),
-    available: z.literal(true),
-    venue: z.object({ id: z.string(), displayName: z.string(), proofLevel: z.string() }),
-    test: z.boolean(),
-    builder: z.object({ address: z.string(), feeBps: z.string() }).nullable(),
-  }),
-]);
-export type DoorStatus = z.infer<typeof doorStatusSchema>;
-
-const sessionStateSchema = z.enum(['awaiting_signature', 'approving', 'live', 'expired', 'ended', 'replaced', 'refused']);
-export type SessionState = z.infer<typeof sessionStateSchema>;
-const sessionViewSchema = z
-  .object({
-    sessionId: z.string(),
-    actionKey: z.string(),
-    agentAddress: z.string(),
-    validUntil: z.string().nullable(),
-    state: sessionStateSchema,
-    replacedBy: z.enum(['this_sign_in', 'another_sign_in']).nullable(),
-    refusal: z.object({ code: z.string(), detail: z.string() }).passthrough().nullable(),
-  })
-  .passthrough();
-export type SessionView = z.infer<typeof sessionViewSchema>;
-const sessionStatusSchema = z.object({ venueId: z.string(), owner: z.string(), current: sessionViewSchema.nullable(), asOf: z.string() });
-export type SessionStatus = z.infer<typeof sessionStatusSchema>;
-
-const preparedSchema = z
-  .object({
-    actionKey: z.string(),
-    reused: z.boolean(),
-    signed: z.boolean(),
-    prepared: z.object({ digest: z.string(), typedData: z.unknown(), venueClientOrderId: z.string().nullable() }).passthrough(),
-  })
-  .passthrough();
-export type Prepared = z.infer<typeof preparedSchema>;
-const outcomeSchema = z.union([
-  z
-    .object({ definite: z.literal(true), accepted: z.literal(true), order: z.object({ status: z.string() }).passthrough().nullable() })
-    .passthrough(),
-  z
-    .object({
-      definite: z.literal(true),
-      accepted: z.literal(false),
-      refusal: z.object({ code: z.string(), detail: z.string() }).passthrough(),
-    })
-    .passthrough(),
-  z.object({ definite: z.literal(false), reason: z.string() }).passthrough(),
-]);
-const submitSchema = z.object({ actionKey: z.string(), outcome: outcomeSchema }).passthrough();
-export type SubmitAnswer = z.infer<typeof submitSchema>;
-const approvalSchema = z.object({ value: z.string() }).passthrough();
+export type {
+  TradingDoorStatus as DoorStatus,
+  TradingOrderByKey as OrderByKey,
+  TradingPrepared as Prepared,
+  TradingSessionState as SessionState,
+  TradingSessionStatus as SessionStatus,
+  TradingSessionView as SessionView,
+  TradingSubmitAnswer as SubmitAnswer,
+};
 
 export interface VenueSignature {
   readonly digest: string;
@@ -87,106 +53,46 @@ export interface VenueSignature {
 export function createTradingSessionApi(api: ApiClient) {
   const owner = (address: string) => ({ owner: address.toLowerCase() });
   return {
-    door: (signal?: AbortSignal) => api.rest('/venue/status', doorStatusSchema, { signal }),
-    session: (address: string, signal?: AbortSignal) => api.rest('/venue/session', sessionStatusSchema, { query: owner(address), signal }),
+    door: (signal?: AbortSignal) => api.rest('/venue/status', tradingDoorStatusSchema, { signal }),
+    session: (address: string, signal?: AbortSignal) =>
+      api.rest('/venue/session', tradingSessionStatusSchema, { query: owner(address), signal }),
     builderFeeApproval: (address: string, signal?: AbortSignal) =>
-      api.rest('/venue/builder-fee-approval', approvalSchema, { query: owner(address), signal }),
+      api.rest('/venue/builder-fee-approval', builderFeeApprovalSchema, { query: owner(address), signal }),
     start: (address: string, agentAddress: string) =>
-      api.rest('/venue/session/start', preparedSchema.and(z.object({ sessionId: z.string() })), {
+      api.rest('/venue/session/start', tradingSessionPreparedSchema, {
         method: 'POST',
         body: { ...owner(address), agentAddress },
       }),
-    end: (address: string) =>
-      api.rest('/venue/session/end', preparedSchema.and(z.object({ sessionId: z.string() })), { method: 'POST', body: owner(address) }),
-    prepare: (body: unknown) => api.rest('/venue/prepare', preparedSchema, { method: 'POST', body }),
+    end: (address: string) => api.rest('/venue/session/end', tradingSessionPreparedSchema, { method: 'POST', body: owner(address) }),
+    prepare: (body: unknown) => api.rest('/venue/prepare', tradingPreparedSchema, { method: 'POST', body }),
     submit: (actionKey: string, signature: VenueSignature) =>
-      api.rest('/venue/submit', submitSchema, { method: 'POST', body: { actionKey, signature } }),
+      api.rest('/venue/submit', tradingSubmitSchema, { method: 'POST', body: { actionKey, signature } }),
+    orderByKey: (actionKey: string, signal?: AbortSignal) =>
+      api.rest('/venue/orders/by-key', tradingOrderByKeySchema, { query: { actionKey }, signal }),
   };
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
-// ── the session key, on this device only ────────────────────────────────────────────────────────────────────────────
+const accounts = () => import('viem/accounts');
 
-/** An order sent with no definite answer yet: the next press re-sends this same order, whatever the form now says. */
-export interface PendingOrder {
-  readonly key: string;
-  readonly intent: Record<string, unknown>;
-}
-
-export interface HeldKey {
-  readonly address: string;
-  readonly privateKey: `0x${string}`;
-  /** The session ticket's next order count: kept with the key, so a reload never reuses an order's business key. */
-  readonly nextTicket: number;
-  readonly pendingOrder: PendingOrder | null;
-}
-
-type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const storeKey = (userId: string) => `${DEVICE_SESSION_KEY_PREFIX}${userId}`;
-const heldSchema = z.object({
-  address: z.string().regex(/^0x[0-9a-f]{40}$/),
-  privateKey: z.string().regex(/^0x[0-9a-f]{64}$/),
-  nextTicket: z.number().int().positive().default(1),
-  pendingOrder: z
-    .object({ key: z.string(), intent: z.record(z.string(), z.unknown()) })
-    .nullable()
-    .default(null),
-});
-
-function storage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** The key this tab holds for the person, if any. */
-export function heldKey(userId: string, store: Storage | null = storage()): HeldKey | null {
-  try {
-    const raw = store?.getItem(storeKey(userId));
-    const parsed = raw ? heldSchema.safeParse(JSON.parse(raw)) : null;
-    return parsed?.success ? { ...parsed.data, privateKey: parsed.data.privateKey as `0x${string}` } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A fresh key, made here and kept in this tab. Never sent anywhere; its address is what svc-trade is told. */
-export function freshKey(userId: string, store: Storage | null = storage(), make: () => `0x${string}` = generatePrivateKey): HeldKey {
-  const privateKey = make();
+export async function freshKey(userId: string, store: Storage | null = storage(), make?: () => `0x${string}`): Promise<HeldKey> {
+  const { generatePrivateKey, privateKeyToAccount } = await accounts();
+  const privateKey = (make ?? generatePrivateKey)();
   return keepKey(
     userId,
-    { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey, nextTicket: 1, pendingOrder: null },
+    { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey, nextTicket: 1, pendingOrder: null, lane: '' },
     store,
   );
-}
-
-/** Keep the key's ticket state in this tab. */
-export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
-  try {
-    store?.setItem(storeKey(userId), JSON.stringify(key));
-  } catch {
-    /* a tab that cannot keep it still signs with it until it is closed or reloaded */
-  }
-  return key;
 }
 
 export function dropKey(userId: string, store: Storage | null = storage()): void {
   try {
     store?.removeItem(storeKey(userId));
   } catch {
-    /* nothing kept */
   }
 }
 
-/**
- * Whether the key this tab holds is this sign-in's session key: svc-trade's record for this sign-in names the same
- * address. A key for an approval still out (awaiting the wallet, or sent with no answer) is kept, so the retry is the
- * same approval. Any other key (a session that ended, expired or was replaced, or one from an earlier sign-in) is
- * dropped and never offered again: the next session makes a new one.
- */
-export function keyFor(current: SessionView | null, held: HeldKey | null): 'use' | 'pending' | 'drop' | 'none' {
+export function keyFor(current: TradingSessionView | null, held: HeldKey | null): 'use' | 'pending' | 'drop' | 'none' {
   if (!held) return 'none';
   if (!current || current.agentAddress.toLowerCase() !== held.address) return 'drop';
   if (current.state === 'live') return 'use';
@@ -194,12 +100,124 @@ export function keyFor(current: SessionView | null, held: HeldKey | null): 'use'
   return 'drop';
 }
 
-/** The session key signs a prepared action itself: no passkey, no provider, nothing leaves the tab but the signature. */
-export async function signWithSessionKey(key: HeldKey, prepared: Prepared['prepared']): Promise<VenueSignature> {
-  const t = prepared.typedData as Parameters<ReturnType<typeof privateKeyToAccount>['signTypedData']>[0];
+export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared['prepared']): Promise<VenueSignature> {
+  const t = prepared.typedData as Parameters<PrivateKeyAccount['signTypedData']>[0];
+  const { privateKeyToAccount } = await accounts();
   const signature = await privateKeyToAccount(key.privateKey).signTypedData(t);
   return { digest: prepared.digest, signature, signedBy: key.address };
 }
 
-/** The business key of one order from the session's ticket: the session and the ticket's own count, never a random id. */
-export const orderKey = (userId: string, sessionId: string, ticket: number) => `order:${userId}:session:${sessionId}:${ticket}`;
+export const orderKey = (userId: string, sessionId: string, ticket: number, lane = '') =>
+  `order:${userId}:session:${sessionId}:${lane ? `${lane}-` : ''}${ticket}`;
+
+export async function keyFromOtherTab(
+  userId: string,
+  address: string,
+  session: string,
+  { open = browserChannel, store = storage(), waitMs = 750 }: ChannelDeps & { waitMs?: number } = {},
+): Promise<HeldKey | null> {
+  const channel = open();
+  if (!channel) return null;
+  const wanted = address.toLowerCase();
+  const { privateKeyToAccount } = await accounts();
+  const ask = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const proof = toHex(await derived('ask', ask, session));
+  const key = await sealKey(ask, session);
+  return new Promise((resolve) => {
+    const done = (found: HeldKey | null) => {
+      clearTimeout(timer);
+      channel.onmessage = null;
+      channel.close();
+      resolve(found);
+    };
+    const timer = setTimeout(() => done(null), waitMs);
+    const opened = async (iv: string, sealed: string) => {
+      try {
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(iv) }, key, fromHex(sealed));
+        const given = keyGivenSchema.safeParse(JSON.parse(new TextDecoder().decode(plain)));
+        return given.success ? given.data : null;
+      } catch {
+        return null;
+      }
+    };
+    channel.onmessage = (event) => {
+      const give = keyGiveSchema.safeParse(event.data);
+      if (!give.success || give.data.ask !== ask) return;
+      void opened(give.data.iv, give.data.sealed).then((given) => {
+        if (!given) return;
+        const privateKey = given.privateKey as `0x${string}`;
+        if (privateKeyToAccount(privateKey).address.toLowerCase() !== wanted) return;
+        const mine = heldKey(userId, store);
+        done(
+          mine?.address === wanted
+            ? mine
+            : keepKey(userId, { address: wanted, privateKey, nextTicket: 1, pendingOrder: null, lane: given.lane, session }, store),
+        );
+      });
+    };
+    channel.postMessage({ type: 'ask', ask, userId, address: wanted, proof });
+  });
+}
+
+export function bindLiveKey(
+  userId: string,
+  current: TradingSessionView | null,
+  held: HeldKey | null,
+  store: Storage | null = storage(),
+): HeldKey | null {
+  if (!current || !held || keyFor(current, held) !== 'use' || held.session === current.actionKey) return null;
+  return keepKey(userId, { ...held, session: current.actionKey }, store);
+}
+
+export function joinLiveSession(
+  userId: string,
+  current: TradingSessionView | null,
+  held: HeldKey | null,
+  join: (address: string, session: string) => Promise<HeldKey | null> = (address, session) => keyFromOtherTab(userId, address, session),
+): Promise<HeldKey | null> {
+  if (current?.state !== 'live' || keyFor(current, held) === 'use') return Promise.resolve(null);
+  return join(current.agentAddress, current.actionKey);
+}
+
+export interface UncertainOrder {
+  readonly key: string;
+  readonly owner: string;
+}
+
+const UNCERTAIN_ORDER_PREFIX = 'intafaced.venue-pending-order:';
+const uncertainOrderKey = (userId: string) => `${UNCERTAIN_ORDER_PREFIX}${userId}`;
+function tabSessionStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): UncertainOrder | null {
+  try {
+    const raw = store?.getItem(uncertainOrderKey(userId));
+    const parsed = raw ? uncertainOrderSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function keepUncertainOrder(userId: string, order: UncertainOrder, store: Storage | null = tabSessionStorage()): UncertainOrder {
+  const clean: UncertainOrder = { key: order.key, owner: order.owner.toLowerCase() };
+  try {
+    store?.setItem(uncertainOrderKey(userId), JSON.stringify(clean));
+  } catch {
+    return clean;
+  }
+  return clean;
+}
+
+export function dropUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): void {
+  try {
+    store?.removeItem(uncertainOrderKey(userId));
+  } catch {
+    return;
+  }
+}

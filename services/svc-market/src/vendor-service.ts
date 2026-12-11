@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { z } from 'zod';
+import { transaction, type Queryable } from '@intafaced/db';
 import { withMarketSpan } from './tracing.js';
 import { decideVendorSlot, usableSlots, type SlotDecision } from './slot-access.js';
 import type { SlotEntitlementSource } from './stake-source.js';
@@ -12,7 +13,7 @@ import type { SlotEntitlementSource } from './stake-source.js';
  * is recorded next to the state it produced, in one transaction, so "why was
  * this vendor rejected" is answerable from the database.
  *
- * ── WHAT THIS FILE IS NOT ──────────────────────────────────────────────────
+ * ── WHAT THIS FILE IS NOT
  *
  * IT DOES NOT DECIDE WHETHER AN APPLICATION IS GOOD. There is no criterion here,
  * no score, no automatic transition and nothing that calls this on a timer. No
@@ -44,7 +45,7 @@ import type { SlotEntitlementSource } from './stake-source.js';
  * `minStake` amounts it also returns, so no money crosses into this process at
  * all.
  *
- * ── WHY THE TWO WRITES ARE ONE TRANSACTION ─────────────────────────────────
+ * ── WHY THE TWO WRITES ARE ONE TRANSACTION
  *
  * `vendors.status` and the history row are written together or not at all. The
  * failure modes if they were not are asymmetric in an ugly way:
@@ -88,6 +89,13 @@ export const MARKET_APPLICATIONS_LIST_LIMIT_UNSET = 'market.applications_list_li
 
 /** Operator `history` page size unpublished. Blank is not 50. */
 export const MARKET_HISTORY_LIMIT_UNSET = 'market.history_limit_unset' as const;
+
+/**
+ * How many candidates one directory page may check, as a multiple of its size.
+ * A technical bound on stake reads per request, not a listing policy: a page
+ * that hits it returns short WITH a cursor, never as the directory's end.
+ */
+export const LISTED_CANDIDATE_FACTOR = 3;
 
 /** Owner-published listed-vendors page size. Blank / non-finite / <1 refuses. Never invent 20. */
 export function assertListedVendorsListLimit(limit: number | undefined): number {
@@ -156,6 +164,15 @@ export interface VendorStatusEventRecord {
   actorScope: string;
   createdAt: string;
 }
+
+/** The one column `userIdOf` reads, parsed where it is read. */
+const VendorUserRow = z.object({ user_id: z.string().uuid() });
+
+/** Post-await status and open slot ref for `entitledListingRefs`, parsed where read. */
+const EntitledSlotRow = z.object({
+  status: z.enum(['applied', 'approved', 'rejected', 'suspended']),
+  ref: z.string().nullable(),
+});
 
 interface VendorRow {
   id: string;
@@ -423,7 +440,7 @@ export class VendorService {
   /**
    * Apply an operator's decision, and record who made it, when, and why.
    *
-   * ── WHAT IT REFUSES ────────────────────────────────────────────────────────
+   * ── WHAT IT REFUSES
    *
    * A CALLER THAT IS NOT AN OPERATOR — `market.vet_operator_required`. The
    * router already gates the procedure on the scope, so this looks redundant and
@@ -447,7 +464,7 @@ export class VendorService {
    * `approved → approved` is a history nobody reads, and a history nobody reads
    * is how the real rows get missed.
    *
-   * ── WHAT IT DOES NOT REFUSE, AND WHY ───────────────────────────────────────
+   * ── WHAT IT DOES NOT REFUSE, AND WHY
    *
    * ANY TRANSITION BETWEEN ANY TWO DECIDED STATES. Suspending an approved
    * vendor, reinstating a suspended one, approving a previously rejected
@@ -585,10 +602,8 @@ export class VendorService {
     return rows.map(toEvent);
   }
 
-  // ── Stage 2: stake-gated listing slots ─────────────────────────────────────
-
   /** Slots held and not released. A COUNT, never a maintained counter. */
-  async openSlotCount(vendorId: string, tx: Sql = this.sql): Promise<number> {
+  async openSlotCount(vendorId: string, tx: Queryable = this.sql): Promise<number> {
     const rows = await tx<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM market.vendor_slots WHERE vendor_id = ${vendorId} AND released_at IS NULL
     `;
@@ -598,7 +613,7 @@ export class VendorService {
   /**
    * Take a listing slot.
    *
-   * ── WHY THE SLOT IS CLAIMED UNDER A LOCK ───────────────────────────────────
+   * ── WHY THE SLOT IS CLAIMED UNDER A LOCK
    *
    * A capacity is only a capacity if two requests racing for the last slot
    * cannot both get it. The insert runs inside a transaction that locks the
@@ -607,7 +622,7 @@ export class VendorService {
    * connection.ts explains when it is and when it is not). Same pattern, and
    * mostly the same words, as `svc-academy`'s seat claim.
    *
-   * ── WHY THE LOCKED STATUS IS READ BEFORE THE STAKE CALL ────────────────────
+   * ── WHY THE LOCKED STATUS IS READ BEFORE THE STAKE CALL
    *
    * An applied, rejected, or suspended vendor is decidable from that row.
    * `listingEligibility` already answers those statuses without svc-token.
@@ -627,7 +642,7 @@ export class VendorService {
    * is not consulted — including when it is not an integer. What must not be
    * stale is the OCCUPANCY, and that is counted inside the second lock.
    *
-   * ── AND WHY IT IS IDEMPOTENT ───────────────────────────────────────────────
+   * ── AND WHY IT IS IDEMPOTENT
    *
    * A retried request must not consume a second slot for the same listing. The
    * already-held check runs inside the lock, so two simultaneous retries of one
@@ -722,7 +737,11 @@ export class VendorService {
    * The vendor row under `FOR UPDATE`, plus the open slot for this ref if one
    * is already held. Status comes from this read, not from `myVendor`.
    */
-  private async lockedSlotClaim(tx: Sql, vendorId: string, ref: string): Promise<{ status: VendorStatus; existing: SlotRow | undefined }> {
+  private async lockedSlotClaim(
+    tx: Queryable,
+    vendorId: string,
+    ref: string,
+  ): Promise<{ status: VendorStatus; existing: SlotRow | undefined }> {
     const [locked] = await tx<Array<{ id: string; status: VendorStatus }>>`
       SELECT id, status FROM market.vendors WHERE id = ${vendorId} FOR UPDATE
     `;
@@ -783,14 +802,13 @@ export class VendorService {
   /**
    * A vendor's slot position, with entitlement re-read from svc-token.
    *
-   * ── THIS READ IS WHERE DoD CLAUSE 5 IS ENFORCED ────────────────────────────
+   * ── THIS READ IS WHERE DoD CLAUSE 5 IS ENFORCED
    *
    * "Suspended / under-staked vendors cannot present as listed." A suspended
    * vendor's slots were released by `vet` in the same transaction as the
    * suspension — but an under-staked one's were not, because svc-market never
    * learns that somebody unstaked. There is no bus subject for it, and inventing
-   * one with no publisher is what `tooling/ci/event-wiring.mjs` correctly reds
-   * on; polling svc-token on a timer would be a second source of truth that is
+   * one with no publisher would leave it dark; polling svc-token on a timer would be a second source of truth that is
    * wrong between ticks.
    *
    * So entitlement is re-derived HERE, on every read, against the tier svc-token
@@ -828,12 +846,10 @@ export class VendorService {
     };
   }
 
-  // ── Stage 3: public list eligibility ───────────────────────────────────────
-
   /**
    * Is this vendor listed, right now?
    *
-   * ── THE SEAM `market.commerce` CALLS ───────────────────────────────────────
+   * ── THE SEAM `market.commerce` CALLS
    *
    * A service METHOD and not only a router procedure, because the consumer named
    * by the DoD ("feeds `market.commerce` listing create — refuse if not
@@ -842,7 +858,7 @@ export class VendorService {
    * `market.commerce` has no reason to know svc-market's vendor id. The public
    * profile asks by `vendorId`. Both keys, one rule.
    *
-   * ── ELIGIBILITY IS COMPUTED, NEVER STORED ──────────────────────────────────
+   * ── ELIGIBILITY IS COMPUTED, NEVER STORED
    *
    * There is no `is_listed` column and there must not be one, for the reason
    * `services/svc-p2p/src/reputation.ts:71-75` already gives about badges: "a
@@ -853,7 +869,7 @@ export class VendorService {
    * that is wrong between ticks). The flag would then say `listed` about a vendor
    * whose entitlement is gone, which is DoD clause 5 failing while looking fine.
    *
-   * ── THE ORDER OF THE CHECKS IS LOAD-BEARING TWICE ──────────────────────────
+   * ── THE ORDER OF THE CHECKS IS LOAD-BEARING TWICE
    *
    * Every cheap local fact is settled before the network call. That is not only
    * a latency choice: it means a suspended vendor, a rejected one, an unknown id
@@ -861,7 +877,7 @@ export class VendorService {
    * svc-token outage cannot turn those into a 500. The only callers who reach the
    * stake read are the ones whose answer genuinely depends on it.
    *
-   * ── WHAT IT THROWS RATHER THAN RETURNS, AND WHY THAT IS THE POINT ──────────
+   * ── WHAT IT THROWS RATHER THAN RETURNS, AND WHY THAT IS THE POINT
    *
    * Every finding ABOUT THE VENDOR is a returned value. `market.stake_unavailable`
    * is THROWN, because "we could not check" is not a finding about the vendor and
@@ -901,7 +917,7 @@ export class VendorService {
    * Private so that no caller can hand it a row it did not read from this
    * service and get an eligibility verdict about a vendor that does not exist.
    */
-  private async eligibilityFor(vendor: VendorRecord): Promise<VendorListingEligibility> {
+  private async eligibilityFor(vendor: VendorRecord, signal?: AbortSignal): Promise<VendorListingEligibility> {
     if (vendor.status !== 'approved') {
       /**
        * Suspended, rejected and still-undecided collapse into ONE code on
@@ -942,7 +958,8 @@ export class VendorService {
      * The reads below are plain selects: a lock held across this call would
      * deadlock the suspension that has to commit during it.
      */
-    const entitlement = await this.stakes.entitlementOf(vendor.userId);
+    const entitlement = await this.stakes.entitlementOf(vendor.userId, signal);
+    signal?.throwIfAborted();
     const [fresh] = await this.sql<Array<{ status: VendorStatus }>>`
       SELECT status FROM market.vendors WHERE id = ${vendor.id}
     `;
@@ -994,6 +1011,9 @@ export class VendorService {
    * which listings stay sellable: oldest open slot first (`claimed_at ASC`),
    * cap = usable. Excess refs refuse with `market.listing_over_capacity`.
    *
+   * Re-reads vendor status and open slots together in one snapshot after the
+   * stake await so a revocation or slot release in flight never grants refs.
+   *
    * Throws `market.stake_unavailable` the same way `listingEligibility` does —
    * "we could not check" is not a vendor finding.
    */
@@ -1005,18 +1025,40 @@ export class VendorService {
     if (!row || row.status !== 'approved') return new Set();
 
     const entitlement = await this.stakes.entitlementOf(row.user_id);
-    const slots = await this.sql<Array<{ ref: string | null }>>`
-      SELECT ref FROM market.vendor_slots
-       WHERE vendor_id = ${vendorId} AND released_at IS NULL
-       ORDER BY claimed_at ASC
-    `;
-    const usable = usableSlots({ status: row.status, capacity: entitlement.vendorSlots }, { open: slots.length });
+
+    const rows = EntitledSlotRow.array().parse(
+      await this.sql`
+        SELECT v.status, s.ref
+          FROM market.vendors v
+          LEFT JOIN market.vendor_slots s
+            ON s.vendor_id = v.id AND s.released_at IS NULL
+         WHERE v.id = ${vendorId}
+         ORDER BY s.claimed_at ASC, s.id ASC
+      `,
+    );
+    const currentStatus = rows[0]?.status;
+    if (!currentStatus || currentStatus !== 'approved') return new Set();
+
+    const openRefs: string[] = [];
+    for (const r of rows) {
+      if (r.ref !== null) openRefs.push(r.ref);
+    }
+    const usable = usableSlots({ status: currentStatus, capacity: entitlement.vendorSlots }, { open: openRefs.length });
     const out = new Set<string>();
-    for (const s of slots) {
+    for (const ref of openRefs) {
       if (out.size >= usable) break;
-      if (s.ref) out.add(s.ref);
+      out.add(ref);
     }
     return out;
+  }
+
+  /**
+   * The user behind a vendor, for a read svc-market makes on the server (the listing's track record in svc-trade).
+   * Never sent to a client: the public listing names the seller by their vendor profile only.
+   */
+  async userIdOf(vendorId: string): Promise<string | null> {
+    const [row] = VendorUserRow.array().parse(await this.sql`SELECT user_id FROM market.vendors WHERE id = ${vendorId}`);
+    return row?.user_id ?? null;
   }
 
   /**
@@ -1047,7 +1089,7 @@ export class VendorService {
   /**
    * The public directory — every vendor who is listed right now.
    *
-   * ── THE ORDER IS DELIBERATELY BORING ───────────────────────────────────────
+   * ── THE ORDER IS DELIBERATELY BORING
    *
    * `created_at ASC`, tie-broken by id. Registration order: a fact the database
    * already holds, stable under pagination, and it says nothing about how good
@@ -1056,7 +1098,7 @@ export class VendorService {
    * — even "newest first", which is a growth choice — would be this service
    * deciding listing policy. A public list is not a ranked list.
    *
-   * ── FAILS CLOSED PER VENDOR ────────────────────────────────────────────────
+   * ── FAILS CLOSED PER VENDOR
    *
    * A vendor whose stake cannot be read is DROPPED, not shown. One flaky lookup
    * therefore costs one vendor rather than blanking the marketplace, and a total
@@ -1066,54 +1108,112 @@ export class VendorService {
    * span attribute below is where that difference is a number rather than a
    * silence nobody can see.
    *
-   * Candidate rows are bounded by the requested page size and checked in
-   * parallel, preserving registration order regardless of lookup completion.
-   * After `entitlementOf`, `eligibilityFor` decides from fresh status and slot
-   * facts. A short page remains possible: refilling through more candidates
-   * would multiply stake calls without a whole-request cancellation contract.
+   * ── BOUNDED, NON-STARVING DISCOVERY (#4529)
    *
-   * ponytail: one stake read per candidate, at most the page size. Page size is
-   * owner-published — omit is not 20. The upgrade path when the directory gets
-   * real traffic is a BATCH entitlement read on svc-token — never a cached
-   * `is_listed`, which is the exact lie this method exists to avoid.
+   * Candidates are read in registration order by keyset, `limit - found` at a
+   * time, and each window is checked in parallel; order is registration order
+   * regardless of which lookup finishes first. Rounds continue until the page
+   * is full, the candidates run out, or `LISTED_CANDIDATE_FACTOR × limit`
+   * candidates have been checked. So a run of older ineligible vendors costs at
+   * most that many stake reads, and never hides the newer eligible vendors
+   * behind them: `nextCursor` names the last candidate CHECKED (shown or not),
+   * and the next page resumes after it. `nextCursor: null` is the only claim
+   * that the directory is exhausted; a short page with a cursor is incomplete,
+   * not the end.
+   *
+   * `signal` is the caller's request lifetime. It reaches every stake fetch,
+   * so an abandoned request ends its pending reads instead of finishing them,
+   * and no new round starts after it fires. Each fetch also carries the stake
+   * source's own timeout (`stake-source.ts`).
+   *
+   * After `entitlementOf`, `eligibilityFor` decides from fresh status and slot
+   * facts, so a suspension or release that lands mid-read is honoured.
+   *
+   * ponytail: at most `LISTED_CANDIDATE_FACTOR × limit` stake reads per page.
+   * The upgrade path when the directory gets real traffic is a BATCH
+   * entitlement read on svc-token — never a cached `is_listed`, which is the
+   * exact lie this method exists to avoid.
    */
-  async listedVendors(options: { limit?: number } = {}): Promise<PublicVendorProfile[]> {
-    const limit = assertListedVendorsListLimit(options.limit);
+  async listedVendors(options: { limit?: number; signal?: AbortSignal } = {}): Promise<PublicVendorProfile[]> {
+    return (await this.listedVendorsPage(options)).vendors;
+  }
 
-    /**
-     * Both cheap gates are the database's: approved, and holding at least one
-     * open slot. Only the survivors cost a network call, so the common case —
-     * most rows in this table are applications nobody has decided yet — reaches
-     * svc-token zero times. An open slot is not a listed vendor.
-     */
-    const rows = await this.sql<VendorRow[]>`
-      SELECT v.id, v.user_id, v.display_name, v.description, v.status, v.created_at, v.updated_at
-        FROM market.vendors v
-       WHERE v.status = 'approved'::market.vendor_status
-         AND EXISTS (SELECT 1 FROM market.vendor_slots s WHERE s.vendor_id = v.id AND s.released_at IS NULL)
-       ORDER BY v.created_at ASC, v.id ASC
-       LIMIT ${limit}
-    `;
+  /** One directory page plus where the next one resumes. See `listedVendors`. */
+  async listedVendorsPage(
+    options: { limit?: number; cursor?: string; signal?: AbortSignal } = {},
+  ): Promise<{ vendors: PublicVendorProfile[]; nextCursor: string | null }> {
+    const limit = assertListedVendorsListLimit(options.limit);
+    const { signal } = options;
+    const budget = limit * LISTED_CANDIDATE_FACTOR;
+
+    let after: { created_at: Date; id: string } | null = null;
+    if (options.cursor !== undefined) {
+      const [anchor] = await this.sql<Array<{ created_at: Date; id: string }>>`
+        SELECT created_at, id FROM market.vendors WHERE id = ${options.cursor}
+      `;
+      // A cursor this service never issued. Refuse rather than return an empty
+      // page that would read as "the directory ends here".
+      if (!anchor) throw new MarketError('No vendor directory position for that cursor.', 'market.vendor_not_found');
+      after = anchor;
+    }
 
     return withMarketSpan('market.listed', { op: 'listed' }, async (span) => {
+      const found: PublicVendorProfile[] = [];
+      let scanned = 0;
       let unreadable = 0;
-      const checked = await Promise.all(
-        rows.map(async (row) => {
-          const vendor = toVendor(row);
-          try {
-            const eligibility = await this.eligibilityFor(vendor);
-            return eligibility.listed ? toPublicProfile(vendor) : null;
-          } catch {
-            // Fail closed per vendor, with no further candidate lookups.
-            unreadable += 1;
-            return null;
-          }
-        }),
-      );
+      let exhausted = false;
 
-      span.setAttribute('intafaced.market.listed_candidates', rows.length);
+      while (found.length < limit && scanned < budget) {
+        signal?.throwIfAborted();
+        const want = Math.min(limit - found.length, budget - scanned);
+        /**
+         * Both cheap gates are the database's: approved, and holding at least
+         * one open slot. Only the survivors cost a network call. An open slot is
+         * not a listed vendor. `created_at` is compared in the database, not
+         * round-tripped through a JS Date, so microseconds never skip a row.
+         */
+        const rows: VendorRow[] = await this.sql<VendorRow[]>`
+          SELECT v.id, v.user_id, v.display_name, v.description, v.status, v.created_at, v.updated_at
+            FROM market.vendors v
+           WHERE v.status = 'approved'::market.vendor_status
+             AND EXISTS (SELECT 1 FROM market.vendor_slots s WHERE s.vendor_id = v.id AND s.released_at IS NULL)
+             ${
+               after
+                 ? this.sql`AND (v.created_at, v.id) > (SELECT a.created_at, a.id FROM market.vendors a WHERE a.id = ${after.id})`
+                 : this.sql``
+             }
+           ORDER BY v.created_at ASC, v.id ASC
+           LIMIT ${want}
+        `;
+        const checked = await Promise.all(
+          rows.map(async (row) => {
+            const vendor = toVendor(row);
+            try {
+              const eligibility = await this.eligibilityFor(vendor, signal);
+              return eligibility.listed ? toPublicProfile(vendor) : null;
+            } catch (err) {
+              // The caller went away: end the whole read, not just this vendor.
+              if (signal?.aborted) throw signal.reason ?? err;
+              // Fail closed per vendor.
+              unreadable += 1;
+              return null;
+            }
+          }),
+        );
+        signal?.throwIfAborted();
+        scanned += rows.length;
+        for (const profile of checked) if (profile) found.push(profile);
+        if (rows.length < want) {
+          exhausted = true;
+          break;
+        }
+        after = rows[rows.length - 1]!;
+      }
+
+      span.setAttribute('intafaced.market.listed_candidates', scanned);
       span.setAttribute('intafaced.market.listed_stake_unreadable', unreadable);
-      return checked.filter((profile): profile is PublicVendorProfile => profile !== null);
+      span.setAttribute('intafaced.market.listed_complete', exhausted);
+      return { vendors: found, nextCursor: exhausted || !after ? null : after.id };
     });
   }
 }

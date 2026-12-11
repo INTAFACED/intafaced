@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { DepthSnapshot } from '@intafaced/market-data';
-import { DEPTH_ENGINE_UNAVAILABLE, DepthHub, snapshotHasRestingDepth, type DepthSink } from './depth/hub.js';
+import { DepthHub, snapshotHasRestingDepth, type DepthSink } from './depth/hub.js';
 import { HttpDepthSource, type DepthSource } from './depth/source.js';
 import { DepthPoller } from './depth/poller.js';
 import {
@@ -412,10 +412,6 @@ describe('HttpDepthSource matching flags', () => {
     await expect(source.markets()).resolves.toEqual([MARKET]);
     expect(source.venueHalted()).toBe(true);
     expect(source.trading(MARKET)).toBe(DEPTH_VENUE_HALTED);
-  });
-
-  it('does not treat engine-down as a matching halt name', () => {
-    expect(DEPTH_ENGINE_UNAVAILABLE).not.toBe(DEPTH_MARKET_HALTED);
   });
 });
 

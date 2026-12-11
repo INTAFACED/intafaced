@@ -4,12 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionSpec } from './components';
 
-/**
- * The loan application (J-bank-09 #1 to #3): the product's limits with rate tiers not set, the bank's quote shown as it
- * came, each eligibility condition by name, the fee line or "not set", and a review that opens with the quoted figures.
- * A refused quote says why in words with its code as a reference, and an ineligible loan keeps its review button off.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -22,12 +16,14 @@ let asked: Array<[string, unknown, boolean]>;
 let reloaded: string[] = [];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
+  const useBankRead = (procedure: string, input: unknown, enabled = true) => {
+    asked.push([procedure, input, enabled]);
+    return { resource: (enabled && reads[procedure]) || { status: 'loading' }, reload: () => void reloaded.push(procedure) };
+  };
   return {
     ...real,
-    useBankRead: (procedure: string, input: unknown, enabled = true) => {
-      asked.push([procedure, input, enabled]);
-      return { resource: (enabled && reads[procedure]) || { status: 'loading' }, reload: () => void reloaded.push(procedure) };
-    },
+    useBankRead,
+    useBankRecord: (record: { path: string }, input: unknown, enabled = true) => useBankRead(record.path, input, enabled),
   };
 });
 import { LoanApply } from './LoanApply';
@@ -143,14 +139,13 @@ describe('LoanApply', () => {
     await act(async () => button('Review and open').click());
     expect(opened).toHaveLength(1);
     const spec = opened[0]!;
-    expect(spec.procedure).toBe('loans.open');
+    expect(spec.record?.path).toBe('loans.open');
     expect(spec.initial).toEqual({ principal: '1000', collateralAmount: '0.033333333333333334' });
     expect(spec.input({ principal: '1000', collateralAmount: '0.033333333333333334' }, 'req-1')).toEqual({
       loanId: 'req-1',
       productId: PRODUCT,
       principal: '1000',
       collateralAmount: '0.033333333333333334',
-      // The rate on the review: open refuses bank.loan_rate_changed if the product's rate moved since.
       expectedAprBps: 1000,
     });
   });
@@ -194,7 +189,8 @@ describe('LoanApply', () => {
     await mount();
     const policy = testId('loan-apply-eligibility')!.querySelector('[data-key="lending_policy"]')!;
     expect(policy.getAttribute('data-state')).toBe('unmet');
-    expect(policy.textContent).toContain('Reference: bank.loans_disabled');
+    expect(policy.getAttribute('data-code')).toBe('bank.loans_disabled');
+    expect(policy.textContent).not.toContain('bank.loans_disabled');
     await work('1000');
     expect(host.querySelector('[role="alert"][data-code="bank.loans_disabled"]')?.textContent).toContain('Lending is closed');
     expect(button('Review and open').disabled).toBe(true);

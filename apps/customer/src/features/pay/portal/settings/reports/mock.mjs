@@ -1,9 +1,7 @@
-// TEST DATA ONLY. Nothing here is a real report or figure.
 import { NOT_MINE, DAY, USER_ID, iso, ok, page, refuse } from '../../mock/shared.mjs';
 
 const KINDS = ['payments', 'settlements', 'payouts', 'refunds', 'ledger_statement', 'disputes', 'fees'];
 
-/** Report files. Answers the seven kinds, columns, generated-at and expire. */
 export function createReportsMock(ctx) {
   const { scenario, now, state } = ctx;
   const quiet = scenario === 'quiet' || scenario === 'new';
@@ -41,7 +39,7 @@ export function createReportsMock(ctx) {
             ctx.world.payments.filter((p) => Date.parse(p.createdAt) >= now - 30 * DAY).map((p) => p.createdAt.slice(0, 10)),
           ).size,
           sha256: 'cd'.repeat(32),
-          requestedBy: 'TEST-user-finance',
+          requestedBy: 'b1111111-1111-4111-8111-111111111111',
           asOf: iso(now - DAY),
           generatedAt: iso(now - DAY),
           expiresAt: iso(now + 6 * DAY),

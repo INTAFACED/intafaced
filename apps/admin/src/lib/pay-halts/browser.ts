@@ -1,9 +1,10 @@
 /** Browser hop for the pay halts desk. Same-origin BFF only; no credential is held here. */
 import type { PayHaltScope, PayHaltTarget } from '@intafaced/contracts';
 import { founderMutationHeaders } from '@/lib/founder-browser';
-import type { RefusalView } from '@/lib/desk/refusal-copy';
+import type { RefusalView } from '@/lib/refusal-copy';
 import type { Outcome } from './model';
 import type { PayHaltsRead } from './types';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export interface HaltRequest {
   readonly action: 'halt' | 'clear' | 'confirm_clear';
@@ -27,10 +28,6 @@ export type HaltReply =
 
 const OUTCOMES: readonly string[] = ['changed', 'noop', 'conflict', 'pending_confirmation'];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
 const UNKNOWN: HaltReply = {
   ok: false,
   refusal: {
@@ -43,7 +40,7 @@ const UNKNOWN: HaltReply = {
 };
 
 /** Strict: anything that is not exactly a known answer is "outcome unknown", never a success. */
-export function readHaltReply(raw: unknown): HaltReply {
+function readHaltReply(raw: unknown): HaltReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === false && isRecord(raw.refusal)) {
     const r = raw.refusal;

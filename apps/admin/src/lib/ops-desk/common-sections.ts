@@ -9,10 +9,10 @@ import type { DeskSpec } from './types';
  * A common section with no source is never hidden: it shows its blocker under the typed code `ops.desk_section_unwired`.
  */
 
-export const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
+const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
 export type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
 
-export const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
+const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   overview: 'Overview',
   items: 'Items',
   failures: 'Failures',
@@ -66,7 +66,7 @@ const EXPORTS: CommonFill = { kind: 'exports' };
 
 const killLink = (module: string, label: string): CommonLink => ({ href: `/#module=${module}`, label });
 
-export const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
+const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
   bank: {
     overview: wired('Whether svc-bank answers, and the bank ops jobs that run on Operator tools.', ['service']),
     items: wired('Earn pools, the loan book, cards, ramps, business transfers and one customer’s balances, each from svc-bank.', [
@@ -162,7 +162,7 @@ export interface ResolvedCommonSection {
 }
 
 /** Desk sections holding at least one list, which is what carries an "Export CSV". */
-export function exportableSections(desk: DeskSpec | null): string[] {
+function exportableSections(desk: DeskSpec | null): string[] {
   return desk ? desk.sections.filter((s) => s.reads.some((r) => r.shape === 'list')).map((s) => s.id) : [];
 }
 

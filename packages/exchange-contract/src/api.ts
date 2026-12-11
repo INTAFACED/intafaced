@@ -23,7 +23,6 @@ import type {
  * makes an off-the-shelf integration off-the-shelf.
  */
 export interface ExchangeApi {
-  // ── Public ─────────────────────────────────────────────────────────────────
   fetchMarkets(): Promise<Market[]>;
   fetchTicker(symbol: string): Promise<Ticker>;
   fetchTickers(symbols?: string[]): Promise<Record<string, Ticker>>;
@@ -33,7 +32,6 @@ export interface ExchangeApi {
   fetchFundingRate(symbol: string): Promise<FundingRate>;
   fetchTradingFees(): Promise<Record<string, TradingFee>>;
 
-  // ── Private ────────────────────────────────────────────────────────────────
   fetchBalance(): Promise<Balances>;
   createOrder(request: CreateOrderRequest): Promise<Order>;
   cancelOrder(id: string, symbol: string): Promise<Order>;

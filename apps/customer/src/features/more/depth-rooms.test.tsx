@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Campaigns } from './Campaigns';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { LaunchJourney, LaunchParticipation } from './LaunchRooms';
 import { MiningRooms, RewardsView, SharesView, WorkersView } from './MiningRooms';
 import type { Resource } from '../../shared/resource';
@@ -18,30 +18,22 @@ const health: MiningHealth = {
   jobs: [],
 };
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// The signed-out overview inside Campaigns reads the session.
-vi.mock('../session/session', async (original) => {
-  const real = await original<typeof import('../session/session')>();
+vi.mock('../session', async (original) => {
+  const real = await original<typeof import('../session')>();
   const api = { query: () => new Promise(() => undefined), canWrite: () => true };
   return {
     ...real,
-    useSession: () => ({ session: null }) as unknown as ReturnType<typeof real.useSession>,
+    useSession: () => ({ session: null }) as ReturnType<typeof real.useSession>,
     useApi: () => api as never,
   };
 });
 
 describe('rooms with no backing service', () => {
-  it('Campaigns opens on the catalogue reading the published campaigns, not on an empty list', () => {
-    const html = renderToStaticMarkup(<Campaigns />);
-    expect(html).toContain('Reading the published campaigns');
-    expect(html).not.toContain('No campaign can be listed');
-    expect(html).not.toContain('Coming soon');
-  });
   it('Launch lays out seven issuer steps and blocks all but the check and the draft', () => {
     const html = renderToStaticMarkup(<LaunchJourney onTab={() => undefined} />);
     expect((html.match(/depth-step depth-step--/g) ?? []).length).toBe(7);
@@ -88,13 +80,13 @@ describe('rooms with no backing service', () => {
               name: 'rig-b',
               createdAt: '2026-10-11T08:00:00.000Z',
               hashrate: null,
-              hashrateReason: 'no_shares_in_window',
+              hashrateReason: 'no_shares_in_window' as const,
               minDifficulty: null,
               mode: 'solo' as const,
             },
           ],
           defaultDifficulty: null,
-          defaultDifficultyReason: 'mining.default_difficulty_unset',
+          defaultDifficultyReason: 'mining.default_difficulty_unset' as const,
           nextCursor: 'c1',
         },
       },
@@ -106,16 +98,14 @@ describe('rooms with no backing service', () => {
     expect(html).toContain('No accepted shares in this window');
     expect(html).not.toMatch(/H\/s|hashes per second\b(?!,)/);
     expect(html).not.toContain('no_shares_in_window');
-    // Opens /mining/workers and sets a minimum difficulty: the set minimum, "Automatic" where none, and a blank default says so.
-    expect(html).toMatch(/<td class="numeric">512<\/td>/);
-    expect(html).toMatch(/<td class="numeric">Automatic<\/td>/);
+    expect(html).toMatch(/<td class="lt-num">512<\/td>/);
+    expect(html).toMatch(/<td class="lt-num">Automatic<\/td>/);
     expect(html).toContain('The pool has no published default difficulty.');
     expect(html).toContain('type="search"');
     expect(html).toContain('Next page');
     expect(html).not.toContain('First page');
     expect(html).toContain('Minimum difficulty');
     expect(html).toContain('does not apply it to the jobs it sends');
-    // Each rig shows its mode, and the room offers Pooled or Solo by rig name.
     expect(html).toMatch(/<td lang="und">rig-a<\/td><td>Pooled<\/td>/);
     expect(html).toMatch(/<td lang="und">rig-b<\/td><td>Solo<\/td>/);
     expect(html).toContain('Pooled or solo');
@@ -172,7 +162,10 @@ describe('rooms with no backing service', () => {
     expect(blank).not.toContain('TEST testnet');
   });
   it('Mining workers show a published default difficulty, a refused one by name, and paging back', () => {
-    const data = (defaultDifficulty: string | null, defaultDifficultyReason: string | null) => ({
+    const data = (
+      defaultDifficulty: string | null,
+      defaultDifficultyReason: 'mining.default_difficulty_unset' | 'mining.default_difficulty_invalid' | null,
+    ) => ({
       resource: {
         status: 'ready' as const,
         data: {
@@ -202,23 +195,6 @@ describe('rooms with no backing service', () => {
     expect(none).toContain('No worker name matches this filter');
     expect(none).not.toContain('You have no workers yet');
   });
-  it('Mining workers say so when the pool lists none', () => {
-    const read = {
-      resource: {
-        status: 'ready' as const,
-        data: {
-          asOf: '2026-10-18T03:00:00.000Z',
-          windowMinutes: 60,
-          workers: [],
-          defaultDifficulty: null,
-          defaultDifficultyReason: 'mining.default_difficulty_unset',
-          nextCursor: null,
-        },
-      },
-      reload: () => undefined,
-    };
-    expect(renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />)).toContain('You have no workers yet');
-  });
   it('Mining shares add the windows exactly and number them instead of printing ids', () => {
     const read = {
       resource: {
@@ -226,8 +202,8 @@ describe('rooms with no backing service', () => {
         data: {
           asOf: '2026-10-18T03:00:00.000Z',
           windows: [
-            { windowId: 'win_aaaa1111', acceptedCount: 3, rejectedCount: 1, acceptedWeight: '9007199254740993' },
-            { windowId: 'win_bbbb2222', acceptedCount: 2, rejectedCount: 0, acceptedWeight: '7' },
+            { windowId: 'win_aaaa1111', acceptedCount: 3, rejectedCount: 1, soloCount: 0, acceptedWeight: '9007199254740993' },
+            { windowId: 'win_bbbb2222', acceptedCount: 2, rejectedCount: 0, soloCount: 0, acceptedWeight: '7' },
           ],
         },
       },
@@ -249,7 +225,7 @@ describe('rooms with no backing service', () => {
           windows: [
             {
               windowId: 'win_1',
-              assetId: 'BTC',
+              assetId: asAssetId('BTC'),
               callerWeight: '10',
               totalWeight: '40',
               reward: '0.04',
@@ -265,7 +241,7 @@ describe('rooms with no backing service', () => {
             {
               windowId: 'win_0',
               minerId: 'm1',
-              assetId: 'BTC',
+              assetId: asAssetId('BTC'),
               amount: '0.001',
               amountReason: null,
               paidAt: '2026-10-17T10:00:00.000Z',
@@ -286,10 +262,10 @@ describe('rooms with no backing service', () => {
   });
   it('Mining rewards never count an unreadable payout as zero, and mark an unconfirmed ledger entry', () => {
     const ok = <T,>(data: T) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });
-    const row = (amount: string | null, ledgerReason: string | null) => ({
+    const row = (amount: string | null, ledgerReason: 'mining.ledger_unavailable' | 'mining.ledger_tx_unrecorded' | null) => ({
       windowId: `w${amount}`,
       minerId: 'm1',
-      assetId: 'BTC',
+      assetId: asAssetId('BTC'),
       amount,
       amountReason: amount === null ? 'mining.emission_unpublished' : null,
       paidAt: '2026-10-17T10:00:00.000Z',

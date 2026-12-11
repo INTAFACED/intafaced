@@ -8,7 +8,6 @@ export type DatePreset = '' | 'today' | '7d' | '30d' | 'custom';
 const DAY = 86_400_000;
 const startOfUtcDay = (ms: number) => new Date(Math.floor(ms / DAY) * DAY).toISOString();
 
-/** The window a date choice means, as ISO bounds. `to` is exclusive; an open end is left out so the server applies none. */
 export function dateRange(
   preset: DatePreset,
   now: number,
@@ -25,7 +24,6 @@ export function dateRange(
   return {};
 }
 
-/** All filter state lives in the address, so a filtered view can be shared and survives a reload. */
 export function useListFilters() {
   const [search, setSearch] = useUrlParam('q');
   const [status, setStatus] = useUrlParam('status');
@@ -37,16 +35,11 @@ export function useListFilters() {
 }
 export type ListFilters = ReturnType<typeof useListFilters>;
 
-/** The honest count: "N results" only when the server gave a total, otherwise "Newest N" (with "· Load more" while another page exists). */
 export function countText(t: ReturnType<typeof uiCopy.useCopy>['t'], shown: number, hasMore: boolean, total?: number | null): string {
   if (typeof total === 'number') return t('resultsExact', { n: total });
   return hasMore ? t('newestMore', { n: shown }) : t('newestShown', { n: shown });
 }
 
-/**
- * One slim row: Search, Status, Date (Today, 7d, 30d, custom), Asset and More filters. A filter is shown only when
- * the page passes the options for it, so a list never offers a control its service cannot apply.
- */
 export function FilterRow({
   filters,
   statuses,
@@ -62,7 +55,6 @@ export function FilterRow({
   statuses?: ReadonlyArray<readonly [value: string, label: string]>;
   assets?: readonly string[];
   more?: ReactNode;
-  /** One line under Search saying what it matches, when it matches less than a person would guess. */
   searchHint?: string;
   shown?: number;
   hasMore?: boolean;
@@ -118,20 +110,20 @@ export function FilterRow({
       )}
       {more && (
         <div>
-          <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button type="button" className="lt-link" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t('moreFilters')}
           </button>
           {open && <div className="pp-filter-row">{more}</div>}
         </div>
       )}
-      <p className="muted pp-count" role="status">
+      <p className="lt-muted" role="status">
         {shown !== undefined ? countText(t, shown, Boolean(hasMore), total) : ''}
         {active && (
           <>
             {' '}
             <button
               type="button"
-              className="text-link"
+              className="lt-link"
               onClick={() => {
                 filters.setSearch('');
                 filters.setStatus('');

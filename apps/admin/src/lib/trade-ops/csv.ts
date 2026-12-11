@@ -18,14 +18,14 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 const FORMULA_START = /^[=+\-@\t\r]/;
 
 /** The text of one cell, after the injection guard and before quoting. */
-export function neutraliseCell(value: string | null | undefined): string {
+function neutraliseCell(value: string | null | undefined): string {
   if (value === null || value === undefined) return '';
   if (DECIMAL.test(value)) return value;
   return FORMULA_START.test(value) ? `'${value}` : value;
 }
 
 /** One cell as it appears in the file: guarded, then quoted when RFC 4180 needs it. */
-export function csvCell(value: string | null | undefined): string {
+function csvCell(value: string | null | undefined): string {
   const text = neutraliseCell(value);
   return /[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
@@ -55,9 +55,7 @@ export function exportFilename(scope: string, asOfIso: string): string {
   return `intafaced-${safeScope(scope)}-${stamp}.csv`;
 }
 
-// ── Datasets the desk can really export ─────────────────────────────────────
-
-export const EXPORT_DATASETS = ['open_orders', 'kill_switch_audit', 'restriction_history'] as const;
+export const EXPORT_DATASETS = ['open_orders', 'kill_switch_audit', 'restriction_history', 'chart_controls_audit'] as const;
 export type ExportDataset = (typeof EXPORT_DATASETS)[number];
 
 export const ORDER_COLUMNS = [
@@ -94,6 +92,7 @@ export const DATASET_LABEL: Record<ExportDataset, string> = {
   open_orders: 'Open orders (all accounts)',
   kill_switch_audit: 'Kill-switch audit',
   restriction_history: 'Restriction history for one user',
+  chart_controls_audit: 'Chart controls audit',
 };
 
 /** Open orders as export rows. Seeded rows are dropped unless asked for. */

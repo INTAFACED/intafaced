@@ -1,74 +1,26 @@
 import { useMemo, useState } from 'react';
 import { z } from 'zod';
-import { useApi } from '../session/session';
+import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Field, Panel } from '../../shared/ui';
+import { Button, Select, Text } from '@intafaced/ui/lit';
+import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
-import { useVenueMode } from '../trade/use-venue-mode';
-import { preparedAnswerSchema, venueOrderSchema, walletTypedData } from '../trade/venue-api';
-import { VenueFrame, WalletBar, useOwner } from '../trade/venue/VenueKit';
-import { useWallet } from '../protocol/wallet/WalletProvider';
-import { Select } from './common';
+import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
+import { useWallet } from '../protocol';
 import { agentAllowanceCopy } from './agent-allowance-copy';
-import { ownAgentAccessSchema, ownAgentOrderDraftSchema, type OwnAgent, type OwnAgentOrderDraft } from '@intafaced/contracts/agents-own';
+import { type OwnAgent, type OwnAgentOrderDraft } from '@intafaced/contracts/agents-own';
+import { AGENTS_OWN_ACCESS_GET, AGENTS_OWN_TRADE_DRAFT } from '@intafaced/contracts/agents-own-procedures';
+import {
+  allowanceSchema,
+  allowancesSchema,
+  previewSchema,
+  orderSchema,
+  ordersSchema,
+} from '@intafaced/contracts/customer-more-agentallowance';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Allowance page (AG-spend-03, RC-agents-06; J-agents-08 #3 to #7). The person gives the agent an
- * allowance on the one sub-account they gave it access to, and their wallet signs the venue's agent permission for it;
- * they ask the agent for an order in their own words, see the venue's preview, and approve it; they revoke it, and the
- * wallet signs the venue's revoke. Every decision shown is a service's own (svc-trade's allowance and the venue's record,
- * svc-agents' draft and rules); the page never works one out, and nothing is sent until the person approves.
- */
-
-const iso = z.string().datetime({ offset: true });
-const nextSchema = z.object({
-  actionKey: z.string(),
-  step: z.enum(['approve_agent', 'revoke_agent']),
-  prepared: preparedAnswerSchema.shape.prepared,
-  signed: z.boolean(),
-});
-const allowanceSchema = z.object({
-  allowanceId: z.string(),
-  status: z.enum(['signing', 'active', 'ended', 'revoked', 'abandoned']),
-  subAccount: z.string(),
-  asset: z.string(),
-  amount: decimalSchema,
-  left: decimalSchema,
-  period: z.enum(['day', 'week', 'month']),
-  endsAt: iso,
-  agentAddress: z.string(),
-  permissionOnVenue: z.boolean(),
-  next: nextSchema.nullable(),
-  test: z.boolean(),
-});
 type Allowance = z.infer<typeof allowanceSchema>;
-const allowancesSchema = z.object({ allowances: z.array(allowanceSchema) });
-const previewSchema = z.object({
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  type: z.enum(['market', 'limit']),
-  size: decimalSchema,
-  price: decimalSchema,
-  notional: decimalSchema,
-  asset: z.string(),
-  fee: z.object({ asset: z.string(), amount: decimalSchema }).nullable(),
-  left: decimalSchema,
-  test: z.boolean(),
-});
 type Preview = z.infer<typeof previewSchema>;
-const orderSchema = z.object({
-  orderId: z.string(),
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  size: decimalSchema,
-  price: decimalSchema,
-  signedBy: z.string(),
-  subAccount: z.string(),
-  state: z.enum(['accepted', 'refused', 'unknown', 'unsent']),
-  order: venueOrderSchema.nullable(),
-});
-const ordersSchema = z.object({ orders: z.array(orderSchema) });
 
 const KNOWN = new Set([
   'agents.allowance_amount_unset',
@@ -113,15 +65,15 @@ export function AllowancePage({ agent }: { agent: OwnAgent }) {
   const mode = useVenueMode();
   return (
     <Panel title={t('title')} role="region" aria-label={t('title')}>
-      <p className="muted">{t('intro')}</p>
+      <p className="lt-muted">{t('intro')}</p>
       {mode.mode === 'on' ? (
         <VenueFrame mode={mode}>
           <AllowanceDesk agent={agent} />
         </VenueFrame>
       ) : mode.mode === 'checking' ? (
-        <p className="muted">{t('checking')}</p>
+        <p className="lt-muted">{t('checking')}</p>
       ) : (
-        <p className="muted">{t('venueOff')}</p>
+        <p className="lt-muted">{t('venueOff')}</p>
       )}
     </Panel>
   );
@@ -133,10 +85,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   const wallet = useWallet();
   const owner = useOwner();
   const base = `/venue/own-agents/${encodeURIComponent(agent.id)}`;
-  const access = useResource(
-    (signal) => api.query('agents', 'own.access.get', { id: agent.id }, ownAgentAccessSchema, { signal }),
-    `own-access:${agent.id}`,
-  );
+  const access = useResource((signal) => api.call(AGENTS_OWN_ACCESS_GET, { id: agent.id }, { signal }), `own-access:${agent.id}`);
   const loaded = useResource((signal) => api.rest(`${base}/allowances`, allowancesSchema, { signal }), `own-allowances:${agent.id}`);
   const [allowances, setAllowances] = useState<Allowance[] | null>(null);
   const shown = allowances ?? (loaded.resource.status === 'ready' ? loaded.resource.data.allowances : null);
@@ -146,8 +95,12 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const grants = access.resource.status === 'ready' ? access.resource.data.grants : null;
-  // The allowance is on the sub-account the person gave the agent access to (J-agents-08 #2).
   const granted = grants?.find((g) => owner && g.owner.toLowerCase() === owner) ?? null;
+
+  async function readAgain(): Promise<void> {
+    const again = await api.rest(`${base}/allowances`, allowancesSchema);
+    if (again.ok) setAllowances(again.data.allowances);
+  }
 
   const replace = (a: Allowance) =>
     setAllowances((current) => {
@@ -155,7 +108,6 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       return [a, ...list.filter((x) => x.allowanceId !== a.allowanceId)];
     });
 
-  /** The wallet signs what the allowance asks next, and the signature is sent once; a rejection grants or revokes nothing. */
   async function signNext(a: Allowance): Promise<void> {
     let current = a;
     for (let i = 0; current.next && i < 3 && owner; i += 1) {
@@ -214,9 +166,9 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
     <>
       <WalletBar />
       {!owner ? (
-        <p className="muted">{t('connectFirst')}</p>
+        <p className="lt-muted">{t('connectFirst')}</p>
       ) : grants && !granted ? (
-        <p className="muted">{t('noAccess')}</p>
+        <p className="lt-muted">{t('noAccess')}</p>
       ) : granted ? (
         <form
           aria-label={t('formTitle')}
@@ -225,7 +177,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
             void grant();
           }}
         >
-          <p className="muted">{t('onSubAccount', { name: granted.name })}</p>
+          <p className="lt-muted">{t('onSubAccount', { name: granted.name })}</p>
           <Field
             label={t('amount')}
             hint={t('amountHint')}
@@ -240,7 +192,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
             onChange={(value) => setPeriod(value as typeof period)}
             options={(['day', 'week', 'month'] as const).map((value) => ({ value, label: t(`period_${value}`) }))}
           />
-          <Button type="submit" disabled={busy}>
+          <Button tone="primary" type="submit" disabled={busy}>
             {t('grant')}
           </Button>
           {refused ? <Refused refusal={refused} /> : null}
@@ -256,15 +208,16 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
               <td data-testid="allowance-expiry">
-                {t('ends')} <time dateTime={a.endsAt}>{new Date(a.endsAt).toLocaleString()}</time>
+                {t('ends')} <time dateTime={a.endsAt}>{localeDateTime(new Date(a.endsAt))}</time>
               </td>
               <td data-testid="allowance-status">
                 {t(`status_${a.status}`)}
+                {a.status === 'revoked' && !a.agentKeyHeld ? ` · ${t('agentKeyDropped')}` : ''}
                 {a.status === 'revoked' && a.permissionOnVenue ? ` · ${t('revokeOnVenuePending')}` : ''}
               </td>
               <td>
                 {a.status === 'active' || (a.status === 'revoked' && a.next) ? (
-                  <Button type="button" disabled={busy} onClick={() => void revoke(a)}>
+                  <Button tone="primary" type="button" disabled={busy} onClick={() => void revoke(a)}>
                     {a.status === 'active' ? t('revoke') : t('signRevoke')}
                   </Button>
                 ) : null}
@@ -273,15 +226,14 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
           ))}
         </DataTable>
       ) : shown ? (
-        <p className="muted">{t('none')}</p>
+        <p className="lt-muted">{t('none')}</p>
       ) : null}
-      <AskAgent agent={agent} base={base} />
+      <AskAgent agent={agent} base={base} onOrdered={readAgain} />
     </>
   );
 }
 
-/** The person asks the agent for an order (#3 #5), sees the venue's preview, and approves it (#6). */
-function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
+function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; onOrdered: () => Promise<void> }) {
   const api = useApi();
   const { t } = agentAllowanceCopy.useCopy();
   const [ask, setAsk] = useState('');
@@ -307,11 +259,10 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
     setPlaced(null);
     setDraft(null);
     try {
-      const drafted = await api.mutate('agents', 'own.trade.draft', { id: agent.id, ask }, ownAgentOrderDraftSchema);
+      const drafted = await api.call(AGENTS_OWN_TRADE_DRAFT, { id: agent.id, ask });
       if (!drafted.ok) return setRefused(refusalOf(drafted));
       const preview = await api.rest(`${base}/orders/preview`, previewSchema, { method: 'POST', body: body(drafted.data) });
       if (!preview.ok) return setRefused(refusalOf(preview));
-      // The order's id is chosen once, here: an approval sent again is the same order, never a second one.
       setDraft({ order: drafted.data, preview: preview.data, orderId: crypto.randomUUID() });
     } finally {
       setBusy(false);
@@ -328,6 +279,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       setPlaced(res.data.state === 'accepted' ? t('placed') : t('placedUnknown'));
       setDraft(null);
       orders.reload();
+      await onOrdered();
     } finally {
       setBusy(false);
     }
@@ -337,7 +289,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
   const listed = orders.resource.status === 'ready' ? orders.resource.data.orders : [];
   return (
     <section role="region" aria-label={t('askTitle')}>
-      <h3>{t('askTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('askTitle')}
+      </Text>
       <form
         aria-label={t('askTitle')}
         onSubmit={(event) => {
@@ -346,7 +300,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
         }}
       >
         <Field label={t('ask')} hint={t('askHint')} value={ask} disabled={busy} onChange={(event) => setAsk(event.target.value)} />
-        <Button type="submit" disabled={busy || ask.trim() === ''}>
+        <Button tone="primary" type="submit" disabled={busy || ask.trim() === ''}>
           {t('run')}
         </Button>
       </form>
@@ -354,10 +308,10 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       {placed ? <p role="status">{placed}</p> : null}
       {p ? (
         <section role="region" aria-label={t('previewTitle')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('previewTitle')} {p.test ? 'TEST' : ''}
-          </h4>
-          <dl className="protocol-facts">
+          </Text>
+          <dl className="lt-kv">
             <div>
               <dt>{t('side')}</dt>
               <dd>{t(`side_${p.side}`)}</dd>
@@ -372,25 +326,25 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
             </div>
             <div>
               <dt>{t('size')}</dt>
-              <dd className="numeric">{p.size}</dd>
+              <dd className="lt-num">{p.size}</dd>
             </div>
             <div>
               <dt>{t(p.type === 'market' ? 'worstPrice' : 'price')}</dt>
-              <dd className="numeric">
+              <dd className="lt-num">
                 {p.price} {p.asset}
               </dd>
             </div>
             <div>
               <dt>{t('fee')}</dt>
-              <dd className="numeric">{p.fee ? `${p.fee.amount} ${p.fee.asset}` : t('feeUnknown')}</dd>
+              <dd className="lt-num">{p.fee ? `${p.fee.amount} ${p.fee.asset}` : t('feeUnknown')}</dd>
             </div>
             <div>
               <dt>{t('draws')}</dt>
-              <dd className="numeric">{t('drawsOf', { notional: p.notional, left: p.left, asset: p.asset })}</dd>
+              <dd className="lt-num">{t('drawsOf', { notional: p.notional, left: p.left, asset: p.asset })}</dd>
             </div>
           </dl>
-          <p className="muted">{t('nothingSent')}</p>
-          <Button type="button" disabled={busy} onClick={() => void approve()}>
+          <p className="lt-muted">{t('nothingSent')}</p>
+          <Button tone="primary" type="button" disabled={busy} onClick={() => void approve()}>
             {t('approve')}
           </Button>
         </section>
@@ -401,13 +355,13 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
             <tr key={o.orderId}>
               <td>{o.symbol}</td>
               <td>{t(`side_${o.side}`)}</td>
-              <td className="numeric">{o.size}</td>
-              <td className="numeric">{o.price}</td>
+              <td className="lt-num">{o.size}</td>
+              <td className="lt-num">{o.price}</td>
               <td data-testid="agent-order-state">
                 {t(`state_${o.state}`)}
                 {o.order ? ` · ${o.order.status}` : ''}
               </td>
-              <td className="numeric" data-testid="agent-order-signer">
+              <td className="lt-num" data-testid="agent-order-signer">
                 {o.signedBy}
               </td>
             </tr>

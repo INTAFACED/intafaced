@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
 import { SubscriptionService } from './subscription-service.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /** M-bill-01 collection method against a real Postgres. */
 
@@ -20,7 +21,7 @@ const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const c = await new PostgreSqlContainer('postgres:16-alpine')
+  const c = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_collection_method_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -49,7 +50,7 @@ describe('M-bill-01 setCollectionMethod (Postgres)', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantId = (await pay.createMerchant({ userId: 'owner-collection', pricing: { feeBps: 0 } })).id;
     subs = new SubscriptionService(
       sql,

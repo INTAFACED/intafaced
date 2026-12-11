@@ -11,26 +11,16 @@ import {
   type DisputeState,
   type DisputeSummary,
 } from '@/lib/card-disputes/model';
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
 import { DisputeActions } from './actions';
 import '../desk.css';
+import { PartFailed } from '../part-failed';
 
 /**
  * The card disputes desk (J-bank-27). Every part is svc-bank's own answer; a part that failed says why and shows no rows, so
  * a down service never reads as an empty queue. A provisional credit is the card partner's money, shown with the partner's
  * reference; who bears a fraud loss is the partner's terms or "not known", never assumed.
  */
-
-function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
-  return (
-    <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
-      <strong>{part.forbidden ? 'Access refused' : 'This part could not be read'}</strong>
-      <p>{part.message}</p>
-      {part.code && <p className="dk-muted">Code: {part.code}</p>}
-      <p className="dk-muted">Nothing is shown here rather than a guess.</p>
-    </div>
-  );
-}
 
 const TestMark = ({ test }: { test: boolean }) => (test ? <span className="dk-badge">TEST</span> : null);
 
@@ -77,7 +67,7 @@ export function DisputeQueue({
         </div>
       )}
       {queue.kind === 'failed' ? (
-        <Failed part={queue} testId="dispute-queue-failed" />
+        <PartFailed part={queue} testId="dispute-queue-failed" />
       ) : rows.length === 0 ? (
         <p className="dk-muted" data-testid="dispute-queue-empty">
           svc-bank reports no dispute{state ? ` in the state ${STATE_LABEL[state]}` : ''}.
@@ -133,7 +123,7 @@ export function DisputeCaseView({ asOf, dispute }: { asOf: string; dispute: Part
       <p>
         <Link href="/bank-ops/cards/disputes">Card disputes</Link>
       </p>
-      {dispute.kind === 'failed' ? <Failed part={dispute} testId="dispute-case-failed" /> : <CaseBody d={dispute.data} asOf={asOf} />}
+      {dispute.kind === 'failed' ? <PartFailed part={dispute} testId="dispute-case-failed" /> : <CaseBody d={dispute.data} asOf={asOf} />}
     </div>
   );
 }
@@ -170,6 +160,9 @@ function CaseBody({ d, asOf }: { d: DisputeCase; asOf: string }) {
           <>
             <Fact label="Decision" testId="dispute-outcome">
               {OUTCOME_LABEL[d.decision.outcome]}
+            </Fact>
+            <Fact label="Reason" testId="dispute-decision-reason">
+              {d.decision.reason ?? 'None recorded'}
             </Fact>
             <Fact label="Who bears the fraud loss" testId="dispute-loss">
               {lossWords(d.decision)}

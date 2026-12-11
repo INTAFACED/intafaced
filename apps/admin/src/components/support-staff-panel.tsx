@@ -24,7 +24,7 @@ import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
 export type StaffStep = 'availability' | 'routing';
 
-export const CAPACITY_NOT_SET = 'Capacity not set: never assigned automatically';
+const CAPACITY_NOT_SET = 'Capacity not set: never assigned automatically';
 
 const TONE: Record<Availability, 'live' | 'warn' | 'neutral'> = { online: 'live', busy: 'warn', offline: 'neutral' };
 
@@ -41,14 +41,14 @@ export interface StaffForm {
   readonly skills: string;
 }
 
-export const emptyStaffForm: StaffForm = { target: '', availability: 'online', reason: '', routingTarget: '', capacity: '', skills: '' };
+const emptyStaffForm: StaffForm = { target: '', availability: 'online', reason: '', routingTarget: '', capacity: '', skills: '' };
 
 /** A person's routing as svc-support lists it. Someone it does not list has a blank capacity and no skills. */
-export function routingOf(rows: readonly StaffRoutingRow[], userId: string): StaffRoutingRow {
+function routingOf(rows: readonly StaffRoutingRow[], userId: string): StaffRoutingRow {
   return rows.find((r) => r.userId === userId) ?? { userId, capacity: null, skills: [] };
 }
 
-export interface StaffPanelViewProps {
+interface StaffPanelViewProps {
   readonly view: SupportStaffView | null;
   readonly loading: boolean;
   readonly form: StaffForm;
@@ -61,7 +61,7 @@ export interface StaffPanelViewProps {
   readonly onRefresh: () => void;
 }
 
-export function StaffPanelView(p: StaffPanelViewProps) {
+function StaffPanelView(p: StaffPanelViewProps) {
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const meId = p.view?.meId ?? '';
   const me = roster?.find((m) => m.userId === meId) ?? null;

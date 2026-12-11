@@ -34,6 +34,7 @@ export const OPERATOR_TRAFFIC_TABLES: Readonly<Record<string, string>> = {
   webauthn_challenges: 'passkey ceremony challenges',
   social_flows: 'social sign-in ceremonies in progress',
   mail_outbox: 'mail waiting to be sent, such as sign-in codes and new-device notices',
+  mail_source_attempts: 'per-source sliding-window counters for mail-sending doors',
 };
 
 /**

@@ -189,6 +189,38 @@ describe('bulk priority', () => {
   });
 });
 
+describe('a refused request in a replayed batch (#10357)', () => {
+  it('answers the same typed refusal on replay, never support.idempotency_conflict', async () => {
+    const { support, lead, make } = await desk();
+    const [a, b] = [await make(1), await make(2)] as [string, string];
+    await support.setStatus({ operatorId: LEAD, ticketId: b, status: 'closed' });
+    const input: SupportBulkInput = { batchKey: 'batch-prio-replay', ticketIds: [a, b], change: { kind: 'priority', priority: 'high' } };
+    const first = await lead.bulkUpdate(input);
+    expect(first.results).toEqual([
+      { ticketId: a, outcome: 'changed', code: null },
+      { ticketId: b, outcome: 'refused', code: 'support.ticket_closed' },
+    ]);
+    const replay = await lead.bulkUpdate(input);
+    expect(replay.results).toEqual(first.results);
+  });
+
+  it('judges a refused assignment afresh on retry with the same key', async () => {
+    const { support, make } = await desk();
+    const a = await make(1);
+    const NEWCOMER = '77777777-7777-4777-8777-777777777777';
+    // The assignee is not staff yet: refused, and the key is left free.
+    await expect(
+      support.assignTo({ operatorId: LEAD, assigneeId: NEWCOMER, ticketId: a, idempotencyKey: 'assign-retry-1' }),
+    ).rejects.toMatchObject({ code: 'support.not_staff' });
+    await expect(
+      support.assignTo({ operatorId: LEAD, assigneeId: NEWCOMER, ticketId: a, idempotencyKey: 'assign-retry-1' }),
+    ).rejects.toMatchObject({ code: 'support.not_staff' });
+    await support.appointStaff({ actorId: LEAD, userId: NEWCOMER, role: 'agent', idempotencyKey: 'appoint-newcomer-1' });
+    const assigned = await support.assignTo({ operatorId: LEAD, assigneeId: NEWCOMER, ticketId: a, idempotencyKey: 'assign-retry-1' });
+    expect(assigned.assigneeId).toBe(NEWCOMER);
+  });
+});
+
 describe('the batch cap', () => {
   it('is blank until the owner sets it: the policy says so and a batch refuses, touching nothing', async () => {
     const { support, lead, make } = await desk(null);

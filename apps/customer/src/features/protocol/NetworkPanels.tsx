@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { canAddToWallet, NETWORK_PARAMS_UNSET, routerIsSunset, type NetworkEntry } from '@intafaced/contracts/protocol-networks';
-import { useApi } from '../session/session';
+import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
+import { useDiscoveredWallets } from '../../shared/wallet-discovery';
 import type { ApiResult } from '../../shared/api';
-import { Button, DataTable, EmptyState, Failure, Loading, Panel } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DataTable, EmptyState, Failure, Loading, Panel } from './volt/parts';
 import { createProtocolApi, type Deployments, type ProtocolApi } from './api';
 import { protocolCopy as copy } from './copy';
-import { ContractLookup } from './contracts/ContractPage';
-import { discoverWallets, toHexChainId, type DiscoveredWallet } from './wallet/eip1193';
+import { ContractLookup } from './contracts/ContractLookup';
+import { toHexChainId } from './wallet/eip1193';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
-/** Only an https address is ever rendered as a link; anything else is shown as plain text. */
 const isHttps = (url: string) => url.startsWith('https://');
 function ExternalLink({ url, label }: { url: string; label: string }) {
   return isHttps(url) ? (
@@ -23,7 +24,6 @@ function ExternalLink({ url, label }: { url: string; label: string }) {
   );
 }
 
-/** The configured chain as the room knows it: still being read, not readable, or known. Never guessed from a null. */
 export type ChainRef =
   | { status: 'loading' }
   | { status: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }>; reload: () => void }
@@ -43,8 +43,7 @@ function usePublishedApi(): ProtocolApi {
   return useMemo(() => createProtocolApi(transport), [transport]);
 }
 
-/** The EIP-3085 request a wallet needs to add this network. Only built from published fields. */
-export function addChainParams(network: NetworkEntry) {
+function addChainParams(network: NetworkEntry) {
   if (!canAddToWallet(network)) return null;
   return {
     chainId: toHexChainId(network.chainId),
@@ -55,22 +54,16 @@ export function addChainParams(network: NetworkEntry) {
   };
 }
 
-function useWallets(): DiscoveredWallet[] {
-  const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
-  useEffect(() => discoverWallets(window, setWallets), []);
-  return wallets;
-}
-
 function NoneListed({ t, list }: { t: Translate; list: 'gas' | 'faucets' | 'ecosystem' }) {
   return (
-    <p className="muted" data-list={list}>
+    <p className="lt-hint" data-list={list}>
       {t('noneListed')}
     </p>
   );
 }
 
 function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
-  const wallets = useWallets();
+  const { wallets } = useDiscoveredWallets();
   const [state, setState] = useState<'idle' | 'added' | 'declined' | 'failed'>('idle');
   const params = addChainParams(network);
   const provider = wallets[0]?.provider;
@@ -86,7 +79,7 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
   };
   return (
     <>
-      <dl className="protocol-facts">
+      <dl className="lt-kv">
         {(
           [
             [t('netName'), network.name ?? t('notPublished')],
@@ -102,7 +95,7 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
         ).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd className="numeric">{value}</dd>
+            <dd className="lt-mono">{value}</dd>
           </div>
         ))}
         <div>
@@ -113,7 +106,7 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
         </div>
       </dl>
       <Button
-        variant="secondary"
+        tone="secondary"
         disabled={disabledReason !== null}
         aria-disabled={disabledReason !== null}
         title={disabledReason ?? undefined}
@@ -122,20 +115,20 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
         {t('addToWallet')}
       </Button>
       {disabledReason && (
-        <p className="protocol-actions__reason" role="note">
+        <p className="lt-hint" role="note">
           {t('blockedBy', { reason: disabledReason })}
         </p>
       )}
       {state !== 'idle' && (
-        <p role="status" className="muted">
+        <p role="status" className="lt-hint">
           {t(state === 'added' ? 'addToWalletDone' : state === 'declined' ? 'addToWalletDeclined' : 'addToWalletFailed')}
         </p>
       )}
       <h3>{t('gasTitle')}</h3>
-      <p className="muted">{t('gasNote')}</p>
+      <p className="lt-hint">{t('gasNote')}</p>
       <NoneListed t={t} list="gas" />
       <h3>{t('faucetsTitle')}</h3>
-      <p className="muted">{t('faucetsNote')}</p>
+      <p className="lt-hint">{t('faucetsNote')}</p>
       {network.faucets ? (
         <ul>
           {network.faucets.map((entry) => (
@@ -163,7 +156,6 @@ function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
   );
 }
 
-/** The Network card on the /chain Status tab: the owner-published entry for the configured chain, nothing filled in. */
 export function NetworkPanel({ chain, t }: { chain: ChainRef; t: Translate }) {
   const api = usePublishedApi();
   const { resource, reload } = useResource((signal) => api.networksList(signal), 'protocol-room:networks');
@@ -211,7 +203,7 @@ function ContractsTable({ chainId, t }: { chainId: number; t: Translate }) {
               <a href={`/protocol/contracts/${contract.address}`}>{contract.name}</a>
             </td>
             <td>{contract.suite}</td>
-            <td className="numeric">
+            <td className="lt-mono">
               {contract.explorerUrl ? <ExternalLink url={contract.explorerUrl} label={contract.address} /> : contract.address}
             </td>
             <td>{contract.verified ? t('yes') : t('no')}</td>
@@ -222,11 +214,10 @@ function ContractsTable({ chainId, t }: { chainId: number; t: Translate }) {
   );
 }
 
-/** The Deployed contracts table for the configured chain, read from the service. There is no built-in copy to fall back on. */
 export function ContractsPanel({ chain, t }: { chain: ChainRef; t: Translate }) {
   return (
     <Panel title={t('contractsTitle')}>
-      <p className="muted">{t('contractsNote')}</p>
+      <p className="lt-hint">{t('contractsNote')}</p>
       <ContractLookup />
       {chain.status === 'ready' ? <ContractsTable chainId={chain.chainId} t={t} /> : <ChainPending chain={chain} t={t} />}
     </Panel>
@@ -235,10 +226,6 @@ export function ContractsPanel({ chain, t }: { chain: ChainRef; t: Translate }) 
 
 type SupportedRow = { chainId: number; name: string | null; deployments: Deployments | 'unrecorded' | 'unreadable' };
 
-/**
- * The fast-confirmation cell. The service probes only the configured chain (`protocol.capabilities`): "not offered" comes
- * only from a probe the node answered; every other chain, and a probe that could not tell, is not confirmed.
- */
 type FastConfirmations = 'not_offered' | 'unknown' | 'unreadable' | 'checking';
 const FAST_COPY: Record<FastConfirmations, 'fast_not_offered' | 'fast_unknown' | 'fast_unreadable' | 'fast_checking'> = {
   not_offered: 'fast_not_offered',
@@ -261,10 +248,6 @@ function useFastConfirmations(api: ProtocolApi, chain: ChainRef): (chainId: numb
   };
 }
 
-/**
- * Every published network with its recorded router versions and its fast-confirmation status. A chain with nothing recorded
- * gets one honest row.
- */
 export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Translate; chain: ChainRef; now?: Date }) {
   const api = usePublishedApi();
   const fastOf = useFastConfirmations(api, chain);
@@ -285,7 +268,7 @@ export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Tran
   }, 'protocol-room:supported-networks');
   return (
     <Panel title={t('supportedTitle')}>
-      <p className="muted">{t('supportedNote')}</p>
+      <p className="lt-hint">{t('supportedNote')}</p>
       {resource.status === 'loading' ? (
         <Loading label={t('checking', { source: t('src_networks') })} />
       ) : resource.status === 'failed' ? (
@@ -330,7 +313,7 @@ export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Tran
               return routers.map((router) => (
                 <tr key={`${row.chainId}:${router.address}`}>
                   <td>{label}</td>
-                  <td className="numeric">{router.address}</td>
+                  <td className="lt-mono">{router.address}</td>
                   <td>{router.version}</td>
                   <td>{routerIsSunset(router, now) ? t('sunsetNow') : (router.sunsetAt ?? t('noSunset'))}</td>
                   <td>{router.verified ? t('yes') : t('no')}</td>

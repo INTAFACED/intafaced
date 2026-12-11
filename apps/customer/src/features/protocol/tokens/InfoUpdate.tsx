@@ -1,13 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import {
-  protocolListingChallengeOutputSchema,
-  protocolListingVerifyOutputSchema,
-  type ProtocolListingChallenge,
-  type ProtocolListingProof,
-} from '@intafaced/contracts/protocol-listing';
+import type { ProtocolListingChallenge, ProtocolListingProof } from '@intafaced/contracts/protocol-listing';
+import { PROTOCOL_LISTING_OWNERSHIP_CHALLENGE, PROTOCOL_LISTING_VERIFY_OWNERSHIP } from '@intafaced/contracts/protocol-procedures';
 import type { ApiResult } from '../../../shared/api';
-import { Button, Dialog, Failure, Loading } from '../../../shared/ui';
-import { useApi } from '../../session/session';
+import { Button } from '@intafaced/ui/lit';
+import { Dialog, Failure, Loading } from '../volt/parts';
+import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
 import { RepresentationPanel, type RepresentationEnd } from '../wallet/RepresentationPanel';
 import { useWallet } from '../wallet/WalletProvider';
@@ -22,12 +19,6 @@ type State =
   | { step: 'checking'; challenge: ProtocolListingChallenge }
   | { step: 'proven'; proof: ProtocolListingProof };
 
-/**
- * Request an info update for a token (D-launch-listing-01): the token's owner first proves control by signing a one-time
- * challenge from svc-protocol with the wallet the token contract names as owner. The service checks the signer against the
- * owner it reads from the chain and stores the proof; every refusal (not the owner, no readable owner, a used or expired
- * challenge, an unreachable chain) is shown in its own words.
- */
 export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) {
   const api = useApi();
   const wallet = useWallet();
@@ -35,15 +26,12 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
   const [state, setState] = useState<State | null>(null);
   const listing = useMemo(
     () => ({
-      challenge: () => api.mutate('protocol', 'listing.ownershipChallenge', { token }, protocolListingChallengeOutputSchema),
-      verify: (nonce: string, signature: string) =>
-        api.mutate('protocol', 'listing.verifyOwnership', { nonce, signature }, protocolListingVerifyOutputSchema),
+      challenge: () => api.call(PROTOCOL_LISTING_OWNERSHIP_CHALLENGE, { token }),
+      verify: (nonce: string, signature: string) => api.call(PROTOCOL_LISTING_VERIFY_OWNERSHIP, { nonce, signature }),
     }),
     [api, token],
   );
 
-  // Each open dialog is one flow. Closing it, or opening a new one, ends the old flow: its late answers are dropped, so a
-  // dismissed dialog never reopens and an older challenge never replaces a newer one.
   const flow = useRef(0);
   const set = (id: number, next: State) => {
     if (flow.current === id) setState(next);
@@ -64,10 +52,7 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
   async function sign(challenge: ProtocolListingChallenge) {
     if (!wallet.address) return;
     const id = flow.current;
-    // Busy from the first click: the Sign button stays off until this attempt ends, so one challenge is signed once.
     set(id, { step: 'checking', challenge });
-    // The first signing action asks for the representation once per version, as every other signing form does. The gate
-    // never fails open: a refusal or a service that does not answer stops here, before the wallet is asked.
     const representation = await protocol.representationStatus(wallet.address);
     if (!representation.ok) return set(id, { step: 'refused', failure: representation });
     if (!representation.data.accepted)
@@ -80,7 +65,6 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
         challenge,
         problem: signed.status === 'rejected' ? t('updateRejected') : signed.status === 'failed' ? signed.message : undefined,
       });
-    // A flow the person closed submits nothing: the signature is dropped, not sent.
     if (flow.current !== id) return;
     const result = await listing.verify(challenge.nonce, signed.signature);
     set(id, result.ok ? { step: 'proven', proof: result.data } : { step: 'refused', failure: result });
@@ -88,7 +72,7 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
 
   return (
     <>
-      <Button variant="secondary" onClick={() => void open()}>
+      <Button tone="secondary" onClick={() => void open()}>
         {t('updateRequest')}
       </Button>
       {state && (
@@ -98,12 +82,12 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
           {(state.step === 'challenge' || state.step === 'checking') && (
             <>
               <p>{t('updateSignIntro')}</p>
-              <pre className="tokens-challenge" data-testid="token-update-challenge">
+              <pre className="lt-code" data-testid="token-update-challenge">
                 {state.challenge.message}
               </pre>
               {state.step === 'challenge' && state.problem && <p role="alert">{state.problem}</p>}
               {wallet.address ? (
-                <Button disabled={state.step === 'checking'} onClick={() => void sign(state.challenge)}>
+                <Button tone="primary" disabled={state.step === 'checking'} onClick={() => void sign(state.challenge)}>
                   {t('updateSign')}
                 </Button>
               ) : (
@@ -120,7 +104,6 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
               api={protocol}
               onEnd={(end: RepresentationEnd) => {
                 if (end.kind === 'accepted') {
-                  // The representation is done: sign() shows the challenge again, busy, while the wallet asks for it.
                   void sign(state.challenge);
                 } else
                   setState({
@@ -134,7 +117,7 @@ export function InfoUpdate({ token, t }: { token: string; t: TokensTranslate }) 
           {state.step === 'proven' && (
             <div role="status">
               <p>{t('updateProven', { signer: state.proof.signer, block: state.proof.blockNumber })}</p>
-              <p className="muted" data-blocker="owner.decision">
+              <p className="lt-hint" data-blocker="owner.decision">
                 {t('updateFormBlocked')}
               </p>
             </div>

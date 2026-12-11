@@ -1,3 +1,4 @@
+import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { ComplianceCase, ComplianceInbox, ComplianceInboxFilter } from '@intafaced/contracts';
 import { COMPLIANCE_QUEUE_NAME_TAKEN, OpsError } from '../codes.js';
@@ -49,7 +50,7 @@ export interface ComplianceStore {
   list(q: CaseQuery): Promise<CaseList>;
   /** The oldest open, unassigned, awake case of the inbox; null when none. */
   nextUnassigned(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<ComplianceCase | null>;
-  openCount(inboxId: string, now: string): Promise<number>;
+  openCount(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<number>;
 }
 
 /** The inbox's own filter and the request's filter both apply. The request's single values win; tags must all be present. */
@@ -154,8 +155,8 @@ export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntr
       const f = { ...filter, unassignedOnly: true };
       return [...cases.values()].filter((c) => matchesCase(c, inboxId, f, now)).sort(oldestFirst)[0] ?? null;
     },
-    async openCount(inboxId, now) {
-      return [...cases.values()].filter((c) => matchesCase(c, inboxId, {}, now)).length;
+    async openCount(inboxId, filter, now) {
+      return [...cases.values()].filter((c) => matchesCase(c, inboxId, filter, now)).length;
     },
   };
 }
@@ -257,7 +258,7 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
     const [row] = await sql<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE id=${id}`;
     return row ? toInbox(row) : null;
   };
-  const enqueue = (tx: Sql, e: OutboxEntry) =>
+  const enqueue = (tx: Queryable, e: OutboxEntry) =>
     tx`INSERT INTO ops.compliance_outbox (event,idempotency_key,payload,created_at)
       VALUES (${e.event},${e.idempotencyKey},${tx.json(e.payload as never)},${e.createdAt})
       ON CONFLICT (idempotency_key) DO NOTHING`;
@@ -276,12 +277,15 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
         await tx`INSERT INTO ops.compliance_inboxes (id,name,version,entity_type,workflow,filter,owner,members,created_at)
           VALUES (${inbox.id},${inbox.name},${inbox.version},${inbox.entityType},${inbox.workflow},${tx.json(inbox.filter as never)},
           ${inbox.owner},${inbox.members as string[]},${inbox.createdAt})
-          ON CONFLICT (name, version) DO NOTHING`;
-        // A racing define of the same key committed between the read and the insert: answer with the stored row.
+          ON CONFLICT DO NOTHING`;
+        // A racing define of the same queue committed between the read and the insert: the id is made from the name and
+        // the version, so either key's clash is that same queue; answer with the stored row. An id held by another queue
+        // leaves no row under this name and version, and refuses as taken.
         const [row] = await tx<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE name=${inbox.name} AND version=${inbox.version}`;
-        const stored = toInbox(row as InboxRow);
+        if (!row) throw nameTaken();
+        const stored = toInbox(row);
         if (!sameDefinition(stored, inbox)) throw nameTaken();
-        await enqueue(tx as unknown as Sql, inboxEvent(stored, 'defined', actor, stored.createdAt));
+        await enqueue(tx, inboxEvent(stored, 'defined', actor, stored.createdAt));
         return stored;
       });
     },
@@ -300,7 +304,7 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
           : await tx`DELETE FROM ops.compliance_inbox_favourites WHERE operator=${operator} AND inbox_id=${inboxId}`;
         if (changed.count === 0) return;
         const [row] = await tx<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE id=${inboxId}`;
-        if (row) await enqueue(tx as unknown as Sql, inboxEvent(toInbox(row), favourite ? 'favourited' : 'unfavourited', operator, at));
+        if (row) await enqueue(tx, inboxEvent(toInbox(row), favourite ? 'favourited' : 'unfavourited', operator, at));
       });
     },
     async openCase(c, actor) {
@@ -317,7 +321,7 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
         }
         await tx`INSERT INTO ops.compliance_case_events (case_id,seq,action,actor,detail,at)
           VALUES (${c.id},1,'opened',${actor},${tx.json({ kind: c.kind, inboxId: c.inboxId } as never)},${c.createdAt})`;
-        await enqueue(tx as unknown as Sql, caseEvent(c));
+        await enqueue(tx, caseEvent(c));
         return { case: c, created: true };
       });
     },
@@ -347,8 +351,8 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
       const [row] = await sql<CaseRow[]>`SELECT * FROM ops.compliance_cases WHERE ${w} ORDER BY created_at ASC, id ASC LIMIT 1`;
       return row ? toCase(row) : null;
     },
-    async openCount(inboxId, now) {
-      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, {}, now)}`;
+    async openCount(inboxId, filter, now) {
+      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, filter, now)}`;
       return Number(row?.n ?? 0);
     },
   };

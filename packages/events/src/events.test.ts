@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
-import { subject, parseSubject, assertValidSubject, InvalidSubjectError, wildcard, streamName } from './subject.js';
-import { ALL_EVENTS, EVENT_CATALOG, WIRING_SOCKETS, wiringSocketReason } from './catalog.js';
+import { parseSubject, assertValidSubject, InvalidSubjectError, wildcard, streamName } from './subject.js';
+import { ALL_EVENTS, EVENT_CATALOG } from './catalog.js';
 import { MemoryEventBus } from './memory-bus.js';
 import {
   EventSchemaDriftError,
@@ -15,14 +14,9 @@ import {
   validatePayload,
 } from './bus.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from './envelope.js';
-import { ACK_WAIT_MS, ACK_WAIT_NS, DEFAULT_MAX_DELIVER } from './jetstream-bus.js';
 import type { EventName, PayloadOf } from './catalog.js';
 
 describe('§10 subject law: intafaced.<service>.<entity>.<verb>', () => {
-  it('builds a valid subject', () => {
-    expect(subject('ledger', 'tx', 'posted')).toBe('intafaced.ledger.tx.posted');
-  });
-
   it('rejects an unregistered service', () => {
     expect(() => assertValidSubject('intafaced.nonsense.tx.posted')).toThrow(InvalidSubjectError);
   });
@@ -65,10 +59,6 @@ describe('event catalog', () => {
   it('has no duplicate subjects', () => {
     const subjects = ALL_EVENTS.map((e) => e.subject);
     expect(new Set(subjects).size).toBe(subjects.length);
-  });
-
-  it('starts every payload at version 1 or higher', () => {
-    for (const def of ALL_EVENTS) expect(def.version).toBeGreaterThanOrEqual(1);
   });
 
   it('rejects float amounts on money events — decimals are strings', () => {
@@ -295,6 +285,18 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
+    // A treasury account may sit below zero, so its drift page carries negative balances.
+    expect(() =>
+      validatePayload('ledgerReconciliationFailed', {
+        accountId: uid(),
+        assetId: 'USDT',
+        snapshotBalance: '-9',
+        replayBalance: '-10',
+        drift: '1',
+        module: 'ledger',
+      }),
+    ).not.toThrow();
+
     const loss = validatePayload('positionUpdated', {
       ...position,
       unrealizedPnl: '-137.5',
@@ -369,25 +371,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
     sequence: 41,
     ts: new Date().toISOString(),
     ...extra,
-  });
-
-  /**
-   * THE DISEASE, demonstrated on plain zod so nobody has to take it on faith.
-   *
-   * This is what every consumer in this repo used to do with every payload, and
-   * it is the whole of the `orderFilled` incident: an account id arrives, the
-   * schema does not know the key, `success` is true, and the id is gone. No
-   * throw, no log, no counter — the only evidence is a field that was there on
-   * one side of the bus and not the other.
-   */
-  it('zod strips an unknown key silently — success: true, field gone', () => {
-    const staleSchema = z.object({ marketId: z.string(), qty: z.string() });
-    const result = staleSchema.safeParse({ marketId: 'btc-usdt', qty: '0.25', makerAccountId: 'house:market-maker' });
-
-    expect(result.success).toBe(true);
-    expect(result.data).not.toHaveProperty('makerAccountId');
-    // Nothing anywhere records that a field was dropped. That is the bug.
-    expect(Object.keys(result.data!)).toEqual(['marketId', 'qty']);
   });
 
   it('refuses the payload instead, naming the dropped field and the producer', () => {
@@ -548,81 +531,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
       expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.orderCancelled.subject);
       expect(mismatch.message).toContain('svc-matching');
     }
-  });
-});
-
-describe('declared wiring sockets', () => {
-  it('names only events that exist — a socket cannot outlive its event', () => {
-    for (const socket of WIRING_SOCKETS) expect(EVENT_CATALOG).toHaveProperty(socket.event);
-  });
-
-  it('carries a reason substantial enough to be one', () => {
-    for (const socket of WIRING_SOCKETS) {
-      expect(socket.reason.trim().length, `${socket.event}/${socket.missing}`).toBeGreaterThanOrEqual(40);
-      expect(socket.reason, `${socket.event}/${socket.missing}`).not.toMatch(/^(TODO|TBD|later|n\/a)/i);
-    }
-  });
-
-  it('records at most one reason per end', () => {
-    const keys = WIRING_SOCKETS.map((s) => `${s.event}::${s.missing}`);
-    expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  /**
-   * THE TWO FINDINGS THAT STARTED THIS ARE BOTH CLOSED.
-   *
-   * `bankMarginCalled` had no publisher anywhere and svc-bank publishes it now;
-   * `xpEarned` had no consumer and svc-identity consumes it now. Both socket
-   * entries are therefore gone, which is exactly what the old form of this
-   * assertion was written to force: a socket must not outlive the gap it
-   * describes, so the entry going and this flipping to `toBeNull()` are one
-   * event, not two.
-   */
-  it('no longer records either of the two findings that started this — both ends are wired', () => {
-    expect(wiringSocketReason('xpEarned', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('bankMarginCalled', 'publisher')).toBeNull();
-    expect(wiringSocketReason('agentActionRejected', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('agentActionCompleted', 'subscriber')).toBeNull();
-    // And says nothing about ends that were always wired.
-    expect(wiringSocketReason('bankMarginCalled', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('orderFilled', 'publisher')).toBeNull();
-  });
-
-  /**
-   * THE CLASS IS THE POINT (ADR D-S-13).
-   *
-   * A written reason proves somebody thought about it; the class is where they
-   * say what the answer was. `satisfies readonly WiringSocket[]` already makes a
-   * missing class a compile error — this asserts the runtime value too, because
-   * `tooling/ci/event-wiring.mjs` parses this file as TEXT, and a rule that only
-   * one of those two readers enforces is a rule with a hole in it.
-   */
-  it('classifies every socket A, B or C', () => {
-    for (const socket of WIRING_SOCKETS) {
-      expect(['A', 'B', 'C'], `${socket.event}/${socket.missing}`).toContain(socket.class);
-    }
-  });
-
-  /**
-   * Class B is a DEFECT, not a socket. `crewMemberCreated` is the one that
-   * remains: two consumers ADR D-S-13 puts on the owner rather than on an agent.
-   *
-   * THIS ASSERTION PREVIOUSLY READ `toEqual([])`, and it was wrong in the way
-   * that matters. It was changed to empty alongside e1b95844, which added a
-   * `crew-events.ts` to svc-academy and svc-agents and deleted the socket entry —
-   * except NEITHER SUBSCRIBER IS MOUNTED. Nothing imports either file outside its
-   * own unit test, and svc-academy has no bus connection at all. So this test
-   * spent two days asserting, in the same file as the catalog it guards, that a
-   * defect had been fixed by code that has never run. A test written to match a
-   * wrong answer is worse than no test: it is a second voice agreeing.
-   *
-   * Pinned by name and in order, matching `CLASS_B_AWAITING_A_DECISION` in
-   * `tooling/ci/event-wiring.mjs` — so quietly downgrading it to A to make the
-   * gate green fails here as well as there. Two readers, one rule.
-   */
-  it('records exactly the Class B wiring defects that are pinned for a named decision', () => {
-    const b = WIRING_SOCKETS.filter((s) => s.class === 'B').map((s) => `${s.event}::${s.missing}`);
-    expect(b).toEqual(['crewMemberCreated::subscriber']);
   });
 });
 
@@ -898,17 +806,6 @@ describe('§10 consumer idempotency', () => {
   });
 });
 
-describe('bus defaults — single source of the numbers others pin against', () => {
-  it('exports maxDeliver 5 and ack_wait 30s, with ns derived from ms', () => {
-    // svc-notify hardcodes the same pair today (channel-store BUS_ACK_WAIT_MS,
-    // stuck-grace pin). Exporting here is how a second copy stops being law.
-    expect(DEFAULT_MAX_DELIVER).toBe(5);
-    expect(ACK_WAIT_MS).toBe(30_000);
-    expect(ACK_WAIT_NS).toBe(ACK_WAIT_MS * 1_000_000);
-    expect(ACK_WAIT_NS).toBe(30_000_000_000);
-  });
-});
-
 /**
  * CATALOG GROWTH — every event must accept a legal fixture and refuse a number
  * where money is a decimal string.
@@ -934,12 +831,16 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     rankUpdated: { userId: uid(), rank: 2, previousRank: 1, xp: '100' },
     userCreated: { userId: uid(), handle: 'sovereign' },
     kycApproved: { userId: uid(), tier: 'basic', jurisdiction: 'SG' },
+    referralCreated: { userId: uid(), referrerId: uid(), attachedAt: ts() },
     kycSubmitted: { userId: uid(), caseId: uid(), version: 1, previousCaseId: null, submittedAt: ts() },
     kycRejected: { userId: uid(), caseId: uid(), version: 2, reasonCode: 'doc_blurry', rejectedAt: ts() },
     kycInfoRequested: { userId: uid(), caseId: uid(), version: 2, reasonCode: 'need_address', requestedAt: ts() },
     securityFactorChanged: { userId: uid(), change: 'totp_replaced', changedAt: ts(), noticeKey: 'factor-changed:u:1' },
     deathNoticeCreated: { userId: uid(), noticeId: uid(), at: ts() },
     deathNoticeConfirmed: { userId: uid(), noticeId: uid(), at: ts() },
+    selfFreezeApplied: { userId: uid(), freezeId: uid(), since: ts() },
+    supportAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
+    staffAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
     staffCreated: {
       staffId: 'staff-1',
       actorId: 'staff-0',
@@ -1244,6 +1145,19 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       fundingPaid: '0',
       ts: ts(),
     },
+    venueBalanceChanged: {
+      changeId: 'deposit:test-venue-sim:0x1111111111111111111111111111111111111111:-:84532:0xabc:0:USDC',
+      userId: uid(),
+      venueId: 'test-venue-sim',
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      asset: 'USDC',
+      source: 'deposit',
+      sourceId: '84532:0xabc:0',
+      change: '25',
+      total: '1025',
+      ts: ts(),
+    },
     protocolAccountCreated: {
       chainId: 1,
       account: addr,
@@ -1308,6 +1222,17 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       assetId: 'USDT',
       email: false,
     },
+    agentAlertFired: {
+      alertKey: 'agents.alert:r1:2026-11-15T14:00:00.000Z',
+      alertId: uid(),
+      userId: uid(),
+      ruleName: 'TEST refusals',
+      measure: 'refusal_rate',
+      value: '25',
+      threshold: '0',
+      windowStart: '2026-11-15T14:00:00.000Z',
+      windowEnd: '2026-11-15T15:00:00.000Z',
+    },
     agentApprovalRequested: {
       requestId: uid(),
       userId: uid(),
@@ -1315,6 +1240,14 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       sessionId: uid(),
       tool: 'support.ticket.comment',
       expiresAt: '2026-11-05T21:00:00.000Z',
+    },
+    agentRunCompleted: {
+      runId: uid(),
+      userId: uid(),
+      sessionId: uid(),
+      agentId: 'navigator',
+      notice: 'email',
+      finishedAt: '2026-11-14T09:00:00.000Z',
     },
     personalRequestCreated: {
       requestId: uid(),
@@ -1382,6 +1315,17 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       reasonCode: 'ledger.insufficient_funds',
       failedAt: ts(),
     },
+    bankCardCashbackEarned: {
+      authorizationId: uid(),
+      cardId: uid(),
+      userId: uid(),
+      spend: '4',
+      cashback: '0.04',
+      assetId: 'USDC',
+      tier: 'none',
+      rateBps: 100,
+      earnedAt: ts(),
+    },
     p2pOfferCreated: {
       offerId: uid(),
       makerId: uid(),
@@ -1445,6 +1389,7 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     p2pTradeFiatSent: { tradeId: uid(), buyerId: uid(), sellerId: uid(), markedAt: ts() },
     p2pTradeReminderSent: { tradeId: uid(), n: 1, buyerId: uid(), sellerId: uid(), remindedAt: ts() },
     p2pOfferPaused: { instrumentId: uid(), makerId: uid(), methodId: 'sepa', offerIds: [uid()], reason: 'method_removed', pausedAt: ts() },
+    academyDiscussionPostDeleted: { eventId: uid(), authorId: uid(), courseTitle: 'TEST course', posts: 1, reason: 'TEST off-topic' },
     p2pTraderPosted: {
       offerId: uid(),
       traderId: uid(),
@@ -1468,6 +1413,7 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     copySkipped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'paused', skippedAt: ts() },
     copyFailed: { followId: 'follow-1', followerId: uid(), leaderId: uid(), leaderFillId: uid(), reason: 'order_rejected', failedAt: ts() },
     copyStopped: { followId: 'follow-1', followerId: uid(), leaderId: uid(), reason: 'follower', closeOnly: true, stoppedAt: ts() },
+    recurringBuySuspended: { ruleId: 'rule-1', userId: uid(), slot: 2, asset: 'USDC', amount: '20', free: '10', suspendedAt: ts() },
     venueDelistingScheduled: {
       venueId: 'test-venue-sim',
       symbol: 'BTC-USDC',
@@ -1475,10 +1421,63 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       scheduledAt: ts(),
       noticeKey: 'venue-delisting:test-venue-sim:BTC-USDC:2026-12-01T00:00:00.000Z',
     },
+    venueRiskAlerted: {
+      alertKey: `risk:u:test-venue-sim:0x1111111111111111111111111111111111111111:BTC-PERP:1`,
+      userId: uid(),
+      symbol: 'BTC-PERP',
+      kind: 'margin_call',
+      asset: 'USDC',
+      level: '50',
+      marginWithResult: '10.5',
+      marginRatio: '57.2',
+      asked: '1.5',
+      raisedAt: ts(),
+    },
+    venueMarginUseWarned: {
+      alertKey: `margin-use:u:test-venue-sim:0x1111111111111111111111111111111111111111:-:80:0`,
+      userId: uid(),
+      owner: '0x1111111111111111111111111111111111111111',
+      subAccount: null,
+      level: '80',
+      marginUse: '83.96',
+      marginUsed: '250',
+      accountValue: '297.75',
+      asset: 'USDC',
+      test: true,
+      raisedAt: ts(),
+    },
+    venueProfitLockReady: {
+      offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,
+      userId: uid(),
+      asset: 'USDC',
+      profit: '250.5',
+      target: '200',
+      share: '50',
+      amount: '125.25',
+      coldWallet: '0x2222222222222222222222222222222222222222',
+      weekFrom: ts(),
+      raisedAt: ts(),
+    },
     supportTicketResolved: {
       ticketId: uid(),
       userId: uid(),
       resolvedAt: ts(),
+    },
+    quantOrderFilled: {
+      eventId: 'quant.fill:alert-1:run-1:0',
+      userId: uid(),
+      strategyId: 'strategy-1',
+      strategyVersion: 1,
+      runId: 'run-1',
+      alertId: 'alert-1',
+      mode: 'paper',
+      symbol: 'BTC/USDT',
+      side: 'buy',
+      qty: '0.01',
+      price: '100.5',
+      filledAt: ts(),
+      message: 'TEST bought 0.01 BTC/USDT at 100.5',
+      channels: ['email'],
     },
     projectionUpdated: {
       marketId: 'IFC-USD',

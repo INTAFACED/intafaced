@@ -28,7 +28,7 @@ import { TRPCError } from '@trpc/server';
  *
  * So callers now prove which service they are.
  *
- * ── L2-6: the body IS signed now. What changed, and why ──────────────────────
+ * ── L2-6: the body IS signed now. What changed, and why
  *
  * The first cut signed `${service}\n${timestamp}` and NOT the request body. It
  * said so, and said why: body signing needs the raw bytes at verification time,
@@ -54,7 +54,7 @@ import { TRPCError } from '@trpc/server';
  *                    restatement of another header's presence is one more thing
  *                    to keep in sync for no gain.
  *
- * ── Why length-prefixing rather than another newline ─────────────────────────
+ * ── Why length-prefixing rather than another newline
  *
  * v1 used a newline so `('ab', 1)` and `('a', 11)` could not share a preimage.
  * With three fields that reasoning gets thinner: `service` is entirely
@@ -74,7 +74,7 @@ import { TRPCError } from '@trpc/server';
  * migration window rather than a second hole: a captured v1 signature can never
  * be reinterpreted as a v2 signature, or the reverse.
  *
- * ── The honest limit of `accept-both` ────────────────────────────────────────
+ * ── The honest limit of `accept-both`
  *
  * In `accept-both` a verifier still accepts a v1 call, so an active attacker who
  * captures a v2 call can strip the digest header and downgrade to v1 — regaining
@@ -173,10 +173,13 @@ function assertSecret(secret: string, context: string): void {
  *
  * No body digests as the empty body — a definite value, not an absent one.
  */
+const EMPTY_BODY_DIGEST = createHash('sha256').update(EMPTY_BODY).digest('hex');
+
 export function serviceBodyDigest(body?: string | Buffer | null): string {
+  if (!body || body.length === 0) return EMPTY_BODY_DIGEST;
   const hash = createHash('sha256');
   if (typeof body === 'string') hash.update(body, 'utf8');
-  else hash.update(body ?? EMPTY_BODY);
+  else hash.update(body);
   return hash.digest('hex');
 }
 
@@ -340,9 +343,11 @@ export interface ServiceVerifyResult {
  *
  * Only `actual` is shape-checked — `expected` always comes from `digest('hex')`.
  */
+const HEX_RE = /^[0-9a-f]+$/;
+
 function hexEquals(actual: string, expected: string): boolean {
   if (actual.length !== expected.length) return false;
-  if (!/^[0-9a-f]+$/.test(actual)) return false;
+  if (!HEX_RE.test(actual)) return false;
   return timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
 }
 
@@ -391,8 +396,6 @@ export function verifyServiceCall(
     bodyDigest === undefined ? signServiceCall(service, secret, ts) : signServiceCallWithBody(service, secret, ts, bodyDigest);
 
   if (!hexEquals(signature, expected)) return reject('bad-signature');
-
-  // ── Authenticated. Everything below is body-binding policy. ────────────────
 
   if (bodyDigest === undefined) {
     // A v1 caller that genuinely holds the secret. Tolerated during the

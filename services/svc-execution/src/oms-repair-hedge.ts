@@ -21,7 +21,7 @@ export type OmsRepairHedgeResidual = {
   readonly remaining: string | null;
 };
 
-export type OmsRepairHedgeOk = {
+type OmsRepairHedgeOk = {
   readonly ok: true;
   readonly repaired: true;
   readonly parent: { readonly parentClientOrderId: string };
@@ -34,7 +34,7 @@ export type OmsRepairHedgeOk = {
   readonly residual: OmsRepairHedgeResidual;
 };
 
-export type OmsRepairHedgeRefuse =
+type OmsRepairHedgeRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_child'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }

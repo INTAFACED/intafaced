@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket } from '@intafaced/contracts';
 import { formatWhen } from '@/lib/as-of';
 import { fetchTicketRouting, postSupportAction, type ActionReply } from '@/lib/support/browser';
@@ -16,7 +17,7 @@ import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
  * that part's refusal.
  */
 
-export interface TicketRoutingViewProps {
+interface TicketRoutingViewProps {
   readonly view: SupportTicketRoutingView | null;
   readonly loading: boolean;
   readonly skill: string;
@@ -28,7 +29,7 @@ export interface TicketRoutingViewProps {
   readonly onSend: () => void;
 }
 
-export function TicketRoutingView(p: TicketRoutingViewProps) {
+function TicketRoutingView(p: TicketRoutingViewProps) {
   const routing = p.view?.routing.kind === 'ok' ? p.view.routing.data : null;
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const me = roster?.find((m) => m.userId === p.view?.meId) ?? null;
@@ -116,21 +117,18 @@ export function TicketRouting({ ticket, onDone }: { ticket: Pick<SupportTicket, 
   // by another panel never wipes what the lead is typing.
   const stored = useRef<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchTicketRouting(ticket.id, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-      if (next?.routing.kind === 'ok') {
-        const value = next.routing.data.requiredSkill ?? '';
-        if (stored.current !== value) setSkill(value);
-        stored.current = value;
-      }
-    });
-    return () => controller.abort();
-  }, [ticket.id, ticket.status, ticket.updatedAt, tick]);
+    const next = await fetchTicketRouting(ticket.id, signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+    if (next?.routing.kind === 'ok') {
+      const value = next.routing.data.requiredSkill ?? '';
+      if (stored.current !== value) setSkill(value);
+      stored.current = value;
+    }
+  }, `support-routing:${ticket.id}:${ticket.status}:${ticket.updatedAt}:${tick}`);
 
   async function send() {
     if (lock.current || !armed || !view || view.roster.kind !== 'ok' || view.routing.kind !== 'ok') return;

@@ -7,17 +7,14 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import type { SupportSurvey, SupportSurveyConfig, SupportSurveyConfigureInput, SupportSurveyList } from '@intafaced/contracts';
 import {
   SUPPORT_SURVEY_CAP_REACHED,
   SUPPORT_SURVEY_CAP_UNSET,
   SUPPORT_SURVEY_ID_CONFLICT,
   SUPPORT_SURVEY_NOT_FOUND,
   SUPPORT_SURVEY_REVISION_STALE,
-  type SupportSurvey,
-  type SupportSurveyConfig,
-  type SupportSurveyConfigureInput,
-  type SupportSurveyList,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support-survey';
 
 export class SurveyStaleError extends Error {
   readonly code = SUPPORT_SURVEY_REVISION_STALE;
@@ -52,7 +49,7 @@ export class SurveyCapError extends Error {
 }
 
 /** The owner cap on how many surveys exist. Blank (null) allows only the first survey ("a blank cap: a second survey refuses"). */
-export function checkSurveyCap(cap: number | null, existing: number): void {
+function checkSurveyCap(cap: number | null, existing: number): void {
   if (cap === null) {
     if (existing >= 1) throw new SurveyCapError(SUPPORT_SURVEY_CAP_UNSET);
   } else if (existing >= cap) throw new SurveyCapError(SUPPORT_SURVEY_CAP_REACHED);

@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { chromeCopy } from './copy';
 import './chrome.css';
 
-/** The only blockers a not-live card may name (platform/foundations/NOT-CONNECTED-ALLOWLIST.md): outside parties, hardware, licences and owner decisions, never our own back end. */
 export type AllowlistCode =
   | 'rail.bank'
   | 'rail.card'
@@ -33,13 +32,10 @@ export function NotLiveCard({
   code,
   children,
 }: {
-  /** What this part is waiting for, in plain words. Shown as the card's caption. */
   reason: string;
   title?: string;
   variant?: 'page' | 'section';
-  /** The service read this waits for. Never shown; the review board lists it. */
   needs?: string;
-  /** The allowlisted blocker this waits for; shown as a small code line under the reason. */
   code?: AllowlistCode;
   children?: ReactNode;
 }) {

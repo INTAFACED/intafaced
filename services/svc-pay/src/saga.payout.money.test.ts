@@ -6,12 +6,12 @@
  */
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { verifyServiceHeaders } from '@intafaced/contracts';
-import { formatAmount, MemoryLedger, parseAmount as amt, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-client/testing/saga';
 import { PayError } from './payment-service.js';
 import { railFailure } from './rails/rail-adapter.js';
-import { createLedgerClient } from './ledger-client.js';
-import { installPayoutDestinationShim } from './payout-destination-test-shim.js';
+import { createLedgerClient, payLedgerOver } from './ledger-client.js';
+import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { overHarness, payServiceOver, pinPayIds, resetPay, SAGA_SECRET, sagaPayDatabase, sagaRails } from './saga-fixture-test.js';
 
 // Each replay boots a database and runs the door several times; the 5s default is too tight on a loaded CI runner.
@@ -64,7 +64,7 @@ function payoutScenario(name: string, refused: boolean): MoneyDoorScenario {
             failureReason: 'NO CHAIN IS CONFIGURED',
           });
       }
-      const pay = payServiceOver(pg.database(), ledger as LedgerClient, rails.registry);
+      const pay = payServiceOver(pg.database(), payLedgerOver(ledger), rails.registry);
       const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
       const payment = await pay.createPayment({
         requestId: PAYMENT_ID,

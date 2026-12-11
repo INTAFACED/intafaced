@@ -1,5 +1,8 @@
+import { replyAccepted } from '@intafaced/contracts/procedure';
+import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { describe, expect, it } from 'vitest';
-import { bankReads, bankWrites, cardSchema } from './contracts';
+import { BANK_BUSINESS_PENDING, BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
+import { cardSchema, pendingApprovalsSchema } from './contracts';
 
 const card = {
   id: '7d0a2cd4-6a46-4f6b-9d8f-0d5f27ec7b11',
@@ -23,9 +26,6 @@ const card = {
 };
 
 describe('what the card service returns', () => {
-  it('reads the limits as exact strings, with a blank cap as null', () => {
-    expect(cardSchema.parse(card)).toMatchObject({ dailyLimit: null, monthlyLimit: '5000', atm: false, cardType: 'physical' });
-  });
   it('refuses a card reply that leaves out its limits or channels, rather than inventing them', () => {
     const { dailyLimit: _daily, ...noLimit } = card;
     expect(cardSchema.safeParse(noLimit).success).toBe(false);
@@ -34,26 +34,11 @@ describe('what the card service returns', () => {
     expect(cardSchema.safeParse({ ...card, perAuthorizationLimit: 250.5 }).success).toBe(false);
     expect(cardSchema.safeParse({ ...card, dailyLimit: 1000 }).success).toBe(false);
   });
-  it('uses the same card shape for an order, a limits change and a channels change', () => {
-    for (const procedure of ['cards.issue', 'cards.setLimits', 'cards.setChannels'] as const)
-      expect(bankWrites[procedure].safeParse(card).success, procedure).toBe(true);
-  });
 });
 
 describe('what the team reads return', () => {
-  it('reads members with their role and handle', () => {
-    expect(
-      bankReads['business.members'].parse({
-        members: [{ accountId: 'a', userId: 'u', role: 'checker', handle: 'ada' }],
-        pendingControls: [],
-      }),
-    ).toEqual({ members: [{ accountId: 'a', userId: 'u', role: 'checker', handle: 'ada' }] });
-    expect(
-      bankReads['business.members'].safeParse({ members: [{ accountId: 'a', userId: 'u', role: 'owner', handle: 'ada' }] }).success,
-    ).toBe(false);
-  });
   it('reads a recipient lookup as found with an account, found without one, or not found', () => {
-    const read = bankReads['business.resolveRecipientSpace'];
+    const read = BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE.output;
     expect(read.parse({ found: false })).toEqual({ found: false });
     expect(read.parse({ found: true, handle: 'ada', assetId: 'USDT', spaceId: null })).toMatchObject({ spaceId: null });
     expect(read.safeParse({ found: true, handle: 'ada', assetId: 'USDT', spaceId: 'not-a-uuid' }).success).toBe(false);
@@ -79,13 +64,56 @@ describe('what the team reads return', () => {
       receiverOwnerHandleReason: null,
       receiverOwnerName: 'Zed Z',
     };
-    expect(bankReads['business.pending'].parse([waiting])[0]).toMatchObject({
+    expect(pendingApprovalsSchema.parse([waiting])[0]).toMatchObject({
       receiverOwnerHandle: 'zed',
       makerHandleReason: 'handle_unresolved',
     });
   });
-  it('reads a role as one of the three the bank has', () => {
-    expect(bankReads['business.myRole'].parse({ role: 'maker' })).toEqual({ role: 'maker' });
-    expect(bankReads['business.myRole'].safeParse({ role: 'owner' }).success).toBe(false);
+  it("keeps who made and who decided a waiting payment through the record, so the room can tell yours from a teammate's (#9792)", () => {
+    const waiting = {
+      id: 'a',
+      accountId: 'b',
+      makerUserId: 'u1',
+      checkerUserId: null,
+      fromSpaceId: 'f',
+      toSpaceId: 't',
+      assetId: 'USDT',
+      amount: '12.5',
+      status: 'pending',
+      transferId: null,
+      holdLedgerTxId: null,
+      ledgerTxId: null,
+      createdAt: '2026-10-18T00:00:00Z',
+      makerHandle: 'max',
+      makerHandleReason: null,
+      receiverOwnerHandle: 'zed',
+      receiverOwnerHandleReason: null,
+      receiverOwnerName: 'Zed Z',
+    };
+    const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
+    expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
+    expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
+  });
+});
+
+describe('what a move into a space returns (transfers.create)', () => {
+  const reply = {
+    safeParse: (data: unknown) => ({
+      success: BANK_TRANSFERS_CREATE.output.safeParse(data).success && replyAccepted(BANK_TRANSFERS_CREATE, data),
+    }),
+  };
+  const move = { id: 'test-partner-move-1', label: 'TEST partner bank', movedAt: '2026-11-15T00:00:00.000Z' };
+
+  it('is confirmed by the ledger’s transaction, or by the partner bank’s one move with no ledger transaction', () => {
+    expect(reply.safeParse({ ledgerTxId: 'tx-1', amount: '5' }).success).toBe(true);
+    expect(reply.safeParse({ ledgerTxId: 'tx-1', amount: '5', partnerMove: null }).success).toBe(true);
+    expect(reply.safeParse({ ledgerTxId: null, amount: '5', partnerMove: move }).success).toBe(true);
+  });
+
+  it('is never a confirmation when it names neither book, or both', () => {
+    expect(reply.safeParse({ ledgerTxId: null, amount: '5' }).success).toBe(false);
+    expect(reply.safeParse({ ledgerTxId: null, amount: '5', partnerMove: null }).success).toBe(false);
+    expect(reply.safeParse({ ledgerTxId: 'tx-1', amount: '5', partnerMove: move }).success).toBe(false);
+    expect(reply.safeParse({ ledgerTxId: '', amount: '5' }).success).toBe(false);
   });
 });

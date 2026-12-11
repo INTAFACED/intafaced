@@ -1,7 +1,7 @@
 /**
  * A STRICT READER FOR THE PROMETHEUS TEXT EXPOSITION FORMAT.
  *
- * ── Why a parser ships next to the renderer ─────────────────────────────────
+ * ── Why a parser ships next to the renderer
  *
  * Because the interesting question about a metrics endpoint is never "does the
  * code compile". It is "does the dashboard name a series this thing actually
@@ -25,7 +25,7 @@
  * because five suites hand-rolled the same eight-line probe and all five got it
  * subtly wrong the same way. One parser, one place.
  *
- * ── On independence ─────────────────────────────────────────────────────────
+ * ── On independence
  *
  * This is written from the exposition grammar, not from `metrics.ts`, so a
  * renderer change that breaks the format fails rather than being followed
@@ -34,7 +34,7 @@
  * metrics`, the actual Prometheus parser, is run against this module's sibling's
  * real output; see the PR body for the transcript.
  *
- * ── Strict on purpose ───────────────────────────────────────────────────────
+ * ── Strict on purpose
  *
  * Every line must parse or this throws. A lenient parser that skips what it
  * does not understand is the worst possible tool here: Prometheus rejects the

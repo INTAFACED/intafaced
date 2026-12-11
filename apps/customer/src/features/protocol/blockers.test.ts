@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blockersFor,
-  networkLabel,
-  PROTOCOL_ACTIONS,
-  protocolSubnav,
-  tabFromSubPath,
-  INTACHAIN_P1_GO,
-  type ProtocolSnapshot,
-} from './blockers';
+import { blockersFor, networkLabel, PROTOCOL_ACTIONS, tabFromSubPath, INTACHAIN_P1_GO, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import type { ChainStatus, IndexerStatus } from './api';
 
@@ -38,6 +30,16 @@ const indexer: IndexerStatus = {
   chain: null,
   clob: { live: true, kind: 'sovereign-venue' },
 };
+const dexHealth = (ammVenueWired: boolean) =>
+  ({
+    ok: true,
+    service: 'svc-dex',
+    serviceHoldsBalances: false,
+    internalBook: { enabled: false, amm: false },
+    ammVenueWired,
+    externalVenueWired: false,
+    bestEx: { ok: true, claimed: false },
+  }) as const;
 const healthy: ProtocolSnapshot = {
   chain: { status: 'ok', data: chain },
   audit: {
@@ -45,7 +47,7 @@ const healthy: ProtocolSnapshot = {
     data: { id: 'x', kind: 'internal', packagePath: 'p', artifactHash: '0x0', signedBy: null, signedAt: null, audited: false },
   },
   indexer: { status: 'ok', data: indexer },
-  dex: { status: 'ok', data: { ammVenueWired: true, externalVenueWired: false, internalBook: { enabled: true } } },
+  dex: { status: 'ok', data: dexHealth(true) },
   health: { status: 'ok', data: { relayEnabled: true, factoryConfigured: true } },
 };
 const down = { status: 'down', reason: 'unreachable', message: 'The service could not be reached.' } as const;
@@ -134,7 +136,7 @@ describe('Protocol blocker mapping', () => {
   it('blocks pool actions when no AMM venue is wired and launch when the token factory is missing', () => {
     const noAmm = {
       ...healthy,
-      dex: { status: 'ok', data: { ammVenueWired: false, externalVenueWired: false, internalBook: { enabled: true } } },
+      dex: { status: 'ok', data: dexHealth(false) },
     } as ProtocolSnapshot;
     for (const action of ['addLiquidity', 'removeLiquidity', 'createPool'] as const) expect(codes(noAmm, action)).toContain('amm_unwired');
     const noFactory = { ...healthy, chain: { status: 'ok', data: { ...chain, tokenFactoryDeployed: false } } } as ProtocolSnapshot;
@@ -196,12 +198,6 @@ describe('Network label and copy honesty', () => {
 });
 
 describe('Room sub-navigation', () => {
-  it('offers the audited IA for each room', () => {
-    expect(protocolSubnav('chain')).toEqual(['status', 'blocks', 'validators', 'audit']);
-    expect(protocolSubnav('dex')).toEqual(['swap', 'pools', 'positions', 'venue']);
-    expect(protocolSubnav('protocol')).toEqual(['overview', 'contracts', 'audit', 'rails']);
-  });
-
   it('picks a tab from the sub-path, with or without the room prefix, and defaults to the first', () => {
     expect(tabFromSubPath('chain', 'validators')).toBe('validators');
     expect(tabFromSubPath('dex', '/dex/pools')).toBe('pools');

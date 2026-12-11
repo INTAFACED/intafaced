@@ -1,5 +1,3 @@
-// local-test-chain.mjs and the protocol service's env: with no TEST chain the stack behaves as before (UNUSED RPC, gate a
-// no-op, fund refused by name); with one, svc-protocol reads the chain through its gate. Starts no anvil.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,8 +6,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  anvilArgs,
   anvilBin,
   CHAIN_PORTS,
+  installTestBridge,
   GATE_URL,
   RELAY_URL,
   SECOND_CHAIN_ID,
@@ -88,6 +88,7 @@ test('svc-protocol reads the TEST chain through its gate, with the seeded factor
   const env = protocol(ctx(() => ({ rpcUrl: GATE_URL, factory, router: '0x1' }))).env();
   assert.equal(env.PROTOCOL_RPC_URL, GATE_URL);
   assert.equal(env.PROTOCOL_AMM_FACTORY_ADDRESS, factory);
+  assert.equal('PROTOCOL_SWAP_PAYMASTER_ADDRESS' in env, false, 'swap paymaster stays blank by default');
 });
 
 test('anvilBin: the named binary only if it exists, else anvil on PATH, else none', () => {
@@ -105,8 +106,8 @@ test('anvilBin: the named binary only if it exists, else anvil on PATH, else non
   }
 });
 
-// Run with no stack chain on this machine (nothing on the control port), as on a CI runner before the stack starts.
-const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+const run = (...args) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, LOCAL_STACK_SLOT: '2' } });
 
 test('with no TEST chain: status says absent, gate is a no-op, fund refuses by name', () => {
   assert.deepEqual(JSON.parse(run('status').stdout), { chain: 'absent' });
@@ -120,4 +121,46 @@ test('with no TEST chain: status says absent, gate is a no-op, fund refuses by n
   assert.equal(run('fund', '0x52908400098527886E0F7030069857D2E4169EE7', 'everything').status, 1, 'only `stable` names another funding');
   assert.equal(run('gate', 'ajar').status, 1);
   assert.equal(run('gate', 'closed', 'third').status, 1, 'only the second network has a gate of its own');
+});
+
+test('installTestBridge waits for an anvil that starts listening late, and names one that never does', async () => {
+  const { createServer } = await import('node:http');
+  const free = () =>
+    new Promise((resolve) => {
+      const probe = createServer().listen(0, '127.0.0.1', () => {
+        const { port } = probe.address();
+        probe.close(() => resolve(port));
+      });
+    });
+  const port = await free();
+  const calls = [];
+  const anvil = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const { method } = JSON.parse(raw);
+    calls.push(method);
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({ jsonrpc: '2.0', id: 1, result: method === 'eth_getCode' ? '0x' : method === 'eth_chainId' ? '0x7a69' : null }),
+    );
+  });
+  const late = setTimeout(() => anvil.listen(port, '127.0.0.1'), 1500);
+  try {
+    await installTestBridge({ ports: [port], waitMs: 20_000 });
+    assert.ok(calls.includes('anvil_setCode'), `the bridge code was installed once the anvil answered: ${calls.join(', ')}`);
+  } finally {
+    clearTimeout(late);
+    await new Promise((resolve) => anvil.close(resolve));
+  }
+  const silent = await free();
+  await assert.rejects(installTestBridge({ ports: [silent], waitMs: 1000 }), new RegExp(`anvil on port ${silent} never answered`));
+});
+
+test('anvilArgs keeps every block unless LOCAL_STACK_CHAIN_HISTORY names how many past states to keep', () => {
+  const base = ['--host', '127.0.0.1', '--port', '1', '--chain-id', '84532', '--accounts', '1', '--silent'];
+  assert.deepEqual(anvilArgs(1, 84532, undefined), base);
+  assert.deepEqual(anvilArgs(1, 84532, ''), base);
+  assert.deepEqual(anvilArgs(1, 84532, '3600'), [...base, '--prune-history', '3600']);
+  for (const bad of ['0', '-1', '1.5', 'all'])
+    assert.throws(() => anvilArgs(1, 84532, bad), /LOCAL_STACK_CHAIN_HISTORY/, `refused: ${bad}`);
 });

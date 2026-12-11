@@ -1,17 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, Select } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
-import { PayAmount, PayDetails, PayTime, ReviewedAction } from './components';
+import { PayAmount, PayDetails, PayTime, ReviewedAction } from './volt/parts';
 import { payCopy } from './copy';
 import { cancelCopy } from './p2p-cancel-copy';
 import { orderCopy } from './p2p-order-copy';
 import { P2P_BUYER_CANCEL_REASONS, P2P_SELLER_CANCEL_REASONS, type P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import type { Trade } from './schemas';
 
-/**
- * P-trade-orders-19 (1) / J-p2p-06 #1: before payment either side may cancel, choosing a reason from its own list. The
- * buyer is warned not to cancel an order already paid. svc-p2p refunds the escrow to the seller in full, once.
- */
 export function CancelOrder({
   trade,
   seller,
@@ -32,28 +28,23 @@ export function CancelOrder({
   const [code, setCode] = useState<P2pCancelReason | ''>('');
   const reasons: readonly P2pCancelReason[] = seller ? P2P_SELLER_CANCEL_REASONS : P2P_BUYER_CANCEL_REASONS;
   return (
-    <div className="form-stack" data-testid="order-cancel">
+    <div className="lt-stack" data-testid="order-cancel">
       {seller ? null : (
-        <p className="muted" role="note">
+        <p className="lt-muted" role="note">
           <Copy k="paidWarning" />
         </p>
       )}
-      <label>
-        <Copy k="reasonLabel" />{' '}
-        <select value={code} onChange={(event) => setCode(event.target.value as P2pCancelReason | '')}>
-          <option value="">{t('reasonPick')}</option>
-          {reasons.map((reason) => (
-            <option key={reason} value={reason}>
-              {t(`reason_${reason}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={<Copy k="reasonLabel" />}
+        value={code}
+        onChange={(value) => setCode(value as P2pCancelReason | '')}
+        options={[{ value: '', label: t('reasonPick') }, ...reasons.map((reason) => ({ value: reason, label: t(`reason_${reason}`) }))]}
+      />
       <ReviewedAction
         title={payCopy.t('cancelOrder')}
         description={order.t('cancelBody')}
         review={
-          <div className="p2p-order-review">
+          <div className="lt-stack">
             <PayDetails
               values={[
                 ...reviewValues,
@@ -79,29 +70,20 @@ export function CancelOrder({
   );
 }
 
-/**
- * P-trade-orders-19 (2) / J-p2p-06 #3: on a paid order the seller sees "Request cancellation", parked until the founders
- * choose how a paid order may be cancelled (ENGINE-SPEC section 5). The control stays visible with that blocker named;
- * svc-p2p `trades.requestCancel` refuses `p2p.owner_decision_pending` and writes nothing.
- */
 export function RequestCancel() {
   const { Copy } = cancelCopy.useCopy();
   return (
-    <div className="stack" data-testid="order-request-cancel">
-      <Button variant="secondary" disabled aria-describedby="order-request-cancel-why">
+    <div className="lt-stack" data-testid="order-request-cancel">
+      <Button tone="secondary" disabled aria-describedby="order-request-cancel-why">
         <Copy k="requestTitle" />
       </Button>
-      <p className="muted" id="order-request-cancel-why">
+      <p className="lt-muted" id="order-request-cancel-why">
         <Copy k="requestParked" />
       </p>
     </div>
   );
 }
 
-/**
- * P-trade-orders-19 / J-p2p-06 #8: on a cancelled order, who cancelled it and why, and the escrow returned to the seller
- * with the ledger's posting time (the refund posts once, under `p2p:escrow-refund:<tradeId>`).
- */
 export function OrderRefund({ trade }: { trade: Trade }) {
   const { Copy, t } = cancelCopy.useCopy();
   const cancel = trade.cancelReason ?? null;
@@ -115,16 +97,16 @@ export function OrderRefund({ trade }: { trade: Trade }) {
     : [];
   if (trade.resolution === 'voided') {
     return (
-      <section className="p2p-order-result" aria-label={t('refundTitle')} data-testid="order-refund">
+      <section aria-label={t('refundTitle')} data-testid="order-refund">
         <PayDetails values={who} />
-        <p className="muted">
+        <p className="lt-muted">
           <Copy k="voided" />
         </p>
       </section>
     );
   }
   return (
-    <section className="p2p-order-result" aria-label={t('refundTitle')} data-testid="order-refund">
+    <section aria-label={t('refundTitle')} data-testid="order-refund">
       <h3>{t('refundTitle')}</h3>
       <PayDetails
         values={[

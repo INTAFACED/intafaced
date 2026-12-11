@@ -5,11 +5,6 @@ import { shortContract } from '../wallet/transfer';
 import { swapCopy } from './copy';
 import { bpsToPercent, formatUnits } from './swap-math';
 
-/**
- * Manual mode's "Route options" (J-dex-protocol-02 #4): every factory pool for the pair, as the service ranked them for
- * this amount at one block. Nothing is dropped: the best leg leads, each other usable leg says how much less it gives,
- * an excluded pool keeps its row, and a pool that cannot be used says why. Excluding a pool re-reads the quote without it.
- */
 export function RouteOptions({
   routes,
   tokenOut,
@@ -37,9 +32,9 @@ export function RouteOptions({
       <DataTable label={t('routesTitle')} headers={[t('routePool'), t('routeFee'), t('routeOut'), t('routeStatus'), t('routeExclude')]}>
         {routes.legs.map((leg) => (
           <tr key={leg.pool} data-route-status={leg.status}>
-            <td className="numeric">{shortContract(leg.pool)}</td>
-            <td className="numeric">{bpsToPercent(leg.feeBps)}%</td>
-            <td className="numeric">
+            <td className="lt-num">{shortContract(leg.pool)}</td>
+            <td className="lt-num">{bpsToPercent(leg.feeBps)}%</td>
+            <td className="lt-num">
               {leg.quote === null ? '—' : `${formatUnits(BigInt(leg.quote.amountOut), tokenOut.decimals)} ${tokenOut.name}`}
             </td>
             <td>{status(leg)}</td>

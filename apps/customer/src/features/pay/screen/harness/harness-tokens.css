@@ -1,0 +1,38 @@
+/* Test harness only: page chrome around Pay. Tokens and fonts come from the real theme (app/redesign.css). */
+html,
+body {
+  margin: 0;
+  background: var(--lit-page);
+  color: var(--lit-text-1);
+}
+body {
+  min-height: 100vh;
+}
+.harness-bar {
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--if-space-8);
+  height: 48px;
+  padding: 0 var(--if-space-6);
+  border-block-end: 1px solid var(--lit-line-strong);
+  font: 500 0.9286rem/1.4286rem var(--lit-font-ui);
+}
+.harness-bar a {
+  color: var(--lit-text-2);
+  text-decoration: none;
+}
+.harness-bar a:first-child {
+  color: var(--lit-text-1);
+  font-weight: 700;
+  font-size: 1rem;
+}
+.harness-bar a[aria-current='page'] {
+  color: var(--lit-text-1);
+}
+.harness-bar span {
+  margin-left: auto;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}

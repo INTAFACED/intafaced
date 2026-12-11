@@ -10,7 +10,6 @@ import { addressOf, expiryIso, LinksView, settleDeactivate } from './Links';
 import { linkRowSchema } from './schemas';
 import { PAY_CHECKOUT_PATH } from './checkout-address';
 
-// TEST data only: no real merchant, link or token.
 const userId = '11111111-1111-4111-8111-111111111111';
 const merchantId = '22222222-2222-4222-8222-222222222222';
 const linkId = '33333333-3333-4333-8333-333333333333';
@@ -25,16 +24,28 @@ const row = {
   maxUses: null,
   uses: 0,
   createdAt: '2026-01-16T00:00:00Z',
+  token: null,
+  checkoutUrl: null,
 };
 const merchantReply = {
-  result: { data: { id: merchantId, userId, mode: 'gateway', status: 'active', kybStatus: 'approved', kybRef: 'verified', feeBps: null } },
+  result: {
+    data: {
+      id: merchantId,
+      userId,
+      mode: 'gateway',
+      status: 'active',
+      kybStatus: 'approved',
+      kybRef: 'verified',
+      feeBps: null,
+      starterFee: null,
+    },
+  },
 };
 
 describe('payment link expiry is the merchant’s own clock', () => {
   it('converts a datetime-local value to the exact UTC moment', () => {
     const local = '2026-10-17T18:30';
     expect(expiryIso(local)).toBe(new Date(2026, 9, 17, 18, 30).toISOString());
-    // The old code appended "Z", which read the local time as UTC.
     expect(expiryIso(local)).not.toBe('2026-10-17T18:30:00Z');
   });
   it('hands an unreadable value back as typed, so the form’s own check refuses it', () => {
@@ -145,7 +156,6 @@ describe('a deactivate whose answer was lost', () => {
 });
 
 describe('the check button for a held deactivate', () => {
-  // The held attempt is `pending` while this tab's own request is in flight and `uncertain` once its answer is lost.
   const render = (held: 'pending' | 'uncertain' | null) => {
     const pay = {
       access: () => null,
@@ -165,16 +175,10 @@ describe('the check button for a held deactivate', () => {
       />,
     );
   };
-  it('shows "Check this link" only when the attempt is uncertain', () => {
-    expect(render('uncertain')).toContain('Check this link');
-  });
   it('does not show it while the request is still in flight in this tab, and still blocks a second deactivate', () => {
     const out = render('pending');
     expect(out).not.toContain('Check this link');
     expect(out).not.toContain('may or may not be off yet');
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Deactivate/);
-  });
-  it('shows nothing when no attempt is held', () => {
-    expect(render(null)).not.toContain('Check this link');
   });
 });

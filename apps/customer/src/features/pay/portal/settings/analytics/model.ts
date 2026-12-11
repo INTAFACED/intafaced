@@ -2,14 +2,12 @@ import type { ApiResult } from '../../../../../shared/api';
 import { formatAmount, parseAmount } from '../../../../../shared/money';
 import type { FeePoint } from './schemas';
 
-/** One bar's worth of captures. `count` is null where the figures come from the daily totals, which carry no count. */
 export type Point = { period: string; assetCode: string; volume: string; count: number | null };
 
 export type Preset = 'today' | '7d' | '30d' | 'custom';
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 const dayStart = (ms: number) => new Date(Math.floor(ms / DAY) * DAY).toISOString();
 
-/** The window a choice means: whole UTC days, the end exclusive. */
 export function windowFor(preset: Preset, now: number, custom: { from: string; to: string }): { from: string; to: string } | null {
   if (preset === 'today') return { from: dayStart(now), to: dayStart(now + DAY) };
   if (preset === '7d') return { from: dayStart(now - 6 * DAY), to: dayStart(now + DAY) };
@@ -19,7 +17,6 @@ export function windowFor(preset: Preset, now: number, custom: { from: string; t
 }
 
 export const MAX_PAGES = 6;
-/** Follow the service's pages until there are none, up to a ceiling. Beyond it the result says it is cut short, so no total is shown. */
 export async function readAll<T>(
   read: (
     cursor: string | undefined,
@@ -39,7 +36,6 @@ export async function readAll<T>(
   return { ok: true, data: { items, complete: false, freshness } };
 }
 
-/** Exact sums per asset. Two assets are never added together. */
 export function sumByAsset<T extends { assetCode: string }>(
   rows: readonly T[],
   pick: (row: T) => string,
@@ -53,7 +49,6 @@ export function sumByAsset<T extends { assetCode: string }>(
 
 export const assetsOf = (rows: ReadonlyArray<{ assetCode: string }>) => [...new Set(rows.map((r) => r.assetCode))].sort();
 
-/** The period with the most captured payments (ties go to the later one). */
 export function busiest(points: readonly Point[]): { period: string; count: number } | null {
   const byPeriod = new Map<string, number>();
   if (points.some((p) => p.count === null)) return null;
@@ -67,17 +62,6 @@ export const totalCount = (points: readonly Point[]): number | null =>
   points.some((p) => p.count === null) ? null : points.reduce((n, p) => n + (p.count ?? 0), 0);
 export const periodsWithSales = (points: readonly Point[]) =>
   new Set(points.filter((p) => parseAmount(p.volume) > 0n).map((p) => p.period)).size;
-
-/** Bars for one asset, oldest first. Heights are pixels (a drawing value, never money); the exact amount stays in the table. */
-export function barsFor(points: readonly Point[], asset: string, height: number): Array<{ period: string; h: number; volume: string }> {
-  const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));
-  const max = Math.max(0, ...rows.map((r) => Number(r.volume)));
-  return rows.map((r) => ({
-    period: r.period,
-    volume: r.volume,
-    h: max > 0 ? Math.max(1, Math.round((Number(r.volume) / max) * height)) : 0,
-  }));
-}
 
 export const feeTotals = (points: readonly FeePoint[]) => ({
   gross: sumByAsset(points, (p) => p.gross),

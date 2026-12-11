@@ -27,12 +27,12 @@ export function renderSecurityHeaders(env = {}) {
   return rendered;
 }
 
-/** Writes both snippets into `directory` (as /etc/nginx/snippets would hold them) and returns the rendered full snippet. */
+/** Writes the three snippets into `directory` (as /etc/nginx/snippets would hold them) and returns the rendered full snippet. */
 export function installSnippets(directory, env = {}) {
   mkdirSync(directory, { recursive: true });
   const rendered = renderSecurityHeaders(env);
   writeFileSync(join(directory, 'security-headers.conf'), rendered);
-  copyFileSync(join(customer, 'security-headers-api.conf'), join(directory, 'security-headers-api.conf'));
+  for (const name of ['security-headers-api.conf', 'security-headers-sign.conf']) copyFileSync(join(customer, name), join(directory, name));
   return rendered;
 }
 
@@ -77,4 +77,9 @@ function addHeaders(snippet) {
 /** The headers nginx's /api/ location adds (security-headers-api.conf), for a server that is not nginx. */
 export function apiSecurityHeaders() {
   return addHeaders(readFileSync(join(customer, 'security-headers-api.conf'), 'utf8'));
+}
+
+/** The headers of the signing page's own host (security-headers-sign.conf), for a server that is not nginx. */
+export function signingSecurityHeaders() {
+  return addHeaders(readFileSync(join(customer, 'security-headers-sign.conf'), 'utf8'));
 }

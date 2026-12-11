@@ -16,13 +16,23 @@ const mutate = vi.fn((module: string, procedure: string, input: unknown) => {
   const answer = answers.get(procedure);
   return answer === undefined ? new Promise(() => undefined) : Promise.resolve(answer);
 });
-vi.mock('../../session/session', () => ({ useApi: () => ({ query, mutate }) }));
+const call = vi.fn((record: { module: string; path: string; kind: string }, input: unknown) =>
+  record.kind === 'mutation' ? mutate(record.module, record.path, input) : query(record.module, record.path, input),
+);
+vi.mock('../../session/session', () => ({ useApi: () => ({ query, mutate, call }) }));
 import { PoolsList } from './PoolsList';
 import { PoolPage } from './PoolPage';
-import { candleGeometry, compareDecimal } from './PriceChart';
+import { candlePlaces } from '@intafaced/ui/lit/templates';
+import { compareDecimal, poolCandles } from './PriceChart';
+import { poolsCopy } from './copy';
 import { bpsPercent } from './format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const candleGeometry = (candles: Parameters<typeof poolCandles>[0], window: { start: number; seconds: number; width: number }) =>
+  candlePlaces(
+    poolCandles(candles, (d) => d.toISOString(), poolsCopy.forLocale('en').t),
+    window,
+  );
 const POOL = `0x${'9'.repeat(40)}`;
 const A = { address: `0x${'a'.repeat(40)}`, symbol: 'TESTA', name: 'TEST Token A', decimals: 6 };
 const B = { address: `0x${'b'.repeat(40)}`, symbol: 'TESTB', name: 'TEST Token B', decimals: 18 };
@@ -66,12 +76,10 @@ describe('Pools list', () => {
     await show(<PoolsList />);
     const link = host.querySelector(`a[href="/dex/pools/${POOL}"]`);
     expect(link?.textContent).toBe('TESTA / TESTB');
-    // A symbol alone can be anyone's: each token's contract address is shown beside it.
     expect(text()).toContain('0xaaaaaaaa…aaaaaa / 0xbbbbbbbb…bbbbbb');
     expect(text()).toContain('Check the contract address.');
     expect(text()).toContain('0.30%');
     expect(text()).toContain('1000 TESTA · 2000 TESTB');
-    // J-dex-protocol-12 #1: the fee tier and the last day's volume, and a way to add liquidity or start a pool.
     expect([...host.querySelectorAll('th[scope="col"]')].map((th) => th.textContent)).toEqual(
       expect.arrayContaining(['Fee tier', 'Reserves', 'Volume (24 h)']),
     );
@@ -239,23 +247,6 @@ describe('Pool fees (D-fees-governance-04)', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not requested: The service did not answer.');
   });
 
-  it('a protocol outage is worded as the protocol service, never the indexer, and never as a machine code', async () => {
-    answers.set('explorer.pools.get', { ok: true, data: day });
-    answers.set('amm.poolFees', { ok: false, reason: 'unreachable', code: 'edge.upstream_unavailable', message: 'x' });
-    await show(<PoolPage address={POOL} />);
-    expect(region()?.textContent).toContain('The pool’s fee fields were not read: the protocol service didn’t answer');
-    expect(region()?.textContent).not.toContain('indexer');
-    answers.set('amm.poolFees', { ok: false, reason: 'refused', message: 'protocol.chain_unreachable: The chain did not answer.' });
-    await act(async () =>
-      Array.from(region()!.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Try again')!
-        .click(),
-    );
-    await act(async () => undefined);
-    expect(region()?.textContent).toContain('not read: the network’s node didn’t answer');
-    expect(region()?.textContent).not.toContain('protocol.chain_unreachable');
-  });
-
   it('an unexpected acceptance is never shown as a refusal', async () => {
     answers.set('explorer.pools.get', { ok: true, data: day });
     answers.set('amm.poolFees', { ok: true, data: fees });
@@ -297,7 +288,7 @@ describe('pool figures', () => {
     expect(bpsPercent(1000)).toBe('10.00');
   });
   it('draws nothing for no candles, and a flat day without dividing by zero', () => {
-    expect(candleGeometry([], { start: 0, seconds: 86_400, width: 3600 })).toBeNull();
+    expect(candleGeometry([], { start: 0, seconds: 86_400, width: 3600 })).toEqual([]);
     const flat = candleGeometry([{ start: 0, open: '1', high: '1', low: '1', close: '1', volume1: '0', swaps: 1 }], {
       start: 0,
       seconds: 86_400,

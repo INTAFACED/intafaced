@@ -1,14 +1,9 @@
 import { z } from 'zod';
 import { formatAmount, parseAmount } from '../../shared/money';
 
-/** How a product agent can be used from a customer account.
- * session: it has a guardrail and metered sessions; room: it is used inside
- * another room; staff: staff-only drafts; unwired: named by doctrine, no port. */
 export type AgentKind = 'session' | 'room' | 'staff' | 'unwired';
 export type CatalogueAgent = { id: string; kind: AgentKind; href?: string; tab?: 'Coach' };
 
-/** How the page presents each agent it knows: its kind and where it is used. Which agents are listed is the stored
- * list's answer alone (`catalogueFromStored`); this only says how a stored agent is shown. */
 export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
   { id: 'navigator', kind: 'session' },
   { id: 'support', kind: 'session' },
@@ -23,8 +18,7 @@ export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
 ];
 export const SESSION_AGENT_IDS = AGENT_CATALOGUE.filter((agent) => agent.kind === 'session').map((agent) => agent.id);
 
-/** The guardrail a session agent publishes (svc-agents `agent.get`). */
-export const guardrailSchema = z
+const guardrailSchema = z
   .object({
     agentId: z.string(),
     version: z.number().int().positive(),
@@ -36,8 +30,8 @@ export const guardrailSchema = z
         mode: z.enum(['read', 'write']),
         requiresApproval: z.boolean(),
         maxCallsPerSession: z.number().int().nullable(),
-        /** Every refusal the runtime can return for this tool, as codes, in the order it checks them. */
         refusals: z.array(z.string()),
+        shape: z.object({ input: z.record(z.string(), z.string()), output: z.record(z.string(), z.string()) }).nullable(),
       }),
     ),
     capacityMode: z.string().nullable(),
@@ -48,7 +42,6 @@ export const guardrailSchema = z
       allowedModules: z.array(z.string()),
       allowedTasks: z.array(z.string()),
     }),
-    /** Who may use the agent under its published law, and whether this person may. Absent from an older service. */
     eligibility: z
       .discriminatedUnion('rule', [
         z.object({ rule: z.literal('none'), eligible: z.literal(true), yourPlan: z.string() }),
@@ -68,8 +61,7 @@ export const guardrailSchema = z
 export type Guardrail = NonNullable<z.infer<typeof guardrailSchema>>;
 export type Eligibility = NonNullable<Guardrail['eligibility']>;
 
-/** The stored agent list (svc-agents `agent.catalogue`): disabled agents stay in it with enabled false. */
-export const storedCatalogueSchema = z.array(
+const storedCatalogueSchema = z.array(
   z.object({
     agentId: z.string(),
     name: z.string().nullable(),
@@ -80,11 +72,6 @@ export const storedCatalogueSchema = z.array(
 );
 export type StoredAgent = z.infer<typeof storedCatalogueSchema>[number];
 
-/**
- * The catalogue the page lists: exactly the stored agents, in the page's known order and then any other stored agent
- * in the stored order, each with how the page presents it. An agent the stored list does not hold is never shown, so an
- * empty stored list is an empty catalogue. A stored agent the page does not know is a session agent.
- */
 export function catalogueFromStored(stored: readonly StoredAgent[]): CatalogueAgent[] {
   const ids = new Set(stored.map((row) => row.agentId));
   const known = AGENT_CATALOGUE.filter((agent) => ids.has(agent.id));
@@ -94,8 +81,6 @@ export function catalogueFromStored(stored: readonly StoredAgent[]): CatalogueAg
   return [...known, ...other];
 }
 
-/** Whether a person can use an agent now: its stored row's `enabled`. One the deployment has not stored cannot be used,
- * and a staff-only or unconnected agent is never usable by a customer, whatever its row says. */
 export function agentEnabled(agent: CatalogueAgent, stored: readonly StoredAgent[]): boolean {
   if (agent.kind === 'staff' || agent.kind === 'unwired') return false;
   return stored.some((row) => row.agentId === agent.id && row.enabled);
@@ -106,10 +91,6 @@ export function sortCatalogue(agents: readonly CatalogueAgent[], sort: Catalogue
   return sort === 'name' ? [...agents].sort((a, b) => label(a.id).localeCompare(label(b.id))) : [...agents];
 }
 
-/**
- * The exact cost of each completed engine run of one task this person made with an agent,
- * from their own action log. Empty means no run history, so no expected range.
- */
 export function runCosts(rows: readonly ActionRow[], agentId: string, task: string): bigint[] {
   return rows
     .filter((row) => row.agentId === agentId && row.task === task && row.kind === 'completion' && row.status === 'executed')
@@ -161,13 +142,10 @@ export type AgentUse = {
   executed: number;
   refused: number;
   failed: number;
-  /** Exact sum of the logged costs. The log does not name the asset. */
   spend: string;
   lastUsed: string;
 };
 
-/** What the account has actually done with each agent, from its own log only.
- * Newest-used agent first. A count covers the rows loaded, not all history. */
 export function agentUse(rows: readonly ActionRow[]): AgentUse[] {
   const byAgent = new Map<string, { sessions: Set<string>; use: AgentUse; spend: bigint }>();
   for (const row of rows) {

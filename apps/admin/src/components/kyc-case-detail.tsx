@@ -9,7 +9,7 @@ import type { ReadOutcome, ReadSpec } from '@/lib/ops-desk/types';
 import './desk.css';
 
 /** The code the page carries when identity's answer holds no case with this id for this person. */
-export const KYC_CASE_NOT_FOUND = 'ops.kyc_case_not_found';
+const KYC_CASE_NOT_FOUND = 'ops.kyc_case_not_found';
 
 export interface KycCaseDetailProps {
   readonly userId: string;
@@ -45,8 +45,8 @@ export function KycCaseDetail(props: KycCaseDetailProps) {
         </p>
         <h1>KYC case</h1>
         <p className="dk-muted">
-          Case <code data-testid="kyc-case-id">{caseId}</code> of account <code>{userId}</code>, read as you from identity. Nothing is
-          decided on this page; review decisions are on the Identity desk’s case queue.
+          Case <code data-testid="kyc-case-id">{caseId}</code> of account <code>{userId}</code>, read as you from identity. A case that
+          waits for review is approved from its row, with a second founder’s approval.
         </p>
       </header>
       {denied ? (

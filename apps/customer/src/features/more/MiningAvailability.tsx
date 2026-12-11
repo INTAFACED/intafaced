@@ -1,5 +1,6 @@
+import { Text } from '@intafaced/ui/lit';
 import { useState } from 'react';
-import { useApi } from '../session/session';
+import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button, Tabs } from '../../shared/ui';
 import { Read } from './common';
@@ -11,20 +12,20 @@ import { miningDepthCopy } from './mining-depth-copy';
 import type { Resource } from '../../shared/resource';
 import './mining-availability.css';
 
-// The Status tab is public liveness only: it supplies no customer records. The other tabs read the customer's own records
-// from the pool. A configured connection or registered job is never evidence of a credit or payout.
 type Status = { resource: Resource<MiningHealth>; reload: () => void };
 const TABS = ['Overview', 'Workers', 'Shares', 'Rewards', 'Status'] as const;
 export type MiningTab = (typeof TABS)[number];
-/** `tab`: the section an address such as /mining/workers opens on; Overview for /mining. */
-export function Mining({ tab: first = 'Overview' }: { tab?: MiningTab }) {
+export function useMiningHealth(): Status {
   const api = useApi();
-  const status = useResource((signal) => api.plain('mining', '/health', miningHealth, { signal }), 'mining-health');
+  return useResource((signal) => api.plain('mining', '/health', miningHealth, { signal }), 'mining-health');
+}
+export function Mining({ tab: first = 'Overview' }: { tab?: MiningTab }) {
+  const status = useMiningHealth();
   const [tab, setTab] = useState<MiningTab>(first);
   const probe = usePoolProbe();
   const depth = miningDepthCopy.useCopy();
   return (
-    <div className="more-grid">
+    <div className="lt-stack">
       <Tabs
         items={TABS}
         value={tab}
@@ -49,15 +50,15 @@ function MiningStatusRoom({ status }: { status: Status }) {
   return (
     <div className="mining-room" lang={languageFor('unavailableTitle')} dir={directionFor('unavailableTitle')}>
       <section className="mining-room-primary">
-        <div className="mining-room-status">
-          <h2>
+        <div className="lt-stack">
+          <Text as="h2" variant="heading">
             <Copy k="unavailableTitle" />
-          </h2>
-          <p className="muted">
+          </Text>
+          <p className="lt-muted">
             <Copy k="unavailableBody" />
           </p>
         </div>
-        <a className="button button--primary mining-room-support" href="/support">
+        <a className="lt-button lt-button-primary mining-room-support" href="/support">
           <Copy k="support" />
         </a>
         <section>
@@ -89,7 +90,7 @@ function MiningStatusRoom({ status }: { status: Status }) {
             <Copy k="publicStatus" />
           </summary>
           <div className="mining-room-health-body">
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="readScope" />
             </p>
             <Read resource={status.resource} retry={status.reload}>
@@ -137,7 +138,7 @@ function MiningStatusRoom({ status }: { status: Status }) {
                 </>
               )}
             </Read>
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="boundaries" />
             </p>
           </div>

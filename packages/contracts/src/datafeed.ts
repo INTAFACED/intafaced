@@ -85,8 +85,6 @@ export function bucketStart(interval: DatafeedInterval, atMs: number): number {
   return Math.floor(atMs / width) * width;
 }
 
-// ── Symbol resolve ───────────────────────────────────────────────────────────
-
 /** The listing view the adapter is fed (from /markets + /market-lifecycle). */
 export const datafeedListingSchema = z
   .object({
@@ -173,8 +171,6 @@ export function resolveSymbol(symbol: string, listing: DatafeedListing | null | 
     hasTickCount: false,
   };
 }
-
-// ── Bars ─────────────────────────────────────────────────────────────────────
 
 export const takerFillSchema = z
   .object({
@@ -263,8 +259,6 @@ export function barsFromFills(
       spread: null,
     }));
 }
-
-// ── Adapter interface ────────────────────────────────────────────────────────
 
 export const datafeedConfigSchema = z
   .object({

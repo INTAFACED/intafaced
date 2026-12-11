@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
-import { useSession } from '../session/session';
+// volt-room: /confirm-email
+import { useState } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLinkToken } from '../../shared/link-token';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button, Failure } from '../../shared/ui';
+import { FailureNote } from '../../shared/failure-note';
 import { confirmEmailCopy } from './confirm-email-copy';
-import './public-pages.css';
-
-// hand-declared-ok: svc-identity's auth.confirmEmail answer has no browser-safe schema in packages/contracts yet
-const confirmedSchema = z.object({ confirmed: z.literal(true) });
+import { IDENTITY_AUTH_CONFIRM_EMAIL } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -20,26 +22,17 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export function ConfirmEmail() {
   const { t } = confirmEmailCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(location.search).get('token')?.trim() ?? '').current;
+  const token = useLinkToken();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    // The token stays out of the address bar and history once read.
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
-    const answer = await api.mutate('identity', 'auth.confirmEmail', { token }, confirmedSchema);
+    const answer = await api.call(IDENTITY_AUTH_CONFIRM_EMAIL, { token });
     if (!mounted.current) return;
     setBusy(false);
     if (answer.ok) setDone(true);
@@ -56,40 +49,43 @@ export function ConfirmEmail() {
           ? 'dead'
           : null;
   return (
-    <div className="pub-page">
-      <header className="pub-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{done ? t('doneTitle') : dead ? t(`${dead}Title`) : t('title')}</h1>
-      </header>
-      {done ? (
-        <p role="status">
-          {t('doneBody')}{' '}
-          <a className="text-link" href="/uc/account">
-            {t('toAccount')}
-          </a>
-        </p>
-      ) : dead ? (
-        <div className="pub-notice" role="alert">
-          <p>{t(`${dead}Body`)}</p>
-          <a className="text-link" href="/uc/account">
-            {t('toAccount')}
-          </a>
-        </div>
-      ) : (
-        <>
-          <p className="muted">{t('intro')}</p>
-          <Button onClick={() => void confirm()} disabled={busy}>
-            {busy ? t('confirming') : t('confirm')}
-          </Button>
-          {refusal?.code === 'auth.email_confirm_unwired' ? (
-            <p className="pub-notice" role="alert">
-              {t('unwired')} <small lang="zxx">{refusal.code}</small>
-            </p>
-          ) : (
-            refusal && <Failure result={refusal} />
-          )}
-        </>
-      )}
-    </div>
+    <FlowTemplate
+      title={done ? t('doneTitle') : dead ? t(`${dead}Title`) : t('title')}
+      description={t('eyebrow')}
+      state={{ kind: 'ready' }}
+      step={
+        done ? (
+          <p role="status">
+            {t('doneBody')}{' '}
+            <a className="lt-link" href="/uc/account">
+              {t('toAccount')}
+            </a>
+          </p>
+        ) : dead ? (
+          <div className="lt-refusal" role="alert">
+            <p className="lt-refusal-body">{t(`${dead}Body`)}</p>
+            <a className="lt-link" href="/uc/account">
+              {t('toAccount')}
+            </a>
+          </div>
+        ) : (
+          <div className="lt-stack">
+            <p className="lt-muted">{t('intro')}</p>
+            <div className="lt-actions">
+              <Button tone="primary" onClick={() => void confirm()} disabled={busy}>
+                {busy ? t('confirming') : t('confirm')}
+              </Button>
+            </div>
+            {refusal?.code === 'auth.email_confirm_unwired' ? (
+              <p className="lt-refusal" role="alert">
+                {t('unwired')} <RefusalReference code={refusal.code} />
+              </p>
+            ) : (
+              refusal && <FailureNote result={refusal} />
+            )}
+          </div>
+        )
+      }
+    />
   );
 }

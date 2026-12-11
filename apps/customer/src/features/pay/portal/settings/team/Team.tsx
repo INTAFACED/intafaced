@@ -1,9 +1,9 @@
+// volt-room: /pay/settings/team
+// volt-room: /pay/team
+// volt-room: portal:team
 import { useState } from 'react';
-import { Field } from '../../../ui-kit';
 import { useResource, type Resource } from '../../../../../shared/resource';
-import { useSession } from '../../../../session/session';
-import { PaySection } from '../../../components';
-import { Chip, Gate, ListShell, MoreFooter, SelectField } from '../../components';
+import { useSession } from '../../../../session';
 import { useCursorList, useMemberNames, useUrlParam, type ListState } from '../../hooks';
 import type { PortalApi } from '../../api';
 import {
@@ -16,24 +16,24 @@ import {
   type TeamRole,
 } from '../../schemas';
 import { DateTime } from '../../ui/DateTime';
-import { EntityList } from '../../ui/EntityList';
-import { PortalReview } from '../../ui/PortalReview';
-import { Timeline } from '../../ui/Timeline';
 import { useServerList } from '../../ui/useServerList';
 import { useUnsavedForm } from '../../useUnsavedForm';
 import { actorName } from '../account/actors';
 import { accountCopy } from '../account/copy';
+import { SettingsRoom } from '../../volt/SettingsRoom';
 import { memberKey, memberName, pinOwner } from '../account/model';
 import { extensionCopy, portalCopy } from '../copy';
 import { grantableRoles, memberActions } from '../model';
 import { inviteEmailOf, maskEmail, normaliseInviteEmail } from './email';
 import { RolesCatalogue } from './Roles';
+import { Chip, EntityList, Gate, ListShell, MoreFooter, Section, SelectField, Timeline } from '../../volt/parts';
+import { Review } from '../../volt/Review';
+import { Field } from '@intafaced/ui/lit';
 
 type TeamMe = { merchantId: string; userId: string; role: MemberRole };
 type Filters = { search: string; role: string; status: string };
 
-/** `/pay/team`: who is on the account, what each may do, and every change to it. */
-export function Team({ portal }: { portal: PortalApi }) {
+function Team({ portal }: { portal: PortalApi }) {
   const [search, setSearch] = useUrlParam('q');
   const [role, setRole] = useUrlParam('role');
   const [status, setStatus] = useUrlParam('status');
@@ -77,7 +77,7 @@ export function Team({ portal }: { portal: PortalApi }) {
   );
 }
 
-export function TeamView(props: {
+function TeamView(props: {
   portal: PortalApi;
   me: Resource<TeamMe>;
   myUserId: string | null;
@@ -109,25 +109,23 @@ export function TeamView(props: {
   const filtered = Boolean(filters.search || filters.role || filters.status);
   const rows = props.members.status === 'ready' ? pinOwner(props.members.items, a('teamMemberFallback')) : null;
   const chosen = rows?.find((m) => memberKey(m) === props.selected) ?? null;
-  // A person with no name on file is told apart by the end of their account id, so two of them never read the same.
   const nameOf = (m: Member) => {
     if (m.userId === props.myUserId) return a('actorYou');
-    // A pending email invite has no account yet: it reads "Invited · p***@example.com", never the full address.
     const invited = inviteEmailOf(m.userId);
     if (invited) return memberName(m, t('invitedMasked', { email: maskEmail(invited) }));
     return memberName(m, `${a('teamMemberFallback')} (${m.userId.length > 14 ? `…${m.userId.slice(-8)}` : m.userId})`);
   };
   return (
-    <div className="stack">
-      <p className="pp-callout" role="note">
+    <div>
+      <p className="lt-hint" role="note">
         <strong>{t('mfaTitle')}</strong> {t('mfaBody')}
       </p>
 
       <Invitations portal={portal} invitations={props.invitations} refresh={refresh} />
 
-      <PaySection title={t('membersTitle')} description={t('membersBody')}>
-        <div className="pp-filterbar" role="search" aria-label={t('membersTitle')}>
-          <div className="pp-filter-row">
+      <Section title={t('membersTitle')} description={t('membersBody')}>
+        <div className="lt-toolbar" role="search" aria-label={t('membersTitle')}>
+          <div className="lt-toolbar">
             <Field
               label={extensionCopy.t('search')}
               value={filters.search}
@@ -155,7 +153,7 @@ export function TeamView(props: {
           {filtered && (
             <button
               type="button"
-              className="text-link"
+              className="lt-link"
               onClick={() => {
                 filters.setSearch('');
                 filters.setRole('');
@@ -184,10 +182,8 @@ export function TeamView(props: {
                     cell: (m) => (
                       <>
                         <strong>{nameOf(m)}</strong>
-                        {inviteEmailOf(m.userId) && m.label && (
-                          <small className="pay-cell-note">{maskEmail(inviteEmailOf(m.userId)!)}</small>
-                        )}
-                        {m.role === 'owner' && <small className="sa-pin pay-cell-note">{a('ownerPinned')}</small>}
+                        {inviteEmailOf(m.userId) && m.label && <small className="lt-hint">{maskEmail(inviteEmailOf(m.userId)!)}</small>}
+                        {m.role === 'owner' && <small className="lt-hint">{a('ownerPinned')}</small>}
                       </>
                     ),
                   },
@@ -195,17 +191,12 @@ export function TeamView(props: {
                   { header: t('colStatus'), cell: (m) => <Chip kind="member" value={m.status} /> },
                   { header: t('colSince'), cell: (m) => <DateTime value={m.activatedAt ?? m.createdAt} /> },
                 ]}
-                card={(m) => ({
-                  title: `${nameOf(m)} · ${roleName(m.role)}`,
-                  time: <DateTime value={m.activatedAt ?? m.createdAt} />,
-                  status: <Chip kind="member" value={m.status} />,
-                })}
               />
               {props.members.status === 'ready' && <MoreFooter state={props.members} onMore={props.loadMoreMembers} />}
             </>
           )}
         </ListShell>
-      </PaySection>
+      </Section>
 
       {chosen && (
         <MemberPanel
@@ -226,7 +217,7 @@ export function TeamView(props: {
 
       <RolesCatalogue catalogue={props.catalogue} retry={props.retryCatalogue} />
 
-      <PaySection title={t('teamHistoryTitle')} description={t('teamHistoryBody')}>
+      <Section title={t('teamHistoryTitle')} description={t('teamHistoryBody')}>
         <ListShell state={props.history} retry={refresh} empty={{ title: t('teamHistoryEmptyTitle'), body: t('teamHistoryEmptyBody') }}>
           {(events) => (
             <>
@@ -242,12 +233,11 @@ export function TeamView(props: {
             </>
           )}
         </ListShell>
-      </PaySection>
+      </Section>
     </div>
   );
 }
 
-/** Invitations addressed to the signed-in person. Answering one is the only thing on this page a person with no business can do. */
 function Invitations({ portal, invitations, refresh }: { portal: PortalApi; invitations: Resource<Invitation[]>; refresh: () => void }) {
   const { t } = portalCopy.useCopy();
   const roleName = (r: string) => t(`role_${r}` as 'role_owner');
@@ -255,24 +245,24 @@ function Invitations({ portal, invitations, refresh }: { portal: PortalApi; invi
     <Gate resource={invitations} retry={refresh} rows={1}>
       {(pending) =>
         pending.length === 0 ? null : (
-          <PaySection title={t('invitesTitle')} description={t('invitesBody')}>
-            <ul className="pp-cards">
+          <Section title={t('invitesTitle')} description={t('invitesBody')}>
+            <ul>
               {pending.map((invite) => (
-                <li key={invite.memberId} className="pp-card">
+                <li key={invite.memberId}>
                   <div>
                     <strong>{t('inviteLine', { role: roleName(invite.role) })}</strong>
-                    <small className="muted">
+                    <small className="lt-hint">
                       {t('invitedOn')} <DateTime value={invite.invitedAt} />
                     </small>
                   </div>
-                  <div className="pp-actions">
-                    <PortalReview
+                  <div className="lt-actions">
+                    <Review
                       title={t('accept')}
                       description={t('acceptBody')}
                       perform={() => portal.acceptInvite(invite.memberId)}
                       onConfirmed={refresh}
                     />
-                    <PortalReview
+                    <Review
                       title={t('decline')}
                       description={t('declineBody')}
                       perform={() => portal.declineInvite(invite.memberId)}
@@ -282,24 +272,20 @@ function Invitations({ portal, invitations, refresh }: { portal: PortalApi; invi
                 </li>
               ))}
             </ul>
-          </PaySection>
+          </Section>
         )
       }
     </Gate>
   );
 }
 
-/** The same invitations for a person with no business account: the one thing on the team page that is theirs. */
 export function InvitationsOnly({ portal }: { portal: PortalApi }) {
   const invitations = useResource((s) => portal.myInvitations(s), 'portal:team-invites');
-  // A person who holds no business permission at all has no invitations to answer: the service refuses the read, and the
-  // page already says "No business account yet", so a second refusal beside it would only repeat itself.
   if (invitations.resource.status === 'failed' && invitations.resource.failure.reason === 'forbidden') return null;
   return <Invitations portal={portal} invitations={invitations.resource} refresh={invitations.reload} />;
 }
 
 type T = ReturnType<typeof portalCopy.useCopy>['t'];
-/** Who a history line is about: an email invite shows its masked address, anyone else by name. */
 function personName(id: string, me: string | null, names: ReadonlyMap<string, string>, t: T): string {
   const invited = inviteEmailOf(id);
   return invited ? t('invitedMasked', { email: maskEmail(invited) }) : actorName(id, me, names);
@@ -323,7 +309,6 @@ function eventTitle(e: TeamEvent, who: (id: string) => string, t: T): string {
   }
 }
 
-/** One person: their role and status, and (for someone who may manage the team) change the role or remove them. */
 function MemberPanel({
   member,
   name,
@@ -348,15 +333,15 @@ function MemberPanel({
   const actions = memberActions(me, member);
   const target: TeamRole | '' = options.includes(next as TeamRole) ? next : (options[0] ?? '');
   return (
-    <PaySection
+    <Section
       title={a('memberPanelTitle', { name })}
       action={
-        <button type="button" className="text-link" onClick={close}>
+        <button type="button" className="lt-link" onClick={close}>
           {a('closePanel')}
         </button>
       }
     >
-      <dl data-testid="pp-facts" className="pp-facts">
+      <dl data-testid="pp-facts" className="lt-kv">
         <div>
           <dt>{t('colRole')}</dt>
           <dd>{t(`role_${member.role}` as 'role_owner')}</dd>
@@ -386,17 +371,17 @@ function MemberPanel({
           </div>
         )}
       </dl>
-      <p className="muted">{t(`roleCan_${member.role}` as 'roleCan_owner')}</p>
-      {inviteEmailOf(member.userId) && member.status === 'invited' && <p className="muted">{t('pendingEmailBody')}</p>}
+      <p className="lt-hint">{t(`roleCan_${member.role}` as 'roleCan_owner')}</p>
+      {inviteEmailOf(member.userId) && member.status === 'invited' && <p className="lt-hint">{t('pendingEmailBody')}</p>}
       {actions.canChange && member.memberId ? (
-        <div className="pp-row-actions">
+        <div className="lt-actions">
           <SelectField
             label={t('newRole')}
             value={target}
             onChange={(v) => setNext(v as TeamRole)}
             options={options.map((r) => [r, t(`role_${r}` as 'role_owner')] as const)}
           />
-          <PortalReview
+          <Review
             title={t('changeRole')}
             description={t('changeRoleBody')}
             review={
@@ -412,7 +397,7 @@ function MemberPanel({
             onConfirmed={refresh}
             disabled={!target}
           />
-          <PortalReview
+          <Review
             title={t('remove')}
             variant="sell"
             description={t('removeBody')}
@@ -422,7 +407,7 @@ function MemberPanel({
           />
         </div>
       ) : (
-        <p className="muted">
+        <p className="lt-hint">
           {member.status === 'removed'
             ? t('noActionsRemoved')
             : actions.reason === 'owner'
@@ -432,15 +417,11 @@ function MemberPanel({
                 : t('whyRole')}
         </p>
       )}
-    </PaySection>
+    </Section>
   );
 }
 
-/**
- * What an invite will do. An email invite shows the address exactly as it will be sent, after trimming and
- * lower-casing; an account-id invite shows the full account ID. A label is only a name beside it, never instead of it.
- */
-export function InviteReview({ userId = '', email, label, role }: { userId?: string; email?: string; label: string; role: TeamRole }) {
+function InviteReview({ userId = '', email, label, role }: { userId?: string; email?: string; label: string; role: TeamRole }) {
   const { t } = portalCopy.useCopy();
   const id = userId.trim();
   const address = email === undefined ? null : (normaliseInviteEmail(email) ?? email.trim());
@@ -449,19 +430,19 @@ export function InviteReview({ userId = '', email, label, role }: { userId?: str
   return (
     <>
       <p>{address !== null ? t('inviteReviewEmail', { who: address, role: roleName }) : t('inviteReview', { who: id, role: roleName })}</p>
-      <dl data-testid="pp-facts" className="pp-facts">
+      <dl data-testid="pp-facts" className="lt-kv">
         {address !== null ? (
           <div>
             <dt>{t('fEmail')}</dt>
             <dd>
-              <code className="pp-wrap">{address}</code>
+              <code className="lt-mono">{address}</code>
             </dd>
           </div>
         ) : (
           <div>
             <dt>{t('fUserId')}</dt>
             <dd>
-              <code className="pp-wrap">{id}</code>
+              <code className="lt-mono">{id}</code>
             </dd>
           </div>
         )}
@@ -497,8 +478,8 @@ function InviteForm({ portal, role, refresh }: { portal: PortalApi; role: Member
   useUnsavedForm(Boolean(email || userId || label), extensionCopy.t('draftWarning'));
   return (
     <div id="invite">
-      <PaySection title={t('inviteTitle')} description={byEmail ? t('inviteBody') : t('inviteBodyId')}>
-        <div data-testid="form-stack" className="form-stack pp-form">
+      <Section title={t('inviteTitle')} description={byEmail ? t('inviteBody') : t('inviteBodyId')}>
+        <div data-testid="form-stack">
           {byEmail ? (
             <Field
               label={`${t('fEmail')} *`}
@@ -530,7 +511,7 @@ function InviteForm({ portal, role, refresh }: { portal: PortalApi; role: Member
               required
             />
           )}
-          <div className="form-row">
+          <div className="lt-toolbar">
             <SelectField
               label={`${t('fRole')} *`}
               value={chosen}
@@ -548,7 +529,7 @@ function InviteForm({ portal, role, refresh }: { portal: PortalApi; role: Member
               disabled={blocked}
             />
           </div>
-          <PortalReview
+          <Review
             title={t('sendInvite')}
             variant="primary"
             description={t('sendInviteBody')}
@@ -577,16 +558,21 @@ function InviteForm({ portal, role, refresh }: { portal: PortalApi; role: Member
             disabledReason={blocked ? t('whyRole') : undefined}
           />
           {sentTo && (
-            <p className="pay-confirmed" role="status">
+            <p className="lt-hint" role="status">
               {t('inviteSentEmail', { email: sentTo })}
             </p>
           )}
-          <button type="button" className="text-link" onClick={() => setByEmail(!byEmail)} disabled={blocked}>
+          <button type="button" className="lt-link" onClick={() => setByEmail(!byEmail)} disabled={blocked}>
             {byEmail ? t('inviteById') : t('inviteByEmail')}
           </button>
-          {blocked && <p className="muted pp-note">{t('whyRole')}</p>}
+          {blocked && <p className="lt-hint">{t('whyRole')}</p>}
         </div>
-      </PaySection>
+      </Section>
     </div>
   );
+}
+
+export function TeamRoom({ portal }: { portal: PortalApi }) {
+  const { t } = accountCopy.useCopy();
+  return <SettingsRoom explain={<p>{t('teamExplain')}</p>}>{() => <Team portal={portal} />}</SettingsRoom>;
 }

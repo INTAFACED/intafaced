@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ProtocolSwapFees, ProtocolSwapToken } from '@intafaced/contracts/protocol-swap';
-import { formatAsOf } from '@intafaced/ui';
+import { formatAsOf } from '@intafaced/ui/lit';
 import { Failure, Field } from '../../../shared/ui';
 import { usePreferences } from '../../../shared/preferences';
 import type { Resource } from '../../../shared/resource';
@@ -9,7 +9,6 @@ import { FEE_LEVELS, toGwei, type ChosenFee, type FeeChoice } from './fee';
 import { NATIVE, type TokenFee } from './fee-token';
 import { bpsToPercent, formatUnits } from './swap-math';
 
-/** Paying the fee in a token (RC-dex-protocol-02): the choice, the tokens offered, the token's fee and why one was refused. */
 export interface PayIn {
   value: string;
   tokens: readonly ProtocolSwapToken[];
@@ -19,7 +18,6 @@ export interface PayIn {
   refusal: string | null;
 }
 
-/** Why the chosen fee cannot be used, in a sentence, or null. A blank custom fee is not an alert, only a reason. */
 export function feeRefusal(
   fees: ProtocolSwapFees | null,
   chosen: ChosenFee | null,
@@ -33,11 +31,6 @@ export function feeRefusal(
   return customText.trim() === '' ? null : t('feeCustomInvalid');
 }
 
-/**
- * The swap form's "Network fee" choice (D-swap-11): Slow, Normal and Fast as the service read them from the last blocks,
- * or a custom most per gas, and who pays. The radios are always there; while the levels are read, or when they are
- * refused, each says so and the refusal is shown in words.
- */
 export function NetworkFee({
   fees,
   retry,
@@ -82,7 +75,7 @@ export function NetworkFee({
           return (
             <label key={entry} className="field field--check">
               <input type="radio" name="swap-fee" value={entry} checked={choice === entry} onChange={() => onChoice(entry)} />
-              <span>{t(`fee_${entry}`)}</span> <small className="muted numeric">{hint}</small>
+              <span>{t(`fee_${entry}`)}</span> <small className="lt-muted">{hint}</small>
             </label>
           );
         })}
@@ -102,10 +95,10 @@ export function NetworkFee({
         />
       )}
       {fees.status === 'failed' && <Failure result={fees.failure} retry={retry} />}
-      {ready && <p className="muted">{t('feeFrom', { blocks: String(ready.blocks), asOf: time })}</p>}
+      {ready && <p className="lt-muted">{t('feeFrom', { blocks: String(ready.blocks), asOf: time })}</p>}
       {refusal && <p role="alert">{refusal}</p>}
       {payIn && (
-        <label className="field">
+        <label className="lt-field">
           <span id={payInId}>{t('payIn')}</span>
           <select value={payIn.value} onChange={(event) => payIn.onChange(event.target.value)} aria-labelledby={payInId}>
             <option value={NATIVE}>{t('payInNative')}</option>
@@ -120,14 +113,14 @@ export function NetworkFee({
       {payIn?.refusal && <p role="alert">{payIn.refusal}</p>}
       {tokenFee?.status === 'ready' ? (
         <>
-          <p className="numeric" data-testid="fee-line">
+          <p className="lt-num" data-testid="fee-line">
             {t('feeInToken', {
               charge: formatUnits(BigInt(tokenFee.quote.charge), tokenFee.token.decimals, tokenFee.token.decimals),
               token: tokenFee.token.name,
               markup: bpsToPercent(tokenFee.quote.markupBps),
             })}
           </p>
-          <p className="muted numeric" data-testid="fee-token-basis">
+          <p className="lt-muted lt-num" data-testid="fee-token-basis">
             {t('feeInTokenBasis', {
               gas: formatUnits(BigInt(tokenFee.quote.gasWei), 18, 18),
               limit: tokenFee.quote.gasLimit,

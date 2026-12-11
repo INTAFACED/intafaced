@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
+import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, saveDraft, tableIn } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, tool } from './stack.mjs';
 
@@ -146,8 +146,7 @@ test(`${J} starts: a verified TEST account with an agent of its own that has a t
     .getByRole('dialog', { name: 'Add a tool' })
     .getByRole('option', { name: /support\.ticket\.comment/ })
     .click();
-  await builder.getByRole('button', { name: 'Save draft' }).click();
-  await expect(builder.getByRole('status')).toHaveText('Draft saved.');
+  await saveDraft(builder);
   expect((await ownAgent()).tools).toEqual(expect.arrayContaining(['support.kb.search', 'support.ticket.comment']));
   // A session opens only once the person has set the agent's caps (J-agents-02): the journey sets them here.
   await page.getByRole('group', { name: 'Agent pages' }).getByRole('button', { name: 'Limits', exact: true }).click();
@@ -172,6 +171,7 @@ test(`${J} starts: a verified TEST account with an agent of its own that has a t
 
 test(`${J} #1 writes "ask before sending a comment", then a rule that acts without asking on a live-write tool: the first saves, the second and any loosening are refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -221,10 +221,13 @@ test(`${J} #1 writes "ask before sending a comment", then a rule that acts witho
   const held = await ownRead('approvals', { id: agent.id, limit: 50 });
   expect(held).toHaveLength(1);
   expect(held[0]).toMatchObject({ tool: 'support.ticket.comment', status: 'waiting', ruleId: saved.id, input: COMMENT });
+  // Picture: the Test page, the comment held as an approval request by the saved rule, its request row waiting.
+  await stepPicture(page);
 });
 
 test(`${J} #2 uses a connector class for the first time: the consent card appears and the call is refused until granted; revoking withdraws it`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -275,10 +278,13 @@ test(`${J} #2 uses a connector class for the first time: the consent card appear
   await expect(consentCard(page)).toBeVisible();
   await expect(main(page).getByRole('alert').locator('code')).toHaveText('agents.consent_required');
   await expect(tryTool(page).getByRole('region', { name: 'Tool answer' })).toHaveCount(0);
+  // Picture: after revoking, the consent card is back and the call is refused with agents.consent_required.
+  await stepPicture(page);
 });
 
 test(`${J} #3 runs the agent to the gated tool: the tool has not run, the run reads waiting for approval and a request row exists`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   const agent = await ownAgent();
@@ -317,10 +323,13 @@ test(`${J} #3 runs the agent to the gated tool: the tool has not run, the run re
   expect(await ownRead('inbox', { limit: 100 })).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: request.id, agentId: agent.id, agentName: OWN_AGENT, status: 'waiting' })]),
   );
+  // Picture: the Approvals inbox with the held comment's row, waiting for approval.
+  await stepPicture(page);
 });
 
 test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names the action and links to the inbox; the push notice shows the vendor text`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, agents.account());
   await page.goto('/home');
@@ -358,6 +367,8 @@ test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names th
   for (const cell of pushCells) expect(cell).toMatchObject({ configured: false, notConnected: 'vendor.push' });
   expect(push).toEqual([]);
 
+  // Picture before leaving: the notices panel open, each notice naming the comment the agent wants to send.
+  await stepPicture(page);
   // The notice opens the Approvals inbox, which says phone notices are off and names the vendor.
   await notices.first().click();
   await expect(page).toHaveURL(/\/agents\/approvals/);
@@ -366,6 +377,7 @@ test(`${J} #4 gets the notice and opens the Approvals inbox: the notice names th
 
 test(`${J} #5 edits the payload then approves: a new request for the new payload, the old approval does not carry over; approve runs once, a repeat returns the first result`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(120_000);
   await openInbox(page);
@@ -425,10 +437,13 @@ test(`${J} #5 edits the payload then approves: a new request for the new payload
   expect(repeat.body.result.data).toMatchObject({ repeated: true, request: { result: approved.result } });
   expect(await ticketComments()).toHaveLength(1);
   expect((await ownSessionLog(edited.sessionId)).filter((a) => a.tool === 'support.ticket.comment')).toHaveLength(1);
+  // Picture: the inbox, the edited request approved and run once, the old one replaced, the repeat showing the first result.
+  await stepPicture(page);
 });
 
 test(`${J} #6 rejects another request and lets a third expire: the step ends with a typed refusal; an expired request or a down identity service fails closed`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const sent = (await ticketComments()).length;
@@ -484,6 +499,8 @@ test(`${J} #6 rejects another request and lets a third expire: the step ends wit
     await expect(main(page).getByRole('alert').locator('code')).toHaveText('agents.identity.owner_unread');
     await expect(heldRow).toContainText('Waiting for approval');
     expect((await ownRead('inbox', { limit: 100 })).find((r) => r.id === held.id)).toMatchObject({ status: 'waiting', ranAt: null });
+    // Picture: the inbox with the rejected and expired rows and their codes, and the approve refused with identity down.
+    await stepPicture(page);
   } finally {
     restartAgents('LOCAL_STACK_AGENTS_IDENTITY', undefined);
   }
@@ -496,6 +513,7 @@ test(`${J} #6 rejects another request and lets a third expire: the step ends wit
 
 test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs a no-value call; a value tool always asks; a refusal is logged with its code; with the model unset the owner-decision notice`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   await openOwnAgent(page, agents, 'Rules');
@@ -572,6 +590,41 @@ test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs
     review: { valueTool: false, decision: 'proceed' },
   });
 
+  // And a real call of a value-capable tool, made by the agent with the reviewer on, never reaches the reviewer: a
+  // person's own agent carries no money tool (J-agents-03 #2), so the call is refused as not declared before any review
+  // or request. Nothing runs, the reviewer logs no decision about it and nothing new waits, so only the person, never
+  // the reviewer, can ever decide a value-capable call.
+  const valueSession = await ownCall('session.open', { id: agent.id });
+  expect(valueSession.status, JSON.stringify(valueSession.body).slice(0, 300)).toBe(200);
+  const valueSessionId = valueSession.body.result.data.sessionId;
+  const value = await ownCall('tool.try', {
+    id: agent.id,
+    sessionId: valueSessionId,
+    requestId: `${J}:review-value`,
+    tool: 'ledger.transfer',
+    input: { amount: '1', asset: 'USDT', to: 'TEST' },
+  });
+  expect(value.status, JSON.stringify(value.body).slice(0, 300)).toBe(400);
+  expect(JSON.stringify(value.body)).toContain('agents.tool_not_declared');
+  expect((await ownRead('review.list', { id: agent.id, limit: 50 })).filter((row) => row.requestId === `${J}:review-value`)).toEqual([]);
+  expect((await ownRead('inbox', { limit: 100 })).filter((r) => r.sessionId === valueSessionId)).toEqual([]);
+  expect((await ownSessionLog(valueSessionId)).filter((a) => a.tool === 'ledger.transfer')).toEqual([]);
+  // Giving the agent that value-capable tool, with the reviewer on, is itself refused by its value code,
+  // agents.own.money_tool, not by a reviewer decision: the agent is unchanged and the reviewer logged nothing.
+  const current = await ownRead('get', { id: agent.id });
+  const reviewsBefore = await ownRead('review.list', { id: agent.id, limit: 50 });
+  const withMoneyTool = await ownCall('save', {
+    id: current.id,
+    name: current.name,
+    instructions: current.instructions,
+    tools: [...current.tools, 'ledger.transfer'],
+    perSessionCap: current.perSessionCap,
+  });
+  expect(withMoneyTool.status, JSON.stringify(withMoneyTool.body).slice(0, 300)).toBe(400);
+  expect(withMoneyTool.body.error.message).toBe('agents.own.money_tool');
+  expect(await ownRead('get', { id: agent.id })).toEqual(current);
+  expect(await ownRead('review.list', { id: agent.id, limit: 50 })).toEqual(reviewsBefore);
+
   // With the reviewer's model unset the owner-decision notice shows, the switch stays the person's, and the call goes
   // to the person: it is held, waiting, and nothing is sent.
   restartAgents('LOCAL_STACK_AGENTS_REVIEWER_MODEL', 'off');
@@ -580,6 +633,10 @@ test(`${J} #7 turns on the automatic reviewer for no-value tools: "proceed" runs
     await expect(panel.getByRole('note').filter({ hasText: 'owner.decision' })).toContainText('reviewer');
     await expect(reviewer).toHaveAttribute('aria-checked', 'true');
     expect(await ownRead('reviewer.get', { id: agent.id })).toMatchObject({ on: true, engine: null });
+    // Picture: the Rules page, the reviewer on, its decisions (a proceed that ran, a refusal with its code) and the
+    // owner.decision notice with the model unset.
+    await expect(decisions().locator(`[data-request-id="${J}:review-refuse"]`)).toContainText('Refused');
+    await stepPicture(page);
     const unset = await agentComment(`${J}:review-unset`, 'TEST comment, model unset');
     expect(unset.answer.status, JSON.stringify(unset.answer.body).slice(0, 300)).toBe(200);
     expect(unset.answer.body.result.data).toMatchObject({ outcome: 'waiting', request: { status: 'waiting', decidedBy: null } });

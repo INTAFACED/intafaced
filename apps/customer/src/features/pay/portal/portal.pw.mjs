@@ -4,11 +4,8 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { OWNER_SCOPES, accessTokenFor, createPortalMock, TEST_TOTP_CODE, USER_ID } from './portal.mock.mjs';
 
-// The real App, the real sign-in form, and a mocked pay service (portal.mock.mjs). Every figure and name is TEST data.
-// With PORTAL_SHOTS_DIR set the run also writes a screenshot of each page, with a visible "mocked data" badge.
 const shots = process.env.PORTAL_SHOTS_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
-// The owner session is the one identity mints (no refund or payout scope); those come from "Confirm it's you".
 const sessionFor = (scopes = OWNER_SCOPES) => ({
   userId: USER_ID,
   accessToken: accessTokenFor(scopes),
@@ -40,7 +37,6 @@ async function signIn(page, destination) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
 }
-/** In-app navigation keeps the in-memory sign-in; a reload would drop it. */
 async function go(page, path) {
   await page.evaluate((path) => {
     history.pushState(null, '', path);
@@ -60,7 +56,6 @@ async function snap(page, name) {
   });
   await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 }
-/** No sideways page scroll at the current width. Polls briefly because a resize reflows after the call returns, and names what overflows if it does not settle. */
 const noSideScroll = async (page) =>
   expect
     .poll(() =>
@@ -70,7 +65,6 @@ const noSideScroll = async (page) =>
         return [...document.querySelectorAll('body *')]
           .filter((el) => {
             if (el.getBoundingClientRect().right <= width + 1) return false;
-            // anything inside its own horizontal scroller is not the page overflowing
             for (let p = el.parentElement; p && p !== document.body; p = p.parentElement)
               if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(p).overflowX)) return false;
             return true;
@@ -95,15 +89,12 @@ test('dashboard: Home-style figures, daily chart, retained insights and phone wi
   await expect(page.getByRole('heading', { name: 'Business overview', level: 1 })).toHaveCount(1);
   await expect(page.getByTestId('plo-kpi-strip')).toBeVisible();
   await expect(page.getByText('4 s behind').first()).toBeVisible();
-  // the big number is the USDT balance you can pay out, worked out from the settlements
   await expect(page.getByTestId('plo-balance-amount')).toHaveText(
     (Number(mock.world.balance('USDT').proceeds) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   );
   await page.getByRole('button', { name: '30 days', exact: true }).first().click();
   expect(mock.calls.some((c) => c.procedure === 'merchantMetrics.snapshot' && c.input.window.preset === 'rolling_30d')).toBe(true);
-  // the daily chart is open when the page opens: no click needed
   await expect(page.getByTestId('plo-volume')).toBeVisible();
-  // two assets are paid in, so the chart offers both; this check follows USDT
   await page.getByTestId('plo-volume').getByRole('group', { name: 'Asset' }).getByRole('button', { name: 'USDT', exact: true }).click();
   await expect(page.getByRole('img', { name: /Payment volume · USDT/ })).toBeVisible();
   await page.getByRole('button', { name: 'View data table', exact: true }).click();
@@ -199,7 +190,6 @@ test('team: change a role, invite, and a refused change reads in plain words', a
   await dialog.locator('[data-testid="form-stack"] > button').last().click();
   await expect(page.getByText('TEST Dev changed from Developer to Viewer')).toBeVisible();
   expect(mock.calls.find((c) => c.procedure === 'merchantOps.team.changeRole').input).toMatchObject({ role: 'viewer' });
-  // A refusal from the service: words, not a code.
   await page.route('**/api/pay/trpc/merchantOps.team.invite', (route) =>
     route.fulfill({
       status: 403,
@@ -221,7 +211,6 @@ test('team: invite by email shows the address as it will be sent, says they join
   const { mock } = await setup(page);
   await signIn(page, '/pay/team');
   const members = page.getByRole('region', { name: 'Members' });
-  // An email invite already waiting is listed masked, never in full.
   await expect(members.getByText('Invited · p***@test.invalid')).toBeVisible();
   await expect(page.getByTestId('pp')).not.toContainText('pending.person@test.invalid');
   await page.getByLabel('Email address *').fill('  Priya.N@Test.INVALID ');
@@ -239,7 +228,6 @@ test('team: invite by email shows the address as it will be sent, says they join
   ).toBeVisible();
   const sent = mock.calls.find((c) => c.procedure === 'merchantOps.team.invite');
   expect(sent.input).toEqual({ email: 'priya.n@test.invalid', role: 'finance' });
-  // The new invite joins the list masked, and the form is empty again.
   await expect(members.getByText('Invited · p***@test.invalid').first()).toBeVisible();
   await expect(page.getByLabel('Email address *')).toHaveValue('');
   await snap(page, '10c-team-invite-email-sent');
@@ -407,13 +395,11 @@ test('every portal page survives an unreachable service with a retry, and calls 
   expect(seen.filter((u) => /founderAdmin/i.test(u))).toEqual([]);
 });
 
-// ---- W3b: payments, settlements, payouts, approvals, pricing, limits -----------------------------------------------------------
 const PAY_SETTLED = 'aa000001-0000-4000-8000-000000000001';
 const PAY_REFUNDED = 'aa000003-0000-4000-8000-000000000003';
 const PAY_DISPUTED = 'aa000008-0000-4000-8000-000000000008';
 const STL_PAID = 'bb000002-0000-4000-8000-000000000002';
 const STL_WAITING = 'bb000003-0000-4000-8000-000000000003';
-// the newest settlement (the one whose fee record is kept), and the one this person asked to pay out
 const STL_NEWEST = 'bb000006-0000-4000-8000-000000000006';
 const STL_OWN = 'bb000004-0000-4000-8000-000000000004';
 const STL_FAILED = 'bb000005-0000-4000-8000-000000000005';
@@ -433,7 +419,6 @@ test('payments: totals with their period, filters the service applies, load more
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(rows).toHaveCount(50);
   expect(mock.calls.filter((c) => c.procedure === 'payment.list').some((c) => c.input.cursor)).toBe(true);
-  // every filter is asked of the service and lives in the address
   await page.getByLabel('Status').selectOption('failed');
   await expect(page).toHaveURL(/status=failed/);
   await expect.poll(() => mock.calls.some((c) => c.procedure === 'payment.list' && c.input.status === 'failed')).toBe(true);
@@ -549,7 +534,6 @@ test('payouts: named by destination and date, a status on every row, and a timel
   await expect(page.getByRole('heading', { name: /USDT/, level: 2 }).first()).toBeVisible();
   await expect(page.getByText('TEST-tx-0xabc123')).toBeVisible();
   await expect(page.getByText('Your daily payout limit')).toBeVisible();
-  // rejected once, approved later, paid: every attempt in order and the final state last
   const trail = page.getByRole('list', { name: 'Payout history' }).getByRole('listitem');
   await expect(trail).toHaveCount(7);
   await expect(trail.nth(2)).toContainText('Rejected');
@@ -557,7 +541,6 @@ test('payouts: named by destination and date, a status on every row, and a timel
   await snap(page, '30-payout-detail-paid');
   await go(page, `/pay/payouts/${STL_FAILED}`);
   await expect(page.getByText('The payment network declined this payout.').first()).toBeVisible();
-  // one banner, not two that disagree: the failure, with retry paused and a way to reach support
   await expect(page.getByText('The approval on this payout no longer counts')).toHaveCount(0);
   await expect(page.getByText('Retrying is paused while we fix a safety issue.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Contact support' })).toBeVisible();
@@ -577,9 +560,7 @@ test('payout detail: the checker approves with a reason, the service gets the fi
   await expect(approve).toBeEnabled();
   await approve.click();
   const dialog = page.getByRole('dialog', { name: 'Review: Approve payout' });
-  // the review names where the money goes, masked, and the exact amount
   await expect(dialog.getByText(/Wallet 0x7a3f…4421/)).toBeVisible();
-  // the amount is the settlement's net, worked out from its payments
   await expect(
     dialog.getByText(
       new RegExp(
@@ -604,14 +585,12 @@ test('payout detail: the checker approves with a reason, the service gets the fi
 
 test('payout detail: the person who asked cannot approve, and can take the request back', async ({ page }) => {
   const { mock } = await setup(page);
-  // The seeded request on this payout was asked for by a teammate (so the owner can approve it); here it is the owner's own.
   mock.state.approvals.find((a) => a.settlementId === STL_OWN).makerUserId = USER_ID;
   await signIn(page, `/pay/payouts/${STL_OWN}`);
   await expect(page.getByRole('button', { name: 'Approve payout' })).toBeDisabled();
   await expect(page.getByText('You asked for this payout, so someone else on your team has to decide it.')).toBeVisible();
   await page.getByLabel('Reason for cancelling *').fill('Wrong amount');
   await page.getByRole('button', { name: 'Cancel my request' }).click();
-  // taking a payout request back carries the payout scope, so it asks to confirm it's you first
   const asked = page.getByRole('dialog', { name: "Confirm it's you" });
   await asked.getByLabel('6-digit code from your authenticator app').fill(TEST_TOTP_CODE);
   await asked.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -622,14 +601,12 @@ test('payout detail: the person who asked cannot approve, and can take the reque
 
 test('payout detail: an approved payout over what is left of today’s limit says so instead of offering to send it', async ({ page }) => {
   await setup(page);
-  // Both seeded requests were asked for by a teammate, so the owner can approve them. This one is larger than what is left today.
   await signIn(page, `/pay/payouts/${STL_WAITING}`);
   await page.getByLabel('Your reason *').fill('Checked the destination');
   await page.getByRole('button', { name: 'Approve payout' }).click();
   await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
   await expect(page.getByText('more than you have left of today’s payout limit, so it cannot be sent yet')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Send this payout' })).toHaveCount(0);
-  // The other one fits under the limit, so the owner can approve it and go on to send it.
   await signIn(page, `/pay/payouts/${STL_OWN}`);
   await page.getByLabel('Your reason *').fill('Checked the destination');
   await page.getByRole('button', { name: 'Approve payout' }).click();
@@ -662,7 +639,6 @@ test('approvals: the queue with ages, where each payout goes, and a row that ope
 test('payout detail: a refused decision is plain words, and a retry then goes through', async ({ page }) => {
   const { mock } = await setup(page);
   await signIn(page, `/pay/payouts/${STL_WAITING}`);
-  // the service refuses because the payout changed after it was opened: words, not a code
   await page.route('**/api/pay/trpc/merchantControl.approvals.decide', (route) =>
     route.fulfill({
       status: 409,
@@ -700,7 +676,6 @@ test('pricing: the fee table, the calculator uses the live engine, and an unconf
   await page.getByLabel('Payment amount *').fill('100');
   await page.getByRole('button', { name: 'Work out the fee' }).click();
   await expect(page.getByRole('heading', { name: 'Result for 100.00 USDT' })).toBeVisible();
-  // 1.50% of 100 plus a flat 0.30: the one fee rule every payment in the stand-in follows
   await expect(page.getByText('1.80').first()).toBeVisible();
   expect(mock.calls.find((c) => c.procedure === 'merchantControl.pricing.preview').input).toEqual({
     merchantId: expect.any(String),
@@ -736,7 +711,6 @@ test('limits: usage bars with exact figures and reset times, and nothing invente
   await signIn(page, '/pay/limits');
   await expect(page.getByRole('heading', { name: 'Limits and tier', level: 1 })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveCount(4);
-  // today's intake is what the payments since midnight UTC add up to (the limit resets at midnight UTC)
   const usedToday =
     mock.world.figures(Math.floor(Date.now() / 86_400_000) * 86_400_000).captured.find((row) => row.assetCode === 'USDT')?.amount ?? '0';
   const [whole, fraction = ''] = usedToday.split('.');
@@ -823,8 +797,6 @@ test('a page whose service is not switched on says what it is waiting for, and e
   expect(seen.filter((u) => /founderAdmin/i.test(u))).toEqual([]);
 });
 
-// ---- W3b review fixes -----------------------------------------------------------------------------------------------------------
-
 const json = (route, data, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status === 200 ? { result: { data } } : { error: data }) });
 
@@ -846,11 +818,14 @@ test('payout detail: a decision that was voided meanwhile is shown as refused, n
       assetCode: 'USDT',
       payloadHash: `sha256:${'a'.repeat(64)}`,
       status: 'voided',
-      makerUserId: 'TEST-user-finance',
+      makerUserId: 'b1111111-1111-4111-8111-111111111111',
       checkerUserId: null,
       createdAt: new Date().toISOString(),
       decidedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      railId: 'crypto-native',
+      destinationKind: 'crypto',
+      destinationMasked: '0x7a3f…4421',
     }),
   );
   await page.getByLabel('Your reason *').fill('Looks right');
@@ -872,8 +847,8 @@ test('payout detail: a request a teammate already approved waits on INTAFACED, a
     assetCode: 'USDT',
     payloadHash: `sha256:${'a'.repeat(64)}`,
     status: 'pending',
-    makerUserId: 'TEST-user-dev',
-    checkerUserId: 'TEST-user-finance',
+    makerUserId: 'b2222222-2222-4222-8222-222222222222',
+    checkerUserId: 'b1111111-1111-4111-8111-111111111111',
     createdAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
     decidedAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
     expiresAt: new Date(Date.now() + 40 * 3600_000).toISOString(),
@@ -891,7 +866,6 @@ test('payout detail: a request a teammate already approved waits on INTAFACED, a
 });
 
 test('payout detail: the clock ticks, so a request that expires while the page is open stops being decidable', async ({ page }) => {
-  // the fake clock must be in place before the page starts its own timer
   await page.clock.install({ time: Date.now() });
   await setup(page);
   await signIn(page, `/pay/payouts/${STL_WAITING}`);
@@ -928,7 +902,6 @@ test('payouts: when approvals cannot be read, a payout shows "Approval unknown",
 });
 
 test('finance can read payments, settlements and approvals, and is told links are owner-only', async ({ page }) => {
-  // `myAccess: 'off'`: the service does not say what this member may do, so the portal works it out from the team read.
   await setup(page, 'active', { myAccess: 'off' });
   await page.route('**/api/pay/trpc/merchant.me*', (route) => json(route, null));
   await page.route('**/api/pay/trpc/merchantOps.team.me*', (route) =>
@@ -942,7 +915,6 @@ test('finance can read payments, settlements and approvals, and is told links ar
     await go(page, path);
     await expect(page.getByText('Only the account owner can open this page.')).toHaveCount(0);
   }
-  // Links are owner-only on the service, and the page says so up front.
   await go(page, '/pay/links');
   await expect(page.getByText('Only the account owner can open this page.')).toBeVisible();
   await go(page, '/pay/approvals');

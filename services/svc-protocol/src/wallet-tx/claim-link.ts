@@ -1,5 +1,6 @@
 import { getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } from 'viem';
-import { CLAIM_ESCROW_UNSET, CLAIM_LINK_NOT_FOUND, type ProtocolClaimLink, type ProtocolClaimLinkConfig } from '@intafaced/contracts';
+import type { ProtocolClaimLink, ProtocolClaimLinkConfig } from '@intafaced/contracts';
+import { CLAIM_ESCROW_UNSET, CLAIM_LINK_NOT_FOUND } from '@intafaced/contracts/protocol-wallet-tx';
 import { isZeroAddress } from '../chain/availability.js';
 
 /**
@@ -17,7 +18,7 @@ export class WalletTxRefusal extends Error {
   }
 }
 
-export const CLAIM_ESCROW_ABI = parseAbi([
+const CLAIM_ESCROW_ABI = parseAbi([
   'function minExpirySeconds() view returns (uint64)',
   'function maxExpirySeconds() view returns (uint64)',
   'function links(address id) view returns (address sender, address token, uint256 amount, uint64 expiresAt, uint8 state)',

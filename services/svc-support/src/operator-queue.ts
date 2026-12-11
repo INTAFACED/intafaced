@@ -9,6 +9,7 @@
 
 import type { SupportTicket, SupportTicketStatus } from '@intafaced/contracts';
 import { queueTimingHonesty, type QueueTimingHonesty } from './sla-honesty.js';
+import type { ResponseDue } from './response-targets.js';
 
 /** Higher = more urgent. Product may retune; defaults are checkable. */
 export const CATEGORY_WEIGHT: Readonly<Record<string, number>> = {
@@ -40,6 +41,11 @@ export type QueueEntry = {
   /** Score is ranking, not a timed promise (DIRECTION §8 item 9). */
   readonly timingKind: QueueTimingHonesty['timingKind'];
   readonly sla: false;
+  /**
+   * The request's first-reply due time from the desk's stored response target (SP-sla-01), only while that target is
+   * active and the request started a clock under it; null otherwise. The score above stays a ranking, not a promise.
+   */
+  readonly responseDue: ResponseDue | null;
 };
 
 export type QueueResult = { readonly status: 'ok'; readonly entries: readonly QueueEntry[] } | { readonly status: 'empty' };
@@ -48,7 +54,7 @@ export type QueueResult = { readonly status: 'ok'; readonly entries: readonly Qu
 export const QUEUE_LIST_LIMIT_UNSET = 'support.queue_list_limit_unset' as const;
 
 /** Existing listQueue door max — not a newly invented cap. */
-export const QUEUE_LIST_LIMIT_MAX = 500;
+const QUEUE_LIST_LIMIT_MAX = 500;
 
 export class OperatorQueueLimitUnsetError extends Error {
   readonly code = QUEUE_LIST_LIMIT_UNSET;
@@ -77,7 +83,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const RECOVERY_LINK_WEIGHT = 80;
 
 /** Category weight plus age band. The same number the queue sorts by. Not a promise. */
-export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string> = NO_RECOVERY): number {
+export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string>): number {
   const createdMs = Date.parse(ticket.createdAt);
   const ageMs = Number.isFinite(createdMs) ? Math.max(0, now.getTime() - createdMs) : 0;
   const ageHours = Math.floor(ageMs / 3_600_000);
@@ -108,6 +114,7 @@ export function rankOperatorQueue(tickets: readonly SupportTicket[], now: Date, 
       ageMs,
       createdAt: t.createdAt,
       ...queueTimingHonesty(),
+      responseDue: null,
     });
   }
 

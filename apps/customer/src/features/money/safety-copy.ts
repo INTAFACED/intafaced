@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// Scam reports, complaints and bereavement reports (BK-safe-02 and BK-safe-03, J-bank-18 #3 #5 #6). English source; other languages fall back to English.
-// No service sentence is shown: a refusal is worded here and its code shown small.
 const en = {
   complaintTitle: 'Make a complaint',
   complaintDescription:
@@ -65,8 +63,8 @@ const en = {
   scamWhenBefore: 'No, someone is asking me to',
   scamAmountLabel: 'Amount',
   scamAssetLabel: 'Currency or asset',
-  scamTransferLabel: 'Transfer id',
-  scamTransferHint: 'The id on the transfer’s receipt. It must be a transfer you sent.',
+  scamTransferLabel: 'Transfer reference',
+  scamTransferHint: 'The reference on the transfer’s receipt, letters and numbers. It must be a transfer you sent.',
   scamContactLabel: 'How they contacted you',
   contactPhone: 'A phone call',
   contactText: 'A text message',

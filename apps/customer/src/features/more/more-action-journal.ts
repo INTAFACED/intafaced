@@ -1,14 +1,12 @@
-import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
+import { pending } from './more-action-journal-stored';
 
 export type MorePending = { id: string; title: string; reference?: string };
 export type MoreKnown = Readonly<{ raw: string; result: ApiResult<unknown>; source: 'run' | 'recovery' }>;
 export const morePendingKey = (owner: string, room: string) => `intafaced:more:pending:${owner}:${room}`;
-const pending = z.object({ id: z.string().min(1), title: z.string(), reference: z.string().optional() }).strict();
 
-/** Share the existing native lock with older More and Academy writers. */
-export function moreJournalPorts(key: string): JournalPorts {
+function moreJournalPorts(key: string): JournalPorts {
   return {
     durable: () => globalThis.localStorage,
     locks: () => {
@@ -45,9 +43,6 @@ function immutable<T>(value: T): T {
   }
   return value;
 }
-/** Only public lookup metadata is durable. The caller retains its own proof
- * predicate: this module never infers a business outcome from a reference.
- */
 export function createMoreActionJournal(key: string, ports = moreJournalPorts(key)) {
   const journal = createMinimalOriginalJournal(key, (raw) => pending.parse(JSON.parse(raw)), ports);
   let retained: { proof: MoreKnown; current: () => boolean } | null = null;
@@ -85,8 +80,6 @@ export function createMoreActionJournal(key: string, ports = moreJournalPorts(ke
         result = refusal('connection');
       }
       if (!originalCurrent() || !ownerCurrent()) return refusal('changed');
-      // Keep each caller's existing terminal/refusal contract. Uncertainty never
-      // becomes a universal success or automatic retry.
       if (!result.ok && result.reason === 'uncertain') return result;
       const proof: MoreKnown = immutable({ raw, result, source: 'run' as const });
       retained = { proof, current: ownerCurrent };

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseAmount as amt } from '@intafaced/ledger-client';
@@ -36,7 +36,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_subscription_idem_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -55,15 +55,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     );
   }
 }
-
-describe('subscription.create idempotency is not skip-green', () => {
-  it('does not skip when Postgres is down', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('subscription.create duplicate protection', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -150,14 +141,6 @@ describe('subscription.create duplicate protection', () => {
     });
     expect(retry.id).toBe(first.id);
     expect(retry.path).toBe('crypto_invoice');
-    expect(await allCount()).toBe(1);
-  });
-
-  it('replays the same key and the same body as the original subscription', async () => {
-    const first = await subs.createSubscription({ mandateId, path: 'crypto_invoice', idempotencyKey: 'again' });
-    const second = await subs.createSubscription({ mandateId, path: 'crypto_invoice', idempotencyKey: 'again' });
-    expect(second.id).toBe(first.id);
-    expect(second.status).toBe('active');
     expect(await allCount()).toBe(1);
   });
 

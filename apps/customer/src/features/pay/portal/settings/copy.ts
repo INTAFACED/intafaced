@@ -1,14 +1,8 @@
 import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
-import { w3cCopy as sharedW3cCopy } from '../w3c-copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
-import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
 
-/**
- * Words only the settings pages use. Add new settings wording here, never in the shared copy files. A key lives in this
- * file or in a shared one, never both. Plain English: what happened, why, what to do next.
- */
 const en = {
   pageOnboarding: 'Set up your account',
   purposeOnboarding:
@@ -16,19 +10,16 @@ const en = {
   pageTeam: 'Team and roles',
   purposeTeam: 'Who can see and do what on this account.',
   actInvite: 'Invite someone',
-  actRequestExport: 'Request an export',
   pageNotifications: 'Notifications',
   purposeNotifications: 'What needs your attention, and which kinds of message you want.',
   purposeNotificationPrefs: 'Choose which kinds of message you want to hear about.',
 
   filterKind: 'Kind',
-  // columns
   colActions: 'Actions',
   colCan: 'Can do',
   colMember: 'Account',
   colRole: 'Role',
   colSince: 'Since',
-  // onboarding
   stepsLabel: 'Setup steps',
   stepOf: 'Step {n} of 3',
   stepState_done: 'Done',
@@ -116,7 +107,6 @@ const en = {
   openDashboard: 'Open the dashboard',
   createFirstLink: 'Create your first payment link',
 
-  // team
   mfaTitle: 'Verified sign-in needed.',
   mfaBody:
     'Inviting, changing roles and removing people only work from a session verified with two-step sign-in (MFA). If a change is refused, sign in again with your passkey or code and retry.',
@@ -234,7 +224,6 @@ const en = {
   downloading: 'Downloading…',
   downloadAria: 'Download {name}',
 
-  // notifications
   notifViews: 'Notification views',
   tabFeed: 'Feed',
   tabPreferences: 'Preferences',
@@ -246,7 +235,8 @@ const en = {
   feedNoMatchTitle: 'Nothing matches',
   feedNoMatchBody: 'No messages match this filter. Clear it to see everything.',
   prefsTitle: 'What you want to hear about',
-  prefsBody: 'Turn a kind off to stop new messages of that kind. Existing messages stay.',
+  prefsBody:
+    'These choices are yours alone: everyone on the team keeps their own. Turn a kind off and its messages leave your feed and your unread count.',
   inAppOnly: 'Messages show here in the portal only. Nothing is sent by email or text.',
   inApp: 'Show in the portal',
   fThreshold: 'Alert when a limit reaches',
@@ -275,8 +265,6 @@ const en = {
   endpointsTitle: 'Webhook endpoints',
   endpointTitle: 'Endpoint detail',
   deliveriesTitle: 'Webhook deliveries',
-  authorityGap: 'API keys and webhook settings are not shown on this page.',
-  activeKeys: 'Active sandbox keys',
   neverUsed: 'Not used',
   revokeKey: 'Revoke sandbox key',
   deliveryQueued: 'Delivery queued',
@@ -285,8 +273,6 @@ const en = {
   settingsTitle: 'Business profile',
   settingsPurpose: 'Inspect account details, manage team access and choose business alerts.',
   notificationSettings: 'Notification preferences',
-  accountFacts: 'Account details',
-  accountMode: 'Merchant mode',
   preferenceChanged: 'Last saved',
   preferenceChangedBy: 'Last saved by {actor}',
   prefHistoryTitle: 'Change history',
@@ -294,9 +280,9 @@ const en = {
     'You can read this preference but not change it: changing it needs the manage notifications permission (notifications.manage), which your role doesn’t have. Ask the account owner or an admin.',
   prefWaitingAccess: 'We are still checking your role on this account, so this can’t be changed right now.',
   prefHistoryBody:
-    'Every change to these preferences: what it was set to, who made it and when. Changes saved before this history was kept are not listed.',
+    'Every change you made to your own preferences: what it was set to and when. Changes saved before this history was kept are not listed.',
   prefHistoryEmptyTitle: 'No changes yet',
-  prefHistoryEmptyBody: 'Every kind is on until someone on the team changes it.',
+  prefHistoryEmptyBody: 'Every kind is on for you until you change it.',
   prefTurnedOn: '{kind} turned on',
   prefTurnedOff: '{kind} turned off',
   prefTurnedOnAt: '{kind} turned on, alert at {threshold}',
@@ -322,25 +308,14 @@ const en = {
   sandboxPurpose: 'Try payments with test money before you go live.',
   docsTitle: 'Developer docs',
   docsPurpose: 'How to connect your systems: signing requests, webhooks and examples.',
-  analyticsTitle: 'Analytics',
-  analyticsPurpose: 'Payment volume over time, by day or week, for each asset.',
-  analyticsSoon: 'Volume over time is not shown on this page.',
-  analyticsFeesTitle: 'Fees',
-  analyticsFeesPurpose: 'What you paid in fees, and your effective rate.',
-  analyticsFeesSoon: 'Fees over time are not shown on this page.',
   securityTitle: 'Security',
   securityPurpose: 'Where you are signed in, and how your account is protected.',
   activityTitle: 'Activity',
   activityPurpose: 'Who changed what on your account, and when.',
-  activitySoon: 'Changes to your account are not recorded here.',
 } as const;
 
 export const settingsCopy = defineCopy('pay.portal.settings', en);
-/** The wording as written, for the copy lint. */
 export const settingsMessages: Record<string, string> = en;
 
-/** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, settingsCopy, en);
-export const w3cCopy = mergeCopy(sharedW3cCopy, settingsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, settingsCopy, en);
-export const layoutCopy = mergeCopy(sharedLayoutCopy, settingsCopy, en);

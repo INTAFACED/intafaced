@@ -69,7 +69,7 @@ export function ceilTo(value: Amount, dp: number): Amount {
   return ((value + s - 1n) / s) * s;
 }
 
-export type SettingSource = 'set' | 'derived';
+type SettingSource = 'set' | 'derived';
 export interface Resolved<T> {
   readonly value: T;
   readonly source: SettingSource;
@@ -123,7 +123,7 @@ export function validPriceAtOrBelow(target: Amount, m: MarketShape, accept: (p: 
  * the maker's sell rests above the best bid, the taker's buy stays below the best ask. With one side empty, one
  * percent beyond the other side. `price - 100` and `price + 100` must be valid prices too (the suite uses both).
  */
-export function spotPriceInside(book: HlBook, m: MarketShape): Amount | null {
+function spotPriceInside(book: HlBook, m: MarketShape): Amount | null {
   const bid = book.bids[0]?.price;
   const ask = book.asks[0]?.price;
   let target: Amount;

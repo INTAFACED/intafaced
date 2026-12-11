@@ -1,14 +1,8 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Words for the merchant portal (W3a). English is the source; other languages fall back to it until they are
- * written. Plain English throughout: what happened, why, what to do next. No codes, no vendor names, and no
- * number that was not published by INTAFACED.
- */
 const en = {
   rSubscriptionNotFound:
     'We could not find that subscription or its mandate in your account. Open your subscriptions list and check the reference.',
-  // common words
   loading: 'Loading',
   tryAgain: 'Try again',
   signIn: 'Sign in',
@@ -40,8 +34,6 @@ const en = {
   colKind: 'Kind',
   colRequested: 'Requested',
   colStatus: 'Status',
-  // dashboard
-  accountStatus: 'Account status',
   feeNotPublished: 'Not published',
   modeGateway: 'Gateway',
   modePsp: 'Payment service provider',
@@ -90,7 +82,6 @@ const en = {
   evidence_identity_check: 'Identity check',
   evidence_other: 'Other',
   contest: 'Contest the dispute',
-  // exports
   requestTitle: 'Request an export',
   requestBody: 'Your report is prepared from your own records, then kept for you to download. It includes only your data.',
   download: 'Download',
@@ -117,7 +108,6 @@ const en = {
   notifHelp_export_ready: 'A report you requested can be downloaded.',
   notifHelp_team_change: 'Someone was invited, changed or removed.',
 
-  // status chips: word, then what it means
   chipDispute_open: 'Open',
   tipDispute_open: 'The customer challenged this payment and you have not answered yet.',
   chipDispute_contested: 'Contested',
@@ -175,7 +165,6 @@ const en = {
   chipMerchant_closed: 'Closed',
   tipMerchant_closed: 'This account is closed.',
 
-  // refusals: what, why, what next
   signInRequired: 'Sign in to see this.',
   tSignIn: 'Sign in to continue',
   rSignIn: 'Your session ended. Sign in again to continue.',
@@ -230,7 +219,6 @@ const en = {
   rDestinationRef: 'That address or bank code is not in a valid format.',
   rDestinationKind: 'That payout method does not accept this kind of destination.',
 
-  // shared
   readAt: 'As of',
   notConfigured: 'Not configured',
   testValue: 'TEST VALUE',
@@ -256,10 +244,6 @@ const en = {
   haltRail: 'INTAFACED has paused payouts on the {rail} rail',
   haltSince: 'since',
   haltEffect: 'Nothing you do here will move money until it is lifted.',
-  stepItem_done: 'done',
-  stepItem_current: 'happening now',
-  stepItem_todo: 'not yet',
-  stepItem_bad: 'did not complete',
   usageFull: 'This limit is used up.',
   usagePct: '{pct}% used.',
   filterAsset: 'Asset',
@@ -337,7 +321,6 @@ const en = {
   limitKindBody_monthly_intake: 'How much you can take in during one UTC month.',
   limitKindBody_daily_payout: 'How much you can pay out during one UTC day.',
   limitKindBody_beneficiaries_per_day: 'How many new payout destinations you can add in one UTC day.',
-  // refusals (W3b)
   rPaymentNotFound: 'We could not find that payment.',
   rSettlementNotFound: 'We could not find that settlement.',
   rApprovalNotFound: 'That payout request could not be found. Refresh the page.',
@@ -361,8 +344,6 @@ const en = {
 } as const;
 
 export const portalCopy = defineCopy('pay.portal', en);
-/** The wording as written, for the copy lint. */
 export const portalMessages: Record<string, string> = en;
 export type PortalKey = keyof typeof en;
-/** Keys whose text has no placeholders, so they can be chosen at run time and passed to `t` with no parameters. */
 export type PlainKey = { [K in PortalKey]: (typeof en)[K] extends `${string}{${string}` ? never : K }[PortalKey];

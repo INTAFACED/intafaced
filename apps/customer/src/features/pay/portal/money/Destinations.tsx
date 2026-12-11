@@ -1,22 +1,23 @@
+// volt-room: /pay/payouts/destinations
+// volt-room: portal:payout-destinations
 import { useState } from 'react';
-import { Field } from '../../ui-kit';
+import { Field } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';
-import { PaySection } from '../../components';
 import { useMerchantAccess } from '../access/MerchantAccess';
-import { PortalFailure, PortalLoading, SelectField } from '../components';
 import type { PortalApi } from '../api';
 import { isNotLive } from '../refusal';
 import { useUnsavedForm } from '../useUnsavedForm';
 import { DateTime } from '../ui/DateTime';
-import { Freshness } from '../ui/Freshness';
-import { KpiStrip } from '../ui/Kpi';
-import { PortalReview } from '../ui/PortalReview';
 import { useServerList } from '../ui/useServerList';
-import { ListBody, TestBanner } from './common';
+import { Failure, Freshness, KpiStrip, Loading, Section, SelectField } from '../volt/parts';
+import { Review as PortalReview } from '../volt/Review';
+import { SettingsRoom } from '../volt/SettingsRoom';
+import { ListBody, TestBanner } from './kit-parts';
 import { mc } from './copy';
 import { describeDestination, railWords, sameMasked } from './destination';
 import { defaultDestination, destinationKindOfRail } from './model';
-import { isDefaultDestination, type DestinationItem } from './schemas';
+import { isDefaultDestination } from './destination';
+import type { PayPayoutDestinationItem as DestinationItem } from '@intafaced/contracts/pay-portal-reads';
 import { useReadAt } from '../hooks';
 import { DestinationConfirm } from '../access/DestinationConfirm';
 import type { DestinationProof } from '../access/destination-step-up';
@@ -24,7 +25,6 @@ import type { DestinationProof } from '../access/destination-step-up';
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 const IBAN = /^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$/;
 const IFSC = /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/;
-/** A first look at the shape, so an obvious slip is caught before the review. The service checks it properly. */
 export function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' | 'crypto' | 'bank' | null {
   const text = normaliseReference(ref);
   if (!text) return 'empty';
@@ -32,11 +32,9 @@ export function referenceProblem(kind: 'crypto' | 'bank', ref: string): 'empty' 
   return IBAN.test(text) || IFSC.test(text) ? null : 'bank';
 }
 
-/** What is sent to the service: the reference with every space removed. The review shows exactly this. */
 export const normaliseReference = (ref: string): string => ref.replace(/\s+/g, '');
 
-/** `/pay/payouts/destinations`: where your payouts can go. Full numbers and addresses are never shown again once saved. */
-export function Destinations({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
+function Destinations({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const [said, setSaid] = useState<string | null>(null);
   const list = useServerList(
@@ -54,7 +52,7 @@ export function Destinations({ portal, merchantId }: { portal: PortalApi; mercha
   const defaultRow = defaultDestination(rows);
   const count = list.state.status === 'ready' ? (list.state.hasMore ? t('mnCountNewest', { n: rows.length }) : String(rows.length)) : '—';
   return (
-    <div className="stack">
+    <>
       <TestBanner />
       <Freshness asOf={readAt} />
       <KpiStrip
@@ -67,7 +65,6 @@ export function Destinations({ portal, merchantId }: { portal: PortalApi; mercha
             href: '/pay/payouts/destinations',
             value: list.state.status !== 'ready' ? '—' : defaultRow ? defaultRow.destinationMasked : t('dstDefaultNone'),
             note: defaultRow ? railWords(t, defaultRow.railId) : undefined,
-            // Words ("None chosen") are set in the smaller value style, like the date tile; an address stays a figure.
             size: defaultRow ? undefined : 'text',
           },
           {
@@ -80,41 +77,32 @@ export function Destinations({ portal, merchantId }: { portal: PortalApi; mercha
           { label: t('dstScreening'), period: t('mnPeriodNow'), href: '/pay/payouts/destinations', value: t('notRecorded'), size: 'text' },
         ]}
       />
-      <ListBody
-        state={list.state}
-        retry={() => list.reload()}
-        onMore={list.loadMore}
-        empty={{ title: t('dstEmptyTitle'), body: t('dstEmptyBody') }}
-        label={t('dstTable')}
-        rowKey={(d) => d.id}
-        columns={[
-          { header: t('mnColDestination'), cell: (d) => describeDestination(t, d.kind, d.destinationMasked, d.railId) },
-          { header: t('dstStatus'), cell: (d) => <DestinationState item={d} /> },
-          {
-            header: t('dstDefault'),
-            cell: (d) =>
-              isDefaultDestination(d) ? <strong>{t('dstDefaultYes')}</strong> : <span className="muted">{t('dstDefaultNo')}</span>,
-          },
-          { header: t('dstScreening'), cell: () => <span className="muted">{t('notRecorded')}</span> },
-          { header: t('mnColAdded'), cell: (d) => <DateTime value={d.createdAt} /> },
-          {
-            header: t('dstLastUsed'),
-            cell: (d) => (d.lastUsedAt ? <DateTime value={d.lastUsedAt} /> : <span className="muted">{t('mnNever')}</span>),
-          },
-        ]}
-        card={(d) => ({
-          title: describeDestination(t, d.kind, d.destinationMasked, d.railId),
-          time: <DateTime value={d.createdAt} />,
-          status: (
-            <span>
-              <DestinationState item={d} />
-              {isDefaultDestination(d) && <strong> · {t('dstDefaultYes')}</strong>}
-            </span>
-          ),
-        })}
-      />
+      <Section id={SECTION.saved} title={t('dstTable')}>
+        <ListBody
+          state={list.state}
+          retry={() => list.reload()}
+          onMore={list.loadMore}
+          empty={{ title: t('dstEmptyTitle'), body: t('dstEmptyBody') }}
+          label={t('dstTable')}
+          rowKey={(d) => d.id}
+          columns={[
+            { header: t('mnColDestination'), cell: (d) => describeDestination(t, d.kind, d.destinationMasked, d.railId) },
+            { header: t('dstStatus'), cell: (d) => <DestinationState item={d} /> },
+            {
+              header: t('dstDefault'),
+              cell: (d) => (isDefaultDestination(d) ? <strong>{t('dstDefaultYes')}</strong> : <span>{t('dstDefaultNo')}</span>),
+            },
+            { header: t('dstScreening'), cell: () => <span>{t('notRecorded')}</span> },
+            { header: t('mnColAdded'), cell: (d) => <DateTime value={d.createdAt} /> },
+            {
+              header: t('dstLastUsed'),
+              cell: (d) => (d.lastUsedAt ? <DateTime value={d.lastUsedAt} /> : <span>{t('mnNever')}</span>),
+            },
+          ]}
+        />
+      </Section>
       {said && (
-        <p className="pp-callout" role="status">
+        <p className="lt-hint" role="status">
           {said}
         </p>
       )}
@@ -128,15 +116,30 @@ export function Destinations({ portal, merchantId }: { portal: PortalApi; mercha
         listState={list.state.status === 'ready' ? 'ready' : list.state.status === 'loading' ? 'loading' : 'failed'}
         onAdded={list.reload}
       />
-    </div>
+    </>
   );
 }
 
-/**
- * Where a destination stands (J-merchant-02 #5), in the service's words: Unverified until it is verified, then waiting
- * until the time svc-pay gives, then Active. Never inferred from anything else.
- */
-export function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
+const SECTION = { saved: 'destinations-saved', manage: 'destinations-manage', add: 'destinations-add' };
+
+export function DestinationsRoom({ portal }: { portal: PortalApi }) {
+  const { t } = mc.useCopy();
+  return (
+    <SettingsRoom
+      need="settlements.read"
+      sections={[
+        { id: SECTION.saved, label: t('dstTable') },
+        { id: SECTION.manage, label: t('dstManageTitle') },
+        { id: SECTION.add, label: t('dstAddTitle') },
+      ]}
+      explain={<p>{t('destinationsExplain')}</p>}
+    >
+      {({ merchantId }) => <Destinations portal={portal} merchantId={merchantId} />}
+    </SettingsRoom>
+  );
+}
+
+function DestinationState({ item }: { item: Pick<DestinationItem, 'state' | 'activatesAt'> }) {
   const { t } = mc.useCopy();
   if (item.state === 'active') return <span>{t('dstStateActive')}</span>;
   if (item.state === 'held' && item.activatesAt)
@@ -149,7 +152,6 @@ export function DestinationState({ item }: { item: Pick<DestinationItem, 'state'
   return <strong>{t('dstStateUnverified')}</strong>;
 }
 
-/** Verify a saved, unverified destination: the full address typed again, then a fresh confirmation. */
 function VerifyDestination({
   portal,
   merchantId,
@@ -207,7 +209,6 @@ function VerifyDestination({
             code: 'portal.local',
             message: problem ? t('dstRefEmpty') : t('dstVerifyMismatch'),
           };
-        // A code is good once: the next try asks for a new one, whatever this one's answer.
         if ('code' in proof) setProof({ code: '' });
         return portal.setPayoutDestination(merchantId, item.railId, kind, sentRef, proof);
       }}
@@ -219,7 +220,6 @@ function VerifyDestination({
   );
 }
 
-/** Choose the default and remove a destination. Owner only on the service; the buttons say so instead of vanishing. */
 function ManageDestinations({
   portal,
   merchantId,
@@ -231,20 +231,19 @@ function ManageDestinations({
   merchantId: string;
   rows: readonly DestinationItem[];
   onChanged: () => void;
-  /** Said by the page, so it survives the list reloading. */
   setSaid: (words: string) => void;
 }) {
   const { t } = mc.useCopy();
   const { can } = useMerchantAccess();
   const owner = can('owner');
   return (
-    <PaySection title={t('dstManageTitle')} description={t('dstManageBody')}>
-      <ul className="pp-manage" aria-label={t('dstManageLabel')} style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+    <Section id={SECTION.manage} title={t('dstManageTitle')} description={t('dstManageBody')}>
+      <ul aria-label={t('dstManageLabel')}>
         {rows.map((d) => {
           const name = describeDestination(t, d.kind, d.destinationMasked, d.railId);
           const isDefault = isDefaultDestination(d);
           const review = (
-            <dl data-testid="pp-facts" className="pp-facts">
+            <dl data-testid="pp-facts" className="lt-kv">
               <div>
                 <dt>{t('mnColDestination')}</dt>
                 <dd>{name}</dd>
@@ -258,11 +257,11 @@ function ManageDestinations({
             </dl>
           );
           return (
-            <li key={d.id} className="pp-actions" style={{ justifyContent: 'space-between', gap: 12, padding: '8px 0' }}>
-              <span>
+            <li key={d.id}>
+              <p>
                 {name} · <DestinationState item={d} /> {isDefault && <strong>· {t('dstDefaultYes')}</strong>}
-              </span>
-              <span className="pp-actions">
+              </p>
+              <div className="lt-actions">
                 {d.state === 'unverified' && (
                   <VerifyDestination
                     portal={portal}
@@ -317,17 +316,16 @@ function ManageDestinations({
                     onChanged();
                   }}
                 />
-              </span>
+              </div>
             </li>
           );
         })}
       </ul>
-      {!owner && <p className="muted pp-note">{t('dstManageOwnerOnly')}</p>}
-    </PaySection>
+      {!owner && <p className="lt-hint">{t('dstManageOwnerOnly')}</p>}
+    </Section>
   );
 }
 
-/** What the owner checks before saving: the network, the address exactly as it is sent, and what it replaces. */
 export function SaveReview({
   railId,
   kind,
@@ -341,14 +339,14 @@ export function SaveReview({
 }) {
   const { t } = mc.useCopy();
   return (
-    <dl data-testid="pp-facts" className="pp-facts">
+    <dl data-testid="pp-facts" className="lt-kv">
       <div>
         <dt>{t('dstRail')}</dt>
         <dd>{railWords(t, railId)}</dd>
       </div>
       <div>
         <dt>{kind === 'bank' ? t('dstRefBankLabel') : t('dstRefCryptoLabel')}</dt>
-        <dd data-testid="pp-mono" className="pp-mono pp-wrap">
+        <dd data-testid="pp-mono" className="lt-mono">
           {sentRef}
         </dd>
       </div>
@@ -368,10 +366,6 @@ export function SaveReview({
   );
 }
 
-/**
- * Why Save is off, as a copy key, or null. The saved list must have been read first: the service keeps one destination
- * per network, so without the list the "Replaces…" warning cannot be shown and a save could overwrite one unseen.
- */
 export function saveBlock(input: {
   owner: boolean;
   listState: 'loading' | 'ready' | 'failed';
@@ -386,10 +380,6 @@ export function saveBlock(input: {
   return null;
 }
 
-/**
- * The service keeps ONE destination per network (merchant and rail), so adding on a network that already has one
- * replaces it. That is also why a payout names its destination by `railId` alone (see PayoutNew).
- */
 function AddDestination({
   portal,
   merchantId,
@@ -400,7 +390,6 @@ function AddDestination({
   portal: PortalApi;
   merchantId: string;
   existing: readonly DestinationItem[];
-  /** Whether the saved list has been read. Until it has, the page cannot tell whether saving replaces something. */
   listState: 'loading' | 'ready' | 'failed';
   onAdded: () => void;
 }) {
@@ -420,23 +409,21 @@ function AddDestination({
   const problem = kind ? referenceProblem(kind, ref) : null;
   const sentRef = normaliseReference(ref);
   const onRail = rail ? (existing.find((d) => d.railId === rail.id) ?? null) : null;
-  // J-merchant-02 #5: a new destination (or one replacing an unverified one) is saved unverified, with no code. Only a
-  // verified one is changed through the fresh confirmation and the hold.
   const replaces = onRail && onRail.state !== 'unverified' ? onRail : null;
   const block = saveBlock({ owner, listState, hasRail: rail !== null, problem });
   const why = block ? t(block) : null;
   return (
-    <PaySection title={t('dstAddTitle')} description={t('dstAddBody')}>
+    <Section id={SECTION.add} title={t('dstAddTitle')} description={t('dstAddBody')}>
       {rails.resource.status === 'loading' ? (
-        <PortalLoading rows={1} />
+        <Loading rows={1} />
       ) : rails.resource.status === 'failed' ? (
         isNotLive(rails.resource.failure) ? null : (
-          <PortalFailure result={rails.resource.failure} retry={rails.reload} />
+          <Failure result={rails.resource.failure} retry={rails.reload} />
         )
       ) : options.length === 0 ? (
-        <p className="muted">{t('dstNoRails')}</p>
+        <p className="lt-hint">{t('dstNoRails')}</p>
       ) : (
-        <form data-testid="form-stack" className="form-stack pp-form" noValidate onSubmit={(e) => e.preventDefault()}>
+        <form data-testid="form-stack" noValidate onSubmit={(e) => e.preventDefault()}>
           <SelectField
             label={t('dstRail')}
             value={rail?.id ?? ''}
@@ -458,7 +445,7 @@ function AddDestination({
             autoComplete="off"
             spellCheck={false}
           />
-          <PortalReview
+          <PortalReview<{ kind: string; ref: string; railId: string }>
             title={replaces ? t('dstReplace') : t('dstSave')}
             variant="primary"
             description={replaces ? t('dstReplaceReviewBody') : t('dstSaveReviewBody')}
@@ -474,7 +461,6 @@ function AddDestination({
             }
             perform={() => {
               if (!replaces) return portal.destinationAdd({ merchantId, railId: rail!.id, kind: kind!, ref: sentRef });
-              // A code is good once: the next try asks for a new one, whatever this one's answer.
               if ('code' in proof) setProof({ code: '' });
               return portal.setPayoutDestination(merchantId, rail!.id, kind!, sentRef, proof);
             }}
@@ -485,12 +471,12 @@ function AddDestination({
             }}
           />
           {saved && (
-            <p className="pp-callout" role="status">
+            <p className="lt-hint" role="status">
               {saved === 'replaced' ? t('dstReplaced') : t('dstSavedUnverified')}
             </p>
           )}
         </form>
       )}
-    </PaySection>
+    </Section>
   );
 }

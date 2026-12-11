@@ -1,25 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';
 import type { Offer } from '../schemas';
-import { PayFailure, PayState, PayTime } from '../components';
-import { encodeQr, qrPath } from './qr';
+import { PayFailure, PayState, PayTime } from '../volt/parts';
+import { QrCode, TextField, encodeQr } from '@intafaced/ui/lit/templates';
 import { shareCopy } from './p2p-share-copy';
 
-/** The longest life a person can type, in hours: a year, the most svc-p2p takes. The owner's own longest may be less. */
 const LINK_HOURS_MAX = 8760;
 
-/** The link a share token opens: this ad in the P2P room, with the token. */
-export const shareUrl = (offerId: string, token: string) =>
+const shareUrl = (offerId: string, token: string) =>
   `${location.origin}/p2p?offerId=${encodeURIComponent(offerId)}&share=${encodeURIComponent(token)}`;
 
-/**
- * P-ads-merchant-07 (J-p2p-05 #3), on the maker's own open ad: who sees it (public on the board, or private by link), a
- * new link with its QR code (the token is shown once, then only its end time is kept), and the links made so far, each
- * one withdrawn at once on request.
- */
 export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; offer: Offer; onChanged: (offer: Offer) => void }) {
   const { Copy, t } = shareCopy.useCopy();
   const [visibility, setVisibility] = useState(offer.visibility ?? 'public');
@@ -27,7 +20,6 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [revision, setRevision] = useState(0);
   const [made, setMade] = useState<{ url: string; expiresAt: string } | null>(null);
-  // Blank: the longest the owner allows. A shorter life is the person's choice; the service never goes past the owner's.
   const [hours, setHours] = useState('');
   const [hoursProblem, setHoursProblem] = useState(false);
   const links = useResource((signal) => pay.shareLinks(offer.id, signal), `pay:share-links:${offer.id}:${revision}`);
@@ -68,30 +60,25 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
     setRevision((n) => n + 1);
   };
   return (
-    <section className="stack" data-testid="offer-sharing" data-visibility={visibility}>
+    <section className="lt-stack" data-testid="offer-sharing" data-visibility={visibility}>
       <h3>
         <Copy k="visibilityTitle" />
       </h3>
       <p data-testid="offer-visibility">
         <strong>{t(visibility)}</strong> · {t(visibility === 'public' ? 'publicBody' : 'privateBody')}
       </p>
-      <Button variant="secondary" disabled={busy} onClick={() => void change(visibility === 'public' ? 'private' : 'public')}>
+      <Button tone="secondary" disabled={busy} onClick={() => void change(visibility === 'public' ? 'private' : 'public')}>
         <Copy k={visibility === 'public' ? 'makePrivate' : 'makePublic'} />
       </Button>
       <h3>
         <Copy k="shareTitle" />
       </h3>
-      <p className="muted">
+      <p className="lt-hint">
         <Copy k="shareBody" />
       </p>
-      <label className="field">
-        <span>
-          <Copy k="linkLife" />
-        </span>
-        <input inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={(event) => setHours(event.target.value)} />
-      </label>
-      {hoursProblem ? <p className="error-text">{t('linkLifeInvalid', { max: String(LINK_HOURS_MAX) })}</p> : null}
-      <Button variant="secondary" disabled={busy} onClick={() => void share()}>
+      <TextField label={<Copy k="linkLife" />} inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={setHours} />
+      {hoursProblem ? <p className="lt-refusal">{t('linkLifeInvalid', { max: String(LINK_HOURS_MAX) })}</p> : null}
+      <Button tone="secondary" disabled={busy} onClick={() => void share()}>
         <Copy k={busy ? 'makingLink' : 'makeLink'} />
       </Button>
       {made ? <MadeLink url={made.url} expiresAt={made.expiresAt} /> : null}
@@ -101,7 +88,7 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
       </h3>
       <PayState resource={links.resource} retry={links.reload} empty={t('linksNone')}>
         {(rows) => (
-          <ul className="stack" data-testid="share-links">
+          <ul className="lt-stack" data-testid="share-links">
             {rows.map((link) => {
               const ended = Date.parse(link.expiresAt) <= Date.now();
               return (
@@ -112,7 +99,7 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
                     <>
                       <Copy k={ended ? 'linkEnded' : 'linkEnds'} /> <PayTime value={link.expiresAt} />{' '}
                       {ended ? null : (
-                        <Button variant="ghost" disabled={busy} onClick={() => void revoke(link.id)}>
+                        <Button tone="quiet" disabled={busy} onClick={() => void revoke(link.id)}>
                           <Copy k="withdraw" />
                         </Button>
                       )}
@@ -131,26 +118,27 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
 function MadeLink({ url, expiresAt }: { url: string; expiresAt: string }) {
   const { Copy, t } = shareCopy.useCopy();
   const [copied, setCopied] = useState(false);
-  const drawn = useMemo(() => {
+  const fits = useMemo(() => {
     try {
-      return qrPath(encodeQr(url, 'M'), 2);
+      encodeQr(url, 'M');
+      return true;
     } catch {
-      return null;
+      return false;
     }
   }, [url]);
   return (
-    <div className="stack" role="status" data-testid="share-link-made">
+    <div className="lt-stack" role="status" data-testid="share-link-made">
       <p>
         <Copy k="linkMade" />
       </p>
       <code lang="zxx" data-testid="share-link-url">
         {url}
       </code>
-      <p className="muted" data-testid="share-link-ends">
+      <p className="lt-hint" data-testid="share-link-ends">
         <Copy k="linkEnds" /> <PayTime value={expiresAt} />
       </p>
       <Button
-        variant="secondary"
+        tone="secondary"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(url);
@@ -162,17 +150,7 @@ function MadeLink({ url, expiresAt }: { url: string; expiresAt: string }) {
       >
         <Copy k={copied ? 'copied' : 'copyLink'} />
       </Button>
-      {drawn ? (
-        <svg
-          viewBox={`0 0 ${drawn.size} ${drawn.size}`}
-          role="img"
-          aria-label={t('qrLabel')}
-          shapeRendering="crispEdges"
-          className="p2p-share-qr"
-        >
-          <path d={drawn.d} className="p2p-share-qr-dark" />
-        </svg>
-      ) : null}
+      {fits ? <QrCode value={url} label={t('qrLabel')} failed={null} size="sm" /> : null}
     </div>
   );
 }

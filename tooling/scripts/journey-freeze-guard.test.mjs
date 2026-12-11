@@ -1,16 +1,17 @@
-// The journey harness's posting-freeze guard (journey-freeze-guard.mjs; apps/customer/tests/real-app/journey.mjs).
-// Run: node --test tooling/scripts/journey-freeze-guard.test.mjs (also by the tooling-tests Doctrine gate).
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { freezeVerdict, guardPostingFreeze, leakedFreezePlan, postingFromHealth } from './journey-freeze-guard.mjs';
+import { freezeVerdict, guardPostingFreeze, leakedFreezePlan } from './journey-freeze-guard.mjs';
+import { FOUNDER_VAULT_NAME } from './local-test-facts.mjs';
+import { draftFounderVault } from './local-test-founders.mjs';
+import { POSTING_FREEZE_REASON, setPostingFreeze } from './local-test-gates.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const JOURNEYS = join(ROOT, 'apps/customer/tests/real-app');
 
-/** A fake ledger switch that answers `reads` in order (then its last answer), and a lift that records its calls. */
 function stack(reads, liftResult = () => 'ledger posting open (approval A1)') {
   const seen = [...reads];
   const lifts = [];
@@ -54,7 +55,7 @@ test('a leak the guard cannot lift still fails by name and says the shard runs f
 });
 
 test("a timed-out test's own finally that lifts within the grace is not a leak", async () => {
-  // Playwright does not cancel a timed-out body: its finally lifts while the guard waits.
+  // External: Playwright does not cancel a timed-out body: its finally lifts while the guard waits.
   const s = stack([true, false, false, true]);
   await guardPostingFreeze({ title: 'J-identity-08 #7', ...s, body: async () => {} });
   assert.equal(s.lifts.length, 0);
@@ -89,13 +90,6 @@ test('no leak: nothing is lifted, and a freeze already on before the test is not
   assert.equal(inherited.lifts.length, 0);
 });
 
-test("the ledger's /health body: postingEnabled, or nothing", () => {
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: false }), false);
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: true }), true);
-  assert.equal(postingFromHealth({ ok: true }), null);
-  assert.equal(postingFromHealth(null), null);
-});
-
 test('lift-leaked lifts only a LOCAL TEST freeze', () => {
   const v = 'v7';
   assert.deepEqual(leakedFreezePlan({ frozen: false, version: v }), { action: 'skip' });
@@ -112,20 +106,95 @@ test('lift-leaked lifts only a LOCAL TEST freeze', () => {
   assert.equal(leakedFreezePlan(null).action, 'refuse');
 });
 
-test('the posting-freeze lift-leaked command uses that plan and names itself when it refuses', () => {
-  const gates = readFileSync(join(ROOT, 'tooling/scripts/local-test-gates.mjs'), 'utf8');
-  assert.match(gates, /'lift-leaked'\s*\n?\s*\? await setPostingFreeze\(ctx, false, leakedFreezePlan, 'lift-leaked'\)/);
-  assert.match(gates, /throw new Error\(`posting-freeze \$\{verb\} refused: \$\{step\.why\}`\)/);
+function freezeStack(state) {
+  const stateDir = mkdtempSync(join(tmpdir(), 'freeze-lift-'));
+  const vault = draftFounderVault();
+  vault.founders.forEach((f, i) => Object.assign(f, { userId: `founder-${i}`, totpSecret: `SECRET${i}`, totpConfirmed: true }));
+  writeFileSync(join(stateDir, FOUNDER_VAULT_NAME), JSON.stringify(vault));
+  const calls = [];
+  let record = { ...state };
+  const ok = (data) => ({ status: 200, json: { result: { data } } });
+  const ctx = {
+    paths: { stateDir },
+    sessionCache: null,
+    clock: () => 100 * 30_000,
+    sleep: async () => {},
+    log: () => {},
+    totp: { totp: (secret, { at }) => `${secret}@${at.getTime() / 30_000}` },
+    secrets: { jwt: 'jwt' },
+    tokens: { issueAccessToken: async (claims) => ({ token: `minted:${claims.userId}:${claims.scopes.join(',')}` }) },
+    edge: {
+      async mutate(svc, proc, input) {
+        calls.push(`${svc} ${proc}`);
+        if (proc === 'auth.login') {
+          const who = input.identifier === vault.founders[0].email ? 0 : 1;
+          const sid = Buffer.from(JSON.stringify({ sid: `sess-${who}` })).toString('base64url');
+          return ok({ userId: `founder-${who}`, accessToken: `h.${sid}.s` });
+        }
+        if (proc === 'actionApproval.propose') return ok({ approvalId: 'A1', operationId: 'O1' });
+        if (proc === 'actionApproval.approve') return ok({ status: 'APPROVED' });
+        throw new Error(`unexpected ${svc} ${proc}`);
+      },
+      async call(method, route, body) {
+        calls.push(`${method} ${route}`);
+        if (method === 'GET' && route === '/admin/ledger/freeze') return { status: 200, json: record };
+        if (method === 'POST' && route === '/admin/ledger/unfreeze') {
+          assert.equal(body.approvalId, 'A1', 'the unfreeze carries the approval');
+          record = { frozen: false, version: 'v8', reason: null, actor: 'founder-0' };
+          return { status: 200, json: { frozen: false, actor: 'founder-0', confirmOperatorId: 'founder-1' } };
+        }
+        throw new Error(`unexpected ${method} ${route}`);
+      },
+    },
+  };
+  return { ctx, calls, done: () => rmSync(stateDir, { recursive: true, force: true }) };
+}
+
+test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, naming itself, before founder b signs in', async () => {
+  const journey = { frozen: true, version: 'v7', reason: 'LOCAL TEST J-identity-08 #7 posting freeze', actor: 'founder-0' };
+  {
+    const s = freezeStack(journey);
+    try {
+      const r = await setPostingFreeze(s.ctx, false, leakedFreezePlan, 'lift-leaked');
+      assert.deepEqual(r, { frozen: false, changed: true, actor: 'founder-0', approvalId: 'A1' });
+      assert.ok(s.calls.includes('POST /admin/ledger/unfreeze'), s.calls.join('; '));
+      assert.equal(s.calls.filter((c) => c === 'identity auth.login').length, 2, 'both founders sign in');
+    } finally {
+      s.done();
+    }
+  }
+  {
+    const s = freezeStack(journey);
+    try {
+      await assert.rejects(setPostingFreeze(s.ctx, false), /^Error: posting-freeze off refused: the ledger is frozen for another reason/);
+    } finally {
+      s.done();
+    }
+  }
+  for (const state of [
+    { frozen: true, version: 'v7', reason: 'reconciliation self-freeze: residual 4.20', actor: 'svc-ledger' },
+    { frozen: true, reason: 'LOCAL TEST x' },
+  ]) {
+    const s = freezeStack(state);
+    try {
+      await assert.rejects(setPostingFreeze(s.ctx, false, leakedFreezePlan, 'lift-leaked'), (err) => {
+        assert.match(err.message, /^posting-freeze lift-leaked refused: \S/);
+        return true;
+      });
+      assert.deepEqual(s.calls, ['identity auth.login', 'GET /admin/ledger/freeze'], 'founder a reads; nothing else is asked');
+    } finally {
+      s.done();
+    }
+  }
+  assert.ok(POSTING_FREEZE_REASON.startsWith('LOCAL TEST'));
 });
 
-/** Every module under the journeys folder, in subfolders too. */
 function journeyModules(dir = JOURNEYS) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? journeyModules(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
   );
 }
 
-/** Whether an import of Playwright's test module brings in `test` (by any name), a namespace or a default. */
 export function bringsPlaywrightTest(source) {
   for (const m of source.matchAll(/import\s+([^;]*?)\s+from\s+['"]@playwright\/test['"]/g)) {
     const clause = m[1];

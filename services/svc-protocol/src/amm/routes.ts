@@ -19,7 +19,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const STALE_SURPLUS_BPS = 100n;
 
 /** Whether `held` no longer matches `reserve` closely enough to price from the reserve. */
-export function isStale(held: bigint, reserve: bigint): boolean {
+function isStale(held: bigint, reserve: bigint): boolean {
   if (held < reserve) return true;
   return (held - reserve) * 10_000n > reserve * STALE_SURPLUS_BPS;
 }

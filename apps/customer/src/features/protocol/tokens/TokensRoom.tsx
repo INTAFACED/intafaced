@@ -1,28 +1,27 @@
+// volt-room: /dex/tokens
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { TokenBasics, TokenListRow, TokensBrief, TokensLeaderboard } from '@intafaced/contracts/protocol-tokens';
 import { navigate } from '../../../app/location';
-import { DataTable, EmptyState, Failure, Page, Panel } from '../../../shared/ui';
+import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
+import { Tag } from '@intafaced/ui/lit';
+import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session/session';
+import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { ADDRESS_SHAPE } from '../routes';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { compareDecimal as compareDecimals } from '../../../data/decimal';
-import { clockTime, stamp } from '../../../screens/money/time';
+import { clockTime, stamp } from '../../../shared/time';
 import { protocolCopy } from '../copy';
 import { ImportWatchlist } from './ImportWatchlist';
 import { TabList } from './TabList';
 import { tokensCopy, type TokensTranslate } from './copy';
 import { exactUnits, isoTime, percentFromBps, shortAddress } from './format';
 import { readWindow, saveWindow, TOKEN_WINDOWS, type TokenWindow } from './storage';
-import '../protocol.css';
-import './tokens.css';
 
 export type TokensTab = 'trending' | 'top' | 'new' | 'brief' | 'stablecoins' | 'leaderboard' | 'stocks';
 const TABS: readonly TokensTab[] = ['trending', 'top', 'new', 'brief', 'stablecoins', 'leaderboard', 'stocks'];
-/** The owner-published stablecoin list is blank, so the screener refuses with this code (D-portfolio-wallet-06). */
 export const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
-/** A tokenized stock is listed only with a recorded licence hash; with none recorded the screener names the `licence` blocker. */
 export const STOCKS_BLOCKER = 'licence';
 
 type ListTab = 'trending' | 'top' | 'new';
@@ -32,14 +31,8 @@ function useProtocol() {
   return useMemo(() => createProtocolApi(transport), [transport]);
 }
 
-/** Decimal strings compared without a `number` (the app's own decimal helper); an unreadable one sorts as equal. */
 export const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
 
-/**
- * The rows a tab shows, in its order. Trending ranks by growth over the window, so a token with no price (and so no
- * growth) is not ranked there; Top traded ranks by volume over the window; New listings by when the first pool was made.
- * The search narrows any of them by name, symbol or address.
- */
 export function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
   const needle = query.trim().toLowerCase();
   const found = needle
@@ -56,14 +49,11 @@ function TokenName({ row, t }: { row: TokenListRow; t: TokensTranslate }) {
     <>
       <a href={`/dex/tokens/${token.address}`}>{lookalikeOf ? shortAddress(token.address) : token.name || t('noName')}</a>{' '}
       {lookalikeOf ? (
-        // A copied name or symbol is masked, never hidden: the row stays, and says what it copies.
-        <span className="badge" data-testid="token-symbol-masked">
-          {t('symbolMasked', { name: lookalikeOf.name })}
-        </span>
+        <Tag data-testid="token-symbol-masked">{t('symbolMasked', { name: lookalikeOf.name })}</Tag>
       ) : (
         <>
-          <span className="muted">{token.symbol || t('noSymbol')}</span>{' '}
-          <span className="muted tokens-address">{shortAddress(token.address)}</span>
+          <span className="lt-hint">{token.symbol || t('noSymbol')}</span>{' '}
+          <span className="lt-hint lt-mono">{shortAddress(token.address)}</span>
         </>
       )}
     </>
@@ -96,7 +86,6 @@ function TokenList({
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = query.trim();
-    // A pasted contract address opens that token's page, listed or not.
     if (ADDRESS_SHAPE.test(value)) navigate(`/dex/tokens/${value}`);
   }
   let rows: ReactNode;
@@ -104,7 +93,7 @@ function TokenList({
   if (resource.status === 'loading')
     rows = (
       <tr>
-        <td colSpan={headers.length} className="muted">
+        <td colSpan={headers.length} className="lt-hint">
           {t('reading')}
         </td>
       </tr>
@@ -121,7 +110,7 @@ function TokenList({
     const { quote, tokens, blockNumber } = resource.data;
     const shown = rowsFor(tab, tokens, query);
     asOf = (
-      <p className="muted" data-testid="tokens-as-of" data-block={blockNumber}>
+      <p className="lt-hint" data-testid="tokens-as-of" data-block={blockNumber}>
         {t('asOfBlock', { block: blockNumber, time: clockTime(resource.data.asOf * 1000, currentPreferences().timeZone) })}{' '}
         {t('pricesIn', { symbol: quote.symbol })}
       </p>
@@ -169,7 +158,6 @@ function TokenList({
       <form role="search" onSubmit={submit}>
         <input
           type="search"
-          className="tokens-search"
           aria-label={t('search')}
           placeholder={t('searchPlaceholder')}
           value={query}
@@ -185,8 +173,8 @@ function TokenList({
           <p>
             <a href="#how-trending">{t('howTrending')}</a>
           </p>
-          <section id="how-trending" aria-label={t('howTrending')} className="tokens-note">
-            <h3>{t('howTrending')}</h3>
+          <section id="how-trending" aria-label={t('howTrendingTitle')}>
+            <h3>{t('howTrendingTitle')}</h3>
             <p data-testid="trending-formula">{t('howTrendingBody')}</p>
           </section>
         </>
@@ -197,7 +185,6 @@ function TokenList({
 
 type Brief = NonNullable<TokensBrief['brief']>;
 
-/** A token the brief names, linked to its page; a lookalike is masked the way the lists mask it. */
 function BriefToken({ token, lookalikeOf, t }: { token: TokenBasics; lookalikeOf: TokenListRow['lookalikeOf']; t: TokensTranslate }) {
   return (
     <a href={`/dex/tokens/${token.address}`} title={token.address}>
@@ -206,7 +193,6 @@ function BriefToken({ token, lookalikeOf, t }: { token: TokenBasics; lookalikeOf
   );
 }
 
-/** A brief line with the named token spliced in as a link where the copy's `{token}` sits. */
 function withToken(text: string, mover: { token: TokenBasics; lookalikeOf: TokenListRow['lookalikeOf'] }, t: TokensTranslate) {
   const [before = '', after = ''] = text.split(TOKEN_SLOT);
   return (
@@ -222,7 +208,7 @@ const TOKEN_SLOT = '\u0000';
 function BriefLines({ brief, quote, t }: { brief: Brief; quote: TokensBrief['quote']; t: TokensTranslate }) {
   const { topGainer, topLoser, mostTraded, newListings } = brief;
   return (
-    <ul className="tokens-plain">
+    <ul>
       <li data-testid="brief-trades" data-trades={brief.trades} data-pools={brief.pools}>
         {t('briefTrades', { trades: String(brief.trades), pools: String(brief.pools) })}
       </li>
@@ -253,12 +239,12 @@ function BriefLines({ brief, quote, t }: { brief: Brief; quote: TokensBrief['quo
       <li data-testid="brief-new" data-count={newListings.length}>
         {t('briefNew', { count: String(newListings.length) })}
         {newListings.length > 0 && (
-          <ul className="tokens-plain">
+          <ul>
             {newListings.map((token) => (
               <li key={token.address} data-token={token.address}>
                 <a href={`/dex/tokens/${token.address}`}>{token.name || t('noName')}</a>{' '}
-                <span className="muted">{token.symbol || t('noSymbol')}</span>{' '}
-                <span className="muted tokens-address">{shortAddress(token.address)}</span>
+                <span className="lt-hint">{token.symbol || t('noSymbol')}</span>{' '}
+                <span className="lt-hint lt-mono">{shortAddress(token.address)}</span>
               </li>
             ))}
           </ul>
@@ -268,18 +254,14 @@ function BriefLines({ brief, quote, t }: { brief: Brief; quote: TokensBrief['quo
   );
 }
 
-/**
- * The market brief (D-portfolio-wallet-06): written by svc-protocol from the factory's pools over the 24 hours to the head
- * block, each line a figure of the 24-hour token list at that block. With no swap in those hours: "No brief today".
- */
 function MarketBrief({ t }: { t: TokensTranslate }) {
   const protocol = useProtocol();
   const { resource, reload } = useResource((signal) => protocol.tokensBrief(signal), 'tokens:brief');
-  if (resource.status === 'loading') return <p className="muted">{t('reading')}</p>;
+  if (resource.status === 'loading') return <p className="lt-hint">{t('reading')}</p>;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   const { brief, blockNumber, asOf, day, quote } = resource.data;
   const asOfLine = (
-    <p className="muted" data-testid="brief-as-of" data-block={blockNumber}>
+    <p className="lt-hint" data-testid="brief-as-of" data-block={blockNumber}>
       <time dateTime={isoTime(asOf)}>
         {t('briefWindow', { block: blockNumber, time: clockTime(asOf * 1000, currentPreferences().timeZone) })}
       </time>
@@ -297,7 +279,7 @@ function MarketBrief({ t }: { t: TokensTranslate }) {
       <h3>{t('briefTitle', { day })}</h3>
       {asOfLine}
       <BriefLines brief={brief} quote={quote} t={t} />
-      <p className="muted">{t('briefSources', { symbol: quote.symbol || t('noSymbol') })}</p>
+      <p className="lt-hint">{t('briefSources', { symbol: quote.symbol || t('noSymbol') })}</p>
     </article>
   );
 }
@@ -332,13 +314,13 @@ function Leaderboard({ t }: { t: TokensTranslate }) {
   const { resource, reload } = useResource((signal) => protocol.tokensLeaderboard(signal), 'tokens:leaderboard');
   const [open, setOpen] = useState<string | null>(null);
   const headers = [t('hdrWallet'), t('hdrRealised'), t('hdrTrades')];
-  if (resource.status === 'loading') return <p className="muted">{t('reading')}</p>;
+  if (resource.status === 'loading') return <p className="lt-hint">{t('reading')}</p>;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   const { rows, quote } = resource.data;
   const chosen = rows.find((row) => row.wallet === open) ?? null;
   return (
     <>
-      <p className="muted">{t('leaderboardRule', { symbol: quote.symbol })}</p>
+      <p className="lt-hint">{t('leaderboardRule', { symbol: quote.symbol })}</p>
       <DataTable label={t('tableLeaderboard')} headers={headers}>
         {rows.length === 0 ? (
           <tr>
@@ -374,12 +356,6 @@ function Leaderboard({ t }: { t: TokensTranslate }) {
   );
 }
 
-/**
- * The Tokens room (/dex/tokens, D-portfolio-wallet-06 and -07): Trending, Top traded and New listings over the factory's
- * pools, the market brief, the stablecoin and stocks screeners and the wallet leaderboard. Every figure is read from the
- * chain at one block; where a source is missing the tab says which, and no row, rank or price is made up. The window choice
- * is kept in the browser when it can be, and the room works the same when it cannot.
- */
 export function TokensRoom() {
   const { language } = usePreferences();
   const { t, renderedLocale } = tokensCopy.forLocale(language);
@@ -405,53 +381,55 @@ export function TokensRoom() {
       </div>
     );
   return (
-    <div className="legacy-room protocol-room tokens-room" lang={renderedLocale}>
-      <Page
+    <div lang={renderedLocale}>
+      <RecordListTemplate
         title={t('title')}
         description={t('description')}
-        eyebrow={
+        state={{ kind: 'ready' }}
+        summary={
+          <p className="lt-hint">
+            <span>{room('bannerLine')}</span> <Tag>{room('bannerPill')}</Tag>
+          </p>
+        }
+        list={
           <>
-            <span>{room('bannerLine')}</span>
-            <span className="badge protocol-pill">{room('bannerPill')}</span>
+            <Panel title={t(`tab_${tab}`)}>
+              {listed && (
+                <label className="lt-field">
+                  <span>{t('window')}</span>
+                  <select
+                    value={span}
+                    onChange={(event) => {
+                      const next = event.target.value as TokenWindow;
+                      setSpan(next);
+                      saveWindow(next);
+                    }}
+                  >
+                    {TOKEN_WINDOWS.map((entry) => (
+                      <option key={entry} value={entry}>
+                        {t(`window_${entry}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <TabList label={t('sections')} tabs={TABS.map((id) => ({ id, label: t(`tab_${id}`) }))} value={tab} onChange={setTab}>
+                {body}
+              </TabList>
+            </Panel>
+            <ImportWatchlist t={t} />
           </>
         }
-      >
-        <Panel title={t(`tab_${tab}`)}>
-          {listed && (
-            <label className="tokens-window">
-              <span>{t('window')}</span>
-              <select
-                value={span}
-                onChange={(event) => {
-                  const next = event.target.value as TokenWindow;
-                  setSpan(next);
-                  saveWindow(next);
-                }}
-              >
-                {TOKEN_WINDOWS.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {t(`window_${entry}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <TabList label={t('sections')} tabs={TABS.map((id) => ({ id, label: t(`tab_${id}`) }))} value={tab} onChange={setTab}>
-            {body}
-          </TabList>
-        </Panel>
-        <ImportWatchlist t={t} />
-      </Page>
+      />
     </div>
   );
 }
 
-/** The link into the Tokens room from the other DEX sections. */
 export function TokensNav() {
   const { language } = usePreferences();
   const { t } = tokensCopy.forLocale(language);
   return (
-    <nav aria-label={t('marketsNav')} className="tokens-nav">
+    <nav aria-label={t('marketsNav')}>
       <a href="/dex/tokens">{t('navTokens')}</a>
     </nav>
   );

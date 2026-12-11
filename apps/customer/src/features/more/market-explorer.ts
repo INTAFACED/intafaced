@@ -1,17 +1,10 @@
+import type { MarketListing } from '@intafaced/contracts/market-procedures';
 import { parseAmount } from '../../shared/money';
 
-export type ListingRow = {
-  id: string;
-  vendorId: string;
-  title: string;
-  description: string;
-  offerType: 'one_time' | 'subscription';
-  assetId: string;
-  price: string;
-  periodSeconds: number | null;
-  status: 'active' | 'archived' | 'taken_down';
-  createdAt: string;
-};
+export type ListingRow = Pick<
+  MarketListing,
+  'id' | 'vendorId' | 'title' | 'description' | 'offerType' | 'assetId' | 'price' | 'periodSeconds' | 'status' | 'createdAt'
+>;
 export type ListingFilter = {
   query: string;
   offer: 'all' | 'one_time' | 'subscription';
@@ -21,7 +14,6 @@ export type ListingFilter = {
 };
 export const NO_FILTER: ListingFilter = { query: '', offer: 'all', asset: '', vendorId: '', sort: 'newest' };
 
-/** Narrow and order the loaded catalogue. Prices compare as exact decimals. */
 export function filterListings<T extends ListingRow>(rows: readonly T[], filter: ListingFilter): T[] {
   const query = filter.query.trim().toLowerCase();
   const kept = rows.filter(
@@ -47,17 +39,14 @@ export function filterListings<T extends ListingRow>(rows: readonly T[], filter:
   });
 }
 
-/** Distinct assets priced in the loaded catalogue, sorted. */
 export function assetsOf(rows: readonly ListingRow[]): string[] {
   return [...new Set(rows.map((row) => row.assetId))].sort();
 }
 
-/** True when any narrowing is applied. */
 export function isFiltered(filter: ListingFilter): boolean {
   return Boolean(filter.query.trim() || filter.offer !== 'all' || filter.asset || filter.vendorId);
 }
 
-/** "Every N seconds" as the largest whole unit; otherwise seconds. */
 export function periodUnit(seconds: number): { value: number; unit: 'days' | 'hours' | 'minutes' | 'seconds' } {
   if (seconds % 86_400 === 0) return { value: seconds / 86_400, unit: 'days' };
   if (seconds % 3_600 === 0) return { value: seconds / 3_600, unit: 'hours' };

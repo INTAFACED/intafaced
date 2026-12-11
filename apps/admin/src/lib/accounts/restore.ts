@@ -1,12 +1,16 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { accountControlResultSchema, type AccountControlResult } from '@intafaced/contracts';
-import type { DeskRequest } from '@/lib/desk/approval-packet';
-import type { ExecuteFn } from '@/lib/desk/approval-steps';
-import type { ExecuteReply } from '@/lib/desk/approval-types';
-import { founderCall, parseWith, type FounderCallContext } from '@/lib/desk/founder-call';
-import { failureRefusal } from '@/lib/ops-desk/execute';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
+import { type AccountControlResult } from '@intafaced/contracts';
+import {
+  type DeskRequest,
+  type ExecuteFn,
+  type ExecuteReply,
+  explainRefusal,
+  failureRefusal,
+  type FounderCallContext,
+  founderRecordCall,
+} from '@/lib/desk';
+import { IDENTITY_ACCOUNT_CONTROLS_CHANGE } from '@intafaced/contracts/identity-account-controls-procedures';
 
 /**
  * Run an approved account unfreeze (J-ops-console-04 #6) against identity, as the signed-in founder.
@@ -21,10 +25,7 @@ import { explainRefusal } from '@/lib/desk/refusal-copy';
  */
 
 /** What identity answered, as the desk shows it. Only a changed or already-restored account counts as done. */
-export function restoreReply(
-  request: Extract<DeskRequest, { kind: 'identity.account.unfreeze' }>,
-  result: AccountControlResult,
-): ExecuteReply {
+function restoreReply(request: Extract<DeskRequest, { kind: 'identity.account.unfreeze' }>, result: AccountControlResult): ExecuteReply {
   if (result.target.area !== 'identity' || result.target.userId !== request.userId || result.action !== 'restore')
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'changed' && !result.after.restricted)
@@ -41,21 +42,14 @@ export function restoreReply(
 export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.account.unfreeze') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
-    const result = await founderCall(
-      ctx,
-      'identity',
-      'accountControls.change',
-      'POST',
-      {
-        requestId: randomUUID(),
-        target: { area: 'identity', userId: request.userId },
-        action: 'restore',
-        reason: request.reason,
-        expectedVersion: request.version,
-        approvalId: ids.approvalId,
-      },
-      parseWith(accountControlResultSchema),
-    );
+    const result = await founderRecordCall(ctx, IDENTITY_ACCOUNT_CONTROLS_CHANGE, {
+      requestId: randomUUID(),
+      target: { area: 'identity', userId: request.userId },
+      action: 'restore',
+      reason: request.reason,
+      expectedVersion: request.version,
+      approvalId: ids.approvalId,
+    });
     if (result.kind !== 'ok') return failureRefusal('svc-identity', 'identity', result);
     return restoreReply(request, result.data);
   };

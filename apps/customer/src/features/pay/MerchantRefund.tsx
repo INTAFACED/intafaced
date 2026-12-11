@@ -1,11 +1,13 @@
-import { useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useId, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiClient, ApiResult } from '../../shared/api';
+import { useLifetime } from '../../shared/lifetime';
+import { useEventListener, useWhenSet } from '../../shared/outside';
 import { parseAmount } from '../../shared/money';
-import { Button, ReviewDialog as Dialog } from '@intafaced/ui';
-import { Field } from './ui-kit';
-import { useSession } from '../session/session';
-import { PayAmount } from './components';
+import { Button, Field } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
+import { useSession } from '../session';
+import { PayAmount } from './volt/parts';
 import { DateTime } from './portal/ui/DateTime';
 import type { BusinessPayApi } from './pay-api';
 import type { RefundLookup, RefundReceipt, RefundSnapshot } from './merchant-refund-api';
@@ -13,7 +15,6 @@ import { HISTORY_WINDOW, refundCopy, refundFailureKey } from './merchant-refund-
 import * as s from './schemas';
 import { moneyReason } from './portal/access/money-step';
 import { payStepUp } from './portal/access/step-up-store';
-import './merchant-refund.css';
 
 type Context = {
   pay: BusinessPayApi;
@@ -42,7 +43,6 @@ type View = {
 };
 const signature = (pay: BusinessPayApi) => JSON.stringify(pay.authority);
 
-/** Conditional Business-only original recovery. Review amounts never enter storage. */
 export function MerchantRefund({
   pay,
   paymentId,
@@ -68,8 +68,9 @@ export function MerchantRefund({
   )
     version.current = { pay, api, userId, authority: signature(pay), paymentId, href: location.href, epoch: previous.epoch + 1 };
   const context = version.current;
-  const lifetime = useRef({ context, mounted: true });
+  const lifetime = useRef({ context });
   lifetime.current.context = context;
+  const mounted = useLifetime(() => clearPrivate());
   const [, invalidate] = useReducer((n) => n + 1, 0);
   const [view, setView] = useState<View | null>(null);
   const admitted = useRef<Review | null>(null);
@@ -81,7 +82,7 @@ export function MerchantRefund({
   const form = useRef<HTMLDivElement>(null);
   const { t, Copy, requestedLocale } = refundCopy.useCopy();
   const live = () =>
-    lifetime.current.mounted &&
+    mounted.current &&
     lifetime.current.context === context &&
     version.current === context &&
     location.href === context.href &&
@@ -150,56 +151,40 @@ export function MerchantRefund({
     draft.current = next;
     update({ loading: false, payment: result.ok ? result.data : null, draft: next, failure: result.ok ? null : result });
   }
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    const departed = () => {
-      if (version.current.href === location.href) return;
-      const next = { ...version.current, href: location.href, epoch: version.current.epoch + 1 };
-      version.current = next;
-      lifetime.current.context = next;
-      clearPrivate();
-      flushSync(() => {
-        setView(null);
-        invalidate();
-      });
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      lifetime.current.mounted = false;
-      clearPrivate();
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  const departed = () => {
+    if (version.current.href === location.href) return;
+    const next = { ...version.current, href: location.href, epoch: version.current.epoch + 1 };
+    version.current = next;
+    lifetime.current.context = next;
+    clearPrivate();
+    flushSync(() => {
+      setView(null);
+      invalidate();
+    });
+  };
+  useEventListener(window, 'popstate', departed);
+  useEventListener(window, 'hashchange', departed);
+  useWhenSet(context, () => {
     clearPrivate();
     setView(emptyView());
     void loadPayment();
-    const changed = (event: StorageEvent) => {
-      if ((event.key === `pay.unresolved:${userId}:payment:${paymentId}` || event.key === null) && live()) {
-        clearPrivate();
-        update({ review: null, draft: null, payment: null, count: null });
-        void loadPayment();
-      }
-    };
-    const returned = () => {
-      if (document.visibilityState === 'visible' && live()) {
-        invalidate();
-        if (!admitted.current && !operation.current) void loadPayment();
-      }
-    };
-    window.addEventListener('storage', changed);
-    window.addEventListener('focus', returned);
-    document.addEventListener('visibilitychange', returned);
-    return () => {
-      loading.current = null;
-      window.removeEventListener('storage', changed);
-      window.removeEventListener('focus', returned);
-      document.removeEventListener('visibilitychange', returned);
-    };
-  }, [context]);
-  /** A refusal this screen writes itself when the confirmation step cannot be completed. Nothing was sent. */
+  });
+  const changed = (event: StorageEvent) => {
+    if ((event.key === `pay.unresolved:${userId}:payment:${paymentId}` || event.key === null) && live()) {
+      clearPrivate();
+      update({ review: null, draft: null, payment: null, count: null });
+      void loadPayment();
+    }
+  };
+  const returned = () => {
+    if (document.visibilityState === 'visible' && live()) {
+      invalidate();
+      if (!admitted.current && !operation.current) void loadPayment();
+    }
+  };
+  useEventListener<StorageEvent>(window, 'storage', changed);
+  useEventListener(window, 'focus', returned);
+  useEventListener(document, 'visibilitychange', returned);
   const stepFailure = (code: 'pay.refund_step_up_required' | 'pay.refund_step_up_expired'): Failure => ({
     ok: false,
     reason: 'error',
@@ -223,7 +208,6 @@ export function MerchantRefund({
       update({ failure: { ok: false, reason: 'error', code: 'pay.refund_amount_invalid', message: t('invalidAmount') } });
       return;
     }
-    // Money out: confirm it's them first. The review opens once that is done; nothing is reserved or sent before.
     if (!(await payStepUp.ensure('refund'))) {
       if (live() && !payStepUp.canAsk) update({ failure: stepFailure('pay.refund_step_up_required') });
       return;
@@ -274,18 +258,15 @@ export function MerchantRefund({
     update({ busy: true });
     const reviewCurrent = () => live() && admitted.current === review && operation.current === action;
     const originalCurrent = () => live() && operation.current === action;
-    // Nothing has been sent when the confirmation is missing or turned away, so the review closes with the amount kept.
     const stopped = (code: 'pay.refund_step_up_required' | 'pay.refund_step_up_expired') => {
       if (!live() || admitted.current !== review || operation.current !== action) return;
       operation.current = null;
       dismiss(review, true);
       update({ failure: stepFailure(code) });
     };
-    // The confirmation may have run out while the review was open: confirm again, then send.
     if (!(await payStepUp.ensure('refund'))) return stopped('pay.refund_step_up_required');
     let result = await pay.refund.submit(review.input, reviewCurrent, originalCurrent, live);
     if (!result.ok && result.code === 'pay.refund_step_up_expired') {
-      // It ran out between the check and the send. The same review, with the same refund reference, goes out again.
       payStepUp.drop('refund');
       if (!(await payStepUp.ensure('refund', true))) return stopped('pay.refund_step_up_expired');
       result = await pay.refund.submit(review.input, reviewCurrent, originalCurrent, live);
@@ -306,8 +287,6 @@ export function MerchantRefund({
     const result = await pay.refund.checkOriginal(paymentId, () => originalCurrent() && operation.current === action, live);
     if (!live() || operation.current !== action) return;
     const saved = pay.refund.inspect(paymentId, live);
-    // Our exact terminal cleanup may retire the durable original before publication.
-    // A replacement original must never receive this retired read's private result.
     const cleanedOriginal = result.ok && result.data.receipt?.refundId === original.reference && saved.status === 'empty';
     if (!originalCurrent() && !cleanedOriginal) {
       operation.current = null;
@@ -348,11 +327,10 @@ export function MerchantRefund({
       onBack();
     }
   }
-  // The technical references sit behind a disclosure: support asks for them, a merchant seldom does.
   const references = (reference: string | null) => (
-    <details className="merchant-refund-details">
+    <details className="lt-disclosure">
       <summary>{t('details')}</summary>
-      <dl>
+      <dl className="lt-kv">
         <div>
           <dt>
             <Copy k="payment" />
@@ -376,8 +354,8 @@ export function MerchantRefund({
   });
   if (!live() || pay.access('pay:read')) return null;
   return (
-    <section className="merchant-refund" aria-labelledby={titleId} ref={form} lang={requestedLocale}>
-      <header>
+    <section className="lt-stack" aria-labelledby={titleId} ref={form} lang={requestedLocale}>
+      <header className="lt-stack-tight">
         <h3 id={titleId}>
           {receipt
             ? t(receipt.kind === 'refunded' ? 'recorded' : 'reversed')
@@ -386,7 +364,7 @@ export function MerchantRefund({
               : t('title')}
         </h3>
         {(receipt || recovery) && (
-          <p className="muted">
+          <p className="lt-muted">
             {receipt
               ? t(receipt.kind === 'refunded' ? 'recordedBody' : 'reversedBody')
               : t(snapshot.status === 'unreadable' ? 'unreadableBody' : 'unknownBody')}
@@ -395,8 +373,8 @@ export function MerchantRefund({
       </header>
       {(receipt || recovery) && references(receipt?.refundId ?? snapshot.reference)}
       {receipt && (
-        <div className="merchant-refund-proof" role="status">
-          <p className="muted">
+        <div className="lt-callout lt-callout-good lt-stack-tight" role="status">
+          <p className="lt-muted">
             <Copy k="matched" />
           </p>
           <strong>{t(receipt.kind === 'refunded' ? 'recorded' : 'reversed')}</strong>
@@ -405,19 +383,19 @@ export function MerchantRefund({
       )}
       {receipt && cleanupPending && (
         <>
-          <div className="merchant-refund-note">
+          <div className="lt-held lt-stack-tight">
             <h4>
               <Copy k="cleanup" />
             </h4>
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="cleanupBody" />
             </p>
           </div>
-          <div className="merchant-refund-actions">
-            <Button onClick={() => void cleanup(receipt)} disabled={shown?.busy}>
+          <div className="lt-actions">
+            <Button tone="primary" onClick={() => void cleanup(receipt)} disabled={shown?.busy}>
               <Copy k="cleanupAction" />
             </Button>
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="cleanupOnly" />
             </p>
           </div>
@@ -426,16 +404,16 @@ export function MerchantRefund({
       {receipt && !cleanupPending && (
         <>
           {receipt.kind === 'reversed' && (
-            <div className="merchant-refund-note">
+            <div className="lt-held lt-stack-tight">
               <h4>
                 <Copy k="spent" />
               </h4>
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k="spentBody" />
               </p>
             </div>
           )}
-          <Button onClick={() => newReview(receipt)} disabled={shown?.busy}>
+          <Button tone="primary" onClick={() => newReview(receipt)} disabled={shown?.busy}>
             <Copy k="newReview" />
           </Button>
         </>
@@ -443,13 +421,13 @@ export function MerchantRefund({
       {!receipt && recovery && (
         <>
           {snapshot.status === 'unreadable' ? (
-            <div className="merchant-refund-note">
+            <div className="lt-held lt-stack-tight">
               <h4>
                 <Copy k="noSend" />
               </h4>
-              <p className="muted">{snapshot.problem === 'conflict' ? t('conflict') : t('retryBody')}</p>
+              <p className="lt-muted">{snapshot.problem === 'conflict' ? t('conflict') : t('retryBody')}</p>
               {snapshot.references.map((ref) => (
-                <p lang="zxx" key={ref} style={{ overflowWrap: 'anywhere' }}>
+                <p lang="zxx" key={ref} className="lt-wrap">
                   {ref}
                 </p>
               ))}
@@ -459,11 +437,11 @@ export function MerchantRefund({
               <Copy k="legacy" />
             </p>
           ) : shown?.count !== null && shown?.count !== undefined ? (
-            <div className="merchant-refund-note">
+            <div className="lt-held lt-stack-tight">
               <h4>
                 <Copy k="noMatch" />
               </h4>
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k={shown.count >= HISTORY_WINDOW ? 'historyWindow' : 'historyAll'} params={{ count: shown.count }} />
               </p>
               <p>
@@ -476,17 +454,21 @@ export function MerchantRefund({
               <Copy k="busy" />
             </p>
           )}
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="paused" />
           </p>
-          <Button disabled={shown?.busy} onClick={() => (snapshot.status === 'unreadable' ? void loadPayment() : void check())}>
+          <Button
+            tone="primary"
+            disabled={shown?.busy}
+            onClick={() => (snapshot.status === 'unreadable' ? void loadPayment() : void check())}
+          >
             {t(snapshot.status === 'unreadable' ? 'retry' : 'check')}
           </Button>
         </>
       )}
       {!receipt &&
         !recovery &&
-        (shown?.loading ? (
+        (shown === null || shown.loading ? (
           <p role="status">
             <Copy k="loading" />
           </p>
@@ -507,11 +489,12 @@ export function MerchantRefund({
                 }}
               />
               {pay.access('pay:refund') && (
-                <p role="note" className="muted">
+                <p role="note" className="lt-muted">
                   {moneyReason('refund', pay.authority?.scopes)}
                 </p>
               )}
               <Button
+                tone="primary"
                 onClick={() => void prepare()}
                 disabled={!shown.draft?.amount || shown.busy || Boolean(pay.access('pay:refund')) || Boolean(snapshot.problem)}
               >
@@ -524,12 +507,12 @@ export function MerchantRefund({
             </p>
           )
         ) : (
-          <Button variant="secondary" onClick={() => void loadPayment()}>
+          <Button tone="secondary" onClick={() => void loadPayment()}>
             <Copy k="readRetry" />
           </Button>
         ))}
       {failure && (
-        <p role="alert" lang={requestedLocale}>
+        <p role="alert" className="lt-error" lang={requestedLocale}>
           {t(failureKey)}
         </p>
       )}
@@ -538,33 +521,33 @@ export function MerchantRefund({
           <Copy k="checking" />
         </p>
       )}
-      <Button variant="secondary" onClick={back}>
+      <Button tone="secondary" onClick={back}>
         <Copy k="back" />
       </Button>
       {currentReview && (
         <Dialog closeLabel={t('back')} title={t('review')} onClose={() => dismiss(currentReview, false)}>
-          <div className="merchant-refund merchant-refund-review">
-            <p className="muted">
+          <div className="lt-stack">
+            <p className="lt-muted">
               <Copy k="reviewBody" />
             </p>
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="reviewAmount" />
             </p>
             <PayAmount value={currentReview.input.amount} unit={currentReview.assetId} label={t('reviewAmount')} />
             {references(currentReview.input.refundId)}
-            <div className="merchant-refund-note">
+            <div className="lt-held lt-stack-tight">
               <h4>
                 <Copy k="continuity" />
               </h4>
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k="continuityBody" />
               </p>
             </div>
-            <div className="merchant-refund-actions">
-              <Button onClick={() => void confirm(currentReview)} disabled={shown?.busy}>
+            <div className="lt-actions">
+              <Button tone="primary" onClick={() => void confirm(currentReview)} disabled={shown?.busy}>
                 <Copy k="confirm" />
               </Button>
-              <Button variant="secondary" onClick={() => dismiss(currentReview, true)}>
+              <Button tone="secondary" onClick={() => dismiss(currentReview, true)}>
                 <Copy k="edit" />
               </Button>
             </div>

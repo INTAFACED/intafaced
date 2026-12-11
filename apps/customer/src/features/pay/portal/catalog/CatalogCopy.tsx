@@ -1,20 +1,13 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import type { CatalogCopy as CopyReport } from '@intafaced/contracts/merchant-catalog';
 import type { PortalApi } from '../api';
-import { EntityList } from '../ui/EntityList';
+import { EntityList } from '../volt/parts';
 import { useMayAddProducts } from './access';
 import { catalogCopy as c } from './copy';
 
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 
-/**
- * Copy to live / Copy to test (J-merchant-03 step 6): every active product of this catalogue that has no copy in the
- * other yet goes across with its active prices, after one more press. The report names each product made and each one
- * skipped with why, so a second copy shows what was already there instead of making it again. Copying changes only the
- * other catalogue, so the list on screen stays as it is; the page keys this control by catalogue, so a report never
- * outlives a switch to the other one.
- */
 export function CatalogCopyControl({ portal, from }: { portal: PortalApi; from: 'live' | 'test' }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -41,21 +34,21 @@ export function CatalogCopyControl({ portal, from }: { portal: PortalApi; from: 
   }
 
   return (
-    <div className="stack">
+    <div className="lt-stack">
       {asking ? (
-        <div className="pp-actions" role="group" aria-label={label}>
+        <div className="lt-actions" role="group" aria-label={label}>
           <span>{t(to === 'live' ? 'copyAskLive' : 'copyAskTest')}</span>
-          <Button variant="primary" disabled={busy} onClick={() => void run()}>
+          <Button tone="primary" disabled={busy} onClick={() => void run()}>
             {busy ? t('copying') : label}
           </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => setAsking(false)}>
+          <Button tone="secondary" disabled={busy} onClick={() => setAsking(false)}>
             {t('copyCancel')}
           </Button>
         </div>
       ) : (
-        <div className="pp-actions">
+        <div className="lt-actions">
           <Button
-            variant="secondary"
+            tone="secondary"
             onClick={() => {
               setReport(null);
               setAsking(true);
@@ -66,7 +59,7 @@ export function CatalogCopyControl({ portal, from }: { portal: PortalApi; from: 
         </div>
       )}
       {refused && (
-        <p className="pp-callout" role="alert">
+        <p className="lt-refusal" data-refusal="refused" role="alert">
           {refused}
         </p>
       )}
@@ -79,8 +72,8 @@ function CopyReportView({ report }: { report: CopyReport }) {
   const { t } = c.useCopy();
   const where = t(report.to === 'live' ? 'where_live' : 'where_test');
   return (
-    <div className="stack">
-      <p className="pp-confirmed" role="status">
+    <div className="lt-stack">
+      <p className="lt-hint" role="status">
         {t('copyDone', { created: String(report.created.length), skipped: String(report.skipped.length), where })}
       </p>
       {report.created.length > 0 && (
@@ -91,10 +84,9 @@ function CopyReportView({ report }: { report: CopyReport }) {
           href={(row) => productHref(row.productId)}
           columns={[
             { header: t('colName'), cell: (row) => <strong>{row.name}</strong> },
-            { header: t('colId'), cell: (row) => <code>{row.productKey}</code> },
+            { header: t('colId'), cell: (row) => <code className="lt-mono">{row.productKey}</code> },
             { header: t('copyColPrices'), cell: (row) => row.prices },
           ]}
-          card={(row) => ({ title: row.name, status: <code>{row.productKey}</code> })}
         />
       )}
       {report.skipped.length > 0 && (
@@ -104,10 +96,9 @@ function CopyReportView({ report }: { report: CopyReport }) {
           rowKey={(row) => row.sourceId}
           columns={[
             { header: t('colName'), cell: (row) => <strong>{row.name}</strong> },
-            { header: t('colId'), cell: (row) => <code>{row.productKey}</code> },
+            { header: t('colId'), cell: (row) => <code className="lt-mono">{row.productKey}</code> },
             { header: t('copyColWhy'), cell: (row) => t(`copySkip_${row.reason}`, { where }) },
           ]}
-          card={(row) => ({ title: row.name, status: t(`copySkip_${row.reason}`, { where }) })}
         />
       )}
     </div>

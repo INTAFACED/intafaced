@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { formatAsOf } from '@intafaced/ui';
+import { useId, useMemo, useRef, useState } from 'react';
+import { formatAsOf } from '@intafaced/ui/lit';
 import {
   PRICE_SETTINGS_UNSET,
   type ProtocolFeeSwapOrder,
@@ -11,11 +11,12 @@ import {
 import { navigate } from '../../../app/location';
 import { Button, Dialog, Failure, Field, Panel } from '../../../shared/ui';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session/session';
+import { useInterval, useMounted, useTimeout } from '../../../shared/outside';
+import { useResource, type Resource } from '../../../shared/resource';
+import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
 import { networkLabel } from '../blockers';
-import { REGION_BLOCKED_CODE, useRegionBlocked } from '../region';
+import { isRegionBlocked, useRegionBlocked } from '../region';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { RepresentationPanel } from '../wallet/RepresentationPanel';
 import { shortContract, tokenLabel, toBaseUnits } from '../wallet/transfer';
@@ -51,7 +52,6 @@ import {
   type SwapKind,
 } from './v2-flow';
 
-/** The copy key that names each standing-allowance lifetime. */
 const EXPIRES_KEY = {
   60: 'expires_60',
   3600: 'expires_3600',
@@ -72,16 +72,13 @@ type Track = {
   received?: bigint;
   feeWei?: bigint;
   reason?: string;
-  /**
-   * Set when the fee is paid in a token through the fee relay: the most the person signed for, the relay that charges
-   * it, and once mined what it actually took (its FeeCharged event).
-   */
   feeIn?: { signed: bigint; relay: string; charged?: bigint; token: ProtocolSwapToken };
-  /** A router v2 swap: its path, pools and kind, and each hop's minimum (exact input), to explain a revert. */
   v2?: { kind: SwapKind; path: string[]; pools: string[]; minOutPerHop: bigint[]; amount: bigint; hops: number };
-  /** Exact output: `amountIn` is the most that may be paid. */
   paidAtMost?: boolean;
 };
+type RouteOutcome = { routes: ProtocolRouteOptions | null; problem: string | null; quote: Quote | null };
+type PathOutcome = { problem: string | null; pathQuote: { path: ProtocolPathOutput; readAt: number } | null };
+const NOTHING_TO_READ = { ok: true, data: null } as const;
 interface Receipt {
   status?: string;
   blockNumber?: string;
@@ -90,15 +87,6 @@ interface Receipt {
   logs?: Array<{ address: string; topics: string[]; data: string }>;
 }
 
-/**
- * The /dex swap form (D-swap-01, -02, -04, -10): token in, token out and the amount, in Simple or Manual mode, quoted
- * from the pools on the app's network as read now. Simple hides the route and slippage controls and uses the owner's
- * slippage ceiling; Manual shows them after a one-time notice and remembers the choice when the browser can.
- * A quote lives for the owner's quote lifetime and then must be read again. Swap runs the representation gate, then one
- * plain-words sheet with every step (an exact approve when the pool may not move the tokens yet, then the swap); the
- * person's wallet signs and sends each. The status card follows the swap on the chain. Nothing posts to the ledger and
- * nothing is invented: a blank setting, an unreadable chain or a missing pool refuses in words.
- */
 export function SwapForm() {
   const { language } = usePreferences();
   const { t } = swapCopy.forLocale(language);
@@ -130,12 +118,9 @@ export function SwapForm() {
   const [representation, setRepresentation] = useState<{ address: string; status: RepresentationStatus } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
-  // A failed swap belongs to the quote it was sent on: Swap waits for a new read (new input, Refresh, Get a new quote). The
-  // status card stays, so a reverted swap's hash and fee are not lost when the amount changes.
   const [needsQuote, setNeedsQuote] = useState(false);
   const [feeChoice, setFeeChoice] = useState<FeeChoice>('normal');
   const [customFee, setCustomFee] = useState('');
-  // Paying the fee in a token (RC-dex-protocol-02): the choice, its fee as the relay prices it, and why a token was refused.
   const [payIn, setPayIn] = useState<string>(NATIVE);
   const [tokenFee, setTokenFee] = useState<TokenFee>({ status: 'idle' });
   const [payInProblem, setPayInProblem] = useState<string | null>(null);
@@ -144,7 +129,6 @@ export function SwapForm() {
   const [routesOpen, setRoutesOpen] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const ids = { pay: useId(), receive: useId(), note: useId() };
-  // Router v2 (D-swap-03, D-swap-intents-01, -02): exact output, native ETH, signature approvals and multi-hop paths.
   const v2Api = useMemo(() => createSwapV2Api(transport), [transport]);
   const v2Settings = useResource((signal) => v2Api.settings(signal), 'swap:v2-settings');
   const v2 = v2Settings.resource.status === 'ready' ? v2Settings.resource.data : null;
@@ -158,7 +142,6 @@ export function SwapForm() {
   const [maxHopsText, setMaxHopsText] = useState('');
   const [pathQuote, setPathQuote] = useState<{ path: ProtocolPathOutput; readAt: number } | null>(null);
   const [pathProblem, setPathProblem] = useState<string | null>(null);
-  const [approvalRoute, setApprovalRoute] = useState<ProtocolApprovalRouteOutput | null>(null);
 
   const nativeIn = tokenInAddress === NATIVE_VALUE;
   const nativeToken: ProtocolSwapToken | null = v2 ? { address: v2.wrappedNative.address, name: 'ETH', symbol: 'ETH', decimals: 18 } : null;
@@ -166,7 +149,6 @@ export function SwapForm() {
   const tokenOut = tokens.find((token) => token.address.toLowerCase() === tokenOutAddress.toLowerCase()) ?? null;
   const amountIn = tokenIn ? toBaseUnits(amount, tokenIn.decimals) : null;
   const candidates = tokenIn && tokenOut ? poolsFor(pools, tokenIn.address, tokenOut.address) : [];
-  // Hops are chosen in Manual only; Simple is always the one best pool. A blank hop limit is null: no multi-hop route.
   const hops = mode === 'manual' ? (/^[1-9][0-9]?$/.test(hopsText.trim()) ? Number(hopsText.trim()) : null) : 1;
   const maxHops = /^[1-9][0-9]?$/.test(maxHopsText.trim()) ? Number(maxHopsText.trim()) : null;
   const useV2Quote = nativeIn || kind === 'exact_out' || hops !== 1;
@@ -174,110 +156,133 @@ export function SwapForm() {
   const pathAmount = kind === 'exact_out' ? (tokenOut ? toBaseUnits(amountOutText, tokenOut.decimals) : null) : amountIn;
   const candidateKey = candidates.map((pool) => pool.pool).join(',');
 
-  // Quote: the service ranks every pool for the pair at one block (amm.routes) and quotes each from that block; the
-  // best usable leg is the quote. In Manual the pools the person excluded are left out; a stale, empty or unreadable
-  // pool is never used. A new input or a refresh reads again. The last ranking stays on screen while the next is read,
-  // unless the pair or amount changed, so the open route table keeps its place when a pool is excluded.
   const exclude = mode === 'manual' ? excluded : [];
   const excludeKey = exclude.join(',');
   const inputKey = `${tokenIn?.address ?? ''}:${tokenOut?.address ?? ''}:${amountIn?.toString() ?? ''}`.toLowerCase();
-  useEffect(() => {
+  const quoteable = !useV2Quote && tokenIn !== null && tokenOut !== null && amountIn !== null && candidates.length > 0;
+  const quoteKey = `${inputKey}|${candidateKey}|${excludeKey}|${refresh}|${useV2Quote}`;
+  const [quoteKeySeen, setQuoteKeySeen] = useState(quoteKey);
+  if (quoteKeySeen !== quoteKey) {
+    setQuoteKeySeen(quoteKey);
     setQuote(null);
     setQuoteProblem(null);
     setNeedsQuote(false);
-    setRoutes((shown) => (shown && `${shown.tokenIn}:${shown.tokenOut}:${shown.amountIn}`.toLowerCase() === inputKey ? shown : null));
-    if (useV2Quote || !tokenIn || !tokenOut || amountIn === null || candidates.length === 0) return setRoutes(null);
-    const controller = new AbortController();
-    void api
-      .routes({ tokenIn: tokenIn.address, tokenOut: tokenOut.address, amountIn: amountIn.toString(), exclude }, controller.signal)
-      .then((ranked) => {
-        if (controller.signal.aborted) return;
-        if (!ranked.ok) {
-          setRoutes(null);
-          return setQuoteProblem(t('quoteRefused'));
-        }
-        setRoutes(ranked.data);
+    setRoutes((shown) =>
+      quoteable && shown && `${shown.tokenIn}:${shown.tokenOut}:${shown.amountIn}`.toLowerCase() === inputKey ? shown : null,
+    );
+  }
+  const routeRead = useResource<RouteOutcome | null>((signal) => {
+    if (useV2Quote || !tokenIn || !tokenOut || amountIn === null || candidates.length === 0) return Promise.resolve(NOTHING_TO_READ);
+    return api
+      .routes({ tokenIn: tokenIn.address, tokenOut: tokenOut.address, amountIn: amountIn.toString(), exclude }, signal)
+      .then((ranked): { ok: true; data: RouteOutcome } => {
+        if (!ranked.ok) return { ok: true, data: { routes: null, problem: t('quoteRefused'), quote: null } };
         const best = ranked.data.legs.find((leg) => leg.status === 'best');
         const pool = best ? candidates.find((candidate) => candidate.pool.toLowerCase() === best.pool.toLowerCase()) : undefined;
-        if (!best || !best.quote) return setQuoteProblem(exclude.length > 0 ? t('routeNone') : t('noUsablePool'));
-        if (!pool) return setQuoteProblem(t('quoteRefused'));
-        setNow(Date.now());
-        setQuote({ pool, quote: best.quote, amountIn, readAt: Date.now() });
+        if (!best || !best.quote)
+          return { ok: true, data: { routes: ranked.data, problem: exclude.length > 0 ? t('routeNone') : t('noUsablePool'), quote: null } };
+        if (!pool) return { ok: true, data: { routes: ranked.data, problem: t('quoteRefused'), quote: null } };
+        return { ok: true, data: { routes: ranked.data, problem: null, quote: { pool, quote: best.quote, amountIn, readAt: Date.now() } } };
       });
-    return () => controller.abort();
-    // The inputs are named by their values; the objects are rebuilt each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, inputKey, candidateKey, excludeKey, refresh, useV2Quote]);
+  }, `swap:routes:${quoteKey}`);
+  const [routeReadSeen, setRouteReadSeen] = useState<Resource<RouteOutcome | null> | null>(null);
+  if (routeRead.resource.status === 'ready' && routeRead.resource !== routeReadSeen) {
+    setRouteReadSeen(routeRead.resource);
+    const outcome = routeRead.resource.data;
+    if (outcome) {
+      setRoutes(outcome.routes);
+      if (outcome.problem) setQuoteProblem(outcome.problem);
+      if (outcome.quote) {
+        setNow(outcome.quote.readAt);
+        setQuote(outcome.quote);
+      }
+    }
+  }
 
-  // The v2 quote: the best path with the chosen hops, read by router v2 at one block (exact input or exact output).
   const pathKey = `${tokenIn?.address ?? ''}:${tokenOut?.address ?? ''}:${kind}:${pathAmount?.toString() ?? ''}:${hops ?? ''}:${maxHops ?? ''}`;
-  useEffect(() => {
+  const pathReadKey = `${v2?.router ?? ''}|${useV2Quote}|${pathKey}|${refresh}`;
+  const [pathReadKeySeen, setPathReadKeySeen] = useState(pathReadKey);
+  if (pathReadKeySeen !== pathReadKey) {
+    setPathReadKeySeen(pathReadKey);
     setPathQuote(null);
     setPathProblem(null);
-    if (!useV2Quote || !v2 || !tokenIn || !tokenOut || pathAmount === null || hops === null) return;
-    if (tokenIn.address.toLowerCase() === tokenOut.address.toLowerCase()) return;
-    const controller = new AbortController();
-    void v2Api
-      .paths(
-        { tokenIn: tokenIn.address, tokenOut: tokenOut.address, kind, amount: pathAmount.toString(), hops, maxHops },
-        controller.signal,
-      )
-      .then((read) => {
-        if (controller.signal.aborted) return;
+  }
+  const pathRead = useResource<PathOutcome | null>((signal) => {
+    if (!useV2Quote || !v2 || !tokenIn || !tokenOut || pathAmount === null || hops === null) return Promise.resolve(NOTHING_TO_READ);
+    if (tokenIn.address.toLowerCase() === tokenOut.address.toLowerCase()) return Promise.resolve(NOTHING_TO_READ);
+    return v2Api
+      .paths({ tokenIn: tokenIn.address, tokenOut: tokenOut.address, kind, amount: pathAmount.toString(), hops, maxHops }, signal)
+      .then((read): { ok: true; data: PathOutcome } => {
         if (!read.ok)
-          return setPathProblem(
-            read.code === ROUTE_MAX_HOPS_UNSET
-              ? t('hopLimitUnset', { hops: String(hops) })
-              : read.code === ROUTE_OVER_MAX_HOPS
-                ? t('hopLimitOver', { hops: String(hops) })
-                : read.code === ROUTE_NO_PATH
-                  ? t('noPath', { hops: String(hops) })
-                  : t('quoteRefused'),
-          );
-        setNow(Date.now());
-        setPathQuote({ path: read.data, readAt: Date.now() });
+          return {
+            ok: true,
+            data: {
+              problem:
+                read.code === ROUTE_MAX_HOPS_UNSET
+                  ? t('hopLimitUnset', { hops: String(hops) })
+                  : read.code === ROUTE_OVER_MAX_HOPS
+                    ? t('hopLimitOver', { hops: String(hops) })
+                    : read.code === ROUTE_NO_PATH
+                      ? t('noPath', { hops: String(hops) })
+                      : t('quoteRefused'),
+              pathQuote: null,
+            },
+          };
+        return { ok: true, data: { problem: null, pathQuote: { path: read.data, readAt: Date.now() } } };
       });
-    return () => controller.abort();
-    // The inputs are named by their values in pathKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v2Api, v2?.router, useV2Quote, pathKey, refresh]);
+  }, `swap:path:${pathReadKey}`);
+  const [pathReadSeen, setPathReadSeen] = useState<Resource<PathOutcome | null> | null>(null);
+  if (pathRead.resource.status === 'ready' && pathRead.resource !== pathReadSeen) {
+    setPathReadSeen(pathRead.resource);
+    const outcome = pathRead.resource.data;
+    if (outcome?.problem) setPathProblem(outcome.problem);
+    else if (outcome?.pathQuote) {
+      setNow(outcome.pathQuote.readAt);
+      setPathQuote(outcome.pathQuote);
+    }
+  }
 
-  // How the chosen input token may be approved (its own permit, the permit contract, or an approve transaction), read
-  // again after each swap so a standing allowance's amount and expiry stay current.
   const routeOwner = wallet.address;
-  useEffect(() => {
-    setApprovalRoute(null);
-    if (!v2 || !routeOwner || !tokenIn || nativeIn) return;
-    const controller = new AbortController();
-    void v2Api.approvalRoute({ owner: routeOwner, token: tokenIn.address }, controller.signal).then((read) => {
-      if (!controller.signal.aborted && read.ok) setApprovalRoute(read.data);
-    });
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v2Api, v2?.router, routeOwner, tokenIn?.address, nativeIn, track?.state]);
-  // A token with no permit cannot take one signature: the choice falls back to Approve on chain.
+  const approvalRead = useResource<ProtocolApprovalRouteOutput | null>(
+    (signal) =>
+      !v2 || !routeOwner || !tokenIn || nativeIn
+        ? Promise.resolve(NOTHING_TO_READ)
+        : v2Api.approvalRoute({ owner: routeOwner, token: tokenIn.address }, signal),
+    `swap:approval-route:${v2?.router ?? ''}|${routeOwner ?? ''}|${tokenIn?.address ?? ''}|${nativeIn}|${track?.state ?? ''}`,
+  );
+  const approvalRoute = approvalRead.resource.status === 'ready' ? approvalRead.resource.data : null;
   const noPermit = approvalRoute !== null && approvalRoute.route !== 'native_permit';
-  useEffect(() => {
-    if (noPermit && allowance === 'permit') setAllowance('onchain');
-  }, [noPermit, allowance]);
-  useEffect(() => setRenewStanding(false), [tokenIn?.address, allowance]);
-  // An exclusion belongs to the pair it was made on: choosing other tokens starts with every pool in.
-  useEffect(() => setExcluded([]), [tokenIn?.address, tokenOut?.address]);
+  if (noPermit && allowance === 'permit') setAllowance('onchain');
+  const renewKey = `${tokenIn?.address ?? ''}|${allowance}`;
+  const [renewKeySeen, setRenewKeySeen] = useState(renewKey);
+  if (renewKeySeen !== renewKey) {
+    setRenewKeySeen(renewKey);
+    setRenewStanding(false);
+  }
+  const pairKey = `${tokenIn?.address ?? ''}|${tokenOut?.address ?? ''}`;
+  const [pairKeySeen, setPairKeySeen] = useState(pairKey);
+  if (pairKeySeen !== pairKey) {
+    setPairKeySeen(pairKey);
+    setExcluded([]);
+  }
 
   const activeReadAt = useV2Quote ? (pathQuote?.readAt ?? null) : (quote?.readAt ?? null);
   const expiresAt = activeReadAt !== null && setting ? activeReadAt + setting.quoteTtlSeconds * 1000 : null;
   const expired = expiresAt !== null && now >= expiresAt;
-  useEffect(() => {
-    if (expiresAt === null || expired) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [expiresAt, expired]);
+  const [tick, setTick] = useState(0);
+  useTimeout(
+    () => {
+      setNow(Date.now());
+      setTick((count) => count + 1);
+    },
+    expiresAt === null || expired ? null : 1000,
+    `${expiresAt}:${tick}`,
+  );
 
   const slippageBps = mode === 'manual' && slippage.trim() !== '' ? percentToBps(slippage) : (setting?.slippageCeilingBps ?? null);
   const overCeiling = setting !== null && slippageBps !== null && slippageBps > setting.slippageCeilingBps;
   const minOut = quote && slippageBps !== null && !overCeiling ? minimumOut(BigInt(quote.quote.amountOut), slippageBps) : null;
   const pathLimits = pathQuote && slippageBps !== null && !overCeiling ? limitsFor(pathQuote.path, slippageBps) : null;
-  // The deadline: the person's own, or the quote's lifetime. A typed one in the past refuses before anything is built.
   const typedDeadline = deadlineText.trim() === '' ? null : parseDeadline(deadlineText);
   const deadlineSeconds = deadlineText.trim() !== '' ? typedDeadline : expiresAt !== null ? Math.ceil(expiresAt / 1000) : null;
   const deadlineProblem = !v2Swap
@@ -287,17 +292,13 @@ export function SwapForm() {
       : typedDeadline !== null && typedDeadline <= Math.floor(now / 1000)
         ? t('deadlinePast')
         : null;
-  // Price impact is already in the quote; the note says how far this trade moves the pool when that is more than the
-  // slippage in use, so a person sees a thin pool before they swap. It does not stop the swap.
   const impactNoted = quote !== null && slippageBps !== null && quote.quote.priceImpactBps > slippageBps;
-  // The network fee levels are read again with every quote, so they describe the same few blocks.
   const fees = useResource((signal) => api.feeLevels(signal), `swap:fees:${refresh}:${quote?.readAt ?? 0}`);
   const feeRead = fees.resource.status === 'ready' ? fees.resource.data : null;
   const fee = feeRead ? chosenFee(feeRead, feeChoice, customFee) : null;
   const feeAlert = feeRefusal(feeRead, fee, customFee, language);
   const payTokens = payInTokens(tokens, feeTokens.resource.status === 'ready' ? feeTokens.resource.data.tokens : []);
   const payToken = payIn === NATIVE ? null : (payTokens.find((token) => token.address.toLowerCase() === payIn.toLowerCase()) ?? null);
-  /** A token the relay will not take puts the fee back on native currency, and says why in a sentence. */
   const refusePayIn = (token: ProtocolSwapToken, code: string | undefined) => {
     setPayIn(NATIVE);
     setTokenFee({ status: 'idle' });
@@ -307,22 +308,34 @@ export function SwapForm() {
     setPayInProblem(null);
     setPayIn(value);
   };
-  // The fee in the chosen token, priced by the relay at the most per gas of the chosen level; read again with the levels.
   const maxFeeKey = fee?.ok ? fee.maxFeePerGas.toString() : '';
-  useEffect(() => {
-    if (!payToken || !maxFeeKey) return setTokenFee({ status: 'idle' });
+  const tokenFeeKey = `${payToken?.address ?? ''}|${maxFeeKey}`;
+  const [tokenFeeKeySeen, setTokenFeeKeySeen] = useState(tokenFeeKey);
+  if (tokenFeeKeySeen !== tokenFeeKey) {
+    setTokenFeeKeySeen(tokenFeeKey);
+    if (!payToken || !maxFeeKey) setTokenFee({ status: 'idle' });
+    else {
+      const token = payToken;
+      setTokenFee((shown) => (shown.status === 'ready' && shown.token.address === token.address ? shown : { status: 'reading', token }));
+    }
+  }
+  const tokenFeeRead = useResource<{ token: ProtocolSwapToken; read: Awaited<ReturnType<typeof api.feeQuote>> } | null>((signal) => {
+    if (!payToken || !maxFeeKey) return Promise.resolve(NOTHING_TO_READ);
     const token = payToken;
-    setTokenFee((shown) => (shown.status === 'ready' && shown.token.address === token.address ? shown : { status: 'reading', token }));
-    const controller = new AbortController();
-    void api.feeQuote({ feeToken: token.address, maxFeePerGasWei: maxFeeKey }, controller.signal).then((read) => {
-      if (controller.signal.aborted) return;
+    return api
+      .feeQuote({ feeToken: token.address, maxFeePerGasWei: maxFeeKey }, signal)
+      .then((read) => ({ ok: true as const, data: { token, read } }));
+  }, `swap:fee-quote:${tokenFeeKey}`);
+  const [tokenFeeReadSeen, setTokenFeeReadSeen] = useState<typeof tokenFeeRead.resource | null>(null);
+  if (tokenFeeRead.resource.status === 'ready' && tokenFeeRead.resource !== tokenFeeReadSeen) {
+    setTokenFeeReadSeen(tokenFeeRead.resource);
+    const arrived = tokenFeeRead.resource.data;
+    if (arrived) {
+      const { token, read } = arrived;
       if (read.ok) setTokenFee({ status: 'ready', token, quote: read.data });
       else refusePayIn(token, read.code);
-    });
-    return () => controller.abort();
-    // Read again when the token or the per-gas fee changes; the token object is rebuilt each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, payToken?.address, maxFeeKey]);
+    }
+  }
 
   const choose = (next: SwapMode) => {
     setMode(next);
@@ -403,7 +416,6 @@ export function SwapForm() {
                           ? t('feeInTokenV2')
                           : null;
   const following = track?.state === 'submitted' || track?.state === 'confirming';
-  // A v2 swap with its own quote: the path quote stands in for the pool quote and its checks.
   const v2QuoteReason = !useV2Quote
     ? null
     : pathProblem
@@ -428,15 +440,12 @@ export function SwapForm() {
   const shownReason = v2Reason ?? (useV2Quote ? v2QuoteReason : reason);
   const canSwap = shownReason === null && !busy && !following;
 
-  // Why a swap did not go through: the pool read again; under the minimum means the price moved.
   const whyFailed = async (pool: string, inToken: string, amountInUnits: bigint, min: bigint, otherwise?: string): Promise<string> => {
     const again = await api.poolQuote({ pool, tokenIn: inToken, amountIn: amountInUnits.toString() });
     return again.ok && BigInt(again.data.amountOut) < min ? t('failedPriceMoved') : (otherwise ?? t('failedOther'));
   };
 
   const sendSwap = async (shown: Quote, inToken: ProtocolSwapToken, outToken: ProtocolSwapToken, bps: number, owner: string) => {
-    // The pool is read again right before the swap is built, and the minimum taken from that read at the slippage the
-    // person chose: the service checks the minimum against its own fresh read, so a stale one would be refused.
     const fresh = await api.poolQuote({ pool: shown.pool.pool, tokenIn: inToken.address, amountIn: shown.amountIn.toString() });
     if (!fresh.ok) return setProblem(t('quoteRefused'));
     const from: Quote = { ...shown, quote: fresh.data, readAt: Date.now() };
@@ -445,7 +454,6 @@ export function SwapForm() {
     const min = minimumOut(BigInt(fresh.data.amountOut), bps);
     if (min === null) return setProblem(t('minimumNone'));
     const amountText = formatUnits(from.amountIn, inToken.decimals, inToken.decimals);
-    // The fee levels are read again too, so the fee sent is priced from the latest blocks; a refused one stops here.
     const feesNow = await api.feeLevels();
     if (!feesNow.ok) return setProblem(t('feeUnread'));
     const feeNow = chosenFee(feesNow.data, feeChoice, customFee);
@@ -483,7 +491,6 @@ export function SwapForm() {
       },
     ];
     const base = { amountIn: from.amountIn, minOut: min, tokenIn: inToken, tokenOut: outToken, pool: from.pool.pool };
-    // Anyone can list a token, so the sheet names each token's contract, not only its name.
     const facts = [
       { label: t('contractOf', { token: inToken.name }), value: inToken.address },
       { label: t('contractOf', { token: outToken.name }), value: outToken.address },
@@ -497,12 +504,10 @@ export function SwapForm() {
       },
     ];
     const result = await wallet.sendSequence({ title: t('stepsTitle'), steps, facts });
-    // Steps already sent stay sent: say so with their hashes, never "nothing was sent".
     const earlier =
       result.status === 'sent' ? '' : result.sent.length > 0 ? ` ${t('earlierSent', { hashes: result.sent.join(', ') })}` : '';
     if (result.status === 'rejected') return setProblem(`${result.sent.length > 0 ? t('rejectedAfter') : t('rejected')}${earlier}`);
     if (result.status === 'failed') {
-      // The swap step itself failed before it was mined: say why in a sentence when the pool shows it.
       if (result.step === steps.length - 1) {
         const reason = `${await whyFailed(from.pool.pool, inToken.address, from.amountIn, min, result.message)}${earlier}`;
         setNeedsQuote(true);
@@ -513,12 +518,6 @@ export function SwapForm() {
     setTrack({ ...base, hash: result.hashes[result.hashes.length - 1]!, state: 'submitted' });
   };
 
-  /**
-   * The swap with its network fee paid in `feeToken` (RC-dex-protocol-02): the service checks the minimum against a fresh
-   * read and prices the fee through the relay; the person signs a permit for each token the relay takes and the order,
-   * and sends nothing. The relay's sender submits it and pays the gas in native currency. The fee line shows the quote
-   * that was signed.
-   */
   const sendWithTokenFee = async (
     from: Quote,
     min: bigint,
@@ -579,20 +578,14 @@ export function SwapForm() {
     });
   };
 
-  /**
-   * A router v2 swap: the path read again, the approval the person chose (approve transaction, one signature for this
-   * swap, or a standing allowance), then one swap call that carries the signatures. Every step is on one sheet first.
-   */
   const sendSwapV2 = async (owner: string) => {
     if (!v2 || !tokenIn || !tokenOut || slippageBps === null || deadlineSeconds === null || !setting) return;
-    // The deadline: the person's own, or the quote's lifetime counted from now (the path is read again just below).
     const deadline = typedDeadline ?? Math.ceil(Date.now() / 1000) + setting.quoteTtlSeconds;
     const feesNow = await api.feeLevels();
     if (!feesNow.ok) return setProblem(t('feeUnread'));
     const feeNow = chosenFee(feesNow.data, feeChoice, customFee);
     if (!feeNow.ok) return setProblem(feeRefusal(feesNow.data, feeNow, customFee, language) ?? t('feeCustomNeeded'));
     const feeRequest = feeFields(feeNow);
-    // The path: read again now (v2 quote), or the one best pool the form quoted (a permit on a one-pool swap).
     let path: ProtocolPathOutput;
     if (useV2Quote) {
       if (pathAmount === null || hops === null) return;
@@ -733,13 +726,11 @@ export function SwapForm() {
     setTrack({ ...base, hash: result.hashes[result.hashes.length - 1]!, state: 'submitted' });
   };
 
-  /** An amount of the token at `address` (a hop's output), written with that token's own decimals and name. */
   const hopTokenText = (units: bigint, address: string): string => {
     const token = tokens.find((entry) => entry.address.toLowerCase() === address.toLowerCase());
     return token ? `${formatUnits(units, token.decimals)} ${token.name}` : `${units} (${address})`;
   };
 
-  /** Why a mined v2 swap reverted: the path read again; the first hop now under its minimum is named. */
   const whyFailedV2 = async (v2Track: NonNullable<Track['v2']>): Promise<string> => {
     if (v2Track.kind !== 'exact_in') return t('failedPriceMoved');
     const again = await v2Api.paths({
@@ -761,11 +752,10 @@ export function SwapForm() {
     setProblem(null);
     setBusy(true);
     try {
-      // A swap is a signing action: the representation gate comes first and never fails open.
       const gate = await api.representationStatus(wallet.address);
       if (!gate.ok)
         return setProblem(
-          gate.code === REGION_BLOCKED_CODE
+          isRegionBlocked(gate.code)
             ? t('regionBlocked')
             : gate.code === 'compliance.representation_unset'
               ? t('representationUnset')
@@ -779,34 +769,38 @@ export function SwapForm() {
     }
   };
 
-  // The status card follows the swap: submitted until mined, confirming until the owner's confirmations, then filled.
   const trackRef = useRef(track);
   trackRef.current = track;
-  useEffect(() => {
-    if (!track?.hash || !following || !setting || !wallet.address) return;
-    let stopped = false;
-    const owner = wallet.address;
-    const timer = setInterval(() => {
+  const followKey = track?.hash && following && setting && wallet.address ? `${track.hash}:${wallet.address}` : null;
+  const followKeyRef = useRef(followKey);
+  followKeyRef.current = followKey;
+  const mounted = useMounted();
+  useInterval(
+    () => {
+      const run = followKeyRef.current;
+      const owner = wallet.address;
+      const confirmations = setting?.confirmations;
+      if (run === null || !owner || confirmations === undefined) return;
+      const stopped = () => !mounted.current || followKeyRef.current !== run;
       void (async () => {
         const current = trackRef.current;
-        if (stopped || !current?.hash) return;
+        if (stopped() || !current?.hash) return;
         const receipt = (await wallet.read('eth_getTransactionReceipt', [current.hash])) as Receipt | null;
-        if (stopped || !receipt?.blockNumber) return;
+        if (stopped() || !receipt?.blockNumber) return;
         const feeWei =
           receipt.gasUsed && receipt.effectiveGasPrice ? BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice) : undefined;
         if (receipt.status === '0x0') {
-          // Mined and reverted: nothing was swapped, but the network fee was paid.
           const reason = current.v2
             ? await whyFailedV2(current.v2)
             : await whyFailed(current.pool, current.tokenIn.address, current.amountIn, current.minOut);
-          if (stopped) return;
+          if (stopped()) return;
           setNeedsQuote(true);
           setTrack({ ...current, state: 'failed', reason, feeWei });
           return;
         }
         const head = (await wallet.read('eth_blockNumber', [])) as string | null;
-        const deep = head ? BigInt(head) - BigInt(receipt.blockNumber) >= BigInt(setting.confirmations) : false;
-        if (stopped) return;
+        const deep = head ? BigInt(head) - BigInt(receipt.blockNumber) >= BigInt(confirmations) : false;
+        if (stopped()) return;
         const charged = current.feeIn ? chargedIn(receipt.logs ?? [], current.feeIn.relay, owner) : null;
         setTrack({
           ...current,
@@ -816,28 +810,20 @@ export function SwapForm() {
           ...(current.feeIn && charged !== null ? { feeIn: { ...current.feeIn, charged } } : {}),
         });
       })();
-    }, 500);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-    // Follows one swap by its hash while it is in flight; the rest is read through the ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.hash, following, setting, wallet.address]);
+    },
+    followKey === null ? null : 500,
+  );
 
-  // A token's USD price as the pools read it, with the block's time; a token the filter leaves out says why.
   const priceLine = (address: string): string => {
     if (prices.resource.status === 'loading') return t('priceReading');
     if (prices.resource.status === 'failed') {
-      // A refusal names its blocker; only an unexplained failure reads as a passing one.
       const code = prices.resource.failure.code;
       if (code === PRICE_SETTINGS_UNSET) return t('priceSettingsUnset');
-      if (code === REGION_BLOCKED_CODE) return t('regionBlocked');
+      if (isRegionBlocked(code)) return t('regionBlocked');
       if (code === 'protocol.amm_factory_unset') return t('priceFactoryUnset');
       return t('priceUnread');
     }
     const found = prices.resource.data.prices.find((entry) => entry.address.toLowerCase() === address.toLowerCase());
-    // Pairs and prices are two reads and may land on different blocks: a token missing from the prices was not read.
     if (!found) return t('priceUnread');
     if (found.usd === null) return t(found.reason === 'thin_reserve' ? 'priceNone_thin_reserve' : 'priceNone_no_route');
     const time = formatAsOf(prices.resource.data.asOf, { locale: language, now }) ?? prices.resource.data.asOf;
@@ -845,9 +831,8 @@ export function SwapForm() {
   };
 
   const tokenSelect = (id: string, label: string, value: string, set: (value: string) => void) => (
-    <label className="field">
+    <label className="lt-field">
       <span id={id}>{label}</span>
-      {/* The chosen token's contract, so a copied name cannot pass for the token it copies. */}
       <select
         value={value}
         onChange={(event) => set(event.target.value)}
@@ -863,9 +848,9 @@ export function SwapForm() {
         ))}
       </select>
       {value === NATIVE_VALUE && <small>{t('nativeLine')}</small>}
-      {value && value !== NATIVE_VALUE && <small className="numeric">{t('contract', { address: shortContract(value) })}</small>}
+      {value && value !== NATIVE_VALUE && <small className="lt-num">{t('contract', { address: shortContract(value) })}</small>}
       {value && value !== NATIVE_VALUE && (
-        <small className="numeric" data-testid={id === ids.pay ? 'price-pay' : 'price-receive'}>
+        <small className="lt-num" data-testid={id === ids.pay ? 'price-pay' : 'price-receive'}>
           {priceLine(value)}
         </small>
       )}
@@ -890,7 +875,7 @@ export function SwapForm() {
         />
       )}
       <Panel title={t('formTitle')}>
-        <p className="muted">{t('formNote', { network })}</p>
+        <p className="lt-muted">{t('formNote', { network })}</p>
         {pairs.resource.status === 'failed' && <Failure result={pairs.resource.failure} retry={pairs.reload} />}
         {settings.resource.status === 'failed' && <Failure result={settings.resource.failure} retry={settings.reload} />}
         <form
@@ -905,7 +890,7 @@ export function SwapForm() {
             {(['simple', 'manual'] as const).map((entry) => (
               <label key={entry} className="field field--check">
                 <input type="radio" name="swap-mode" value={entry} checked={mode === entry} onChange={() => choose(entry)} />
-                <span>{t(entry)}</span> <small className="muted">{t(entry === 'simple' ? 'simpleHint' : 'manualHint')}</small>
+                <span>{t(entry)}</span> <small className="lt-muted">{t(entry === 'simple' ? 'simpleHint' : 'manualHint')}</small>
               </label>
             ))}
           </div>
@@ -914,14 +899,14 @@ export function SwapForm() {
               <label key={entry} className="field field--check">
                 <input type="radio" name="swap-kind" value={entry} checked={kind === entry} onChange={() => setKind(entry)} />
                 <span>{t(entry === 'exact_in' ? 'exactIn' : 'exactOut')}</span>{' '}
-                <small className="muted">{t(entry === 'exact_in' ? 'exactInHint' : 'exactOutHint')}</small>
+                <small className="lt-muted">{t(entry === 'exact_in' ? 'exactInHint' : 'exactOutHint')}</small>
               </label>
             ))}
           </div>
           {tokenSelect(ids.pay, t('youPay'), tokenInAddress, setTokenIn)}
           {tokenSelect(ids.receive, t('youReceive'), tokenOutAddress, setTokenOut)}
           {pairs.resource.status === 'ready' && tokens.length === 0 && (
-            <p className="muted" id={ids.note}>
+            <p className="lt-muted" id={ids.note}>
               {t('noTokens', { network })}
             </p>
           )}
@@ -948,14 +933,14 @@ export function SwapForm() {
             <dl className="protocol-facts">
               <div>
                 <dt>{t('youGet')}</dt>
-                <dd className="numeric" data-testid="amount-out">
+                <dd className="lt-num" data-testid="amount-out">
                   {formatUnits(BigInt(pathQuote.path.amountOut), tokenOut.decimals)} {tokenOut.name}
                 </dd>
               </div>
               {!expired && seconds !== null && (
                 <div>
                   <dt>{t('quoteLife')}</dt>
-                  <dd className="numeric" data-testid="quote-countdown">
+                  <dd className="lt-num" data-testid="quote-countdown">
                     {t('refreshesIn', { seconds: String(seconds) })}
                   </dd>
                 </div>
@@ -963,12 +948,12 @@ export function SwapForm() {
             </dl>
           )}
           {useV2Quote && pathLimits?.maxIn != null && tokenIn && (
-            <p className="numeric" data-testid="maximum-paid">
+            <p className="lt-num" data-testid="maximum-paid">
               {t('maximumPaid', { amount: formatUnits(pathLimits.maxIn, tokenIn.decimals), token: tokenIn.name })}
             </p>
           )}
           {useV2Quote && pathQuote && pathLimits && pathQuote.path.kind === 'exact_in' && tokenOut && (
-            <p className="numeric" data-testid="minimum-received">
+            <p className="lt-num" data-testid="minimum-received">
               {t('minimumReceived', {
                 amount: formatUnits(pathLimits.minOutPerHop[pathLimits.minOutPerHop.length - 1]!, tokenOut.decimals),
                 token: tokenOut.name,
@@ -976,7 +961,7 @@ export function SwapForm() {
             </p>
           )}
           {useV2Quote && pathQuote && pathLimits && pathQuote.path.kind === 'exact_in' && pathQuote.path.pools.length > 1 && (
-            <ol aria-label={t('hopMinimums')} className="numeric">
+            <ol aria-label={t('hopMinimums')} className="lt-num">
               {pathQuote.path.hops.map((hop, index) => {
                 const from = tokens.find((entry) => entry.address.toLowerCase() === hop.tokenIn.toLowerCase());
                 const to = tokens.find((entry) => entry.address.toLowerCase() === hop.tokenOut.toLowerCase());
@@ -997,14 +982,14 @@ export function SwapForm() {
             <dl className="protocol-facts">
               <div>
                 <dt>{t('youGet')}</dt>
-                <dd className="numeric" data-testid="amount-out">
+                <dd className="lt-num" data-testid="amount-out">
                   {formatUnits(BigInt(quote.quote.amountOut), tokenOut.decimals)} {tokenOut.name}
                 </dd>
               </div>
               {!expired && seconds !== null && (
                 <div>
                   <dt>{t('quoteLife')}</dt>
-                  <dd className="numeric" data-testid="quote-countdown">
+                  <dd className="lt-num" data-testid="quote-countdown">
                     {t('refreshesIn', { seconds: String(seconds) })}
                   </dd>
                 </div>
@@ -1020,7 +1005,7 @@ export function SwapForm() {
             </>
           )}
           {minOut !== null && tokenOut && !useV2Quote && (
-            <p className="numeric" data-testid="minimum-received">
+            <p className="lt-num" data-testid="minimum-received">
               {t('minimumReceived', { amount: formatUnits(minOut, tokenOut.decimals), token: tokenOut.name })}
             </p>
           )}
@@ -1094,13 +1079,13 @@ export function SwapForm() {
                       disabled={entry !== 'onchain' && (!v2 || (entry === 'permit' && noPermit))}
                       onChange={() => setAllowance(entry)}
                     />
-                    <span>{t(`allowance_${entry}`)}</span> <small className="muted">{t(`allowanceHint_${entry}`)}</small>
+                    <span>{t(`allowance_${entry}`)}</span> <small className="lt-muted">{t(`allowanceHint_${entry}`)}</small>
                   </label>
                 ))}
               </div>
               {allowance === 'standing' && (
                 <>
-                  <label className="field">
+                  <label className="lt-field">
                     <span id={`${ids.note}-expires`}>{t('allowanceExpires')}</span>
                     <select
                       aria-labelledby={`${ids.note}-expires`}
@@ -1116,11 +1101,11 @@ export function SwapForm() {
                       ))}
                     </select>
                   </label>
-                  <p className="numeric" data-testid="allowance-expiry">
+                  <p className="lt-num" data-testid="allowance-expiry">
                     {t('allowanceExpiry', { time: dateTime(Math.floor(now / 1000) + standingSeconds) })}
                   </p>
                   {approvalRoute?.standing && (
-                    <p className="numeric">
+                    <p className="lt-num">
                       {t('standingInPlace', {
                         amount: formatUnits(BigInt(approvalRoute.standing.amount), tokenIn.decimals),
                         token: tokenIn.name,
@@ -1150,7 +1135,7 @@ export function SwapForm() {
                 }}
               />
               {deadlineSeconds !== null && !deadlineProblem && (
-                <p className="numeric" data-testid="deadline">
+                <p className="lt-num" data-testid="deadline">
                   {t('deadlineLine', { time: dateTime(deadlineSeconds) })}
                 </p>
               )}
@@ -1205,10 +1190,6 @@ export function SwapForm() {
   );
 }
 
-/**
- * The card's network fee: in TEST ETH from the receipt when the person's wallet paid it; in the fee token when the fee
- * relay did, as its FeeCharged event says it took. A relayed swap that reverted took no fee: the whole call undid itself.
- */
 function feeShown(track: Track, t: ReturnType<typeof swapCopy.forLocale>['t']): string {
   if (track.feeIn) {
     if (track.feeIn.charged !== undefined)
@@ -1233,7 +1214,7 @@ function SwapStatus({ track, onNewQuote }: { track: Track; onNewQuote: () => voi
         <dl className="protocol-facts">
           <div>
             <dt>{t('paid')}</dt>
-            <dd className="numeric">
+            <dd className="lt-num">
               {track.state === 'failed'
                 ? t('nothingPaid')
                 : track.paidAtMost
@@ -1246,7 +1227,7 @@ function SwapStatus({ track, onNewQuote }: { track: Track; onNewQuote: () => voi
           </div>
           <div>
             <dt>{t('received')}</dt>
-            <dd className="numeric">
+            <dd className="lt-num">
               {track.received !== undefined
                 ? `${formatUnits(track.received, track.tokenOut.decimals)} ${track.tokenOut.name}`
                 : track.state === 'failed'
@@ -1256,12 +1237,12 @@ function SwapStatus({ track, onNewQuote }: { track: Track; onNewQuote: () => voi
           </div>
           <div>
             <dt>{t('networkFee')}</dt>
-            <dd className="numeric">{feeShown(track, t)}</dd>
+            <dd className="lt-num">{feeShown(track, t)}</dd>
           </div>
         </dl>
         {track.hash && (
           <a
-            className="text-link"
+            className="lt-link"
             href={`/chain/tx/${track.hash}`}
             onClick={(event) => {
               event.preventDefault();

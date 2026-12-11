@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
-import { SERVICE_RECORD_STALE, unsetServiceRecord, type ServiceRecord, type ServiceRecordValues } from '@intafaced/contracts';
+import type { ServiceRecord, ServiceRecordValues } from '@intafaced/contracts';
+import { SERVICE_RECORD_STALE, unsetServiceRecord } from '@intafaced/contracts/ops-console-services';
 import { isModuleId, type ModuleId } from '@intafaced/config';
 import { OpsError } from '../codes.js';
 
@@ -18,28 +19,6 @@ const valuesOf = (r: ServiceRecord): ServiceRecordValues => ({ ownerTeam: r.owne
 
 const stale = (module: ModuleId, found: number, expected: number) =>
   new OpsError(SERVICE_RECORD_STALE, `the ${module} record is at revision ${found}, not ${expected}: read it again before saving`);
-
-export class MemoryServiceRecordStore implements ServiceRecordStore {
-  private readonly rows = new Map<ModuleId, ServiceRecord>();
-  readonly log: { module: ModuleId; before: ServiceRecordValues; after: ServiceRecordValues; actorId: string }[] = [];
-
-  async list(): Promise<ServiceRecord[]> {
-    return [...this.rows.values()].sort((a, b) => (a.module < b.module ? -1 : 1));
-  }
-
-  async get(module: ModuleId): Promise<ServiceRecord> {
-    return this.rows.get(module) ?? unsetServiceRecord(module);
-  }
-
-  async set(module: ModuleId, expectedRevision: number, values: ServiceRecordValues, actorId: string, at: string): Promise<ServiceRecord> {
-    const prior = await this.get(module);
-    if (prior.revision !== expectedRevision) throw stale(module, prior.revision, expectedRevision);
-    const next: ServiceRecord = { module, ...values, revision: prior.revision + 1, updatedBy: actorId, updatedAt: at };
-    this.rows.set(module, next);
-    this.log.push({ module, before: valuesOf(prior), after: values, actorId });
-    return next;
-  }
-}
 
 type Row = {
   module: string;

@@ -1,6 +1,7 @@
 import { bigint, boolean, index, integer, jsonb, pgSchema, primaryKey, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { amount, bps, createdAt, tstz, updatedAt } from '@intafaced/db';
+import { ORDER_STATUSES } from '../spot/order-status.js';
 
 /**
  * THE PRODUCT LAYER (§5.2).
@@ -67,7 +68,7 @@ export const instrumentUnitEnum = trade.enum('instrument_unit', ['unit', 'troy_o
  * rather than drifting an hour twice a year. Storing a key keeps the database
  * from holding a second copy of the calendar that could disagree with it.
  */
-export const tradingScheduleEnum = trade.enum('trading_schedule', ['crypto-24x7', 'fx-global', 'cme-globex']);
+export const tradingScheduleEnum = trade.enum('trading_schedule', ['crypto-24x7', 'fx-global', 'cme-globex', 'test-sunday-minute']);
 
 /**
  * Market lifecycle.
@@ -103,16 +104,7 @@ export const timeInForceEnum = trade.enum('time_in_force', ['GTC', 'IOC', 'FOK',
  * earlier: the `order.hold` reply was lost, so the row stays until
  * `order.hold:<orderId>` is read back.
  */
-export const orderStatusEnum = trade.enum('order_status', [
-  'pending',
-  'open',
-  'filled',
-  'cancelled',
-  'rejected',
-  'expired',
-  'recovery_required',
-  'hold_unknown',
-]);
+export const orderStatusEnum = trade.enum('order_status', ORDER_STATUSES);
 
 /** Which side of the match a fill leg was. Fee rates differ, so it is stored, not inferred. */
 export const liquidityEnum = trade.enum('liquidity', ['maker', 'taker']);
@@ -208,6 +200,12 @@ export const markets = trade.table(
     listedAt: tstz('listed_at'),
     /** The date a delisted market leaves the board (J-cex-spot-14 #1). Only a delisted listing carries one. */
     delistsAt: tstz('delists_at'),
+    /** When a new listing's opening window ends (J-cex-spot-14 #7): until then only limit orders are taken. */
+    openingWindowEndsAt: tstz('opening_window_ends_at'),
+    /** The higher-risk zone (J-cex-spot-14 #7): `higher_risk`, or null outside it. */
+    zone: text('zone'),
+    /** A zone market's owner-set cap on one order's value, in the quote asset; null is unset and takes no order. */
+    zoneOrderCap: amount('zone_order_cap'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -316,8 +314,18 @@ export const orders = trade.table(
     /** Contract-compatible recovery evidence; value remains in the ledger hold. */
     recoveryReason: text('recovery_reason'),
     reconciliationKey: text('reconciliation_key'),
+    /** When a closed order's hold account was read zero (`trade-service/fill-booking.ts`); null until then. */
+    holdCheckedAt: tstz('hold_checked_at'),
+    /** Set when a closed order's hold was read not zero; the control reads it on every run until it is. */
+    holdStrandedAt: tstz('hold_stranded_at'),
+    /** The engine's reason beside `engine_left_qty`, so a close retried later ends the order as the engine did. */
+    engineLeftReason: text('engine_left_reason'),
+    /** When the fill-booking control last retried this order's held close. */
+    closeRetriedAt: tstz('close_retried_at'),
     /** Exact PX-S01 admission proof retained across OUTCOME_UNKNOWN retries. */
     lifecycleProof: jsonb('lifecycle_proof'),
+    /** Exact matching-engine submit request retained across hold_unknown recovery so no placement term is dropped. */
+    engineRequest: jsonb('engine_request'),
     /** Set only on an order submitted by the cancel-then-submit replacement saga. */
     replacementOf: uuid('replacement_of'),
     /** Canonical request digest used to refuse conflicting replacement retries. */
@@ -410,6 +418,10 @@ export const fills = trade.table(
     rebateAsset: text('rebate_asset'),
     /** Why a leg whose order chose the token paid in the asset it received (fee-ifc.ts `IfcFeeFallback`), else null. */
     feeFallback: text('fee_fallback'),
+    /** When the fill's ledger post was seen booked (`trade-service/fill-booking.ts`); null until then. */
+    bookedAt: tstz('booked_at'),
+    /** When the fill-booking control last tried, and failed, to pay this match. */
+    payTriedAt: tstz('pay_tried_at'),
     /** Engine sequence. One match, one sequence, forever. */
     sequence: integer('sequence').notNull(),
     ts: tstz('ts').notNull().defaultNow(),
@@ -509,6 +521,8 @@ export const positionMarginAdjustments = trade.table(
     result: jsonb('result'),
     createdAt: tstz('created_at').notNull().defaultNow(),
     completedAt: tstz('completed_at'),
+    postAttemptedAt: tstz('post_attempted_at'),
+    plannedDelta: amount('planned_delta'),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.clientAdjustmentId] }),
@@ -516,6 +530,9 @@ export const positionMarginAdjustments = trade.table(
       .on(t.positionId)
       .where(sql`${t.status} = 'pending'`),
     uniqueIndex('position_margin_adjustments_position_sequence_idx').on(t.positionId, t.sequence),
+    index('position_margin_adjustments_pending_idx')
+      .on(t.createdAt, t.positionId)
+      .where(sql`${t.status} = 'pending'`),
   ],
 );
 

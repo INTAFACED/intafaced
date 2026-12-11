@@ -11,13 +11,11 @@ import type { Market } from './types.js';
  * Trade does not swallow the refuse as a fill.
  */
 
-const FLAG = Symbol.for('intafaced.trade.marketPrelaunchPlace');
-
-export const MARKET_PRELAUNCH = 'market_prelaunch' as const;
+const MARKET_PRELAUNCH = 'market_prelaunch' as const;
 
 const MARKET_PRELAUNCH_MESSAGE = 'market is prelaunch — public submits are refused until open; trade does not swallow this as a fill';
 
-export function matchingMarketPrelaunchRefuse(
+function matchingMarketPrelaunchRefuse(
   rejected: { readonly code: string; readonly message?: string } | null | undefined,
 ): TradeError | null {
   if (rejected?.code !== MARKET_PRELAUNCH) return null;
@@ -27,7 +25,7 @@ export function matchingMarketPrelaunchRefuse(
   );
 }
 
-export function matchingSubmitMarketPrelaunchRefuse(
+function matchingSubmitMarketPrelaunchRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;
@@ -51,34 +49,26 @@ function prelaunchRejectResult(): EngineSubmitResult {
   };
 }
 
-export function installMarketPrelaunchPlace(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as {
-    placeOrder: (principal: Principal, input: PlaceOrderInput) => Promise<{ id: string; status: string; rejectCode?: string | null }>;
-    applySubmitResult: (market: Market, orderId: string, result: EngineSubmitResult) => Promise<void>;
-    [FLAG]?: true;
-  };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
+export function withMarketPrelaunchPlace(Base: typeof TradeService): typeof TradeService {
+  return class MarketPrelaunchPlace extends Base {
+    override async placeOrder(principal: Principal, input: PlaceOrderInput): ReturnType<TradeService['placeOrder']> {
+      const order = await super.placeOrder(principal, input);
+      const refuse = matchingMarketPrelaunchRefuse(order.rejectCode ? { code: order.rejectCode } : null);
+      if (refuse) throw refuse;
+      return order;
+    }
 
-  const origPlace = proto.placeOrder;
-  proto.placeOrder = async function (this: TradeService, principal: Principal, input: PlaceOrderInput) {
-    const order = await origPlace.call(this, principal, input);
-    const refuse = matchingMarketPrelaunchRefuse(order.rejectCode ? { code: order.rejectCode } : null);
-    if (refuse) throw refuse;
-    return order;
-  };
-
-  if (typeof proto.applySubmitResult === 'function') {
-    const origApply = proto.applySubmitResult;
-    proto.applySubmitResult = async function (this: TradeService, market: Market, orderId: string, result: EngineSubmitResult) {
+    override async applySubmitResult(
+      market: Market,
+      orderId: string,
+      result: EngineSubmitResult,
+    ): ReturnType<TradeService['applySubmitResult']> {
       const refuse = matchingSubmitMarketPrelaunchRefuse(result);
       if (refuse) {
-        await origApply.call(this, market, orderId, prelaunchRejectResult());
+        await super.applySubmitResult(market, orderId, prelaunchRejectResult());
         throw refuse;
       }
-      return origApply.call(this, market, orderId, result);
-    };
-  }
+      return super.applySubmitResult(market, orderId, result);
+    }
+  };
 }
-
-installMarketPrelaunchPlace(TradeService);

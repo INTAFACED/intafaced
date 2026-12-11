@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { kybBindingMatches, loadKybDecisionBinding, type KybDecisionBinding } from './kyb-decision-binding.js';
 import { assertCategoryApprovable } from './onboarding-policy/category.js';
 import { PayError } from './payment-service/internal.js';
@@ -7,7 +7,7 @@ import { PayError } from './payment-service/internal.js';
 /**
  * DIGITAL KYB — THE LIVE OPERATOR PATH (`pay.psp`).
  *
- * ── WHY THIS EXISTS ──────────────────────────────────────────────────────────
+ * ── WHY THIS EXISTS
  *
  * `PayService.submitKyb` / `decideKybStub` move `kyb_status`, but:
  *   · under live-only, `decideKybStub` refuses with `pay.kyb_operator_required`
@@ -18,7 +18,7 @@ import { PayError } from './payment-service/internal.js';
  * KYB is a different flag (compliance vs commercial suspension) and needs the
  * same shape: one transactional writer + append-only events.
  *
- * ── WHAT THIS IS NOT ─────────────────────────────────────────────────────────
+ * ── WHAT THIS IS NOT
  *
  * IT DOES NOT invent a KYB vendor response. An operator names approved|rejected
  * and a reason; no partner SDK, no Hyperswitch, no third-party money library
@@ -139,7 +139,7 @@ export class KybService {
     actorScope: string;
     reason?: string;
     /** Runs inside the transaction once the merchant row is locked and KYB may move, before the status write. */
-    beforeWrite?: (tx: Sql) => Promise<void>;
+    beforeWrite?: (tx: Queryable) => Promise<void>;
   }): Promise<{ changed: boolean; kybStatus: KybStatus; kybRef: string; event: KybEventRecord | null }> {
     const ref = input.kybRef.trim();
     if (!ref || ref.length > 128) {

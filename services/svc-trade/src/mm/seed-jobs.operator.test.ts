@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { startMmSeedJobs, type MmSeedJobsDeps, type OperatorSeedTarget } from './seed-jobs.js';
@@ -65,8 +67,8 @@ const ROW: OperatorSeedTarget = {
   config: { ok: true, halfSpreadBps: 100, stepBps: 10, levels: 3, qtyPerLevel: '1', midSource: 'configured', configuredMid: '100' },
 };
 
-async function funded(): Promise<MemoryLedger> {
-  const ledger = new MemoryLedger();
+async function funded(): Promise<MemoryLedger & RecipePoster> {
+  const ledger = tradeLedgerOver(new MemoryLedger());
   await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('100000'), seedId: 'op-1' }));
   await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'op-2' }));
   return ledger;

@@ -72,14 +72,14 @@ describe('assertPortfolioKeyRoom (the bind door keeps the sub-account key cap)',
     const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
       seen.push(values);
       return [{ n: 0 }];
-    }) as unknown as Parameters<typeof bindApiKeyAccount>[0];
+    }) as Parameters<typeof bindApiKeyAccount>[0];
     await assertPortfolioKeyRoom(sql, USER, ACC, 2, KEY);
     expect(seen[0]).toEqual([USER, ACC, KEY]);
   });
 });
 
 describe('assertApiKeyAccount', () => {
-  it('refuses empty, mismatch, and unbound; match works', async () => {
+  it('refuses empty, mismatch, unbound, and missing/foreign/revoked sub-accounts; owned live match works', async () => {
     await expect(assertApiKeyAccount(fakeSql([[]]), USER, KEY, '')).rejects.toMatchObject({
       code: 'auth.account_required',
     });
@@ -89,7 +89,40 @@ describe('assertApiKeyAccount', () => {
     await expect(assertApiKeyAccount(fakeSql([[{ id: KEY, account_id: null, revoked: false }]]), USER, KEY, ACC)).rejects.toMatchObject({
       code: 'auth.account_mismatch',
     });
-    await expect(assertApiKeyAccount(fakeSql([[{ id: KEY, account_id: ACC, revoked: false }]]), USER, KEY, ACC)).resolves.toEqual({
+    await expect(
+      assertApiKeyAccount(
+        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: null, sub_account_owner: null, sub_account_revoked: null }]]),
+        USER,
+        KEY,
+        ACC,
+      ),
+    ).rejects.toMatchObject({ code: 'auth.account_denied' });
+    await expect(
+      assertApiKeyAccount(
+        fakeSql([
+          [{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: 'stranger', sub_account_revoked: false }],
+        ]),
+        USER,
+        KEY,
+        ACC,
+      ),
+    ).rejects.toMatchObject({ code: 'auth.account_denied' });
+    await expect(
+      assertApiKeyAccount(
+        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: USER, sub_account_revoked: true }]]),
+        USER,
+        KEY,
+        ACC,
+      ),
+    ).rejects.toMatchObject({ code: 'auth.account_revoked' });
+    await expect(
+      assertApiKeyAccount(
+        fakeSql([[{ id: KEY, account_id: ACC, revoked: false, sub_account_id: ACC, sub_account_owner: USER, sub_account_revoked: false }]]),
+        USER,
+        KEY,
+        ACC,
+      ),
+    ).resolves.toEqual({
       id: KEY,
       accountId: ACC,
     });
@@ -98,7 +131,7 @@ describe('assertApiKeyAccount', () => {
 });
 
 describe('installApiKeyAccountExchange', () => {
-  it('bound key: missing or other account refuses; match exchanges; unbound stays open', async () => {
+  it('bound key: missing/other account or missing/foreign/revoked sub-account refuses; owned live match exchanges; unbound stays open', async () => {
     const exchanged: string[] = [];
     const auth = {
       async exchangeApiKey(key: string) {
@@ -106,13 +139,37 @@ describe('installApiKeyAccountExchange', () => {
         return { accessToken: 't', expiresAt: new Date(), userId: USER, keyId: KEY, scopes: [], mode: 'live' as const };
       },
     };
-    const boundSql = fakeSql(Array.from({ length: 4 }, () => [{ account_id: ACC }]));
+    const liveBoundRow = {
+      account_id: ACC,
+      user_id: USER,
+      sub_account_id: ACC,
+      sub_account_owner: USER,
+      sub_account_revoked: false,
+    };
+    const boundSql = fakeSql([
+      [liveBoundRow],
+      [liveBoundRow],
+      [liveBoundRow],
+      [{ ...liveBoundRow, sub_account_id: null, sub_account_owner: null, sub_account_revoked: null }],
+      [{ ...liveBoundRow, sub_account_owner: 'stranger' }],
+      [{ ...liveBoundRow, sub_account_revoked: true }],
+      [liveBoundRow],
+    ]);
     installApiKeyAccountExchange(auth as unknown as AuthService, boundSql);
 
     await expect(auth.exchangeApiKey('secret')).rejects.toBeInstanceOf(AuthError);
     await expect(auth.exchangeApiKey('secret')).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
     await expect(requestAccountAls.run(OTHER, () => auth.exchangeApiKey('secret'))).rejects.toMatchObject({
       code: 'auth.invalid_credentials',
+    });
+    await expect(requestAccountAls.run(ACC, () => auth.exchangeApiKey('secret'))).rejects.toMatchObject({
+      code: 'auth.api_key_revoked',
+    });
+    await expect(requestAccountAls.run(ACC, () => auth.exchangeApiKey('secret'))).rejects.toMatchObject({
+      code: 'auth.api_key_revoked',
+    });
+    await expect(requestAccountAls.run(ACC, () => auth.exchangeApiKey('secret'))).rejects.toMatchObject({
+      code: 'auth.api_key_revoked',
     });
     await expect(requestAccountAls.run(ACC, () => auth.exchangeApiKey('secret'))).resolves.toMatchObject({
       accessToken: 't',

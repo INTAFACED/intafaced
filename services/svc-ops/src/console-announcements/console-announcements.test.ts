@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, postgresAvailable } from '@intafaced/db';
@@ -170,6 +170,32 @@ describe('console announcement banner', () => {
     const none = await build(null).caller();
     await expect(none.announcements.active()).rejects.toThrow(/ops\.announcement_storage_unconfigured/);
     await expect(none.announcements.save(draft())).rejects.toThrow(/ops\.announcement_storage_unconfigured/);
+  });
+
+  it('with no storage every call sends the refusal its record declares (#11564)', async () => {
+    vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
+    try {
+      const none = await build(null).caller();
+      const calls = {
+        list: () => none.announcements.list(),
+        active: () => none.announcements.active(),
+        save: () => none.announcements.save(draft()),
+        change: () => none.announcements.change({ id: USER, op: 'publish' }),
+      };
+      for (const [name, call] of Object.entries(calls)) {
+        const err = await call().then(
+          () => new Error(`${name} answered with no storage`),
+          (e: unknown) => e,
+        );
+        expect({ name, code: (err as { code?: unknown }).code, message: String((err as Error).message) }).toEqual({
+          name,
+          code: 'PRECONDITION_FAILED',
+          message: expect.stringMatching(/^ops\.announcement_storage_unconfigured/),
+        });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

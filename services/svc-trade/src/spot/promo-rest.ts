@@ -5,12 +5,11 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope } from '@intafaced/auth';
-import { createEdgeContext, type EdgeRequest } from '@intafaced/contracts';
+import type { EdgeRequest } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { checkCreatePromo, CREATE_PROMO_PATH } from './promo.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
-
-export { CREATE_PROMO_PATH };
 
 export interface PromoRestDeps {
   edgeSecret: string;

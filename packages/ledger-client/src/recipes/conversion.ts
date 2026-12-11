@@ -12,10 +12,12 @@ import { conversionInventory, houseFees, merchantClearing, merchantClearingHold,
  * Fee and spread the pricing rule locked go to house revenue. A zero fee or
  * spread is omitted.
  *
- * A fill under the quoted minimum is reversed onto house inventory. The reverse
- * does not touch the venue boundary — those legs stay as the fill posted them,
- * so the book still shows the venue exposure. The merchant's USD is restored
- * from inventory, which runs negative by that short (it is a treasury pot).
+ * A fill under the quoted minimum settles directly onto house inventory in one
+ * post (`fxConversionReverse`), without ever crediting the merchant's spendable
+ * to-asset balance or house fees. It releases the filled portion of the clearing
+ * hold back to merchant clearing, records both venue-boundary legs for the trade
+ * that happened, and books both sides onto `pay:fx-inventory` (which runs
+ * negative in the from-asset by that short; it is a treasury pot).
  */
 
 const debit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'debit', amount });
@@ -104,11 +106,12 @@ export function fxConversion(input: FxConversionInput): PostRequest {
 }
 
 /**
- * Undo the merchant's receipt of a booked fill. The venue-boundary legs are
- * not in this post: the fill already recorded them, and reversing them would
- * show a flat venue after a trade that happened. USDT the merchant and the
- * fee pot received moves to house inventory. The merchant's USD is restored
- * from that same inventory.
+ * Settle a below-minimum fill directly onto house inventory in one post,
+ * without crediting the merchant's spendable balance or house fees. Releases
+ * the filled portion of the clearing hold back to merchant clearing, records
+ * the venue-boundary legs for the trade that happened, and books both sides
+ * onto `pay:fx-inventory` (from-asset goes short by the filled amount;
+ * to-asset receives the gross the venue delivered).
  */
 export function fxConversionReverse(input: FxConversionInput): PostRequest {
   assertInput(input);
@@ -125,12 +128,12 @@ export function fxConversionReverse(input: FxConversionInput): PostRequest {
       toAsset: input.toAsset,
     },
     entries: [
+      credit(merchantClearingHold(input.merchantId, input.fromAsset, input.conversionId), input.fromAmount),
       debit(merchantClearing(input.merchantId, input.fromAsset), input.fromAmount),
       credit(conversionInventory(input.fromAsset), input.fromAmount),
-      credit(userAvailable(input.merchantUserId, input.toAsset), input.toAmount),
+      debit(venueBoundary(input.venueId, input.fromAsset), input.fromAmount),
+      credit(venueBoundary(input.venueId, input.toAsset), grossTo),
       debit(conversionInventory(input.toAsset), grossTo),
-      ...(input.feeAmount > 0n ? [credit(houseFees('pay', input.toAsset), input.feeAmount)] : []),
-      ...(input.spreadAmount > 0n ? [credit(houseFees('pay', input.toAsset), input.spreadAmount)] : []),
     ],
   };
 }

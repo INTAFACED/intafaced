@@ -3,11 +3,12 @@
  * this deployment, the delivery rows of one published notice (one per subscriber and channel), the two subscribe
  * safeguards (owner values on the status page) and founder imports. Pure and browser safe.
  */
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export const SUBSCRIBER_STATES = ['unconfirmed', 'active', 'unsubscribed'] as const;
 export type SubscriberState = (typeof SUBSCRIBER_STATES)[number];
-export type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
+type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
 export const IMPORT_MAX = 500;
 export const IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -88,7 +89,6 @@ export type SubscriberDeskReply =
       readonly changed: 'no' | 'unknown';
     };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const STATUSES: readonly unknown[] = ['pending', 'accepted', 'failed', 'refused'];
 
@@ -132,7 +132,7 @@ export function readSubscribers(raw: unknown): SubscriberRow[] | null {
   return out;
 }
 
-export function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
+function readDeliveryRows(raw: unknown): DeliveryRow[] | null {
   if (!Array.isArray(raw)) return null;
   const out: DeliveryRow[] = [];
   for (const r of raw) {

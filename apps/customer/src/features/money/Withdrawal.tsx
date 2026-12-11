@@ -1,15 +1,18 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useCommitted } from '../../shared/committed';
+import { useMounted } from '../../shared/outside';
 import { navigate } from '../../app/location';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource, type Resource } from '../../shared/resource';
 import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { amount, date, Section } from './components';
+import { Select } from '@intafaced/ui/lit';
 import { WithdrawForm } from './WithdrawForm';
 import { PartnerHolds } from './PartnerHolds';
 import { asksForWallet } from './withdraw-to-wallet';
-import { WalletProvider } from '../protocol/wallet/WalletProvider';
+import { WalletProvider } from '../protocol';
 import { INTERNAL_RAIL } from './withdraw-destination';
 import { allowlistCopy } from './withdrawal-allowlist-copy';
 import { supportedAssetsCopy } from './supported-assets-copy';
@@ -34,11 +37,8 @@ import './withdrawal.css';
 
 export type WithdrawalReadContext = { current: () => boolean };
 const href = (id: string) => `/uc/withdraw?withdrawalId=${encodeURIComponent(id)}`;
-/** The status label: svc-pay's customer vocabulary when it sends it, else the stored value. */
 const statusKey = (record: WithdrawalRecord) => (record.customerStatus ? (`s_${record.customerStatus}` as const) : record.status);
-/** Still in motion: a hold sits against it. */
 const inMotion = (record: WithdrawalRecord) => record.status === 'held' || record.status === 'pending';
-/** Finished: nothing sits against it any more. Every other status is still in motion, `needs_review` included. */
 const HISTORY_DONE: ReadonlySet<WithdrawalShown> = new Set<WithdrawalShown>(['settled', 'rejected', 'canceled', 'failed']);
 const historyInMotion = (item: WithdrawalHistoryItem) => !HISTORY_DONE.has(item.status);
 
@@ -56,7 +56,7 @@ function ReadResult<T>({ resource, retry, children }: { resource: Resource<T>; r
   const result = resource.failure;
   if (result.status === 404 && result.code === 'pay.withdrawal_not_found')
     return (
-      <div data-testid="failure" className="failure" role="status">
+      <div data-testid="failure" className="lt-refusal" role="status">
         <h3>{t('notFound')}</h3>
         <p>{t('notFoundNote')}</p>
         <Button variant="secondary" onClick={retry}>
@@ -65,7 +65,6 @@ function ReadResult<T>({ resource, retry, children }: { resource: Resource<T>; r
       </div>
     );
   const message = withdrawalFailureMessage(result);
-  // Authored copy follows the device locale; service text remains opaque.
   const failure: Extract<ApiResult<T>, { ok: false }> = message ? { ...result, message, messageCopy: undefined } : result;
   return (
     <div lang={message || result.messageCopy ? undefined : 'und'}>
@@ -114,7 +113,6 @@ function Lookup({ current, invalid = false }: { current: () => boolean; invalid?
   );
 }
 
-/** Older pages the person asked for under one filter, appended below the first page. */
 type Older = { key: string; items: WithdrawalHistoryItem[]; next: string | null; loading: boolean; failure: ApiFailure | null };
 type ApiFailure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -128,11 +126,7 @@ function List({ current }: { current: () => boolean }) {
   const key = `${userId}:withdrawal-history:${filter.assetId ?? '*'}:${filter.status ?? '*'}`;
   const { resource, reload } = useResource((signal) => createWithdrawalReads(api, userId, current).history(filter, null, signal), key);
   const [older, setOlder] = useState<Older | null>(null);
-  // The filter and first page the older pages belong to: a page that comes back after either changed is dropped.
-  const shown = useRef({ key, resource });
-  useLayoutEffect(() => {
-    shown.current = { key, resource };
-  });
+  const shown = useCommitted({ key, resource });
   const first = resource.status === 'ready' ? resource.data : null;
   const extra = older && older.key === key && first ? older : null;
   const items = first ? [...first.items, ...(extra?.items ?? [])] : [];
@@ -150,7 +144,6 @@ function List({ current }: { current: () => boolean }) {
     const base = extra ?? { key, items: [], next, loading: false, failure: null };
     setOlder({ ...base, loading: true, failure: null });
     const result = await createWithdrawalReads(api, userId, current).history(filter, next, undefined);
-    // `current()`, not `active()`: this render is gone by now, and the page is still this person's.
     if (!current() || shown.current.key !== asked.key || shown.current.resource !== asked.resource) return;
     const seen = new Set(items.map((item) => item.id));
     if (result.ok && result.data.items.some((item) => seen.has(item.id))) {
@@ -181,41 +174,32 @@ function List({ current }: { current: () => boolean }) {
         }
       >
         <div className="withdrawal-filters" data-testid="withdrawal-filters">
-          <label className="field">
-            <span>{t('filterCoin')}</span>
-            <select
-              name="withdrawal-coin"
-              value={filter.assetId ?? ''}
-              onChange={(event) => choose({ assetId: event.target.value || null })}
-              aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
-            >
-              <option value="">{t('allCoins')}</option>
-              {[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => (
-                <option key={coin} value={coin} lang="und">
-                  {coin}
-                </option>
-              ))}
-            </select>
-            {assets.resource.status === 'failed' && <small id="withdrawal-coins-unread">{t('coinsUnread')}</small>}
-          </label>
-          <label className="field">
-            <span>{t('status')}</span>
-            <select
-              name="withdrawal-status"
-              value={filter.status ?? ''}
-              onChange={(event) => {
-                const value = WITHDRAWAL_SHOWN.find((status) => status === event.target.value) ?? null;
-                choose({ status: value });
-              }}
-            >
-              <option value="">{t('allStatuses')}</option>
-              {WITHDRAWAL_SHOWN.map((status) => (
-                <option key={status} value={status}>
-                  {t(`s_${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('filterCoin')}
+            name="withdrawal-coin"
+            value={filter.assetId ?? ''}
+            onChange={(value) => choose({ assetId: value || null })}
+            aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
+            options={[
+              { value: '', label: t('allCoins') },
+              ...[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => ({
+                value: coin,
+                label: coin,
+                lang: 'und',
+              })),
+            ]}
+            hint={assets.resource.status === 'failed' ? <span id="withdrawal-coins-unread">{t('coinsUnread')}</span> : undefined}
+          />
+          <Select
+            label={t('status')}
+            name="withdrawal-status"
+            value={filter.status ?? ''}
+            onChange={(value) => choose({ status: WITHDRAWAL_SHOWN.find((status) => status === value) ?? null })}
+            options={[
+              { value: '', label: t('allStatuses') },
+              ...WITHDRAWAL_SHOWN.map((status) => ({ value: status, label: t(`s_${status}`) })),
+            ]}
+          />
         </div>
         <ReadResult resource={resource} retry={refresh}>
           {() => (
@@ -233,7 +217,7 @@ function List({ current }: { current: () => boolean }) {
                     {items.map((item) => (
                       <li data-testid="withdrawal-row" className="withdrawal-row" key={item.id} data-withdrawal-id={item.id}>
                         <div className="withdrawal-row-main">
-                          <strong className="numeric" lang="und" data-withdrawal-amount>
+                          <strong className="lt-num" lang="und" data-withdrawal-amount>
                             {hideBalances ? `•••• ${item.assetId}` : amount(item.amount, item.assetId)}
                           </strong>
                           <span
@@ -248,7 +232,7 @@ function List({ current }: { current: () => boolean }) {
                           <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                         </div>
                         <a
-                          className="button button--secondary withdrawal-open"
+                          className="lt-button lt-button-secondary withdrawal-open"
                           href={href(item.id)}
                           aria-label={t('detailFor', { id: item.id })}
                           onClick={(event) => {
@@ -279,7 +263,6 @@ function List({ current }: { current: () => boolean }) {
                   </p>
                 )}
                 {extra?.failure && (
-                  // A refused cursor or an overlapping page would refuse again: start over from the newest page instead.
                   <Failure
                     result={extra.failure}
                     retry={
@@ -306,10 +289,6 @@ function List({ current }: { current: () => boolean }) {
 
 const RETURN_REASONS = ['destination_rejected', 'network_returned', 'other'] as const;
 
-/**
- * What came back from a sent withdrawal (W-withdraw-07): the amount, why, and whether it is back in available. svc-pay says
- * whether it is credited; until a second founder approved it and the ledger booked it, the page says it is being checked.
- */
 function ReturnedPart({ record, current }: { record: WithdrawalRecord; current: () => boolean }) {
   const { api, userId } = useSession();
   const { hideBalances } = usePreferences();
@@ -321,7 +300,7 @@ function ReturnedPart({ record, current }: { record: WithdrawalRecord; current: 
   if (resource.status === 'loading') return null;
   if (resource.status === 'failed')
     return (
-      <p className="muted" role="status" data-testid="withdrawal-returned-unread">
+      <p className="lt-muted" role="status" data-testid="withdrawal-returned-unread">
         {t('returnedReadFailed')}
       </p>
     );
@@ -358,8 +337,6 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
     setCanceling(true);
     setCancelFailure(null);
     const result = await createWithdrawalReads(api, userId, current).cancel(id);
-    // The page re-rendered while the cancel ran (the button turned to "Cancelling…"), so this checks the page and account
-    // themselves, not the render that started it.
     if (!current()) return;
     setCanceling(false);
     if (result.ok) setCanceled(result.data);
@@ -367,18 +344,11 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
       const message = withdrawalFailureMessage(result);
       setCancelFailure(message ? { ...result, message, messageCopy: undefined } : result);
     }
-    // Either way the record may have moved: read it again.
     reload();
   }
-  /**
-   * Cancel, on every withdrawal still in motion (W-withdraw-07). svc-pay decides: when the record says it cannot be cancelled,
-   * the reason sits beside the button, and pressing it anyway answers with svc-pay's typed refusal. A finished withdrawal has
-   * nothing to cancel.
-   */
   function cancelPart(record: WithdrawalRecord): ReactNode {
     if (!inMotion(record)) return null;
     const shown = record.customerStatus;
-    // An older svc-pay sends no `cancellable`: it cancels a requested withdrawal and refuses a held one.
     const may = record.cancellable ?? record.status === 'pending';
     const note = may
       ? t('cancelNote')
@@ -391,12 +361,11 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             : t('heldUnknownNote');
     return (
       <div className="withdrawal-cancel" data-testid="withdrawal-cancel" data-cancellable={may}>
-        <p className="muted" id={`withdrawal-cancel-note-${record.id}`}>
+        <p className="lt-muted" id={`withdrawal-cancel-note-${record.id}`}>
           {note}
         </p>
         <Button
           variant="secondary"
-          // Off once cancelled, until the record reads back as cancelled.
           disabled={canceling || canceled !== null}
           aria-describedby={`withdrawal-cancel-note-${record.id}`}
           onClick={() => void cancel()}
@@ -462,14 +431,14 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         {(record) => (
           <div className="withdrawal-detail">
             <div className="withdrawal-detail-value">
-              <strong className="numeric" lang="und" data-withdrawal-amount>
+              <strong className="lt-num" lang="und" data-withdrawal-amount>
                 {hideBalances ? `•••• ${record.assetId}` : amount(record.amount, record.assetId)}
               </strong>
               <span className={inMotion(record) ? 'accent' : undefined} data-testid="withdrawal-status" data-status={record.customerStatus}>
                 {t(statusKey(record))}
               </span>
             </div>
-            <p className="muted">{t('statusNote')}</p>
+            <p className="lt-muted">{t('statusNote')}</p>
             {canceled && (
               <p role="status" data-testid="withdrawal-canceled">
                 {canceled.holdReleased === true
@@ -486,7 +455,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             )}
             {cancelPart(record)}
             {record.status === 'sent' && <ReturnedPart key={record.id} record={record} current={current} />}
-            {inMotion(record) && <p className="muted">{t('irreversible')}</p>}
+            {inMotion(record) && <p className="lt-muted">{t('irreversible')}</p>}
             <dl data-testid="withdrawal-facts" className="withdrawal-facts">
               {facts(record).map(([label, value]) => (
                 <div key={label}>
@@ -502,7 +471,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         )}
       </ReadResult>
       <a
-        className="button button--secondary withdrawal-return"
+        className="lt-button lt-button-secondary withdrawal-return"
         href="/uc/withdraw"
         onClick={(event) => {
           if (!active()) event.preventDefault();
@@ -516,17 +485,10 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 
 export function Withdrawal({ context, search }: { context: WithdrawalReadContext; search: string }) {
   const { t } = withdrawalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedWithdrawal(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
-  // The address bar names no withdrawal: this is the Withdraw page itself. The form leads; records and Find sit below it.
   const listing = requested.ok && !requested.id;
   const toWallet = listing && asksForWallet(search);
   return (
@@ -535,7 +497,6 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
         {listing && <PartnerHolds />}
         {listing &&
           (toWallet ? (
-            // The browser wallet's connection, mounted here only when the page is asked to fill from it.
             <WalletProvider>
               <WithdrawForm toWallet />
             </WalletProvider>
@@ -550,7 +511,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
           <List current={current} />
         )}
         {listing && (
-          <p>
+          <p className="money-withdraw-links">
             <a className="text-link" href="/uc/withdraw/approvals">
               {approvalCopy.t('title')} ↗
             </a>{' '}
@@ -558,7 +519,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
               {allowlistCopy.t('title')} ↗
             </a>{' '}
             <a className="text-link" href="/uc/assets">
-              {supportedAssetsCopy.t('linkLabel')} ↗
+              {supportedAssetsCopy.t('linkLabel')} <span aria-hidden="true">↗</span>
             </a>
           </p>
         )}

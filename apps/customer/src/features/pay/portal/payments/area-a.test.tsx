@@ -12,13 +12,13 @@ import { useListFilters } from '../ui/FilterRow';
 import type { ListState } from '../hooks';
 import type { Dispute, MerchantRecord } from '../schemas';
 import { DisputesView } from './Disputes';
-import { CheckoutSettingsView, HomePanelsView } from './HomePanels';
+import { CheckoutSettingsView } from './CheckoutSettings';
+import { HomePanelsView } from './HomePanels';
 import { assetChoices } from './asset-choices';
 import { definite, neverRan } from './not-available';
-import { InvoiceCreate } from './Invoices';
+import { InvoiceCreate } from './InvoiceCreate';
 import { successRate } from './model';
 
-// Everything below is TEST DATA written for these tests.
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
 const noop = () => undefined;
 const merchant: MerchantRecord = {
@@ -77,14 +77,13 @@ describe('Home panels, in plain words', () => {
   });
   it('shows no lime chip for a completed state: the status chips are the soft ones', () => {
     const out = panels();
-    expect(out).toContain('pp-chip pp-chip--done');
+    expect(out).toContain('data-testid="pp-chip" class="lt-chip" data-status="done"');
     expect(out).not.toMatch(/bg-lime|text-lime|text-accent-text/);
   });
   it('tells one fee story, with the TEST label from the server and no basis points', () => {
     const test = panels({ merchant: { ...merchant, feeBps: 250, starterFee: { bps: 250, source: 'local_test' as const } } });
     expect(test).toContain('Starter fee 2.50% (TEST value) — taken when a payment settles');
     expect(test).not.toMatch(/bps|basis points/i);
-    // An account with no rate says so, and nothing else stands in for it: no price list, no claim about a default.
     const none = panels({ merchant: { ...merchant, feeBps: null } });
     expect(none).toContain('No rate is set on your account.');
     expect(none).not.toMatch(/platform default|per payment|1\.5%/);
@@ -194,6 +193,8 @@ describe('disputes rows', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: null,
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
   };
   function Harness({ items }: { items: Dispute[] }) {
     const filters = useListFilters();
@@ -225,7 +226,7 @@ describe('asset choices', () => {
   });
   it('is a select in the invoice form, not free text', () => {
     const out = renderToString(<InvoiceCreate portal={{} as PortalApi} />);
-    expect(out).toMatch(/<select>(<option[^>]*>[^<]*<\/option>)+<\/select>/);
+    expect(out).toMatch(/<select[^>]*>(<option[^>]*>[^<]*<\/option>)+<\/select>/);
     expect(out).toContain('The asset your customer pays in.');
     expect(out).not.toContain('For example USDT');
   });

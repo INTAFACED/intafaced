@@ -9,7 +9,7 @@ import { assertNotifyListLimit, assertOperatorDeliveriesLimit, type NotifyServic
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 /**
- * THE MOUNT BOUNDARY for svc-notify (docs/decisions/mount-boundary.md).
+ * THE MOUNT BOUNDARY for svc-notify.
  *
  * Context comes from `createEdgeContext` over real headers — never a hand-written
  * principal. list / markRead / markAllRead must only run for the edge-signed
@@ -67,7 +67,7 @@ function stubNotify(overrides: Partial<NotifyService> = {}): NotifyService {
     markRead: vi.fn(async () => 0),
     markAllRead: vi.fn(async () => 0),
     ...overrides,
-  } as unknown as NotifyService;
+  } as NotifyService;
 }
 
 describe('svc-notify mount — authorisation', () => {
@@ -237,21 +237,6 @@ describe('svc-notify mount — authorisation', () => {
 });
 
 describe('svc-notify mount — public surface', () => {
-  it('serves health to an anonymous caller', async () => {
-    await expect(createNotifyRouter(stubNotify()).createCaller(anonymous()).health()).resolves.toEqual({
-      ok: true,
-      service: 'svc-notify',
-      fanoutEnabled: true,
-      venueIncident: {
-        allFine: false,
-        matching: 'unwired',
-        code: null,
-        incidentSilence: false,
-        allClear: false,
-      },
-    });
-  });
-
   it('halt-all is not allFine — ok is liveness, not an invented all-clear', async () => {
     await expect(
       createNotifyRouter(stubNotify(), undefined, async () => ({

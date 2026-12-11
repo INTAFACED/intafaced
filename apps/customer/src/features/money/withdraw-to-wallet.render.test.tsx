@@ -4,13 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-dex-protocol-04 #9 and J-dex-protocol-05 #3 on the screen (D-bridge-chain-02): `/uc/withdraw?to=wallet` fills the
- * destination from the connected browser wallet, read-only until Edit, and the network from the person's saved entry for
- * that address. It is still a send out: "Confirm and send" appears only for a saved address that is ready, and it asks for
- * the same fresh step-up. No wallet: "Connect a wallet to use it" and nothing is filled. A wallet that goes away clears it.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -36,7 +29,18 @@ const query = vi.fn(async (module: string, procedure: string) =>
         ? { ok: true, data: { kind: 'external' } }
         : { ok: true, data: LIMITS },
 );
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: 'u1', api: { mutate, query } }) }));
+vi.mock('../session', async (original) => ({
+  ...(await original<typeof import('../session')>()),
+  useSession: () => ({
+    userId: 'u1',
+    api: {
+      mutate,
+      query,
+      call: (record: { kind: string; module: string; path: string; output: unknown }, input: unknown, options?: unknown) =>
+        (record.kind === 'query' ? query : mutate)(record.module, record.path, input, record.output, options),
+    },
+  }),
+}));
 const mint = vi.fn();
 vi.mock('./withdraw-step-up', async (original) => ({
   ...(await original<typeof import('./withdraw-step-up')>()),
@@ -48,7 +52,6 @@ vi.mock('./holdings', () => ({
     reload: () => undefined,
   }),
 }));
-// The wallet connection as WalletProvider gives it; each test sets what the wallet holds.
 const WALLET = '0x52908400098527886e0f7030069857d2e4169ee7';
 const connect = vi.fn();
 let wallet: { status: 'disconnected' | 'connecting' | 'connected'; address: string | null; chainId: number | null } = {
@@ -91,13 +94,11 @@ const SAVED: Destination = {
 let book: Destination[] = [];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  return {
-    ...real,
-    useBankRead: (procedure: string) =>
-      procedure === 'ramps.destinations.networks'
-        ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
-        : { resource: { status: 'ready', data: book }, reload: () => undefined },
-  };
+  const useBankRead = (procedure: string) =>
+    procedure === 'ramps.destinations.networks'
+      ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
+      : { resource: { status: 'ready', data: book }, reload: () => undefined };
+  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
 import { WithdrawForm } from './WithdrawForm';
 
@@ -144,7 +145,7 @@ async function render(toWallet = true) {
   await act(async () => mounted.render(<WithdrawForm toWallet={toWallet} />));
 }
 function field(label: string): HTMLInputElement | HTMLSelectElement {
-  const found = [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === label);
+  const found = [...document.querySelectorAll('label.lt-field')].find((l) => l.querySelector('span')?.textContent === label);
   if (!found) throw new Error(`no field labelled ${label}`);
   return found.querySelector('input, select') as HTMLInputElement | HTMLSelectElement;
 }
@@ -179,13 +180,11 @@ describe('Withdraw to my Web3 wallet (D-bridge-chain-02)', () => {
     expect(destination.readOnly).toBe(true);
     expect(chip()?.getAttribute('data-state')).toBe('filled');
     expect(chip()?.textContent).toContain('Your wallet is on Base Sepolia test network.');
-    // Not saved: the network is not guessed from the chain, and the only way on is the address book.
     expect(chip()?.textContent).toContain('the network is not filled from your wallet');
     expect((field('Network') as HTMLSelectElement).disabled).toBe(false);
     expect(document.querySelector('a[href="/uc/withdraw/address"]')?.textContent).toContain('Manage saved addresses');
     expect([...document.querySelectorAll('a')].some((a) => a.textContent === 'Save this wallet in your address book')).toBe(true);
     await press('Edit');
-    // Once edited the field is the person's own, so it no longer says it is the wallet.
     expect(() => field('Your wallet')).toThrow();
     expect((field('Or enter a new address') as HTMLInputElement).readOnly).toBe(false);
     expect((field('Or enter a new address') as HTMLInputElement).value).toBe(WALLET);
@@ -230,7 +229,6 @@ describe('Withdraw to my Web3 wallet (D-bridge-chain-02)', () => {
     await press('Confirm and send');
     expect(document.body.textContent).toContain('Sending money out needs a fresh confirmation.');
     expect(document.querySelector('input[name="withdraw-stepup-code"]')).not.toBeNull();
-    // Nothing is sent before the step-up answers.
     expect(mutate.mock.calls.map(([, procedure]) => procedure)).toEqual(['withdrawal.quote']);
   });
 
@@ -246,19 +244,16 @@ describe('Withdraw to my Web3 wallet (D-bridge-chain-02)', () => {
     await press('Get the fee');
     await press('Confirm and send');
     await confirmWithCode();
-    // The form holds the send's terms: the saved entry and network the wallet chose, not cleared and not editable.
     expect((field('Saved address') as HTMLSelectElement).value).toBe(SAVED.destinationId);
     expect((field('Saved address') as HTMLSelectElement).disabled).toBe(true);
     expect((field('Network') as HTMLSelectElement).value).toBe('base');
     expect(chip()?.getAttribute('data-state')).toBe('held');
     expect(chip()?.textContent).not.toContain('You can change the address now.');
-    // A reload keeps the held send on the same terms.
     act(() => root?.unmount());
     root = null;
     await render();
     expect((field('Saved address') as HTMLSelectElement).value).toBe(SAVED.destinationId);
     expect((field('Network') as HTMLSelectElement).value).toBe('base');
-    // The wallet going away while the send is held never says nothing was sent: the send may be recorded.
     wallet = { status: 'disconnected', address: null, chainId: null };
     await render();
     expect(chip()?.textContent).not.toContain('nothing was sent');

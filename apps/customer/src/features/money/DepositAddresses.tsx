@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Button } from '../../shared/ui';
+import { Button, Field } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
-import { useSession } from '../session/session';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { useSession } from '../session';
+import { CopyButton } from '../account';
 import { depositAddressesCopy } from './deposit-addresses-copy';
 import { createDepositReads, type DepositAddressItem, type DepositAddressList, type DepositNetworkView } from './deposit-reads';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const DAY_MS = 86_400_000;
 const LABEL_MAX = 40;
 
-/** The bank's refusals of a new address, in the person's words. Anything else is the generic failure. */
 const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labelInvalid' | 'numbersUsed'>> = {
   'bank.deposit_address_cap_unset': 'capUnset',
   'bank.deposit_address_expiry_unset': 'expiryUnset',
@@ -17,17 +17,13 @@ const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labe
   'bank.deposit_address_numbers_used': 'numbersUsed',
 };
 
-const formatDate = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(iso));
+const formatDate = (iso: string) => dateTimeFormatter({ dateStyle: 'medium' }).format(new Date(iso));
 
 type Actions = {
   create: (label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;
   rename: (addressIndex: number, label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;
 };
 
-/**
- * The person's addresses for one asset on one network (W-deposit-02): the first and every extra one, each with its name and
- * expiry, and a form to make another. Shown once the first address is on screen.
- */
 export function DepositAddresses({ asset, network }: { asset: string; network: DepositNetworkView }) {
   const { api, userId } = useSession();
   const reads = createDepositReads(api);
@@ -68,7 +64,7 @@ export function DepositAddressesView({
 
   if (list.status !== 'ready') {
     return (
-      <section className="bd-addresses" aria-label={t('title', { network: network.label })} data-testid="deposit-addresses">
+      <section aria-label={t('title', { network: network.label })} data-testid="deposit-addresses">
         <h4>{t('title', { network: network.label })}</h4>
         {list.status === 'loading' ? (
           <p role="status">{t('loading')}</p>
@@ -112,7 +108,7 @@ export function DepositAddressesView({
   }
 
   return (
-    <section className="bd-addresses" aria-label={t('title', { network: network.label })} data-testid="deposit-addresses">
+    <section aria-label={t('title', { network: network.label })} data-testid="deposit-addresses">
       <h4>{t('title', { network: network.label })}</h4>
       <p>{t('lead')}</p>
       <ul className="bd-address-list">
@@ -124,10 +120,7 @@ export function DepositAddressesView({
         {cap === null ? t('capUnset') : t('open', { open, cap })}
         {cap !== null && (expiryDays === null ? ` ${t('expiryUnset')}` : ` ${t('windowNote', { days: expiryDays })}`)}
       </p>
-      <label className="field">
-        <span>{t('newLabel')}</span>
-        <input value={label} maxLength={LABEL_MAX} onChange={(event) => setLabel(event.target.value)} />
-      </label>
+      <Field label={t('newLabel')} value={label} maxLength={LABEL_MAX} onChange={(event) => setLabel(event.target.value)} />
       <Button variant="secondary" disabled={busy} onClick={() => void create()}>
         {busy ? t('creating') : t('create')}
       </Button>
@@ -182,7 +175,7 @@ function AddressRow({
       <strong lang="und">{name}</strong>
       {row.label !== null && <small> {fallback}</small>}
       <p>
-        <span data-testid="numeric" className="numeric" style={{ overflowWrap: 'anywhere' }}>
+        <span data-testid="numeric" className="lt-num" style={{ overflowWrap: 'anywhere' }}>
           {row.address}
         </span>
       </p>
@@ -191,7 +184,7 @@ function AddressRow({
       {row.memo && (
         <div role="note">
           <strong>{t('memoTitle')}</strong>
-          <p data-testid="numeric" className="numeric">
+          <p data-testid="numeric" className="lt-num">
             {row.memo}
           </p>
           <CopyButton value={row.memo} label={t('copyMemo')} />
@@ -199,11 +192,13 @@ function AddressRow({
       )}
       {editing ? (
         <div>
-          <label className="field">
-            <span>{t('renameLabel', { name: fallback })}</span>
-            <input value={draft} maxLength={LABEL_MAX} onChange={(event) => setDraft(event.target.value)} />
-            <small>{t('clearHint')}</small>
-          </label>
+          <Field
+            label={t('renameLabel', { name: fallback })}
+            value={draft}
+            maxLength={LABEL_MAX}
+            onChange={(event) => setDraft(event.target.value)}
+            hint={t('clearHint')}
+          />
           <Button variant="primary" onClick={() => void save()}>
             {t('save')}
           </Button>
@@ -216,7 +211,6 @@ function AddressRow({
         <Button
           variant="ghost"
           onClick={() => {
-            // Each rename starts from the saved name, never from an abandoned draft.
             setDraft(row.label ?? '');
             setFailed(false);
             setEditing(true);

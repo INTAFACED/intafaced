@@ -1,5 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
-import { normaliseStaffHoldAmount, type StaffHoldState } from '@intafaced/contracts';
+import type { StaffHoldState } from '@intafaced/contracts';
+import { normaliseStaffHoldAmount } from '@intafaced/contracts/ops-staff-holds';
 
 /**
  * Staff hold rows and the ledger posts made for them (OPS-accounts-desk-01). The balance itself lives in the ledger
@@ -161,8 +162,6 @@ export const expiryBlocked = (movements: readonly MovementRow[]) =>
       !movements.some((m) => m.status === 'posted' && m.settledAt !== null && e.settledAt !== null && m.settledAt > e.settledAt),
   );
 
-/* ------------------------------------------------------------------ memory */
-
 export class MemoryStaffHoldStore implements StaffHoldStore {
   private holds = new Map<string, HoldRow>();
   private movements: MovementRow[] = [];
@@ -305,8 +304,6 @@ export class MemoryStaffHoldStore implements StaffHoldStore {
       .map((m) => ({ holdNo: m.holdNo, requestKey: m.requestKey }));
   }
 }
-
-/* -------------------------------------------------------------------- sql */
 
 type HoldDb = {
   hold_no: string;

@@ -3,9 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 
 /**
- * ─────────────────────────────────────────────────────────────────────────────
  * THE INFRA JOURNAL — a skipped suite has to leave a mark
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * THE FAILURE THIS EXISTS TO PREVENT
  *

@@ -1,14 +1,11 @@
 /** Browser hop for the OAuth apps desk. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
-import type { RefusalView } from '@/lib/desk/refusal-copy';
+import type { RefusalView } from '@/lib/refusal-copy';
 import type { OAuthQueueView } from './server';
 import type { OAuthReviewRequest, OAuthReviewStatus } from './model';
+import { isRecord } from '@intafaced/contracts/guards';
 
 export type OAuthQueueDeskView = OAuthQueueView;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
 
 export async function fetchOAuthQueue(status: OAuthReviewStatus, signal?: AbortSignal): Promise<OAuthQueueDeskView | null> {
   try {
@@ -41,7 +38,7 @@ const UNKNOWN: Extract<ReviewReply, { ok: false }> = {
   },
 };
 
-export function readReviewReply(raw: unknown): ReviewReply {
+function readReviewReply(raw: unknown): ReviewReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (
     raw.ok === true &&

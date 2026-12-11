@@ -1,11 +1,7 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { moreRoomRoutesCopy } from './more-room-routes-copy';
+import { PaperMode } from './paper-context';
 
-/** True inside a More room opened with `?simulated=true` (MC-order-01, ORD-002): `useAction` sends nothing there. */
-const PaperMode = createContext(false);
-export const usePaperMode = () => useContext(PaperMode);
-
-/** A room of the set in its simulated view: the shared label above it, and every action in it refused before any request. */
 export function PaperRoom({ paper, liveHref, children }: { paper: boolean; liveHref: string; children: ReactNode }) {
   const { t, languageFor } = moreRoomRoutesCopy.useCopy();
   if (!paper) return <>{children}</>;
@@ -19,7 +15,7 @@ export function PaperRoom({ paper, liveHref, children }: { paper: boolean; liveH
           {t('paperTitle')}
         </h2>
         <p lang={languageFor('paperBody')}>{t('paperBody')}</p>
-        <a className="text-link" href={liveHref} lang={languageFor('paperExit')}>
+        <a className="lt-link" href={liveHref} lang={languageFor('paperExit')}>
           {t('paperExit')}
         </a>
       </section>

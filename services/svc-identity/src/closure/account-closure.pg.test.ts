@@ -59,6 +59,8 @@ describe('closure diff', () => {
     const diff = execFileSync('git', ['diff', 'origin/main', '--', 'services/svc-identity'], {
       cwd: join(here, '..', '..', '..', '..'),
       encoding: 'utf8',
+      // The whole diff is read: a branch adding a large recorded file passes the default 1 MB and failed with ENOBUFS.
+      maxBuffer: 256 * 1024 * 1024,
     });
     const files = ['closure-service.ts', 'closure-job.ts', 'closure-router.ts', 'closure-ops-router.ts', 'closure-client.ts'].map((name) =>
       readFileSync(join(here, name), 'utf8'),
@@ -70,6 +72,14 @@ describe('closure diff', () => {
     expect(text).not.toMatch(/DELETE\s+FROM\s+("?ledger"?\.)/i);
     expect(text).not.toMatch(/data\.erase\s*\(/);
     expect(text).not.toMatch(/ledger\.balances/);
+  });
+});
+
+describe('closure operator desk', () => {
+  it('the operator closure desk serves no cancel, finalize or reopen door', () => {
+    // The desk lists closures (paged, admin:compliance only: the Postgres suite below); cancelling, finalizing or
+    // reopening one is never an operator door. Building the router reads nothing, so no database is needed here.
+    expect(Object.keys(createClosureOpsRouter((() => Promise.resolve([])) as never)._def.procedures)).toEqual(['accountClosures.list']);
   });
 });
 
@@ -531,8 +541,6 @@ if (!available) {
       }
       const requested = await operator.accountClosures.list({ status: 'requested', limit: 10 });
       expect(requested.rows.map((row) => row.userId).sort()).toEqual([b.userId, c.userId].sort());
-      const src = readFileSync(join(here, 'closure-ops-router.ts'), 'utf8');
-      expect(src).not.toMatch(/\b(cancel|finalize|reopen)\s*:/);
     });
   });
 }

@@ -3,36 +3,39 @@
  * components and a webhook, and leave by the signed link in every message. Published notices fan out to active
  * subscribers.
  *
- * Every send writes its delivery row first, keyed `<event>:<subscriber>:<channel>`, so a retry or a second fan-out of the
- * same notice reuses the row and never sends twice once a transport accepted it. With no email sender the row stays
+ * Every send writes its delivery row first, keyed `<event>:<subscriber>:r<revision>:<channel>`, so a retry or a second
+ * fan-out of the same notice reuses the row and never sends twice once a transport accepted it. The revision ties the row
+ * to one subscription: an address that left and subscribed again gets new rows, and no earlier row is retried to it. With no email sender the row stays
  * pending with `vendor.email`. Nothing is sent to an unconfirmed address except its confirmation.
  */
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import {
-  statusChallengeMet,
-  statusChallengeText,
-  type StatusChallenge,
-  type StatusSubscribeInput,
-  type StatusSubscribeResult,
-  type StatusSubscriberState,
-  type StatusSubscription,
-  type StatusSubscriptionErrorCode,
-  type StatusSubscriptionPolicy,
-  type StatusSubscriptionUpdateInput,
+import type {
+  StatusChallenge,
+  StatusSubscribeInput,
+  StatusSubscribeResult,
+  StatusSubscriberState,
+  StatusSubscription,
+  StatusSubscriptionErrorCode,
+  StatusSubscriptionPolicy,
+  StatusSubscriptionUpdateInput,
 } from '@intafaced/contracts';
+import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
 import type { NoticeWire } from '../notices/board.js';
 import type { StatusPageBook } from './book.js';
 import type { MailOutcome, StatusMailer } from './mailer.js';
 import { pinnedPost, systemResolver, webhookTargetProblem, type Resolver, type WebhookPost } from './webhook.js';
+import { STATUS_IMPORT_MAX } from '@intafaced/contracts/notify-status-page-procedures';
 
 const HOUR_MS = 3_600_000;
 /** How long one sender holds a delivery row before another fan-out may try it: longer than any send waits. */
 const DELIVERY_LEASE_MS = 120_000;
-/** Storage bounds of one founder import, not owner values. */
-export const STATUS_IMPORT_MAX = 500;
 const EVENT_ROWS_MAX = 500;
-export const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const STATUS_IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+
+/** The one delivery row of an event for one subscription (subscriber and revision) on one channel. */
+const deliveryKey = (event: string, subscriber: Pick<Subscriber, 'id' | 'revision'>, channel: Delivery['channel']): string =>
+  `${event}:${subscriber.id}:r${subscriber.revision}:${channel}`;
 
 /** The contract's codes, plus the founder desk's own: a malformed import, and a resend of a notice that is not published. */
 export type StatusSubscriptionCode = StatusSubscriptionErrorCode | 'status.import_invalid' | 'status.notice_unknown';
@@ -400,7 +403,11 @@ export class StatusSubscriptions {
         subject: `Scheduled maintenance: ${notice.title}`,
         text: `${notice.title}\n\nScheduled to start at ${notice.startsAt?.toISOString() ?? 'a time not set'} (UTC).\n\nChoose what you get: ${this.deps.mailer.origin}/status/manage?token=${token}\nStop these updates: ${this.deps.mailer.origin}/status/unsubscribe?token=${token}`,
       });
-      if (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email'))) undelivered += 1;
+      if (
+        outcome === 'busy' ||
+        (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email')))
+      )
+        undelivered += 1;
     }
     return { undelivered };
   }
@@ -415,25 +422,32 @@ export class StatusSubscriptions {
 
   /**
    * A founder's "send again" for one published notice: only its rows still pending or failed are tried once more, for
-   * subscribers still active. No row is made for anyone the notice did not reach when it was published.
+   * subscribers still active in the subscription the row was made for. No row is made for anyone the notice did not reach
+   * when it was published, and a row from before an address left and subscribed again is not sent to its new subscription.
    */
   async retry(notice: Pick<NoticeWire, 'id' | 'kind' | 'title' | 'body'>): Promise<void> {
     for (const row of await this.deps.store.unsettledDeliveries(notice.id)) {
       const subscriber = await this.deps.store.byId(row.subscriberId);
       if (!subscriber || subscriber.state !== 'active') continue;
+      if (row.key !== deliveryKey(notice.id, subscriber, row.channel)) continue;
       if (row.channel === 'email') await this.deliverEmail(subscriber, notice.id, this.updateMail(subscriber, notice));
       else if (subscriber.webhookUrl) await this.deliverWebhook(subscriber, notice);
     }
   }
 
-  private async deliverEmail(subscriber: Subscriber, event: string, mail: { subject: string; text: string }): Promise<MailOutcome | null> {
-    const key = `${event}:${subscriber.id}:email`;
+  /** `null`: the row is already settled; `'busy'`: another send holds its lease, so it is not settled yet. */
+  private async deliverEmail(
+    subscriber: Subscriber,
+    event: string,
+    mail: { subject: string; text: string },
+  ): Promise<MailOutcome | 'busy' | null> {
+    const key = deliveryKey(event, subscriber, 'email');
     const at = this.now();
     const row = await this.deps.store.claimDelivery({ key, subscriberId: subscriber.id, event, channel: 'email' }, at);
     if (row.status === 'accepted' || row.status === 'refused') return null;
     // Another fan-out of the same event is sending this row now: it settles it.
     const lease = new Date(at.getTime() + DELIVERY_LEASE_MS);
-    if (!(await this.deps.store.takeDelivery(key, at, lease))) return null;
+    if (!(await this.deps.store.takeDelivery(key, at, lease))) return 'busy';
     let outcome: MailOutcome;
     try {
       outcome = await this.deps.mailer.send({ to: subscriber.email, ...mail, key });
@@ -450,7 +464,7 @@ export class StatusSubscriptions {
   }
 
   private async deliverWebhook(subscriber: Subscriber, notice: Pick<NoticeWire, 'id' | 'kind' | 'title' | 'body'>): Promise<void> {
-    const key = `${notice.id}:${subscriber.id}:webhook`;
+    const key = deliveryKey(notice.id, subscriber, 'webhook');
     const at = this.now();
     const row = await this.deps.store.claimDelivery({ key, subscriberId: subscriber.id, event: notice.id, channel: 'webhook' }, at);
     if (row.status === 'accepted' || row.status === 'refused') return;
@@ -474,6 +488,8 @@ export class StatusSubscriptions {
     }
   }
 }
+
+export const attemptsSpent = (settledAs: DeliveryStatus): 0 | 1 => (settledAs === 'pending' ? 0 : 1);
 
 export class MemorySubscriptionStore implements SubscriptionStore {
   private readonly rows = new Map<string, Subscriber>();
@@ -537,7 +553,7 @@ export class MemorySubscriptionStore implements SubscriptionStore {
     if (lease !== undefined && this.leases.get(key) !== lease.getTime()) return;
     this.leases.delete(key);
     if (row.status === 'accepted' || row.status === 'refused') return;
-    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + 1 });
+    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + attemptsSpent(status) });
   }
   async deliveries(subscriberId: string) {
     return [...this.sent.values()].filter((row) => row.subscriberId === subscriberId);

@@ -123,6 +123,17 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     expect(await agent.deskScope()).toMatchObject({ restricted: true, seesAllGroups: true, groups: [{ id: g.id }] });
   });
 
+  it("a request a chat left unassigned and ungrouped is the lead's on the request-source door once any group exists", async () => {
+    // A chat the customer closes before an agent accepts it becomes a request with no assignee and no group. Once a desk
+    // group exists, only a lead (or an all-groups role) may read where it came from; the agent is answered not found.
+    const { support, loose } = await twoGroups();
+    await expect(support.assertDeskVisible(LEAD, loose.id)).resolves.toBeUndefined();
+    await expect(support.assertDeskVisible(AGENT_A, loose.id)).rejects.toMatchObject({ code: 'support.not_found' });
+    const open = await desk();
+    const alone = await open.ticket('No groups yet');
+    await expect(open.support.assertDeskVisible(AGENT_A, alone.id)).resolves.toBeUndefined();
+  });
+
   it('a membership change shows on the next read and leaves one log row', async () => {
     const { as, lead, groups, two, inTwo } = await twoGroups();
     const a = await as(AGENT_A);
@@ -194,9 +205,67 @@ describe('desk groups and visibility (SP-desk-04)', () => {
       { action: 'required_skill_set', subject: inTwo.id, value: 'fx', by: LEAD, at: '2026-11-09T00:00:01.000Z' },
       { action: 'capacity_set', subject: AGENT_B, value: '2', by: LEAD, at: '2026-11-09T00:00:02.000Z' },
     ];
-    const book = { log: async () => rows } as unknown as RoutingBook;
+    const book = { log: async () => rows } as RoutingBook;
     const routing = new DeskRouting(book, staff, groups, support);
     expect((await routing.log(AGENT_A)).map((r) => r.subject)).toEqual([inOne.id, AGENT_B]);
     expect((await routing.log(AGENT_B)).map((r) => r.subject)).toEqual([inTwo.id, AGENT_B]);
+  });
+
+  it('keeps a linked chat transcript inside ticket group scope', async () => {
+    const d = await twoGroups();
+    const { MemoryChatBook, SupportChat } = await import('./chat.js');
+    const { randomBytes } = await import('node:crypto');
+    await d.support.setStaffAvailability({ actorId: LEAD, userId: LEAD, availability: 'online' });
+    const chat = new SupportChat(
+      new MemoryChatBook(),
+      d.support,
+      { profileOf: async () => null },
+      {
+        rateLimit: 5,
+        rateWindowSeconds: 60,
+        identityTtlSeconds: 300,
+        prechatFields: [],
+        addressKey: null,
+        retentionDays: null,
+        guestRateLimit: null,
+        guestRateWindowSeconds: null,
+        claimSecret: 'a'.repeat(64),
+      },
+      async () => null,
+    );
+    const { session } = await chat.open(CUSTOMER, {
+      clientKey: randomBytes(32).toString('base64url'),
+      message: 'This transcript is for Payments',
+    });
+    const { ticketId } = await chat.close({ userId: CUSTOMER }, session.id);
+    await d.lead.ticketSetGroup({ ticketId: ticketId!, groupId: d.two.id });
+    const api = createSupportRouter(
+      d.support,
+      undefined,
+      undefined,
+      d.support,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      chat,
+    );
+    const allowed = api.createCaller(await ctx(AGENT_B));
+    const outside = api.createCaller(await ctx(AGENT_A));
+    await expect(allowed.requestSource({ ticketId: ticketId! })).resolves.toMatchObject({
+      transcript: [{ body: 'This transcript is for Payments' }],
+    });
+    await expect(outside.get({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(outside.requestSource({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

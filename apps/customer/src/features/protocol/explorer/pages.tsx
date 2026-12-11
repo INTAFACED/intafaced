@@ -1,15 +1,19 @@
+// volt-room: /chain/blocks/:height
+// volt-room: /chain/tx/:hash
 import { useMemo, useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
-import { useApi } from '../../session/session';
+import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import type { ApiResult } from '../../../shared/api';
-import { Button, DataTable, EmptyState, Loading, Panel } from '../../../shared/ui';
-import { isServiceNotConnected, networkLabel } from '../blockers';
-import { createProtocolApi } from '../api';
+import { Button, Tag } from '@intafaced/ui/lit';
+import { RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { DataTable, EmptyState, Loading, Panel } from '../volt/parts';
+import { networkLabel } from '../blockers';
 import type { ChainRef } from '../NetworkPanels';
 import { TabList } from '../tokens/TabList';
-import { WatchShell } from '../watch/AddressPage';
+import { Banner } from '../volt/frame';
+import { watchCopy } from '../watch/copy';
+import { protocolCopy } from '../copy';
 import { explorerCopy, type ExplorerTranslate } from './copy';
 import { decodeInput, gwei, nativeAmount } from './decode';
 import {
@@ -22,7 +26,7 @@ import {
   type ExplorerTxsPage,
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import './explorer.css';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 export { BlockerNote, NoteRow, refusalWords, short } from './parts';
 
@@ -31,23 +35,18 @@ function useExplorer() {
   const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
-  const when = (date: Date) => date.toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
-  const clock = (date: Date) => date.toLocaleTimeString(renderedLocale, { timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
+  const clock = (date: Date) => localeTime(date, { timeStyle: 'short' }, renderedLocale);
   return { t, api, transport, when, clock };
 }
 
-/** Exact share used, to two places, with no float: gas used and the limit are whole numbers as decimal strings. */
-export function percentOf(used: bigint, limit: bigint): string | null {
+function percentOf(used: bigint, limit: bigint): string | null {
   if (limit <= 0n) return null;
   const scaled = (used * 10_000n) / limit;
   return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, '0')}`;
 }
 
-/**
- * The gas tracker: the newest canonical block's base fee in gwei and how full the listed canonical blocks were. Reorged
- * blocks are left out of both, since they are no longer part of the chain.
- */
-export function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
+function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
   const canonical = rows.filter((row) => !row.orphaned);
   const newest = canonical[0];
   const used = canonical.reduce((sum, row) => sum + BigInt(row.gasUsed), 0n);
@@ -56,7 +55,7 @@ export function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: 
   return (
     <Panel title={t('gasTracker')} aria-label={t('gasTracker')}>
       {newest ? (
-        <dl className="protocol-facts">
+        <dl className="lt-kv">
           <div>
             <dt>{t('gasBaseFee', { height: String(newest.height) })}</dt>
             <dd data-testid="gas-base-fee">
@@ -71,16 +70,12 @@ export function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: 
           </div>
         </dl>
       ) : (
-        <p className="muted">{t('gasNoBlocks')}</p>
+        <p className="lt-hint">{t('gasNoBlocks')}</p>
       )}
     </Panel>
   );
 }
 
-/**
- * The blocks list (D-explorer-02): newest first from the indexer, each row marked final or not against the finalized
- * height, a reorged block kept with its badge, the as-of time, and the gas tracker over the same rows.
- */
 export function BlocksList({ chain }: { chain: ChainRef }) {
   const { t, api, when, clock } = useExplorer();
   const chainId = chain.status === 'ready' ? chain.chainId : null;
@@ -112,7 +107,7 @@ export function BlocksList({ chain }: { chain: ChainRef }) {
         <BlockerNote
           title={t('blocksRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={blocks.reload}>
+            <Button tone="secondary" onClick={blocks.reload}>
               {t('retry')}
             </Button>
           }
@@ -139,16 +134,16 @@ export function BlocksList({ chain }: { chain: ChainRef }) {
         <th scope="row">
           {row.orphaned ? (
             <>
-              {row.height} <span className="badge">{t('blockOrphaned', { reason: row.orphaned.reason })}</span>{' '}
-              <span className="muted">{short(row.hash)}</span>
+              {row.height} <Tag>{t('blockOrphaned', { reason: row.orphaned.reason })}</Tag>{' '}
+              <span className="lt-hint">{short(row.hash)}</span>
             </>
           ) : (
             <a href={`/chain/blocks/${row.height}`}>{row.height}</a>
           )}
         </th>
         <td>{when(new Date(row.timestamp * 1000))}</td>
-        <td className="numeric">{row.txCount}</td>
-        <td className="numeric">{row.gasUsed}</td>
+        <td className="lt-mono">{row.txCount}</td>
+        <td className="lt-mono">{row.gasUsed}</td>
         <td>
           {row.orphaned ? t('rowOffChain') : finalizedHeight !== null && row.height <= finalizedHeight ? t('rowFinal') : t('rowNotFinal')}
         </td>
@@ -164,7 +159,7 @@ export function BlocksList({ chain }: { chain: ChainRef }) {
           {body}
         </DataTable>
         {next !== null && (
-          <Button variant="secondary" onClick={() => setCursor(next)}>
+          <Button tone="secondary" onClick={() => setCursor(next)}>
             {t('olderBlocks')}
           </Button>
         )}
@@ -174,7 +169,6 @@ export function BlocksList({ chain }: { chain: ChainRef }) {
   );
 }
 
-/** Newest transactions, or one block's, as a table of hash links. Shared by Chain home and the block page. */
 export function TxTable({
   api,
   chain,
@@ -217,7 +211,7 @@ export function TxTable({
         <BlockerNote
           title={t('txsRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={txs.reload}>
+            <Button tone="secondary" onClick={txs.reload}>
               {t('retry')}
             </Button>
           }
@@ -238,7 +232,7 @@ export function TxTable({
         {body}
       </DataTable>
       {next !== null && (
-        <Button variant="secondary" onClick={() => setCursor(next)}>
+        <Button tone="secondary" onClick={() => setCursor(next)}>
           {t('moreTxs')}
         </Button>
       )}
@@ -270,7 +264,7 @@ function TxRow({ row, t }: { row: ExplorerTxRow; t: ExplorerTranslate }) {
 
 function Facts({ label, rows }: { label: string; rows: [string, ReactNode, string?][] }) {
   return (
-    <dl className="protocol-facts" aria-label={label}>
+    <dl className="lt-kv" aria-label={label}>
       {rows.map(([term, value, testId]) => (
         <div key={term}>
           <dt>{term}</dt>
@@ -287,20 +281,68 @@ function ChainWait({ chain, t, label }: { chain: ChainRef; t: ExplorerTranslate;
 }
 function RetryChain({ chain, t }: { chain: Extract<ChainRef, { status: 'failed' }>; t: ExplorerTranslate }) {
   return (
-    <Button variant="secondary" onClick={chain.reload}>
+    <Button tone="secondary" onClick={chain.reload}>
       {t('retry')}
     </Button>
   );
 }
 function BackToChain({ t }: { t: ExplorerTranslate }) {
   return (
-    <Button variant="secondary" onClick={() => navigate('/chain')}>
+    <Button tone="secondary" onClick={() => navigate('/chain')}>
       {t('backToChain')}
     </Button>
   );
 }
 
-/** One block by height (D-explorer-02): its facts and its transactions; a height the indexer never saw is named missing. */
+function ExplorerRecord({
+  title,
+  description,
+  route,
+  children,
+}: {
+  title: string;
+  description?: string;
+  route?: string;
+  children: ReactNode;
+}) {
+  const { language } = usePreferences();
+  return (
+    <div lang={watchCopy.forLocale(language).renderedLocale} data-route={route}>
+      <RecordListTemplate
+        title={title}
+        description={description}
+        state={{ kind: 'ready' }}
+        detailOnly
+        list={null}
+        detail={
+          <>
+            <Banner />
+            {children}
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+export function RecordNotFound({ page }: { page: 'blockDetail' | 'txDetail' }) {
+  const { language } = usePreferences();
+  const { t } = protocolCopy.forLocale(language);
+  const title = t(`page_${page}`);
+  return (
+    <ExplorerRecord title={title} description={t('pendingNote')} route={page}>
+      <Panel title={t('pendingNotFoundTitle')}>
+        <div data-code="protocol.not_found" role="status">
+          <EmptyState title={t('pendingNotFoundBody', { what: t(page === 'blockDetail' ? 'what_block' : 'what_tx') })} />
+        </div>
+      </Panel>
+      <Button tone="secondary" onClick={() => navigate('/chain')}>
+        {t('pendingBack', { room: t('roomChain') })}
+      </Button>
+    </ExplorerRecord>
+  );
+}
+
 export function BlockPage({ height }: { height: number }) {
   const { t, api, when } = useExplorer();
   const chain = useChainRef('explorer:block');
@@ -327,7 +369,7 @@ export function BlockPage({ height }: { height: number }) {
           <BlockerNote
             title={t('blockRefused', { reason: refusalWords(resource.failure, t) })}
             action={
-              <Button variant="secondary" onClick={block.reload}>
+              <Button tone="secondary" onClick={block.reload}>
                 {t('retry')}
               </Button>
             }
@@ -347,7 +389,7 @@ export function BlockPage({ height }: { height: number }) {
     body = (
       <>
         <Panel title={t('blockFacts')}>
-          {row.orphaned && <span className="badge">{t('blockOrphaned', { reason: row.orphaned.reason })}</span>}
+          {row.orphaned && <Tag>{t('blockOrphaned', { reason: row.orphaned.reason })}</Tag>}
           <Facts
             label={t('blockFacts')}
             rows={[
@@ -380,18 +422,13 @@ export function BlockPage({ height }: { height: number }) {
     );
   }
   return (
-    <WatchShell title={t('blockTitle', { height: String(height) })}>
+    <ExplorerRecord title={t('blockTitle', { height: String(height) })}>
       {body}
       <BackToChain t={t} />
-    </WatchShell>
+    </ExplorerRecord>
   );
 }
 
-/**
- * The indexer's status in words. The indexer marks a transaction `replaced` only when its block was reorged and another
- * transaction took its place, so the replacing hash leads; any other transaction from a reorged block keeps its outcome and
- * says the block was reorged. Nothing reorged or replaced ever reads as plain Success.
- */
 export function txStatusWords(tx: ExplorerTx, t: ExplorerTranslate): string {
   if (tx.status === 'replaced') return tx.replacingHash ? t('txReplacedBy', { hash: short(tx.replacingHash) }) : t('txReplaced');
   const outcome = t(TX_STATUS[tx.status]);
@@ -405,7 +442,6 @@ const TX_STATUS: Record<ExplorerTx['status'], 'txSuccess' | 'txReverted' | 'txPe
   replaced: 'txReplaced',
 };
 
-/** The indexer stores `indexer.trace_unavailable` when the node refused to trace the transaction: worded here, not stored as words. */
 function revertReasonWords(reason: string | null, t: ExplorerTranslate): string {
   if (reason === null) return t('noReasonReturned');
   return reason === 'indexer.trace_unavailable' ? t('reasonNotTraced') : reason;
@@ -413,10 +449,6 @@ function revertReasonWords(reason: string | null, t: ExplorerTranslate): string 
 
 type TxTab = 'input' | 'logs';
 
-/**
- * One transaction (D-explorer-03): status, the revert reason or "No reason returned", the input decoded against the
- * interfaces this explorer knows (never an invented name), and its logs. A hash the indexer never saw is "Not found".
- */
 export function TxPage({ hash }: { hash: string }) {
   const { t, api } = useExplorer();
   const chain = useChainRef('explorer:tx');
@@ -442,7 +474,7 @@ export function TxPage({ hash }: { hash: string }) {
         <BlockerNote
           title={t('txRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={tx.reload}>
+            <Button tone="secondary" onClick={tx.reload}>
               {t('retry')}
             </Button>
           }
@@ -451,10 +483,10 @@ export function TxPage({ hash }: { hash: string }) {
     );
   else if (resource.data) body = <TxBody tx={resource.data} t={t} />;
   return (
-    <WatchShell title={t('txTitle')} description={hash}>
+    <ExplorerRecord title={t('txTitle')} description={hash}>
       {body}
       <BackToChain t={t} />
-    </WatchShell>
+    </ExplorerRecord>
   );
 }
 
@@ -522,10 +554,10 @@ function TxBody({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
 
 function InputView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
   const body = tx.transaction;
-  if (!body) return <p className="muted">{t('notReturned')}</p>;
+  if (!body) return <p className="lt-hint">{t('notReturned')}</p>;
   const decoded = decodeInput(body.input, body.to);
   return (
-    <section aria-label={t('tabInput')} className="explorer-input">
+    <section aria-label={t('tabInput')}>
       {decoded.kind === 'empty' && <p>{t('inputEmpty')}</p>}
       {decoded.kind === 'creation' && <p>{t('inputCreation')}</p>}
       {decoded.kind === 'unknown' && <p>{t('inputUnknown', { selector: decoded.selector })}</p>}
@@ -534,11 +566,11 @@ function InputView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
           <p>
             {t('inputMethod')}: <code data-testid="tx-input-method">{decoded.method}</code>
           </p>
-          <dl className="protocol-facts" data-testid="tx-input-args">
+          <dl className="lt-kv" data-testid="tx-input-args">
             {decoded.args.map((arg) => (
               <div key={arg.name}>
                 <dt>
-                  {arg.name} <span className="muted">{arg.type}</span>
+                  {arg.name} <span className="lt-hint">{arg.type}</span>
                 </dt>
                 <dd>
                   <code>{arg.value}</code>
@@ -551,7 +583,7 @@ function InputView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
       {decoded.kind !== 'decoded' && decoded.kind !== 'empty' && (
         <details>
           <summary>{t('inputRaw')}</summary>
-          <code className="explorer-raw">{body.input}</code>
+          <code className="lt-mono">{body.input}</code>
         </details>
       )}
     </section>
@@ -559,9 +591,9 @@ function InputView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
 }
 
 function LogsView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
-  if (tx.logs.length === 0) return <p className="muted">{t('logsNone')}</p>;
+  if (tx.logs.length === 0) return <p className="lt-hint">{t('logsNone')}</p>;
   return (
-    <ol className="explorer-logs">
+    <ol>
       {tx.logs.map((log) => (
         <li key={log.logIndex}>
           <h3>{t('logIndex', { index: String(log.logIndex) })}</h3>
@@ -579,14 +611,14 @@ function LogsView({ tx, t }: { tx: ExplorerTx; t: ExplorerTranslate }) {
                 <ol key="topics">
                   {log.topics.map((topic, i) => (
                     <li key={i}>
-                      <code className="explorer-raw">{topic}</code>
+                      <code className="lt-mono">{topic}</code>
                     </li>
                   ))}
                 </ol>,
               ],
               [
                 t('logData'),
-                <code key="data" className="explorer-raw">
+                <code key="data" className="lt-mono">
                   {log.data}
                 </code>,
               ],

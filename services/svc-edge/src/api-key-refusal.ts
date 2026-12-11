@@ -74,11 +74,11 @@ export const API_KEY_REVOKED: ApiKeyRefusal = { status: 401, code: 'edge.api_key
 export const API_KEY_EXPIRED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_expired', intafacedCode: 'auth.api_key_expired' };
 export const ACCOUNT_FROZEN: ApiKeyRefusal = { status: 403, code: 'account_frozen', intafacedCode: 'auth.account_frozen' };
 export const REQUEST_UNSIGNED: ApiKeyRefusal = { status: 401, code: 'edge.request_unsigned', intafacedCode: 'auth.request_unsigned' };
-export const REQUEST_STALE: ApiKeyRefusal = { status: 401, code: 'edge.request_stale', intafacedCode: 'auth.request_stale' };
-export const REQUEST_FUTURE: ApiKeyRefusal = { status: 401, code: 'edge.request_future', intafacedCode: 'auth.request_future' };
-export const REQUEST_TAMPERED: ApiKeyRefusal = { status: 401, code: 'edge.request_tampered', intafacedCode: 'auth.request_tampered' };
-export const REQUEST_REPLAY: ApiKeyRefusal = { status: 401, code: 'edge.request_replay', intafacedCode: 'auth.request_replay' };
-export const REQUEST_WINDOW_UNSET: ApiKeyRefusal = {
+const REQUEST_STALE: ApiKeyRefusal = { status: 401, code: 'edge.request_stale', intafacedCode: 'auth.request_stale' };
+const REQUEST_FUTURE: ApiKeyRefusal = { status: 401, code: 'edge.request_future', intafacedCode: 'auth.request_future' };
+const REQUEST_TAMPERED: ApiKeyRefusal = { status: 401, code: 'edge.request_tampered', intafacedCode: 'auth.request_tampered' };
+const REQUEST_REPLAY: ApiKeyRefusal = { status: 401, code: 'edge.request_replay', intafacedCode: 'auth.request_replay' };
+const REQUEST_WINDOW_UNSET: ApiKeyRefusal = {
   status: 503,
   code: 'edge.request_window_unset',
   intafacedCode: 'auth.request_window_unset',

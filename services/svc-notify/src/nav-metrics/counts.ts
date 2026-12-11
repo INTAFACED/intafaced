@@ -6,11 +6,8 @@
  */
 import type { Sql } from 'postgres';
 
-export const NAV_METRIC_KINDS = ['search_miss'] as const;
+const NAV_METRIC_KINDS = ['search_miss'] as const;
 export type NavMetricKind = (typeof NAV_METRIC_KINDS)[number];
-
-/** The longest window a founder may read at once, in days. */
-export const NAV_METRIC_DAYS_MAX = 90;
 
 export interface NavMetricDay {
   /** UTC day, `YYYY-MM-DD`. */
@@ -25,29 +22,12 @@ export interface NavMetricStore {
   read(kind: NavMetricKind, from: string, to: string): Promise<NavMetricDay[]>;
 }
 
-export const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 /** The UTC days of a window that ends today and is `days` long: `[from, to]`. */
 export function windowDays(now: Date, days: number): { from: string; to: string } {
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
   return { from: utcDay(start), to: utcDay(now) };
-}
-
-export class MemoryNavMetricStore implements NavMetricStore {
-  private readonly counts = new Map<string, number>();
-
-  async count(kind: NavMetricKind, at: Date): Promise<void> {
-    const key = `${kind}:${utcDay(at)}`;
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-  }
-
-  async read(kind: NavMetricKind, from: string, to: string): Promise<NavMetricDay[]> {
-    return [...this.counts]
-      .filter(([key]) => key.startsWith(`${kind}:`))
-      .map(([key, count]) => ({ day: key.slice(kind.length + 1), count }))
-      .filter((row) => row.day >= from && row.day <= to)
-      .sort((a, b) => a.day.localeCompare(b.day));
-  }
 }
 
 /** On notify.nav_metric_counts (0036_notify_nav_metric_counts.sql). */

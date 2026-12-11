@@ -9,9 +9,9 @@ vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// TEST DATA beyond the safe integer range, with 18 decimal places.
 const snapshot: Snapshot = {
   merchantId: 'TEST',
+  window: { kind: 'preset', preset: 'rolling_30d' },
   freshness: { asOf: '2026-10-16T00:00:00Z', lagSeconds: 2 },
   balances: [{ assetCode: 'USDT', available: '9007199254740993.123456789123456789', clearing: '1.5' }],
   paymentCount: 0,
@@ -38,6 +38,7 @@ const view = (patch: Partial<Parameters<typeof LayoutDashboardView>[0]> = {}, he
   renderToString(
     withMoneyAccess(
       <LayoutDashboardView
+        frame={{ title: 'TEST overview', description: 'TEST purpose', state: { kind: 'ready' } }}
         merchant={null}
         role="owner"
         data={data}
@@ -62,7 +63,6 @@ describe('portal overview', () => {
     expect(out).not.toContain('href="/pay/refunds/new"');
     expect(out).toContain('Only the account owner can refund payments.');
     expect(out).toContain('Only the account owner can send payouts.');
-    // Making a link is an ordinary write and stays on.
     expect(out).toContain('href="/pay/links/new"');
   });
   it('names the UTC day beside the Today tiles', () => {
@@ -84,7 +84,7 @@ describe('portal overview', () => {
   it('renders one selected headline balance and offers an asset selector', () => {
     const multi = { ...snapshot, balances: [...snapshot.balances, { assetCode: 'USD', available: '25', clearing: '0' }] };
     const out = view({ data: { ...data, today: { status: 'ready', data: multi } } });
-    expect(out.match(/plo-number/g)).toHaveLength(1);
+    expect(out.match(/data-testid="plo-balance-amount"/g)).toHaveLength(1);
     expect(out).toContain('Balance asset');
     expect(out).toContain('9,007,199,254,740,993.12');
     expect(out).not.toContain('123456789123456789');

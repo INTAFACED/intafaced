@@ -14,7 +14,7 @@ import { describeUnconfigured, type ConsoleStatus } from '@/lib/console-status';
  *   - A deployment with no edge address or operator credential: nothing can be sent, so nothing is requested.
  */
 
-export const SELF_LOCKOUT_MODULES: ReadonlySet<ModuleId> = new Set(['identity']);
+const SELF_LOCKOUT_MODULES: ReadonlySet<ModuleId> = new Set(['identity']);
 
 export type KillRefusal = { readonly code: 'admin.kill_not_enforceable' | 'admin.kill_self_lockout'; readonly reason: string };
 
@@ -38,11 +38,6 @@ export function killRefusalFor(module: ModuleId): KillRefusal | null {
 /** Why the module kill desk is switched off for this deployment, or null when it can send. */
 export function moduleKillBlockedReason(status: ConsoleStatus): string | null {
   return status.module.configured ? null : describeUnconfigured(status.module);
-}
-
-/** Modules the kill desk offers, in a stable order. */
-export function killableModules(all: readonly ModuleId[]): readonly ModuleId[] {
-  return all.filter((id) => killRefusalFor(id) === null);
 }
 
 export interface KillBadge {

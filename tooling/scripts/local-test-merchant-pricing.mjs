@@ -29,7 +29,7 @@
 import { assertActiveLocalStack } from './local-test-state.mjs';
 import { MERCHANT_TIER_PRICING_RULE, describeMoneyRefusal, founderChange, populateUuid, trpcData } from './local-test-world.mjs';
 
-export const PRICING_USAGE = 'usage: local-test-merchant-pricing.mjs <merchantId> --tier open|priced|blank|capped [--payout-not-charged]';
+const PRICING_USAGE = 'usage: local-test-merchant-pricing.mjs <merchantId> --tier open|priced|blank|capped [--payout-not-charged]';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const TIER_KINDS = ['open', 'priced', 'blank', 'capped'];

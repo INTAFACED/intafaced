@@ -16,10 +16,6 @@ const METHODS: readonly Method[] = [
   { id: 'user', label: 'methodUser', note: 'methodUserNote', href: '/pay/receive' },
 ];
 
-/**
- * The one chooser for how money gets in. Crypto is this page; each other way opens the room that owns it, with that room's own
- * blocker named where one exists. Nothing is hidden: a way whose partner is not connected still lists, and says so.
- */
 export function DepositMethods() {
   const { t } = depositCopy.useCopy();
   return (
@@ -31,12 +27,12 @@ export function DepositMethods() {
             {method.href ? (
               <a className="bd-method" href={method.href}>
                 <strong>{t(method.label)}</strong>
-                <span className="money-caption">{t(method.note as 'methodPartnerNote' | 'methodP2pNote' | 'methodUserNote')}</span>
+                <span className="lt-muted">{t(method.note as 'methodPartnerNote' | 'methodP2pNote' | 'methodUserNote')}</span>
               </a>
             ) : (
               <div className="bd-method bd-method--here" aria-current="page">
                 <strong>{t(method.label)}</strong>
-                <span className="money-caption">{t(method.note as 'methodCryptoNote')}</span>
+                <span className="lt-muted">{t(method.note as 'methodCryptoNote')}</span>
                 <span className="bd-method__here">{t('methodHere')}</span>
               </div>
             )}

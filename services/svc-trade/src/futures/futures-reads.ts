@@ -21,10 +21,11 @@ export const LIQUIDATION_SIZE_NOT_RECORDED = 'liquidation_size_not_recorded' as 
 
 const MARKET_COLUMNS = `
   id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
-  min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, delists_at,
+  min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, delists_at, opening_window_ends_at, zone, zone_order_cap,
   asset_class, schedule, paper, display_name, "test", test_fixture,
   futures_contract_style, futures_expiry_at, futures_settlement_fixing,
-  futures_family, futures_settle_asset, contract_size
+  futures_family, futures_settle_asset, contract_size,
+  option_type, option_strike, option_expiry_at
 `;
 
 /** A TEST listing is on the public board only when the seed flag is on. */
@@ -81,10 +82,6 @@ interface AppliedRow {
   period_id: string;
   paid: string;
   rate: string | null;
-}
-
-export function encodeFundingCursor(appliedAt: Date, periodId: string): string {
-  return Buffer.from(JSON.stringify({ t: appliedAt.toISOString(), p: periodId }), 'utf8').toString('base64url');
 }
 
 export function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
@@ -255,7 +252,7 @@ export function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_R
   return { adlRank: null, adlRankReason: ADL_RANK_NOT_PUBLISHED };
 }
 
-export function presentLiquidationRung(row: RungRow): LiquidationRungWire {
+function presentLiquidationRung(row: RungRow): LiquidationRungWire {
   const price = recorded(row.plan, 'markPrice', LIQUIDATION_PRICE_NOT_RECORDED);
   const size = recorded(row.plan, 'sizeClosed', LIQUIDATION_SIZE_NOT_RECORDED);
   const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
@@ -398,7 +395,7 @@ interface PositionRungRow extends RungRow {
   state: string;
 }
 
-export function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
+function presentPositionLiquidation(positionId: string, rows: readonly PositionRungRow[]): PositionLiquidationWire {
   const rungs = rows.map((row) => {
     const fee = recorded(row.plan, 'fee', LIQUIDATION_FEE_NOT_RECORDED);
     return {

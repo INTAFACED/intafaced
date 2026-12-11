@@ -5,11 +5,9 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { BlockerWords, QuoteView, RequestRows } from './CashOut';
-import { bankReads, type CashOutQuote, type CashOutRequest } from './contracts';
+import { type CashOutQuote, type CashOutRequest } from './contracts';
+import { BANK_CASH_OUT_QUOTE, BANK_CASH_OUT_REQUESTS } from '@intafaced/contracts/bank-cash-out-procedures';
 
-/** BK-ord-01 screen half (J-bank-03 #1-#3): the cash-out quote with what stands in the way, and the kept requests. */
-
-// TEST fixture: a well-known example IBAN, masked as the bank masks it; not a customer's account.
 const quote = (patch: Partial<CashOutQuote> = {}): CashOutQuote => ({
   assetId: 'USDT',
   amount: '20',
@@ -37,7 +35,6 @@ const quote = (patch: Partial<CashOutQuote> = {}): CashOutQuote => ({
   ...patch,
 });
 
-// A request as the bank lists it: refused unless patched.
 const request = (patch: Partial<CashOutRequest> = {}): CashOutRequest => ({
   requestId: '6a1f0c2e-3b4d-4e5f-8a9b-1c2d3e4f5a6b',
   assetId: 'USDT',
@@ -73,25 +70,28 @@ describe('cash out to a linked bank account', () => {
     expect(html).toContain(
       'This account is unverified. Only a banking partner can verify it, and rail.bank is switched off in this build.',
     );
-    expect(html).toContain('Reference: bank.linked_account_unverified');
+    expect(html).toContain('data-code="bank.linked_account_unverified"');
+    expect(html).not.toContain('Reference: bank.');
     expect(html).not.toContain('WEST');
   });
 
-  it('names each reason in the customer’s words, and an unknown one plainly with its code', () => {
+  it('names each reason in the customer’s words, and an unknown one plainly, its code kept off the page', () => {
     const words = (code: string, end: string | null = null) =>
       renderToStaticMarkup(<BlockerWords code={code} rail="rail.bank" coolingOffEndsAt={end} />);
     expect(words('bank.offramp_cooling_unset')).toContain('no cooling-off period');
     expect(words('bank.offramp_cooling_active', '2026-10-24T03:00:00.000Z')).toMatch(/from .+, when its cooling-off ends/);
     expect(words('bank.fiat_ramp_socket')).toContain('No banking partner pays out to bank accounts: rail.bank is switched off');
     expect(words('bank.something_new')).toContain(
-      'This cash-out cannot go ahead. <small class="muted">Reference: bank.something_new</small>',
+      'This cash-out cannot go ahead. <small class="lt-muted" data-code="bank.something_new"></small>',
     );
+    expect(words('rail.bank')).toContain('Reference: rail.bank');
   });
 
   it('lists each kept request as not sent, with its amount, rail and reason', () => {
     const html = renderToStaticMarkup(<RequestRows rows={[request()]} />);
     expect(html).toContain('Not sent');
-    expect(html).toContain('rail.bank · Reference: bank.linked_account_unverified');
+    expect(html).toContain('rail.bank');
+    expect(html).not.toContain('Reference: bank.linked_account_unverified');
     expect(renderToStaticMarkup(<RequestRows rows={[]} />)).toContain('You have not asked to cash out.');
   });
 
@@ -190,7 +190,6 @@ describe('cash out to a linked bank account', () => {
       />,
     );
     expect(failed).toContain('20 USDT is back in your balance at TEST partner bank, once.');
-    // The partner never took it: nothing is said to come back, because nothing left.
     const never = renderToStaticMarkup(
       <RequestRows
         rows={[
@@ -248,11 +247,14 @@ describe('cash out to a linked bank account', () => {
   });
 
   it('parses the bank’s answers, and refuses a fee that is not a decimal string', () => {
-    expect(bankReads['cashOut.quote'].parse(quote())).toMatchObject({ fee: null, receiveAmount: null });
-    expect(bankReads['cashOut.quote'].safeParse({ ...quote(), fee: 1.5 }).success).toBe(false);
-    expect(bankReads['cashOut.requests'].safeParse([{ ...request(), status: 'held' }]).success).toBe(false);
-    // An older answer without the payout fields still reads, with them blank.
+    expect(BANK_CASH_OUT_QUOTE.output.parse(quote())).toMatchObject({ fee: null, receiveAmount: null });
+    expect(BANK_CASH_OUT_QUOTE.output.safeParse({ ...quote(), fee: 1.5 }).success).toBe(false);
+    expect(BANK_CASH_OUT_REQUESTS.output.safeParse([{ ...request(), status: 'held' }]).success).toBe(false);
     const { fee: _fee, payoutRef: _ref, ...older } = request();
-    expect(bankReads['cashOut.requests'].parse([older])[0]).toMatchObject({ fee: null, payoutRef: null });
+    expect(BANK_CASH_OUT_REQUESTS.output.safeParse([older]).success).toBe(false);
+    expect(BANK_CASH_OUT_REQUESTS.output.parse([{ ...request(), fee: null, payoutRef: null }])[0]).toMatchObject({
+      fee: null,
+      payoutRef: null,
+    });
   });
 });

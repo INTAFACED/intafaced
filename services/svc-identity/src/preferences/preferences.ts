@@ -35,6 +35,18 @@ import {
   type WatchlistCaps,
 } from './watchlists.js';
 import {
+  DESK_LAYOUTS_NAMESPACE,
+  NO_DESK_LAYOUT_LIMITS,
+  checkDeskLayoutGrowth,
+  parseDeskLayoutsShape,
+  type DeskLayoutLimits,
+  type DeskLayoutsValue,
+} from './desk-layouts.js';
+import { CHART_TEMPLATES_NAMESPACE, parseChartTemplates, type ChartTemplatesValue } from './chart-templates.js';
+import { DESK_SETTINGS_NAMESPACE, parseDeskSettings, type DeskSettingsValue } from './desk-settings.js';
+import { FAVORITES_NAMESPACE, parseFavorites, type FavoritesValue } from './favorites.js';
+import { SOCIAL_SETTINGS_NAMESPACE, parseSocialSettings, type SocialSettingsValue } from './social-settings.js';
+import {
   PREFERENCES_CLIENT_ID_UNSET,
   PREFERENCES_IDEMPOTENCY_CONFLICT,
   PREFERENCES_NAMESPACE_UNKNOWN,
@@ -59,7 +71,12 @@ export type PreferenceNamespace =
   | typeof WATCHLISTS_NAMESPACE
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
-  | typeof ADDRESS_WATCHES_NAMESPACE;
+  | typeof ADDRESS_WATCHES_NAMESPACE
+  | typeof DESK_LAYOUTS_NAMESPACE
+  | typeof CHART_TEMPLATES_NAMESPACE
+  | typeof DESK_SETTINGS_NAMESPACE
+  | typeof FAVORITES_NAMESPACE
+  | typeof SOCIAL_SETTINGS_NAMESPACE;
 export type PreferenceValue =
   | TradeViewsValue
   | AccountDisplayValue
@@ -69,15 +86,22 @@ export type PreferenceValue =
   | WatchlistsValue
   | SavedScreensValue
   | TokenWatchlistValue
-  | AddressWatchesValue;
+  | AddressWatchesValue
+  | DeskLayoutsValue
+  | ChartTemplatesValue
+  | DeskSettingsValue
+  | FavoritesValue
+  | SocialSettingsValue;
 
 /** Owner-published settings a value is checked against. Blank means nothing is listed. */
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
   /** The watchlist and saved-screen caps. Absent or blank: a write that grows a count past its cap is refused. */
   readonly watchlists?: WatchlistCaps;
+  /** The saved desk layout limits. Absent or blank: a write that needs one is refused. */
+  readonly deskLayouts?: DeskLayoutLimits;
 };
-const NO_SETTINGS: PreferenceSettings = { displayCurrencies: [], watchlists: NO_WATCHLIST_CAPS };
+const NO_SETTINGS: PreferenceSettings = { displayCurrencies: [], watchlists: NO_WATCHLIST_CAPS, deskLayouts: NO_DESK_LAYOUT_LIMITS };
 
 export class PreferencesError extends Error {
   constructor(
@@ -100,7 +124,12 @@ export type PreferenceView =
   | { readonly namespace: typeof WATCHLISTS_NAMESPACE; readonly version: number; readonly value: WatchlistsValue | null }
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
-  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null };
+  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
+  | { readonly namespace: typeof DESK_LAYOUTS_NAMESPACE; readonly version: number; readonly value: DeskLayoutsValue | null }
+  | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null }
+  | { readonly namespace: typeof DESK_SETTINGS_NAMESPACE; readonly version: number; readonly value: DeskSettingsValue | null }
+  | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null }
+  | { readonly namespace: typeof SOCIAL_SETTINGS_NAMESPACE; readonly version: number; readonly value: SocialSettingsValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -147,6 +176,15 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   },
   [TOKEN_WATCHLIST_NAMESPACE]: { shape: (value) => parseTokenWatchlist(value) },
   [ADDRESS_WATCHES_NAMESPACE]: { shape: (value) => parseAddressWatches(value) },
+  [DESK_LAYOUTS_NAMESPACE]: {
+    shape: (value) => parseDeskLayoutsShape(value),
+    growth: (next, stored, settings) =>
+      checkDeskLayoutGrowth(next as DeskLayoutsValue, stored as DeskLayoutsValue | null, settings.deskLayouts ?? NO_DESK_LAYOUT_LIMITS),
+  },
+  [CHART_TEMPLATES_NAMESPACE]: { shape: (value) => parseChartTemplates(value) },
+  [DESK_SETTINGS_NAMESPACE]: { shape: (value) => parseDeskSettings(value) },
+  [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
+  [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
 };
 
 /** Every namespace the door stores. The database's `user_preferences_namespace_check` must allow exactly these. */

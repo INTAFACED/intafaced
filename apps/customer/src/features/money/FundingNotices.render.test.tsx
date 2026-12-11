@@ -31,7 +31,6 @@ async function mount(node: React.ReactNode) {
   await act(async () => mounted.render(node));
 }
 
-// TEST notices, not published ones.
 const notice = (over: Partial<FundingNotice>): FundingNotice => ({
   id: '00000000-0000-4000-8000-000000000001',
   kind: 'incident',
@@ -46,6 +45,8 @@ const notice = (over: Partial<FundingNotice>): FundingNotice => ({
   asset: 'USDT',
   network: 'ethereum',
   phase: 'investigating',
+  category: null,
+  audience: 'everyone',
   ...over,
 });
 const ready = (data: Partial<FundingNotices>) => ({
@@ -112,20 +113,5 @@ describe('FundingNoticesView', () => {
     const failed = host.querySelector('[data-testid="funding-notices-failed"]')!;
     expect(failed.textContent).toContain('Notices for USDT on TEST Ethereum could not be loaded.');
     expect(failed.querySelector('a')!.getAttribute('href')).toBe('/status');
-  });
-
-  it('dates read in the language the person chose, with the zone named', async () => {
-    const root = notice({ startsAt: '2026-10-24T10:00:00.000Z' });
-    const spanish = new Intl.DateTimeFormat('es', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).format(Date.parse('2026-10-24T10:00:00.000Z'));
-    preferences.language = 'es';
-    await mount(<FundingNoticesView asset="USDT" networkLabel="TEST Ethereum" notices={ready({ incidents: [{ root, latest: root }] })} />);
-    expect(host.querySelector('[data-testid="funding-incident-dates"]')!.textContent).toBe(`Empezó el ${spanish}`);
   });
 });

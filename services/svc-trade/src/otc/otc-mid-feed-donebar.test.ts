@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 
@@ -15,7 +16,7 @@ import { describeOtcPolicy } from './otc-policy.js';
 
 describe('socket.otc-mid-feed Done bar', () => {
   it('deskStatus names the mid-feed socket refuse-closed when venue observation is not installed', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')));
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')));
     const status = svc.deskStatus();
     expect(status.midFeed).toEqual(describeOtcPolicy().bootMidFeedWiring);
     expect(status.midFeed.published).toBe(false);
@@ -25,7 +26,7 @@ describe('socket.otc-mid-feed Done bar', () => {
   });
 
   it('deskStatus publishes liveObservationFeed when the venue source is installed', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), {
       liveObservationFeed: true,
       midFeedWiring: describeOtcMidFeedWiring({
         midFromVenue: true,
@@ -70,7 +71,7 @@ describe('socket.otc-mid-feed Done bar', () => {
       venueSymbolsConfigured: false,
       liveObservationFeed: false,
     });
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), { midFeedWiring: wiring });
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), { midFeedWiring: wiring });
     const status = svc.deskStatus();
     expect(status.midFeed).toMatchObject({ wiring: 'flag_on_venue_unwired', published: false });
     expect(status.residuals.midFeed).toBe(OTC_MID_FEED_FLAG_ON_VENUE_UNWIRED);

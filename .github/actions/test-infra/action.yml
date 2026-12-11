@@ -7,20 +7,20 @@ description: >-
 runs:
   using: composite
   steps:
-    # The JDK and Maven archives that sbe-codec's and svc-fix's ensure-toolchain.mjs pin by URL and checksum. Without
+    # The JDK and Maven archives that sbe-codec's ensure-toolchain.mjs pins by URL and checksum. Without
     # this every shard downloaded Maven 3.9.11 twice (once per package) from repo.maven.apache.org, and one network
     # drop there turned an unrelated PR red (#6860, run 40993912442). Only the archives are cached, once, outside the
     # checkout: each script still checks an archive's checksum before using it and downloads its own on a mismatch,
-    # so a changed pin or a bad entry costs a download, never a wrong JDK. The extracted trees, Maven's dependency
-    # repository (m2) and the codec jar are not cached, so CI keeps proving those build.
+    # so a changed pin or a bad entry costs a download, never a wrong JDK. The extracted trees and the codec jar are
+    # not cached, so CI keeps proving those build.
     - name: Cache the pinned JDK and Maven archives
       id: java-archives
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/java-archives
-        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs', 'services/svc-fix/scripts/ensure-toolchain.mjs') }}
+        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs') }}
 
-    - name: Hand the archives to sbe-codec and svc-fix
+    - name: Hand the archives to sbe-codec
       shell: bash
       env:
         HIT: ${{ steps.java-archives.outputs.cache-hit }}
@@ -38,7 +38,7 @@ runs:
           fi
         fi
         if [ -d "$dir" ]; then
-          for tools in packages/sbe-codec/.tools services/svc-fix/.tools; do
+          for tools in packages/sbe-codec/.tools; do
             mkdir -p "$tools"
             for archive in jdk.tgz maven.tgz; do
               [ -e "$tools/$archive" ] || cp "$dir/$archive" "$tools/"
@@ -46,32 +46,34 @@ runs:
           done
         fi
 
+    # Each package's Maven repository (.tools/m2: the plugins and dependencies its pom.xml names). Without this every
+    # run fetched them all from Maven Central, and Central answering "Could not find artifact" for a known plugin for
+    # over a minute turned an unrelated PR red, its -U retry included (#8121, run 43227496169; #9531, run 44953598502).
+    # Keyed on the package's pom.xml, so a changed pom fetches only what is new; Maven still checks each download's
+    # checksum. Maven's records of a failed fetch (*.lastUpdated, resolver-status.properties) are never kept, so a
+    # miss is never carried into another run. This only restores: the Tests job (ci.yml) saves a package's repository
+    # only when it passed and ran that package's Maven tests, so a job that ran only `build:jar` never saves one that
+    # lacks the test plugins. The saved path and key are these, letter for letter (mvn-run.test.mjs).
+    - name: Restore sbe-codec's Maven repository
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          packages/sbe-codec/.tools/m2
+          !packages/sbe-codec/.tools/m2/**/*.lastUpdated
+          !packages/sbe-codec/.tools/m2/**/resolver-status.properties
+        key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
+        restore-keys: maven-repo-sbe-codec-${{ runner.os }}-
+
     - name: Test environment
       shell: bash
       run: |
-        # Residual #9: every money suite must hit real Postgres on CI, not skip.
-        # Target `intafaced_test`, not `intafaced`: `assertTestDatabase` refuses any database not ending in `_test`,
-        # so CI satisfies the rule developers live by, and CI is the only place that proves the isolated database
-        # can be bootstrapped. 127.0.0.1 (not localhost) so Node does not try IPv6 ::1 before Postgres is up.
-        {
-          echo 'CI=true'
-          echo 'REQUIRE_POSTGRES=1'
-          echo 'TEST_DATABASE_URL=postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test'
-          for pair in PAY:svc_pay IDENTITY:svc_identity TOKEN:svc_token TRADE:svc_trade P2P:svc_p2p BANK:svc_bank \
-                      BLUEPRINT:svc_blueprint AGENTS:svc_agents NOTIFY:svc_notify SUPPORT:svc_support; do
-            echo "TEST_DATABASE_URL_${pair%%:*}=postgres://${pair##*:}:${pair##*:}@127.0.0.1:5432/intafaced_test"
-          done
-          echo 'TEST_DATABASE_URL_SUPPORT_ADMIN=postgres://intafaced:intafaced@127.0.0.1:5432/postgres'
-          echo 'REDIS_URL=redis://127.0.0.1:6379'
-          echo 'NATS_URL=nats://127.0.0.1:4222'
-          # svc-protocol's CREATE2 cross-check proves an address shown to a user is the one the factory deploys to.
-          # It skips on a laptop with no chain and must never skip here.
-          echo 'REQUIRE_EVM_CHAIN=1'
-          echo 'PROTOCOL_RPC_URL=http://127.0.0.1:8545'
-          # svc-indexer's adapter suite shares 8545; its reorg suite must not (see the second chain below).
-          echo 'INDEXER_RPC_URL=http://127.0.0.1:8545'
-          echo 'INDEXER_REORG_RPC_URL=http://127.0.0.1:8546'
-        } >> "$GITHUB_ENV"
+        bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
+
+    # The service database goes with the job, so it skips crash durability, as the Rust job's does: with it on, svc-pay's
+    # per-test TRUNCATE resets waited on a slow runner's disk past their 30 s hook budget (#10680).
+    - name: Test Postgres skips crash durability
+      shell: bash
+      run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
 
     - name: Bootstrap service schemas and roles
       shell: bash
@@ -115,12 +117,19 @@ runs:
       run: node tooling/ci/assert-test-db-env.mjs
 
     # NATS with JetStream ON. A `services:` container cannot take a command, so it would run with JetStream off,
-    # while every service here publishes and consumes through JetStream. Mirrors `nats` in docker-compose.yml.
+    # while every service here publishes and consumes through JetStream. Mirrors `nats` in docker-compose.yml. The
+    # binary comes from the pinned, cached release (.github/actions/nats-server), not a Docker Hub pull (#7239).
+    - name: Get a nats-server binary
+      uses: ./.github/actions/nats-server
+      with:
+        path: ${{ runner.temp }}/nats-server
+
     - name: Local NATS with JetStream (§10 event bus)
       shell: bash
       run: |
-        docker run -d --name intafaced-ci-nats -p 4222:4222 -p 8222:8222 nats:2.10-alpine \
-          --jetstream --http_port=8222 --name=intafaced-ci-nats
+        mkdir -p "$RUNNER_TEMP/nats-js"
+        nohup "$RUNNER_TEMP/nats-server" -p 4222 --jetstream --store_dir "$RUNNER_TEMP/nats-js" --http_port=8222 \
+          --name=intafaced-ci-nats > "$RUNNER_TEMP/nats.log" 2>&1 &
         for _ in $(seq 1 30); do
           if curl -sf http://127.0.0.1:8222/healthz >/dev/null; then
             echo "nats answering on 4222, JetStream enabled"
@@ -129,7 +138,7 @@ runs:
           sleep 1
         done
         echo "::error::NATS never answered — the JetStream bus suite cannot run"
-        docker logs intafaced-ci-nats || true
+        cat "$RUNNER_TEMP/nats.log" || true
         exit 1
 
     # A throwaway EVM for svc-protocol, started with `docker run` because service containers cannot take the

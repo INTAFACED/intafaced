@@ -56,7 +56,7 @@ export const TERMINAL_STATUSES: ReadonlySet<TradeStatus> = new Set<TradeStatus>(
  * refund path is unreachable from `created`, and `created` is the only state a
  * trade can be in when the lock has not provably happened.
  */
-export const ESCROW_HOLDING_STATUSES: ReadonlySet<TradeStatus> = new Set<TradeStatus>(['escrowed', 'fiat_sent', 'disputed']);
+const ESCROW_HOLDING_STATUSES: ReadonlySet<TradeStatus> = new Set<TradeStatus>(['escrowed', 'fiat_sent', 'disputed']);
 
 export function isTerminal(status: TradeStatus): boolean {
   return TERMINAL_STATUSES.has(status);
@@ -102,7 +102,7 @@ export class TradeStateError extends Error {
   }
 }
 
-export function canTransition(from: TradeStatus, to: TradeStatus): boolean {
+function canTransition(from: TradeStatus, to: TradeStatus): boolean {
   return EDGES[from].includes(to);
 }
 
@@ -123,22 +123,6 @@ export function assertTransition(from: TradeStatus, to: TradeStatus): void {
 
   throw new TradeStateError(`Cannot move a trade from ${from} to ${to}`, 'p2p.invalid_transition', from, to);
 }
-
-/**
- * The resolution that a given terminal status must carry.
- *
- * `cancelled` is the one that needs a choice, and the choice is not cosmetic:
- * `refunded` posts `escrowRefund`, `voided` posts nothing at all. Getting it
- * wrong in the `voided` direction strands the seller's asset; getting it wrong
- * in the `refunded` direction pays the seller out of somebody else's escrow.
- */
-export function resolutionFor(status: TradeStatus, lockHappened: boolean): TradeResolution {
-  if (status === 'released') return 'released';
-  if (status === 'cancelled') return lockHappened ? 'refunded' : 'voided';
-  throw new TradeStateError(`${status} is not a terminal status`, 'p2p.invalid_transition', status, status);
-}
-
-// ── Deadlines ────────────────────────────────────────────────────────────────
 
 /**
  * Every live state's clock, in seconds. Each one is the answer to "if both
@@ -239,13 +223,6 @@ export function withDeadline(existing: Deadlines, status: TradeStatus, at: Date 
  * swept and stays loud, without a clock ruling on a disagreement.
  */
 export type TimeoutAction = 'settle_or_void' | 'refund' | 'open_dispute' | 'escalate_dispute';
-
-/**
- * The actions that move value. `escalate_dispute` is deliberately NOT among
- * them, and this set is asserted in the suite: a clock may unwind a stall, it
- * may never adjudicate a disagreement.
- */
-export const VALUE_MOVING_TIMEOUT_ACTIONS: ReadonlySet<TimeoutAction> = new Set<TimeoutAction>(['settle_or_void', 'refund']);
 
 export function timeoutActionFor(status: TradeStatus): TimeoutAction | null {
   switch (status) {

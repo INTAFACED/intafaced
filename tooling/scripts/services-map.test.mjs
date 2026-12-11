@@ -1,11 +1,7 @@
-/**
- * Tests for services-map.mjs: helper-built env fields must not be listed as required.
- * No network. Run: node --test tooling/scripts/services-map.test.mjs
- */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fieldsOf, helpersOf, render } from './services-map.mjs';
+import { fieldsOf, helpersOf, render, rustPurpose, rustRequiredEnv } from './services-map.mjs';
 
 const requiredNames = (src) => {
   const helpers = helpersOf(src);
@@ -52,8 +48,6 @@ const schema = base.merge(z.object({
   assert.deepEqual(requiredNames(src), ['A_THING']);
 });
 
-// The seven rows an independent run of each service's real schema, with an empty environment, showed
-// were over-reported before helpers were resolved. None of these names refuses boot when blank.
 const NOT_REQUIRED = {
   'svc-agents': ['AGENTS_UPSTREAM_HEADERS', 'AGENTS_UPSTREAM_MODELS'],
   'svc-blueprint': [
@@ -84,17 +78,16 @@ const NOT_REQUIRED = {
   ],
 };
 
-// Fields that do refuse boot when blank must stay listed.
 const STILL_REQUIRED = {
   'svc-edge': ['EDGE_BODY_LIMIT_BYTES', 'EDGE_RATE_LIMIT_MAX', 'EDGE_RATE_LIMIT_WINDOW_MS'],
   'svc-ledger': ['RECONCILE_CRON_MINUTES'],
   'svc-matching': ['MATCHING_SNAPSHOT_EVERY'],
-  'svc-agents': ['AGENTS_METERING_ENABLED'],
+  'svc-agents': ['AGENTS_FEE_ASSET_ID', 'AGENTS_METERING_ENABLED', 'AGENTS_USAGE_WINDOW_MINUTES', 'LEDGER_URL'],
   'svc-bank': ['LOAN_QUOTE_ASSET_ID', 'LOAN_SWEEP_BATCH_SIZE', 'TRANSFER_BATCH_SIZE'],
 };
 
 function envCell(table, service) {
-  const row = table.split('\n').find((l) => l.startsWith(`| \`${service}\` |`));
+  const row = table.split('\n').find((l) => l.startsWith(`| \`${service}\` |`) || l.startsWith(`| \`${service}\` (Rust, `));
   assert.ok(row, `${service} has a row`);
   return row.split(' | ').pop();
 }
@@ -118,4 +111,39 @@ test('SERVICES.md still lists the fields that refuse boot when blank', () => {
 test('the committed docs/SERVICES.md is the rendered one', () => {
   const committed = readFileSync(new URL('../../docs/SERVICES.md', import.meta.url), 'utf8');
   assert.equal(committed, render());
+});
+
+test("a Rust service's required env is each field env.rs refuses when unset, and its purpose is lib.rs's first sentence", () => {
+  const env = `
+    let a = field("A_SECRET", get("A_SECRET").map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32)));
+    let b = field("B_PORT", get("B_PORT").map_or(Ok(4020), |v| coerce_int(v)));
+    let c = get("C_NAME").unwrap_or("x");`;
+  assert.deepEqual(rustRequiredEnv(env), ['A_SECRET']);
+  const ints = `
+    let v = coerce_int(f.blank("D_POOL").unwrap_or("NaN"), Some((1, false)), Some(200));
+    o.blank_int("E_MINUTES", None, 1, None);
+    o.blank_int("F_MINUTES", Some(5), 1, None);`;
+  assert.deepEqual(rustRequiredEnv(ints), ['D_POOL', 'E_MINUTES']);
+  const listed = `
+    let ids = o.f.get("G_IDS").unwrap_or("").to_owned();
+    if parse(&ids).len() < 2 { o.issue("G_IDS", MESSAGE); }
+    let note = o.f.get("H_NOTE").unwrap_or("").to_owned();`;
+  assert.deepEqual(rustRequiredEnv(listed), ['G_IDS']);
+  const kit = `
+pub fn edge(f: &mut Fields<'_>) -> EdgeEnv {
+    let v = f.get("K_SECRET").map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
+}
+pub fn s2s(f: &mut Fields<'_>) -> S2sEnv {
+    let v = f.get("S_SECRET").map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
+}`;
+  assert.deepEqual(rustRequiredEnv(`${env}\n    let e = service_kit::env::edge(&mut f);`, kit), ['A_SECRET', 'K_SECRET']);
+  assert.equal(
+    rustPurpose('//! svc-x: the lot export over ledger reads. It posts nothing.\n//! More.\nuse a;'),
+    'The lot export over ledger reads.',
+  );
+  const real = render();
+  assert.match(
+    real,
+    /\| `svc-tax` \(Rust, `crates\/svc-tax`\) \| .+ \| 4020 \| compose network only \| `EDGE_PRINCIPAL_SECRET`, `INTERNAL_SERVICE_SECRET` \|/,
+  );
 });

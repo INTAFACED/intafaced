@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { StepReplyView } from '@/components/approval-workbench';
 import { ControlDesk } from '@/components/control-desk';
-import { REASON_MAX, REASON_MIN, UUID, validReason } from '@/lib/desk/approval-packet';
-import { readStepReply, type StepReply } from '@/lib/desk/approval-types';
+import { validReason } from '@/lib/desk/approval-packet';
+import { REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
+import { readStepReply, type StepReply } from '@/lib/approval-types';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { rowText } from '@/lib/ops-desk/actions-model';
 import type { Row } from '@/lib/ops-desk/types';
@@ -70,9 +71,11 @@ export function DepositAddressActions({ row, userId, onChanged }: { row: Row; us
   // The freeze the lift desk is for. It stays after the list is read again without it, so the desk keeps its reply (the
   // credit count) instead of vanishing with the freeze.
   const [lifting, setLifting] = useState<string | null>(freezeId);
-  useEffect(() => {
+  const [seenFreeze, setSeenFreeze] = useState(freezeId);
+  if (freezeId !== seenFreeze) {
+    setSeenFreeze(freezeId);
     if (freezeId !== null) setLifting(freezeId);
-  }, [freezeId]);
+  }
   const lock = useRef(false);
   if (customer === null || !UUID.test(customer) || networkId === null || address === null) {
     return (

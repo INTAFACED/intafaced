@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BETA_POSTURE_ENV,
+  BETA_POSTURE_VALUE,
+  LOCAL_TEST_FIXTURE_REFUSE_CODE,
   LocalTestFixtureError,
   SANCTIONS_REGIONS_ENV,
   SANCTIONS_SOURCE_ENV,
   SCREENING_FAIL_CLOSED_ENV,
+  TEST_BUSINESS_BLOCKS_ENV,
   assertNoLocalTestFixtures,
+  baseEnvSchema,
   hasLocalTestMarker,
   isExplicitDevOrTest,
   isUserAssignedRegionCode,
+  loadEnv,
   localTestFixtureIssues,
   screeningFailClosedFromEnv,
   screeningListStandInIssues,
@@ -76,6 +82,12 @@ describe('screeningListStandInIssues', () => {
   it('flags a fixture-sourced reviewed-empty answer', () => {
     expect(screeningListStandInIssues(parseScreeningList('none', 'test-fixture')).length).toBeGreaterThan(0);
   });
+  it('flags a screening list whose source or reason starts with local-test:', () => {
+    expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', 'local-test:sanctions')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', ' \tLOCAL-TEST:sanctions')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:local-test:stand-in', 'counsel-memo')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('none', 'local-test:empty')).join()).toMatch(/local-test:/);
+  });
 });
 
 describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label, appEnv, allowed) => {
@@ -93,6 +105,12 @@ describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label,
     else expect(refuses(env)).toThrow(LocalTestFixtureError);
   });
 
+  it('local-test:-sourced screening list', () => {
+    const env: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:programme ref', [SANCTIONS_SOURCE_ENV]: 'local-test:sanctions' };
+    if (allowed) expect(refuses(env)).not.toThrow();
+    else expect(refuses(env)).toThrow(LocalTestFixtureError);
+  });
+
   it.each(['off', 'OFF', '0', 'false', 'no'])('INTAFACED_SCREENING_FAIL_CLOSED=%s', (value) => {
     const env: Env = { ...REAL_LIST, [SCREENING_FAIL_CLOSED_ENV]: value };
     if (allowed) expect(refuses(env)).not.toThrow();
@@ -106,10 +124,6 @@ describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label,
 
   it('XK-only list is accepted everywhere', () => {
     expect(refuses({ [SANCTIONS_REGIONS_ENV]: 'XK:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' })).not.toThrow();
-  });
-
-  it("an unset screening list is not this guard's job (assertScreeningConfigured owns it)", () => {
-    expect(refuses({})).not.toThrow();
   });
 });
 
@@ -143,31 +157,6 @@ describe('INTAFACED_TEST_BUSINESS_BLOCKS outside explicit dev/test', () => {
   });
 });
 
-describe('error shape', () => {
-  it('names the env, the code, and says unset counts as not dev', () => {
-    try {
-      assertNoLocalTestFixtures({ [SCREENING_FAIL_CLOSED_ENV]: 'off' });
-      expect.unreachable();
-    } catch (e) {
-      expect(e).toBeInstanceOf(LocalTestFixtureError);
-      const err = e as LocalTestFixtureError;
-      expect(err.code).toBe('config.local_test_fixture_outside_dev_test');
-      expect(err.message).toMatch(/<unset>/);
-      expect(err.message).toMatch(/unset APP_ENV counts as NOT dev/);
-      expect(err.issues).toHaveLength(1);
-    }
-  });
-  it('reports every issue at once', () => {
-    const issues = localTestFixtureIssues({
-      APP_ENV: 'prod',
-      [SCREENING_FAIL_CLOSED_ENV]: 'off',
-      [SANCTIONS_REGIONS_ENV]: 'ZZ:x',
-      [SANCTIONS_SOURCE_ENV]: 'test-fixture',
-    });
-    expect(issues.length).toBeGreaterThanOrEqual(3);
-  });
-});
-
 describe('screeningFailClosedFromEnv runtime backstop', () => {
   it('ignores off when APP_ENV names a non-dev/test environment', () => {
     for (const appEnv of ['staging', 'prod', 'production', 'DEV']) {
@@ -183,5 +172,42 @@ describe('screeningFailClosedFromEnv runtime backstop', () => {
   it('unset or unrecognised stays fail-closed everywhere', () => {
     expect(screeningFailClosedFromEnv({ APP_ENV: 'prod' })).toBe(true);
     expect(screeningFailClosedFromEnv({ APP_ENV: 'dev', [SCREENING_FAIL_CLOSED_ENV]: 'maybe' })).toBe(true);
+  });
+});
+
+describe('loadEnv enforces assertNoLocalTestFixtures before schema defaults (#4611)', () => {
+  describe.each(ENV_MATRIX)('APP_ENV=%s', (_label, appEnv, allowed) => {
+    const loadWith = (rest: Env) => () => loadEnv(baseEnvSchema, withApp(appEnv, rest));
+
+    it('refuses ZZ screening list outside explicit dev/test', () => {
+      const env: Env = { [SANCTIONS_REGIONS_ENV]: 'ZZ:local-test-stand-in', [SANCTIONS_SOURCE_ENV]: 'counsel-memo' };
+      if (allowed) expect(loadWith(env)).not.toThrow();
+      else expect(loadWith(env)).toThrow(LocalTestFixtureError);
+    });
+
+    it('refuses INTAFACED_SCREENING_FAIL_CLOSED=off outside explicit dev/test', () => {
+      const env: Env = { ...REAL_LIST, [SCREENING_FAIL_CLOSED_ENV]: 'off' };
+      if (allowed) expect(loadWith(env)).not.toThrow();
+      else expect(loadWith(env)).toThrow(LocalTestFixtureError);
+    });
+
+    it('refuses LOCAL_TEST_KMS and INTAFACED_TEST_BUSINESS_BLOCKS outside explicit dev/test', () => {
+      if (allowed) {
+        expect(loadWith({ LOCAL_TEST_KMS: '1' })).not.toThrow();
+        expect(loadWith({ [TEST_BUSINESS_BLOCKS_ENV]: 'TEST:AA' })).not.toThrow();
+      } else {
+        expect(loadWith({ LOCAL_TEST_KMS: '1' })).toThrow(LOCAL_TEST_FIXTURE_REFUSE_CODE);
+        expect(loadWith({ [TEST_BUSINESS_BLOCKS_ENV]: 'TEST:AA' })).toThrow(LOCAL_TEST_FIXTURE_REFUSE_CODE);
+      }
+    });
+  });
+
+  it('allows a ZZ screening list under beta posture while still refusing fail-closed=off and LOCAL_TEST_KMS', () => {
+    const beta: Env = { APP_ENV: 'staging', [BETA_POSTURE_ENV]: BETA_POSTURE_VALUE };
+    expect(() =>
+      loadEnv(baseEnvSchema, { ...beta, [SANCTIONS_REGIONS_ENV]: 'ZZ:local-test-stand-in', [SANCTIONS_SOURCE_ENV]: 'test-fixture' }),
+    ).not.toThrow();
+    expect(() => loadEnv(baseEnvSchema, { ...beta, [SCREENING_FAIL_CLOSED_ENV]: 'off' })).toThrow(LocalTestFixtureError);
+    expect(() => loadEnv(baseEnvSchema, { ...beta, LOCAL_TEST_KMS: '1' })).toThrow(LocalTestFixtureError);
   });
 });

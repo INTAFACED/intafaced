@@ -7,12 +7,17 @@ import {
   type OpsAlertDetail,
   type OpsAlertResolveInput,
 } from '@intafaced/contracts/ops-reconciliation-alerts';
-import { treasuryHolder } from '@/lib/accounts/holds-server';
-import type { ExecuteFn } from '@/lib/desk/approval-steps';
-import { edgeCall, parseWith, type FounderCallContext, type FounderCallResult } from '@/lib/desk/founder-call';
-import { explainRefusal, type RefusalView } from '@/lib/desk/refusal-copy';
-import { treasuryTransport } from '@/lib/ledger/reconciliation-server';
-import { failureRefusal } from '@/lib/ops-desk/execute';
+import {
+  edgeCall,
+  type ExecuteFn,
+  explainRefusal,
+  failureRefusal,
+  type FounderCallContext,
+  type FounderCallResult,
+  parseWith,
+  type RefusalView,
+} from '@/lib/desk';
+import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 
 /**
  * The console's treasury hops for reconciliation alerts (OPS-reconciliation-04, J-ops-console-07 #9).
@@ -30,7 +35,7 @@ export function evidenceHash(alert: Pick<OpsAlert, 'evidence'>): string {
 
 /** Why this founder cannot resolve or accept alerts from this console, or null when they can. */
 export function alertWritesParked(ctx: FounderCallContext): RefusalView | null {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
   const holder = treasuryHolder(transport.token);
   if (holder === null)
@@ -52,15 +57,20 @@ export function alertWritesParked(ctx: FounderCallContext): RefusalView | null {
   return null;
 }
 
-async function treasuryOps<T>(procedure: string, input: unknown, parse: (raw: unknown) => T | null): Promise<FounderCallResult<T>> {
-  const transport = treasuryTransport();
-  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+async function treasuryOps<T>(
+  founderUserId: string,
+  procedure: string,
+  input: unknown,
+  parse: (raw: unknown) => T | null,
+): Promise<FounderCallResult<T>> {
+  const transport = treasuryWriteTransport(founderUserId);
+  if ('blocked' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
   return edgeCall(transport, 'ops', procedure, 'POST', input, parse, { timeoutMs: 20_000 });
 }
 
 /** Link corrective ledger transactions and resolve the alert as fixed. svc-ops checks each id exists in the ledger first. */
-export async function resolveAlert(input: OpsAlertResolveInput): Promise<FounderCallResult<OpsAlertDetail>> {
-  return treasuryOps('alerts.resolve', input, parseWith(opsAlertDetailSchema));
+export async function resolveAlert(ctx: FounderCallContext, input: OpsAlertResolveInput): Promise<FounderCallResult<OpsAlertDetail>> {
+  return treasuryOps(ctx.session.userId, 'alerts.resolve', input, parseWith(opsAlertDetailSchema));
 }
 
 /** Run an approved acceptance on the treasury transport; svc-ops spends the approval once and freezes the evidence. */
@@ -71,6 +81,7 @@ export function acceptExecute(ctx: FounderCallContext): ExecuteFn {
     const parked = alertWritesParked(ctx);
     if (parked) return { ok: false, refusal: parked };
     const result = await treasuryOps(
+      ctx.session.userId,
       'alerts.accept',
       {
         alertId: request.alertId,

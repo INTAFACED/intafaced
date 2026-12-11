@@ -23,7 +23,7 @@ import { insuranceFund, merchantClearing, merchantProceeds, railBoundary, userAv
  * ║ No EXISTING recipe is modified by this change.                            ║
  * ╚═══════════════════════════════════════════════════════════════════════════╝
  *
- * ── WHY THIS FILE HAD TO EXIST BEFORE ANY CARD RAIL DOES ────────────────────
+ * ── WHY THIS FILE HAD TO EXIST BEFORE ANY CARD RAIL DOES
  *
  * `docs/adr/2026-08-04-pay-rails-and-psp-socket.md` (Accepted): *"There is no
  * chargeback recipe and no `disputes` table. A card rail's most characteristic
@@ -35,7 +35,7 @@ import { insuranceFund, merchantClearing, merchantProceeds, railBoundary, userAv
  * Its done bar for `pay.rails`, clause 3: *"A chargeback recipe exists in
  * `packages/ledger-client` before any rail can report a dispute."*
  *
- * ── A CHARGEBACK IS NOT A REFUND, AND THE DIFFERENCE IS THE WHOLE DESIGN ────
+ * ── A CHARGEBACK IS NOT A REFUND, AND THE DIFFERENCE IS THE WHOLE DESIGN
  *
  * `paymentRefund` already moves value from a merchant back out through the rail.
  * The postings look similar. Three facts make them different recipes rather than
@@ -61,7 +61,7 @@ import { insuranceFund, merchantClearing, merchantProceeds, railBoundary, userAv
  *     second removal of real money. `RailEvent.disputeId` is separate from
  *     `railRef` for exactly this reason, and these keys follow it.
  *
- * ── THE SEQUENCE ────────────────────────────────────────────────────────────
+ * ── THE SEQUENCE
  *
  *   chargebackOpen               merchant (clearing and/or balance) → rail
  *   chargebackShortfall          insurance fund                     → rail
@@ -73,7 +73,7 @@ import { insuranceFund, merchantClearing, merchantProceeds, railBoundary, userAv
  * terminal statuses record which way the argument went, and an argument is not a
  * movement. A recipe for "we lost" would double-debit the merchant.
  *
- * ── THE HONEST LIMIT OF A RECIPE, STATED ONCE ───────────────────────────────
+ * ── THE HONEST LIMIT OF A RECIPE, STATED ONCE
  *
  * A recipe is a pure function with no reading of the world. It cannot check that
  * `chargebackOpen` + `chargebackShortfall` sum to what the bank actually took,
@@ -101,8 +101,6 @@ function requirePositive(name: string, value: Amount): void {
 function requireNonNegative(name: string, value: Amount): void {
   if (value < 0n) throw new InvalidEntryError(`${name} cannot be negative`);
 }
-
-// ── 1 · WHO IS DEBITED ───────────────────────────────────────────────────────
 
 export interface ChargebackInput {
   /**
@@ -177,7 +175,7 @@ function chargebackTotal(input: ChargebackInput, label: string): Amount {
  * THE CHARGEBACK LANDS. The payer's bank has taken the money; the book records
  * that it has gone, and whose it was.
  *
- * ── WHY THE SPLIT IS THE CALLER'S AND NOT THE RECIPE'S ──────────────────────
+ * ── WHY THE SPLIT IS THE CALLER'S AND NOT THE RECIPE'S
  *
  * The obvious API is one `amount` and a `source: 'clearing' | 'settled'`, which
  * is what `paymentRefund` takes. It is wrong here. A refund is sized by the
@@ -193,7 +191,7 @@ function chargebackTotal(input: ChargebackInput, label: string): Amount {
  * balances it can actually read. A wrong split does not half-settle: the ledger
  * refuses the whole transaction.
  *
- * ── WHAT `amount` IS, AND WHY THERE ISN'T ONE ───────────────────────────────
+ * ── WHAT `amount` IS, AND WHY THERE ISN'T ONE
  *
  * There is deliberately no `amount` field. The total is the sum of the legs, so
  * there is no way to pass a total that disagrees with the parts — the class of
@@ -229,8 +227,6 @@ export function chargebackOpen(input: ChargebackInput): PostRequest {
   };
 }
 
-// ── 2 · WHERE THE LOSS SITS ──────────────────────────────────────────────────
-
 export interface ChargebackShortfallInput {
   disputeId: string;
   paymentId: string;
@@ -245,7 +241,7 @@ export interface ChargebackShortfallInput {
  * THE LOSS, NAMED — the part of a chargeback the merchant's balance could not
  * cover, taken from the insurance fund.
  *
- * ── AND WHEN THE FUND IS EMPTY THIS FAILS. THAT IS THE POINT. ───────────────
+ * ── AND WHEN THE FUND IS EMPTY THIS FAILS. THAT IS THE POINT.
  *
  * `loanBadDebt` is the model and the precedent is exact: *"A platform that
  * cannot name where a loss came from should not be able to absorb it silently;
@@ -258,7 +254,7 @@ export interface ChargebackShortfallInput {
  * on the money path, at the moment the platform's actual exposure exceeds the
  * backstop it has funded. There is no branch here that makes it succeed.
  *
- * ── WHY NOT JUST LET THE RAIL BOUNDARY GO NEGATIVE ──────────────────────────
+ * ── WHY NOT JUST LET THE RAIL BOUNDARY GO NEGATIVE
  *
  * It already can — `treasury` accounts are the one owner type allowed to run
  * negative, and a negative rail boundary is exactly the platform's obligation to
@@ -272,7 +268,7 @@ export interface ChargebackShortfallInput {
  * account, and a posting an operator can query — and if there is nothing behind
  * the name, the platform finds out on the day rather than at the next audit.
  *
- * ── WHY THE INSURANCE FUND AND NOT HOUSE FEE REVENUE ────────────────────────
+ * ── WHY THE INSURANCE FUND AND NOT HOUSE FEE REVENUE
  *
  * `houseFees('pay')` is revenue, and revenue is not a backstop: draining it to
  * cover a chargeback makes a loss look like a bad month for the fee line, which
@@ -301,8 +297,6 @@ export function chargebackShortfall(input: ChargebackShortfallInput): PostReques
     entries: [credit(insuranceFund(input.assetId), input.amount), debit(railBoundary(input.rail, input.assetId), input.amount)],
   };
 }
-
-// ── 4 · HOW THE MONEY COMES BACK ─────────────────────────────────────────────
 
 /**
  * WE WON THE REPRESENTMENT. The value returns from the rail to the pots it was

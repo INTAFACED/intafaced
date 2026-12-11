@@ -1,26 +1,29 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { Button, ReviewDialog as Dialog } from '@intafaced/ui';
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
-import { requestPasskeyAssertion } from '../../../session/webauthn';
-import { useSession } from '../../../session/session';
-import { Field } from '../../ui-kit';
+import { useLifetime } from '../../../../shared/lifetime';
+import { requestPasskeyAssertion, useSession } from '../../../session';
+import { Field } from '../../volt/parts';
 import { useNow } from '../hooks';
 import type { MoneyKind } from './money-step';
 import { mintPayStepUp, payStepUp, type FactorProof } from './step-up-store';
 import { stepUpCopy } from './step-up-copy';
 import { stepUpRefusalText } from './step-up-words';
 
-/**
- * Where the "Confirm it's you" question is asked. The portal mounts one host; it tells the store who is signed in to
- * which business (a different person or business drops any confirmation held) and draws the question when a refund
- * or a payout action asks for one (`payStepUp.ensure`). See `step-up-store.ts` for what is held and for how long.
- */
 export function StepUpHost({ userId, merchantId }: { userId: string | null; merchantId: string | null }) {
-  useEffect(() => {
-    payStepUp.bind({ userId, merchantId });
-    return () => payStepUp.unbind();
-  }, [userId, merchantId]);
-  const { ask } = useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);
+  const listen = useCallback(
+    (listener: () => void) => {
+      payStepUp.bind({ userId, merchantId });
+      const stop = payStepUp.subscribe(listener);
+      return () => {
+        stop();
+        payStepUp.unbind();
+      };
+    },
+    [userId, merchantId],
+  );
+  const { ask } = useSyncExternalStore(listen, payStepUp.getSnapshot, payStepUp.getSnapshot);
   if (!ask || !merchantId) return null;
   return <ConfirmItsYou key={ask.id} kind={ask.kind} expired={ask.expired} merchantId={merchantId} />;
 }
@@ -32,15 +35,13 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'code' | 'passkey' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One controller per mount (a development double-mount makes a fresh one), aborted when the question goes away.
   const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
-  const signal = () => alive.current?.signal;
-  const gone = () => alive.current?.signal.aborted ?? true;
+  const onScreen = useLifetime(() => alive.current?.abort());
+  const signal = () => {
+    if (onScreen.current && (!alive.current || alive.current.signal.aborted)) alive.current = new AbortController();
+    return alive.current?.signal;
+  };
+  const gone = () => !onScreen.current || (alive.current?.signal.aborted ?? true);
 
   async function confirm(proof: FactorProof, how: 'code' | 'passkey') {
     setBusy(how);
@@ -52,7 +53,6 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
       setProblem(stepUpRefusalText(result));
       return;
     }
-    // Held in memory by the store; the reply is not kept anywhere else.
     if (!payStepUp.remember(kind, result.data)) {
       setProblem(t('suFailed'));
       return;
@@ -90,18 +90,18 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
         if (!busy) payStepUp.declined();
       }}
     >
-      <div data-testid="form-stack" className="form-stack pp-stepup">
-        <p className="muted">{kind === 'refund' ? t('suWhyRefund') : t('suWhyPayout')}</p>
+      <div data-testid="form-stack" className="lt-stack">
+        <p className="lt-hint">{kind === 'refund' ? t('suWhyRefund') : t('suWhyPayout')}</p>
         {expired && (
-          <p className="pp-callout" role="status">
+          <p className="lt-held" role="status">
             {t('suExpired')}
           </p>
         )}
-        <Button variant="secondary" disabled={busy !== null} onClick={() => void withPasskey()}>
+        <Button tone="secondary" disabled={busy !== null} onClick={() => void withPasskey()}>
           {busy === 'passkey' ? t('suPasskeyWaiting') : t('suPasskey')}
         </Button>
-        <p className="muted pp-note">{t('suOr')}</p>
-        <form data-testid="form-stack" className="form-stack" onSubmit={withCode} noValidate>
+        <p className="lt-hint">{t('suOr')}</p>
+        <form data-testid="form-stack" className="lt-stack" onSubmit={withCode} noValidate>
           <Field
             label={t('suCode')}
             name="stepup-code"
@@ -112,16 +112,16 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
             disabled={busy !== null}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
           />
-          <Button type="submit" variant="primary" disabled={busy !== null || code.length !== 6}>
+          <Button type="submit" tone="primary" disabled={busy !== null || code.length !== 6}>
             {busy === 'code' ? t('suChecking') : t('suConfirm')}
           </Button>
         </form>
         {problem && (
-          <p className="pp-callout pp-callout--warn" role="alert">
+          <p className="lt-refusal" data-refusal="refused" role="alert">
             {problem}
           </p>
         )}
-        <Button variant="ghost" disabled={busy !== null} onClick={() => payStepUp.declined()}>
+        <Button tone="quiet" disabled={busy !== null} onClick={() => payStepUp.declined()}>
           {t('suCancel')}
         </Button>
       </div>
@@ -129,7 +129,6 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
   );
 }
 
-/** "Confirmed for the next N minutes." while a confirmation for this kind is held, and nothing otherwise. */
 export function StepUpNote({ kind }: { kind: MoneyKind }) {
   const { t } = stepUpCopy.useCopy();
   useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);
@@ -137,7 +136,7 @@ export function StepUpNote({ kind }: { kind: MoneyKind }) {
   const minutes = payStepUp.minutesLeft(kind);
   if (minutes === null) return null;
   return (
-    <p className="muted pp-note" role="status">
+    <p className="lt-hint" role="status">
       {minutes === 1 ? t('suNoteOne') : t('suNoteMany', { n: minutes })}
     </p>
   );

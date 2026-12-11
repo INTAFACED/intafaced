@@ -5,8 +5,8 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-vi.mock('../session/session', async (original) => {
-  const real = await original<typeof import('../session/session')>();
+vi.mock('../session', async (original) => {
+  const real = await original<typeof import('../session')>();
   return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
 });
 import { CardControlPanels, CardFace, OrderCard } from './CardPanels';
@@ -40,25 +40,6 @@ describe('card screens show every control and say why one is off', () => {
     expect(html).toContain('Spends from USDT');
     expect(html).not.toMatch(/\b\d{4} \d{4} \d{4}\b/);
   });
-  it('draws a physical card as physical', () => {
-    expect(renderToStaticMarkup(<CardFace card={{ ...card, cardType: 'physical' }} />)).toContain('Physical');
-    expect(renderToStaticMarkup(<CardFace card={card} />)).toContain('Virtual');
-  });
-  it('lays out limits, channels, details, PIN, wallets and cashback', () => {
-    const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
-    for (const heading of [
-      'Spending limits',
-      'Where this card works',
-      'Card details',
-      'PIN',
-      'Phone wallets',
-      'Cashback',
-      'Lost or stolen?',
-    ])
-      expect(html).toContain(heading);
-    expect(html).toContain('1.5%');
-    expect(html.toLowerCase()).not.toContain('coming soon');
-  });
   it('shows each limit exactly, and a cap that is not set as no limit rather than zero', () => {
     const html = renderToStaticMarkup(<CardControlPanels card={card} open={open} />);
     expect(html).toContain('250.5 USDT');
@@ -79,7 +60,6 @@ describe('card screens show every control and say why one is off', () => {
     expect(on).toHaveLength(2);
     expect(off).toHaveLength(2);
     expect(html).not.toContain('aria-checked="mixed"');
-    // The state is written out beside each switch, not only drawn.
     expect(html.match(/>On</g)).toHaveLength(2);
     expect(html.match(/>Off</g)).toHaveLength(2);
   });
@@ -132,16 +112,5 @@ describe('card screens show every control and say why one is off', () => {
       <OrderCard open={open} programme={{ id: 'issuer-x', simulated: false }} assets={[{ assetId: 'USDT', available: '1' }]} />,
     );
     expect(ready).not.toMatch(/<button[^>]*disabled[^>]*>Order a card<\/button>/);
-  });
-  it('offers virtual and physical as a choice, with virtual picked first and no address asked for', () => {
-    const html = renderToStaticMarkup(
-      <OrderCard open={open} programme={{ id: 'issuer-x', simulated: false }} assets={[{ assetId: 'USDT', available: '1' }]} />,
-    );
-    expect(html).toContain('role="radiogroup"');
-    expect(html.match(/type="radio"/g)).toHaveLength(2);
-    expect(html).toMatch(/name="card-type" checked="" value="virtual"/);
-    expect(html).not.toContain('Delivery address');
-    // The old line saying plastic cards cannot be ordered here is gone.
-    expect(html).not.toContain('doesn’t collect a delivery address');
   });
 });

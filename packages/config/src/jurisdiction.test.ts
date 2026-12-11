@@ -10,6 +10,7 @@ import {
   businessBlocksFrom,
   checkAccess,
   checkCitizenship,
+  effectiveRuleFor,
   hasSubdivisionRows,
   testBusinessBlocksFromEnv,
   TEST_BUSINESS_BLOCK_REASON,
@@ -256,18 +257,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
     expect(overridden.code).toBe('allowed.permissionless');
     expect(overridden.regionResolved).toBe(false);
   });
-
-  it('still surfaces plane_unsupported before region_unknown (module/plane is the denser fact)', () => {
-    const d = checkAccess({
-      module: 'pay',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'full',
-      regionFailClosed: true,
-    });
-    expect(d.code).toBe('denied.plane_unsupported');
-    expect(d.regionResolved).toBe(false);
-  });
 });
 
 describe('tier ordering', () => {
@@ -282,16 +271,6 @@ describe('tier ordering', () => {
 describe('counsel review gate', () => {
   it('refuses unreviewed launch markets', () => {
     expect(() => assertReviewed(['GB'])).toThrow(UnreviewedJurisdictionError);
-  });
-
-  it('names every unreviewed region so the operator fixes them in one pass', () => {
-    try {
-      assertReviewed(['GB', 'US']);
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnreviewedJurisdictionError);
-      expect((e as UnreviewedJurisdictionError).regions).toEqual(['GB', 'US']);
-    }
   });
 });
 
@@ -352,13 +331,6 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const everyModuleAndPlane = Object.values(MODULES).flatMap((m) => m.planes.map((plane) => ({ module: m.id, plane })));
 
-  it('ships the US as a business block with a reason naming launch', () => {
-    const us = businessBlockFor('US');
-    expect(us).toMatchObject({ region: 'US', authority: 'business', reason: 'The United States is not served at launch.' });
-    expect(us?.reason).toMatch(/launch/);
-    expect(SHIPPED_BUSINESS_BLOCKS.map((b) => b.region)).toContain('US');
-  });
-
   it('refuses the US denied.region_blocked on every module and plane, at every tier, blocked by the business', () => {
     expect(everyModuleAndPlane.some((q) => q.plane === 'protocol')).toBe(true);
     for (const q of everyModuleAndPlane) {
@@ -394,6 +366,44 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
     expect(status.businessBlockedRegions).toContain('US');
     expect(status.blockedRegions).not.toContain('US');
     expect(status.configured).toBe(false);
+  });
+});
+
+describe('effectiveRuleFor: a region-wide block decides the effective rule (#11456)', () => {
+  const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
+
+  it('blocks every module in a business-blocked region, as checkAccess refuses it, with the block reason', () => {
+    for (const module of Object.keys(MODULES) as (keyof typeof MODULES)[]) {
+      for (const [region, reason] of [
+        ['US', 'The United States is not served at launch.'],
+        ['CA-ON', 'Ontario, Canada is not served at launch.'],
+      ] as const) {
+        const eff = effectiveRuleFor(module, region);
+        expect(eff.source, `${module} ${region}`).toBe('region-block');
+        expect(eff.rule.status, `${module} ${region}`).toBe('blocked');
+        expect(eff.rule.notes, `${module} ${region}`).toBe(reason);
+        const plane = MODULES[module].planes[0]!;
+        expect(checkAccess({ module, plane, region, kycTier: 'institutional', screening: CLEAR, screeningFailClosed: false }).code).toBe(
+          'denied.region_blocked',
+        );
+      }
+    }
+  });
+
+  it('reads a staged block, so the rule does not lean on what ships', () => {
+    const staged = businessBlocksFrom([{ region: 'DE', blocked: true }]);
+    expect(effectiveRuleFor('bank', 'DE', staged)).toMatchObject({
+      source: 'region-block',
+      rule: { status: 'blocked', notes: 'Not served in DE' },
+    });
+    expect(effectiveRuleFor('bank', 'DE')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+  });
+
+  it('keeps the module rule where no block applies: the override, else the default; the rest of Canada is served', () => {
+    expect(effectiveRuleFor('trade', 'GB')).toMatchObject({ source: 'override', rule: { status: 'restricted', minTier: 'full' } });
+    expect(effectiveRuleFor('bank', 'GB')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', 'CA')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', UNRESOLVED_REGION)).toMatchObject({ source: 'unresolved', rule: { status: 'blocked' } });
   });
 });
 

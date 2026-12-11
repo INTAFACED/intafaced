@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -9,13 +8,12 @@ vi.mock('../../shared/preferences', async (original) => {
 vi.stubGlobal('location', new URL('https://app.example.com/launch'));
 vi.stubGlobal('history', { state: null, replaceState: () => undefined, pushState: () => undefined });
 
-// The sign-in link reads the address through a browser store; on the server it is the stubbed /launch.
 vi.mock('../../app/location', async (original) => {
   const real = await original<typeof import('../../app/location')>();
   return { ...real, useReturnLocation: () => '/launch', currentReturnLocation: () => '/launch' };
 });
 
-const state = { userId: null as string | null, restoring: false, restoreFailed: false };
+const state = { userId: null as string | null, restoreFailed: false };
 vi.mock('../session/session', () => ({
   useSession: () => ({ ...state, retryRestore: () => undefined, api: {} }),
   useApi: () => ({}),
@@ -31,7 +29,7 @@ const PRIVATE: [LaunchTab, string][] = [
 ];
 
 describe('signed-out /launch (J-more-catalogue-01 #6, J-more-catalogue-11)', () => {
-  beforeEach(() => Object.assign(state, { userId: null, restoring: false, restoreFailed: false }));
+  beforeEach(() => Object.assign(state, { userId: null, restoreFailed: false }));
 
   it('shows the shared sign-in panel above the public catalogue', () => {
     const html = page('Catalogue');
@@ -52,11 +50,8 @@ describe('signed-out /launch (J-more-catalogue-01 #6, J-more-catalogue-11)', () 
     expect(page('Requirements')).not.toContain('Sign in to continue');
   });
 
-  it('never says "signed out" before the boot refresh answers, or when it could not', () => {
-    state.restoring = true;
-    for (const [tab] of PRIVATE) expect(page(tab), tab).toContain('role="status"');
-    expect(page('Catalogue')).not.toContain('Sign in to continue');
-    Object.assign(state, { restoring: false, restoreFailed: true });
+  it('never says "signed out" when the boot refresh could not answer', () => {
+    state.restoreFailed = true;
     for (const [tab] of PRIVATE) {
       const html = page(tab);
       expect(html, tab).toContain('We could not check your sign-in');

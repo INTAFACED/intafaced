@@ -9,23 +9,31 @@ vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// A review dialog is closed until it is clicked, and there is no browser here. Draw the review body in place so the
-// test sees what the merchant would see inside the dialog. `PortalReview` is the real one: it supplies the exact scope.
 vi.mock('../components', async (original) => {
   const real = await original<typeof import('../components')>();
-  return { ...real, ReviewedAction: ({ review }: { review?: ReactNode }) => <div data-review>{review}</div> };
+  return {
+    ...real,
+    ReviewedAction: ({ review }: { review?: ReactNode }) => <div data-review>{review}</div>,
+    useReviewedAction: () => ({
+      opened: true,
+      busy: false,
+      result: null,
+      unknown: false,
+      open: () => {},
+      close: () => {},
+      confirm: async () => {},
+    }),
+  };
 });
 
 import { ApprovalDecision, CancelRequest } from './money/Approvals';
 import { DisputeDetailView } from './payments/Disputes';
 import { Money } from './components';
-import { ExactMoneyContext } from './presentation';
 import { ExactMoneyScope } from './ui/ExactMoneyScope';
 import { PortalReview } from './ui/PortalReview';
 import type { PortalApi } from './api';
 import type { Approval, DisputeDetail } from './schemas';
 
-// TEST DATA: the amount has six decimals so a compact "12.35" can be told from the exact "12.345678".
 const AMOUNT = '12.345678';
 const approval: Approval = {
   approvalId: 'cc000001-0000-4000-8000-000000000001',
@@ -40,6 +48,9 @@ const approval: Approval = {
   createdAt: '2026-10-15T09:00:00.000Z',
   decidedAt: null,
   expiresAt: '2099-10-16T09:00:00.000Z',
+  railId: 'crypto-native',
+  destinationKind: 'crypto',
+  destinationMasked: '0x7a3f…4421',
 };
 const portal = {} as PortalApi;
 const noop = () => undefined;
@@ -72,13 +83,15 @@ describe('money in a review is exact, wherever it was opened from', () => {
       responseDueAt: null,
       ledgerWire: 'refused',
       ledgerRefuseCode: 'pay.chargeback_wire_absent',
+      responseDueSource: null,
+      openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
       canRespond: true,
       evidence: [],
       responses: [],
       payment: null,
-    } as unknown as DisputeDetail;
+    } as DisputeDetail;
     const out = renderToString(<DisputeDetailView portal={portal} dispute={{ status: 'ready', data: dispute }} reload={noop} />);
-    expect(out).toContain(AMOUNT);
+    expect(out.replace(/title="[^"]*"/g, '')).toContain(AMOUNT);
   });
   it('wraps any review body in the exact scope', () => {
     const out = renderToString(
@@ -94,21 +107,6 @@ describe('money in a review is exact, wherever it was opened from', () => {
 });
 
 describe('money in a list stays compact', () => {
-  it('shows 12.35 in a list row, with no way to expand it outside a detail page', () => {
-    const out = renderToString(<Money value={AMOUNT} asset="USDT" />);
-    expect(out).toContain('12.35');
-    expect(out).not.toContain(AMOUNT);
-    expect(out).not.toContain('Show exact');
-  });
-  it('keeps a "Show exact" control in a detail page, compact by default', () => {
-    const out = renderToString(
-      <ExactMoneyContext.Provider value>
-        <Money value={AMOUNT} asset="USDT" />
-      </ExactMoneyContext.Provider>,
-    );
-    expect(out).toContain('12.35');
-    expect(out).toContain('Show exact');
-  });
   it('shows exact inside a review even where the page is a list', () => {
     const out = renderToString(
       <ExactMoneyScope>

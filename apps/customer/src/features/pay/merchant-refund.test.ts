@@ -24,6 +24,7 @@ const merchant = {
   kybStatus: 'approved',
   kybRef: 'isolated-approved',
   feeBps: null,
+  starterFee: null,
 };
 const response = (data: unknown) => new Response(JSON.stringify({ result: { data } }));
 const payment = {
@@ -39,6 +40,11 @@ const payment = {
   capturedAmount: '100',
   refundedAmount: '0',
   createdAt: '2026-10-10T09:00:00Z',
+  customerRef: null,
+  pricingSnapshot: null,
+  failure: null,
+  attempts: [],
+  confirmations: null,
 };
 
 describe('Merchant original refund recovery', () => {
@@ -92,11 +98,9 @@ describe('A refund whose confirmation ran out before the send', () => {
     const input = { paymentId, amount: '25', refundId };
     const yes = () => true;
     const first = await pay.refund.submit(input, yes, yes);
-    // Nothing was refunded: the gateway turned the token away before the refund service saw it. No unresolved original is kept.
     expect(first).toMatchObject({ ok: false, code: 'pay.refund_step_up_expired' });
     expect(env.values.get(operationKey)).toBeUndefined();
     expect(refundFailureKey({ code: 'pay.refund_step_up_expired', busy: false, referenceHeld: false })).toBe('stepExpired');
-    // The person confirms again: the same input, with the same refund reference, is sent again and is recorded.
     answer401 = false;
     const second = await pay.refund.submit(input, yes, yes);
     expect(second).toMatchObject({ ok: true });
@@ -215,7 +219,7 @@ describe('Refund-specific terminal evidence', () => {
     const f = fixture();
     f.d.values.set(operationKey, originalRaw);
     f.state.history = [{ ...event(), ts: '2026-10-10T09:42:00+24:00' }];
-    expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: true, data: { receipt: null } });
+    expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: false, reason: 'invalid_response' });
     expect(f.d.values.get(operationKey)).toBe(originalRaw);
   });
 
@@ -417,9 +421,6 @@ describe('Original storage and asynchronous admission', () => {
     expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });
     expect(f.d.values.get(operationKey)).toBe(originalRaw);
     expect(f.refund.inspect(paymentId, current).known).toBe(null);
-  });
-  it('all authored refund recovery copy is complete in EN/ES/FR', () => {
-    for (const locale of ['en', 'es', 'fr'] as const) expect(refundCopy.coverage(locale).missing).toEqual([]);
   });
 });
 

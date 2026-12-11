@@ -19,10 +19,10 @@
 import { CCXT_CAPABILITY_MATRIX, type CcxtCapabilityRow } from '../ccxt-capability-matrix.js';
 import { FUTURES_RESTING_UNSUPPORTED } from './conditional-orders/resting.js';
 
-export const FUTURES_ORDER_TYPE_UNSUPPORTED = 'trade.order_type_unsupported';
+const FUTURES_ORDER_TYPE_UNSUPPORTED = 'trade.order_type_unsupported';
 
-export const FUTURES_ORDER_TYPES = ['market', 'limit', 'post_only', 'scaled', 'twap'] as const;
-export const FUTURES_TIME_IN_FORCE = ['GTC', 'IOC', 'FOK', 'GTD'] as const;
+const FUTURES_ORDER_TYPES = ['market', 'limit', 'post_only', 'scaled', 'twap'] as const;
+const FUTURES_TIME_IN_FORCE = ['GTC', 'IOC', 'FOK', 'GTD'] as const;
 export const FUTURES_TICKET_FLAGS = ['reduceOnly', 'postOnly'] as const;
 
 export type FuturesOrderTypeId = (typeof FUTURES_ORDER_TYPES)[number];

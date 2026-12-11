@@ -5,9 +5,6 @@
  * Every refusal branch is here, and the invariant: no write cancels an order, touches an open venue order or reaches the
  * ledger (nothing on this path imports a ledger write).
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -117,6 +114,9 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
       builder: BUILDER,
+      // The owner's market price protection is blank: these tests place limit orders only.
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => now,
       listings: new StoreVenueRoutingGate(store),
     });
@@ -371,7 +371,7 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       { clientOrderKey: 7 },
     ];
     for (const over of malformed) {
-      const intent = { ...order(), ...over } as unknown as PlaceUserOrderIntent;
+      const intent = { ...order(), ...over } as PlaceUserOrderIntent;
       for (const call of [door.preview(customer, owner, intent), door.prepare(customer, { owner, signer, intent })]) {
         const err = await call.then(
           () => null,
@@ -647,21 +647,25 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     await place(order({ price: a('1700'), amount: a('3') }));
     const before = await openOrders();
     const balancesBefore = (await sim.balances(account)).value;
-    await route('close_only', '1');
-    await route('stop', '2');
-    await limit('2', '4000');
-    await route('show', '3');
-    await delist('2026-12-01T00:00:00.000Z', '4');
+    // Every write runs with the process's outside calls recorded: none may reach the ledger (or any other service).
+    const realFetch = globalThis.fetch;
+    const called: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      called.push(String(url));
+      throw new Error('a venue market write must not call another service');
+    }) as typeof fetch;
+    try {
+      await route('close_only', '1');
+      await route('stop', '2');
+      await limit('2', '4000');
+      await route('show', '3');
+      await delist('2026-12-01T00:00:00.000Z', '4');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(called).toEqual([]);
     expect(await openOrders()).toEqual(before);
     expect((await sim.balances(account)).value).toEqual(balancesBefore);
-
-    const here = dirname(fileURLToPath(import.meta.url));
-    for (const file of ['admin/venue-markets.ts', 'venue/venue-listing.ts', 'venue/venue-listing-store.ts']) {
-      const src = readFileSync(join(here, '..', file), 'utf8');
-      const imports = [...src.matchAll(/from '(@intafaced\/ledger-client[^']*)'/g)].map((m) => m[1]);
-      expect(imports.every((i) => i === '@intafaced/ledger-client/money')).toBe(true);
-      expect(src).not.toMatch(/recipes|ledger\.post|cancelOrder/);
-    }
   });
 
   it('a LOCAL TEST seed that fails never breaks the door connect or a cancel; it is retried until it lands, once per process', async () => {
@@ -694,6 +698,9 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
       builder: BUILDER,
+      // The owner's market price protection is blank: these tests place limit orders only.
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
       now: () => now,
       listings: new StoreVenueRoutingGate(store),
     });
@@ -799,6 +806,43 @@ describe('the LOCAL TEST listing seed', () => {
     expect(await store.latestListing(VENUE, 'ETH-USDC')).toBeNull();
   });
 
+  it('delists a market it seeded once it leaves the seed, and never one an operator listed or changed (#11105)', async () => {
+    const store = new MemoryVenueListingStore();
+    expect(await seedTestListings(store, sim(), ['BTC-USDC', 'BTC-PERP'], 'dev', at)).toEqual(['BTC-USDC', 'BTC-PERP']);
+    // An operator's own listing of a market the seed never named stays as it is.
+    await store.appendListing({
+      venueId: VENUE,
+      symbol: 'ETH-USDC',
+      version: 1,
+      change: 'listing',
+      opensAt: at,
+      delistsAt: null,
+      routing: 'show',
+      approvalId: 'approval-eth',
+      proposerId: 'operator-a',
+      approverId: 'operator-b',
+      executorId: 'operator-a',
+      reason: 'listed by two operators',
+      recordedAt: at,
+    });
+    const later = new Date('2026-11-27T12:00:00.000Z');
+    // The next start's seed no longer names BTC-USDC: the stack's own listing of it is delisted now, by the two stack ids.
+    expect(await seedTestListings(store, sim(), ['BTC-PERP'], 'dev', later)).toEqual([]);
+    const btc = await store.latestListing(VENUE, 'BTC-USDC');
+    expect(btc && [btc.version, btc.change, btc.delistsAt?.toISOString(), btc.proposerId, btc.approverId]).toEqual([
+      2,
+      'delisting',
+      later.toISOString(),
+      LOCAL_TEST_SEED_OPERATOR,
+      LOCAL_TEST_SEED_APPROVER,
+    ]);
+    expect((await store.latestListing(VENUE, 'BTC-PERP'))?.version).toBe(1);
+    expect((await store.latestListing(VENUE, 'ETH-USDC'))?.version).toBe(1);
+    // Once is enough: a restart with the same seed writes nothing more.
+    await seedTestListings(store, sim(), ['BTC-PERP'], 'dev', new Date('2026-11-28T12:00:00.000Z'));
+    expect((await store.latestListing(VENUE, 'BTC-USDC'))?.version).toBe(2);
+  });
+
   it('is refused outside APP_ENV dev or test and on a venue that is not a TEST venue; blank lists nothing', async () => {
     for (const appEnv of [undefined, '', 'prod', 'staging', ' dev']) {
       expect(() => assertTestListingsAllowed(['BTC-USDC'], appEnv)).toThrow(/LOCAL TEST seed/);
@@ -811,5 +855,9 @@ describe('the LOCAL TEST listing seed', () => {
     expect(parseTestListings('')).toEqual([]);
     expect(() => parseTestListings('btc usdc')).toThrow(/comma list/);
     expect(() => parseTestListings('BTC-USDC,,')).toThrow(/comma list/);
+    // A HIP-3 market keeps its DEX, lower case before a colon; any other colon or case is refused.
+    expect(parseTestListings('BTC-PERP,xyz:TSLA-PERP')).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
+    for (const bad of ['XYZ:TSLA-PERP', 'xyz:', 'xyz:tsla-perp', 'a:b:C-PERP'])
+      expect(() => parseTestListings(bad), bad).toThrow(/comma list/);
   });
 });

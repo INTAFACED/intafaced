@@ -1,22 +1,24 @@
+// volt-room: /pay/approvals
+// volt-room: portal:approvals
 import { useState } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../../shared/resource';
-import { HaltBanner, SpanText } from '../components';
 import type { PortalApi } from '../api';
 import { buildCsv, downloadText } from '../csv';
 import { useMemberNames, useNow, useReadAt } from '../hooks';
 import { portalRefusal } from '../refusal';
 import { approvalStatuses, type Approval } from '../schemas';
 import { DateTime } from '../ui/DateTime';
-import { FilterRow, useListFilters } from '../ui/FilterRow';
-import { Freshness } from '../ui/Freshness';
-import { KpiStrip } from '../ui/Kpi';
-import { MoneyText } from '../ui/MoneyText';
-import { PortalReview } from '../ui/PortalReview';
-import { StatusChip } from '../ui/StatusChip';
+import { useListFilters } from '../ui/FilterRow';
 import { uiCopy } from '../ui/copy';
 import { useServerList } from '../ui/useServerList';
-import { ListBody, payoutName, TestBanner, useListQuery, useTestMode, whoIs } from './common';
+import { FilterRow, Freshness, HaltNotice, KpiStrip, MoneyText, SpanText, StatusChip } from '../volt/parts';
+import { RecordListRoom } from '../volt/RecordListRoom';
+import { Review } from '../volt/Review';
+import { ListBody, TestBanner } from './kit-parts';
+import { useListQuery } from './list-query';
+import { payoutName, whoIs } from './money-words';
+import { useTestMode } from './test-mode';
 import { mc } from './copy';
 import { useMoneyReason } from '../access/MoneyAction';
 import { usePayoutPicture } from './payout-picture';
@@ -33,22 +35,28 @@ import {
   type RoleLike,
 } from './model';
 
-export const payoutHref = (settlementId: string) => `/pay/payouts/${encodeURIComponent(settlementId)}`;
+const payoutHref = (settlementId: string) => `/pay/payouts/${encodeURIComponent(settlementId)}`;
 const noNames: ReadonlyMap<string, string> = new Map();
 
-/** Where a payout would go, in words: "Wallet 0x1234…abcd · Crypto network". Empty when the request does not say. */
 export function useApprovalDestination() {
   const { t } = mc.useCopy();
   return (a: Pick<Approval, 'destinationKind' | 'destinationMasked' | 'railId'>): string | null =>
     a.destinationMasked ? describeDestination(t, a.destinationKind ?? '', a.destinationMasked, a.railId ?? '') : null;
 }
 
-/** `/pay/approvals`: payout requests waiting on a second person. Nobody can approve a payout they asked for. */
-export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
+export function ApprovalsRoom({ portal }: { portal: PortalApi }) {
+  return (
+    <RecordListRoom need="settlements.read">
+      {({ merchantId }) => ({ list: <Approvals portal={portal} merchantId={merchantId} /> })}
+    </RecordListRoom>
+  );
+}
+
+function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
   const test = useTestMode();
-  const now = useNow();
+  const now = useNow(30_000);
   const names = useMemberNames(portal);
   const me = portal.userId;
   const filters = useListFilters();
@@ -73,23 +81,22 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
   const oldest = open?.length ? open.reduce((a, b) => (Date.parse(a.createdAt) <= Date.parse(b.createdAt) ? a : b)) : null;
   const minePending = open ? open.filter((a) => me !== null && a.makerUserId === me).length : null;
   const expiring = open ? open.filter((a) => expiresToday(a, now)).length : null;
-  // A payout is named by its settlement's day, as on Payouts; an approval only knows the day it was asked for.
   const picture = usePayoutPicture(portal, merchantId);
   const settledOn = new Map((picture.resource.status === 'ready' ? picture.resource.data.items : []).map((p) => [p.id, p.createdAt]));
   const name = (a: Approval) => payoutName(t, locale, { createdAt: settledOn.get(a.settlementId) }, a);
   const ageChip = (a: Approval) =>
     a.status === 'pending' ? (
-      <span className="pp-agechip" title={t('ageTip')}>
+      <span className="lt-chip" data-status="pending" title={t('ageTip')}>
         {t('ageWaiting')} <SpanText ms={ageOf(a, now)} />
       </span>
     ) : null;
   const waiting = (a: Approval) => {
     const w = waitingFrom(a);
-    return w ? <small className="pay-cell-note">{w === 'intafaced' ? t('waitingIntafaced') : t('waitingTeam')}</small> : null;
+    return w ? <small className="lt-hint">{w === 'intafaced' ? t('waitingIntafaced') : t('waitingTeam')}</small> : null;
   };
   return (
-    <div className="stack">
-      <HaltBanner resource={halts.resource} scopes={['payout']} />
+    <div className="lt-stack">
+      <HaltNotice resource={halts.resource} scopes={['payout']} />
       <TestBanner />
       <Freshness asOf={readAt} />
       <KpiStrip
@@ -131,9 +138,9 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
         shown={rows.length}
         hasMore={list.state.status === 'ready' && list.state.hasMore}
       />
-      <div className="pp-actions">
+      <div className="lt-actions">
         <Button
-          variant="secondary"
+          tone="secondary"
           disabled={rows.length === 0}
           onClick={() =>
             downloadText(
@@ -148,7 +155,7 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
         >
           {t('mnExportPage')}
         </Button>
-        <small className="muted">{t('mnExportPageNote')}</small>
+        <small className="lt-muted">{t('mnExportPageNote')}</small>
       </div>
       <ListBody
         state={list.state}
@@ -166,7 +173,7 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
           title: t('apvEmptyTitle'),
           body: t('apvEmptyBody'),
           action: (
-            <a className="text-link" href="/pay/payouts/new">
+            <a className="lt-link" href="/pay/payouts/new">
               {t('apvEmptyAction')}
             </a>
           ),
@@ -180,7 +187,7 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
             cell: (a) => (
               <>
                 {name(a)}
-                {destination(a) && <small className="pay-cell-note">{destination(a)}</small>}
+                {destination(a) && <small className="lt-hint">{destination(a)}</small>}
               </>
             ),
           },
@@ -198,34 +205,19 @@ export function Approvals({ portal, merchantId }: { portal: PortalApi; merchantI
           },
           { header: t('colExpires'), cell: (a) => <DateTime value={a.expiresAt} /> },
         ]}
-        card={(a) => ({
-          title: name(a),
-          time:
-            a.status === 'pending' ? (
-              <>
-                {t('ageWaiting')} <SpanText ms={ageOf(a, now)} /> · {destination(a) ?? ''}
-              </>
-            ) : (
-              <DateTime value={a.createdAt} />
-            ),
-          amount: <MoneyText value={a.amount} asset={a.assetCode} test={test} />,
-          status: <StatusChip entity="approval" value={a.status} />,
-        })}
       />
-      <p className="muted pp-note">
-        <a className="text-link" href="/pay/settings/notifications">
+      <p className="lt-hint">
+        <a className="lt-link" href="/pay/settings/notifications">
           {t('apvNotify')}
         </a>
       </p>
-      <p className="muted pp-note">{t('apvOpenToDecide')}</p>
+      <p className="lt-hint">{t('apvOpenToDecide')}</p>
     </div>
   );
 }
 
-/** Stands in for the amount while the sentence is split around it. */
 const LEFT_MARK = '\u0001';
 
-/** Approve or reject one request. The reason is required and is kept with the decision. */
 export function ApprovalDecision({
   portal,
   approval,
@@ -242,7 +234,6 @@ export function ApprovalDecision({
   role: RoleLike;
   now: number;
   names?: ReadonlyMap<string, string>;
-  /** What is left of today's payout limit for this asset, when known. More than this warns before approving. */
   remaining?: string | null;
   onDone: () => void;
 }) {
@@ -254,7 +245,6 @@ export function ApprovalDecision({
   const why = block ? t(`block_${block}` as 'block_own') : reasonOk ? null : t('reasonNeeded');
   const disabled = block !== null || !reasonOk;
   const overLimit = remaining !== null && overRemaining(approval.amount, remaining);
-  // The amount left is a <MoneyText>, so inside the review it shows every digit like the other figures there.
   const [overBefore = '', overAfter = ''] = t('apvOverLimit', { left: LEFT_MARK }).split(LEFT_MARK);
   const overWarning = overLimit ? (
     <>
@@ -263,7 +253,6 @@ export function ApprovalDecision({
       {overAfter}
     </>
   ) : null;
-  // A decision the service answered but that did not take effect (voided or ended meanwhile) is shown as a refusal.
   const decide = (decision: 'approve' | 'reject') => async () => {
     const result = await portal.decideApproval({
       approvalId: approval.approvalId,
@@ -275,7 +264,7 @@ export function ApprovalDecision({
     return portalRefusal(result.data.status === 'voided' ? 'rApprovalVoidedResult' : 'rApprovalNotLanded', 'error');
   };
   const review = (verb: string) => (
-    <dl data-testid="pp-facts" className="pp-facts">
+    <dl data-testid="pp-facts" className="lt-kv">
       <div>
         <dt>{t('decisionVerb')}</dt>
         <dd>{verb}</dd>
@@ -307,24 +296,24 @@ export function ApprovalDecision({
     </dl>
   );
   return (
-    <div data-testid="form-stack" className="form-stack pp-form pp-decision">
+    <div data-testid="form-stack" className="lt-stack">
       {isCheckedPending(approval) && (
-        <p className="pp-callout" role="note">
+        <p className="lt-hint" role="note">
           {t('checkedBanner', { who: whoIs(approval.checkerUserId!, me, names, t('mnMe')) })}
         </p>
       )}
       {overWarning && (
-        <p className="pp-callout pp-callout--warn" role="note">
+        <p className="lt-stale" role="note">
           {overWarning}
         </p>
       )}
-      <label className="field">
+      <label className="lt-field">
         <span>{t('decisionReason')} *</span>
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} disabled={block !== null} />
         <small>{t('hDecisionReason')}</small>
       </label>
-      <div className="pp-actions">
-        <PortalReview
+      <div className="lt-actions">
+        <Review
           title={t('approve')}
           variant="primary"
           description={t('approveBody')}
@@ -334,7 +323,7 @@ export function ApprovalDecision({
           disabled={disabled}
           disabledReason={why ?? undefined}
         />
-        <PortalReview
+        <Review
           title={t('reject')}
           variant="sell"
           description={t('rejectBody')}
@@ -346,7 +335,7 @@ export function ApprovalDecision({
         />
       </div>
       {why && (
-        <p className="muted pp-note" role="note">
+        <p className="lt-hint" role="note">
           {why}
         </p>
       )}
@@ -354,7 +343,6 @@ export function ApprovalDecision({
   );
 }
 
-/** The person who asked can take the request back while it is still waiting. */
 export function CancelRequest({
   portal,
   approval,
@@ -369,24 +357,23 @@ export function CancelRequest({
   const { t } = mc.useCopy();
   const destination = useApprovalDestination();
   const [reason, setReason] = useState('');
-  // Taking a request back carries the payout scope, like making it.
   const stepReason = useMoneyReason('payout', 'cancel');
   const mine = me !== null && approval.makerUserId === me;
   if (approval.status !== 'pending') return null;
   const why = !mine ? t('cancelOnlyMaker') : stepReason ? stepReason : !minReasonOk(reason) ? t('reasonNeeded') : undefined;
   return (
-    <div data-testid="form-stack" className="form-stack pp-form">
-      <label className="field">
+    <div data-testid="form-stack" className="lt-stack">
+      <label className="lt-field">
         <span>{t('cancelReason')} *</span>
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} disabled={!mine} />
         <small>{t('hDecisionReason')}</small>
       </label>
-      <PortalReview
+      <Review
         stepUp="payout"
         title={t('cancelRequest')}
         description={t('cancelRequestBody')}
         review={
-          <dl data-testid="pp-facts" className="pp-facts">
+          <dl data-testid="pp-facts" className="lt-kv">
             <div>
               <dt>{t('colAmount')}</dt>
               <dd>
@@ -409,7 +396,7 @@ export function CancelRequest({
         disabledReason={why}
       />
       {!mine && (
-        <p className="muted pp-note" role="note">
+        <p className="lt-hint" role="note">
           {t('cancelOnlyMaker')}
         </p>
       )}

@@ -126,6 +126,30 @@ describe('mergeTickets on the real schema', () => {
     });
   });
 
+  it('refuses a source with a money_request case file as a settlement and changes nothing (#10353)', async () => {
+    const src = await ticket('merge-user-m');
+    const win = await ticket('merge-user-m');
+    await sql`
+      INSERT INTO support.case_files (ticket_id, escalated_by, reason, citations, grounding, summary)
+      VALUES (
+        ${src},
+        ${OP},
+        'money_request',
+        ${sql.json([{ kind: 'kb_article', ref: 'kb-deposit-withdraw-honest', digest: 'a'.repeat(64), readAt: '2026-08-09T10:00:00.000Z' }])},
+        ${sql.json({ status: 'unread', reason: 'plane_dark' })},
+        'Customer asked for a payout.'
+      )
+    `;
+    expect(await store.mergeTickets({ sourceId: src, survivorId: win, operatorId: OP, reason: 'dup' })).toEqual({
+      status: 'refuse',
+      reason: 'settle',
+    });
+    expect((await store.findById(src))?.status).toBe('open');
+    expect(await store.findMergeBySource(src)).toBeNull();
+    expect(await store.listEvents(src)).toHaveLength(1);
+    expect(await store.listEvents(win)).toHaveLength(1);
+  });
+
   it('lets exactly one of two crossing merges win and leaves no stray rows', async () => {
     const a = await ticket('merge-user-e');
     const b = await ticket('merge-user-e');

@@ -1,9 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { formatUnits } from 'viem';
-import { useApi } from '../../session/session';
+import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import { Button, DataTable, EmptyState, Loading } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DataTable, EmptyState, Loading } from '../volt/parts';
 import { networkLabel } from '../blockers';
 import { TabList } from '../tokens/TabList';
 import { AddressTxs } from './AddressTxs';
@@ -11,13 +12,7 @@ import { explorerCopy, type ExplorerTranslate } from './copy';
 import { nativeAmount } from './decode';
 import { createExplorerApi, type ExplorerAddressInternalPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import './explorer.css';
-
-/**
- * The live parts of an address page (D-explorer-03): its kind and balance, the tokens it holds, the value moved to or
- * from it inside transactions, and its balance at a past point. Every figure is the indexer's, read at a block the
- * indexer has stored; with no answer each part keeps its layout and says why. Nothing here moves value.
- */
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const NONE = { ok: true as const, data: null };
 
@@ -30,7 +25,6 @@ function useExplorer(address: string) {
 
 const network = (chainId: number | null) => (chainId === null ? '' : networkLabel(chainId).name);
 
-/** The address's kind (account or contract) and native balance, as rows of the page's summary. */
 export function AddressSummary({ address, labels }: { address: string; labels: { address: string; kind: string; balance: string } }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -52,7 +46,7 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
       <BlockerNote
         title={t('summaryRefused', { reason: refusalWords(resource.failure, t) })}
         action={
-          <Button variant="secondary" onClick={summary.reload}>
+          <Button tone="secondary" onClick={summary.reload}>
             {t('retry')}
           </Button>
         }
@@ -66,12 +60,12 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
     } else {
       kind = data.kind === 'contract' ? t('kindContract') : t('kindAccount');
       balance = t('balanceNative', { amount: nativeAmount(data.balance) });
-      note = <p className="muted">{t('summaryAsOf', { height: String(data.asOfHeight) })}</p>;
+      note = <p className="lt-hint">{t('summaryAsOf', { height: String(data.asOfHeight) })}</p>;
     }
   }
   return (
     <>
-      <dl className="protocol-facts">
+      <dl className="lt-kv">
         <div>
           <dt>{labels.address}</dt>
           <dd>{address}</dd>
@@ -90,12 +84,10 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
   );
 }
 
-/** A token amount in the token's own decimals, or its raw base units when the contract did not say. No float. */
 function tokenAmount(balance: string, decimals: number | null, t: ExplorerTranslate): string {
   return decimals === null ? t('rawUnitsAlone', { amount: balance }) : formatUnits(BigInt(balance), decimals);
 }
 
-/** The tokens the address holds, each from the token's own `balanceOf`, with the count that carry no price. */
 export function AddressHoldings({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -125,7 +117,7 @@ export function AddressHoldings({ address }: { address: string }) {
         <BlockerNote
           title={t('holdingsRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={holdings.reload}>
+            <Button tone="secondary" onClick={holdings.reload}>
               {t('retry')}
             </Button>
           }
@@ -157,12 +149,12 @@ export function AddressHoldings({ address }: { address: string }) {
         {body}
       </DataTable>
       {page && page.unpriced > 0 && (
-        <p className="muted" data-testid="address-unpriced">
+        <p className="lt-hint" data-testid="address-unpriced">
           {page.unpriced === 1 ? t('holdingsUnpricedOne') : t('holdingsUnpricedMany', { count: page.unpriced })}
         </p>
       )}
-      {page?.more && <p className="muted">{t('holdingsMore')}</p>}
-      {page && page.asOfHeight !== null && <p className="muted">{t('summaryAsOf', { height: String(page.asOfHeight) })}</p>}
+      {page?.more && <p className="lt-hint">{t('holdingsMore')}</p>}
+      {page && page.asOfHeight !== null && <p className="lt-hint">{t('summaryAsOf', { height: String(page.asOfHeight) })}</p>}
     </>
   );
 }
@@ -173,7 +165,6 @@ const TRACE_REASONS: Readonly<Record<string, 'reasonTraceNotRecorded' | 'reasonT
   'indexer.trace_malformed': 'reasonTraceMalformed',
 };
 
-/** The indexed blocks whose trace was not read, named with their range and why, so a missing move is never silent. */
 function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: ExplorerTranslate }) {
   if (gaps.blocks === 0 || gaps.fromHeight === null || gaps.toHeight === null) return null;
   const reasons = gaps.reasons
@@ -195,8 +186,7 @@ function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: 
   );
 }
 
-/** Value moved to or from the address inside transactions, newest first, one row per move. */
-export function AddressInternal({ address }: { address: string }) {
+function AddressInternal({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
   const { api, chain, chainId } = useExplorer(address);
@@ -207,7 +197,7 @@ export function AddressInternal({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrKind'), t('hdrFrom'), t('hdrTo'), t('hdrMove')];
   const { resource } = internal;
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   const kindWords = { call: t('moveCall'), create: t('moveCreate'), selfdestruct: t('moveSelfdestruct') } as const;
   let body: ReactNode;
   if (chain.status === 'failed')
@@ -228,7 +218,7 @@ export function AddressInternal({ address }: { address: string }) {
         <BlockerNote
           title={t('internalRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={internal.reload}>
+            <Button tone="secondary" onClick={internal.reload}>
               {t('retry')}
             </Button>
           }
@@ -272,9 +262,9 @@ export function AddressInternal({ address }: { address: string }) {
       <DataTable label={t('tabInternal')} headers={headers}>
         {body}
       </DataTable>
-      {page && page.asOfHeight !== null && <p className="muted">{t('addressTxsAsOf', { height: String(page.asOfHeight) })}</p>}
+      {page && page.asOfHeight !== null && <p className="lt-hint">{t('addressTxsAsOf', { height: String(page.asOfHeight) })}</p>}
       {page?.nextCursor && (
-        <Button variant="secondary" onClick={() => setCursor(page.nextCursor)}>
+        <Button tone="secondary" onClick={() => setCursor(page.nextCursor)}>
           {t('moreTxs')}
         </Button>
       )}
@@ -282,7 +272,6 @@ export function AddressInternal({ address }: { address: string }) {
   );
 }
 
-/** The address's transactions and its internal transactions, as two tabs. */
 export function AddressActivity({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -304,8 +293,7 @@ export function AddressActivity({ address }: { address: string }) {
 
 type PastPoint = { height: number } | { date: string };
 
-/** What the reader typed, as a block height or a UTC date; null when it is neither. */
-export function parsePastPoint(text: string): PastPoint | null {
+function parsePastPoint(text: string): PastPoint | null {
   const value = text.trim();
   if (/^\d{1,15}$/.test(value)) return { height: Number(value) };
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -314,7 +302,6 @@ export function parsePastPoint(text: string): PastPoint | null {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : { date: value };
 }
 
-/** The address's native balance at a past block or at the end of a UTC day, or the indexed range when outside it. */
 export function PastBalance({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
@@ -343,7 +330,7 @@ export function PastBalance({ address }: { address: string }) {
         <BlockerNote
           title={t('pastBalanceRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={past.reload}>
+            <Button tone="secondary" onClick={past.reload}>
               {t('retry')}
             </Button>
           }
@@ -353,11 +340,15 @@ export function PastBalance({ address }: { address: string }) {
       result = t('pastBalanceAt', {
         amount: nativeAmount(resource.data.balance),
         height: String(resource.data.height),
-        time: new Date(resource.data.timestamp * 1000).toLocaleString(renderedLocale, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: 'UTC',
-        }),
+        time: localeDateTime(
+          new Date(resource.data.timestamp * 1000),
+          {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'UTC',
+          },
+          renderedLocale,
+        ),
       });
     else if (resource.data) {
       const { after, earliestHeight, latestHeight } = resource.data;
@@ -367,13 +358,15 @@ export function PastBalance({ address }: { address: string }) {
     }
   }
   return (
-    <form className="protocol-quote" onSubmit={submit} aria-label={t('pastBalance')}>
-      <label>
+    <form onSubmit={submit} aria-label={t('pastBalance')}>
+      <label className="lt-field">
         <span>{t('pastBalanceInput')}</span>
         <input type="text" inputMode="text" value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      <div className="actions">
-        <Button type="submit">{t('pastBalanceShow')}</Button>
+      <div className="lt-actions">
+        <Button type="submit" tone="primary">
+          {t('pastBalanceShow')}
+        </Button>
       </div>
       {invalid && <p role="alert">{t('pastBalanceInvalid')}</p>}
       {!invalid && result !== null && (

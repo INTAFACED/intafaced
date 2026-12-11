@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -24,6 +24,7 @@ import { PositionService } from '../controls/test-admission.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -56,7 +57,7 @@ describe('margin adjustment sequence (Postgres)', () => {
   beforeAll(async () => {
     let url = process.env.TEST_DATABASE_URL?.trim();
     if (!url) {
-      const c = await new PostgreSqlContainer('postgres:16-alpine').start();
+      const c = await testPostgres('postgres:16-alpine').start();
       url = c.getConnectionUri();
       stop = async () => {
         await c.stop();
@@ -88,7 +89,7 @@ describe('margin adjustment sequence (Postgres)', () => {
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${randomUUID()}` }),
     );
-    service = new PositionService(sql, ledger, {
+    service = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -124,7 +125,7 @@ describe('migration 0075 over existing duplicates (Postgres)', () => {
     let url = process.env.TEST_DATABASE_URL?.trim();
     let stopC: () => Promise<void> = async () => undefined;
     if (!url) {
-      const c = await new PostgreSqlContainer('postgres:16-alpine').start();
+      const c = await testPostgres('postgres:16-alpine').start();
       url = c.getConnectionUri();
       stopC = async () => {
         await c.stop();
@@ -162,7 +163,7 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
     let url = process.env.TEST_DATABASE_URL?.trim();
     let stopC: () => Promise<void> = async () => undefined;
     if (!url) {
-      const c = await new PostgreSqlContainer('postgres:16-alpine').start();
+      const c = await testPostgres('postgres:16-alpine').start();
       url = c.getConnectionUri();
       stopC = async () => {
         await c.stop();
@@ -191,8 +192,8 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
         INSERT INTO trade.positions (user_id, market_id, side, status, margin_mode, size, entry_price, leverage,
           margin_initial, margin_current, margin_asset, funding_paid, margin_adjust_request)
         VALUES (${ALICE}, ${MARKET}, 'short', 'open', 'isolated', '1', '50000', '10', '5000', '5000', 'USDT', '0', 'pend') RETURNING id`;
-      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence)
-        VALUES (${q!.id}, 'pend', 'leverage:5', 2)`;
+      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence, created_at)
+        VALUES (${q!.id}, 'pend', 'leverage:5', 2, ${new Date(NOW.getTime() - 8 * 60 * 1000)})`;
       await s.unsafe(readFileSync(join(drizzle, names[idx]!), 'utf8'));
       const [pos] = await s<{ margin_adjust_seq: number }[]>`SELECT margin_adjust_seq FROM trade.positions WHERE id = ${p!.id}`;
       expect(pos!.margin_adjust_seq).toBe(2);
@@ -207,7 +208,7 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
       await ledger.post(
         recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${randomUUID()}` }),
       );
-      const svc = new PositionService(s, ledger, {
+      const svc = new PositionService(s, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

@@ -22,7 +22,7 @@ import { ReviewSteps } from '@/components/academy-review-steps';
 const MODE_WORDS: Record<AcademyAnswerMode, string> = { off: 'Not taken', optional: 'Optional', required: 'Required' };
 
 /** A stored instant as a datetime-local value in this browser's time zone. */
-export function localInput(iso: string | null): string {
+function localInput(iso: string | null): string {
   if (!iso) return '';
   const at = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -30,7 +30,7 @@ export function localInput(iso: string | null): string {
 }
 
 /** A datetime-local value back to an instant, or null when the field is empty or not a date. */
-export function instantOf(value: string): string | null {
+function instantOf(value: string): string | null {
   if (!value.trim()) return null;
   const at = new Date(value);
   return Number.isFinite(at.getTime()) ? at.toISOString() : null;

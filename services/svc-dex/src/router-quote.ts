@@ -15,14 +15,14 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * with, after impact, fees and gas. That is the only comparison that means
  * anything to the person trading.
  *
- * ── Why this file holds no I/O ──────────────────────────────────────────────
+ * ── Why this file holds no I/O
  *
  * Routing is arithmetic over quotes. Keeping it pure means the decision is
  * unit-testable against constructed books and pools, with no chain and no
  * engine, and it means the same code decides identically in a test and in
  * production. Fetching quotes is the caller's job.
  *
- * ── Custody ─────────────────────────────────────────────────────────────────
+ * ── Custody
  *
  * Nothing here moves value. svc-dex is a Protocol Plane service: it may read,
  * quote and route, and it must never post to the ledger — `custody-scan`

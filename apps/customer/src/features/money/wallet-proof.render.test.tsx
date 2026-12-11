@@ -4,20 +4,36 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-04 #6 on the screen (W-withdraw-17): Prove ownership asks the bank for a message once, shows it to copy and
- * sign, sends the pasted signature for that proof, and says the result in the customer's words: a different wallet, a
- * lapsed message and an unset owner window each refuse, and a verified proof reloads the book. No confirmation code is
- * asked for, because proving a wallet cannot change where money goes.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 const mutate = vi.fn();
 const query = vi.fn();
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: 'u1', api: { mutate, query } }) }));
+vi.mock('../session', async (original) => ({
+  ...(await original<typeof import('../session')>()),
+  useSession: () => ({
+    userId: 'u1',
+    api: {
+      mutate,
+      query,
+      call(
+        this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
+        record: { kind: string; module: string; path: string; output: unknown },
+        input?: unknown,
+        opts?: unknown,
+      ) {
+        return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
+          record.module,
+          record.path,
+          input,
+          record.output,
+          opts,
+        ]);
+      },
+    },
+  }),
+}));
 const mint = vi.fn();
 vi.mock('./withdraw-step-up', async (original) => ({
   ...(await original<typeof import('./withdraw-step-up')>()),
@@ -38,18 +54,15 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  return {
-    ...real,
-    useBankRead: (procedure: string) =>
-      procedure === 'ramps.destinations.networks'
-        ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
-        : { resource: { status: 'ready', data: rows }, reload: () => void (reloads.book += 1) },
-  };
+  const useBankRead = (procedure: string) =>
+    procedure === 'ramps.destinations.networks'
+      ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
+      : { resource: { status: 'ready', data: rows }, reload: () => void (reloads.book += 1) };
+  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
 import { WithdrawalAddresses } from './WithdrawalAddresses';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const GOOD = '0x52908400098527886E0F7030069857D2E4169EE7';
 let host: HTMLDivElement;
 let root: Root | null = null;
 
@@ -75,30 +88,9 @@ async function mount() {
   const mounted = root;
   await act(async () => mounted.render(<WithdrawalAddresses />));
 }
-function field(label: string): HTMLInputElement | HTMLSelectElement {
-  const found = [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === label);
-  return found!.querySelector('input, select') as HTMLInputElement | HTMLSelectElement;
-}
-async function type(label: string, value: string) {
-  const input = field(label);
-  const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
-  });
-}
 async function submit(form: HTMLFormElement) {
   await act(async () => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 }
-async function confirmWithCode() {
-  const code = document.querySelector('input[name="withdraw-stepup-code"]') as HTMLInputElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(code, '123456');
-    code.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await submit(code.closest('form')!);
-}
-const addForm = () => document.querySelector('form[aria-label="Add an address"]') as HTMLFormElement;
 
 const WALLET = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266';
 const ROW: Destination = {

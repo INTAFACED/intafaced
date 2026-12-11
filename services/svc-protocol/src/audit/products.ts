@@ -10,7 +10,7 @@ import type { AuditRecord } from './pipeline.js';
 import { evaluateExternalClaim, loadExternalClaims, loadInternalPackageRecords, type ExternalClaim } from './registry.js';
 
 /** Pure: the rows from each claim paired with its own evaluated record (null when its package could not be read). */
-export function productAudits(
+function productAudits(
   checked: readonly { claim: ExternalClaim; record: AuditRecord | null }[],
   internal: readonly AuditRecord[],
 ): ProtocolAuditProducts {

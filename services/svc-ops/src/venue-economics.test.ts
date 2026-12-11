@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase } from '@intafaced/db';
@@ -17,13 +18,7 @@ import {
 import { migrateOutreach } from './db/migrate.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
-import {
-  costFingerprint,
-  createMemoryVenueCostStore,
-  createPgVenueCostStore,
-  trimDecimal,
-  type VenueCostStore,
-} from './venue-cost-store.js';
+import { costFingerprint, createMemoryVenueCostStore, createPgVenueCostStore, type VenueCostStore } from './venue-cost-store.js';
 import type { FeeRevenuePort, FeeRevenueRead } from './fee-revenue-client.js';
 import { addDecimalStrings, addSignedDecimals, composeVenueEconomics, periodWindow, subtractCosts } from './venue-economics.js';
 
@@ -280,7 +275,7 @@ describe('net per asset from ledger fee revenue', () => {
       to: '2026-11-01T00:00:00.000Z',
       assets: assets.map(([assetId, earned, returned, venueId, collected]) => ({
         venueId: venueId ?? null,
-        assetId,
+        assetId: asAssetId(assetId),
         earned,
         returned,
         net: subtractCosts(earned, returned),
@@ -308,8 +303,8 @@ describe('net per asset from ledger fee revenue', () => {
     expect(report.feeRevenue).toEqual({
       status: 'ok',
       assets: [
-        { venueId: null, assetId: 'USD', earned: '20.25', returned: '0.25', net: '20', collected: null },
-        { venueId: null, assetId: 'BTC', earned: '0.001', returned: '0', net: '0.001', collected: null },
+        { venueId: null, assetId: asAssetId('USD'), earned: '20.25', returned: '0.25', net: '20', collected: null },
+        { venueId: null, assetId: asAssetId('BTC'), earned: '0.001', returned: '0', net: '0.001', collected: null },
       ],
     });
     expect(report.net).toEqual({
@@ -392,14 +387,6 @@ describe('net per asset from ledger fee revenue', () => {
     const unconfigured = await bare.caller.venueEconomics({ period: '2026-09' });
     expect(unconfigured.feeRevenue).toMatchObject({ status: 'unavailable', code: OPS_FEE_REVENUE_UNCONFIGURED });
     expect(unconfigured.net).toEqual({ status: 'unavailable', reason: 'revenue_unavailable' });
-  });
-});
-
-describe('trimDecimal', () => {
-  it('shortens numeric(38,18) text', () => {
-    expect(trimDecimal('100.500000000000000000')).toBe('100.5');
-    expect(trimDecimal('0.000000000000000000')).toBe('0');
-    expect(trimDecimal('7')).toBe('7');
   });
 });
 

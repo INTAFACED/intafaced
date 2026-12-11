@@ -1,17 +1,13 @@
 /**
  * Funding rate absolute magnitude bound (BUILD-STOP D2 / promise C12).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT WAS WRONG
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Nothing bounded a published period rate. `"1000000"` was a valid decimal and
  * charged as 1,000,000 × notional — the largest unbounded money lever on the
  * funding path. The publisher was trusted completely.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE IS, AND DELIBERATELY IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * It is THE MECHANISM: `|rate|` must be ≤ an operator-supplied absolute max
  * before publish or settlement may move money. Unset max = refuse application
@@ -48,7 +44,7 @@ export class FundingRateBoundError extends Error {
  * Empty → `null` (unset; settle/publish must refuse rate application).
  * Present but not a positive absolute decimal → throws (typo at boot / wire).
  */
-export function parseFundingMaxAbsRate(raw: string | undefined): string | null {
+function parseFundingMaxAbsRate(raw: string | undefined): string | null {
   const trimmed = (raw ?? '').trim();
   if (trimmed === '') return null;
   // Absolute bound only — sign would be a second decision about floor/ceiling.

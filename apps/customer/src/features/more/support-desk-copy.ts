@@ -1,13 +1,10 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only (the other languages fall back to it and say so). Plain words, one idea per sentence.
 export const deskCopy = defineCopy('support-desk', {
-  // Tabs
   tabsLabel: 'Support sections',
   tabHelp: 'Help articles',
   tabRequests: 'Your requests',
   tabNew: 'New request',
-  // Help articles
   helpIntro: 'Search the answers we have published. Most questions about signing in, orders and security are covered here.',
   searchHelp: 'Search help',
   search: 'Search',
@@ -28,7 +25,6 @@ export const deskCopy = defineCopy('support-desk', {
   readArticle: 'Open the full article',
   articleVersion: 'Version {version}',
   startRequestFromHelp: 'Did not find it? Start a request',
-  // Requests list
   requestsIntro: 'Everything you have asked us, newest activity first.',
   filterLabel: 'Show requests',
   filterAll: 'All',
@@ -70,7 +66,6 @@ export const deskCopy = defineCopy('support-desk', {
   started: 'Started',
   lastActivity: 'Last activity',
   topic: 'Topic',
-  // Request detail
   back: 'Back to your requests',
   yourMessage: 'Your message',
   conversation: 'Conversation',
@@ -90,6 +85,36 @@ export const deskCopy = defineCopy('support-desk', {
   followUpOpenIt: 'Open that request',
   closedNote: 'This request is closed, so it cannot take replies. Start a new request if you need more help.',
   actionsHeading: 'More you can do',
+  readAccessHeading: 'Support access to your balance and withdrawal details',
+  readAccessIntro:
+    'Our team cannot see your balance or where your withdrawals go unless you allow it here, for a length of time you pick. It ends by itself. Each time someone on the team reads either one, it is listed below.',
+  readAccessRefresh: 'Check again',
+  readAccessOn: 'Allowed',
+  readAccessOff: 'Not allowed',
+  readAccessNone: 'You have not allowed this on this request.',
+  readAccessActive: 'The team may read until {until}.',
+  readAccessEnded: 'Your permission ended {until}. The team can no longer read either one.',
+  readAccessLength: 'Allow for',
+  readAccessLength900: '15 minutes',
+  readAccessLength3600: '1 hour',
+  readAccessLength86400: '1 day',
+  readAccessLength604800: '1 week',
+  readAccessReplaces: 'Allowing again replaces the time you gave before.',
+  readAccessReview: 'Review allowing support to read',
+  readAccessTitle: 'Allow support to read your balance and withdrawal details?',
+  readAccessConfirm: 'Allow',
+  readAccessDone: 'Support may now read them for the time you picked',
+  readAccessClosed: 'This request is closed, so it takes no new permission and the team can read nothing from it.',
+  readAccessReadsHeading: 'What the team has read',
+  readAccessNoReads: 'Nothing has been read',
+  readAccessNoReadsBody: 'When someone on the team reads your balance or a withdrawal destination from this request, it appears here.',
+  readAccessWhat: 'What was read',
+  readAccessWho: 'Who read it',
+  readAccessWhen: 'When',
+  readAccessKindBalance: 'Your balance',
+  readAccessKindDestination: 'Where your withdrawals go',
+  readAccessKindFills: 'Your trades',
+  readAccessAgent: 'Support agent',
   closeLabel: 'Close this request',
   closeHelp: 'Close it if you no longer need help. A closed request takes no more messages.',
   closeAlreadyClosed: 'This request is already closed.',
@@ -145,8 +170,6 @@ export const deskCopy = defineCopy('support-desk', {
   attachNoFile: 'Pick a file first.',
   attachEmpty: 'That file is empty. Pick another one.',
   attachUnreadable: 'Your browser could not read that file. Pick it again.',
-  // Plain answers to the support service's refusals
-  answerMismatch: 'The answer did not match this request or account, so it was not used. Refresh and check before trying again.',
   refuseForbidden: 'Your account is not allowed to do this. Nothing was changed.',
   refuseSignedOut: 'You are signed out. Sign in again, then repeat this. Nothing was changed.',
   refuseNotFound: 'We could not find that request on your account. Nothing was changed.',
@@ -155,6 +178,7 @@ export const deskCopy = defineCopy('support-desk', {
   refuseConflict: 'Someone changed this first. Refresh the page and try again. Nothing was changed.',
   refuseGeneric: 'Support could not do that right now. Nothing was changed. Try again later, or write to us in a reply.',
   refuseAlreadyClosed: 'This request is already closed. Nothing was changed.',
+  refuseGrantClosed: 'This request is closed, so it takes no new permission. Nothing was changed.',
   refuseCannotClose: 'This request cannot be closed from where it is now. Nothing was changed. Reply and ask the team to close it.',
   refuseTeamHandling: 'Our team is handling this request, so it cannot be closed from here. Reply if you want to add anything.',
   refuseAlreadyRated: 'You already rated this request. A request can be rated once.',
@@ -175,13 +199,13 @@ export const deskCopy = defineCopy('support-desk', {
     'This request already holds as many of your replies as it can take, so this one was not sent. Start a new request instead.',
   refuseCommentSecret:
     'That message looks like it holds a card number or a recovery phrase, so it was not sent. Never share those with anyone, including us. Take them out and send again.',
+  refuseReplyClosed: 'This request is closed, so it takes no replies. Your reply was not sent. Start a new request if you need more help.',
   refuseReplyChanged:
     'The request changed while you were writing, so this reply was not sent. Refresh the page, then send it again. Your words are still in the box.',
   refuseFeedbackRate: 'You have rated many answers in a short time, so this vote was not kept. Try again later.',
   refuseFeedbackOff: 'Rating answers is switched off in this build, so this vote was not kept.',
   refuseFeedbackRequest: 'A support request from an answer needs a "No" vote and a few words about what was missing.',
   refuseFeedbackLong: 'That comment is longer than 2,000 characters, so nothing was sent. Shorten it and send again.',
-  // Help article feedback and related articles
   feedbackQuestion: 'Did this answer help?',
   feedbackYes: 'Yes, it helped',
   feedbackNo: 'No, it did not',
@@ -195,7 +219,6 @@ export const deskCopy = defineCopy('support-desk', {
   relatedHeading: 'Related articles',
   relatedNone: 'No related articles.',
   relatedLoading: 'Looking for related articles…',
-  // New request
   newIntro: 'Tell us what happened and what you expected. The more exact you are, the faster we can help.',
   newWarning: 'Never include your password, recovery codes or one-time codes. Our team will never ask for them.',
   topicField: 'Topic',

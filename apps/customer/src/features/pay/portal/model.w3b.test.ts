@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { buildCsv, csvCell } from './csv';
 import { activeHalts, isUuid, matchesSearch, nextLimit, paymentLinks, paymentRefunds, readLimit, spanParts, usagePct } from './model';
 import {
-  approvalSummary,
   bpsPercent,
   closestToLimit,
   actorName,
@@ -14,15 +13,13 @@ import {
   latestApproval,
   limitRows,
   minReasonOk,
-  payoutRows,
   payoutState,
   roleMayDecide,
   statementTies,
 } from './money/model';
-import { filterPayments, paymentSteps, readSort, refundable, sortRows, successRate } from './payments/model';
+import { paymentSteps, readSort, refundable, sortRows, successRate } from './payments/model';
 import { paymentEventSchema, type Approval, type PaymentEvent, type Payment, type Settlement } from './schemas';
 
-// TEST DATA only.
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const pay = (patch: Partial<Payment> = {}): Payment => ({
   id: 'aa000001-0000-4000-8000-000000000001',
@@ -59,6 +56,9 @@ const apr = (patch: Partial<Approval> = {}): Approval => ({
   createdAt: '2026-10-15T09:00:00.000Z',
   decidedAt: null,
   expiresAt: '2026-10-16T09:00:00.000Z',
+  railId: 'crypto-native',
+  destinationKind: 'crypto',
+  destinationMasked: '0x7a3f…4421',
   ...patch,
 });
 const stl = (patch: Partial<Settlement> = {}): Settlement => ({
@@ -76,22 +76,6 @@ const stl = (patch: Partial<Settlement> = {}): Settlement => ({
 });
 
 describe('payment list helpers', () => {
-  it('filters loaded rows by asset, UTC day range and search, case-insensitively', () => {
-    const rows = [
-      pay(),
-      pay({ id: 'aa000002-0000-4000-8000-000000000002', assetId: 'USD', createdAt: '2026-10-10T23:59:59.999Z', railRef: 'OTHER-9' }),
-      pay({ id: 'aa000003-0000-4000-8000-000000000003', createdAt: '2026-10-12T00:00:00.000Z' }),
-    ];
-    const none = { q: '', asset: '', from: '', to: '' };
-    expect(filterPayments(rows, none)).toHaveLength(3);
-    expect(filterPayments(rows, { ...none, asset: 'USD' }).map((r) => r.assetId)).toEqual(['USD']);
-    expect(filterPayments(rows, { ...none, from: '2026-10-11' })).toHaveLength(2);
-    expect(filterPayments(rows, { ...none, to: '2026-10-10' })).toHaveLength(1);
-    expect(filterPayments(rows, { ...none, from: '2026-10-12', to: '2026-10-12' })).toHaveLength(1);
-    expect(filterPayments(rows, { ...none, q: 'other-9' })).toHaveLength(1);
-    expect(filterPayments(rows, { ...none, q: 'AA000003' })).toHaveLength(1);
-    expect(filterPayments(rows, { ...none, from: 'not-a-date' })).toHaveLength(3);
-  });
   it('matches search against any field and treats blank as everything', () => {
     expect(matchesSearch(['abc', null], '  ')).toBe(true);
     expect(matchesSearch([null, undefined], 'x')).toBe(false);
@@ -133,7 +117,6 @@ describe('payment list helpers', () => {
         { status: 'failed', count: 3 },
       ]),
     ).toEqual({ total: 12, succeeded: 9, failed: 3, pct: 75 });
-    // Payments still in progress have not finished, so they count for neither side.
     expect(
       successRate([
         { status: 'created', count: 40 },
@@ -223,19 +206,15 @@ describe('settlements and payouts', () => {
     expect(payoutState(stl(), apr())).toBe('awaiting_approval');
     expect(payoutState(stl(), apr({ status: 'approved' }))).toBe('approved');
     expect(payoutState(stl(), apr({ status: 'rejected' }))).toBe('rejected');
-    // A request that no longer counts puts the payout back to "ready", never to "approved".
     expect(payoutState(stl(), apr({ status: 'voided' }))).toBe('ready');
     expect(payoutState(stl(), apr({ status: 'expired' }))).toBe('ready');
   });
   it('never calls a payout "ready" when its approvals could not be read', () => {
     expect(payoutState(stl(), null, false)).toBe('unknown');
     expect(payoutState(stl(), apr(), false)).toBe('unknown');
-    // A settled or failed payout does not depend on approvals.
     expect(payoutState(stl({ status: 'paid_out' }), null, false)).toBe('paid_out');
     expect(payoutState(stl({ status: 'failed' }), null, false)).toBe('failed');
     expect(payoutState(stl({ status: 'pending' }), null, false)).toBe('not_ready');
-    const rows = payoutRows([stl(), stl({ id: 's3', status: 'paid_out' })], null);
-    expect(rows.map((r) => r.state)).toEqual(['unknown', 'paid_out']);
   });
   it('picks the newest approval for a settlement and ignores other settlements', () => {
     const list = [
@@ -245,13 +224,6 @@ describe('settlements and payouts', () => {
     ];
     expect(latestApproval(list, 's1')?.approvalId).toBe('new');
     expect(latestApproval(list, 's9')).toBeNull();
-  });
-  it('lists payouts without the settlements that are not payable yet', () => {
-    const rows = payoutRows([stl(), stl({ id: 's2', status: 'pending' }), stl({ id: 's3', status: 'paid_out', payoutRef: 'TX' })], [apr()]);
-    expect(rows.map((r) => [r.settlementId, r.state, r.amount])).toEqual([
-      ['s1', 'awaiting_approval', '98.5'],
-      ['s3', 'paid_out', '98.5'],
-    ]);
   });
 });
 
@@ -264,7 +236,6 @@ describe('approvals', () => {
     expect(decisionBlock(p, 'checker', 'developer', NOW)).toBe('role');
     expect(decisionBlock(apr({ expiresAt: '2026-10-15T11:59:59.000Z' }), 'checker', 'finance', NOW)).toBe('expired');
     expect(decisionBlock(apr({ status: 'approved' }), 'checker', 'finance', NOW)).toBe('status');
-    // Not knowing the role or the user does not invent a block: the service decides.
     expect(decisionBlock(p, null, null, NOW)).toBeNull();
   });
   it('treats a request a teammate already approved as waiting on INTAFACED, not as undecided', () => {
@@ -273,23 +244,12 @@ describe('approvals', () => {
     expect(isCheckedPending(apr())).toBe(false);
     expect(isCheckedPending(apr({ status: 'approved', checkerUserId: 'teammate' }))).toBe(false);
     expect(decisionBlock(checked, 'someone-else', 'finance', NOW)).toBe('checked');
-    // Even the person who approved it, or the one who asked, is told the same thing: nothing is left to decide.
     expect(decisionBlock(checked, 'teammate', 'owner', NOW)).toBe('checked');
     expect(decisionBlock(checked, 'maker', 'owner', NOW)).toBe('checked');
   });
-  it('keeps requests that wait on INTAFACED out of "waiting for you" and "your requests"', () => {
-    const list = [
-      apr({ approvalId: 'a' }),
-      apr({ approvalId: 'b', checkerUserId: 'teammate' }),
-      apr({ approvalId: 'c', makerUserId: 'me', checkerUserId: 'teammate' }),
-      apr({ approvalId: 'd', makerUserId: 'me' }),
-    ];
-    const s = approvalSummary(list, 'me', NOW);
-    expect(s).toMatchObject({ waiting: 4, forOthers: 1, mine: 1, signoff: 2 });
-  });
   it('says whether a decision the service answered actually took effect', () => {
     expect(decisionLanded('approve', 'approved')).toBe(true);
-    expect(decisionLanded('approve', 'pending')).toBe(true); // waits for INTAFACED's sign-off
+    expect(decisionLanded('approve', 'pending')).toBe(true);
     expect(decisionLanded('approve', 'consumed')).toBe(true);
     expect(decisionLanded('approve', 'voided')).toBe(false);
     expect(decisionLanded('approve', 'expired')).toBe(false);
@@ -312,22 +272,6 @@ describe('approvals', () => {
       true,
     ]);
     expect([roleMayDecide('developer'), roleMayDecide('viewer')]).toEqual([false, false]);
-  });
-  it('summarises what is waiting, what is yours to decide, the oldest and the next to expire', () => {
-    const list = [
-      apr({ approvalId: 'a', createdAt: '2026-10-15T06:00:00.000Z', expiresAt: '2026-10-15T20:00:00.000Z' }),
-      apr({ approvalId: 'b', makerUserId: 'me', createdAt: '2026-10-15T10:00:00.000Z', expiresAt: '2026-10-15T14:00:00.000Z' }),
-      apr({ approvalId: 'c', status: 'approved' }),
-      apr({ approvalId: 'd', expiresAt: '2026-10-15T01:00:00.000Z' }),
-    ];
-    const s = approvalSummary(list, 'me', NOW);
-    expect(s.waiting).toBe(3);
-    expect(s.mine).toBe(1);
-    expect(s.forOthers).toBe(2);
-    expect(s.oldest?.approvalId).toBe('a');
-    // A request already past its expiry is not "next to expire".
-    expect(s.next?.approvalId).toBe('b');
-    expect(approvalSummary([], 'me', NOW)).toMatchObject({ waiting: 0, oldest: null, next: null });
   });
   it('wants a reason of 3 to 500 characters, trimmed', () => {
     expect([

@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ValidatePayment } from './p2p-validate';
 
-// The real confirmation needs a session; this one approves at once and records what it was asked to confirm.
 const asked: unknown[] = [];
 vi.mock('../money/StepUpConfirm', () => ({
   StepUpConfirm: ({ request, onApproved }: { request: () => unknown; onApproved: (id: string | null) => void }) => (
@@ -22,8 +21,6 @@ vi.mock('../money/StepUpConfirm', () => ({
 const noWindow = async () => ({ ok: true as const, data: { confirmedUntil: null } });
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
-
-/** J-p2p-02 #4 (P-trade-orders-11): the seller has the bank rail check the payment, or sees what stops it. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -57,6 +54,10 @@ const trade = (blocker: Blocker = null): Trade => ({
   escrowedAt: '2026-10-24T12:00:01.000Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
   paymentValidation: { blocker },
 });
 
@@ -72,11 +73,7 @@ const confirm = () => [...host.querySelectorAll('button')].find((b) => b.textCon
 describe('Check the payment with the bank (J-p2p-02 #4)', () => {
   it('stays off and names the switched-off rail, the uncovered method, or an unread order', async () => {
     await render(
-      <ValidatePayment
-        trade={trade('rail.bank')}
-        pay={{ releaseStepUpWindow: noWindow } as unknown as PersonalPayApi}
-        onChecked={() => {}}
-      />,
+      <ValidatePayment trade={trade('rail.bank')} pay={{ releaseStepUpWindow: noWindow } as PersonalPayApi} onChecked={() => {}} />,
     );
     expect(button().disabled).toBe(true);
     expect(host.textContent).toContain('Payment validation needs a bank rail. It is switched off in this build');
@@ -84,7 +81,7 @@ describe('Check the payment with the bank (J-p2p-02 #4)', () => {
     await render(
       <ValidatePayment
         trade={trade('p2p.method_not_rail_validated')}
-        pay={{ releaseStepUpWindow: noWindow } as unknown as PersonalPayApi}
+        pay={{ releaseStepUpWindow: noWindow } as PersonalPayApi}
         onChecked={() => {}}
       />,
     );
@@ -93,7 +90,7 @@ describe('Check the payment with the bank (J-p2p-02 #4)', () => {
     await render(
       <ValidatePayment
         trade={{ ...trade(), paymentValidation: undefined }}
-        pay={{ releaseStepUpWindow: noWindow } as unknown as PersonalPayApi}
+        pay={{ releaseStepUpWindow: noWindow } as PersonalPayApi}
         onChecked={() => {}}
       />,
     );
@@ -114,7 +111,6 @@ describe('Check the payment with the bank (J-p2p-02 #4)', () => {
         onChecked={onChecked}
       />,
     );
-    // Off until the seller confirms it is them, as for a release by hand.
     expect(button().disabled).toBe(true);
     await act(async () => confirm().click());
     expect(asked.at(-1)).toMatchObject({ scope: 'p2p.step_up.trades.confirmReceived', target: trade().id });
@@ -123,7 +119,6 @@ describe('Check the payment with the bank (J-p2p-02 #4)', () => {
     expect(validatePayment).toHaveBeenLastCalledWith(trade().id, 'approval-1');
     expect(host.textContent).toContain('The bank shows no payment for this order.');
     expect(onChecked).not.toHaveBeenCalled();
-    // The confirmation is spent: the next check asks again.
     expect(button().disabled).toBe(true);
     await act(async () => confirm().click());
     await act(async () => button().click());

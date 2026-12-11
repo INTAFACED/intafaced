@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
 import type { MerchantControlChangeResult, MerchantControlProfile } from '@intafaced/contracts';
 import { newRequestId, postControl } from '@/lib/merchants/control-client';
 import {
@@ -56,16 +57,12 @@ export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, m
   const [busy, setBusy] = useState(false);
   const dirty = useRef(false);
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current && stage !== 'done') {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [stage]);
+  useEventListener<BeforeUnloadEvent>(typeof window === 'undefined' ? null : window, 'beforeunload', (e) => {
+    if (dirty.current && stage !== 'done') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   const set = <K extends keyof ChangeFormValues>(key: K, value: ChangeFormValues[K]) => {
     dirty.current = true;
@@ -552,7 +549,7 @@ export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, m
 }
 
 /** Step 1 of 2: the change in words, next to what is in force now. Nothing is sent until the founder presses submit. */
-export function ReviewStage({
+function ReviewStage({
   change,
   reason,
   profile,
@@ -642,7 +639,7 @@ function Lines({ rows }: { rows: readonly SummaryLine[] }) {
 }
 
 /** The current value of the section a change touches, as a change, so both sides read in the same words. Null = unconfigured. */
-export function currentAsChange(kind: ChangeKindId, profile: MerchantControlProfile): ControlChange | null {
+function currentAsChange(kind: ChangeKindId, profile: MerchantControlProfile): ControlChange | null {
   if (kind === 'set_tier') return profile.tierId === null ? null : { kind, tierId: profile.tierId, archetypeId: profile.archetypeId };
   if (kind === 'set_caps') return profile.caps === null ? null : { kind, caps: profile.caps };
   if (kind === 'set_reserve') return profile.reserve === null ? null : { kind, reserve: profile.reserve };
@@ -651,7 +648,7 @@ export function currentAsChange(kind: ChangeKindId, profile: MerchantControlProf
 }
 
 /** What the service answered to the submit, in plain English. `pending_second_approval` is the normal, successful answer. */
-export function SubmittedStage({
+function SubmittedStage({
   outcome,
   merchantId,
   requestId,

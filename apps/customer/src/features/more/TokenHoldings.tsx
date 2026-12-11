@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { z } from 'zod';
-import { useApi, useSession } from '../session/session';
+import { TOKEN_LIST_STAKES } from '@intafaced/contracts/token-procedures';
+import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
@@ -18,41 +18,29 @@ import {
   type StakeRow,
 } from './token-holdings';
 import { tokenHoldingsCopy } from './token-holdings-copy';
+import { Text } from '@intafaced/ui/lit';
 
-const stakeRowSchema = z.object({
-  id: z.string().guid(),
-  userId: z.string().guid(),
-  amount: z.string(),
-  tier: z.enum(['flex', 'm3', 'm12']),
-  startedAt: z.string(),
-  unlocksAt: z.string().nullable(),
-  status: z.enum(['pending', 'active', 'unstaking', 'closed']),
-});
-
-/** Holdings summary, unlock calendar, stake ticket and export. */
-export function TokenHoldings() {
+export function useTokenHoldings() {
   const api = useApi();
   const { userId } = useSession();
+  return useResource(
+    (signal) =>
+      api.call(TOKEN_LIST_STAKES, { status: 'all', limit: 200 }, { signal, accept: (rows) => rows.every((row) => row.userId === userId) }),
+    `token-holdings:${userId}`,
+  );
+}
+
+export function TokenHoldings() {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenHoldingsCopy.useCopy();
   const [amount, setAmount] = useState('');
   const [term, setTerm] = useState<StakeRow['tier']>('flex');
   const [exported, setExported] = useState<boolean | null>(null);
-  const stakes = useResource(
-    (signal) =>
-      api.query(
-        'token',
-        'listStakes',
-        { status: 'all', limit: 200 },
-        z.array(stakeRowSchema).refine((rows) => rows.every((row) => row.userId === userId)),
-        { signal },
-      ),
-    `token-holdings:${userId}`,
-  );
+  const stakes = useTokenHoldings();
   const show = (value: string) => (hideBalances ? t('hidden') : displayAmount(value));
   return (
     <Panel title={t('holdingsTitle')}>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="assetNote" />
       </p>
       <Read resource={stakes.resource} retry={stakes.reload}>
@@ -73,12 +61,12 @@ export function TokenHoldings() {
                   { label: t('sCount'), value: summary.count },
                 ]}
               />
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k="loadedNote" />
               </p>
-              <h3>
+              <Text as="h3" variant="label">
                 <Copy k="calendarTitle" />
-              </h3>
+              </Text>
               {calendar.length ? (
                 <DataTable headers={[t('colAmount'), t('colTerm'), t('colUnlocks'), t('colLeft')]} label={t('calendarTitle')}>
                   {calendar.map((unlock) => (
@@ -111,9 +99,9 @@ export function TokenHoldings() {
           );
         }}
       </Read>
-      <h3>
+      <Text as="h3" variant="label">
         <Copy k="ticketTitle" />
-      </h3>
+      </Text>
       <div className="depth-filters">
         <Field
           label={t('ticketAmount')}
@@ -129,7 +117,7 @@ export function TokenHoldings() {
           options={(['flex', 'm3', 'm12'] as const).map((value) => ({ value, label: t(`term_${value}`) }))}
         />
       </div>
-      <p className="muted">
+      <p className="lt-muted">
         {t('ticketLock')}: {STAKE_LOCK_DAYS[term] ? t('lockDays', { days: STAKE_LOCK_DAYS[term] }) : t('noLock')}
       </p>
       <DisabledAction label={t('ticketReview')} reason={t('ticketBlocked')} />

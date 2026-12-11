@@ -19,7 +19,7 @@ import {
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 /** The services allowed to ask. */
-export const RECOVERY_CLAIM_VERIFIERS: ReadonlySet<string> = new Set(['svc-bank']);
+const RECOVERY_CLAIM_VERIFIERS: ReadonlySet<string> = new Set(['svc-bank']);
 
 export function registerRecoveryClaimVerifyRoute(
   app: FastifyInstance,

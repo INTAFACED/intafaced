@@ -1,31 +1,33 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSession } from '../session/session';
+import { useRef, useState, type FormEvent } from 'react';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Failure, Field, Loading } from '../../shared/ui';
-import { stamp } from '../../screens/money/time';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
+import { Failure, Loading } from './kit-parts';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { selfFreezeCopy as copy } from './self-freeze-copy';
-import { StepUpConfirm } from '../money/StepUpConfirm';
+import { StepUpInline } from '../money';
 import {
   FREEZE_REASONS,
   FREEZE_REFUSAL_KEYS,
   LIFT_REFUSAL_KEYS,
   REASON_KEYS,
-  freezeDone,
-  freezeStatus,
-  liftDone,
   liftRequestId,
   liftWaitWords,
   type FreezeReason,
 } from './self-freeze';
+import { IDENTITY_AUTH_SELF_FREEZE_STATUS, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 /**
- * Freeze account in Security (slice I-account-lifecycle-08): the person's own freeze. It needs the current password and a reason,
+ * Freeze account in Security (slice I-account-lifecycle-08): the person's own freeze. It needs the current password or a passkey, and a reason,
  * signs out every device and key, and moves no money. The page says so before the button and shows "You froze this account"
- * afterwards. The frozen card offers the person's own lift (I-account-lifecycle-09): before the owner's waiting time has passed it
+ * afterwards, drawn from the freeze's own answer: the freeze ends this session too, so a status read after it is refused and
+ * signs the page out before the confirmation is painted. The frozen card offers the person's own lift (I-account-lifecycle-09): before the owner's waiting time has passed it
  * refuses with the seconds left; after it, a fresh authenticator code or passkey confirms the lift. A blank waiting time refuses.
  */
 export function FreezeAccount() {
@@ -40,32 +42,29 @@ export function FreezeAccount() {
   const [lifting, setLifting] = useState(false);
   const [liftFailure, setLiftFailure] = useState<Failed | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const mounted = useRef(true);
+  const [frozenByAnswerOnEndedSession, setFrozenNow] = useState<{
+    frozen: boolean;
+    reason: FreezeReason | null;
+    since: string | null;
+  } | null>(null);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const status = useResource(
     (signal) =>
-      userId
-        ? api.query('identity', 'auth.selfFreezeStatus', undefined, freezeStatus, { signal })
-        : Promise.resolve({ ok: true as const, data: null }),
+      userId ? api.call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),
     `self-freeze:${userId}`,
   );
 
-  async function freeze(password: string) {
+  async function freeze(proof: { password: string } | { passkey: PasskeyAssertion }) {
     if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      const answer = await api.mutate('identity', 'auth.selfFreeze', { reason, password }, freezeDone);
+      const answer = await api.call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
       if (!mounted.current) return;
       if (!answer.ok) return setFailure(answer);
       setNote(t('frozenNote'));
-      status.reload();
+      setFrozenNow(answer.data);
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -76,12 +75,7 @@ export function FreezeAccount() {
     setLifting(true);
     setLiftFailure(null);
     try {
-      const answer = await api.mutate(
-        'identity',
-        'selfFreezeManage.lift',
-        { clientRequestId: liftRequestId(userId, since), stepUpApprovalId },
-        liftDone,
-      );
+      const answer = await api.call(IDENTITY_SELF_FREEZE_MANAGE_LIFT, { clientRequestId: liftRequestId(userId, since), stepUpApprovalId });
       if (!mounted.current) return;
       if (!answer.ok) {
         // The step-up is asked for only once the wait has passed: the service refuses too soon before it spends one.
@@ -93,11 +87,15 @@ export function FreezeAccount() {
         setConfirming(false);
         setLiftFailure(answer);
         // An unclear answer may hide a lift that happened: re-read the freeze rather than offer it again.
-        if (!answer.code || !(answer.code in LIFT_REFUSAL_KEYS || answer.code === 'identity.self_freeze_lift_too_soon')) status.reload();
+        if (!answer.code || !(answer.code in LIFT_REFUSAL_KEYS || answer.code === 'identity.self_freeze_lift_too_soon')) {
+          setFrozenNow(null);
+          status.reload();
+        }
         return;
       }
       setConfirming(false);
       setNote(t('liftedNote'));
+      setFrozenNow(null);
       status.reload();
     } finally {
       if (mounted.current) setLifting(false);
@@ -110,35 +108,34 @@ export function FreezeAccount() {
     if (password.length === 0) return setProblem(true);
     setProblem(false);
     form.current?.reset();
-    void freeze(password);
+    void freeze({ password });
   }
 
-  if (status.resource.status === 'loading') return <Loading />;
-  if (status.resource.status === 'failed') return <Failure result={status.resource.failure} retry={status.reload} />;
-  if (!status.resource.data) return null;
-  const current = status.resource.data;
+  if (!frozenByAnswerOnEndedSession) {
+    if (status.resource.status === 'loading') return <Loading />;
+    if (status.resource.status === 'failed') return <Failure result={status.resource.failure} retry={status.reload} />;
+    if (!status.resource.data) return null;
+  }
+  const current = frozenByAnswerOnEndedSession ?? (status.resource.status === 'ready' ? status.resource.data : null);
+  if (!current) return null;
 
   if (current.frozen && current.since && current.reason) {
     const since = current.since;
     return (
       <section
         data-testid="security__card"
-        className="security__freeze security__card"
+
         aria-label={t('frozenTitle')}
         lang={languageFor('frozenTitle')}
       >
         <h2>{t('frozenTitle')}</h2>
-        {note && (
-          <p className="notice" role="status">
-            {note}
-          </p>
-        )}
+        {note && <p role="status">{note}</p>}
         <p>{t('frozenBody', { date: stamp(current.since, timeZone), reason: t(REASON_KEYS[current.reason] as 'reasonPersonal') })}</p>
         <h3>{t('liftTitle')}</h3>
         <p>{t('liftBody')}</p>
         {liftFailure && <LiftRefusal failure={liftFailure} />}
         {confirming ? (
-          <StepUpConfirm
+          <StepUpInline
             request={() => ({
               scope: 'identity.step_up.self_freeze_lift',
               purpose: 'account.selfFreeze.lift',
@@ -157,8 +154,8 @@ export function FreezeAccount() {
             onApproved={(approval) => void lift(since, approval)}
           />
         ) : (
-          <div className="actions">
-            <Button data-testid="freeze__lift" disabled={lifting} onClick={() => void lift(since, null)}>
+          <div className="lt-actions">
+            <Button tone="primary" data-testid="freeze__lift" disabled={lifting} onClick={() => void lift(since, null)}>
               {lifting ? t('working') : t('liftAsk')}
             </Button>
           </div>
@@ -169,31 +166,19 @@ export function FreezeAccount() {
 
   const refusal = failure && failure.code ? FREEZE_REFUSAL_KEYS[failure.code] : undefined;
   return (
-    <section data-testid="security__card" className="security__freeze security__card" aria-label={t('title')} lang={languageFor('title')}>
+    <section data-testid="security__card" aria-label={t('title')} lang={languageFor('title')}>
       <h2>{t('title')}</h2>
-      {note && (
-        <p className="notice" role="status">
-          {note}
-        </p>
-      )}
+      {note && <p role="status">{note}</p>}
       <p>{t('body')}</p>
       <p>{t('consequences')}</p>
-      {failure &&
-        (refusal ? (
-          <p className="notice" role="alert">
-            {t(refusal as 'refusedPassword')}
-          </p>
-        ) : (
-          <Failure result={failure} />
-        ))}
-      <form ref={form} method="post" className="stack" onSubmit={submit} noValidate>
+      {failure && (refusal ? <p role="alert">{t(refusal as 'refusedPassword')}</p> : <Failure result={failure} />)}
+      <form ref={form} method="post" onSubmit={submit} noValidate>
         <fieldset disabled={busy}>
           <legend>{t('reasonLabel')}</legend>
           {FREEZE_REASONS.map((value) => (
-            <label key={value} className="row">
-              <input type="radio" name="freeze-reason" value={value} checked={reason === value} onChange={() => setReason(value)} />{' '}
+            <Radio key={value} name="freeze-reason" value={value} checked={reason === value} onSelect={() => setReason(value)}>
               {t(REASON_KEYS[value] as 'reasonPersonal')}
-            </label>
+            </Radio>
           ))}
         </fieldset>
         <Field
@@ -206,10 +191,11 @@ export function FreezeAccount() {
           error={problem ? t('passwordNeeded') : undefined}
           data-security-sensitive="true"
         />
-        <div className="actions">
-          <Button type="submit" variant="danger" disabled={busy}>
+        <div className="lt-actions">
+          <Button type="submit" tone="primary" disabled={busy}>
             {busy ? t('working') : t('freezeAsk')}
           </Button>
+          <OwnerPasskey disabled={busy} onAnswer={(passkey) => void freeze({ passkey })} />
         </div>
       </form>
     </section>
@@ -230,7 +216,7 @@ function LiftRefusal({ failure }: { failure: Failed }) {
   }
   if (words === null) return <Failure result={failure} />;
   return (
-    <p className="notice" role="alert" data-testid="freeze__lift-refusal">
+    <p role="alert" data-testid="freeze__lift-refusal">
       {words}
     </p>
   );

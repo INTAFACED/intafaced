@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Exact domain examples exist only at the test/network seam. No fixture app or
-// financial sample route is installed. Screenshots below use honest absence.
 const userId = '11111111-1111-4111-8111-111111111111';
 const fromId = '22222222-2222-4222-8222-222222222222';
 const toId = '33333333-3333-4333-8333-333333333333';
@@ -19,6 +17,10 @@ const primary = {
   name: 'Primary',
   goalTarget: null,
   lockedUntil: null,
+  unlocksAt: null,
+  unlockRequestedAt: null,
+  billsPot: null,
+  heldAt: null,
   balance: '0.200000000000000001',
   ledgerAccount: { ownerType: 'user', ownerId: userId, assetId: 'BTC', kind: 'available' },
 };
@@ -37,7 +39,7 @@ async function mount(page, path) {
       const React = (await import('/node_modules/.vite/deps/react.js')).default;
       const { createRoot } = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
       const { SessionProvider, useSession } = await import('/src/features/session/session.tsx');
-      const { MoneyRoutes } = await import('/src/features/money/index.tsx');
+      const { MoneyRoutes } = await import('/src/features/money/MoneyRoutes.tsx');
       const { Shell } = await import('/src/app/Shell.tsx');
       const { savePreferences } = await import('/src/shared/preferences.ts');
       savePreferences({ hideBalances: false, displayCurrency: 'USD' });
@@ -65,7 +67,6 @@ test('Bank journals the original request before dispatch and survives closing it
     'transfers.create': async (route) => {
       request = route.request().postDataJSON();
       journalAtDispatch = await page.evaluate((owner) => localStorage.getItem('intafaced.customer.bank-unconfirmed.v1:' + owner), userId);
-      // Leave the response unresolved: closing the tab must not erase identity.
       await new Promise((resolve) => page.once('close', resolve));
     },
   });

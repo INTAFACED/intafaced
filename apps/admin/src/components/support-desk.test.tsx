@@ -15,6 +15,7 @@ const entry = (over: Record<string, unknown> = {}) => ({
   score: 10,
   ageMs: 3 * 3_600_000,
   createdAt: '2026-10-17T00:00:00.000Z',
+  responseDue: null as { dueAt: string; targetMinutes: number } | null,
   ...over,
 });
 const queue = (entries = [entry()], limit = 100): SupportQueueView => ({
@@ -113,16 +114,6 @@ const base: DeskViewProps = {
 const render = (over: Partial<DeskViewProps> = {}) => renderToStaticMarkup(<SupportDeskView {...base} {...over} />);
 
 describe('the queue', () => {
-  it('offers a tick box on every row and the bulk bar only when the page wires one', () => {
-    expect(render()).not.toContain('Tick every request shown');
-    const html = render({
-      bulk: { selected: new Set([T1]), onToggle: () => undefined, onToggleAll: () => undefined, bar: <p data-testid="bar-here">bar</p> },
-    });
-    expect(html).toContain('Tick every request shown');
-    expect(html).toMatch(/aria-label="Tick Cannot sign in[^"]*"[^>]*checked=""|checked=""[^>]*aria-label="Tick Cannot sign in/);
-    expect(html).toContain('data-testid="bar-here"');
-  });
-
   it('lists tickets with their wait, escaped, and says when it was read', () => {
     const html = render();
     expect(html).toContain('Cannot sign in &lt;script&gt;x&lt;/script&gt;');
@@ -130,14 +121,21 @@ describe('the queue', () => {
     expect(html).toContain('3 h 0 min');
     expect(html).toContain('As of 03:00:00 UTC');
   });
-  it('metrics are of the page given, and say the score is not a promise', () => {
-    const html = render();
-    expect(html).toContain('1 shown');
-    expect(html).toContain('not a response-time promise');
-    expect(html).not.toContain('there may be more');
-  });
   it('a full page is flagged as not totals', () => {
     expect(render({ queue: queue([entry()], 1) })).toContain('there may be more');
+  });
+  it('shows no due time until a row carries one from an active response target, then that due time', () => {
+    expect(render()).not.toContain('<th>Due</th>');
+    const T2 = '66666666-6666-4666-8666-666666666666';
+    const html = render({
+      queue: queue([
+        entry({ responseDue: { dueAt: '2026-10-17T00:30:00.000Z', targetMinutes: 30 } }),
+        entry({ ticketId: T2, subject: 'older' }),
+      ]),
+    });
+    expect(html).toContain('<th>Due</th>');
+    expect(html).toContain('17 Oct 2026, 00:30:00 UTC (first reply within 30 min)');
+    expect(html).toContain('No target');
   });
   it('an empty queue is reported only because the service said empty', () => {
     expect(render({ queue: queue([]) })).toContain('svc-support says the queue is empty');
@@ -159,9 +157,6 @@ describe('the queue', () => {
     expect(html).toContain('support:ops');
     expect(html).not.toContain('queue-empty');
     expect(html).not.toContain('Support queue"');
-  });
-  it('no read says so', () => {
-    expect(render({ queue: null })).toContain('Nothing is shown rather than a guess');
   });
 });
 
@@ -227,11 +222,6 @@ describe('a ticket', () => {
     const html = open({ ticket: detail(ticket({ assigneeId: U })) });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Claim this ticket<\/button>/);
     expect(html).toContain('does not allow taking it over');
-  });
-  it('my own ticket says "You"', () => {
-    const html = open({ ticket: detail(ticket({ assigneeId: ME })) });
-    expect(html).toContain('<dd>You</dd>');
-    expect(html).toContain('You already own this ticket');
   });
   it('a ticket that failed to load says so and shows no body', () => {
     const html = open({

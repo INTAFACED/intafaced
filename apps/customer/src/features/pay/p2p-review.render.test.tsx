@@ -6,8 +6,6 @@ import { OrderReview } from './personal/OrderReview';
 import type { PersonalPayApi } from './pay-api';
 import type { OrderReview as Review, Trade, TradeReviews } from './schemas';
 
-/** J-p2p-01 #9: one good or bad review per party of a completed order. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -42,6 +40,10 @@ const trade = (status: Trade['status']): Trade => ({
   escrowedAt: '2026-10-24T05:00:01.000Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
 });
 const review = (patch: Partial<Review>): Review => ({
   id: '44444444-4444-4444-8444-444444444444',

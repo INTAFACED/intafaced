@@ -1,84 +1,76 @@
+import { INDEXER_STATUS } from '@intafaced/contracts/indexer-procedures';
+import type { ProtocolVenueBuildInput } from '@intafaced/contracts/protocol-venue-funds';
 import {
-  protocolAssetLinkReviewOutputSchema,
-  protocolVenueReadsOutputSchema,
-  protocolVenueBalancesOutputSchema,
-  protocolVenueBuildOutputSchema,
-  type ProtocolVenueBuildInput,
-} from '@intafaced/contracts/protocol-venue-funds';
+  PROTOCOL_AMM_ALLOWANCES,
+  PROTOCOL_AMM_BUILD_REVOKE,
+  PROTOCOL_AMM_BUILD_SWAP_EXACT_IN,
+  PROTOCOL_AMM_CHECK_APPROVAL,
+  PROTOCOL_AMM_FEE_LEVELS,
+  PROTOCOL_AMM_FEE_QUOTE,
+  PROTOCOL_AMM_FEE_TOKENS,
+  PROTOCOL_AMM_PAIRS,
+  PROTOCOL_AMM_PREPARE_FEE_SWAP,
+  PROTOCOL_AMM_PRICES,
+  PROTOCOL_AMM_QUOTE_FROM_POOL,
+  PROTOCOL_AMM_RELAY_FEE_SWAP,
+  PROTOCOL_AMM_ROUTES,
+  PROTOCOL_AMM_SWAP_SETTINGS,
+} from '@intafaced/contracts/protocol-amm-procedures';
 import {
-  protocolContractBuildWriteOutputSchema,
-  protocolContractInspectOutputSchema,
-  protocolContractReadOutputSchema,
-} from '@intafaced/contracts/protocol-contract-source';
-import { z } from 'zod';
-import { protocolSessionGrantCallSchema, protocolSessionsListSchema } from '@intafaced/contracts/protocol-sessions';
+  PROTOCOL_CLAIM_LINK_CONFIG,
+  PROTOCOL_CLAIM_LINK_GET,
+  PROTOCOL_CLAIM_LINK_LIST,
+  PROTOCOL_CONTRACT_BUILD_WRITE,
+  PROTOCOL_CONTRACT_INSPECT,
+  PROTOCOL_CONTRACT_READ,
+  PROTOCOL_ESCROW_BUILD,
+  PROTOCOL_ESCROW_DEAL,
+  PROTOCOL_LENDING_POSITION,
+  PROTOCOL_PORTFOLIO_READ,
+  PROTOCOL_TOKENS_BRIEF,
+  PROTOCOL_TOKENS_LEADERBOARD,
+  PROTOCOL_TOKENS_LIST,
+  PROTOCOL_TOKENS_PAGE,
+  PROTOCOL_TX_BUILD_REPLACEMENT,
+  PROTOCOL_VENUE_ASSET_LINK_REVIEW,
+  PROTOCOL_VENUE_BALANCES,
+  PROTOCOL_VENUE_BUILD_DEPOSIT,
+  PROTOCOL_VENUE_BUILD_WITHDRAW,
+  PROTOCOL_VENUE_READS,
+} from '@intafaced/contracts/protocol-chain-procedures';
+import type { ProtocolAddressReportInput } from '@intafaced/contracts/protocol-address-risk';
+import { PROTOCOL_ADDRESS_REPORTS_SUBMIT, PROTOCOL_ADDRESS_RISK_READ } from '@intafaced/contracts/protocol-wallet-procedures';
 import {
-  protocolAddressReportReceiptSchema,
-  protocolAddressRiskSchema,
-  type ProtocolAddressReportInput,
-} from '@intafaced/contracts/protocol-address-risk';
-import {
-  dexHealthSchema,
-  indexerStatusSchema,
-  protocolAuditProductsSchema,
-  protocolPredictedAccountSchema,
-  protocolAuditStatusSchema,
-  protocolChainStatusSchema,
-  protocolServiceHealthSchema,
+  type IndexerStatus,
+  type ProtocolAuditStatus,
+  type ProtocolChainStatus,
+  type ProtocolServiceHealth,
 } from '@intafaced/contracts/protocol-blockers';
+import type { ProtocolDeploymentsOutput, ProtocolNetworksListOutput } from '@intafaced/contracts/protocol-networks';
+import type { ProtocolRepresentationStatus } from '@intafaced/contracts/protocol-representation';
 import {
-  protocolCapabilitiesOutputSchema,
-  protocolDeploymentsOutputSchema,
-  protocolNetworksListOutputSchema,
-  type ProtocolDeploymentsOutput,
-  type ProtocolNetworksListOutput,
-} from '@intafaced/contracts/protocol-networks';
-import {
-  protocolRepresentationAcceptOutputSchema,
-  protocolRepresentationStatusOutputSchema,
-  type ProtocolRepresentationStatus,
-} from '@intafaced/contracts/protocol-representation';
-import {
-  protocolAllowancesOutputSchema,
-  protocolApprovalCheckOutputSchema,
-  protocolFeeQuoteOutputSchema,
-  protocolFeeSwapPlanOutputSchema,
-  protocolFeeSwapSubmitOutputSchema,
-  protocolFeeTokensOutputSchema,
-  type ProtocolFeeSwapSubmitInput,
-  protocolPoolQuoteOutputSchema,
-  protocolRouteOptionsOutputSchema,
-  protocolSwapFeesOutputSchema,
-  protocolSwapPairsOutputSchema,
-  protocolSwapSettingsOutputSchema,
-  protocolTokenPricesOutputSchema,
-  protocolUnsignedCallSchema,
-} from '@intafaced/contracts/protocol-swap';
-import {
-  tokenPageOutputSchema,
-  tokensBriefOutputSchema,
-  tokensLeaderboardOutputSchema,
-  tokensListOutputSchema,
-  type TokenWindowId,
-} from '@intafaced/contracts/protocol-tokens';
-import {
-  protocolClaimLinkConfigOutputSchema,
-  protocolClaimLinkGetOutputSchema,
-  protocolClaimLinkListOutputSchema,
-  protocolReplacementOutputSchema,
-  type ProtocolReplacementInput,
-} from '@intafaced/contracts/protocol-wallet-tx';
+  PROTOCOL_AUDIT_PRODUCTS,
+  PROTOCOL_AUDIT_STATUS,
+  PROTOCOL_BUILD_REVOKE_ALL_SESSIONS,
+  PROTOCOL_BUILD_SESSION_GRANT,
+  PROTOCOL_BUILD_SESSION_REVOKE,
+  PROTOCOL_CAPABILITIES,
+  PROTOCOL_CHAIN_STATUS,
+  PROTOCOL_DEPLOYMENTS_LIST,
+  PROTOCOL_HEALTH,
+  PROTOCOL_NETWORKS_LIST,
+  PROTOCOL_PREDICT_ADDRESS,
+  PROTOCOL_REPRESENTATION_ACCEPT,
+  PROTOCOL_REPRESENTATION_STATUS,
+  PROTOCOL_SESSIONS_LIST,
+} from '@intafaced/contracts/protocol-procedures';
+import { type ProtocolFeeSwapSubmitInput } from '@intafaced/contracts/protocol-swap';
+import type { TokenWindowId } from '@intafaced/contracts/protocol-tokens';
+import type { ProtocolReplacementInput } from '@intafaced/contracts/protocol-wallet-tx';
+import type { ProtocolEscrowBuildInput } from '@intafaced/contracts/protocol-escrow';
+import { DEX_HEALTH, DEX_QUOTE, type DexHealth, type DexQuote } from '@intafaced/contracts/dex-procedures';
 import type { ApiClient } from '../../shared/api';
 
-/**
- * Read-only wire shapes for the Protocol rooms. Each mirrors the service's own output schema
- * (svc-protocol `chainStatus` / `auditStatus` / `health`, svc-indexer `status`, svc-dex `health` / `quote`)
- * and keeps only the fields this room renders. `audited` is a literal false on the wire, so a response that
- * ever claims otherwise fails validation and shows as a refusal instead of a badge.
- */
-export const chainStatusSchema = protocolChainStatusSchema;
-export const auditStatusSchema = protocolAuditStatusSchema;
-/** A session key's scope as `buildSessionGrant` takes it: unix seconds, wei as a decimal string, exact targets and selectors. */
 export type SessionGrantSpec = {
   key: string;
   validUntil: number;
@@ -86,154 +78,76 @@ export type SessionGrantSpec = {
   targets: string[];
   selectors: string[];
 };
-export const protocolHealthSchema = protocolServiceHealthSchema;
-export { dexHealthSchema, indexerStatusSchema };
-export const dexQuoteSchema = z.object({
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  route: z.object({
-    kind: z.enum(['quote', 'preview']),
-    executable: z.boolean(),
-    legs: z.array(z.object({ venue: z.string(), kind: z.string(), qty: z.string(), quoteAmount: z.string(), effectivePrice: z.string() })),
-    filledQty: z.string(),
-    unfilledQty: z.string(),
-    totalQuoteAmount: z.string(),
-  }),
-  venues: z.array(z.object({ venueId: z.string(), plane: z.string(), custodial: z.boolean(), feeBps: z.number(), ageMs: z.number() })),
-  unavailable: z.array(z.object({ venueId: z.string(), reason: z.string(), detail: z.string() })),
-  degraded: z.boolean(),
-  singleVenue: z.boolean(),
-  executable: z.boolean(),
-  nonExecutableReason: z.string().nullable(),
-  asOf: z.string(),
-});
-
-export type ChainStatus = z.infer<typeof chainStatusSchema>;
-export type AuditStatus = z.infer<typeof auditStatusSchema>;
-export type ProtocolHealth = z.infer<typeof protocolHealthSchema>;
-export type IndexerStatus = z.infer<typeof indexerStatusSchema>;
-export type DexHealth = z.infer<typeof dexHealthSchema>;
-export type DexQuote = z.infer<typeof dexQuoteSchema>;
+export type ChainStatus = ProtocolChainStatus;
+export type AuditStatus = ProtocolAuditStatus;
+export type ProtocolHealth = ProtocolServiceHealth;
+export type { IndexerStatus };
+export type { DexHealth, DexQuote };
 export type NetworksList = ProtocolNetworksListOutput;
 export type Deployments = ProtocolDeploymentsOutput;
 export type RepresentationStatus = ProtocolRepresentationStatus;
 
+const isWalletCall = (call: { to: string; data: string }) => /^0x[0-9a-fA-F]{40}$/.test(call.to) && /^0x([0-9a-fA-F]{2})*$/.test(call.data);
+
 export function createProtocolApi(api: ApiClient) {
   return {
-    chainStatus: (signal?: AbortSignal) => api.query('protocol', 'chainStatus', undefined, chainStatusSchema, { signal }),
-    auditStatus: (signal?: AbortSignal) => api.query('protocol', 'auditStatus', undefined, auditStatusSchema, { signal }),
-    /** The address risk card: published labels, the open-report count and the screening state (D-developer-compliance-01). */
-    addressRisk: (address: string, signal?: AbortSignal) =>
-      api.query('protocol', 'addressRisk.read', { address }, protocolAddressRiskSchema, { signal }),
-    /** Files a scam report as the signed-in person. A second open report for the same address refuses as a duplicate. */
-    reportAddress: (input: ProtocolAddressReportInput) =>
-      api.mutate('protocol', 'addressReports.submit', input, protocolAddressReportReceiptSchema),
-    /** Every session key `account` granted, from its own logs, with the on-chain status at one block (D-portfolio-wallet-02). */
-    sessionsList: (account: string, signal?: AbortSignal) =>
-      api.query('protocol', 'sessions.list', { account }, protocolSessionsListSchema, { signal }),
-    /** The unsigned owner call that grants one session key; a scope with transfer or approval power is refused here. */
+    chainStatus: (signal?: AbortSignal) => api.call(PROTOCOL_CHAIN_STATUS, undefined, { signal }),
+    auditStatus: (signal?: AbortSignal) => api.call(PROTOCOL_AUDIT_STATUS, undefined, { signal }),
+    addressRisk: (address: string, signal?: AbortSignal) => api.call(PROTOCOL_ADDRESS_RISK_READ, { address }, { signal }),
+    reportAddress: (input: ProtocolAddressReportInput) => api.call(PROTOCOL_ADDRESS_REPORTS_SUBMIT, input),
+    sessionsList: (account: string, signal?: AbortSignal) => api.call(PROTOCOL_SESSIONS_LIST, { account }, { signal }),
     buildSessionGrant: (input: { account: string; spec: SessionGrantSpec }) =>
-      api.query('protocol', 'buildSessionGrant', input, protocolSessionGrantCallSchema),
-    /** The unsigned owner call that revokes one key. */
+      api.call(PROTOCOL_BUILD_SESSION_GRANT, input, { accept: isWalletCall }),
     buildSessionRevoke: (input: { account: string; sessionKey: string }) =>
-      api.query('protocol', 'buildSessionRevoke', input, protocolUnsignedCallSchema),
-    /** The one unsigned owner call that ends every key at once (the account's session epoch moves on). */
-    buildRevokeAllSessions: (input: { account: string }) =>
-      api.query('protocol', 'buildRevokeAllSessions', input, protocolUnsignedCallSchema),
-    /** The smart account `owner` controls on this network (its counterfactual address) and whether it is deployed. */
-    predictAccount: (owner: string, signal?: AbortSignal) =>
-      api.query('protocol', 'predictAddress', { owner }, protocolPredictedAccountSchema, { signal }),
-    /** The audit room's per-product rows: an owner-recorded external report per product, or none (D-developer-compliance-02). */
-    auditProducts: (signal?: AbortSignal) => api.query('protocol', 'auditProducts', undefined, protocolAuditProductsSchema, { signal }),
-    health: (signal?: AbortSignal) => api.query('protocol', 'health', undefined, protocolHealthSchema, { signal }),
-    indexerStatus: (signal?: AbortSignal) => api.query('indexer', 'status', undefined, indexerStatusSchema, { signal }),
-    dexHealth: (signal?: AbortSignal) => api.query('dex', 'health', undefined, dexHealthSchema, { signal }),
-    /** A contract's source status, its proxy and the interface its Read and Write tabs use (D-explorer-06). */
-    contractInspect: (address: string, signal?: AbortSignal) =>
-      api.query('protocol', 'contract.inspect', { address }, protocolContractInspectOutputSchema, { signal }),
-    /** One read function called at the contract's address, at one block. */
-    contractRead: (input: { address: string; signature: string; args: string[] }) =>
-      api.query('protocol', 'contract.read', input, protocolContractReadOutputSchema),
-    /** The unsigned call for one write function; the person's own wallet signs and sends it. */
+      api.call(PROTOCOL_BUILD_SESSION_REVOKE, input, { accept: isWalletCall }),
+    buildRevokeAllSessions: (input: { account: string }) => api.call(PROTOCOL_BUILD_REVOKE_ALL_SESSIONS, input, { accept: isWalletCall }),
+    predictAccount: (owner: string, signal?: AbortSignal) => api.call(PROTOCOL_PREDICT_ADDRESS, { owner }, { signal }),
+    auditProducts: (signal?: AbortSignal) => api.call(PROTOCOL_AUDIT_PRODUCTS, undefined, { signal }),
+    health: (signal?: AbortSignal) => api.call(PROTOCOL_HEALTH, undefined, { signal }),
+    indexerStatus: (signal?: AbortSignal) => api.call(INDEXER_STATUS, undefined, { signal }),
+    dexHealth: (signal?: AbortSignal) => api.call(DEX_HEALTH, undefined, { signal }),
+    contractInspect: (address: string, signal?: AbortSignal) => api.call(PROTOCOL_CONTRACT_INSPECT, { address }, { signal }),
+    contractRead: (input: { address: string; signature: string; args: string[] }) => api.call(PROTOCOL_CONTRACT_READ, input),
     contractBuildWrite: (input: { address: string; signature: string; args: string[]; value?: string }) =>
-      api.query('protocol', 'contract.buildWrite', input, protocolContractBuildWriteOutputSchema),
-    /** The owner-published network registry. A field the owner has not published is null. */
-    networksList: (signal?: AbortSignal) => api.query('protocol', 'networks.list', undefined, protocolNetworksListOutputSchema, { signal }),
-    /** Recorded contracts and router versions for one chain. A chain with nothing recorded is a refusal, not an empty list. */
-    deploymentsList: (chainId: number, signal?: AbortSignal) =>
-      api.query('protocol', 'deployments.list', { chainId }, protocolDeploymentsOutputSchema, { signal }),
-    /** What the node can do, measured by the service. Only the configured chain is probed; any other chain reports nothing probed. */
-    capabilities: (chainId: number, signal?: AbortSignal) =>
-      api.query('protocol', 'capabilities', { chainId }, protocolCapabilitiesOutputSchema, { signal }),
-    /** The representation a wallet accepts once per version before its first signing action, and whether it has. */
-    representationStatus: (address: string, signal?: AbortSignal) =>
-      api.query('protocol', 'representation.status', { address }, protocolRepresentationStatusOutputSchema, { signal }),
-    /** Records the wallet's signature over `representationStatus().message`. The service checks that the address signed it. */
+      api.call(PROTOCOL_CONTRACT_BUILD_WRITE, input),
+    networksList: (signal?: AbortSignal) => api.call(PROTOCOL_NETWORKS_LIST, undefined, { signal }),
+    deploymentsList: (chainId: number, signal?: AbortSignal) => api.call(PROTOCOL_DEPLOYMENTS_LIST, { chainId }, { signal }),
+    capabilities: (chainId: number, signal?: AbortSignal) => api.call(PROTOCOL_CAPABILITIES, { chainId }, { signal }),
+    representationStatus: (address: string, signal?: AbortSignal) => api.call(PROTOCOL_REPRESENTATION_STATUS, { address }, { signal }),
     representationAccept: (input: { address: string; version: string; signature: string }) =>
-      api.mutate('protocol', 'representation.accept', input, protocolRepresentationAcceptOutputSchema),
-    /** The trading venue's balances for `account` (total, reserved, free), read from the contract (D-bridge-chain-04). */
-    venueBalances: (account: string, signal?: AbortSignal) =>
-      api.query('protocol', 'venue.balances', { account }, protocolVenueBalancesOutputSchema, { signal }),
-    /** The unsigned approval (when needed) and `deposit` call; nothing is sent. */
-    venueBuildDeposit: (input: ProtocolVenueBuildInput) =>
-      api.query('protocol', 'venue.buildDeposit', input, protocolVenueBuildOutputSchema),
-    /** The unsigned `withdraw` call; above the free amount refuses `protocol.venue_insufficient_free` naming it. */
-    venueBuildWithdraw: (input: ProtocolVenueBuildInput) =>
-      api.query('protocol', 'venue.buildWithdraw', input, protocolVenueBuildOutputSchema),
-    /** Whether `token` is one of the venue's own two assets, with its decimals; a read (J-dex-protocol-05 #10). */
-    assetLinkReview: (token: string) => api.query('protocol', 'venue.assetLinkReview', { token }, protocolAssetLinkReviewOutputSchema),
-    /** The venue's read-only calls with examples (the contract-read docs). */
-    venueReads: (signal?: AbortSignal) => api.query('protocol', 'venue.reads', undefined, protocolVenueReadsOutputSchema, { signal }),
-    /** The claim-link escrow and its published expiry bounds, read from the contract; blank refuses by name (D-swap-12). */
-    claimLinkConfig: (signal?: AbortSignal) =>
-      api.query('protocol', 'claimLink.config', undefined, protocolClaimLinkConfigOutputSchema, { signal }),
-    /** One claim link by its id (the link key's address), read from the escrow, with the chain's clock. */
-    claimLinkGet: (id: string, signal?: AbortSignal) =>
-      api.query('protocol', 'claimLink.get', { id }, protocolClaimLinkGetOutputSchema, { signal }),
-    /** Every claim link `sender` created, newest first, with the chain's clock. */
-    claimLinkList: (sender: string, signal?: AbortSignal) =>
-      api.query('protocol', 'claimLink.list', { sender }, protocolClaimLinkListOutputSchema, { signal }),
-    /** One unsigned same-nonce replacement for a pending transaction; a mined one refuses `protocol.tx_final`. */
-    buildReplacement: (input: ProtocolReplacementInput, signal?: AbortSignal) =>
-      api.query('protocol', 'tx.buildReplacement', input, protocolReplacementOutputSchema, { signal }),
-    /** Every pool the network's factory lists and the tokens they trade, read from the chain. */
-    ammPairs: (signal?: AbortSignal) => api.query('protocol', 'amm.pairs', undefined, protocolSwapPairsOutputSchema, { signal }),
-    /** Every listed token's USD price from the pools at one block, or why it has none. */
-    tokenPrices: (signal?: AbortSignal) => api.query('protocol', 'amm.prices', undefined, protocolTokenPricesOutputSchema, { signal }),
-    /** Every token in the factory's pools with its price, growth and volume for one window, read at one block. */
-    tokensList: (window: TokenWindowId, signal?: AbortSignal) =>
-      api.query('protocol', 'tokens.list', { window }, tokensListOutputSchema, { signal }),
-    /** One token's page: facts, trust, pairs with candles, holders and trades, read at one block. */
-    tokenPage: (address: string, signal?: AbortSignal) =>
-      api.query('protocol', 'tokens.page', { address }, tokenPageOutputSchema, { signal }),
-    /** Wallets ranked by realised results from public swaps; each row carries the trades it sums. */
-    tokensLeaderboard: (signal?: AbortSignal) =>
-      api.query('protocol', 'tokens.leaderboard', undefined, tokensLeaderboardOutputSchema, { signal }),
-    /** The market brief over the 24 hours to the head block, from the pools; null brief when nothing traded. */
-    tokensBrief: (signal?: AbortSignal) => api.query('protocol', 'tokens.brief', undefined, tokensBriefOutputSchema, { signal }),
-    /** The owner's swap settings; blank refuses and the form keeps Swap off. */
-    swapSettings: (signal?: AbortSignal) =>
-      api.query('protocol', 'amm.swapSettings', undefined, protocolSwapSettingsOutputSchema, { signal }),
-    /** A quote from one pool's reserves as read now. `amountIn` in base units. */
+      api.call(PROTOCOL_REPRESENTATION_ACCEPT, input),
+    venueBalances: (account: string, signal?: AbortSignal) => api.call(PROTOCOL_VENUE_BALANCES, { account }, { signal }),
+    venueBuildDeposit: (input: ProtocolVenueBuildInput) => api.call(PROTOCOL_VENUE_BUILD_DEPOSIT, input),
+    venueBuildWithdraw: (input: ProtocolVenueBuildInput) => api.call(PROTOCOL_VENUE_BUILD_WITHDRAW, input),
+    assetLinkReview: (token: string) => api.call(PROTOCOL_VENUE_ASSET_LINK_REVIEW, { token }),
+    venueReads: (signal?: AbortSignal) => api.call(PROTOCOL_VENUE_READS, undefined, { signal }),
+    escrowDeal: (dealId: string, signal?: AbortSignal) => api.call(PROTOCOL_ESCROW_DEAL, { dealId }, { signal }),
+    escrowBuild: (input: ProtocolEscrowBuildInput, signal?: AbortSignal) => api.call(PROTOCOL_ESCROW_BUILD, input, { signal }),
+    claimLinkConfig: (signal?: AbortSignal) => api.call(PROTOCOL_CLAIM_LINK_CONFIG, undefined, { signal }),
+    claimLinkGet: (id: string, signal?: AbortSignal) => api.call(PROTOCOL_CLAIM_LINK_GET, { id }, { signal }),
+    claimLinkList: (sender: string, signal?: AbortSignal) => api.call(PROTOCOL_CLAIM_LINK_LIST, { sender }, { signal }),
+    buildReplacement: (input: ProtocolReplacementInput, signal?: AbortSignal) => api.call(PROTOCOL_TX_BUILD_REPLACEMENT, input, { signal }),
+    ammPairs: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_PAIRS, undefined, { signal }),
+    portfolio: (address: string, signal?: AbortSignal) => api.call(PROTOCOL_PORTFOLIO_READ, { address }, { signal }),
+    lendingPosition: (account: string, signal?: AbortSignal) => api.call(PROTOCOL_LENDING_POSITION, { account }, { signal }),
+    tokenPrices: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_PRICES, undefined, { signal }),
+    tokensList: (window: TokenWindowId, signal?: AbortSignal) => api.call(PROTOCOL_TOKENS_LIST, { window }, { signal }),
+    tokenPage: (address: string, signal?: AbortSignal) => api.call(PROTOCOL_TOKENS_PAGE, { address }, { signal }),
+    tokensLeaderboard: (signal?: AbortSignal) => api.call(PROTOCOL_TOKENS_LEADERBOARD, undefined, { signal }),
+    tokensBrief: (signal?: AbortSignal) => api.call(PROTOCOL_TOKENS_BRIEF, undefined, { signal }),
+    swapSettings: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_SWAP_SETTINGS, undefined, { signal }),
     poolQuote: (input: { pool: string; tokenIn: string; amountIn: string }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.quoteFromPool', input, protocolPoolQuoteOutputSchema, { signal }),
-    /** Every factory pool for the pair ranked for this amount at one block, best first, with why each other leg lost. */
+      api.call(PROTOCOL_AMM_QUOTE_FROM_POOL, input, { signal }),
     routes: (input: { tokenIn: string; tokenOut: string; amountIn: string; exclude: readonly string[] }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.routes', input, protocolRouteOptionsOutputSchema, { signal }),
-    /** Whether `spender` may already move `amount` of `token` for `owner`, and the exact-amount calls that fix it. */
+      api.call(PROTOCOL_AMM_ROUTES, { ...input, exclude: [...input.exclude] }, { signal }),
     checkApproval: (input: { owner: string; token: string; spender: string; amount: string }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.checkApproval', input, protocolApprovalCheckOutputSchema, { signal }),
-    /** The swap call the wallet signs; the service re-reads the pool and refuses a minimum under the slippage ceiling. */
+      api.call(PROTOCOL_AMM_CHECK_APPROVAL, input, { signal }),
     buildSwap: (input: { pool: string; tokenIn: string; amountIn: string; minAmountOut: string; to: string }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.buildSwapExactIn', input, protocolUnsignedCallSchema, { signal }),
-    /** Slow, Normal and Fast network fees from the last blocks, with the owner's fee cap; a blank setting refuses. */
-    feeLevels: (signal?: AbortSignal) => api.query('protocol', 'amm.feeLevels', undefined, protocolSwapFeesOutputSchema, { signal }),
-    /** The tokens the fee relay lists, its published markup and the gas a relayed swap is priced for; blank refuses. */
-    feeTokens: (signal?: AbortSignal) => api.query('protocol', 'amm.feeTokens', undefined, protocolFeeTokensOutputSchema, { signal }),
-    /** The network fee in `feeToken` at the most per gas chosen, priced by the relay; off-list or stale refuses by name. */
+      api.call(PROTOCOL_AMM_BUILD_SWAP_EXACT_IN, input, { signal }),
+    feeLevels: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_FEE_LEVELS, undefined, { signal }),
+    feeTokens: (signal?: AbortSignal) => api.call(PROTOCOL_AMM_FEE_TOKENS, undefined, { signal }),
     feeQuote: (input: { feeToken: string; maxFeePerGasWei: string }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.feeQuote', input, protocolFeeQuoteOutputSchema, { signal }),
-    /** What the person signs to swap with the fee in a token: a permit per token and the order, with the quote. */
+      api.call(PROTOCOL_AMM_FEE_QUOTE, input, { signal }),
     prepareFeeSwap: (
       input: {
         owner: string;
@@ -245,19 +159,13 @@ export function createProtocolApi(api: ApiClient) {
         maxFeePerGasWei: string;
       },
       signal?: AbortSignal,
-    ) => api.query('protocol', 'amm.prepareFeeSwap', input, protocolFeeSwapPlanOutputSchema, { signal }),
-    /** Hands the signed order to the fee relay, which sends it and pays the gas; answers the transaction hash. */
-    relayFeeSwap: (input: ProtocolFeeSwapSubmitInput) =>
-      api.mutate('protocol', 'amm.relayFeeSwap', input, protocolFeeSwapSubmitOutputSchema),
-    /** The live allowances `owner` has given for the tokens the network's pools trade, read from the chain at one block. */
-    allowances: (owner: string, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.allowances', { owner }, protocolAllowancesOutputSchema, { signal }),
-    /** `approve(spender, 0)` for the wallet to sign and send. */
+    ) => api.call(PROTOCOL_AMM_PREPARE_FEE_SWAP, input, { signal }),
+    relayFeeSwap: (input: ProtocolFeeSwapSubmitInput) => api.call(PROTOCOL_AMM_RELAY_FEE_SWAP, input),
+    allowances: (owner: string, signal?: AbortSignal) => api.call(PROTOCOL_AMM_ALLOWANCES, { owner }, { signal }),
     buildRevoke: (input: { token: string; spender: string }, signal?: AbortSignal) =>
-      api.query('protocol', 'amm.buildRevoke', input, protocolUnsignedCallSchema, { signal }),
-    /** A read-only quote. It moves nothing; the service refuses with a `dex.quote.*` code when no venue can be read fresh. */
+      api.call(PROTOCOL_AMM_BUILD_REVOKE, input, { signal }),
     dexQuote: (input: { symbol: string; side: 'buy' | 'sell'; qty: string }, signal?: AbortSignal) =>
-      api.query('dex', 'quote', input, dexQuoteSchema, { signal }),
+      api.call(DEX_QUOTE, input, { signal }),
   };
 }
 export type ProtocolApi = ReturnType<typeof createProtocolApi>;

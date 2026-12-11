@@ -1,10 +1,10 @@
 import type { Approval, Settlement } from '../schemas';
 import { DateTime } from '../ui/DateTime';
 import { mc } from './copy';
-import { whoIs } from './common';
+import { whoIs } from './money-words';
 import { describeDestination } from './destination';
 import { orderTrail, type TrailEvent } from './model';
-import type { Lifecycle } from './schemas';
+import type { PayPayoutLifecycle as Lifecycle } from '@intafaced/contracts/pay-portal-reads';
 
 type Words = ReturnType<typeof mc.useCopy>['t'];
 const KINDS = {
@@ -23,17 +23,15 @@ const KINDS = {
   'rail.refused': 'trRailRefused',
   'payout.reversed': 'trPayoutReversed',
 } as const;
-export const trailTitle = (t: Words, kind: string) => (kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : t('trOther'));
+const trailTitle = (t: Words, kind: string) => (kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : t('trOther'));
 const TERMINAL = new Set(['rail.confirmed', 'rail.refused', 'payout.reversed']);
 
-/** The trail from the payout lifecycle read: every attempt in time order, the final state last. */
-export function lifecycleEvents(
+function lifecycleEvents(
   t: Words,
   lifecycle: Lifecycle,
   approvals: readonly Approval[],
   me: string | null,
   names: ReadonlyMap<string, string>,
-  /** The settlement's own end times, used only when the trail has no closing step of its own. */
   settlement?: Pick<Settlement, 'sentAt' | 'settledAt' | 'failedAt' | 'failure'>,
 ): TrailEvent[] {
   const byId = new Map(approvals.map((a) => [a.approvalId, a]));
@@ -56,7 +54,6 @@ export function lifecycleEvents(
       terminal: TERMINAL.has(e.kind),
     };
   });
-  // A finished payout always ends on its closing step. If the read left it out, the settlement's own time stands in.
   if (settlement && !events.some((e) => e.terminal)) {
     if (lifecycle.status === 'failed' && settlement.failedAt) {
       if (settlement.sentAt && !events.some((e) => e.kind === 'rail.sent'))
@@ -75,10 +72,6 @@ export function lifecycleEvents(
   return orderTrail(events, lifecycle.status === 'paid_out' ? 'paid_out' : lifecycle.status === 'failed' ? 'failed' : 'other');
 }
 
-/**
- * The trail when the lifecycle read is not available: the settlement's own times plus every approval attempt, merged and
- * ordered by time. A rejected request followed by a paid payout reads in that order and ends on "Paid out".
- */
 export function fallbackEvents(
   t: Words,
   settlement: Pick<Settlement, 'createdAt' | 'sentAt' | 'settledAt' | 'failedAt' | 'failure' | 'status'>,
@@ -131,16 +124,15 @@ export function fallbackEvents(
 export function Trail({ events }: { events: readonly TrailEvent[] }) {
   const { t } = mc.useCopy();
   return (
-    <ol className="pp-timeline" aria-label={t('trailLabel')}>
+    <ol className="lt-list" aria-label={t('trailLabel')}>
       {events.map((e) => (
         <li key={e.key}>
-          <span className="pp-timeline-dot" aria-hidden="true" />
           <div>
             <strong>{trailTitle(t, e.kind)}</strong>
-            {e.who && <p className="muted">{t('trailBy', { who: e.who })}</p>}
-            {e.destination && <p className="muted">{e.destination}</p>}
-            {e.failure && <p className="muted">{e.failure}</p>}
-            <small className="muted">{e.at ? <DateTime value={e.at} /> : t('trailNoTime')}</small>
+            {e.who && <p className="lt-muted">{t('trailBy', { who: e.who })}</p>}
+            {e.destination && <p className="lt-muted">{e.destination}</p>}
+            {e.failure && <p className="lt-muted">{e.failure}</p>}
+            <small className="lt-muted">{e.at ? <DateTime value={e.at} /> : t('trailNoTime')}</small>
           </div>
         </li>
       ))}
@@ -165,12 +157,12 @@ export function LifecycleTrail({
   return (
     <>
       {lifecycle.failure && (
-        <p className="pp-callout pp-callout--warn" role="alert">
+        <p className="lt-stale" role="alert">
           {lifecycle.failure.message}
         </p>
       )}
       {lifecycle.events.length === 0 ? (
-        <p className="muted">{t('trailNone')}</p>
+        <p className="lt-muted">{t('trailNone')}</p>
       ) : (
         <Trail events={lifecycleEvents(t, lifecycle, approvals, me, names, settlement)} />
       )}

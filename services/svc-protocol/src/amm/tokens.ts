@@ -1,4 +1,13 @@
 import { formatUnits, parseUnits, type Address, type Hex } from 'viem';
+import type {
+  TokenBasics,
+  TokenListRow,
+  TokenPageData,
+  TokensBrief,
+  TokensLeaderboard,
+  TokensList,
+  TokenWindowId,
+} from '@intafaced/contracts';
 import {
   ORGANIC_SCORE_UNSET,
   TOKEN_WINDOW_SECONDS,
@@ -9,14 +18,7 @@ import {
   TOKEN_NOT_LISTED,
   TOKEN_UNSUPPORTED,
   TRUST_CRITERIA_UNSET,
-  type TokenBasics,
-  type TokenListRow,
-  type TokenPageData,
-  type TokensBrief,
-  type TokensLeaderboard,
-  type TokensList,
-  type TokenWindowId,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/protocol-tokens';
 
 /**
  * The token pages, worked out from the pool factory's own pools and their logs (D-portfolio-wallet-06, -07,
@@ -28,7 +30,7 @@ import {
  * `protocol.tokens_read_too_large` rather than answer from a part of the history.
  */
 export const MAX_LOGS = 20_000;
-export const MAX_HOLDERS = 1_000;
+const MAX_HOLDERS = 1_000;
 /** Prices and figures here are on-chain 18-place fixed point; viem owns the unit conversion. */
 const PLACES = 18;
 const SCALE = parseUnits('1', PLACES);
@@ -106,7 +108,7 @@ const lower = (a: string) => a.toLowerCase();
 const same = (a: string, b: string) => lower(a) === lower(b);
 
 /** A 1e18-scaled bigint as a decimal string, trailing zeros trimmed. */
-export function formatScaled(value: bigint): string {
+function formatScaled(value: bigint): string {
   return formatUnits(value, PLACES);
 }
 /** Base units with `decimals` places as a 1e18-scaled bigint (exact up to 18 places; more are cut toward zero). */
@@ -131,7 +133,7 @@ const AS_LATIN = 'abcdehhijklmopqstyxabehiknoptyxw';
 const CONFUSABLE = new Map([...LOOKALIKE_LETTERS].map((ch, i) => [ch, AS_LATIN[i]!]));
 
 /** Name or symbol as a reader sees it: NFKC, invisible characters and spaces dropped, case folded, lookalike letters read as Latin. */
-export function normaliseName(text: string): string {
+function normaliseName(text: string): string {
   return [
     ...text
       .normalize('NFKC')

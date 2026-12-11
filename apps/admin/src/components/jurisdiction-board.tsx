@@ -11,7 +11,9 @@ import {
   PLANES,
   assertReviewed,
   checkAccess,
+  effectiveRuleFor,
   regionsWithEntries,
+  type EffectiveRuleSource,
   type JurisdictionEntry,
   type JurisdictionRule,
   type KycTier,
@@ -40,17 +42,6 @@ const STATUS_TONE: Readonly<Record<JurisdictionRule['status'], ChipTone>> = {
   restricted: 'warn',
   blocked: 'danger',
 };
-
-/**
- * `ruleFor()` is private to jurisdiction.ts, so the effective rule is composed
- * here from the two exported halves. This is the one derivation in the console
- * that mirrors package-internal logic — see the README's notes on the config
- * package for why it should be exported instead.
- */
-function effectiveRule(entry: JurisdictionEntry | undefined, module: ModuleId): { rule: JurisdictionRule; explicit: boolean } {
-  const override = entry?.modules?.[module];
-  return override ? { rule: override, explicit: true } : { rule: DEFAULT_MODULE_RULES[module], explicit: false };
-}
 
 function isReviewed(entry: JurisdictionEntry): boolean {
   return Boolean(entry.reviewedBy && entry.reviewedAt);
@@ -103,7 +94,7 @@ export function JurisdictionBoard() {
             </div>
           )}
 
-          <div className="adm-scroll">
+          <div className="adm-scroll" tabIndex={0} role="region" aria-label="Regions">
             <table className="adm-table">
               <thead>
                 <tr>
@@ -153,7 +144,7 @@ export function JurisdictionBoard() {
       </Panel>
 
       <Panel title="Effective rules — module × region" className="adm-flush">
-        <div className="adm-scroll">
+        <div className="adm-scroll" tabIndex={0} role="region" aria-label="Effective rules by module and region">
           <table className="adm-table">
             <thead>
               <tr>
@@ -176,14 +167,13 @@ export function JurisdictionBoard() {
                     <td className="adm-desc">{def.planes.join(' + ')}</td>
                     <td>{def.custodial ? <Chip tone="warn">Custodial</Chip> : <Chip tone="info">None</Chip>}</td>
                     <td>
-                      <RuleCell rule={fallback} explicit={false} />
+                      <RuleCell rule={fallback} source="default" />
                     </td>
                     {namedRegions.map((region) => {
-                      const entry = entries.find((candidate) => candidate.region === region);
-                      const { rule, explicit } = effectiveRule(entry, module);
+                      const { rule, source } = effectiveRuleFor(module, region);
                       return (
                         <td key={region}>
-                          <RuleCell rule={rule} explicit={explicit} />
+                          <RuleCell rule={rule} source={source} />
                         </td>
                       );
                     })}
@@ -200,18 +190,17 @@ export function JurisdictionBoard() {
   );
 }
 
-function RuleCell({ rule, explicit }: { rule: JurisdictionRule; explicit: boolean }) {
+function RuleCell({ rule, source }: { rule: JurisdictionRule; source: EffectiveRuleSource }) {
   return (
     <span className="adm-inline" title={rule.notes ?? undefined}>
       <Chip tone={STATUS_TONE[rule.status]}>{rule.status}</Chip>
       <span className="adm-key">{rule.minTier}</span>
       {rule.limitMultiplier !== undefined && rule.limitMultiplier !== 1 && <Chip tone="warn">×{rule.limitMultiplier}</Chip>}
-      {explicit && <Chip tone="info">override</Chip>}
+      {source === 'override' && <Chip tone="info">override</Chip>}
+      {source === 'region-block' && <Chip tone="danger">region block</Chip>}
     </span>
   );
 }
-
-// ── Live decision ───────────────────────────────────────────────────────────
 
 const DECISION_TONE: Readonly<Record<string, ChipTone>> = {
   allowed: 'live',

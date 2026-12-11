@@ -1,4 +1,4 @@
-import type { DeskRequest } from '@/lib/desk/approval-packet';
+import type { DeskRequest } from '@/lib/desk';
 
 /** Pure parts of the listing form, so each rule is a test. The service still decides; this only keeps an unusable request off the wire. */
 
@@ -27,7 +27,7 @@ export interface ListingForm {
 }
 
 /** The market symbol as the service keys it: trimmed and upper-case. */
-export const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
+const cleanSymbol = (symbol: string): string => symbol.trim().toUpperCase();
 
 /** Why the form cannot be sent yet, in words, or null. */
 export function listingProblem(form: ListingForm): string | null {

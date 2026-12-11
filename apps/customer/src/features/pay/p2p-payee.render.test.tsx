@@ -6,8 +6,6 @@ import { destinationRows, OrderPaymentDetails } from './P2P';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade, TradeDestination } from './schemas';
 
-/** J-p2p-01 #6 (P-trade-orders-08): the payee card names each value, the payee-name rule, and a change since the order. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -42,6 +40,10 @@ const trade: Trade = {
   escrowedAt: '2026-10-23T20:00:01.000Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
 };
 const destination = (payeeChange: TradeDestination['payeeChange']): TradeDestination => ({
   tradeId: TRADE,
