@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import type { ActionApproval } from '@intafaced/contracts';
 import type { ListingReviewQueueState, MarketListingReviewAudit, MarketListingReviewEntry } from '@intafaced/contracts/market-procedures';
 import { transaction } from '@intafaced/db';
@@ -63,41 +64,52 @@ export function listingReviewPayloadHash(input: { listingId: string; round: numb
 /** The business key of a listing's decision in one round: a decision delivered twice is one row. */
 export const listingReviewKey = (listingId: string, round: number) => `market:review:${listingId}:${round}`;
 
-const STATUS_OF: Record<ListingReviewQueueState, string> = {
+/** Each queue state and the listing status it reads, in both directions. */
+const STATUS_OF = {
   in_review: 'in_review',
   approved: 'active',
   rejected: 'rejected',
   taken_down: 'taken_down',
+} as const satisfies Record<ListingReviewQueueState, string>;
+const STATE_OF: Readonly<Record<string, ListingReviewQueueState>> = {
+  in_review: 'in_review',
+  active: 'approved',
+  rejected: 'rejected',
+  taken_down: 'taken_down',
 };
 
-interface QueueRow {
-  id: string;
-  vendor_id: string;
-  title: string;
-  description: string;
-  offer_type: 'one_time' | 'subscription';
-  asset_id: string;
-  price: unknown;
-  period_seconds: number | string | null;
-  status: MarketListingReviewEntry['status'];
-  review_round: number;
-  review_submitted_at: Date;
-  taken_down_reason: string | null;
-  taken_down_actor_id: string | null;
-  taken_down_at: Date | null;
-  seller_user_id: string;
-  seller_display_name: string;
-}
+const QueueRow = z.object({
+  id: z.string(),
+  vendor_id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  offer_type: z.enum(['one_time', 'subscription']),
+  asset_id: z.string(),
+  price: z.string(),
+  period_seconds: z.union([z.number(), z.string()]).nullable(),
+  status: z.enum(['in_review', 'rejected', 'active', 'archived', 'taken_down']),
+  review_round: z.number().int(),
+  review_submitted_at: z.date(),
+  taken_down_reason: z.string().nullable(),
+  taken_down_actor_id: z.string().nullable(),
+  taken_down_at: z.date().nullable(),
+  seller_user_id: z.string(),
+  seller_display_name: z.string(),
+});
+type QueueRow = z.infer<typeof QueueRow>;
 
-interface DecisionRow {
-  listing_id: string;
-  round: number;
-  decision: ListingReviewDecision;
-  reason: string;
-  actor_id: string;
-  approver_id: string;
-  decided_at: Date;
-}
+const DecisionRow = z.object({
+  listing_id: z.string(),
+  round: z.number().int(),
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string(),
+  actor_id: z.string(),
+  approver_id: z.string(),
+  decided_at: z.date(),
+});
+type DecisionRow = z.infer<typeof DecisionRow>;
+
+const LockedListing = z.object({ status: z.string(), review_round: z.number().int(), vendor_id: z.string() });
 
 const decided = (row: DecisionRow): ListingReviewDecided => ({
   listingId: row.listing_id,
@@ -122,7 +134,8 @@ export class ListingReviewService {
     criteria: string[] | null;
     entries: ListingReviewEntry[];
   }> {
-    const rows = await this.sql<QueueRow[]>`
+    const rows = QueueRow.array().parse(
+      await this.sql`
       SELECT l.id, l.vendor_id, l.title, l.description, l.offer_type, l.asset_id, l.price::text AS price,
              l.period_seconds, l.status, l.review_round, l.review_submitted_at,
              l.taken_down_reason, l.taken_down_actor_id, l.taken_down_at,
@@ -133,17 +146,20 @@ export class ListingReviewService {
          AND l.review_submitted_at IS NOT NULL
        ORDER BY l.review_submitted_at ASC, l.id ASC
        LIMIT ${input.limit}
-    `;
+    `,
+    );
     const ids = rows.map((row) => row.id);
     const decisions =
       ids.length === 0
         ? []
-        : await this.sql<DecisionRow[]>`
-            SELECT listing_id, round, decision, reason, actor_id, approver_id, decided_at
-              FROM market.listing_review_decisions
-             WHERE listing_id = ANY(${ids}::uuid[])
-             ORDER BY decided_at ASC, round ASC
-          `;
+        : DecisionRow.array().parse(
+            await this.sql`
+              SELECT listing_id, round, decision, reason, actor_id, approver_id, decided_at
+                FROM market.listing_review_decisions
+               WHERE listing_id = ANY(${ids}::uuid[])
+               ORDER BY decided_at ASC, round ASC
+            `,
+          );
     return {
       criteria: this.config.criteria ? [...this.config.criteria] : null,
       entries: rows.map((row) => toEntry(row, decisions)),
@@ -169,17 +185,19 @@ export class ListingReviewService {
       throw new MarketError(MARKET_LISTING_REVIEW_REASON_SHORT, MARKET_LISTING_REVIEW_REASON_SHORT);
     }
     const key = listingReviewKey(input.listingId, input.round);
-    const [prior] = await this.sql<DecisionRow[]>`
-      SELECT listing_id, round, decision, reason, actor_id, approver_id, decided_at
-        FROM market.listing_review_decisions WHERE business_key = ${key}
-    `;
+    const [prior] = DecisionRow.array().parse(
+      await this.sql`
+        SELECT listing_id, round, decision, reason, actor_id, approver_id, decided_at
+          FROM market.listing_review_decisions WHERE business_key = ${key}
+      `,
+    );
     if (prior) {
       if (prior.decision === input.decision && prior.reason === reason) return decided(prior);
       throw new MarketError(MARKET_LISTING_NOT_IN_REVIEW, MARKET_LISTING_NOT_IN_REVIEW);
     }
-    const [listing] = await this.sql<Array<{ status: string; review_round: number }>>`
-      SELECT status, review_round FROM market.listings WHERE id = ${input.listingId}
-    `;
+    const [listing] = LockedListing.array().parse(
+      await this.sql`SELECT status, review_round, vendor_id FROM market.listings WHERE id = ${input.listingId}`,
+    );
     if (!listing) throw new MarketError('No listing with that id', 'market.listing_not_found');
     if (listing.status !== 'in_review' || listing.review_round !== input.round) {
       throw new MarketError(MARKET_LISTING_NOT_IN_REVIEW, MARKET_LISTING_NOT_IN_REVIEW);
@@ -200,9 +218,9 @@ export class ListingReviewService {
     const approverId = assertReviewApproval(consumed, input.listingId, payloadHash);
 
     return transaction(this.sql, async (tx) => {
-      const [locked] = await tx<Array<{ status: string; review_round: number; vendor_id: string }>>`
-        SELECT status, review_round, vendor_id FROM market.listings WHERE id = ${input.listingId} FOR UPDATE
-      `;
+      const [locked] = LockedListing.array().parse(
+        await tx`SELECT status, review_round, vendor_id FROM market.listings WHERE id = ${input.listingId} FOR UPDATE`,
+      );
       if (!locked || locked.status !== 'in_review' || locked.review_round !== input.round) {
         throw new MarketError(MARKET_LISTING_NOT_IN_REVIEW, MARKET_LISTING_NOT_IN_REVIEW);
       }
@@ -224,7 +242,8 @@ export class ListingReviewService {
              AND released_at IS NULL
         `;
       }
-      const [row] = await tx<DecisionRow[]>`
+      const [row] = DecisionRow.array().parse(
+        await tx`
         INSERT INTO market.listing_review_decisions (
           business_key, listing_id, round, decision, reason, actor_id, requester_id, approver_id, approval_id, criteria
         ) VALUES (
@@ -232,7 +251,8 @@ export class ListingReviewService {
           ${consumed.requesterId}, ${approverId}, ${ids.approvalId}, ${tx.json([...criteria])}
         )
         RETURNING listing_id, round, decision, reason, actor_id, approver_id, decided_at
-      `;
+      `,
+      );
       if (!row) throw new MarketError('market.listing_review_not_written', 'market.listing_review_not_written');
       return decided(row);
     });
@@ -260,7 +280,7 @@ function toEntry(row: QueueRow, decisions: DecisionRow[]): ListingReviewEntry {
       at: row.taken_down_at.toISOString(),
     });
   }
-  const state = (Object.keys(STATUS_OF) as ListingReviewQueueState[]).find((s) => STATUS_OF[s] === row.status);
+  const state = STATE_OF[row.status];
   if (!state) throw new MarketError('market.listing_review_state_unreadable', 'market.listing_review_state_unreadable');
   return {
     listingId: row.id,
