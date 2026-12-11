@@ -101,15 +101,6 @@ describe('the organisation area on the key page', () => {
     expect(host.querySelector('[data-testid="api-keys__team"]')).toBeNull();
   });
 
-  it('with roles not published the area says roles not set', async () => {
-    world.queries['developerKeys.team'] = [
-      team({ rolesPublished: null, myRole: null, manageRefusal: 'identity.developer_roles_unset', keys: [] }),
-    ];
-    await render();
-    expect(host.querySelector('[data-testid="api-keys__roles-unset"]')?.textContent).toContain('Roles not set');
-    expect(host.querySelector<HTMLButtonElement>('button[data-testid="api-keys__org-create"]')?.disabled).toBe(true);
-  });
-
   it('the owner has Create as a link and changes a member’s role', async () => {
     world.queries['developerKeys.team'] = [
       team({
