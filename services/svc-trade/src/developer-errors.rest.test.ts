@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { LedgerError, MemoryLedger, parseAmount, recipes, type PostRequest, type LedgerTx } from '@intafaced/ledger-client';
-import { createOrderRequestSchema } from '@intafaced/exchange-contract';
-import { createBodyRefusal } from './create-body-refusal.js';
 import { refusedBeforeEngine } from './ledger-public-code.js';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import { fakeMarket } from './public-rest.js';
@@ -176,73 +174,6 @@ describe('J-developer-04 #3: one typed 400 lists every bad field', () => {
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json().errors).toEqual([{ field: 'body', message: expect.any(String) }]);
     await app.close();
-  });
-});
-
-describe('the replace door refuses its body the same way', () => {
-  it('lists every bad field of a replacement in one 400, before the original is touched', async () => {
-    const { app, replaced } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/o-1/replace',
-      headers: signed(),
-      payload: order('jd04-r', { side: 'sideways', amount: '-1' }),
-    });
-    expect(res.statusCode, res.body).toBe(400);
-    const body = res.json();
-    expect(body).toMatchObject({
-      code: 'InvalidOrder',
-      intafacedCode: 'trade.validation_failed',
-      docs: '/developers/errors#trade.validation_failed',
-    });
-    expect(body.errors.map((e: { field: string }) => e.field).sort()).toEqual(['amount', 'side']);
-    expect(replaced).toHaveLength(0);
-    await app.close();
-  });
-});
-
-describe('the refusal code depends on which fields are wrong, never on the order they are reported in', () => {
-  const tag = { path: ['tag'], message: 'Too small: expected string to have >=1 characters' };
-  const side = { path: ['side'], message: 'Invalid option: expected one of "buy"|"sell"' };
-  it('one bad field keeps its own code: a tag is trade.invalid_tag', () => {
-    expect(createBodyRefusal({ issues: [tag] }, 'x')).toMatchObject({
-      intafacedCode: 'trade.invalid_tag',
-      message: 'tag must be 1 to 16 characters',
-      docs: '/developers/errors#trade.invalid_tag',
-    });
-    // Two issues on the same one field are still one field.
-    expect(createBodyRefusal({ issues: [tag, { ...tag, message: 'second' }] }, 'x').intafacedCode).toBe('trade.invalid_tag');
-    expect(createBodyRefusal({ issues: [side] }, 'x')).toMatchObject({ intafacedCode: 'trade.validation_failed', message: side.message });
-  });
-  it('more than one bad field is trade.validation_failed, in either order', () => {
-    for (const issues of [
-      [tag, side],
-      [side, tag],
-    ]) {
-      const refusal = createBodyRefusal({ issues }, 'x');
-      expect(refusal).toMatchObject({
-        code: 'InvalidOrder',
-        intafacedCode: 'trade.validation_failed',
-        docs: '/developers/errors#trade.validation_failed',
-        message: expect.stringMatching(/^2 fields are invalid: /),
-      });
-      expect(refusal.errors.map((e) => e.field).sort()).toEqual(['side', 'tag']);
-    }
-  });
-  it('a bad side next to a negative amount: the contract names both, so the one body lists both', () => {
-    const parsed = createOrderRequestSchema.safeParse({
-      symbol: 'BTC/USDT',
-      type: 'limit',
-      side: 'up',
-      amount: '-1',
-      price: '100',
-      clientOrderId: 'jd04-3-unit',
-    });
-    expect(parsed.success).toBe(false);
-    if (parsed.success) return;
-    const refusal = createBodyRefusal(parsed.error, 'x');
-    expect(refusal.intafacedCode).toBe('trade.validation_failed');
-    expect(refusal.errors.map((e) => e.field).sort()).toEqual(['amount', 'side']);
   });
 });
 

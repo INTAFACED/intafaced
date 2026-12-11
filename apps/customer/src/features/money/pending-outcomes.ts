@@ -34,7 +34,8 @@ export const pendingKey = (userId: string) => 'intafaced.customer.bank-unconfirm
 const unreadable = (): PendingOutcome => ({
   reference: 'unreadable',
   title: copyText('pending-outcomes.bank.recovery.metadata.is.unavailable.or.unreadable'),
-  procedure: 'recovery.required',
+  // An unreadable entry names no call: the room shows it as recovery required by its reference.
+  procedure: '',
   recordRefs: {},
 });
 
@@ -56,7 +57,7 @@ function requireRecovery(result: { ok: true } | { ok: false; reason: RecoveryPro
 
 /** Bank supplies its metadata codec and definitive-response proof. The shared
  * journal supplies verified storage and cooperative cross-tab serialization. */
-export function createBankOriginalRecovery(userId: string, ports: JournalPorts = browserPorts) {
+function createBankOriginalRecovery(userId: string, ports: JournalPorts = browserPorts) {
   const journal = createMinimalOriginalJournal(pendingKey(userId), (raw) => z.array(pendingSchema).parse(JSON.parse(raw)), ports);
   return {
     read(): PendingOutcome[] {

@@ -9,13 +9,8 @@
  * non-OK identity response (including 401) as live.
  */
 
-import {
-  accountStateSchema,
-  apiKeyOwnershipSchema,
-  sessionOwnershipSchema,
-  type ServiceAuthMode,
-  type ServiceSigner,
-} from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { accountStateSchema, apiKeyOwnershipSchema, sessionOwnershipSchema } from '@intafaced/contracts/identity';
 import { apiKeyIpAllowed } from './caller-ip.js';
 import { apiKeyOriginAllowed } from './key-origin.js';
 import { apiKeyProductAllowed, STREAM_PRODUCT } from './key-product.js';
@@ -23,10 +18,6 @@ import { assertKeyNotExpired, optionalExpiresAt, KeyExpiresError } from './key-e
 import { assertApiKeyAccount, optionalAccountIdFromBody, KeyAccountError } from './key-account.js';
 import { assertUserActive, UserStatusError, type UserStatus } from './user-status.js';
 import { assertIdentitySessionPasskey, SessionPasskeyError } from './session-passkey.js';
-
-export { optionalExpiresAt } from './key-expires.js';
-export { optionalAccountIdFromBody } from './key-account.js';
-export { optionalUserStatusFromBody } from './user-status.js';
 
 export type OwnershipSnapshot = {
   readonly id: string;
@@ -115,6 +106,11 @@ export type LiveCredentialInput = {
   readonly now?: Date | string | number | null;
   /** Presented account (`x-account-id`). Session seats ignore it. */
   readonly accountId?: string | null;
+  /**
+   * The seat opened with a stream token, which identity mints only for a request the edge let through: for a key that
+   * signs every request, a signed one. Such a token passes the signed-key belt below; any other key-minted token does not.
+   */
+  readonly signedMint?: boolean;
 };
 
 function unavailable(cause?: unknown): LiveCredentialError {
@@ -175,8 +171,9 @@ export async function assertLiveCredential(port: LiveCredentialPort, input: Live
     if (row.revoked) {
       throw new LiveCredentialError('API key is revoked', 'auth.api_key_revoked');
     }
-    // A key-minted JWT is not a signed raw-key request. Same belt as the edge live check.
-    if (row.requireSignature === true) {
+    // A key-minted JWT is not a signed raw-key request. Same belt as the edge live check. A stream token is the one
+    // exception: its mint was itself a request the key had to sign.
+    if (row.requireSignature === true && input.signedMint !== true) {
       throw new LiveCredentialError('API key requires a signed request', 'auth.signature_required');
     }
     if (!ipAllowlistSatisfied(row.requireNonEmptyIpAllowlist === true, row.ipAllowlist)) {
@@ -274,7 +271,7 @@ export function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean |
   return undefined;
 }
 
-export function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
+function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.ipAllowlist ?? rec.ip_allowlist;
@@ -284,7 +281,7 @@ export function optionalIpAllowlist(body: unknown): readonly string[] | undefine
 }
 
 /** Origin list on the key body. Omitted = open. Never invent localhost. */
-export function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
+function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.originAllowlist ?? rec.origin_allowlist ?? rec.domain_whitelist ?? rec.domainWhitelist;
@@ -294,7 +291,7 @@ export function optionalOriginAllowlist(body: unknown): readonly string[] | unde
 }
 
 /** Product/module list on the key body. Omitted = open. Never invent `trade`. */
-export function optionalProductAllowlist(body: unknown): readonly string[] | undefined {
+function optionalProductAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.productAllowlist ?? rec.product_allowlist ?? rec.productScopes ?? rec.product_scopes;

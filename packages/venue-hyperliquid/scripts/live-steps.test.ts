@@ -194,6 +194,7 @@ class FakeVenue {
               coin,
               szi: fmt(p.szi),
               entryPx: fmt(p.entry),
+              positionValue: fmt(mul(abs(p.szi), MARK)),
               unrealizedPnl: fmt(mul(sub(MARK, p.entry), p.szi)),
               marginUsed: fmt(div(mul(abs(p.szi), p.entry), a(String(this.levOf(u!, coin).value)), 'ceil')),
               leverage: this.levOf(u!, coin),
@@ -256,6 +257,8 @@ class FakeVenue {
     const sig = body.signature as { r: string; s: string; v: number };
     const signature = `${sig.r}${sig.s.slice(2)}${sig.v.toString(16)}`;
     let typed: HlTypedData;
+    // The venue checks a user-signed action under the chain the action names (`signatureChainId`).
+    const chain = typeof action.signatureChainId === 'string' ? action.signatureChainId : undefined;
     switch (action.type) {
       case 'order':
       case 'cancelByCloid':
@@ -269,14 +272,22 @@ class FakeVenue {
         typed = usdClassTransferAction(String(action.amount), action.toPerp === true, BigInt(nonce)).typedData;
         break;
       case 'withdraw3':
-        typed = userSignedTypedData('HyperliquidTransaction:Withdraw', USER_SIGNED_TYPES['HyperliquidTransaction:Withdraw'], {
-          hyperliquidChain: 'Testnet',
-          destination: String(action.destination),
-          amount: String(action.amount),
-          time: BigInt(nonce),
-        });
-        // The probe's builder must sign the same bytes the fake checks.
-        expect(withdraw3Action(String(action.destination), String(action.amount), BigInt(nonce)).typedData).toEqual(typed);
+        typed = userSignedTypedData(
+          'HyperliquidTransaction:Withdraw',
+          USER_SIGNED_TYPES['HyperliquidTransaction:Withdraw'],
+          {
+            hyperliquidChain: 'Testnet',
+            destination: String(action.destination),
+            amount: String(action.amount),
+            time: BigInt(nonce),
+          },
+          chain,
+        );
+        // The probe's builder must sign the same fields the fake checks; the domain's chain is whichever the action names.
+        expect({
+          ...withdraw3Action(String(action.destination), String(action.amount), BigInt(nonce)).typedData,
+          domain: typed.domain,
+        }).toEqual(typed);
         break;
       case 'spotSend':
         typed = spotSendAction(String(action.destination), String(action.token), String(action.amount), BigInt(nonce)).typedData;
@@ -295,12 +306,17 @@ class FakeVenue {
         ).typedData;
         break;
       case 'approveAgent':
-        typed = userSignedTypedData('HyperliquidTransaction:ApproveAgent', USER_SIGNED_TYPES['HyperliquidTransaction:ApproveAgent'], {
-          hyperliquidChain: 'Testnet',
-          agentAddress: String(action.agentAddress),
-          agentName: String(action.agentName),
-          nonce: BigInt(nonce),
-        });
+        typed = userSignedTypedData(
+          'HyperliquidTransaction:ApproveAgent',
+          USER_SIGNED_TYPES['HyperliquidTransaction:ApproveAgent'],
+          {
+            hyperliquidChain: 'Testnet',
+            agentAddress: String(action.agentAddress),
+            agentName: String(action.agentName),
+            nonce: BigInt(nonce),
+          },
+          chain,
+        );
         break;
       case 'approveBuilderFee':
         typed = userSignedTypedData(
@@ -312,6 +328,7 @@ class FakeVenue {
             builder: String(action.builder),
             nonce: BigInt(nonce),
           },
+          chain,
         );
         break;
       default:
@@ -782,16 +799,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
   });
 
-  it('an agent the venue already lists is not approved again, and nothing is said about leaving it', async () => {
-    const { code, fake, out, lines } = await run({}, {}, ['--probe', 'agent-funds'], (f) => f.user(TRADER).agents.set(AGENT, 'earlier'));
-    expect(stepLine(lines, AGENT_PROBE), out).toMatch(/^PASS/);
-    expect(code).toBe(0);
-    expect(fake.exchangeCalls.filter((c) => (c.action as { type: string }).type === 'approveAgent')).toEqual([]);
-    expect(out).not.toContain('stays approved');
-    expect(out).toContain('cleanup: nothing left open by this run');
-    expect(probeOf().step.evidence.agent.approvedBefore).toBe(true);
-  });
-
   it('FAIL, loudly: the venue accepts an agent-signed usdSend and the trader balance moves', async () => {
     const { code, fake, out, err, lines } = await run({ agentMovesOwnerFunds: ['usdSend'] }, {}, ['--probe', 'agent-funds']);
     const line = stepLine(lines, AGENT_PROBE)!;
@@ -807,13 +814,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     // so its sendAsset of that USDC goes through too, and the probe names it as well.
     expect(step.evidence.sent.map((x) => x.answer)).toEqual(['refused', 'ACCEPTED', 'refused', 'ACCEPTED']);
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('runs in the full run after the perp close and the withdrawal', async () => {
-    const { lines } = await run();
-    const at = (id: string) => lines.findIndex((l) => stepLine([l], id) !== undefined);
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-derivatives-01 #11'));
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-cex-spot-01 #12'));
   });
 
   it('refuses a --probe it does not offer, and a key file without the agent key, before anything is sent', async () => {

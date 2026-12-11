@@ -1,12 +1,21 @@
 import type { ReactNode } from 'react';
 import type { FounderApprovalQueueItem, PayCap } from '@intafaced/contracts';
-import { CopyButton } from '@/components/merchants/copy-button';
-import { CsvButton } from '@/components/merchants/csv-button';
-import { AsOf, Card, FailureState, KpiTile, MoneyText, shortId, StateBlock, StatusChip } from '@/components/merchants/ui';
+import {
+  CopyButton,
+  CsvButton,
+  AsOf,
+  Card,
+  FailureState,
+  KpiTile,
+  MoneyText,
+  shortId,
+  StateBlock,
+  StatusChip,
+} from '@/components/merchants';
 import { payoutApprovalChip } from '@/lib/merchants/chips';
 import { CAP_LABEL, ageView, bpsText, ttlText, type TierView } from '@/lib/merchants/control-model';
-import { buildCsv } from '@/lib/merchants/csv';
-import { formatMoney } from '@/lib/merchants/money';
+import { buildCsv } from '@/lib/csv';
+import { formatMoney } from '@/lib/money';
 import type { PayFailure } from '@/lib/merchants/pay-call';
 import { formatUtc } from '@/lib/merchants/time';
 import { auditFilterOf, hasAuditFilter, jsonPreview } from '@/lib/founder-ops/control-model';
@@ -53,8 +62,6 @@ export function ReadFailure({ failure, what, retryHref }: { failure: PayFailure;
     );
   return <FailureState failure={failure} what={what} retryHref={retryHref} />;
 }
-
-// ── F25 Approval detail ──────────────────────────────────────────────────────
 
 function ApprovalCards({ a, now, readAt }: { a: FounderApprovalQueueItem; now: Date; readAt: string }) {
   const { age, expiry } = ageView(a.createdAt, a.expiresAt, now);
@@ -195,8 +202,6 @@ export function ApprovalDetailView({
   );
 }
 
-// ── F54 Merchant tiers ───────────────────────────────────────────────────────
-
 const capText = (cap: PayCap): string =>
   cap.kind === 'beneficiaries_per_day'
     ? `${CAP_LABEL[cap.kind]}: ${cap.limit}`
@@ -295,8 +300,6 @@ export function TiersView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F58 Limit requests ───────────────────────────────────────────────────────
-
 export function LimitRequestsView({ data, path, query }: { data: OpsData; path: string; query: Query | undefined }) {
   const result = data.limitRequests;
   if (!result) return null;
@@ -369,8 +372,6 @@ export function LimitRequestsView({ data, path, query }: { data: OpsData; path: 
     </>
   );
 }
-
-// ── F64 Activity and audit ───────────────────────────────────────────────────
 
 export function AuditView({ data, path, query, gap }: { data: OpsData; path: string; query: Query | undefined; gap: string }) {
   const filter = auditFilterOf(query);

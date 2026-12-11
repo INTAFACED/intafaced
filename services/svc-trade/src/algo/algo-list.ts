@@ -19,7 +19,7 @@ const STATUSES: readonly AlgoStatus[] = ['active', 'paused', 'cancelled', 'compl
 /** Kinds a caller may filter "My bots" by. `grid` and `dca` have no engine yet, so they list empty. */
 export const ALGO_LIST_KINDS = ['twap', 'vwap', 'pov', 'chase', 'grid', 'dca'] as const;
 export type AlgoListKind = (typeof ALGO_LIST_KINDS)[number];
-export const TRADE_ALGO_LIST_KIND_INVALID = 'trade.algo_list_kind_invalid' as const;
+const TRADE_ALGO_LIST_KIND_INVALID = 'trade.algo_list_kind_invalid' as const;
 
 export interface AlgoListQuery {
   readonly status?: string | null;
@@ -34,7 +34,7 @@ export interface AlgoListRow {
   readonly id: string;
   readonly kind: string;
   readonly market: string;
-  readonly side: string;
+  readonly side: 'buy' | 'sell';
   readonly totalQty: string;
   readonly filledQty: string;
   readonly status: AlgoStatus;
@@ -52,7 +52,8 @@ interface ParentListRow {
   id: string;
   kind: string;
   symbol: string;
-  side: string;
+  /** `trade.order_side`, a Postgres enum of the two. */
+  side: 'buy' | 'sell';
   total_qty: string;
   status: AlgoStatus;
   created_at: Date;

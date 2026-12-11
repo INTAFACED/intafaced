@@ -1,7 +1,8 @@
 import type { ModuleId } from '@intafaced/config';
 import { SERVICE_SOURCE_UNAVAILABLE, type ServiceRecord } from '@intafaced/contracts/ops-console-services';
-import type { OpsRead } from '@/lib/console-announcements/model';
-import { HEALTH_SOURCE_UNWIRED, type HealthRow } from '@/lib/module-health/board';
+import type { OpsRead } from '@/lib/console-announcements';
+import { HEALTH_SOURCE_UNWIRED, type HealthRow } from '@/lib/module-health';
+import { isRecord } from '@intafaced/contracts/guards';
 
 /**
  * One module's service page (`/health/:module`, OPS-service-health-01) as the console read it. Pure, so the page, the
@@ -40,7 +41,7 @@ export const UNWIRED_PANELS = {
 export const INCIDENT_ACTIONS_BLOCKER = 'Needs the incident desk, which is not built in this build. Nothing is sent.';
 
 /** One alert rule labelled with this module, and its stored state; a rule not yet evaluated has none. */
-export interface ModuleAlert {
+interface ModuleAlert {
   readonly rule: { readonly id: string; readonly name: string };
   readonly status: { readonly state: 'normal' | 'pending' | 'firing'; readonly health: 'ok' | 'error' | 'no_data' } | null;
 }
@@ -49,7 +50,6 @@ export interface ModuleAlerts {
   readonly nextCursor: string | null;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 const STATES = ['normal', 'pending', 'firing'] as const;
 const HEALTH = ['ok', 'error', 'no_data'] as const;
 

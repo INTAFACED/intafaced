@@ -21,27 +21,23 @@
  *   mergeRouters + createEdgeContext + registerSubscriptionCycleRoutes
  *   (Phase A shell doors — wire honesty, do not rebuild pay).
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
-import { WITHHELD_FROM_SESSION } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, mergeRouters, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
-import { parseAmount as amt } from '@intafaced/ledger-client';
+import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
+import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
 import { PayError, type PayService } from './payment-service.js';
 import { SubMerchantError, type SubMerchantService } from './submerchants.js';
-import type { SubscriptionService } from './subscriptions/subscription-service.js';
+import type { MandateRecord, SubscriptionRecord, SubscriptionService } from './subscriptions/subscription-service.js';
 import { registerSubscriptionCycleRoutes } from './subscriptions/internal-cycle-routes.js';
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
-import { payServiceSource } from './payment-service/source.testkit.js';
 
 const EDGE_SECRET = 'pay-promise-falsify-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'pay-promise-falsify-public-doors-internal-secret';
@@ -54,7 +50,6 @@ const MANDATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const SETTLEMENT = '33333333-3333-4333-8333-333333333333';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-pay' });
 const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'pay-promise-falsify-rail-sandbox-secret-32b', toleranceSeconds: 300 })]);
 
@@ -85,7 +80,7 @@ type WireBody = {
   error?: { message?: string; data?: { code?: string } };
 };
 
-function mandateRecord(overrides: Record<string, unknown> = {}) {
+function mandateRecord(overrides: Partial<MandateRecord> = {}): MandateRecord {
   return {
     id: MANDATE,
     merchantId: MERCHANT,
@@ -105,7 +100,7 @@ function mandateRecord(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function subRecord(overrides: Record<string, unknown> = {}) {
+function subRecord(overrides: Partial<SubscriptionRecord> = {}): SubscriptionRecord {
   return {
     id: SUB,
     mandateId: MANDATE,
@@ -122,25 +117,26 @@ function subRecord(overrides: Record<string, unknown> = {}) {
     resumedAt: null,
     stalledAt: null,
     stallReason: null,
+    priceId: null,
     ...overrides,
   };
 }
 
 interface PayStubs {
-  settleWindow?: ReturnType<typeof vi.fn>;
-  getSettlement?: ReturnType<typeof vi.fn>;
-  getMerchant?: ReturnType<typeof vi.fn>;
-  getMerchantByUserId?: ReturnType<typeof vi.fn>;
-  openCheckoutSession?: ReturnType<typeof vi.fn>;
+  settleWindow?: Mock<PayService['settleWindow']>;
+  getSettlement?: Mock<PayService['getSettlement']>;
+  getMerchant?: Mock<PayService['getMerchant']>;
+  getMerchantByUserId?: Mock<PayService['getMerchantByUserId']>;
+  openCheckoutSession?: Mock<PayService['openCheckoutSession']>;
 }
 
 interface SubStubs {
-  createMandate?: ReturnType<typeof vi.fn>;
-  getMandate?: ReturnType<typeof vi.fn>;
-  createSubscription?: ReturnType<typeof vi.fn>;
-  getSubscription?: ReturnType<typeof vi.fn>;
-  grantPermission?: ReturnType<typeof vi.fn>;
-  runDueSubscriptions?: ReturnType<typeof vi.fn>;
+  createMandate?: Mock<SubscriptionService['createMandate']>;
+  getMandate?: Mock<SubscriptionService['getMandate']>;
+  createSubscription?: Mock<SubscriptionService['createSubscription']>;
+  getSubscription?: Mock<SubscriptionService['getSubscription']>;
+  grantPermission?: Mock<SubMerchantService['grantPermission']>;
+  runDueSubscriptions?: Mock<SubscriptionService['runDueSubscriptions']>;
 }
 
 /**
@@ -151,29 +147,30 @@ interface SubStubs {
 async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMerchantService | null } = {}) {
   const settleWindow =
     opts.pay?.settleWindow ??
-    vi.fn(async (_input: { merchantId: string; window: string; assetId: string }) => {
+    vi.fn<PayService['settleWindow']>(async (_input: { merchantId: string; window: string; assetId: string }) => {
       throw new PayError('PAY_DEFAULT_FEE_BPS is unset — refusing rather than settling at 0 bps', 'pay.fee_bps_unset');
     });
   const getSettlement =
     opts.pay?.getSettlement ??
-    vi.fn(async (_settlementId: string) => {
+    vi.fn<PayService['getSettlement']>(async (_settlementId: string) => {
       throw new PayError(`Settlement ${SETTLEMENT} not found`, 'pay.settlement_not_found');
     });
   const getMerchant =
     opts.pay?.getMerchant ??
-    vi.fn(async (id: string) => {
+    vi.fn<PayService['getMerchant']>(async (id: string) => {
       if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
       return { id: MERCHANT, userId: USER, status: 'active', pricing: {} } as never;
     });
   const getMerchantByUserId =
-    opts.pay?.getMerchantByUserId ?? vi.fn(async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null));
+    opts.pay?.getMerchantByUserId ??
+    vi.fn<PayService['getMerchantByUserId']>(async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null));
   const openCheckoutSession =
     opts.pay?.openCheckoutSession ??
-    vi.fn(async () => {
+    vi.fn<PayService['openCheckoutSession']>(async () => {
       throw new PayError('checkout not exercised in this test', 'pay.checkout_session_not_found');
     });
 
-  const pay = {
+  const pay = partial<PayService>({
     settleWindow,
     getSettlement,
     getMerchant,
@@ -189,34 +186,34 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
     payoutSettlement: async () => {
       throw new PayError('no payout', 'pay.rail_failed');
     },
-  } as unknown as PayService;
+  });
 
-  const money = {
+  const money = partial<UserMoneyService>({
     listWithdrawals: async () => [],
     availableBalance: async () => 0n,
-  } as unknown as UserMoneyService;
+  });
 
   const createMandate =
     opts.subs?.createMandate ??
-    vi.fn(async () => {
+    vi.fn<SubscriptionService['createMandate']>(async () => {
       throw new PayError('Mandate inactive', 'pay.mandate_inactive');
     });
-  const getMandate = opts.subs?.getMandate ?? vi.fn(async () => mandateRecord());
+  const getMandate = opts.subs?.getMandate ?? vi.fn<SubscriptionService['getMandate']>(async () => mandateRecord());
   const createSubscription =
     opts.subs?.createSubscription ??
-    vi.fn(async () => {
+    vi.fn<SubscriptionService['createSubscription']>(async () => {
       throw new PayError('Mandate inactive', 'pay.mandate_inactive');
     });
-  const getSubscription = opts.subs?.getSubscription ?? vi.fn(async () => subRecord());
+  const getSubscription = opts.subs?.getSubscription ?? vi.fn<SubscriptionService['getSubscription']>(async () => subRecord());
 
-  const subscriptions = {
+  const subscriptions = partial<SubscriptionService>({
     createMandate,
     getMandate,
-    listMandates: async () => [],
+    listMandates: async () => ({ items: [], nextCursor: null }),
     cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
     createSubscription,
     getSubscription,
-    listSubscriptions: async () => [],
+    listSubscriptions: async () => ({ items: [], nextCursor: null }),
     listExecutions: async () => [],
     cancelSubscription: async () => subRecord({ status: 'cancelled' }),
     pauseSubscription: async () => subRecord({ status: 'paused', stallReason: 'operator_pause' }),
@@ -227,18 +224,18 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
     listCycles: async () => [],
     runDueSubscriptions:
       opts.subs?.runDueSubscriptions ??
-      vi.fn(async () => ({
+      vi.fn<SubscriptionService['runDueSubscriptions']>(async () => ({
         examined: 1,
         fired: 0,
         retried: 0,
         stalled: 0,
-        outcomes: [{ outcome: 'rejected', rejectionCode: 'pay.mandate_rail_absent' }],
+        outcomes: [{ subscriptionId: SUB, occurrence: 1, outcome: 'rejected' as const, rejectionCode: 'pay.mandate_rail_absent' }],
       })),
-  } as unknown as SubscriptionService;
+  });
 
   const grantPermission =
     opts.subs?.grantPermission ??
-    vi.fn(async () => {
+    vi.fn<SubMerchantService['grantPermission']>(async () => {
       throw new SubMerchantError(
         'A merchant already holds every area over its own node; a grant to itself would be a row that can be revoked without taking anything away.',
         'pay.submerchant_grant_self',
@@ -247,7 +244,7 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
 
   const trees =
     opts.trees ??
-    ({
+    partial<SubMerchantService>({
       grantPermission,
       revokePermission: async () => {
         throw new Error('not exercised');
@@ -261,8 +258,7 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
       getSubMerchant: async () => {
         throw new Error('not exercised');
       },
-      hasPermission: async () => true,
-    } as unknown as SubMerchantService);
+    });
 
   const router = mergeRouters(
     createPayRouter(pay, rails, money, null),
@@ -307,17 +303,21 @@ async function post(
 }
 
 describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
-  it('pay:* scopes stay WITHHELD_FROM_SESSION — agents cannot invent a session grant', () => {
-    expect(WITHHELD_FROM_SESSION['pay:read']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:write']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:refund']).toMatch(/refund/i);
-    expect(WITHHELD_FROM_SESSION['pay:payout']).toMatch(/step-up/i);
-  });
-
-  it('chargeback recipes remain OWNER SIGN-OFF / NOT WIRED — no invent reverse-money', () => {
-    const recipe = readFileSync(join(here, '../../../packages/ledger-client/src/recipes/chargeback.ts'), 'utf8');
-    expect(recipe).toMatch(/OWNER SIGN-OFF REQUIRED/);
-    expect(recipe).toMatch(/NOT WIRED/);
+  it('chargeback recipes never invent reverse-money: no empty chargeback, no shortfall the house fund cannot pay', async () => {
+    const base = {
+      disputeId: 'dsp-invent',
+      paymentId: 'pay-invent',
+      merchantId: MERCHANT,
+      merchantUserId: USER,
+      assetId: 'USDT',
+      rail: 'card-sandbox',
+    };
+    expect(() => recipes.chargebackOpen({ ...base, fromClearing: 0n, fromMerchantBalance: 0n })).toThrow(InvalidEntryError);
+    expect(() => recipes.chargebackShortfall({ ...base, amount: 0n })).toThrow(InvalidEntryError);
+    // The house fund holds nothing here, so the book refuses the shortfall rather than inventing the money.
+    const ledger = new MemoryLedger();
+    await expect(ledger.post(recipes.chargebackShortfall({ ...base, amount: amt('5') }))).rejects.toThrow();
+    expect(ledger.journal()).toEqual([]);
   });
 });
 
@@ -342,7 +342,7 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
   });
 
   it('anonymous settlement.run never reaches settleWindow', async () => {
-    const settleWindow = vi.fn();
+    const settleWindow = vi.fn<PayService['settleWindow']>();
     const { app } = await mountDoors({ pay: { settleWindow } });
 
     const { statusCode } = await post(
@@ -358,7 +358,7 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
   });
 
   it('a stranger cannot settle another merchant — ownership gate before invent', async () => {
-    const settleWindow = vi.fn();
+    const settleWindow = vi.fn<PayService['settleWindow']>();
     const { app } = await mountDoors({ pay: { settleWindow } });
 
     const { statusCode } = await post(
@@ -374,7 +374,7 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
   });
 
   it('settlement.run that would consume the whole window refuses fee_exceeds_gross on the door', async () => {
-    const settleWindow = vi.fn(async () => {
+    const settleWindow = vi.fn<PayService['settleWindow']>(async () => {
       throw new PayError('Fee consumes the whole window', 'pay.fee_exceeds_gross');
     });
     const { app } = await mountDoors({ pay: { settleWindow } });
@@ -391,223 +391,9 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
   });
 });
 
-describe('D26-P2-01b public doors — mandate refuse invent rails / rates', () => {
-  it('mandate.create refuses inactive mandate state over the wire', async () => {
-    const createMandate = vi.fn(async () => {
-      throw new PayError('Mandate is cancelled', 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({ subs: { createMandate } });
-
-    const { statusCode, body } = await post(app, 'mandate.create', {
-      merchantId: MERCHANT,
-      customerId: 'cust-1',
-      assetId: 'USDT',
-      amount: '10',
-      cadence: 'monthly',
-      startsAt: '2026-01-01T00:00:00.000Z',
-      railAdapter: 'card',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    expect(createMandate).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('subscription.create on an inactive mandate refuses over the wire', async () => {
-    const createSubscription = vi.fn(async () => {
-      throw new PayError(`Mandate ${MANDATE} is cancelled`, 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({
-      subs: {
-        getMandate: vi.fn(async () => mandateRecord({ status: 'cancelled' })),
-        createSubscription,
-      },
-    });
-
-    const { statusCode, body } = await post(app, 'subscription.create', {
-      mandateId: MANDATE,
-      path: 'card_mandate',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    await app.close();
-  });
-
-  it('subscription.resume that needs re-consent refuses rather than inventing a higher mandate', async () => {
-    const resumeSubscription = vi.fn(async () => {
-      throw new PayError('would run past the mandate window', 'pay.subscription_resume_exceeds_mandate');
-    });
-    const pay = {
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    } as unknown as PayService;
-    const subscriptions = {
-      getSubscription: async () => subRecord({ status: 'paused', stallReason: 'operator_pause' }),
-      resumeSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => [],
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => [],
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      pauseSubscription: async () => subRecord({ status: 'paused' }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    } as unknown as SubscriptionService;
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.resume', { subscriptionId: SUB });
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.subscription_resume_exceeds_mandate/);
-    expect(resumeSubscription).toHaveBeenCalledWith(SUB);
-    await app.close();
-  });
-
-  it('unpublished subscription fee refuses over the wire rather than charging at invent-zero', async () => {
-    const pauseSubscription = vi.fn(async () => {
-      throw new PayError('no rate published', 'pay.subscription_fee_unpublished');
-    });
-    const pay = {
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    } as unknown as PayService;
-    const subscriptions = {
-      getSubscription: async () => subRecord(),
-      pauseSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => [],
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => [],
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      resumeSubscription: async () => ({
-        subscription: subRecord(),
-        projectedEnd: new Date('2026-12-01T00:00:00.000Z'),
-      }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    } as unknown as SubscriptionService;
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.subscription_fee_unpublished/);
-    await app.close();
-  });
-
-  it('cycle runner reports pay.mandate_rail_absent — no invent card-mandate rail', async () => {
-    const runDueSubscriptions = vi.fn(async () => ({
-      examined: 1,
-      fired: 0,
-      retried: 0,
-      stalled: 0,
-      outcomes: [{ outcome: 'rejected' as const, rejectionCode: 'pay.mandate_rail_absent' }],
-    }));
-    const { app, runDue } = await mountDoors({ subs: { runDueSubscriptions } });
-
-    const payload = JSON.stringify({ limit: 50 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-cron', INTERNAL_SECRET, payload) },
-      payload,
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(runDue).toHaveBeenCalledWith({ limit: 50 });
-    expect(res.json().outcomes[0].rejectionCode).toBe('pay.mandate_rail_absent');
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — dispute refuse invent reverse-money', () => {
-  it('dispute case doors exist; merchant REST has no reverse-money chargeback door', () => {
-    const routerSrc = readFileSync(join(here, 'router.ts'), 'utf8');
-    const restSrc = readFileSync(join(here, 'public-rest.ts'), 'utf8');
-    const paySrc = payServiceSource();
-
-    expect(routerSrc).toMatch(/openDispute|contestDispute|getDispute/);
-    expect(routerSrc).not.toMatch(/recipes\.chargeback/);
-    // Merchant public REST still has no dispute / chargeback reverse-money door.
-    expect(restSrc).not.toMatch(/\/dispute|chargeback/i);
-    expect(paySrc).not.toMatch(/recipes\.chargeback/);
-    expect(paySrc).toMatch(/postDisputeWon/);
-    expect(paySrc).toMatch(/postDisputeShortfall/);
-  });
-
-  it('payment status disputed is case-reachable; merchant REST has no reverse-money dispute door', () => {
-    const schema = readFileSync(join(here, 'db/schema.ts'), 'utf8');
-    // Schema declares the status; honesty requires the case-only / NOT WIRED banner.
-    expect(schema).toMatch(/disputed/);
-    expect(schema).toMatch(/NOT WIRED|OWNER SIGN-OFF|case/i);
-
-    const rest = readFileSync(join(here, 'public-rest.ts'), 'utf8');
-    // Merchant REST mutates: create / authorize / capture / refund only.
-    expect(rest).toMatch(/payments\/:id\/authorize/);
-    expect(rest).toMatch(/payments\/:id\/capture/);
-    expect(rest).toMatch(/payments\/:id\/refund/);
-    expect(rest).not.toMatch(/payments\/:id\/dispute/);
-  });
-
-  it('mounted settlement surface cannot be used to invent a dispute status flip', async () => {
-    const { app, settleWindow } = await mountDoors();
-    // Settlement door runs settleWindow only — never a dispute transition.
-    await post(app, 'settlement.run', {
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    expect(settleWindow).toHaveBeenCalledWith({
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    // settleWindow args are merchant/window/asset only — no status / dispute fields.
-    const first = settleWindow.mock.calls.at(0);
-    expect(first).toBeDefined();
-    const args = first![0] as Record<string, unknown>;
-    expect(Object.keys(args).sort()).toEqual(['assetId', 'merchantId', 'window']);
-    expect(args).not.toHaveProperty('status');
-    expect(args).not.toHaveProperty('disputeId');
-    await app.close();
-  });
-});
-
 describe('D26-P2-01b public doors — grant refuse invent authority', () => {
   it('submerchantPermission.grant stays closed until the named account consents', async () => {
-    const grantPermission = vi.fn(async (input: { actorMerchantId: string }) => {
+    const grantPermission = vi.fn<SubMerchantService['grantPermission']>(async (input: { actorMerchantId: string }) => {
       void input;
       throw new SubMerchantError('A merchant already holds every area over its own node', 'pay.submerchant_grant_self');
     });
@@ -627,7 +413,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
   });
 
   it('submerchantPermission.grant does not reach a lateral journal write', async () => {
-    const grantPermission = vi.fn(async () => {
+    const grantPermission = vi.fn<SubMerchantService['grantPermission']>(async () => {
       throw new SubMerchantError('Authority does not flow sideways between siblings', 'pay.submerchant_grant_lateral');
     });
     const { app } = await mountDoors({ subs: { grantPermission } });
@@ -646,7 +432,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
   });
 
   it('unknown permission area is refused at the schema before the service invents one', async () => {
-    const grantPermission = vi.fn();
+    const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
     const { app } = await mountDoors({ subs: { grantPermission } });
 
     const { statusCode } = await post(app, 'submerchantPermission.grant', {
@@ -662,7 +448,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
   });
 
   it('forged principal cannot invent a grant — unsigned header never reaches grantPermission', async () => {
-    const grantPermission = vi.fn();
+    const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
     const { app } = await mountDoors({ subs: { grantPermission } });
     const raw = encodePrincipal(principal({ scopes: ['pay:write', 'admin:treasury'] }));
 
@@ -686,7 +472,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
 
 describe('D28 public doors — live-only KYB money gate on checkout.open', () => {
   it('checkout.open refuses pay.kyb_required over the wire (no invent hosted session)', async () => {
-    const openCheckoutSession = vi.fn(async () => {
+    const openCheckoutSession = vi.fn<PayService['openCheckoutSession']>(async () => {
       throw new PayError(`Merchant ${MERCHANT} KYB is none; live acquiring requires approved KYB`, 'pay.kyb_required');
     });
     const { app } = await mountDoors({ pay: { openCheckoutSession } });

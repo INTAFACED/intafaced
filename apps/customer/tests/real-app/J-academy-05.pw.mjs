@@ -1,6 +1,7 @@
 // World: none
 import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { EDGE, ORIGIN, api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 
@@ -40,16 +41,7 @@ const myCerts = async (who) => (await read(who, 'myCerts', { limit: 50 })).filte
 const required = async (who) => (await read(who, 'certDefinitions')).find((row) => row.id === CERT).requiredItemSlugs;
 
 /** Staff act through Academy's admin door with the stack's TEST founders, the same door the ops desk uses. */
-let staffDoor;
-async function founders() {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { gates, ctx, sessions, token: await sessions.a.tradeOpsToken() };
-  })();
-  return staffDoor;
-}
+const founders = founderDoor();
 async function staff(procedure, input) {
   const { ctx, token } = await founders();
   const res = await ctx.edge.mutate('academy', procedure, input, token);
@@ -358,9 +350,9 @@ test(`${J} #5 after the certificate my rank shows the XP the owner published for
   // The rank page shows the rank and lifetime XP the ladder holds now, and the fee perk the identity service reads for it.
   const panel = page.getByTestId('rank-perks');
   const lifetime = panel.locator('dt', { hasText: 'Lifetime XP' }).locator('xpath=following-sibling::dd[1]');
-  const fee = panel.locator('.rank-perks__rows dt').first().locator('xpath=following-sibling::dd[1]');
+  const fee = panel.getByTestId('rank-perks__rows').locator('dt').first().locator('xpath=following-sibling::dd[1]');
   const whole = (n) => new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(BigInt(n));
-  await expect(panel.locator('.rank-perks__number')).toHaveText(`Rank ${rank.rank}`);
+  await expect(panel.getByTestId('rank-perks__number')).toHaveText(`Rank ${rank.rank}`);
   await expect(lifetime).toHaveText(whole(rank.xp));
   await expect(fee).toHaveText(`${perks.feeDiscountBps / 100}%`);
 
@@ -388,7 +380,7 @@ test(`${J} #5 after the certificate my rank shows the XP the owner published for
   expect(after.nextRankAt).toBe(rank.nextRankAt);
   expect(await perksNow()).toEqual(perks);
   await page.reload();
-  await expect(panel.locator('.rank-perks__number')).toHaveText(`Rank ${rank.rank}`);
+  await expect(panel.getByTestId('rank-perks__number')).toHaveText(`Rank ${rank.rank}`);
   await expect(lifetime).toHaveText(whole(rank.xp));
   await expect(fee).toHaveText(`${perks.feeDiscountBps / 100}%`);
 

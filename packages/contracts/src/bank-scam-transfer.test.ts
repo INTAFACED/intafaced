@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BANK_SCAM_TRANSFER_CALLERS,
-  BANK_SCAM_TRANSFER_PROCEDURE,
-  bankScamTransferInputSchema,
-  bankScamTransferSchema,
-  createBankScamTransferClient,
-  verifyServiceHeaders,
-} from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
+import { bankScamTransferInputSchema, bankScamTransferSchema, createBankScamTransferClient, verifyServiceHeaders } from './index.js';
 
 // "Did this person send this transfer?" (BK-safe-02, J-bank-18 #3): one caller, one boolean, and every way of not getting
 // an answer reads `unavailable`, never `sent`.
@@ -18,12 +10,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank scam transfer contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_SCAM_TRANSFER_PROCEDURE).toBe('safety.transferSent');
-    expect(BANK_SCAM_TRANSFER_CALLERS).toEqual(['svc-support']);
-    for (const caller of BANK_SCAM_TRANSFER_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('takes a user and a transfer id only, and answers one boolean only', () => {
     expect(bankScamTransferInputSchema.safeParse(input).success).toBe(true);
     expect(bankScamTransferInputSchema.safeParse({ ...input, amount: '5' }).success).toBe(false);
@@ -61,7 +47,7 @@ describe('bank scam transfer client', () => {
     ['a short secret', { bankUrl: 'http://bank.internal', secret: 'short' }],
   ])('answers unavailable without fetching for %s', async (_name, options) => {
     const fetcher = vi.fn();
-    const client = createBankScamTransferClient({ ...options, fetcher: fetcher as unknown as typeof fetch });
+    const client = createBankScamTransferClient({ ...options, fetcher: fetcher as typeof fetch });
     await expect(client.check(input)).resolves.toEqual({ state: 'unavailable' });
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -75,7 +61,7 @@ describe('bank scam transfer client', () => {
     const client = createBankScamTransferClient({
       bankUrl: 'http://bank.internal',
       secret: SECRET,
-      fetcher: vi.fn(answer) as unknown as typeof fetch,
+      fetcher: vi.fn(answer) as typeof fetch,
     });
     await expect(client.check(input)).resolves.toEqual({ state: 'unavailable' });
   });

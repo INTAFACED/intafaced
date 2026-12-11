@@ -1,4 +1,4 @@
-import { formatAmount, mulBps, sub, type Amount } from '../money.js';
+import { formatAmount, mulBps, parseAmount, sub, type Amount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import {
@@ -29,10 +29,12 @@ import { tradeFillFeeCorrection } from './fill-correction.js';
 import { tradeFillMakerRebate } from './fill-rebate.js';
 import { builderFeeEarn, builderFeeReceive } from './builder-fee.js';
 import { ownFundsMove } from './own-funds.js';
-import { campaignBudgetFund, rewardOwe, rewardPayOut } from './reward-owed.js';
+import { campaignBudgetFund, rewardOwe, rewardPayOut, rewardReclaim } from './reward-owed.js';
 import { feeShareBudgetFund, feeShareOwe, feeSharePayOut } from './fee-share-owed.js';
 import { chargeCollect, chargeEarn } from './charge.js';
+import { academyPurchase, academyPurchaseRefund } from './academy-purchase.js';
 import { partnerFeeEarn, partnerFeeSettle } from './partner-fee.js';
+import { merchantFeeEarn } from './merchant-fee.js';
 import { feeGiveBackOwe, feeGiveBackPayOut } from './fee-giveback.js';
 import {
   assertEscrowDisputeRuling,
@@ -66,6 +68,14 @@ import {
 export type { EscrowDisputeRuling } from './escrow-dispute-law.js';
 export { NATURAL_PERSON_ID, isNaturalPersonId, assertEscrowDisputeRuling, assertEscrowRefundResolution } from './escrow-dispute-law.js';
 export { refusePostedFillPriceEdit, tradeFillFeeCorrection, type TradeFillFeeCorrectionInput } from './fill-correction.js';
+// An operator's corrective reversal, built by svc-ledger from the stored original; not in `recipes` (no grant on `/trpc/post`). See ./operator-reverse.ts.
+export {
+  OPERATOR_REVERSAL_MODULE,
+  OPERATOR_REVERSAL_REASON,
+  operatorReversalKey,
+  operatorReverse,
+  type OperatorReverseInput,
+} from './operator-reverse.js';
 export { makerRebateFor, tradeFillMakerRebate, type MakerRebate, type TradeFillMakerRebateInput } from './fill-rebate.js';
 export {
   BUILDER_FEE_MODULE,
@@ -83,8 +93,20 @@ export {
   ownFundsMoveKey,
   ownFundsPlaceAccount,
   type OwnFundsMoveInput,
+  type OwnFundsMoveCost,
   type OwnFundsPlace,
 } from './own-funds.js';
+export {
+  REWARD_ASSET,
+  REWARD_CEILING_UNSET,
+  REWARD_CEILING_UNSET_CODE,
+  REWARD_CEILING_EXCEEDED_CODE,
+  RewardCeilingUnsetError,
+  RewardCeilingExceededError,
+  campaignBudgetAccount,
+  rewardOwedAccount,
+  type RewardCeiling,
+} from './reward-owed.js';
 
 /**
  * LEDGER RECIPES (§4.2).
@@ -139,8 +161,6 @@ function marginPots(input: { userId: string; assetId: string; positionId: string
     collateral: positionCollateralAccount(input.userId, input.assetId, input.positionId),
   };
 }
-
-// ── Deposits & withdrawals ───────────────────────────────────────────────────
 
 export interface DepositInput {
   userId: string;
@@ -346,8 +366,6 @@ export function withdrawReturned(input: WithdrawInput): PostRequest {
     ],
   };
 }
-
-// ── Trading ──────────────────────────────────────────────────────────────────
 
 export interface TradeFillInput {
   fillId: string;
@@ -613,8 +631,6 @@ export function marketMakerMakerFill(input: MarketMakerMakerFillInput): PostRequ
   };
 }
 
-// ── Futures margin (§5.2 / trade.futures) ────────────────────────────────────
-//
 // Pure recipes only — no mark price, no liquidation engine. svc-trade posts
 // these when positions open/close/adjust. Insurance fund path is for realized
 // losses that the user's margin cannot cover (engine decides amounts).
@@ -675,7 +691,17 @@ export function futuresMarginAdd(input: FuturesMarginInput & { sequence: number 
  * margin still pays its fee from what the pot holds. The engine names both
  * amounts; this recipe never chooses a rate.
  */
-export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: number; fee?: Amount }): PostRequest {
+export function futuresMarginRelease(
+  input: FuturesMarginInput & {
+    sequence?: number;
+    /**
+     * Names the release in its key in place of `sequence`, for a release that is one fill's or one settlement's own
+     * fact (`<root>:release`): the key is `futures.margin.release:<positionId>:<releaseId>`.
+     */
+    releaseId?: string;
+    fee?: Amount;
+  },
+): PostRequest {
   const fee = input.fee ?? 0n;
   if (typeof fee !== 'bigint' || fee < 0n) throw new InvalidEntryError('futures margin release fee must not be negative');
   if (fee === 0n) requirePositive('futures margin release amount', input.amount);
@@ -684,7 +710,7 @@ export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: nu
   }
   const pots = marginPots(input);
   return {
-    idempotencyKey: `futures.margin.release:${input.positionId}:${input.sequence ?? 0}`,
+    idempotencyKey: `futures.margin.release:${input.positionId}:${input.releaseId ?? input.sequence ?? 0}`,
     module: 'trade',
     reason: 'futures.margin.release',
     meta: {
@@ -851,8 +877,6 @@ export function futuresInsuranceTopup(input: { topupId: string; assetId: string;
   };
 }
 
-// ── P2P escrow (§6.2) ────────────────────────────────────────────────────────
-
 export interface EscrowInput {
   tradeId: string;
   sellerId: string;
@@ -955,8 +979,6 @@ export function escrowRefund(input: EscrowInput & { resolution?: string; ruling?
   };
 }
 
-// ── Payments (§6.1) ──────────────────────────────────────────────────────────
-//
 // Three recipes cover the whole gateway money path, and they are deliberately
 // staged rather than collapsed into one:
 //
@@ -1195,8 +1217,6 @@ export function merchantProceedsPayoutReverse(input: MerchantProceedsPayoutInput
   };
 }
 
-// ── Token: staking, emissions, burn (§4.3) ───────────────────────────────────
-
 export interface StakeInput {
   stakeId: string;
   userId: string;
@@ -1275,8 +1295,6 @@ export function burn(input: BurnInput): PostRequest {
   };
 }
 
-// ── Fees & rewards ───────────────────────────────────────────────────────────
-
 export type FeeChargeInput = {
   chargeId: string;
   userId: string;
@@ -1322,6 +1340,7 @@ export function feeCharge(input: FeeChargeInput): PostRequest {
   const discount = mulBps(input.grossTokenAmount, input.discountBps, 'ceil');
   const net = sub(input.grossTokenAmount, discount);
   requirePositive('discounted fee amount', net);
+  parseAmount(net);
 
   return {
     idempotencyKey: `fee:${input.module}:${input.chargeId}`,
@@ -1381,8 +1400,6 @@ export function rewardPay(input: RewardPayInput): PostRequest {
   };
 }
 
-// ── Lending (§8.1) ───────────────────────────────────────────────────
-//
 // Moved to ./loans.ts, and REWRITTEN rather than relocated. Three stubs used to
 // live here — `collateralLock`, `collateralRelease` and `liquidate`. Nothing in
 // the monorepo called any of them, and a loan could not have been built on them:
@@ -1402,7 +1419,9 @@ export * from './campaign-lock.js';
 export * from './reward-owed.js';
 export * from './fee-share-owed.js';
 export * from './charge.js';
+export * from './academy-purchase.js';
 export * from './partner-fee.js';
+export * from './merchant-fee.js';
 export * from './fee-giveback.js';
 export * from './market-escrow.js';
 export * from './buyback.js';
@@ -1443,6 +1462,8 @@ export const recipes = {
   campaignBudgetFund,
   rewardOwe,
   rewardPayOut,
+  // Cancelling a reward we owe and have not paid, back to the rewards engine (J-campaigns-18). See ./reward-owed.ts.
+  rewardReclaim,
   // A fee share we owe a lead trader or affiliate and its payment to their own wallet, own accounts only (launch money model). See ./fee-share-owed.ts.
   feeShareBudgetFund,
   feeShareOwe,
@@ -1450,9 +1471,14 @@ export const recipes = {
   // A charge a customer owes us, earned and collected into one of our own-funds places, own accounts only (launch money model). See ./charge.ts.
   chargeEarn,
   chargeCollect,
+  // A paid Academy course bought from the buyer's own wallet into one of our own-funds places, and its staff refund, own accounts only (J-academy-07). See ./academy-purchase.ts.
+  academyPurchase,
+  academyPurchaseRefund,
   // Our fee on a payment a licensed partner processed, earned and settled by the partner into our own funds, own accounts only (launch money model). See ./partner-fee.ts.
   partnerFeeEarn,
   partnerFeeSettle,
+  // Our fee on a payment a business received straight into its own wallet, owed by the business, own accounts only (launch money model). See ./merchant-fee.ts.
+  merchantFeeEarn,
   // A fee a customer paid on a fill, given back from our own funds to their own wallet with two approvers, own accounts only (launch money model). See ./fee-giveback.ts.
   feeGiveBackOwe,
   feeGiveBackPayOut,

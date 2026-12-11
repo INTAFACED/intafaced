@@ -10,10 +10,9 @@
  */
 import { createHash } from 'node:crypto';
 import { fourEyesRefused, type NoticeApprovalConsumer } from '../notices/board.js';
+import { POSTMORTEMS_LIST_MAX, POSTMORTEM_BODY_MAX } from '@intafaced/contracts/notify-status-page-procedures';
 
-export const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
-export const POSTMORTEM_BODY_MAX = 20_000;
-export const POSTMORTEMS_LIST_MAX = 200;
+const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
 
 export type PostmortemCode =
   | 'status.postmortem_requires_resolved'
@@ -99,9 +98,9 @@ export type IncidentLookup = (incidentId: string) => Promise<IncidentState>;
 /** The identity client's refusal: identity answered with a 4xx. A timeout, a 5xx or an unreadable answer is not one. */
 const identityRefused = (err: unknown) => err instanceof Error && /identity refused consume \(4\d\d\)/.test(err.message);
 
-export const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
+const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
 
-export function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
+function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
   const payload = JSON.stringify({ kind: 'postmortem', incidentId: row.incidentId, body: row.body, version: row.version });
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }
@@ -222,62 +221,5 @@ export class Postmortems {
   /** What a visitor reads: published postmortems, newest first. */
   async published(limit: number): Promise<readonly Postmortem[]> {
     return this.store.published(Math.min(Math.max(1, limit), POSTMORTEMS_LIST_MAX));
-  }
-}
-
-export class MemoryPostmortemStore implements PostmortemStore {
-  private readonly rows = new Map<string, Postmortem & { approvalId: string | null }>();
-  private readonly uses = new Map<string, ApprovalUse>();
-
-  async get(incidentId: string) {
-    const row = this.rows.get(incidentId);
-    if (!row) return null;
-    const { approvalId: _approval, ...out } = row;
-    return out;
-  }
-  async write(row: { incidentId: string; body: string; writtenBy: string; at: Date }, expectedVersion: number) {
-    const current = this.rows.get(row.incidentId);
-    if (current?.status === 'published') return 'published' as const;
-    if ((current?.version ?? 0) !== expectedVersion) return 'stale' as const;
-    this.rows.set(row.incidentId, {
-      incidentId: row.incidentId,
-      body: row.body,
-      version: expectedVersion + 1,
-      status: 'draft',
-      writtenBy: row.writtenBy,
-      writtenAt: row.at.toISOString(),
-      publishedAt: null,
-      approvalId: null,
-    });
-    return (await this.get(row.incidentId))!;
-  }
-  async approvalUse(approvalId: string) {
-    return this.uses.get(approvalId) ?? null;
-  }
-  async recordRefusal(approvalId: string, incidentId: string, publisherId: string, outcome: 'refused_same_operator' | 'refused_action') {
-    if (!this.uses.has(approvalId)) this.uses.set(approvalId, { outcome, incidentId, publisherId });
-  }
-  async publishWith(incidentId: string, version: number, patch: { approvalId: string; publishedBy: string; at: Date }) {
-    if (this.uses.has(patch.approvalId)) return 'spent' as const;
-    const row = this.rows.get(incidentId);
-    if (!row || row.status !== 'draft' || row.version !== version) return 'stale' as const;
-    this.uses.set(patch.approvalId, { outcome: 'published', incidentId, publisherId: patch.publishedBy });
-    this.rows.set(incidentId, { ...row, status: 'published', publishedAt: patch.at.toISOString(), approvalId: patch.approvalId });
-    return 'published' as const;
-  }
-  async published(limit: number) {
-    return [...this.rows.values()]
-      .filter((row) => row.status === 'published')
-      .sort((a, b) => b.publishedAt!.localeCompare(a.publishedAt!))
-      .slice(0, limit)
-      .map(({ approvalId: _approval, ...out }) => out);
-  }
-  async forIncidents(incidentIds: readonly string[]) {
-    return incidentIds.flatMap((id) => {
-      const row = this.rows.get(id);
-      if (!row) return [];
-      const { approvalId: _approval, ...out } = row;
-      return [out];
-    });
   }
 }

@@ -17,6 +17,17 @@ vi.mock('../ui/PortalReview', async () => {
     ),
   };
 });
+// The invoice's own page and create form confirm through the kit's review (`../volt/Review`): drawn in place the same way.
+vi.mock('../volt/Review', async () => {
+  const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
+  return {
+    Review: ({ review, title, disabled }: { review?: ReactNode; title: string; disabled?: boolean }) => (
+      <div data-review={title} data-disabled={disabled ? '' : undefined}>
+        <ExactMoneyScope>{review}</ExactMoneyScope>
+      </div>
+    ),
+  };
+});
 let allowWrite = true;
 vi.mock('../access/MerchantAccess', async (original) => {
   const real = await original<typeof import('../access/MerchantAccess')>();
@@ -33,7 +44,8 @@ import { findRoom } from '../../../../app/navigation';
 import type { PortalApi } from '../api';
 import { parsePortalRoute } from '../routes';
 import { paymentsCopy } from './copy';
-import { InvoiceCreate, InvoiceDetailView } from './Invoices';
+import { InvoiceCreate } from './InvoiceCreate';
+import { InvoiceDetailView } from './Invoices';
 import {
   allowedActions,
   amountProblem,
@@ -44,7 +56,6 @@ import {
   draftAmount,
   draftProblems,
   dueAtOf,
-  hostedLinkUrl,
   invoiceBody,
   invoiceEvents,
   invoiceName,
@@ -57,6 +68,7 @@ import {
   storedBodyRequestId,
   sameAmount,
 } from './invoice-model';
+import { checkoutAddressFor } from './checkout-address';
 import { invoiceSchema, type Invoice } from './schemas';
 import { refusalText } from '../refusal';
 
@@ -158,8 +170,8 @@ describe('invoice rules the form and the buttons follow', () => {
     expect(sameAmount('120.00', '120')).toBe(true);
     expect(sameAmount('120.01', '120')).toBe(false);
   });
-  it('builds the checkout address from the one-time token', () => {
-    expect(hostedLinkUrl('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
+  it('builds the checkout address from the one-time token (rewritten in the test purge, project-state decision PR #4536)', () => {
+    expect(checkoutAddressFor('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
   });
   it('parses an invoice as the service sends it', () => {
     expect(invoiceSchema.safeParse(invoice()).success).toBe(true);
@@ -292,6 +304,25 @@ describe('invoice line items and exact totals', () => {
       lineItems: 'lines',
     });
     expect(draftProblems({ ...blankDraft('USDT'), lineItems: [line({ unitAmount: '5' })] })).toEqual({});
+  });
+  it('an out-of-range line price produces a validation problem', () => {
+    const draft = {
+      ...blankDraft('USDT'),
+      lineItems: [{ ...blankLine(), description: 'TEST service', unitAmount: '100000000000000000000' }],
+    };
+    expect(draftProblems(draft)).toEqual({ lineItems: 'lines' });
+    expect(lineProblem(line({ quantity: '100000000000000000000', unitAmount: '0.000000000000000001' }))).toBe('quantity');
+    expect(lineAmount(line({ unitAmount: '100000000000000000000' }))).toBeNull();
+  });
+  it('a lines total past the largest amount says the total is too large, not that it must be more than zero (#11930)', () => {
+    const big = [line({ unitAmount: '99999999999999999999' }), line({ unitAmount: '99999999999999999999' })];
+    expect(linesTotal(big)).toBeNull();
+    const problem = draftProblems({ ...blankDraft('USDT'), lineItems: big }).lineItems;
+    expect(problem).toBe('totalTooLarge');
+    expect(problem).not.toBe('total');
+    const words = paymentsCopy.t('inv_problem_totalTooLarge');
+    expect(words).toBe('The total is too large. Lower a quantity or a price.');
+    expect(words).not.toBe(paymentsCopy.t('inv_problem_total'));
   });
   it('checks the typed amount only when there are no lines', () => {
     expect(draftProblems({ ...blankDraft('USDT'), amount: '', lineItems: [line({ unitAmount: '5' })] })).toEqual({});

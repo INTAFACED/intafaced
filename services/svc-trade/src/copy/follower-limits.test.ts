@@ -19,7 +19,7 @@ const publishedFee: CopyFeeShareLaw = {
 
 const publishedJur: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function followerCaps() {
   return {

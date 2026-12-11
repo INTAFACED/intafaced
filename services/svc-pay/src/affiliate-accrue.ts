@@ -9,9 +9,10 @@
  */
 
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-export const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
+const AFFILIATE_PRODUCER_PATH = '/internal/affiliates/accrue';
 
 export type AffiliatePayFeeLeg = {
   readonly userId: string;
@@ -48,17 +49,6 @@ export function affiliateLegAfterPaySettlement(input: AffiliateLegAfterPaySettle
       feeEventId: `pay.settle:${input.settlementId}`,
     },
   ];
-}
-
-/** Awaited after ledger post; never throws (settlement already happened). */
-export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: readonly AffiliatePayFeeLeg[]): Promise<void> {
-  for (const leg of legs) {
-    try {
-      await port.accruePayFee(leg);
-    } catch {
-      /* identity down / 5xx / timeout — do not unwind settlement */
-    }
-  }
 }
 
 const FETCH_MS = 2_000;

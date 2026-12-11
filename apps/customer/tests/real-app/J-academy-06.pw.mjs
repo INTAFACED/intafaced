@@ -1,5 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { api, journeyState } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
 
@@ -32,15 +33,9 @@ async function read(who, procedure, input) {
 }
 
 /** Staff act through Academy's admin door with the stack's TEST founders, the same door the ops desk uses. */
-let staffDoor;
+const staffDoor = founderDoor();
 async function staff(procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
+  const { ctx, token } = await staffDoor();
   const res = await ctx.edge.mutate('academy', procedure, input, token);
   expect(res.status, res.text.slice(0, 300)).toBe(200);
   return res;

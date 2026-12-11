@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installSnippets, renderSecurityHeaders } from './render-security-headers.mjs';
+import { installSnippets, renderSecurityHeaders, signingSecurityHeaders } from './render-security-headers.mjs';
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
@@ -13,6 +13,7 @@ const read = (name) => readFileSync(join(customer, name), 'utf8');
 const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
+const SIGN = '/etc/nginx/snippets/security-headers-sign.conf';
 
 /** Brace-matched `location ... { }` blocks of the server, with their match expression. */
 function locations(source) {
@@ -22,7 +23,10 @@ function locations(source) {
   while ((match = start.exec(source))) {
     let depth = 1,
       i = start.lastIndex;
-    while (depth && i < source.length) ((depth += source[i] === '{' ? 1 : source[i] === '}' ? -1 : 0), i++);
+    while (depth && i < source.length) {
+      depth += source[i] === '{' ? 1 : source[i] === '}' ? -1 : 0;
+      i++;
+    }
     found.push({ match: match[1], body: source.slice(start.lastIndex, i - 1) });
   }
   return found;
@@ -40,7 +44,18 @@ test('every nginx location that sets add_header includes a security-headers snip
     assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(included)].sort(), [API, FULL].sort(), 'only the two shipped snippets are included');
+  assert.deepEqual([...new Set(included)].sort(), [API, FULL, SIGN].sort(), 'only the three shipped snippets are included');
+});
+
+test('the signing host serves the signing page alone, and the page can send nothing', () => {
+  const sign = conf.slice(conf.indexOf('server_name ~^sign\\.;'));
+  assert.ok(sign.includes(`include ${SIGN};`), 'the signing host has its own headers');
+  assert.doesNotMatch(sign, /proxy_pass|index\.html|\badd_header\b/);
+  assert.match(conf.slice(0, conf.indexOf('server_name ~^sign')), /location = \/sign\.html \{ return 404; \}/);
+  const csp = signingSecurityHeaders()['Content-Security-Policy'];
+  for (const part of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'"])
+    assert.ok(csp.includes(part), part);
+  assert.doesNotMatch(csp, /https?:|unsafe-eval|\*/);
 });
 
 test('the status badge alone keeps its own cache life; every other /api/ answer is no-store', () => {
@@ -119,8 +134,8 @@ test('nginx accepts the config with the snippets in place', (t) => {
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')
       // nginx -t binds the listen sockets; port 80 needs root, which a CI runner's user is not.
-      .replace(/listen 80;/, 'listen 127.0.0.1:18080;')
-      .replace(/listen \[::\]:80;/, 'listen 127.0.0.1:18081;');
+      .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')
+      .replaceAll('listen [::]:80;', 'listen 127.0.0.1:18081;');
     const config = join(temp, 'nginx.conf');
     writeFileSync(
       config,
@@ -142,9 +157,12 @@ const cspOf = (rendered) =>
       .map(([name, ...sources]) => [name, sources]),
   );
 
-test('unset deploy variables give the tight default: no external connect or media origin, no bare wss:', () => {
+/** The embedded wallet's provider API, which the page signs at directly (J-wallet-22 #8): the one fixed external connect origin. */
+const WALLET_PROVIDER_API = 'https://api.turnkey.com';
+
+test('unset deploy variables give the tight default: only the wallet provider as external connect origin, no media origin, no bare wss:', () => {
   const csp = cspOf(renderSecurityHeaders());
-  assert.deepEqual(csp['connect-src'], ["'self'"]);
+  assert.deepEqual(csp['connect-src'], ["'self'", WALLET_PROVIDER_API]);
   assert.deepEqual(csp['media-src'], ["'self'", 'blob:']);
 });
 
@@ -156,7 +174,7 @@ test('deploy variables name the LiveKit and storage origins exactly, never a wil
       CUSTOMER_MEDIA_ORIGINS: 'https://a.example.com https://*.cdn.example.com',
     }),
   );
-  assert.deepEqual(csp['connect-src'], ["'self'", 'wss://lk.example.com', 'https://lk.example.com']);
+  assert.deepEqual(csp['connect-src'], ["'self'", 'wss://lk.example.com', 'https://lk.example.com', WALLET_PROVIDER_API]);
   assert.deepEqual(csp['media-src'], [
     "'self'",
     'blob:',
@@ -169,17 +187,19 @@ test('deploy variables name the LiveKit and storage origins exactly, never a wil
     "'self'",
     'wss://lk.example.com:7443',
     'https://lk.example.com:7443',
+    WALLET_PROVIDER_API,
   ]);
   assert.deepEqual(cspOf(renderSecurityHeaders({ CUSTOMER_LIVEKIT_ORIGIN: 'ws://localhost:7880' }))['connect-src'], [
     "'self'",
     'ws://localhost:7880',
     'http://localhost:7880',
+    WALLET_PROVIDER_API,
   ]);
 });
 
 test('the sandbox API origin is added to connect-src exactly, https only (J-developer-15 #7)', () => {
   const csp = cspOf(renderSecurityHeaders({ CUSTOMER_SANDBOX_API_ORIGIN: 'https://sandbox-api.example.com' }));
-  assert.deepEqual(csp['connect-src'], ["'self'", 'https://sandbox-api.example.com']);
+  assert.deepEqual(csp['connect-src'], ["'self'", 'https://sandbox-api.example.com', WALLET_PROVIDER_API]);
   for (const bad of [
     'http://sandbox-api.example.com',
     'https://*.example.com',

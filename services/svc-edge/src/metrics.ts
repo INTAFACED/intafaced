@@ -11,7 +11,7 @@ import { resolve } from './routes.js';
  * edit. What lives HERE is the Fastify-shaped part: when to observe, what to
  * call the module, and the route that serves the text.
  *
- * ── Why the edge is where an SLO gets measured ──────────────────────────────
+ * ── Why the edge is where an SLO gets measured
  *
  * §20 calls its targets "engineering SLOs, not slogans". An SLO is a promise to
  * a USER, so it is measured where the user is — the front door, with every hop
@@ -19,7 +19,7 @@ import { resolve } from './routes.js';
  * in front of it, and would report health during exactly the incident an SLO
  * exists to catch.
  *
- * ── Why this is not on the rate limiter's exempt list ───────────────────────
+ * ── Why this is not on the rate limiter's exempt list
  *
  * `/health` and `/ready` are exempt in `hardening.ts` because throttling a load
  * balancer's probe turns a busy edge into an outage. `/metrics` is NOT added to
@@ -74,7 +74,7 @@ export function markAuthOutcome(req: FastifyRequest, outcome: AuthOutcome): void
  * `_unrouted`, and `resolve()` returning null is the honest answer for a path
  * the edge did not forward.
  */
-export function moduleLabel(rawUrl: string): string {
+function moduleLabel(rawUrl: string): string {
   const pathname = rawUrl.split('?')[0] ?? rawUrl;
   if (!pathname.startsWith('/api/')) return MODULE_LOCAL;
   return resolve(pathname)?.upstream.module ?? MODULE_UNROUTED;

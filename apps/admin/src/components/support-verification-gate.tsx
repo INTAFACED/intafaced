@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket } from '@intafaced/contracts';
 import {
   CHECK_KIND_WORDS,
@@ -222,16 +223,13 @@ export function TicketVerification({ ticket }: { ticket: Pick<SupportTicket, 'id
   const [outcome, setOutcome] = useState<VerificationReply | null>(null);
   const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchVerification(ticket.id, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-    });
-    return () => controller.abort();
-  }, [ticket.id, version]);
+    const next = await fetchVerification(ticket.id, signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+  }, `support-verification:${ticket.id}:${version}`);
 
   const send = useCallback(async (request: Parameters<typeof postVerification>[0], clear?: () => void) => {
     setBusy(true);

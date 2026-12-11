@@ -8,17 +8,17 @@
  */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import {
-  statusPageConfigureKey,
-  type NoticeCategory,
-  type StatusComponentDefinition,
-  type StatusPageConfigureInput,
-  type StatusPageErrorCode,
-  type StatusReadingState,
+import type {
+  NoticeCategory,
+  StatusComponentDefinition,
+  StatusPageConfigureInput,
+  StatusPageErrorCode,
+  StatusReadingState,
 } from '@intafaced/contracts';
+import { statusPageConfigureKey } from '@intafaced/contracts/status-page';
 
 /** Readings ahead of the service clock by more than this are refused: a source cannot report the future. */
-export const STATUS_READING_SKEW_MS = 60_000;
+const STATUS_READING_SKEW_MS = 60_000;
 
 export class StatusPageError extends Error {
   constructor(readonly code: StatusPageErrorCode) {
@@ -82,7 +82,7 @@ const blank = (): StatusDefinition => ({
 type Values = Omit<StatusDefinition, 'revision' | 'updatedAt'>;
 
 /** The definition after a change, refused when the change would leave components above (or without) a cap. */
-export function applyStatusChange(prior: StatusDefinition, input: StatusPageConfigureInput): Values {
+function applyStatusChange(prior: StatusDefinition, input: StatusPageConfigureInput): Values {
   const next: Values = {
     components: input.components ?? prior.components,
     componentCap: input.componentCap === undefined ? prior.componentCap : input.componentCap,
@@ -109,7 +109,7 @@ const valuesOf = (v: Values) => [
 const sameValues = (a: Values, b: Values): boolean => JSON.stringify(valuesOf(a)) === JSON.stringify(valuesOf(b));
 
 /** What identifies one change: its fields and reason. The actor and the time are not part of it. */
-export function statusFingerprint(input: StatusPageConfigureInput): string {
+function statusFingerprint(input: StatusPageConfigureInput): string {
   const { expectedRevision: _revision, ...rest } = input;
   const fields = [
     'components',

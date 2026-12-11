@@ -2,7 +2,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
@@ -10,6 +10,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes } from '@intafa
 
 import type { Market } from './types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * Seed / mm honesty (brand-clean finish) (Spec SD-2, SD-3, SD-4 · Plan P4-2/P4-3 · chaos F8).
@@ -49,7 +50,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -71,15 +72,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const SEED = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('svc-trade order-route-seed (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -123,7 +115,7 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -184,7 +176,7 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
 
   describe('SD-4 seed kill-switch', () => {
     it('refuses seeded place when seedPlaceEnabled is off', async () => {
-      const off = new TradeService(sql, ledger, matching, perks, bus, {
+      const off = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,

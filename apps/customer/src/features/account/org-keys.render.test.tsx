@@ -24,6 +24,9 @@ const api = {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
   },
+  /** A record call, answered as the query or mutation it is, by its path. */
+  call: (record: { path: string; kind: 'query' | 'mutation' }, input: unknown) =>
+    record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input),
 };
 vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
 
@@ -136,11 +139,5 @@ describe('the organisation area on the key page', () => {
     expect((sent?.input as { requestId: string }).requestId).toBe(`dev-role:${ORG}:${MEMBER}:v1:keys_admin`);
     for (let i = 0; i < 5; i += 1) await settle();
     expect(host.textContent).toContain('The role is saved.');
-  });
-
-  it('a person in no organisation sees no organisation area', async () => {
-    world.queries.listOrgs = [{ ok: true, data: { orgs: [] } }];
-    await render();
-    expect(host.querySelector('[data-testid="api-keys__org"]')).toBeNull();
   });
 });

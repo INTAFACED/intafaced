@@ -86,9 +86,9 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
     await stop(portReservation);
     installSnippets(join(temp, 'snippets'));
     const source = readFileSync(join(customer, 'nginx.conf'), 'utf8')
-      .replace('listen 80;', `listen 127.0.0.1:${port};`)
-      .replace('listen [::]:80;', '')
-      .replace('/usr/share/nginx/html', join(customer, 'dist'))
+      .replaceAll('listen 80;', `listen 127.0.0.1:${port};`)
+      .replaceAll('listen [::]:80;', '')
+      .replaceAll('/usr/share/nginx/html', join(customer, 'dist'))
       .replaceAll('/etc/nginx/snippets/', `${join(temp, 'snippets')}/`)
       .replaceAll('svc-edge:4000', `127.0.0.1:${apiPort}`)
       .replaceAll('svc-ws:4014', `127.0.0.1:${wsPort}`);
@@ -139,6 +139,23 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
       assertSecurityHeaders(file, path);
     }
     assert.equal((await fetch(origin + '/developers/no-such-page.md')).status, 404);
+    const onSigningHost = (path) =>
+      new Promise((resolve, reject) => {
+        request(origin + path, { headers: { host: `sign.localhost:${port}` } }, (res) => {
+          let body = '';
+          res.on('data', (chunk) => (body += chunk)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+        })
+          .on('error', reject)
+          .end();
+      });
+    const signing = await onSigningHost('/');
+    assert.equal(signing.status, 200);
+    assert.equal(signing.body, readFileSync(join(customer, 'dist/sign.html'), 'utf8'));
+    assert.match(signing.headers['content-security-policy'], /connect-src 'none'/);
+    assert.equal((await onSigningHost(/src="(\/assets\/[^"\s]+\.js)"/.exec(signing.body)[1])).status, 200);
+    for (const path of ['/index.html', '/uc/safe', '/api/bank/transfers', '/ws/stream'])
+      assert.equal((await onSigningHost(path)).status, 404, path);
+    assert.equal((await fetch(origin + '/sign.html')).status, 404);
     assert.equal((await fetch(origin + '/api')).status, 404);
     assert.equal((await fetch(origin + '/ws')).status, 404);
     const asset = /src="(\/assets\/[^"\s]+\.js)"/.exec(index)[1];

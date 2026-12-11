@@ -1,16 +1,15 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
-import { Page as KitPage, PageBody, PageHeader, StateBlock } from '@intafaced/ui';
+import type { ReactNode } from 'react';
+import { Field as LitField, PageColumn, PageGrid, StateBlock, type FieldProps } from '@intafaced/ui/lit';
 
 /**
- * Pay screens' thin adapters over the shared `@intafaced/ui` kit.
+ * Pay screens' thin adapters over the lit kit (`@intafaced/ui/lit`).
  *
- * The shared Page/Field/EmptyState (packages/ui) are the kit's own API: a composable page, a Field that wraps an `Input`
- * (value-based, text or decimal only) and an EmptyState with plain-string copy and object actions. The Pay pages need a
- * one-call page frame with an eyebrow, a labelled native input (email, url, password, inputMode, onChange events) and an
- * empty state with a router-link action, so they go through these adapters instead of growing the shared components.
+ * The Pay pages need a one-call page frame with an eyebrow, a labelled native input (email, url, password, inputMode,
+ * onChange events) and an empty state with a router-link action, so they go through these adapters instead of
+ * growing the kit's own parts.
  */
 
-/** Page frame for Pay screens: the shared page lane and header, with an eyebrow line above the title. The app Shell owns `<main>`. */
+/** Page frame for Pay screens: the lit page grid and title row, with an eyebrow line above the title. The app Shell owns `<main>`. */
 export function Page({
   eyebrow,
   title,
@@ -25,59 +24,33 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <KitPage landmark={false}>
-      <PageHeader
-        title={title}
-        description={description}
-        actions={actions}
-        breadcrumbs={eyebrow ? <p className="m-0 text-sm font-medium text-fg-2">{eyebrow}</p> : undefined}
-      />
-      <PageBody>{children}</PageBody>
-    </KitPage>
+    <PageGrid layout="full" data-slot="page">
+      <PageColumn span="all">
+        <header className="lt-title-row">
+          <div>
+            {eyebrow ? <p className="lt-hint">{eyebrow}</p> : null}
+            <h1 className="lt-title">{title}</h1>
+            {description ? <p className="lt-description">{description}</p> : null}
+          </div>
+          {actions ? <div className="lt-actions lt-room-action">{actions}</div> : null}
+        </header>
+      </PageColumn>
+      <PageColumn span="all">{children}</PageColumn>
+    </PageGrid>
   );
 }
 
-/** Labelled native input. Keeps browser validation and links helper/error copy to the input. */
-export function Field({
-  label,
-  hint,
-  error,
-  className,
-  ...input
-}: InputHTMLAttributes<HTMLInputElement> & {
-  label: ReactNode;
-  hint?: ReactNode;
-  error?: ReactNode;
-}) {
-  const generatedId = useId();
-  const id = input.id ?? `${input.name ?? 'field'}-${generatedId}`;
-  const describedBy = [input['aria-describedby'], hint || error ? `${id}-help` : undefined].filter(Boolean).join(' ') || undefined;
-  return (
-    <label data-slot="field" className={`flex min-w-0 flex-col gap-1.5 text-sm font-medium text-fg-2 ${className ?? ''}`} htmlFor={id}>
-      <span id={`${id}-label`}>{label}</span>
-      <input
-        {...input}
-        id={id}
-        aria-labelledby={input['aria-label'] ? undefined : `${id}-label`}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy}
-        className="h-10 w-full min-w-0 rounded-sm border border-transparent bg-field px-3 text-base font-normal text-fg placeholder:text-fg-2 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-40 aria-invalid:border-down-text"
-      />
-      {(hint || error) && (
-        <small id={`${id}-help`} className={error ? 'text-down-text' : 'text-fg-2'}>
-          {error ?? hint}
-        </small>
-      )}
-    </label>
-  );
+/** Labelled native input: the lit `Field`. Keeps browser validation and links its hint or refusal to the input. */
+export function Field(props: FieldProps) {
+  return <LitField {...props} />;
 }
 
 /** Empty panel with a caller-owned action (including router links). */
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div data-slot="empty-state">
+    <div data-slot="empty-state" className="lt-stack">
       <StateBlock kind="empty" title={title} body={children} />
-      {action && <div className="mb-8 flex justify-center">{action}</div>}
+      {action ? <div className="lt-actions justify-center">{action}</div> : null}
     </div>
   );
 }

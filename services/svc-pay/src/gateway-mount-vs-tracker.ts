@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 
 export const PAY_GATEWAY_TRACKER_ID = 'pay.gateway' as const;
 
-export const GATEWAY_MOUNTED_SURFACES = ['checkout', 'merchant', 'payment'] as const;
+const GATEWAY_MOUNTED_SURFACES = ['checkout', 'merchant', 'payment'] as const;
 
 export type GatewayMountedSurface = (typeof GATEWAY_MOUNTED_SURFACES)[number];
 
-export const GATEWAY_CORE_DOORS = ['open', 'status', 'create', 'createLink', 'authorize', 'capture', 'refund', 'get', 'list'] as const;
+const GATEWAY_CORE_DOORS = ['open', 'status', 'create', 'createLink', 'authorize', 'capture', 'refund', 'get', 'list'] as const;
 
 export const GATEWAY_HONEST_GAPS = [
   'gap.card_acquiring_absent_not_sandbox',
@@ -23,13 +23,13 @@ export const GATEWAY_HONEST_GAPS = [
   'gap.socket_psp_partners',
 ] as const;
 
-export function gatewaySurfacesInRouterSource(): readonly GatewayMountedSurface[] {
+function gatewaySurfacesInRouterSource(): readonly GatewayMountedSurface[] {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'router.ts'), 'utf8');
   return GATEWAY_MOUNTED_SURFACES.filter((surface) => new RegExp(`\\b${surface}:\\s*router\\(`).test(src));
 }
 
-export function gatewayCoreDoorsMounted(): boolean {
+function gatewayCoreDoorsMounted(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'router.ts'), 'utf8');
   return GATEWAY_CORE_DOORS.every((door) => new RegExp(`\\b${door}\\s*:`).test(src));

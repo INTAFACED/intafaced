@@ -119,6 +119,32 @@ if (!available) {
     expect(await lapse().standingOf(FRIEND)).toEqual({ state: 'none' });
   });
 
+  it('the standing and the latest ended relationship come from one statement, so a sweep between reads cannot tear them (#12040)', async () => {
+    await attachAged(FRIEND, REFERRER, 31 * DAY);
+    // Count the statements the read sends, and commit the sweep right after the first one returns: with two reads the
+    // second would see the ended row beside the first's active standing (J-campaigns-05 #7's red on main).
+    let statements = 0;
+    const between = new Proxy(db.sql, {
+      apply: (target, self, args: Parameters<typeof db.sql>) => {
+        statements += 1;
+        return Reflect.apply(target, self, args).then(async (rows: unknown) => {
+          if (statements === 1) expect(await lapse().sweep()).toHaveLength(1);
+          return rows;
+        });
+      },
+    });
+    const racing = new ReferralLapseService(between, { periodSeconds: 30 * DAY });
+
+    const before = await racing.viewOf(FRIEND);
+    expect(before.standing.state).toBe('active');
+    expect(before.ended).toBeNull();
+    expect(statements).toBe(1);
+    // The sweep committed after the one read: the next read sees it whole.
+    const after = await lapse().viewOf(FRIEND);
+    expect(after.standing).toEqual({ state: 'none' });
+    expect(after.ended).toMatchObject({ userId: FRIEND, referrerId: REFERRER, periodSeconds: 30 * DAY });
+  });
+
   it('a fee event inside the period keeps the relationship and moves its end date', async () => {
     await attachAged(FRIEND, REFERRER, 300 * DAY);
     await feeEvent(FRIEND, 10 * DAY);

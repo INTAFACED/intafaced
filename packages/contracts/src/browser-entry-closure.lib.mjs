@@ -5,12 +5,14 @@
  * A computed import or require is unresolved and fails a pure graph.
  * A successful Node import of a package root is not browser proof.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync as realpathJs } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+/** One syscall per path, where the JS realpath lstats every directory on the way: the same answer, far faster. */
+const realpathSync = realpathJs.native;
 const ts = require('@typescript/typescript6');
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +76,12 @@ function isRequire(node) {
   return memberName(node) === 'require' && ts.isIdentifier(node.expression) && node.expression.text === 'module';
 }
 
+let parseCount = 0;
+/** Source texts parsed in this process so far: each file a walk reaches is parsed once, however many walks reach it. */
+export function parsesSoFar() {
+  return parseCount;
+}
+
 /**
  * Runtime dependency facts for one source text.
  * Declaration-level type-only imports are ignored. Named types retain their
@@ -82,7 +90,9 @@ function isRequire(node) {
  * this check's scope; the checked entries use explicit import/default exports.
  */
 export function dependencyFacts(source, fileName = 'module.ts') {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  parseCount += 1;
+  const setParentNodes = false;
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, setParentNodes, scriptKind(fileName));
   const specifiers = [];
   const unresolved = [];
   if ((sf.parseDiagnostics ?? []).length > 0) unresolved.push('parse-error');
@@ -121,6 +131,13 @@ export function dependencyFacts(source, fileName = 'module.ts') {
   return { specifiers, unresolved };
 }
 
+/** A subpath's target as Node picks it: its own key first (null closes it), else the one `./*` pattern, `*` filled in. */
+export function exportTarget(exports, sub) {
+  if (Object.hasOwn(exports, sub)) return pickExport(exports[sub]);
+  const star = pickExport(exports['./*']);
+  return star && sub.startsWith('./') ? star.replaceAll('*', sub.slice(2)) : null;
+}
+
 function pickExport(value) {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
@@ -154,7 +171,7 @@ function esmFile(spec, viaRequire) {
   const root = packageRoot(viaRequire);
   if (!root?.json.exports) return viaRequire;
   const sub = spec === root.json.name ? '.' : `.${spec.slice(root.json.name.length)}`;
-  const target = pickExport(root.json.exports[sub]);
+  const target = exportTarget(root.json.exports, sub);
   if (!target || target.includes('*')) return viaRequire;
   const file = resolve(root.dir, target);
   return existsSync(file) ? file : viaRequire;
@@ -193,6 +210,20 @@ function forbiddenBits(file) {
   return FORBIDDEN_PATH_BITS.filter((bit) => norm.includes(bit));
 }
 
+/**
+ * Facts per real path and text, shared by every walk in the process: the checks walk overlapping graphs (zod under each
+ * pure entry). The text is kept and compared, so a file rewritten between walks is parsed again.
+ */
+const factsByFile = new Map();
+
+function factsOf(real, text) {
+  const known = factsByFile.get(real);
+  if (known && known.text === text) return known.facts;
+  const facts = dependencyFacts(text, real);
+  factsByFile.set(real, { text, facts });
+  return facts;
+}
+
 export function walk(entry, { followNodeModules }) {
   if (!existsSync(entry)) {
     return {
@@ -211,6 +242,7 @@ export function walk(entry, { followNodeModules }) {
   const unresolved = new Set();
   const forbidden = new Set();
   const queue = [entry];
+  const resolvedByDirAndSpec = new Map();
   while (queue.length > 0) {
     const current = queue.pop();
     let real;
@@ -231,7 +263,7 @@ export function walk(entry, { followNodeModules }) {
       forbidden.add(`unreadable:${rel(real)}`);
       continue;
     }
-    const facts = dependencyFacts(text, real);
+    const facts = factsOf(real, text);
     for (const kind of facts.unresolved) {
       unresolved.add(kind);
       forbidden.add(`unresolved:${kind}`);
@@ -243,7 +275,12 @@ export function walk(entry, { followNodeModules }) {
         continue;
       }
       if (FORBIDDEN_SPECIFIERS.has(spec)) forbidden.add(spec);
-      const resolved = resolveNext(spec, real);
+      const resolveKey = `${dirname(real)}\0${spec}`;
+      let resolved = resolvedByDirAndSpec.get(resolveKey);
+      if (!resolved) {
+        resolved = resolveNext(spec, real);
+        resolvedByDirAndSpec.set(resolveKey, resolved);
+      }
       if (resolved.builtin) {
         forbidden.add(resolved.builtin);
         continue;

@@ -4,7 +4,7 @@ import type { PriceLevel } from './decimal.js';
 /**
  * THE SEQUENCED BOOK CONTRACT.
  *
- * ── The failure this shape exists to make impossible ────────────────────────
+ * ── The failure this shape exists to make impossible
  *
  * A websocket depth stream that silently drops one update leaves a book that
  * answers every question instantly, renders perfectly, and is WRONG. There is
@@ -18,7 +18,7 @@ import type { PriceLevel } from './decimal.js';
  * why `sequenced` is a field a consumer can branch on rather than something to
  * be inferred from a zero.
  *
- * ── Why `sequenced: false` is honest rather than a loophole ─────────────────
+ * ── Why `sequenced: false` is honest rather than a loophole
  *
  * Some venues genuinely publish no sequence — an AMM read at a block height,
  * an OTC desk quoting on request. A book from one of those cannot be gap-
@@ -27,7 +27,7 @@ import type { PriceLevel } from './decimal.js';
  * on a feed that gives it no way to. So the field says which it is, and a
  * consumer that requires gap detection filters on it.
  *
- * ── Absolute levels, always ─────────────────────────────────────────────────
+ * ── Absolute levels, always
  *
  * A delta carries the NEW TOTAL at a price, never a change to it, and quantity
  * zero is the only encoding of removal. Both learned the hard way by every

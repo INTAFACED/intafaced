@@ -1,0 +1,42 @@
+/* Test harness only: page chrome around Home. Tokens and fonts come from the real theme (app/redesign.css). */
+html,
+body {
+  margin: 0;
+  background: var(--lit-page);
+  color: var(--lit-text-1);
+}
+body {
+  min-block-size: 100vh;
+}
+.harness-bar {
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--if-space-8);
+  block-size: var(--lit-topbar-h);
+  padding-block: 0;
+  padding-inline: var(--if-space-6);
+  border-block-end: 1px solid var(--lit-line);
+  font-family: var(--lit-font-ui);
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 500;
+}
+.harness-bar a {
+  color: var(--lit-text-2);
+  text-decoration: none;
+}
+.harness-bar a:first-child {
+  color: var(--lit-text-1);
+  font-weight: 700;
+  font-size: var(--lit-type-heading-size);
+}
+.harness-bar a[aria-current='page'] {
+  color: var(--lit-text-1);
+}
+.harness-bar span {
+  margin-inline-start: auto;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+}

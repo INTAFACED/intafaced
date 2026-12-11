@@ -6,8 +6,8 @@ import { TravelRuleError } from './errors.js';
  * the message path refuses `travel_rule.cipher_unwired` and nothing is stored in clear. The transfer id is bound as
  * additional data, so a ciphertext moved to another transfer does not decrypt.
  */
-export const TRAVEL_RULE_KEY_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY';
-export const TRAVEL_RULE_KEY_ID_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY_ID';
+const TRAVEL_RULE_KEY_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY';
+const TRAVEL_RULE_KEY_ID_ENV = 'PAY_TRAVEL_RULE_MESSAGE_KEY_ID';
 
 export interface Sealed {
   readonly keyId: string;

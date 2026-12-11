@@ -3,6 +3,7 @@ import { decodeAbiParameters, encodeFunctionData, getAddress, type Abi, type Abi
 import {
   CONTRACT_ARGUMENT_INVALID,
   CONTRACT_FUNCTION_UNKNOWN,
+  type AbiParam,
   type ContractFunction,
   type ContractSource,
 } from '@intafaced/contracts/protocol-contract-source';
@@ -44,7 +45,7 @@ function prepare(artifact: ContractArtifact): Source {
 }
 
 /** Every committed build with runtime code, in name order. */
-export function loadSources(dir: URL = outDir): Source[] {
+function loadSources(dir: URL = outDir): Source[] {
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json'))
     .sort()
@@ -61,7 +62,7 @@ export const SOURCES: readonly Source[] = loadSources();
  * with a CBOR map (first byte 0xa1 to 0xa5) followed by its length in two bytes; the map holds the metadata hash, which
  * changes with any change to the source text, comments and names included.
  */
-export function withoutMetadata(code: Buffer): Buffer | null {
+function withoutMetadata(code: Buffer): Buffer | null {
   if (code.length < 4) return null;
   const length = code.readUInt16BE(code.length - 2);
   const start = code.length - 2 - length;
@@ -143,7 +144,7 @@ const canonicalType = (param: AbiParameter): string =>
 
 export const functionSignature = (fn: AbiFunction): string => `${fn.name}(${fn.inputs.map(canonicalType).join(',')})`;
 
-const wireParam = (param: AbiParameter): { name: string; type: string; components?: unknown[] } => {
+const wireParam = (param: AbiParameter): AbiParam => {
   const components = (param as { components?: readonly AbiParameter[] }).components;
   return { name: param.name ?? '', type: param.type, ...(components ? { components: components.map(wireParam) } : {}) };
 };

@@ -29,7 +29,7 @@ export interface Slippage {
   readonly rate: string;
 }
 
-export function slippageOf(side: Order['side'], stopPrice: string, average: string | null): Slippage | null {
+function slippageOf(side: Order['side'], stopPrice: string, average: string | null): Slippage | null {
   const stop = dec(stopPrice);
   const avg = dec(average);
   if (stop === null || avg === null || stop <= 0n) return null;

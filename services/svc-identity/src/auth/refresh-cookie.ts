@@ -212,6 +212,10 @@ export function openRefreshCookieBag(headers: {
   return bag;
 }
 
+function isRefreshCookieCandidate(url: string): boolean {
+  return url.startsWith('/trpc/') && (url.includes('auth.') || url.includes('webauthn.'));
+}
+
 /**
  * Registers the cookie hooks and returns the per-request lookup.
  *
@@ -224,21 +228,30 @@ export function openRefreshCookieBag(headers: {
 export function installRefreshCookieHooks(app: FastifyInstance): (req: object) => RefreshCookieBag | undefined {
   const bags = new WeakMap<object, RefreshCookieBag>();
   app.addHook('onRequest', (req, _reply, done) => {
+    const url = req.url;
+    if (!isRefreshCookieCandidate(url)) {
+      done();
+      return;
+    }
     // A refresh with no body has no Content-Type. Fastify refuses that with 415
     // before the procedure can say the session is missing.
-    const path = req.url.split('?')[0] ?? '';
-    if (req.method === 'POST' && path.endsWith('/auth.refresh') && req.headers['content-type'] === undefined) {
-      req.headers['content-type'] = 'application/json';
+    if (req.method === 'POST' && req.headers['content-type'] === undefined) {
+      const path = url.split('?')[0] ?? '';
+      if (path.endsWith('/auth.refresh')) {
+        req.headers['content-type'] = 'application/json';
+      }
     }
     bags.set(req, openRefreshCookieBag(req.headers));
     done();
   });
   app.addHook('preParsing', (req, _reply, payload, done) => {
-    const path = req.url.split('?')[0] ?? '';
-    if (req.method === 'POST' && path.endsWith('/auth.refresh') && req.headers['content-length'] === '0') {
-      req.headers['content-length'] = String(Buffer.byteLength('{}'));
-      done(null, Readable.from(['{}']));
-      return;
+    if (req.method === 'POST' && req.headers['content-length'] === '0' && req.url.includes('/auth.refresh')) {
+      const path = req.url.split('?')[0] ?? '';
+      if (path.endsWith('/auth.refresh')) {
+        req.headers['content-length'] = String(Buffer.byteLength('{}'));
+        done(null, Readable.from(['{}']));
+        return;
+      }
     }
     done(null, payload);
   });

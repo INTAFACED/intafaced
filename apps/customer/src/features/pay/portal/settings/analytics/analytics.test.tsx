@@ -11,19 +11,7 @@ import { AnalyticsView } from './Analytics';
 import { useAnalyticsState } from './Controls';
 import { DeclinesView } from './Declines';
 import { FeesView } from './Fees';
-import {
-  assetsOf,
-  barsFor,
-  busiest,
-  feeTotals,
-  periodsWithSales,
-  readAll,
-  sumByAsset,
-  totalCount,
-  windowFor,
-  MAX_PAGES,
-  type Point,
-} from './model';
+import { assetsOf, busiest, feeTotals, periodsWithSales, readAll, sumByAsset, totalCount, windowFor, MAX_PAGES, type Point } from './model';
 
 // TEST DATA only.
 const NOW = Date.parse('2026-10-17T04:00:00.000Z');
@@ -90,12 +78,6 @@ describe('totals', () => {
     expect(totalCount(daily)).toBeNull();
     expect(busiest(daily)).toBeNull();
   });
-  it('draws bars oldest first, to scale, with a visible bar for any non-zero amount', () => {
-    const bars = barsFor(points, 'USDT', 100);
-    expect(bars.map((b) => b.period)).toEqual(['2026-10-15', '2026-10-16']);
-    expect(bars[1]!.h).toBe(100);
-    expect(bars[0]!.h).toBeGreaterThanOrEqual(1);
-  });
 });
 
 describe('reading every page', () => {
@@ -157,9 +139,6 @@ describe('volume page', () => {
     expect(out).toContain('No captured payments in this period');
     expect(out).not.toContain('pp-kpi');
   });
-  it('says what is wrong with a custom period that is not finished', () => {
-    expect(renderToString(<Volume resource={null} />)).toContain('Pick a first and last day');
-  });
   it('shows the refusal in words when the read fails', () => {
     const out = renderToString(
       <Volume resource={{ status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: '' } as never }} />,
@@ -192,18 +171,6 @@ describe('fees page', () => {
   it('shows a rate only when the service sends one', () => {
     expect(renderToString(<FeesPage resource={{ status: 'ready', data: data({ effectiveRate: '2.9%' }) }} />)).toContain('2.9%');
   });
-  it('names why the whole page is off when the fee summary is not switched on', () => {
-    const out = renderToString(
-      <FeesPage
-        resource={{
-          status: 'failed',
-          failure: { ok: false, reason: 'not_mounted', message: 'pay.not_built', code: 'pay.not_built' } as never,
-        }}
-      />,
-    );
-    expect(out).toContain('Fee analytics are not switched on');
-    expect(out).toContain('Not connected here');
-  });
 });
 
 describe('addresses', () => {
@@ -219,7 +186,12 @@ function DeclinesPage({ resource, test = false }: { resource: Parameters<typeof 
 }
 
 describe('declines', () => {
-  const base = { from: '2026-09-18', to: '2026-10-18', asOf: '2026-10-17T03:58:30.000Z' };
+  const base = {
+    merchantId: '33333333-3333-4333-8333-333333333333',
+    from: '2026-09-18',
+    to: '2026-10-18',
+    asOf: '2026-10-17T03:58:30.000Z',
+  };
   it('shows the service’s rate, counts and reasons, and works nothing out itself', () => {
     const html = renderToString(
       <DeclinesPage

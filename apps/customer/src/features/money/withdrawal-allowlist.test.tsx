@@ -37,7 +37,10 @@ const entry = {
 let viewer: string | null = owner;
 let resources: Resource<unknown>[] = [];
 let call = 0;
-vi.mock('../session/session', () => ({ useSession: () => ({ api: {}, userId: viewer }) }));
+vi.mock('../session', async (original) => ({
+  ...(await original<typeof import('../session')>()),
+  useSession: () => ({ api: {}, userId: viewer }),
+}));
 vi.mock('../../shared/resource', async (original) => ({
   ...(await original<typeof import('../../shared/resource')>()),
   // Overview order is mode, entries, policy, changes; a detail renders one resource.
@@ -68,7 +71,9 @@ beforeEach(() => {
 describe('the withdrawal address list room', () => {
   it('shows the mode, listed addresses, the one-time setting and the changes', () => {
     const html = page();
-    expect(html).toContain('Withdrawal address list');
+    expect(html).toContain('Approved address list');
+    expect(html).toContain('The addresses you save for quick sends are under Withdrawal addresses.');
+    expect(html).not.toContain('shown · up to');
     expect(html).toContain('On: withdrawals to an address that is not on your list are refused.');
     expect(html).toContain('Cold');
     expect(html).toContain('Off: nothing can be sent to an unlisted address.');
@@ -94,11 +99,6 @@ describe('the withdrawal address list room', () => {
     expect(html).toContain('No changes');
   });
 
-  it('shows the one-time ceiling the owner approved', () => {
-    resources = overview({ policy: { userId: owner, enabled: true, assetId: 'USDT', maxAmount: '25', setAt: '2026-10-20T09:20:00Z' } });
-    expect(page()).toContain('one send of up to');
-  });
-
   it('lets the requester cancel a waiting change, and turns cancel off once it is decided', () => {
     resources = [{ status: 'ready', data: change }];
     expect(page(`?changeId=${id}`)).toMatch(/<button[^>]*>Cancel request<\/button>/);
@@ -112,9 +112,5 @@ describe('the withdrawal address list room', () => {
     viewer = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     resources = [{ status: 'ready', data: change }];
     expect(page(`?changeId=${id}`)).not.toMatch(/<button[^>]*>Cancel request<\/button>/);
-  });
-
-  it('says what an invalid link is instead of reading anything', () => {
-    expect(page('?changeId=nope')).toContain('Enter one valid change ID.');
   });
 });

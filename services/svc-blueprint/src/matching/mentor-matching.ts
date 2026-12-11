@@ -7,7 +7,7 @@ import { SCORE_SCALE } from './crew-matching.js';
  * Pure, like crew matching, and for the same reason: a shortlist that changes
  * between two identical runs cannot be explained to the person reading it.
  *
- * ── Why this is NOT the crew heuristic ──────────────────────────────────────
+ * ── Why this is NOT the crew heuristic
  * Crew matching wants difference everywhere. A mentor relationship wants
  * something narrower and, put plainly:
  *
@@ -64,7 +64,7 @@ export interface ScoredMentor {
  * complement — which is 0 — plus full affinity, i.e. 3000. That floor is
  * intentional: an identical mentor is not useless, just not a mentor.
  */
-export function mentorFit(student: MentorProfile, mentor: MentorProfile): number {
+function mentorFit(student: MentorProfile, mentor: MentorProfile): number {
   let weighted = 0;
 
   for (const [axis, weight] of Object.entries(GROWTH_AXES)) {

@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
+import { Select } from '@intafaced/ui/lit';
+import { Field } from '../../shared/ui';
 import { depositCopy } from './deposit-copy';
 
 /** Case-blind match on the asset id, in the order given. An empty query keeps everything. */
-export function filterAssets(assets: readonly string[], query: string): string[] {
+function filterAssets(assets: readonly string[], query: string): string[] {
   const needle = query.trim().toLowerCase();
   return needle ? assets.filter((id) => id.toLowerCase().includes(needle)) : [...assets];
 }
@@ -21,42 +23,38 @@ export function DepositAssetPicker({
   onAsset: (id: string) => void;
 }) {
   const { t } = depositCopy.useCopy();
-  const hint = useId();
+  const assetHint = useId();
   const [query, setQuery] = useState('');
   const matches = filterAssets(assets, query);
   const shown = asset && !matches.includes(asset) && assets.includes(asset) ? [asset, ...matches] : matches;
   return (
     <>
-      <label className="field">
-        <span>{t('assetSearch')}</span>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          disabled={assets.length === 0}
-          autoComplete="off"
-          aria-describedby={hint}
-        />
-        <small id={hint} role="status">
-          {assets.length === 0
-            ? t('noAssets')
-            : query.trim() && matches.length === 0
-              ? t('assetSearchNone', { query: query.trim() })
-              : t('assetSearchCount', { shown: matches.length, total: assets.length })}
-        </small>
-      </label>
-      <label className="field">
-        <span>{t('asset')}</span>
-        <select value={asset} onChange={(event) => onAsset(event.target.value)} disabled={assets.length === 0}>
-          {assets.length === 0 && <option value="">—</option>}
-          {shown.map((id) => (
-            <option key={id} value={id}>
-              {id}
-            </option>
-          ))}
-        </select>
-        <small>{assets.length === 0 ? t('noAssets') : t('assetHint')}</small>
-      </label>
+      <Field
+        label={t('assetSearch')}
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        disabled={assets.length === 0}
+        autoComplete="off"
+        hint={
+          <span role="status">
+            {assets.length === 0
+              ? t('noAssets')
+              : query.trim() && matches.length === 0
+                ? t('assetSearchNone', { query: query.trim() })
+                : t('assetSearchCount', { shown: matches.length, total: assets.length })}
+          </span>
+        }
+      />
+      <Select
+        label={t('asset')}
+        value={asset}
+        onChange={onAsset}
+        disabled={assets.length === 0}
+        options={assets.length === 0 ? [{ value: '', label: '—' }] : shown}
+        aria-describedby={assetHint}
+        hint={<span id={assetHint}>{assets.length === 0 ? t('noAssets') : t('assetHint')}</span>}
+      />
     </>
   );
 }

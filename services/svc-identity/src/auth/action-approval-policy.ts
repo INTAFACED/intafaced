@@ -11,14 +11,13 @@
  * default. A key that is not a governed type is ignored: an ungoverned type keeps the fixed rule.
  */
 import { createHash } from 'node:crypto';
+import type { ActionApprovalPolicy, ActionApprovalPolicyEntry, PolicyGovernedActionType } from '@intafaced/contracts';
 import {
   POLICY_GOVERNED_ACTION_TYPES,
   approvalPolicyAudienceSchema,
   governedActionTypeOf,
-  type ActionApprovalPolicy,
-  type ActionApprovalPolicyEntry,
-  type PolicyGovernedActionType,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/action-approval-policy';
+import { isRecord } from '@intafaced/contracts/guards';
 
 /** Upper bounds are shape guards, not owner values: no request lives a year, no rule needs more than 32 people. */
 const MAX_REQUIRED_APPROVALS = 32;
@@ -39,12 +38,8 @@ function wholeNumber(value: unknown, max: number): number | null {
   return n <= max ? n : null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** The version a request is bound to: a hash of the type and the row's values, in a fixed key order. */
-export function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
+function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
   const canonical = JSON.stringify([actionType, row.requiredApprovals, row.approverAudience, row.applier, row.maxAgeSeconds]);
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }

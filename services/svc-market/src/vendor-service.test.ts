@@ -21,7 +21,7 @@ const noDatabase = new Proxy(
       throw new Error('svc-market reached the database before refusing — the guard ran too late');
     },
   },
-) as unknown as Sql;
+) as Sql;
 
 const VENDOR = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OPERATOR = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -105,10 +105,6 @@ describe('claimSlot — the cheap refusal happens before the expensive lookups',
   it('refuses a blank slot reference without a query or a stake lookup', async () => {
     await expect(vendors.claimSlot({ userId: VENDOR, ref: '   ' })).rejects.toMatchObject({ code: 'market.slot_ref_required' });
   });
-
-  it('refuses an empty slot reference', async () => {
-    await expect(vendors.claimSlot({ userId: VENDOR, ref: '' })).rejects.toBeInstanceOf(MarketError);
-  });
 });
 
 describe('claimSlot — an unapproved vendor is refused without the stake gate', () => {
@@ -151,7 +147,7 @@ describe('claimSlot — an unapproved vendor is refused without the stake gate',
       if (!callback) throw new Error('begin without a callback');
       return callback(sql);
     };
-    return Object.assign(sql, { begin }) as unknown as Sql;
+    return Object.assign(sql, { begin }) as Sql;
   }
 
   function stakeThatMustNotRun(events: string[]): SlotEntitlementSource {

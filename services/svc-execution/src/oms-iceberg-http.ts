@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsIcebergDisplay, type OmsIcebergDisplayRefusal } from './oms-iceberg-display.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsDisplayQtyDoorBody = {
+type OmsDisplayQtyDoorBody = {
   readonly displayQty?: string | null;
   readonly iceberg?: boolean;
   readonly kind?: string | null;
@@ -28,7 +28,7 @@ const ALWAYS_REFUSE: OmsIcebergDisplayRefusal = {
 };
 
 /** Pure door — tests call this. Any iceberg/display-qty on OMS refuses. */
-export function handleOmsDisplayQtyDoor(body: OmsDisplayQtyDoorBody): OmsIcebergDisplayRefusal {
+function handleOmsDisplayQtyDoor(body: OmsDisplayQtyDoorBody): OmsIcebergDisplayRefusal {
   return refuseLiveOmsIcebergDisplay(body) ?? ALWAYS_REFUSE;
 }
 

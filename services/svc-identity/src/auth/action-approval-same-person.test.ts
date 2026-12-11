@@ -114,11 +114,18 @@ describe('same-person step-up approval', () => {
     await expect(service.consume('svc-bank', consumeInput(a))).rejects.toMatchObject({ code: 'action_approval.expired' });
   });
 
-  it('only issues the listed same-person types, and four-eyes propose refuses them', async () => {
+  it('only issues the listed non-security same-person types, and four-eyes propose refuses all of them', async () => {
     const { service } = svc();
     await expect(
       service.createSamePerson({ userId: A, sessionId: S1 }, { actionType: 'ledger.freeze', payloadHash: HASH }),
     ).rejects.toMatchObject({ code: 'action_approval.type_not_same_person' });
+    const securityTypes = SAME_PERSON_ACTION_TYPES.filter((t) => t.startsWith('identity.step_up.'));
+    expect(securityTypes).toContain('identity.step_up.passkey_remove');
+    for (const actionType of securityTypes) {
+      await expect(service.createSamePerson({ userId: A, sessionId: S1 }, { actionType, payloadHash: HASH })).rejects.toMatchObject({
+        code: 'action_approval.type_not_same_person',
+      });
+    }
     for (const actionType of SAME_PERSON_ACTION_TYPES) {
       await expect(
         service.propose(A, {

@@ -22,7 +22,7 @@ const ROTATE_NOTE =
 const REMOVE_NOTE =
   'Tokens signed with the previous keys stop working at once and their holders sign in again. Do this only after the overlap. Two different founders must agree.';
 
-export function KeysPanel({ state }: { state: KeyState }) {
+function KeysPanel({ state }: { state: KeyState }) {
   return (
     <div className="dk-stack" data-testid="keys-state">
       <dl className="dk-kv">
@@ -43,7 +43,7 @@ export function KeysPanel({ state }: { state: KeyState }) {
   );
 }
 
-export function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: string; onChanged: () => void }) {
+function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: string; onChanged: () => void }) {
   const candidates = rotationCandidates(state);
   const ids = removalIds(state);
   const [choice, setChoice] = useState<Choice>('rotate');
@@ -122,14 +122,14 @@ export function KeyControls({ state, userId, onChanged }: { state: KeyState; use
   );
 }
 
-export interface KeysDeskViewProps {
+interface KeysDeskViewProps {
   readonly view: KeysDeskView | null;
   readonly loading: boolean;
   readonly userId: string;
   readonly onRefresh: () => void;
 }
 
-export function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
+function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
   const state = view && view.state.kind === 'ok' ? view.state.data : null;
   return (
     <div className="dk" data-testid="identity-keys-desk">

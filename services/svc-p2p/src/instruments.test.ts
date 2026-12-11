@@ -3,6 +3,8 @@ import {
   ANY_COUNTRY,
   InstrumentError,
   MAX_PATTERN_LENGTH,
+  METHOD_ID_PAD_CLASS,
+  METHOD_ID_PAD_SQL,
   MAX_VALUE_LENGTH,
   fingerprintDetails,
   methodIdFromOfferEntry,
@@ -88,6 +90,18 @@ describe('normalising the keys of the registry', () => {
     for (const hostile of ['', '2fast', 'has space', 'has/slash', 'a'.repeat(500)]) {
       expect(() => methodIdKey(hostile)).not.toThrow();
     }
+  });
+
+  // The board filters in SQL with this class; it must be exactly what `trim()` strips, or an
+  // offer takeable by a method is missing from that method's board.
+  it('names in its SQL pad class exactly the characters trim() strips', () => {
+    const pad = new RegExp(`^[${METHOD_ID_PAD_CLASS}]$`);
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      const ch = String.fromCharCode(cp);
+      expect(pad.test(ch), `U+${cp.toString(16).padStart(4, '0')}`).toBe(ch.trim() === '');
+    }
+    const sqlTrim = new RegExp(METHOD_ID_PAD_SQL, 'g');
+    expect('\u00a0\u000bBank Transfer\u3000\ufeff'.replace(sqlTrim, '')).toBe('Bank Transfer');
   });
 });
 

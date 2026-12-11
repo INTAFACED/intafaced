@@ -20,5 +20,8 @@ export const businessCopy = defineCopy('account-business-verification', {
   personalTitle: 'Your own identity',
   personalBody: 'Verifying you as a person is separate from verifying a company.',
   personalAction: 'Open personal verification',
-  boundary: 'Verification is decided by the verification service. A step that is not available there shows its reason on that page.',
+  notHereTitle: 'Companies cannot be verified in this beta',
+  notHereBody: 'The merchant set-up, where a company is verified, is not part of this beta. You can still verify yourself as a person.',
+  homeAction: 'Go to Home',
+  boundary: 'If a step is unavailable for your account or region, that page explains why.',
 });

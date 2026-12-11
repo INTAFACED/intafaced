@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TRPCError, router, scopedProcedure } from '@intafaced/contracts';
+import { TRPCError, router, scopedProcedure } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
@@ -89,7 +89,7 @@ function customerEmailParts(deps: { readonly sql?: Sql }) {
 }
 
 /** Both doors, for a caller that mounts this router by itself. */
-export function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
+function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
   const { customerEmails, payments } = customerEmailParts(deps);
   return router({ merchant: router({ customerEmails }), payments });
 }

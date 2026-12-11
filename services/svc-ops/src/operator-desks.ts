@@ -6,14 +6,9 @@
  * balance, a key, an alert, or a completed restore.
  */
 import { createHash } from 'node:crypto';
-import {
-  createIdentityApprovalClient,
-  founderAttestationVerdict,
-  type ActionApproval,
-  type ServiceAuthMode,
-  type ServiceSigner,
-  type ActionApprovalConsumeInput,
-} from '@intafaced/contracts';
+import type { ActionApproval, ServiceAuthMode, ServiceSigner, ActionApprovalConsumeInput } from '@intafaced/contracts';
+import { founderAttestationVerdict } from '@intafaced/contracts/action-approval';
+import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 import {
   OPS_APPROVAL_MISSING,
   OPS_APPROVAL_NOT_FOUNDERS,
@@ -73,6 +68,11 @@ export interface WatermarkStamp {
   readonly recordedAt: string;
   readonly recordedBy: string;
   readonly approverId: string;
+  /**
+   * The service's own `integrity` when svc-ops read the stamped position live as it recorded the stamp; null when the
+   * live position was another one, the read failed, or the service keeps none. The joint check judges a non-null one.
+   */
+  readonly integrity: string | null;
 }
 
 export function restoreWatermarksRead(url: string | null | undefined, rows: readonly WatermarkStamp[], asOf: string) {
@@ -135,7 +135,7 @@ export function createOpsApprovalClient(
     baseUrl,
     internalSecret,
     fail: (message) => new OpsError(OPS_APPROVAL_UNWIRED, message),
-    ...(s2s ? { s2s } : {}),
+    s2s,
   });
 }
 

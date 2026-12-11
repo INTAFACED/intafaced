@@ -1,13 +1,12 @@
 import { KYC_TIERS, checkAccess, tierSatisfies, type KycTier, type ModuleId } from '@intafaced/config';
-import {
-  KYC_LADDER_FEATURES,
-  kycRequirementKeySchema,
-  type KycLadderFeature,
-  type KycLadderFeatureState,
-  type KycLevelRequirements,
-  type KycLevelsDescribeOutput,
-  type KycRequirementKey,
+import type {
+  KycLadderFeature,
+  KycLadderFeatureState,
+  KycLevelRequirements,
+  KycLevelsDescribeOutput,
+  KycRequirementKey,
 } from '@intafaced/contracts';
+import { KYC_LADDER_FEATURES, kycRequirementKeySchema } from '@intafaced/contracts/identity-kyc-levels';
 
 /**
  * I-kyc-compliance-04/05: the verification ladder (`kyc.levels.describe`).
@@ -22,7 +21,7 @@ import {
  *   - earn: svc-bank `earn.deposit` (`module: 'bank'`)
  *   - rewards: svc-campaigns `claim` (`module: 'campaigns'`); each reward also names its own level (`perOffer`)
  */
-export const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
+const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
   deposit: { module: 'bank' },
   withdraw: { module: 'ledger' },
   trade: { module: 'trade', floor: 'basic' },
@@ -105,7 +104,7 @@ export function parseKycReviewHoursByLevel(raw: string | undefined): ReadonlyMap
 }
 
 /** One feature at one level, as its guard would decide it for a caller holding exactly that level. */
-export function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
+function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
   const guard = KYC_FEATURE_GUARDS[feature];
   const perOffer = guard.perOffer === true;
   const decision = checkAccess({ module: guard.module, plane: 'fiat', region, kycTier: level });

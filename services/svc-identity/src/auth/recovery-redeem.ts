@@ -7,26 +7,30 @@
  *     calls `reserveAttempt(sql, userId, 'mfa')` (attempt-lockout.ts): the guess
  *     is counted BEFORE it is checked, shares the budget with login and step-up,
  *     and a locked account is refused before any code is read.
- *  2. Double spend. The old modules did read-then-UPDATE with no lock, so two
- *     parallel redeems of the same code could both pass the check and both act.
- *     The claim below runs in one transaction that takes `SELECT ... FOR UPDATE`
- *     on the user row and removes the hash BEFORE the action runs. The second
- *     redeem waits for the row, then no longer finds the hash.
- *  3. No refund. Once the code is claimed it stays spent, whatever the action
- *     does. Handing it back would be an oracle (a right code with a bad request
- *     would answer differently from a wrong code, and clear the budget) and could
- *     revive a code the action itself retired. So every check that does not need
- *     the code (session, key ownership, scopes) runs BEFORE the claim, and a
- *     failure after it fails closed: a code can never be used twice.
+ *  2. Double spend & cross-writer races. The claim and the downstream mutation
+ *     run in ONE transaction under `SELECT ... FROM users WHERE id = $1 FOR UPDATE`.
+ *     Two parallel redeems (or racing passkey verify/unenrol/mint/revoke writers)
+ *     serialise on the user row, so the second redeem no longer sees the spent code.
+ *  3. Transactional rollback vs commit. Because the code removal and the downstream
+ *     mutation (`act(tx)`) share one transaction, a rolled-back downstream mutation
+ *     atomically restores the code (without ever reviving a previously retired code),
+ *     while a committed mutation permanently spends it and cannot reuse it. All
+ *     read-only preconditions (session ownership, key ownership, scopes) still run
+ *     BEFORE `reserveAttempt` so bad requests never act as a guessing oracle.
  *
- * On a verified code the `mfa` counter is cleared (`recordSuccess`), exactly as
- * sign-in does. Any other exit leaves the reservation standing.
+ * On a committed redemption the `mfa` counter is cleared (`recordSuccess`) inside the
+ * same transaction. Any rolled-back exit leaves the reservation standing.
  */
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { recordSuccess, reserveAttempt } from './attempt-lockout.js';
-import { hashToken } from './passwords.js';
+import { AuthError } from './auth-service.js';
+import { indexOfVerifiedRecoveryCode } from './passwords.js';
 import { PlaceDoor, PlaceDoorError } from './place-door.js';
+
+const RecoveryUserRow = z.object({ status: z.string(), recovery_code_hashes: z.unknown() });
+const LockedSessionRow = z.object({ id: z.string(), user_id: z.string() });
 
 export type RecoveryRedeemCode = 'auth.recovery_missing' | 'auth.recovery_spent' | 'auth.recovery_invalid' | 'auth.not_found';
 
@@ -44,49 +48,50 @@ function isForeignKeyViolation(err: unknown): boolean {
 }
 
 /**
- * Count the guess, then atomically take the code out of the user's stored hashes.
- * Resolves only for the single caller that removed it.
- */
-async function claim(sql: Sql, userId: string, trimmed: string, make: RecoveryErrorFactory): Promise<void> {
-  try {
-    await reserveAttempt(sql, userId, 'mfa');
-  } catch (err) {
-    if (isForeignKeyViolation(err)) throw make('User not found', 'auth.not_found');
-    throw err;
-  }
-  const hash = hashToken(trimmed);
-  await transaction(sql, async (tx) => {
-    const rows = await tx<Array<{ recovery_code_hashes: unknown }>>`
-      SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE
-    `;
-    const user = rows[0];
-    if (!user) throw make('User not found', 'auth.not_found');
-    const hashes = asStringList(user.recovery_code_hashes);
-    if (hashes.length === 0) throw make('Recovery code spent', 'auth.recovery_spent');
-    const idx = hashes.indexOf(hash);
-    if (idx < 0) throw make('Recovery code invalid', 'auth.recovery_invalid');
-    const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
-    await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-  });
-}
-
-/**
- * Reserve an `mfa` attempt, spend `code` exactly once, clear the counter, then
- * run `act` (a failure in `act` does NOT give the code back). Throws (via `make`) when the code is missing, spent, wrong, or the
- * user is unknown; throws `auth.too_many_attempts` (AuthError) when locked.
- * Do every read-only precondition BEFORE calling this, so a refusal that has
- * nothing to do with the code never costs a guess or a code.
+ * Reserve an `mfa` attempt, then in ONE row-locked transaction verify and spend `code`
+ * (supporting both legacy SHA-256 hashes and salted password hashes), run `act(tx)`,
+ * and clear the `mfa` attempt counter. A thrown error inside `act(tx)` rolls back
+ * the transaction and restores the recovery code atomically; a committed mutation
+ * permanently consumes it. Do every read-only precondition BEFORE calling this, so a
+ * refusal unrelated to the code never costs a guess or a code.
  */
 export async function redeemRecoveryCode<T>(
   sql: Sql,
-  input: { userId: string; code: unknown; make: RecoveryErrorFactory },
-  act: () => Promise<T>,
+  input: { userId: string; code: unknown; make: RecoveryErrorFactory; beforeCode?: (tx: Queryable) => Promise<void> },
+  act: (tx: Queryable) => Promise<T>,
 ): Promise<T> {
   const trimmed = typeof input.code === 'string' ? input.code.trim() : '';
   if (!trimmed) throw input.make('Recovery code missing', 'auth.recovery_missing');
-  await claim(sql, input.userId, trimmed, input.make);
-  await recordSuccess(sql, input.userId, 'mfa');
-  return act();
+  try {
+    await reserveAttempt(sql, input.userId, 'mfa');
+  } catch (err) {
+    if (isForeignKeyViolation(err)) throw input.make('User not found', 'auth.not_found');
+    throw err;
+  }
+  return transaction(
+    sql,
+    async (tx) => {
+      const rows = RecoveryUserRow.array().parse(
+        await tx`
+          SELECT status, recovery_code_hashes FROM users WHERE id = ${input.userId} FOR UPDATE
+        `,
+      );
+      const user = rows[0];
+      if (!user) throw input.make('User not found', 'auth.not_found');
+      if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
+      if (input.beforeCode) await input.beforeCode(tx);
+      const hashes = asStringList(user.recovery_code_hashes);
+      if (hashes.length === 0) throw input.make('Recovery code spent', 'auth.recovery_spent');
+      const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+      if (idx < 0) throw input.make('Recovery code invalid', 'auth.recovery_invalid');
+      const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
+      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${input.userId}`;
+      const result = await act(tx);
+      await recordSuccess(tx, input.userId, 'mfa');
+      return result;
+    },
+    { isolation: 'read committed' },
+  );
 }
 
 /**
@@ -98,6 +103,26 @@ export async function assertOwnLiveSession(sql: Sql, userId: string, sessionId: 
   const live = await new PlaceDoor(sql).assertSessionLive(sessionId);
   if (live.userId !== userId) throw new PlaceDoorError('Session not found', 'auth.session_denied');
   return live;
+}
+
+/**
+ * Re-checks under `sessions FOR UPDATE` inside `redeemRecoveryCode` (after the user row lock
+ * and before recovery-code comparison) that the session is still live and owned by `userId`.
+ */
+export async function assertOwnLiveSessionLocked(
+  tx: Queryable,
+  userId: string,
+  sessionId: string,
+): Promise<{ id: string; userId: string }> {
+  const rows = LockedSessionRow.array().parse(
+    await tx`
+      SELECT id, user_id FROM sessions
+       WHERE id = ${sessionId} AND user_id = ${userId} AND revoked = false AND expires_at > now()
+       FOR UPDATE
+    `,
+  );
+  if (!rows[0]) throw new PlaceDoorError('Session is revoked', 'auth.session_revoked');
+  return { id: rows[0].id, userId: rows[0].user_id };
 }
 
 /**

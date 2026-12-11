@@ -1,5 +1,3 @@
-// hand-declared-ok: svc-trade's developer-portal answers have no browser-safe schema in packages/contracts; these mirror
-// services/svc-trade/src/developer-portal-rest.ts exactly
 /**
  * The owner's published developer values, read from svc-trade (`/api/trade/developer-portal/*`, signed out): the API
  * hosts per protocol and environment, and the market data terms per product. A blank setting refuses with its one
@@ -7,28 +5,21 @@
  */
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { DATA_PRODUCTS, DATA_TERMS, ENVIRONMENTS, PROTOCOLS, type Environment, type Protocol } from './developers-model';
+import { DATA_PRODUCTS, type Environment, type Protocol } from './developers-model';
 import type { Read } from './use-read';
+import {
+  hostsSchema,
+  termsSchema,
+  regionalRuleSchema,
+  botPolicySchema,
+  type Term,
+} from '@intafaced/contracts/customer-developers-developers-values';
 
 export const DEVELOPER_HOSTS_UNSET = 'trade.developer_hosts_unset';
 export const DEVELOPER_DATA_TERMS_UNSET = 'trade.developer_data_terms_unset';
 export const DEVELOPER_REGIONAL_RULE_UNSET = 'trade.developer_regional_rule_unset';
-export const DEVELOPER_BOT_POLICY_UNSET = 'trade.developer_bot_policy_unset';
+const DEVELOPER_BOT_POLICY_UNSET = 'trade.developer_bot_policy_unset';
 
-const hostsSchema = z.object({
-  hosts: z.array(z.object({ protocol: z.enum(PROTOCOLS), environment: z.enum(ENVIRONMENTS), host: z.string().min(1).nullable() })),
-});
-const termsSchema = z.object({
-  products: z.array(
-    z.object({
-      product: z.enum(DATA_PRODUCTS),
-      terms: z.object(Object.fromEntries(DATA_TERMS.map((term) => [term, z.string().min(1)])) as Record<Term, z.ZodString>).nullable(),
-    }),
-  ),
-});
-const regionalRuleSchema = z.object({ rule: z.string().min(1) });
-const botPolicySchema = z.object({ policy: z.string().min(1) });
-type Term = (typeof DATA_TERMS)[number];
 export type DataProduct = (typeof DATA_PRODUCTS)[number];
 export type ProductTerms = Record<Term, string> | null;
 

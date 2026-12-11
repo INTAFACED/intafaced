@@ -271,8 +271,8 @@ if (!databaseUrl) {
       });
       const target = await register('zzqtarget1', 'Desk phone', TARGET_IP);
       await db.sql`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at)
-        VALUES (${target.userId}, 'basic', 'DE', 'approved', now())
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
+        VALUES (${target.userId}, 'basic', 'DE', 'approved', now(), ${operator.userId})
       `;
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${target.userId}`;
       const ops = createOperatorOpsRouter(db.sql);

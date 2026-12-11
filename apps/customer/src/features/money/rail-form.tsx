@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Field } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import type { RailRequirements } from './contracts';
 import { railSendCopy } from './rail-send-copy';
 
@@ -37,20 +38,14 @@ export function RailForm({
     <>
       {rail.fields.map((field) =>
         field.choices ? (
-          <label className="field" htmlFor={`${id}-${field.name}`} key={field.name}>
-            <span>{t(`field_${field.name}` as Key)}</span>
-            <select
-              id={`${id}-${field.name}`}
-              value={values[field.name] ?? field.choices[0] ?? ''}
-              onChange={(event) => onChange(field.name, event.target.value)}
-            >
-              {field.choices.map((choice) => (
-                <option key={choice} value={choice}>
-                  {t(`choice_${choice}` as Key)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            key={field.name}
+            id={`${id}-${field.name}`}
+            label={t(`field_${field.name}` as Key)}
+            value={values[field.name] ?? field.choices[0] ?? ''}
+            onChange={(next) => onChange(field.name, next)}
+            options={field.choices.map((choice) => ({ value: choice, label: t(`choice_${choice}` as Key) }))}
+          />
         ) : (
           <Field
             key={field.name}

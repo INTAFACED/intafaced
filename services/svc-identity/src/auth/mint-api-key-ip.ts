@@ -3,7 +3,7 @@
  * Exact IPv4/IPv6 after trim. No invented CIDR. Empty list stays open.
  * Invalid IPs refuse before create — no leftover unbound key.
  */
-import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
 import type { ApiKeyRevokedBy } from '@intafaced/contracts/api-keys';
 import { ApiKeyIpError, bindApiKeyIpAllowlist } from './auth-service-ip.js';
 import { normalizeIp } from './api-key-ip.js';
@@ -18,14 +18,15 @@ export type ApiKeyMinter = {
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
+    executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox' }>;
   /** `cause` is `system` when undoing a key that was never handed over; the person's own revoke leaves it out. */
-  revokeApiKey(userId: string, keyId: string, cause?: ApiKeyRevokedBy): Promise<boolean>;
+  revokeApiKey(userId: string, keyId: string, cause?: ApiKeyRevokedBy, executor?: Queryable): Promise<boolean>;
 };
 
 export async function mintApiKeyWithIpAllowlist(
   minter: ApiKeyMinter,
-  sql: Sql,
+  sql: Queryable,
   input: {
     userId: string;
     name: string;

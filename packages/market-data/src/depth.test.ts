@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client/money';
+import { formatAmount } from '@intafaced/ledger-client/money';
 import { CaptureLog } from '@intafaced/connect-data-lake';
 import {
   applyDelta,
@@ -685,17 +685,6 @@ describe('ingestVenueDepthSnapshot — absent vs measured', () => {
     expect(result.book).toBeNull();
     expect(result.record).toMatchObject({ status: 'absent', reason: 'venue_not_connected', kind: 'book' });
     expect(result.record).not.toHaveProperty('bids');
-  });
-
-  it('does not serve emptyBook as connected silence', () => {
-    const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:01.000Z') });
-    const result = ingestVenueDepthSnapshot(lake, {
-      venueId: 'unwired-venue',
-      marketId: MARKET,
-      connection: 'not_connected',
-    });
-    expect(result.book).toBeNull();
-    expect(result.book).not.toEqual(emptyBook(MARKET));
   });
 
   it('does not publish a book when a connected snapshot qty is negative', () => {

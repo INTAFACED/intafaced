@@ -17,7 +17,7 @@ export class UserStatusError extends Error {
 }
 
 /** Identity body only. Never invent `active`. */
-export function optionalUserStatus(value: unknown): UserStatus | undefined {
+function optionalUserStatus(value: unknown): UserStatus | undefined {
   if (value === null || value === undefined) return undefined;
   if (typeof value !== 'string') return undefined;
   const status = value.trim();
@@ -25,14 +25,8 @@ export function optionalUserStatus(value: unknown): UserStatus | undefined {
   return undefined;
 }
 
-export function optionalUserStatusFromBody(body: unknown): UserStatus | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const rec = body as Record<string, unknown>;
-  return optionalUserStatus(rec.status);
-}
-
 /** Active stays open. Frozen, closed, missing, and junk refuse. */
-export function userIsActive(status: string | null | undefined): boolean {
+function userIsActive(status: string | null | undefined): boolean {
   return optionalUserStatus(status) === 'active';
 }
 

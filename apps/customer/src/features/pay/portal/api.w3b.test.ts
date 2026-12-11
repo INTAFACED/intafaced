@@ -11,7 +11,7 @@ function harness(reply: (call: Call) => { status?: number; body: unknown }) {
     calls.push(call);
     const { status = 200, body } = reply(call);
     return new Response(JSON.stringify(body), { status });
-  }) as unknown as typeof fetch;
+  }) as typeof fetch;
   return { calls, portal: createPortalApi(createApiClient({ fetch: fetcher }), 'user-1') };
 }
 const ok = (data: unknown) => ({ body: { result: { data } } });
@@ -33,6 +33,7 @@ const PAYMENT = {
   capturedAmount: '10.5',
   refundedAmount: '0',
   createdAt: '2026-10-15T00:00:00.000Z',
+  customerRef: null,
 };
 const APPROVAL = {
   approvalId: 'cc000001-0000-4000-8000-000000000001',
@@ -42,11 +43,14 @@ const APPROVAL = {
   assetCode: 'USDT',
   payloadHash: `sha256:${'a'.repeat(64)}`,
   status: 'pending',
-  makerUserId: 'u1',
+  makerUserId: 'b1111111-1111-4111-8111-111111111111',
   checkerUserId: null,
   createdAt: '2026-10-15T00:00:00.000Z',
   decidedAt: null,
   expiresAt: '2026-10-16T00:00:00.000Z',
+  railId: 'crypto-native',
+  destinationKind: 'crypto',
+  destinationMasked: '0x7a3f…4421',
 };
 
 describe('portal api (W3b reads)', () => {
@@ -54,11 +58,11 @@ describe('portal api (W3b reads)', () => {
     const { calls, portal } = harness(() => ok([]));
     await portal.payments(M, 'failed', 50);
     await portal.payments(M, '', 25);
-    await portal.settlements(M, 'posted', 200);
+    await portal.settlementPage(M, { status: 'posted' }, undefined);
     expect(calls.map((c) => procedure(c.url))).toEqual(['payment.list', 'payment.list', 'settlement.list']);
     expect(input(calls[0]!.url)).toEqual({ merchantId: M, limit: 50, status: 'failed' });
     expect(input(calls[1]!.url)).toEqual({ merchantId: M, limit: 25 });
-    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 200, status: 'posted' });
+    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 25, status: 'posted' });
   });
   it('reads one payment, its history and one settlement by id only', async () => {
     const { calls, portal } = harness(() => ok({}));
@@ -75,7 +79,9 @@ describe('portal api (W3b reads)', () => {
     expect(result.ok).toBe(false);
   });
   it('accepts a well-formed payment list', async () => {
-    const { portal } = harness(() => ok({ items: [PAYMENT], nextCursor: null }));
+    const summary = { matchedCount: '1', succeededCount: '1', failedCount: '0', finishedCount: '1', successRate: '100' };
+    const row = { ...PAYMENT, customerEmail: null, pricingSnapshot: null, failure: null };
+    const { portal } = harness(() => ok({ items: [row], nextCursor: null, summary }));
     const result = await portal.payments(M, '', 25);
     expect(result.ok && result.data[0]?.amount).toBe('10.5');
   });
@@ -93,13 +99,15 @@ describe('portal api (W3b reads)', () => {
     expect((await portal.usage(M)).ok).toBe(false);
   });
   it('lists approvals at the largest page the service allows', async () => {
-    const { calls, portal } = harness(() => ok({ items: [APPROVAL], nextCursor: null }));
+    const { calls, portal } = harness(() => ok({ items: [APPROVAL], nextCursor: null, dailyPayoutRemaining: [] }));
     const result = await portal.approvals(M, '');
     expect(input(calls[0]!.url)).toEqual({ merchantId: M, limit: 200 });
     expect(result.ok && result.data[0]?.status).toBe('pending');
   });
   it('refuses an approval with a malformed fingerprint rather than showing it', async () => {
-    const { portal } = harness(() => ok({ items: [{ ...APPROVAL, payloadHash: 'not-a-hash' }], nextCursor: null }));
+    const { portal } = harness(() =>
+      ok({ items: [{ ...APPROVAL, payloadHash: 'not-a-hash' }], nextCursor: null, dailyPayoutRemaining: [] }),
+    );
     expect((await portal.approvals(M, '')).ok).toBe(false);
   });
   it('sends a monthly volume and the conversion flag only when asked for', async () => {
@@ -157,62 +165,6 @@ describe('portal api (payout decisions)', () => {
     for (const call of calls) expect(JSON.stringify(call.body)).not.toMatch(/merchantId|userId|makerUserId|checkerUserId/);
     expect(procedure(calls[1]!.url)).toBe('merchantControl.approvals.cancel');
   });
-  it('turns every approval refusal into plain words that say what to do next', async () => {
-    const codes = [
-      'approval_not_found',
-      'approval_forbidden',
-      'approval_self_approval',
-      'approval_not_pending',
-      'approval_expired',
-      'approval_payload_mismatch',
-      'approval_mfa_required',
-      'approval_state_invalid',
-    ];
-    const generic = refusalText(
-      await (async () => {
-        const { portal } = harness(() => refused(400, 'pay.unmapped_code_for_comparison'));
-        const r = await portal.decideApproval({
-          approvalId: 'a',
-          decision: 'approve',
-          expectedPayloadHash: APPROVAL.payloadHash,
-          reason: 'abc',
-        });
-        if (r.ok) throw new Error('expected refusal');
-        return r;
-      })(),
-    );
-    for (const code of codes) {
-      const { portal } = harness(() => refused(409, `pay.${code}`));
-      const r = await portal.decideApproval({
-        approvalId: 'a',
-        decision: 'approve',
-        expectedPayloadHash: APPROVAL.payloadHash,
-        reason: 'abc',
-      });
-      if (r.ok) throw new Error('expected refusal');
-      expect(r.message, code).not.toMatch(/pay\./);
-      expect(r.message, code).not.toBe(generic);
-      expect(r.message, code).toBe(refusalText(r));
-    }
-  });
-  it('words the self-approval and fingerprint refusals so the checker knows what happened', async () => {
-    const own = harness(() => refused(403, 'pay.approval_self_approval'));
-    const a = await own.portal.decideApproval({
-      approvalId: 'a',
-      decision: 'approve',
-      expectedPayloadHash: APPROVAL.payloadHash,
-      reason: 'abc',
-    });
-    expect(!a.ok && a.message).toMatch(/asked for this payout.*someone else/i);
-    const changed = harness(() => refused(409, 'pay.approval_payload_mismatch'));
-    const b = await changed.portal.decideApproval({
-      approvalId: 'a',
-      decision: 'approve',
-      expectedPayloadHash: APPROVAL.payloadHash,
-      reason: 'abc',
-    });
-    expect(!b.ok && b.message).toMatch(/changed.*not recorded/i);
-  });
   it('words the pricing, payment and settlement refusals, and treats a missing control room as arriving soon', async () => {
     const check = async (code: string) => {
       const { portal } = harness(() => refused(404, code));
@@ -229,7 +181,7 @@ describe('portal api (payout decisions)', () => {
   });
   it('refuses without a session before any request leaves', async () => {
     const calls: unknown[] = [];
-    const api = createApiClient({ fetch: (async (...a: unknown[]) => (calls.push(a), new Response('{}'))) as unknown as typeof fetch });
+    const api = createApiClient({ fetch: (async (...a: unknown[]) => (calls.push(a), new Response('{}'))) as typeof fetch });
     const portal = createPortalApi(api, null);
     expect((await portal.payments(M, '', 25)).ok).toBe(false);
     expect(

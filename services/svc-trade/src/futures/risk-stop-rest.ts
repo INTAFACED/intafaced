@@ -7,13 +7,14 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
-import { createEdgeContext, type EdgeRequest } from '@intafaced/contracts';
+import type { EdgeRequest } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { FuturesError } from './position-service.js';
 import type { RiskStopService } from './risk-stop.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-export const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
+const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
 
 export interface RiskStopRestDeps {
   readonly edgeSecret: string;

@@ -1,19 +1,13 @@
 import { useState } from 'react';
-import { useApi } from '../session/session';
+import { useApi } from '../session';
 import { Button, DataTable, EmptyState, Field, Panel } from '../../shared/ui';
 import { Select } from './common';
 import { DisabledAction, Journey, StatRow, StatusPill, type JourneyStep } from './depth-kit';
 import { launchDepthCopy } from './launch-depth-copy';
-import {
-  assessResult,
-  draftIssues,
-  EMPTY_DRAFT,
-  LAUNCH_STEPS,
-  normaliseSymbol,
-  type AssessResult,
-  type LaunchDraft,
-} from './launch-journey';
+import { draftIssues, EMPTY_DRAFT, LAUNCH_STEPS, normaliseSymbol, type AssessResult, type LaunchDraft } from './launch-journey';
 import type { ApiResult } from '../../shared/api';
+import { AGENTS_LAUNCH_ASSESS } from '@intafaced/contracts/agents-launch-procedures';
+import { Text } from '@intafaced/ui/lit';
 
 export function LaunchJourney({ onTab }: { onTab: (tab: 'Check') => void }) {
   const { Copy, t } = launchDepthCopy.useCopy();
@@ -44,16 +38,16 @@ export function LaunchJourney({ onTab }: { onTab: (tab: 'Check') => void }) {
     };
   });
   return (
-    <div className="more-grid">
+    <div className="lt-stack">
       <Panel title={t('journeyTitle')}>
-        <p className="muted">
+        <p className="lt-muted">
           <Copy k="journeyIntro" />
         </p>
         <Journey steps={steps} label={t('journeyLabel')} />
       </Panel>
       {open ? (
         <Panel title={t('detailsTitle')}>
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="detailsNote" />
           </p>
           <div className="depth-filters">
@@ -119,13 +113,13 @@ export function LaunchCheck() {
   const [outcome, setOutcome] = useState<ApiResult<AssessResult> | null>(null);
   async function run() {
     setBusy(true);
-    const result = await api.query('agents', 'launch.assess', { deployer: deployer.trim() || undefined }, assessResult);
+    const result = await api.call(AGENTS_LAUNCH_ASSESS, { deployer: deployer.trim() || undefined });
     setOutcome(result);
     setBusy(false);
   }
   return (
     <Panel title={t('checkTitle')}>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="checkIntro" />
       </p>
       <form
@@ -143,9 +137,9 @@ export function LaunchCheck() {
       {outcome && !outcome.ok ? <p role="alert">{outcome.message}</p> : null}
       {outcome?.ok && outcome.data.status === 'refuse' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultRefuse" />
-          </h3>
+          </Text>
           <p>
             <Copy k={`refuse_${outcome.data.reason}`} />
           </p>
@@ -153,18 +147,18 @@ export function LaunchCheck() {
       ) : null}
       {outcome?.ok && outcome.data.status === 'annotation' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultAnnotation" />
-          </h3>
+          </Text>
           <StatRow
             items={[
               { label: t('lpLocks'), value: outcome.data.lpLocks },
               { label: t('vestings'), value: outcome.data.vestings },
             ]}
           />
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="flags" />
-          </h3>
+          </Text>
           {outcome.data.patternFlags.length ? (
             <ul>
               {outcome.data.patternFlags.map((flag) => (
@@ -188,7 +182,7 @@ export function LaunchParticipation() {
   const { Copy, t } = launchDepthCopy.useCopy();
   return (
     <Panel title={t('participationTitle')}>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="participationBody" />
       </p>
       <div className="depth-filters">

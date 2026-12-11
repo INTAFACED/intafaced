@@ -9,9 +9,9 @@ import { clobHonesty, clobHonestySchema, type ClobHonesty } from './clob-honesty
  * Configured / unprobed is not chain ok — no `chainId` field,
  * `observedChainId` is null. CLOB fixture honesty is unchanged.
  */
-export const INDEXER_CHAIN_UNPROBED = 'indexer.chain_unprobed' as const;
+const INDEXER_CHAIN_UNPROBED = 'indexer.chain_unprobed' as const;
 
-export const indexerHealthHonestySchema = z.object({
+const indexerHealthHonestySchema = z.object({
   ok: z.literal(true),
   service: z.literal('svc-indexer'),
   ingestEnabled: z.boolean(),

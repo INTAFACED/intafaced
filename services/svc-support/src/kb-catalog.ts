@@ -109,7 +109,7 @@ function isPublished(article: SupportKbArticle): boolean {
 /**
  * One row per id — the highest version. Search/list never duplicate identities.
  */
-export function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
+function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   const best = new Map<string, SupportKbArticle>();
   const order: string[] = [];
   for (const article of catalog) {
@@ -121,7 +121,7 @@ export function latestById(catalog: readonly SupportKbArticle[]): SupportKbArtic
 }
 
 /** Public doors: published === true only. Missing flag is not a public article. */
-export function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
+function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   return latestById(catalog.filter((a) => a.published === true)).map(toPublicKb);
 }
 

@@ -20,13 +20,11 @@ import {
   disputeStages,
   emptyOffer,
   escrowView,
-  filterOrders,
   offerChanges,
   offerMethodIds,
   placedNotice,
   offerToForm,
   orderBucket,
-  orderCounts,
   roleIn,
   timeLeft,
   type OfferFormValues,
@@ -52,9 +50,15 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
   escrowedAt: '2026-10-17T00:01:00Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
   ...over,
 });
 const offer = (over: Partial<Offer> = {}): Offer => ({
+  takerRequirements: null,
+  autoReply: '',
   id: 'o1',
   makerId: SELLER,
   side: 'sell',
@@ -69,6 +73,17 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
   terms: 'Pay within 15 minutes',
   status: 'active',
   createdAt: '2026-10-17T00:00:00Z',
+  totalAmount: '500',
+  filledAmount: '0',
+  tradesCompleted: 0,
+  nonInstantMethods: [],
+  acceptsNonInstant: false,
+  releaseWindowSeconds: null,
+  pauseReason: null,
+  closeReason: null,
+  visibility: 'public',
+  statusSince: '2026-10-17T00:00:00Z',
+  relistedFrom: null,
   ...over,
 });
 
@@ -80,19 +95,6 @@ describe('orders', () => {
     expect(orderBucket({ status: 'disputed' })).toBe('disputed');
     expect(orderBucket({ status: 'released' })).toBe('completed');
     expect(orderBucket({ status: 'cancelled' })).toBe('cancelled');
-  });
-  it('filters and counts', () => {
-    const rows = [
-      { status: 'created' },
-      { status: 'released' },
-      { status: 'released' },
-      { status: 'cancelled' },
-      { status: 'disputed' },
-    ] as const;
-    expect(filterOrders(rows, 'completed')).toHaveLength(2);
-    expect(filterOrders(rows, 'all')).toHaveLength(5);
-    expect(orderCounts(rows)).toEqual({ all: 5, active: 1, disputed: 1, completed: 2, cancelled: 1 });
-    expect(orderCounts([])).toEqual({ all: 0, active: 0, disputed: 0, completed: 0, cancelled: 0 });
   });
   it('names the role', () => {
     expect(roleIn(trade(), BUYER)).toBe('buyer');
@@ -128,6 +130,14 @@ describe('escrowView', () => {
     const buyer = escrowView(trade({ status: 'fiat_sent' }), BUYER);
     expect(buyer.waitingOn).toBe('counterparty');
     expect(buyer.actions).toEqual(['dispute']);
+  });
+  it('a contract order (RC-p2p-02) offers no cancel, and a dispute only once the buyer marked paid', () => {
+    const contract = { escrowKind: 'contract' as const };
+    expect(escrowView(trade({ ...contract, status: 'created', escrowedAt: null }), BUYER).actions).toEqual([]);
+    expect(escrowView(trade({ ...contract }), BUYER).actions).toEqual(['markPaid']);
+    expect(escrowView(trade({ ...contract }), SELLER).actions).toEqual([]);
+    expect(escrowView(trade({ ...contract, status: 'fiat_sent' }), SELLER).actions).toEqual(['release', 'dispute']);
+    expect(escrowView(trade({ ...contract, status: 'fiat_sent' }), BUYER).actions).toEqual(['dispute']);
   });
   it('released: everything done, nothing to do', () => {
     const view = escrowView(trade({ status: 'released', settledAt: '2026-10-17T01:00:00Z' }), BUYER);
@@ -216,6 +226,10 @@ describe('offer form', () => {
     methods: ['sepa'],
     terms: '',
     acceptsNonInstant: false,
+    reqLevel: '',
+    reqOrders: '',
+    reqRate: '',
+    autoReply: '',
   };
   it('accepts a complete form', () => expect(checkOfferForm(good)).toEqual({}));
   it('needs the seller to accept a method that is not instant, and only on a sell ad (P-disputes-security-09)', () => {

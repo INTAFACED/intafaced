@@ -8,6 +8,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
+import { EmailChange } from '../account/email-change.js';
 import { checkLoginCode, consumeLoginCode } from './login-code.js';
 import { unlinkSigninMethod } from './signin-methods.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
@@ -23,7 +24,14 @@ import { RankService } from '../rank/rank-service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
-const POLICY = { codeTtlSeconds: 600, maxAttempts: 3, resendSeconds: 60, requestMax: 4, requestWindowSeconds: 3600 } as const;
+const POLICY = {
+  codeTtlSeconds: 600,
+  maxAttempts: 3,
+  resendSeconds: 60,
+  requestMax: 4,
+  requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
+} as const;
 const T0 = Date.parse('2026-10-24T09:00:00.000Z');
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 
@@ -137,22 +145,27 @@ if (!available) {
       expect(await sessionsOf(who.userId)).toBe(before + 1);
     });
 
-    it('answers an unknown name, a frozen account and a real one the same, and mails only the real one', async () => {
+    it('answers an unknown handle, a new address, a frozen account and a real one the same, and mails no code to the unknown handle or the frozen account', async () => {
       const real = await account();
       const frozen = await account();
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen.userId}`;
       const answers = [
         await anon().auth.loginCodeRequest({ identifier: real.email }),
-        await anon().auth.loginCodeRequest({ identifier: `nobody${counter}@example.com` }),
+        await anon().auth.loginCodeRequest({ identifier: `nobody${counter}` }),
         await anon().auth.loginCodeRequest({ identifier: frozen.email }),
+        await anon().auth.loginCodeRequest({ identifier: `nobody${counter}@example.com` }),
       ];
       for (const a of answers) expect(Object.keys(a).sort()).toEqual(['accepted', 'flowId', 'resendAfterSeconds']);
-      expect(await count('auth_flows')).toBe(3);
-      expect(await count('mail_outbox')).toBe(3);
-      expect(sent.map((m) => m.email)).toEqual([real.email]);
-      // No guess finishes the unknown name's flow or the frozen account's, and a wrong guess counts the same.
+      expect(await count('auth_flows')).toBe(4);
+      expect(await count('mail_outbox')).toBe(4);
+      // A new address is mailed a code too: it proves the address before any account is made (J-identity-01 #5).
+      expect(sent.map((m) => m.email)).toEqual([real.email, `nobody${counter}@example.com`]);
+      // No guess finishes the unknown name's flow or the frozen account's, and a wrong guess counts the same. The new
+      // address holds a real code, so its guess is one that code is not.
+      const mailedNew = sent.find((m) => m.email === `nobody${counter}@example.com`)?.code;
       for (const a of answers.slice(1)) {
-        expect(await refusal(anon().auth.loginWithCode({ flowId: a.flowId, code: '000000' }))).toMatchObject({ code: 'auth.code_invalid' });
+        const guess = a === answers[3] && mailedNew === '000000' ? '111111' : '000000';
+        expect(await refusal(anon().auth.loginWithCode({ flowId: a.flowId, code: guess }))).toMatchObject({ code: 'auth.code_invalid' });
       }
       expect(await sessionsOf(frozen.userId)).toBe(1);
     });
@@ -284,6 +297,35 @@ if (!available) {
       // The request read the setting before the owner's change committed, so its flow was not among those ended.
       await db.sql`UPDATE users SET email_code_signin = false WHERE id = ${who.userId}`;
       expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({ trpc: 'UNAUTHORIZED' });
+    });
+
+    it('an email change ends the sign-in codes already mailed to the old address', async () => {
+      const who = await account();
+      const { flowId } = await anon().auth.loginCodeRequest({ identifier: who.email });
+      const [code] = codesTo(who.email);
+      const before = await sessionsOf(who.userId);
+      const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${who.userId}`;
+      const ids = { userId: who.userId, sessionId: session!.id };
+      const mailed: string[] = [];
+      const change = new EmailChange({
+        sql: db.sql,
+        approvals: { consume: async () => ({}) } as never,
+        mail: { send: async (m: { code: string }) => void mailed.push(m.code) } as never,
+        phone: undefined,
+        ttlSeconds: 600,
+        maxAttempts: 5,
+        now: () => new Date(nowMs),
+        log: { warn: () => undefined },
+      });
+      await change.begin({ ...ids, newEmail: `new.${who.email}`, stepUpApprovalId: 'approval' });
+      await change.confirm({ ...ids, code: mailed[0]! });
+      expect(await refusal(anon().auth.loginWithCode({ flowId, code: code! }))).toMatchObject({
+        trpc: 'UNAUTHORIZED',
+        code: 'auth.code_invalid',
+      });
+      expect(await sessionsOf(who.userId)).toBe(before);
+      nowMs += 61_000;
+      expect(await refusal(anon().auth.loginCodeResend({ flowId }))).toMatchObject({ code: 'auth.code_expired' });
     });
 
     it('refuses every name the same way while a setting is blank, and a phone number names the switched-off provider', async () => {

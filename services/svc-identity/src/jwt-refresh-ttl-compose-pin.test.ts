@@ -18,15 +18,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { composeServiceBlock } from '@intafaced/config/compose';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
-const AUTH_ENV = resolve(import.meta.dirname, '../../../packages/config/src/env.ts');
 
 function identityServiceBlock(source: string): string {
-  const match = source.match(/^  svc-identity:\n(?:.*\n)*?(?=^  [a-z]|\Z)/m);
-  if (!match) throw new Error('svc-identity service block missing from docker-compose.apps.yml');
-  return match[0];
+  return composeServiceBlock(source, 'svc-identity');
 }
 
 function countAssignments(source: string, name: string): number {
@@ -38,12 +36,10 @@ const LINE = /^\s+JWT_REFRESH_TTL_SECONDS:\s*\$\{JWT_REFRESH_TTL_SECONDS:-259200
 
 describe('compose JWT_REFRESH_TTL_SECONDS for svc-identity', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
-  const authEnv = readFileSync(AUTH_ENV, 'utf8');
-  const block = identityServiceBlock(compose);
-
-  it('authEnvSchema still defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30', () => {
-    expect(authEnv).toMatch(/JWT_REFRESH_TTL_SECONDS:\s*z\.coerce[\s\S]*?\.default\(60 \* 60 \* 24 \* 30\)/);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
+  const block = identityServiceBlock(compose);
 
   it('wires svc-identity JWT_REFRESH_TTL_SECONDS from the host, unique once, default 2592000', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

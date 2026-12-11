@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { PayFailure } from './components';
-import { Button } from '@intafaced/ui';
+import { PayFailure } from './volt/parts';
+import { Button } from '@intafaced/ui/lit';
 import { formatDateTime } from './portal/ui/format';
-import { StepUpConfirm } from '../money/StepUpConfirm';
+import { StepUpConfirm } from '../money';
 import type { PersonalPayApi } from './pay-api';
 import { releaseCopy } from './p2p-release-copy';
 import { validateCopy } from './p2p-validate-copy';
@@ -34,11 +34,13 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   // undefined: not confirmed yet; null: no factor on the account, so the check goes without one and svc-p2p decides.
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
+  const [order, setOrder] = useState({ id: trade.id, status: trade.status });
+  if (order.id !== trade.id || order.status !== trade.status) {
+    setOrder({ id: trade.id, status: trade.status });
     setPending(false);
     setFailure(null);
     setApproval(undefined);
-  }, [trade.id, trade.status]);
+  }
   const validation = trade.paymentValidation;
   const blocker = validation === undefined ? 'unread' : validation.blocker;
   const covered = useResource((signal) => pay.releaseStepUpWindow(signal), `pay:release-step-up:${trade.sellerId}`);
@@ -61,7 +63,7 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
             : t('why');
   const words = failure?.code ? REFUSALS[failure.code as keyof typeof REFUSALS] : undefined;
   return (
-    <div className="stack" data-testid="order-validate">
+    <div className="lt-stack" data-testid="order-validate">
       {blocker === null && !confirmed ? (
         <StepUpConfirm
           request={() => ({
@@ -82,10 +84,12 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
           onApproved={(id) => setApproval(id)}
         />
       ) : blocker === null && approval === undefined && coveredUntil ? (
-        <p className="muted">{release('stepUpCovered', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}</p>
+        <p className="lt-muted">
+          {release('stepUpCovered', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
+        </p>
       ) : null}
       <Button
-        variant="secondary"
+        tone="secondary"
         disabled={blocker !== null || !confirmed || checking}
         onClick={async () => {
           setChecking(true);
@@ -107,11 +111,11 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
       >
         {t('check')}
       </Button>
-      <p className="muted" role="status">
+      <p className="lt-muted" role="status">
         {note}
       </p>
       {words ? (
-        <p data-testid="failure" className="failure" role="status">
+        <p data-testid="failure" className="lt-refusal" role="status">
           {t(words, { method: trade.method })}
         </p>
       ) : failure ? (

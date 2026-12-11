@@ -7,6 +7,7 @@ import { MemoryStaffBook } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 /**
  * SP-tickets-02 — owner limits for attachments. A blank limit refuses naming its key, a limit the owner sets is read at
@@ -55,9 +56,9 @@ async function desk(deployment: { store?: boolean; scanner?: boolean } = { store
     undefined,
     settings,
   );
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings);
+  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings, undefined, founderApproves());
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
-    router.createCaller(await ctx(userId, scopes));
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
   await lead.staffAppoint({ userId: AGENT, role: 'agent', idempotencyKey: 'appoint-agent-1' });

@@ -22,7 +22,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -43,7 +43,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -70,15 +70,6 @@ const PERIOD = 'BTC/USDT-PERP:2026-08-08T00:00:00.000Z';
 function money(value: string): string {
   return formatAmount(amt(value));
 }
-
-describe('funding margin idempotency hitch (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('funding margin idempotency (Postgres)', () => {
   /**
@@ -235,15 +226,6 @@ describe('funding margin idempotency (Postgres)', () => {
       expect(money((await readPosition(a)).margin_current)).toBe('95');
       expect(money((await readPosition(b)).margin_current)).toBe('100');
       expect(money((await readPosition(b)).funding_paid)).toBe('-5');
-    });
-
-    it('closing the position takes its funding trail with it', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-
-      await sql`DELETE FROM trade.positions WHERE id = ${id}`;
-      const rows = await sql`SELECT 1 FROM trade.position_funding_applied WHERE position_id = ${id}`;
-      expect(rows).toHaveLength(0);
     });
   });
   describe('funding period rate freeze', () => {

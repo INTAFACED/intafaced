@@ -10,15 +10,17 @@ let book: Resource<Destination[]> = { status: 'loading' };
 let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  return {
-    ...real,
-    useBankRead: (procedure: string) => ({
-      resource: procedure === 'ramps.destinations.networks' ? networks : book,
-      reload: () => undefined,
-    }),
-  };
+  // The room reads by its records now: each record's read is served from the same answers, by its path.
+  const useBankRead = (procedure: string) => ({
+    resource: procedure === 'ramps.destinations.networks' ? networks : book,
+    reload: () => undefined,
+  });
+  return { ...real, useBankRead, useBankRecord: (record: { path: string }) => useBankRead(record.path) };
 });
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
+vi.mock('../session', async (original) => ({
+  ...(await original<typeof import('../session')>()),
+  useSession: () => ({ userId: 'u1', api: {} }),
+}));
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -90,6 +92,9 @@ describe('Withdraw leads with the whole form, read from the real catalogue, addr
     expect(html).toContain('No saved address for this asset and network');
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-network-why"/);
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-saved-why"/);
+    // The amount box is described by its own line (#withdraw-amount-help), the line journeys find it by (J-campaigns-03).
+    expect(html).toMatch(/<input[^>]*aria-describedby="withdraw-amount-help"/);
+    expect(html).toMatch(/<small id="withdraw-amount-help"/);
   });
   it('offers only saved wallets for this asset and network, and only a ready one can be chosen', () => {
     book = {
@@ -263,7 +268,7 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
       failure: { ok: false, reason: 'error', status: 403, code: 'auth.forbidden', message: 'auth.forbidden' } as never,
     };
     const html = renderToStaticMarkup(<WithdrawalAddresses />);
-    expect(html).toContain('class="failure"');
+    expect(html).toContain('class="lt-refusal"');
     expect(html).not.toContain('auth.forbidden</');
     expect(html).not.toContain('You have no saved withdrawal addresses.');
     expect(html).toContain('Add an address');
@@ -278,7 +283,7 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
         reload={() => undefined}
       />,
     );
-    expect(html).toContain('class="failure"');
+    expect(html).toContain('class="lt-refusal"');
     expect(html).not.toContain('You have no saved withdrawal addresses.');
   });
 });

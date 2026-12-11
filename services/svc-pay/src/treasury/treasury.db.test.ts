@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { PayService } from '../payment-service.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
-import { installPayoutDestinationShim } from '../payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
@@ -36,7 +37,7 @@ const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01'
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_treasury_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -98,11 +99,12 @@ describe('W5 treasury exposure (real Postgres)', () => {
     PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify(limits),
   });
   const service = (env: Record<string, string>, conversionInventory?: ConversionInventorySource) =>
-    new PayService(sql, ledger, rails, {
+    new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       guards: composeGuards(createW5HaltsGuards({ sql, env, conversionInventory })),
     });
-  const open = () => new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards() });
+  const open = () =>
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards() });
 
   async function settledWindow(merchantId: string, amount: string, window: string) {
     const pay = open();
@@ -302,7 +304,7 @@ describe('W5 treasury exposure (real Postgres)', () => {
     });
 
     it('required: limit enforcement runs end to end through UserMoneyService and leaves no claim behind', async () => {
-      const money = new UserMoneyService(sql, ledger, rails, {
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), rails, {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createW5HaltsGuards({ sql, env: limitsEnv({ USDT: '10' }) })),
       });
@@ -344,7 +346,7 @@ describe('W5 treasury exposure (real Postgres)', () => {
         if (request.merchantId === retrier) await retryRailGate;
         return cardPayout(request);
       };
-      const money = new UserMoneyService(sql, ledger, new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]), {
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]), {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createW5HaltsGuards({ sql, env: limitsEnv({ USDT: '10' }) })),
       });

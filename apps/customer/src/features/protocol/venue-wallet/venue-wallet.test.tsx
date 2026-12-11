@@ -1,14 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState, venueRefusal } from './VenueWalletRoom';
+import {
+  DepositTerms,
+  DepositsOnTheirWay,
+  WithdrawalView,
+  depositStatusText,
+  readFailedState,
+  readVenueFigure,
+  type SummaryRead,
+} from './VenueWalletRoom';
+import { venueRefusal } from './connect-wallet';
+import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
+  createVenueAccountApi,
+  doorAtPress,
   outcomeUnknown,
   plainDecimal,
   scaledDecimal,
   venueDepositRouteSchema,
   venueDepositsSchema,
   type VenueDeposit,
+  type VenueStatus,
   toTokenUnits,
   venueWithdrawalKey,
   withDomainTypes,
@@ -32,13 +45,6 @@ describe('venue room refusals', () => {
       reference: 'protocol.wallet_sanctioned',
     });
     expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
-  });
-
-  it('a blocked region names its reason, the owner’s words on the per-country switch', () => {
-    const r = venueRefusal(failed('denied.region_blocked', 'Not served in US (sanctions screening, §24 Lane A)'), t);
-    expect(r.title).toBe('Not available in your region');
-    expect(r.body).toContain('Not served in US');
-    expect(r.reference).toBe('denied.region_blocked');
   });
 
   it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
@@ -170,11 +176,11 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
 });
 
 describe('the connection check before a signed venue action', () => {
-  /** An ApiClient whose mutate answers `body` through the call's own schema, as the real client parses an answer. */
+  /** An ApiClient whose call answers `body` through the call's own record, as the real client parses an answer. */
   const answering = (body: unknown) =>
     ({
-      mutate: async (_module: string, _procedure: string, _input: unknown, schema: { safeParse: (v: unknown) => { success: boolean } }) =>
-        schema.safeParse(body).success ? { ok: true, data: body } : { ok: false, reason: 'uncertain', message: 'unparsed' },
+      call: async (record: { output: { safeParse: (v: unknown) => { success: boolean } } }) =>
+        record.output.safeParse(body).success ? { ok: true, data: body } : { ok: false, reason: 'uncertain', message: 'unparsed' },
     }) as unknown as ApiClient;
 
   it('takes svc-protocol’s live answer (J-wallet-09 #3: a never-schema read every live answer as uncertain)', async () => {
@@ -221,8 +227,27 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     const bare = renderToStaticMarkup(<DepositTerms route={{ ...route, minimum: null, confirmations: null, network: null }} t={t} />);
     expect(bare).toContain('The venue publishes no minimum.');
     expect(bare).toContain('The venue publishes no confirmation count.');
-    expect(bare).toContain('chain 84532');
+    expect(bare).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
     expect(bare).not.toMatch(/Deposits under|after \d+ confirmations/);
+  });
+
+  // Catches: the Deposit terms naming the network differently from Money, or dropping the asset or fee; the markup is free text, so no type or schema holds it.
+  it('names the network as Money does, the asset and the fee, with the venue’s own name beside it when it differs (#14801)', () => {
+    const html = renderToStaticMarkup(<DepositTerms route={route} t={t} />);
+    expect(html).toContain('<dt>Network</dt><dd>Base Sepolia test network</dd>');
+    expect(html).toContain('<dt>The venue’s name for it</dt><dd>TEST chain</dd>');
+    expect(html).toContain('<dt>Asset</dt><dd>USDC</dd>');
+    expect(html).toContain(
+      '<dt>Fee</dt><dd>INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays Base Sepolia test network’s network fee, in ETH.</dd>',
+    );
+    const same = renderToStaticMarkup(<DepositTerms route={{ ...route, network: 'Base Sepolia test network' }} t={t} />);
+    expect(same).not.toContain('The venue’s name for it');
+  });
+
+  // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
+  it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
+    expect(withdrawNetwork(route)).toBe('TEST chain');
+    expect(withdrawNetwork({ ...route, network: null })).toBe('Base Sepolia test network');
   });
 
   it('each row says the venue’s state: confirming k of N, credited, or below the minimum and not credited', () => {
@@ -249,5 +274,85 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     for (const explorerUrl of ['javascript:alert(1)', 'http://x.test/tx/1', '//x.test/tx/1'])
       expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl })] }).success, explorerUrl).toBe(false);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl: 'https://x.test/tx/1' })] }).success).toBe(true);
+  });
+});
+
+/**
+ * A press made while the page's first read of svc-trade's door is still on its way, or after it failed, reads the door
+ * itself: it is never refused as "The venue is not answering" for a read that simply has not landed.
+ */
+describe('the venue door as a press finds it', () => {
+  const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
+  const reader = (answer: VenueStatus | null) => {
+    const calls: number[] = [];
+    const read = async () => {
+      calls.push(1);
+      return answer ? ({ ok: true, data: answer } as const) : ({ ok: false, reason: 'unreachable', message: 'down' } as const);
+    };
+    return { calls, read };
+  };
+
+  it('a press before the first read lands reads the door now, and goes on when it is open', async () => {
+    const { calls, read } = reader(open);
+    expect(await doorAtPress({ status: 'loading' }, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read that failed is read again at the press: "try again in a moment" is true', async () => {
+    const { calls, read } = reader(open);
+    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'down' } } as const;
+    expect(await doorAtPress(failed, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read already in is used as it is, with no second read; a door that is down at the press stays refused', async () => {
+    const { calls, read } = reader(open);
+    const down: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down' } };
+    expect(await doorAtPress({ status: 'ready', data: down }, read)).toEqual(down);
+    expect(calls).toHaveLength(0);
+    expect(await doorAtPress({ status: 'loading' }, reader(null).read)).toBeNull();
+  });
+});
+
+describe('the asset the room moves is the venue’s own (#13164)', () => {
+  // Shaped like Hyperliquid: spot USDC beside the perpetual account's USDC-PERP, the asset its account summary names.
+  const answers: Record<string, unknown> = {
+    '/venue/account-summary': {
+      venueId: 'hyperliquid-testnet',
+      asOf: '2026-12-05T00:00:00.000Z',
+      value: { asset: 'USDC-PERP', equity: '40' },
+    },
+    '/venue/balances': {
+      venueId: 'hyperliquid-testnet',
+      asOf: '2026-12-05T00:00:01.000Z',
+      value: [
+        { asset: 'USDC', free: '3', locked: '0', total: '3' },
+        { asset: 'USDC-PERP', free: '40', locked: '0', total: '40' },
+      ],
+    },
+  };
+  const client = (down: string | null = null) => {
+    const rest: ApiClient['rest'] = async (path, schema) =>
+      path === down ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: schema.parse(answers[path]) };
+    return { rest } as ApiClient;
+  };
+
+  const summaryOf =
+    (down: string | null = null): SummaryRead =>
+    async () =>
+      down === '/venue/account-summary'
+        ? { ok: false, reason: 'unreachable', message: 'down' }
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+
+  it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({
+      asset: 'USDC-PERP',
+      free: '40',
+      asOf: '2026-12-05T00:00:01.000Z',
+    });
+  });
+
+  it('a summary that can’t be read leaves the figure unread, never a guessed asset or 0', async () => {
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf('/venue/account-summary'), '0xabc')).toBeNull();
   });
 });

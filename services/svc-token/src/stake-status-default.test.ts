@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -9,6 +9,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable 
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * L351. An insert that omits `token.stakes.status` must not be yield-eligible.
@@ -42,7 +43,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) return { url: envUrl, stop: async () => undefined };
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -83,7 +84,7 @@ describe('L351 omitted stake status', () => {
 
     const ledger = new MemoryLedger();
     const bus = new MemoryEventBus('svc-token');
-    const token = new TokenService(sql, ledger, bus, {
+    const token = new TokenService(sql, tokenLedgerOver(ledger), bus, {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

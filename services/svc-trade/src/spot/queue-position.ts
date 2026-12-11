@@ -158,8 +158,11 @@ export async function readQueuePosition(deps: QueuePositionDeps, principal: Prin
     queue = await deps.l3Queue(order.marketId, QUEUE_L3_LEVELS);
   } catch (err) {
     // The order is open here but matching cannot show its queue (down, refused L3, or the book not opened yet): retryable.
-    if (err instanceof MatchingUnavailableError || err instanceof MatchingNoBookError)
-      throw new TradeError(err.message, 'trade.queue_unavailable');
+    if (err instanceof MatchingUnavailableError || err instanceof MatchingNoBookError) {
+      const wrapped = new TradeError('Order book queue is temporarily unavailable', 'trade.queue_unavailable');
+      wrapped.cause = err;
+      throw wrapped;
+    }
     throw err;
   }
   const place = placeInQueue(queue, order.side, order.price, order.id);

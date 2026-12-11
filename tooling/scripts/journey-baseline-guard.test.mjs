@@ -2,7 +2,18 @@
 // failing, on small made-up baselines. Runs in the Doctrine gates' tooling tests (tooling/scripts/tooling-tests.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeBaselineChange, namedRunProblem, liveSteps, isProductCode, runRange, listRuns } from '../ci/journey-baseline-guard.mjs';
+import {
+  judgeBaselineChange,
+  namedRunProblem,
+  liveSteps,
+  isProductCode,
+  runRange,
+  listRuns,
+  needsHistory,
+  runsToRead,
+  TEST_VENUE,
+  VENUE_STEPS,
+} from '../ci/journey-baseline-guard.mjs';
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
@@ -191,6 +202,56 @@ test('test ahead of code: a stricter test may list a step that passed before, ne
   assert.match(bad(strict, { onMain: () => undefined }), /whether it is on main couldn't be read/);
 });
 
+test('a stricter TEST venue (project-state#4562): a step whose only passes came before the venue refused it may be listed', () => {
+  // 7 Dec 2026: #14444 made the TEST venue refuse what the real Hyperliquid adapter refuses. It changed no journey file,
+  // and product code beside the venue, so before #4562 the guard refused J-derivatives-07 #6 on both counts.
+  const venueCommit = [`${TEST_VENUE}src/simulator.ts`, 'packages/venue-hyperliquid/src/refuses.ts'];
+  const D7 = 'J-derivatives-07#6';
+  const strict = unbuilt(D7, { strengthenedBy: SHA_S, blocker: 'b', lane: 'L', lastPassedRun: 11, money: true });
+  const reports2 = new Map([...reports, [12, states({ [D7]: 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  const why = (e, over = {}) =>
+    judge(
+      { run: run(12, SHA_B), steps: [e, unbuilt('J-x-01#2'), unbuilt('J-x-01#3')] },
+      { contains: (sha, n) => n === 12, commitFiles: () => venueCommit, reports: reports2, onMain: () => true, ...over },
+    )
+      .problems.map((p) => p.why)
+      .join('\n');
+  // Planted: without realVenueLacks, the old rule stands and refuses it.
+  assert.match(why(strict), /doesn't change the step's file/);
+  const venue = { ...strict, realVenueLacks: [14514] };
+  assert.equal(why(venue), '');
+  // Still refused: the venue's own pass after the commit, no issue named, a commit that leaves the venue alone, off main.
+  const passed12 = new Map([...reports, [12, states({ [D7]: 'passed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  assert.match(why(venue, { reports: passed12 }), /passed on main in run 12/);
+  assert.match(why({ ...strict, realVenueLacks: [] }), /realVenueLacks names no issue number/);
+  assert.match(why({ ...strict, realVenueLacks: ['#14514'] }), /realVenueLacks names no issue number/);
+  assert.match(why(venue, { commitFiles: () => ['packages/venue-hyperliquid/src/refuses.ts'] }), /doesn't change the TEST venue/);
+  assert.match(why(venue, { onMain: () => false, contains: () => false }), /which is not on main/);
+  assert.match(why({ ...venue, lane: undefined }), /without lane/);
+  // The decision names four steps and no other: any other step after a stricter venue is refused.
+  assert.deepEqual(VENUE_STEPS, ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10']);
+  const reports3 = new Map([...reports, [12, states({ 'J-x-01#1': 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  assert.match(why({ ...venue, step: 'J-x-01#1' }, { reports: reports3 }), /names only J-derivatives-07#6/);
+});
+
+test('runs read for an entry added after a stricter test start at that commit; any other change reads every run', () => {
+  const at = (n, created_at) => ({ number: n, id: n, head_sha: SHA_A, created_at });
+  const list = [at(10, '2026-12-06T10:00:00Z'), at(11, '2026-12-07T08:00:00Z'), at(12, '2026-12-07T09:00:00Z'), at(13, undefined)];
+  const strict = unbuilt('J-x-01#1', { strengthenedBy: SHA_S });
+  const head = { run: base.run, steps: [...base.steps, strict] };
+  const date = () => '2026-12-07T08:21:48Z';
+  // Run 13's date is unknown, so it is read.
+  assert.deepEqual(
+    runsToRead(list, base, head, date).map((r) => r.number),
+    [12, 13],
+  );
+  // Planted: an added entry with no strengthenedBy, or a date that can't be read, reads every run.
+  assert.deepEqual(runsToRead(list, base, { ...head, steps: [...head.steps, unbuilt('J-x-01#4')] }, date).length, 4);
+  assert.deepEqual(runsToRead(list, base, head, () => undefined).length, 4);
+  // Nothing added as unbuilt: every run, as before.
+  assert.deepEqual(runsToRead(list, base, base, date).length, 4);
+});
+
 test('an unbuilt entry added with the run unchanged is judged against every run to the newest, not the named run alone', () => {
   const head = { run: base.run, steps: [...base.steps, unbuilt('J-x-01#2b')] };
   const range = runRange(base, head);
@@ -211,28 +272,47 @@ test('an unbuilt entry added with the run unchanged is judged against every run 
   assert.deepEqual(runRange(base, { run: run(12, SHA_B), steps: [unbuilt('J-x-01#3')] }), { from: 10, to: 12, addsUnbuilt: false });
 });
 
-test('the runs list fails closed when it ends before the base run', () => {
-  const page = (nums) => ({
-    status: 0,
-    stdout: JSON.stringify({
-      workflow_runs: nums.map((n) => ({
-        run_number: n,
-        id: n,
-        head_sha: SHA_A,
-        head_branch: 'main',
-        event: 'schedule',
-        conclusion: 'failure',
-      })),
-    }),
+test("the runs list reads back past GitHub's 1,000-run cap, one day at a time, and fails closed where it cannot", () => {
+  // GitHub as it answers: newest first, a filtered list stops after 1,000 runs (10 pages of 100), created=<day> filters.
+  const github = (runs) => (args) => {
+    const url = new URL(`https://x/${args[1]}`);
+    const day = url.searchParams.get('created');
+    const page = Number(url.searchParams.get('page'));
+    const got = runs.filter((r) => !day || r.created_at.startsWith(day)).sort((a, b) => b.run_number - a.run_number);
+    const capped = got.slice(0, 1000);
+    return { status: 0, stdout: JSON.stringify({ workflow_runs: capped.slice((page - 1) * 100, page * 100) }) };
+  };
+  const now = new Date('2026-11-22T03:00:00Z');
+  const run = (n, day, extra = {}) => ({
+    run_number: n,
+    id: n,
+    head_sha: SHA_A,
+    head_branch: 'main',
+    event: 'push',
+    conclusion: 'success',
+    created_at: `${day}T12:00:00Z`,
+    ...extra,
   });
-  const pages = [page([15, 14, 13]), page([])];
-  const gh = () => pages.shift() ?? page([]);
-  assert.throws(() => listRuns(gh, 'o/r', 10, Infinity), /ended before run 10/);
-  const whole = [page([12, 11, 10, 9])];
+  const dayOf = (back) => new Date(Date.UTC(2026, 10, 22 - back)).toISOString().slice(0, 10);
+  // 1,500 runs over ten days, 150 a day: run 1 is ten days back, as run 1719 was on 22 Nov 2026 (project-state#3692).
+  const many = Array.from({ length: 1500 }, (_, i) => run(i + 1, dayOf(9 - Math.floor(i / 150))));
+  many[4] = run(5, many[4].created_at.slice(0, 10), { conclusion: 'cancelled' });
+  many[5] = run(6, many[5].created_at.slice(0, 10), { event: 'pull_request' });
+  const got = listRuns(github(many), 'o/r', 3, Infinity, { now }).map((r) => r.number);
+  assert.equal(got.length, 1500 - 2 - 2);
+  assert.deepEqual(got.slice(0, 3), [3, 4, 7]);
+  assert.equal(got.at(-1), 1500);
   assert.deepEqual(
-    listRuns(() => whole.shift(), 'o/r', 10, Infinity).map((r) => r.number),
-    [10, 11, 12],
+    listRuns(github(many), 'o/r', 1400, 1450, { now }).map((r) => r.number),
+    Array.from({ length: 51 }, (_, i) => 1400 + i),
   );
+  // A day at the cap can't be read whole.
+  const crowded = Array.from({ length: 1000 }, (_, i) => run(i + 1, dayOf(0)));
+  assert.throws(() => listRuns(github(crowded), 'o/r', 1, Infinity, { now }), /can't be read whole/);
+  // A base run older than the days read fails closed.
+  assert.throws(() => listRuns(github(many), 'o/r', 1, Infinity, { now, maxDays: 5 }), /more than 5 days of runs back/);
+  // A base run that is not on the list at all fails closed, never reads as the whole range.
+  assert.throws(() => listRuns(github([]), 'o/r', 1, Infinity, { now, maxDays: 3 }), /more than 3 days/);
 });
 
 test('product code matches the runbook definition', () => {
@@ -248,4 +328,99 @@ test('liveSteps leaves deferred journeys and steps out', () => {
     { id: 'J-b-01', deferred: true, steps: [{ n: 1 }] },
   ]);
   assert.deepEqual([...s], ['J-a-01#1']);
+});
+
+test('needs no history: only money or why changed (the guard passes without listing runs)', () => {
+  const base = { run: run(1719, SHA_A), steps: [unbuilt('J-x-01#1', { money: false, why: 'a' })] };
+  assert.equal(needsHistory(base, { ...base, steps: [unbuilt('J-x-01#1', { money: true, why: 'b' })] }), false);
+});
+
+test('needs history (planted): a state, a step, the run or any other field changes with the money flag', () => {
+  const base = { run: run(1719, SHA_A), steps: [unbuilt('J-x-01#1', { money: false })] };
+  const flip = unbuilt('J-x-01#1', { money: true });
+  assert.equal(needsHistory(base, { ...base, steps: [{ ...flip, state: 'regression' }] }), true);
+  assert.equal(needsHistory(base, { ...base, steps: [flip, unbuilt('J-x-01#2')] }), true);
+  assert.equal(needsHistory(base, { ...base, steps: [] }), true);
+  assert.equal(needsHistory(base, { run: run(1720, SHA_B), steps: [flip] }), true);
+  assert.equal(needsHistory(base, { ...base, steps: [{ ...flip, strengthenedBy: SHA_S }] }), true);
+  assert.equal(needsHistory(base, { ...base, note: 'x', steps: [flip] }), true);
+});
+
+test('planted, the #14444 replay: a stricter TEST venue lands in the same pull request as its four unbuilt entries (strengthenedIn)', () => {
+  // 7 Dec 2026: #14444 made the TEST venue refuse what Hyperliquid refuses, and the four steps project-state decision PR
+  // #4573 names went red with it. Landed alone it turned main red; its entries first would read "passed on main". Here
+  // the venue change and the entries are one pull request, #14444 itself, and every pass on main came before it.
+  const pr = 14444;
+  // #14444 as it would land under this rule: the adapter's list (product code) first, alone and green; then the TEST
+  // venue's strict mode, the stack's switch for it and the four entries, in one pull request.
+  const files = [`${TEST_VENUE}src/simulator.ts`, 'tooling/scripts/local-test-venue.mjs', 'docs/runbooks/journey-baseline.json'];
+  const entry = (step) =>
+    unbuilt(step, {
+      strengthenedIn: pr,
+      realVenueLacks: [14514, 14474],
+      blocker: 'intafaced#14514',
+      lane: 'L',
+      lastPassedRun: 12,
+      money: true,
+    });
+  const passedAll = new Map([...reports, [12, states(Object.fromEntries([...VENUE_STEPS, 'J-x-01#1'].map((k) => [k, 'passed'])))]]);
+  const go = (steps, over = {}) =>
+    judge(
+      { run: run(12, SHA_B), steps: [...base.steps, ...steps] },
+      { reports: passedAll, pull: { number: pr, files }, onMain: () => false, contains: () => false, ...over },
+    );
+  const ok = go(VENUE_STEPS.map(entry));
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.ok, true);
+  // No run read for them: every pass on main is from before a change that isn't merged.
+  const why = (steps, over) =>
+    go(steps, over)
+      .problems.map((p) => `${p.step}: ${p.why}`)
+      .join('\n');
+  // Planted: another pull request's number, an unreadable pull request, both fields, or none.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: 14655, files } }),
+    /strengthenedIn #14444, but this is pull request #14655/,
+  );
+  assert.match(why([entry('J-derivatives-07#6')], { pull: null }), /which pull request this is couldn't be read/);
+  assert.match(why([{ ...entry('J-derivatives-07#6'), strengthenedBy: SHA_S }]), /names both strengthenedBy and strengthenedIn/);
+  const { strengthenedIn, ...bare } = entry('J-derivatives-07#6');
+  assert.equal(strengthenedIn, pr);
+  assert.match(why([bare]), /passed on main in run 12/);
+  // Planted: every rule of a stricter test still holds on the pull request's own files.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: pr, files: ['packages/venue-hyperliquid/src/refuses.ts'] } }),
+    /doesn't change the TEST venue/,
+  );
+  assert.match(why([entry('J-derivatives-07#6')], { pull: { number: pr, files: undefined } }), /files couldn't be read/);
+  assert.match(why([{ ...entry('J-derivatives-07#6'), blocker: undefined }]), /without blocker/);
+  assert.match(why([{ ...entry('J-x-01#1') }]), /names only J-derivatives-07#6/);
+  // Planted (CI review on 8c4391f53d): product code beside the stricter test is refused, venue or not, whatever proof the
+  // entry names, so a red the pull request lists can't be a break it carries.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: pr, files: [...files, 'packages/venue-hyperliquid/src/refuses.ts'] } }),
+    /changes product code beside the TEST venue \(packages\/venue-hyperliquid\/src\/refuses\.ts\).*land the product change first/,
+  );
+  const own = unbuilt('J-x-01#1', { strengthenedIn: pr, blocker: 'b', lane: 'L', lastPassedRun: 12 });
+  assert.match(why([own], { pull: { number: pr, files: ['services/svc-bank/src/a.ts'] } }), /doesn't change the step's file/);
+  const proof = { mainSha: SHA_A, command: 'x', log: 'y' };
+  assert.match(
+    why([{ ...own, priorTestProof: proof }], {
+      pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs', 'services/svc-bank/src/a.ts'] },
+    }),
+    /changes product code \(services\/svc-bank\/src\/a\.ts\).*land the product change first/,
+  );
+  assert.equal(why([own], { pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs'] } }), '');
+});
+
+test("runsToRead: entries that all name strengthenedIn read only the baseline's named run", () => {
+  const at = (n) => ({ number: n, id: n, head_sha: SHA_A, created_at: '2026-12-07T08:00:00Z' });
+  const list = [at(10), at(11), at(12)];
+  const head = { run: run(12, SHA_B), steps: [...base.steps, unbuilt('J-x-01#1', { strengthenedIn: 1 })] };
+  assert.deepEqual(
+    runsToRead(list, base, head, () => undefined).map((r) => r.number),
+    [12],
+  );
+  // One entry without it still reads every run.
+  assert.equal(runsToRead(list, base, { ...head, steps: [...head.steps, unbuilt('J-x-01#4')] }, () => undefined).length, 3);
 });

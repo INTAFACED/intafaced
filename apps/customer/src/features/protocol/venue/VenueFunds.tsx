@@ -1,8 +1,9 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import type { ProtocolVenueBuild, ProtocolVenueSide } from '@intafaced/contracts/protocol-venue-funds';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { Button, DataTable, Failure, Field, Loading, Panel } from '../../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { DataTable, Failure, Loading, Panel } from '../volt/parts';
 import type { createProtocolApi } from '../api';
 import type { protocolCopy } from '../copy';
 import { useWallet, waitMined, type Sequence } from '../wallet/WalletProvider';
@@ -28,16 +29,16 @@ export function VenueFunds({ api, t }: { api: Api; t: Translate }) {
   const account = wallet.status === 'connected' ? wallet.address : null;
   return (
     <Panel title={t('fundsTitle')}>
-      <p className="muted">{t('fundsLead')}</p>
-      <p className="muted">{t('fundsReserved')}</p>
-      {account ? <Connected api={api} t={t} account={account} /> : <p className="muted">{t('fundsConnect')}</p>}
+      <p className="lt-hint">{t('fundsLead')}</p>
+      <p className="lt-hint">{t('fundsReserved')}</p>
+      {account ? <Connected api={api} t={t} account={account} /> : <p className="lt-hint">{t('fundsConnect')}</p>}
     </Panel>
   );
 }
 
 type Built =
   { status: 'idle' } | { status: 'building' } | { status: 'ready'; call: ProtocolVenueBuild } | { status: 'refused'; message: string };
-type Sent = { status: 'idle' } | { status: 'sending' } | { status: 'done'; line: string };
+type Sent = { status: 'idle' } | { status: 'sending' } | { status: 'done'; line: string; spent: boolean };
 
 function Connected({ api, t, account }: { api: Api; t: Translate; account: string }) {
   const wallet = useWallet();
@@ -48,6 +49,7 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   const [amount, setAmount] = useState('');
   const [built, setBuilt] = useState<Built>({ status: 'idle' });
   const [sent, setSent] = useState<Sent>({ status: 'idle' });
+  const callInWallet = useRef<ProtocolVenueBuild | null>(null);
   const group = useId();
 
   if (balances.resource.status === 'loading') return <Loading label={t('checking', { source: t('fundsBalances') })} />;
@@ -58,6 +60,8 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   const networkName = (chainId: number) =>
     (networks.resource.status === 'ready' ? networks.resource.data.networks.find((n) => n.chainId === chainId)?.name : null) ??
     t('fundsNetworkUnknown', { chainId: String(chainId) });
+
+  const spent = sent.status === 'done' && sent.spent;
 
   const change = (next: () => void) => {
     next();
@@ -77,6 +81,8 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
   }
 
   async function send(call: ProtocolVenueBuild) {
+    if (callInWallet.current === call) return;
+    callInWallet.current = call;
     setSent({ status: 'sending' });
     const sequence: Sequence = {
       title: t('fundsStepsTitle'),
@@ -87,17 +93,21 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
       ],
     };
     const result = await wallet.sendSequence(sequence);
-    const earlier = result.status !== 'sent' && result.sent.length > 0 ? ` ${t('fundsEarlier', { hashes: result.sent.join(', ') })}` : '';
-    if (result.status === 'rejected') return setSent({ status: 'done', line: `${t('fundsRejected')}${earlier}` });
-    if (result.status === 'failed') return setSent({ status: 'done', line: `${t('fundsFailed', { reason: result.message })}${earlier}` });
+    if (result.status !== 'sent') {
+      const spent = result.sent.length > 0;
+      if (!spent) callInWallet.current = null;
+      const earlier = spent ? ` ${t('fundsEarlier', { hashes: result.sent.join(', ') })}` : '';
+      const line = result.status === 'rejected' ? t('fundsRejected') : t('fundsFailed', { reason: result.message });
+      return setSent({ status: 'done', line: `${line}${earlier}`, spent });
+    }
     const hash = result.hashes[result.hashes.length - 1]!;
-    setSent({ status: 'done', line: t('fundsSent', { hash }) });
+    setSent({ status: 'done', line: t('fundsSent', { hash }), spent: true });
     const mined = await waitMined((h) => wallet.read('eth_getTransactionReceipt', [h]), hash, MINED_TIMEOUT_MS);
     if (mined.status === 'success') {
-      setSent({ status: 'done', line: t('fundsMined', { hash }) });
+      setSent({ status: 'done', line: t('fundsMined', { hash }), spent: true });
       balances.reload();
     } else if (mined.status === 'reverted')
-      setSent({ status: 'done', line: `${t('fundsFailed', { reason: hash })} ${t('fundsRecovery')}` });
+      setSent({ status: 'done', line: `${t('fundsFailed', { reason: hash })} ${t('fundsRecovery')}`, spent: true });
   }
 
   return (
@@ -106,14 +116,14 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
         {read.assets.map((a) => (
           <tr key={a.side}>
             <td>{symbolOf(a)}</td>
-            <td className="numeric">{a.total}</td>
-            <td className="numeric">{a.reserved}</td>
-            <td className="numeric">{a.free}</td>
+            <td className="lt-mono">{a.total}</td>
+            <td className="lt-mono">{a.reserved}</td>
+            <td className="lt-mono">{a.free}</td>
           </tr>
         ))}
       </DataTable>
-      <p className="muted">{t('fundsAt', { block: read.blockNumber })}</p>
-      <form className="protocol-quote protocol-venue-funds" aria-label={t('fundsForm')} onSubmit={(event) => void build(event)}>
+      <p className="lt-hint">{t('fundsAt', { block: read.blockNumber })}</p>
+      <form className="lt-stack" aria-label={t('fundsForm')} onSubmit={(event) => void build(event)}>
         <fieldset>
           <legend>{t('fundsDirection')}</legend>
           {(['deposit', 'withdraw'] as const).map((k) => (
@@ -139,18 +149,18 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
           autoComplete="off"
           onChange={(event) => change(() => setAmount(event.target.value))}
         />
-        <Button type="submit" disabled={amount.trim() === '' || built.status === 'building'}>
+        <Button tone="primary" type="submit" disabled={amount.trim() === '' || built.status === 'building'}>
           {built.status === 'building' ? t('fundsBuilding') : t('fundsBuild')}
         </Button>
         {built.status === 'refused' && (
-          <p className="protocol-refuse" role="alert">
+          <p className="lt-refusal" role="alert">
             {built.message}
           </p>
         )}
       </form>
-      <p className="muted">{t('fundsRecovery')}</p>
+      <p className="lt-hint">{t('fundsRecovery')}</p>
       {built.status === 'ready' && (
-        <section aria-label={t('fundsCall')} className="protocol-quote__result">
+        <section aria-label={t('fundsCall')} className="lt-stack">
           <h3>{t('fundsCall')}</h3>
           <p>
             {t('fundsCallLead', {
@@ -165,14 +175,14 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
             {built.call.calls.map((c, index) => (
               <li key={index}>
                 <p>{t('fundsCallStep', { n: String(index + 1), summary: c.summary })}</p>
-                <dl className="protocol-facts">
+                <dl className="lt-kv">
                   <div>
                     <dt>{t('fundsCallTo')}</dt>
-                    <dd className="numeric">{c.to}</dd>
+                    <dd className="lt-mono">{c.to}</dd>
                   </div>
                   <div>
                     <dt>{t('fundsCallData')}</dt>
-                    <dd className="numeric">
+                    <dd className="lt-mono">
                       <code>{c.data}</code>
                     </dd>
                   </div>
@@ -180,10 +190,11 @@ function Connected({ api, t, account }: { api: Api; t: Translate; account: strin
               </li>
             ))}
           </ol>
-          <Button onClick={() => void send(built.call)} disabled={sent.status === 'sending'}>
+          <Button tone="primary" onClick={() => void send(built.call)} disabled={sent.status === 'sending' || spent}>
             {sent.status === 'sending' ? t('fundsSending') : t('fundsSend')}
           </Button>
           {sent.status === 'done' && <p role="status">{sent.line}</p>}
+          {spent && <p className="lt-hint">{t('fundsSpent')}</p>}
         </section>
       )}
     </>

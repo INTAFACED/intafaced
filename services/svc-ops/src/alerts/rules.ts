@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { hasAnalyticsMetric, type OpsAlertRule, type OpsAlertRuleDraft } from '@intafaced/contracts';
+import type { OpsAlertRule, OpsAlertRuleDraft } from '@intafaced/contracts';
+import { hasAnalyticsMetric } from '@intafaced/contracts/ops-analytics';
 import {
   OPS_ALERT_INTERVAL_UNSET,
   OPS_ALERT_RULE_NOT_RETIRED,
@@ -126,8 +127,17 @@ export function labelsHash(labels: Readonly<Record<string, string>>): string | n
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== 'object' || value instanceof Date) return value;
+  const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(entries.map(([key, inner]) => [key, canonical(inner)]));
+}
+
 export function fingerprintOf(body: unknown): string {
-  return createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(body)))
+    .digest('hex');
 }
 
 function stateOf(rule: OpsAlertRule): RuleState {

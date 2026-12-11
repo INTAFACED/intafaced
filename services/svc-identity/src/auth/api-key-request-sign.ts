@@ -12,6 +12,7 @@
  * The signing secret is stored as enc:v1 ciphertext. A catch-all allowlist
  * (0.0.0.0/0 or ::/0) does not satisfy "require non-empty IP allowlist".
  */
+import type { Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -94,12 +95,12 @@ type KeySignRow = {
   expires_at: Date | null;
 };
 
-export function hashBody(body: Buffer | string | Uint8Array | null | undefined): string {
+function hashBody(body: Buffer | string | Uint8Array | null | undefined): string {
   const bytes = body == null ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body);
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-export function canonicalRequest(input: {
+function canonicalRequest(input: {
   readonly method: string;
   readonly path: string;
   readonly timestamp: string;
@@ -109,11 +110,11 @@ export function canonicalRequest(input: {
   return [REQUEST_SIGN_VERSION, input.method.toUpperCase(), input.path, input.timestamp, input.nonce, input.bodyHash].join('\n');
 }
 
-export function signRequest(secret: string, canonical: string): string {
+function signRequest(secret: string, canonical: string): string {
   return createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
 }
 
-export function signaturesEqual(provided: string, expected: string): boolean {
+function signaturesEqual(provided: string, expected: string): boolean {
   if (!/^[0-9a-f]+$/i.test(provided) || !/^[0-9a-f]+$/i.test(expected)) return false;
   const left = Buffer.from(provided, 'hex');
   const right = Buffer.from(expected, 'hex');
@@ -164,7 +165,7 @@ export interface NonceStore {
   consume(keyId: string, nonce: string, now: Date, signedAt?: Date): boolean | Promise<boolean>;
 }
 
-export async function assessRequestSignature(input: {
+async function assessRequestSignature(input: {
   readonly requireSignature: boolean;
   readonly secret: string | null | undefined;
   readonly material: RequestSignMaterial | null | undefined;
@@ -262,13 +263,13 @@ export function assertEdgeSignedRequest(service: string | null, request: unknown
  * Run `fn` in a transaction. When `sql` is already a transaction (a guarded API-key action hands one in)
  * it has no `begin`, so `fn` runs on it directly and commits or rolls back with the caller.
  */
-export async function inTransaction<T>(sql: Sql, fn: (tx: Sql) => Promise<T>): Promise<T> {
-  if (typeof (sql as { begin?: unknown }).begin === 'function') return (await sql.begin((tx) => fn(tx as unknown as Sql))) as T;
+export async function inTransaction<T>(sql: Queryable, fn: (tx: Queryable) => Promise<T>): Promise<T> {
+  if ('begin' in sql) return (await sql.begin(fn)) as T;
   return fn(sql);
 }
 
 export async function setApiKeyRequestSigning(
-  sql: Sql,
+  sql: Queryable,
   userId: string,
   keyId: string,
   input: { requireSignature?: boolean; requireNonEmptyIpAllowlist?: boolean },
@@ -343,7 +344,7 @@ export async function setApiKeyRequestSigning(
  * The new secret is returned once. The caller must own the key.
  */
 export async function rotateSigningSecret(
-  sql: Sql,
+  sql: Queryable,
   userId: string,
   keyId: string,
   encKey: Buffer | null,
@@ -383,7 +384,7 @@ async function loadKey(sql: Sql, key: string): Promise<KeySignRow | null> {
   return rows[0] ?? null;
 }
 
-export async function decideApiKeyExchange(
+async function decideApiKeyExchange(
   sql: Sql,
   key: string,
   material: RequestSignMaterial | null | undefined,

@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
-import { PREFERENCES_STALE, UNSET_PREFERENCES, type PreferenceValues, type WritablePreferenceLevel } from '@intafaced/contracts';
+import type { PreferenceValues, WritablePreferenceLevel } from '@intafaced/contracts';
+import { PREFERENCES_STALE, UNSET_PREFERENCES } from '@intafaced/contracts/ops-console-preferences';
 import { OpsError } from '../codes.js';
 
 /** One level's stored values. Revision 0 with `updatedAt` null: nothing was ever set at this level. */
@@ -28,24 +29,6 @@ const refKey = (ref: LevelRef) => `${ref.level}:${ref.subject}`;
 
 const stale = (found: number, expected: number) =>
   new OpsError(PREFERENCES_STALE, `these preferences are at revision ${found}, not ${expected}: read them again before saving`);
-
-export class MemoryPreferenceStore implements PreferenceStore {
-  private readonly rows = new Map<string, StoredLevel>();
-  readonly log: { ref: LevelRef; before: PreferenceValues; after: PreferenceValues; actorId: string }[] = [];
-
-  async get(ref: LevelRef): Promise<StoredLevel> {
-    return this.rows.get(refKey(ref)) ?? NEVER_SET;
-  }
-
-  async set(ref: LevelRef, expectedRevision: number, values: PreferenceValues, actorId: string, at: string): Promise<StoredLevel> {
-    const prior = await this.get(ref);
-    if (prior.revision !== expectedRevision) throw stale(prior.revision, expectedRevision);
-    const next = { values, revision: prior.revision + 1, updatedAt: at, updatedBy: actorId };
-    this.rows.set(refKey(ref), next);
-    this.log.push({ ref, before: prior.values, after: values, actorId });
-    return next;
-  }
-}
 
 type Row = {
   theme: PreferenceValues['theme'];

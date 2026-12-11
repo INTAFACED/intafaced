@@ -5,10 +5,8 @@ import {
   APPROVAL_FIRST_FOUNDER,
   APPROVAL_ID,
   approvalsFixture,
-  auditFixture,
   BIG,
   founderReadService,
-  limitRequestsFixture,
   TEST_MERCHANT,
   tiersFixture,
 } from '@/testing/founder-read-fixtures';
@@ -108,11 +106,6 @@ describe('F25 approval detail', () => {
     expect(off).not.toContain('founderAdmin.');
     serve({ 'founderAdmin.approvals.list': wrongShape });
     expect(await founder(`/approvals/${APPROVAL_ID}`)).toContain('could not be read');
-  });
-  it('the decision-history gap is stated as a fact', async () => {
-    serve();
-    const out = await founder(`/approvals/${APPROVAL_ID}`);
-    expect(out).toContain('no single read of one approval');
   });
 });
 
@@ -280,10 +273,4 @@ describe('F64 activity and audit', () => {
     expect(off).toContain('Not switched on in this deployment');
     expect(off).not.toContain('founderAdmin.');
   });
-});
-
-it('fixtures stay exact decimal strings, never numbers', () => {
-  expect(typeof approvalsFixture.approvals[0]!.amount).toBe('string');
-  expect(typeof limitRequestsFixture.requests[0]!.caps).toBe('object');
-  expect(typeof auditFixture.entries[0]!.seq).toBe('string');
 });

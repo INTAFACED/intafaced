@@ -2,9 +2,13 @@ import type { Sql } from 'postgres';
 import { hasScope, requireScope } from '@intafaced/auth';
 import { checkAccess } from '@intafaced/config';
 import { TRPCError } from '@trpc/server';
-import { protectedProcedure, router, type Context } from '@intafaced/contracts';
+import type { Context } from '@intafaced/contracts';
+import { router } from '@intafaced/contracts/trpc';
+import { PAY_WORK_ITEMS } from '@intafaced/contracts/home-work-items-procedures';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { workItemsOutputSchema, type WorkItem, type WorkItemsOutput } from '@intafaced/contracts/home-work-items';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { payRefusal } from './record-refusal.js';
 
 /**
  * HOME WORK LIST, PAY'S PART (HM-dashboard-03): `workItems.list` answers `payout_waiting` for the signed-in person.
@@ -36,7 +40,7 @@ export const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
 /** At most this many rows per answer; the contract caps an answer at 100. */
 export const PAYOUT_WAITING_LIMIT = 100;
 
-export interface WaitingPayout {
+interface WaitingPayout {
   settlementId: string;
   /** Decimal string as the database holds it. */
   net: string;
@@ -85,7 +89,7 @@ export function payoutWaitingFromSql(sql: Sql): PayoutWaitingSource {
 const CODE = /^[a-z][a-z0-9]*([._][a-z0-9]+)*$/;
 
 /** One item per waiting payout, linked to that payout's own page. `canSend`: the session holds `pay:payout`. */
-export function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): WorkItem[] {
+function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): WorkItem[] {
   return rows.map((row) => ({
     id: `payout_waiting:${row.settlementId}`,
     kind: 'payout_waiting',
@@ -132,15 +136,19 @@ async function mayReadOwnPayouts(ctx: Context & { principal: NonNullable<Context
   return checkAccess({ module: 'pay', plane: 'fiat', region: ctx.region, kycTier: ctx.principal.tier }).allowed;
 }
 
-/** `workItems.list` (the contract's `WORK_ITEMS_PROCEDURE`), answered for the signed principal only. */
+/** `workItems.list` (`PAY_WORK_ITEMS`), answered for the signed principal only. */
 export function createWorkItemsRouter(source: PayoutWaitingSource) {
   return router({
     workItems: router({
-      list: protectedProcedure.output(workItemsOutputSchema).query(async ({ ctx }): Promise<WorkItemsOutput> => {
-        if (ctx.principal.key_env === 'sandbox' || !(await mayReadOwnPayouts(ctx))) return { items: [] };
-        const canSend = hasScope(ctx.principal.scopes, 'pay:payout');
-        return { items: payoutWaitingItems(await source.waiting(ctx.principal.userId), canSend) };
-      }),
+      list: mountRecord(
+        PAY_WORK_ITEMS,
+        async ({ ctx }): Promise<WorkItemsOutput> => {
+          if (ctx.principal.key_env === 'sandbox' || !(await mayReadOwnPayouts(ctx))) return { items: [] };
+          const canSend = hasScope(ctx.principal.scopes, 'pay:payout');
+          return workItemsOutputSchema.parse({ items: payoutWaitingItems(await source.waiting(ctx.principal.userId), canSend) });
+        },
+        payRefusal,
+      ),
     }),
   });
 }

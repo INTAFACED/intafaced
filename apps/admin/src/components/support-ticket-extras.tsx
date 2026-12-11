@@ -11,7 +11,7 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
  * Each is its own part. A refusal is shown as that part's refusal; it is never drawn as "no case file" or "no rating".
  */
 
-export function reasonLabel(id: string): string {
+function reasonLabel(id: string): string {
   return ESCALATION_REASONS.find((r) => r.id === id)?.label ?? id;
 }
 

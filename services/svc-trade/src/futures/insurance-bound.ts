@@ -2,9 +2,7 @@
  * THE INSURANCE SHORTFALL BOUND — a bankrupt rung cannot invent cover the house
  * does not hold.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT WAS WRONG
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `planLiquidation` / `planLadderLiquidation` / `planClose` attribute any loss
  * beyond position margin to `fromInsurance` and hand that number to
@@ -15,9 +13,7 @@
  * records posts without a real balance never saw the refuse at all: the
  * shortfall was "covered" on paper while the fund held nothing.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE IS, AND DELIBERATELY IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * It is THE MECHANISM: before any insurance leg posts, the named insurance
  * account's balance is the ceiling, and a shortfall larger than that balance

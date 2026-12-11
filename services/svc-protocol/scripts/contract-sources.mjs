@@ -85,11 +85,11 @@ export function collectSources(dir = CONTRACTS_DIR) {
  * and settings. Anything that could change the bytecode is inside it, which is
  * what makes a committed artefact checkable against the tree it came from.
  */
-export function computeSourceHash(sources, version = EXPECTED_SOLC) {
+export function computeSourceHash(sources, version = EXPECTED_SOLC, own = {}) {
   return sha256(
     JSON.stringify({
       solcVersion: version,
-      settings: { optimizer: SETTINGS.optimizer, evmVersion: SETTINGS.evmVersion },
+      settings: { optimizer: SETTINGS.optimizer, evmVersion: SETTINGS.evmVersion, ...own },
       sources: Object.fromEntries(
         Object.entries(sources)
           .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -233,7 +233,7 @@ export const SUITES = [
      * The local stack's TEST tokens (tooling/scripts/local-test-chain.mjs): name, symbol and decimals as immutables,
      * EIP-2612 + EIP-5267. Own suite so it stales nothing else. Not a product token: anyone may mint.
      */
-    sources: ['test/TestToken.sol', 'test/TestPlainToken.sol', 'test/TestWrappedNative.sol'],
+    sources: ['test/TestToken.sol', 'test/TestPlainToken.sol', 'test/TestResetToken.sol', 'test/TestWrappedNative.sol'],
   },
   {
     name: 'privacy',
@@ -338,6 +338,28 @@ export const SUITES = [
     sources: ['escrow/ClaimLinkEscrow.sol'],
   },
   {
+    name: 'test-bridge',
+    expect: 'compiles',
+    /**
+     * D-bridge-chain-03 — the local stack's TEST burn-and-mint bridge token, on both TEST chains: burn once per intent,
+     * mint once per intent on the TEST attester's signature. Not a product contract. Own suite so it stales nothing else.
+     */
+    sources: ['test/TestBridgeToken.sol'],
+  },
+  {
+    name: 'pq-account',
+    expect: 'compiles',
+    /**
+     * J-wallet-27 — the person's own post-quantum account, the factory that makes one per wallet from that wallet's
+     * signature, the SLH-DSA verifier they use, and the TEST stand-in for Hyperliquid's CoreWriter. Own suite so no other
+     * suite's change stales this bytecode. Compiled as the verifier's own project compiles it, for this suite alone:
+     * `cancun`, because it copies memory with `mcopy` (HyperEVM, where the account lives, runs Cancun), and through the IR,
+     * without which its hashing runs out of stack.
+     */
+    settings: { evmVersion: 'cancun', viaIR: true },
+    sources: ['pq/PqAccount.sol', 'pq/TestCoreWriter.sol', 'pq/slhdsa/SHA512.sol', 'pq/slhdsa/SLHDSA.sol'],
+  },
+  {
     name: 'rwa',
     expect: 'compiles',
     /**
@@ -369,6 +391,16 @@ export const SUITES = [
 ];
 
 /** The exact `sources` object a suite is compiled from. */
+/** The compiler settings a suite is compiled with: every suite's, with the few it names for itself on top. */
+export function suiteSettings(suite) {
+  return { ...SETTINGS, ...suite.settings };
+}
+
+/** The hash a suite's committed artefacts must carry. */
+export function suiteSourceHash(suite, all = collectSources()) {
+  return computeSourceHash(suiteSources(suite, all), EXPECTED_SOLC, suite.settings ?? {});
+}
+
 export function suiteSources(suite, all = collectSources()) {
   const missing = suite.sources.filter((key) => !(key in all));
   if (missing.length > 0) throw new Error(`suite "${suite.name}": missing source(s) ${missing.join(', ')}`);

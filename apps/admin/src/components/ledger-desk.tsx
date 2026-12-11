@@ -14,7 +14,7 @@ import {
   type LedgerDeskAnswer,
   type LedgerDeskRead,
 } from '@/lib/ledger/desk';
-import { lookupRefusal } from '@/lib/ledger/lookup';
+import { lookupRefusal } from '@/lib/ledger-lookup';
 import { AccountMetadataPanel } from '@/components/ledger-account-metadata';
 
 type Reading<T> =
@@ -49,7 +49,7 @@ function Refused({ code, status, testId }: { code: string | null; status: number
 }
 
 /** What a refused desk read means, in words. The lookups' wording where the codes are theirs. */
-export function deskRefusal(code: string | null, status: number): string {
+function deskRefusal(code: string | null, status: number): string {
   switch (code) {
     case 'ledger.lookup_unrecorded':
       return 'The ledger could not record this read, so it did not read it. Nothing was shown.';

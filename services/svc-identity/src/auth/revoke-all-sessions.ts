@@ -17,7 +17,7 @@ export class RevokeAllSessionsError extends Error {
   }
 }
 
-export function requireSessionUserId(value: string | null | undefined): string {
+function requireSessionUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {

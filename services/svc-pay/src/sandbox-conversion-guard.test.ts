@@ -12,7 +12,7 @@ describe('sandbox conversion execute', () => {
     const service = new ConversionService({
       sql,
       ledger: {
-        post: async () => {
+        postRecipe: async () => {
           throw new Error('ledger was called');
         },
       } as never,

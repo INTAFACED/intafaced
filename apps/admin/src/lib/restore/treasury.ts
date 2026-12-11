@@ -1,8 +1,6 @@
 import 'server-only';
-import { treasuryHolder } from '@/lib/accounts/holds-server';
-import { edgeCall, type FounderCallContext, type FounderCallResult } from '@/lib/desk/founder-call';
-import { explainRefusal, type RefusalView } from '@/lib/desk/refusal-copy';
-import { treasuryTransport } from '@/lib/ledger/reconciliation-server';
+import { edgeCall, explainRefusal, type FounderCallContext, type FounderCallResult, type RefusalView } from '@/lib/desk';
+import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 
 /**
  * The restore desk's treasury hops (OPS-ledger-desk-05, J-ops-console-08 #5-#7).
@@ -15,7 +13,7 @@ import { treasuryTransport } from '@/lib/ledger/reconciliation-server';
 
 /** Why this founder cannot write the restore record from this console, or null when they can. */
 export function restoreWritesParked(ctx: FounderCallContext): RefusalView | null {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
   const holder = treasuryHolder(transport.token);
   if (holder === null)
@@ -39,11 +37,12 @@ export function restoreWritesParked(ctx: FounderCallContext): RefusalView | null
 
 /** One svc-ops restore write on the treasury transport. Call `restoreWritesParked` first. */
 export async function restoreTreasuryCall<T>(
+  founderUserId: string,
   procedure: string,
   input: unknown,
   parse: (raw: unknown) => T | null,
 ): Promise<FounderCallResult<T>> {
-  const transport = treasuryTransport();
-  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+  const transport = treasuryWriteTransport(founderUserId);
+  if ('blocked' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
   return edgeCall(transport, 'ops', procedure, 'POST', input, parse, { timeoutMs: 20_000 });
 }

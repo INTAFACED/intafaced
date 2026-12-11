@@ -7,9 +7,7 @@
  * the pot holds it (`futures-payouts.ts`). The history below explains why the
  * account is named and never defaulted, which still holds.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT WAS WRONG
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `futuresRealizeProfit` pays a winning position out of `houseFees('trade', …)`
  * with no ceiling. A house account is not an insurance fund and a fee balance is
@@ -21,9 +19,7 @@
  * The equivalent here is that an under-funded profit source is an operator
  * problem at the moment of the trade, not an accounting surprise later.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS FILE IS, AND DELIBERATELY IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * It is THE MECHANISM: profit is paid from a NAMED account, that account's
  * balance is the ceiling, and a payout that would exceed it refuses instead of
@@ -36,9 +32,7 @@
  * the account arrives as CONFIGURATION and there is no default. A deployment
  * that has not named one does not quietly fall back to house fees.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT "REFUSE" MEANS — AND WHAT IT COST WHEN IT MEANT THE WRONG THING
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * It used to mean REFUSE TO BOOT. `index.ts` called `profitSourceFromConfig` at
  * module scope, `.env.example` shipped the variable commented out, and compose
@@ -65,9 +59,7 @@
  * and an unconfigured deployment now pays no realised profit at all — which is
  * the strictest available reading of it, not a weaker one.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THE CONFIGURED ACCOUNT IS CHECKED AGAINST THE RECIPE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * The bound is only a bound if it guards the account the money actually leaves.
  * Checking `A` and debiting `B` is worse than not checking at all, because it

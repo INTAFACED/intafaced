@@ -4,7 +4,7 @@
  * Never invent a list (USDT is not assumed). A malformed or repeated entry is refused at boot, so a typo never quietly
  * drops an asset from what a business is shown.
  */
-export class SettlementAssetsConfigError extends Error {
+class SettlementAssetsConfigError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'SettlementAssetsConfigError';

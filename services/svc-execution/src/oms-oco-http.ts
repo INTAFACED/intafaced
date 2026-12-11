@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsOco, type OmsOcoRefusal } from './oms-oco-refuse.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsOcoDoorBody = {
+type OmsOcoDoorBody = {
   readonly oco?: boolean;
   readonly bracket?: boolean;
   readonly takeProfit?: string | null;
@@ -33,7 +33,7 @@ const ALWAYS_REFUSE: OmsOcoRefusal = {
 };
 
 /** Pure door — tests call this. Any oco/bracket on OMS refuses by field. */
-export function handleOmsOcoDoor(body: OmsOcoDoorBody): OmsOcoRefusal {
+function handleOmsOcoDoor(body: OmsOcoDoorBody): OmsOcoRefusal {
   return refuseLiveOmsOco(body) ?? ALWAYS_REFUSE;
 }
 

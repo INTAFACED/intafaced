@@ -242,7 +242,7 @@ if (!available) {
       expect(bus.emitted('kycRejected')).toHaveLength(1);
 
       const [old] = await db.sql<Array<{ id: string }>>`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'full', 'DE', 'rejected', now()) RETURNING id`;
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'full', 'DE', 'rejected', now(), ${await person()}) RETURNING id`;
       // Rejected before reasons existed: a reason cannot be added afterwards.
       await expect(reject(old!.id, await person())).rejects.toMatchObject({ code: 'kyc.case_state' });
     });

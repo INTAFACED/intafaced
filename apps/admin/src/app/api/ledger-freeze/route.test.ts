@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { proposeInputFor } from '@/lib/desk/approval-hash';
 import { decodePacket, type DeskRequest } from '@/lib/desk/approval-packet';
+import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const gate = vi.hoisted(() => ({
   bff: vi.fn<() => Promise<Response | null>>(async () => null),
@@ -10,6 +11,7 @@ const gate = vi.hoisted(() => ({
 vi.mock('@/lib/admin-bff-gate', () => ({ adminBffGate: gate.bff, adminBffSession: gate.session }));
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
+const TREASURY = treasuryToken(FOUNDER);
 const founderCtx = {
   session: {
     userId: FOUNDER,
@@ -57,7 +59,7 @@ const approvalRow = (request: DeskRequest) => {
 
 beforeEach(() => {
   process.env.EDGE_URL = 'http://isolated-edge:4000';
-  process.env.ADMIN_TREASURY_TOKEN = 'isolated-treasury-token';
+  process.env.ADMIN_TREASURY_TOKEN = TREASURY;
   gate.session.mockResolvedValue(founderCtx);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -212,7 +214,7 @@ describe('ledger POST runs the two-founder steps', () => {
     expect(await res.json()).toMatchObject({ ok: true, step: 'execute' });
     const [url, init] = fn.mock.calls[0]!;
     expect(url).toBe('http://isolated-edge:4000/admin/ledger/freeze');
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer isolated-treasury-token');
+    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
     expect(JSON.parse(init!.body as string)).toEqual({
       reason: 'reconciliation mismatch on USD',
       approvalId: 'appr_1',

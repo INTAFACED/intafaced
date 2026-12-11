@@ -115,7 +115,7 @@ One epoch is **1 day** (`EMISSIONS_EPOCH_MS`, default `86400000` — owner-prese
 
 ## Ledger
 
-Every recipe this service invokes, and what it touches:
+Every recipe this service invokes, and what it touches. svc-token names each one and its inputs on svc-ledger's `postRecipe` door (`TokenLedger` in `src/ledger-client.ts`); the ledger builds the post. It holds no raw `post`.
 
 | Recipe               | Reason code               | Accounts                             |
 | -------------------- | ------------------------- | ------------------------------------ |
@@ -124,9 +124,9 @@ Every recipe this service invokes, and what it touches:
 | `sweepFeesToRewards` | `token.fee.swept`         | `houseFees(module)` → rewards engine |
 | `rewardPay`          | `token.yield.distributed` | rewards engine → user available      |
 | `burn`               | `token.burn`              | rewards engine → burn account        |
-| `mintEmission`       | `token.emission`          | mint boundary → destination          |
+| `mintEmission`       | `token.emission`          | mint boundary → rewards engine       |
 
-> **This PR adds one recipe to `packages/ledger-client`:** `sweepFeesToRewards`. Strictly §15.2 said a shared-package change should be its own PR first — flagging it rather than burying it. It exists because real yield must demonstrably come from fees the platform earned, and the trail from `houseFees(module)` to a user's balance should be two queryable ledger transactions rather than one opaque one.
+> `sweepFeesToRewards` exists because real yield must demonstrably come from fees the platform earned, and the trail from `houseFees(module)` to a user's balance should be two queryable ledger transactions rather than one opaque one.
 
 ### Why staking value lives in the ledger
 
@@ -197,8 +197,8 @@ Failure branches covered: staking more than you hold, unstaking while locked, un
 
 ## Service keys: ledger calls
 
-The ledger client signs with svc-token's own key when `S2S_AUTH_MODE`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set (`dual` also sends the shared secret, `keypair` the key only); unset, it signs with the shared secret as before. Setup and rotation: `services/svc-ledger/CALLER-BINDING.md`.
+The ledger client signs with svc-token's own key when `S2S_AUTH_MODE`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set (`dual` also sends the shared secret, `keypair` the key only); unset, it signs with the shared secret as before. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## Service keys: inbound doors
 
-The four internal doors (stake read, emission mint, yield window, buyback window) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. The job doors still run only for a call named svc-token. Setup and rotation: `services/svc-ledger/CALLER-BINDING.md`.
+The four internal doors (stake read, emission mint, yield window, buyback window) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. The job doors still run only for a call named svc-token. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.

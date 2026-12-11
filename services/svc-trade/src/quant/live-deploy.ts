@@ -5,16 +5,13 @@
  * Paper / backtest / shadow never post. Pin present still does not launch
  * (no orchestrator). Does not invent Greeks. Does not list a live option.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export const QUANT_LIVE_DEPLOY_PATH = '/api/v1/quant/live-deploy' as const;
-export const QUANT_LIVE_DEPLOY_PIN_ENV = 'TRADE_QUANT_LIVE_DEPLOY_PIN' as const;
+const QUANT_LIVE_DEPLOY_PIN_ENV = 'TRADE_QUANT_LIVE_DEPLOY_PIN' as const;
 
-export const QUANT_LIVE_DEPLOY_UNPINNED = 'trade.quant_live_deploy_unpinned' as const;
-export const QUANT_PAPER_CANNOT_LEDGER = 'trade.quant_paper_cannot_ledger' as const;
-export const QUANT_LIVE_DEPLOY_IEEE = 'trade.quant_live_deploy_ieee' as const;
+const QUANT_LIVE_DEPLOY_UNPINNED = 'trade.quant_live_deploy_unpinned' as const;
+const QUANT_PAPER_CANNOT_LEDGER = 'trade.quant_paper_cannot_ledger' as const;
+const QUANT_LIVE_DEPLOY_IEEE = 'trade.quant_live_deploy_ieee' as const;
 
 export type QuantLiveDeployRefuseCode =
   typeof QUANT_LIVE_DEPLOY_UNPINNED | typeof QUANT_PAPER_CANNOT_LEDGER | typeof QUANT_LIVE_DEPLOY_IEEE;
@@ -126,28 +123,4 @@ export function checkQuantLiveDeploy(input: QuantLiveDeployInput = {}): QuantLiv
     orders: [],
     pinPresent: true,
   };
-}
-
-/** Live deploy door. Refuses or previews; never posts; never launches. */
-export async function runQuantLiveDeploy(input: QuantLiveDeployInput = {}): Promise<QuantLiveDeployResult> {
-  const check = checkQuantLiveDeploy(input);
-  void input.post;
-  return check;
-}
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-
-export function tradeComposeBlock(): string {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const match = compose.match(/^  svc-trade:\n(?:.*\n)*?(?=^  [a-z#]|\Z)/m);
-  if (!match) throw new Error('svc-trade service block missing from docker-compose.apps.yml');
-  return match[0];
-}
-
-export function quantLiveDeployPinComposeWired(): boolean {
-  const block = tradeComposeBlock();
-  return (
-    /TRADE_QUANT_LIVE_DEPLOY_PIN:\s*\$\{TRADE_QUANT_LIVE_DEPLOY_PIN:-\}/.test(block) &&
-    !/TRADE_QUANT_LIVE_DEPLOY_PIN:\s*\$\{TRADE_QUANT_LIVE_DEPLOY_PIN:-[^}\s]+\}/.test(block)
-  );
 }

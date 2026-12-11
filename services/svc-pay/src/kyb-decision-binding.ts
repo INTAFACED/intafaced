@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
 import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import { payActionPayloadHash } from './action-approval-consume.js';
 import type { MerchantAddress } from './merchant-portal/fields.js';
@@ -66,7 +66,7 @@ export function kybIdentityOf(row: IdentityRow): KybIdentity {
 }
 
 /** Hash of the identity a KYB reviewer was shown. Not a profile version. */
-export function kybIdentityHash(identity: KybIdentity): string {
+function kybIdentityHash(identity: KybIdentity): string {
   return founderChangeHash(
     {
       kind: 'merchant_kyb_identity',
@@ -83,11 +83,7 @@ export function kybIdentityHash(identity: KybIdentity): string {
  * Field order is part of the hash. Proposal and consume both call this, so a
  * hand-built object with different key order cannot approve a different identity.
  */
-export function kybDecisionFields(input: {
-  merchantId: string;
-  decision: 'approved' | 'rejected';
-  identityHash: string;
-}): Record<string, string> {
+function kybDecisionFields(input: { merchantId: string; decision: 'approved' | 'rejected'; identityHash: string }): Record<string, string> {
   return {
     decision: input.decision,
     identityHash: input.identityHash,
@@ -140,7 +136,7 @@ export function kybDecisionBindingView(binding: KybDecisionBinding): {
   };
 }
 
-export async function loadKybDecisionBinding(sql: Sql, merchantId: string): Promise<KybDecisionBinding | null> {
+export async function loadKybDecisionBinding(sql: Queryable, merchantId: string): Promise<KybDecisionBinding | null> {
   const rows = await sql<IdentityRow[]>`
     SELECT legal_name, statement_descriptor, industry,
            address_line1, address_line2, address_city, address_region,

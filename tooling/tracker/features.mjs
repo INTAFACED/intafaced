@@ -6,11 +6,8 @@
  * matrix), plus the Core and infrastructure work §25 does not list because it
  * predates the surfaces.
  *
- * This file is DATA. `pnpm tracker` renders it to docs/TRACKER.md and validates
- * it against what is actually in the repo — a feature cannot claim `done` if the
- * service it lives in does not exist. That validation is the whole point: a
- * tracker nobody trusts is worse than no tracker, and the way trackers become
- * untrustworthy is by drifting from the code.
+ * This file is DATA. Its renderer and the generated status board were removed;
+ * active work and owners are the open GitHub PRs and issues.
  *
  * ── How to use this as a developer ──────────────────────────────────────────
  * Pick anything with status `ready`. That means its dependencies are `done`, so
@@ -42,7 +39,7 @@
  * svc-edge EXISTS and signs `x-intafaced-principal` for every routed request.
  * `scopedProcedure` is reachable by logged-in humans through the edge.
  * `done` still means code mounted + tested + unpropped — not "live product
- * complete" (rails, chain, KYC ops may still be sandbox). See mount-boundary.
+ * complete" (rails, chain, KYC ops may still be sandbox).
  */
 
 /** @typedef {'done'|'wip'|'ready'|'socket'} DeclaredStatus */
@@ -169,7 +166,7 @@ export const FEATURES = [
     module: 'ledger',
     phase: '1',
     status: 'done',
-    requires: ['services/svc-ledger'],
+    requires: ['crates/svc-ledger'],
   }),
   f('ledger.recipes', 'Money recipes — every value path in the OS', {
     module: 'ledger',
@@ -212,7 +209,7 @@ export const FEATURES = [
     status: 'done',
     dependsOn: ['identity.kyc'],
     requires: ['services/svc-identity'],
-    note: "Reachable on svc-identity's mounted /trpc; tested in router.test.ts + identity.test.ts; nothing propped up — approval is an operator action against kyc_records, no provider stub. Custodial side only: §22 permissionless surfaces read no tier (docs/decisions/kyc-posture.md).",
+    note: "Reachable on svc-identity's mounted /trpc; tested in router.test.ts + identity.test.ts; nothing propped up — approval is an operator action against kyc_records, no provider stub. Custodial side only: §22 permissionless surfaces read no tier.",
   }),
   f('identity.step-up', 'Step-up challenge minting trade:withdraw for five minutes', {
     module: 'identity',
@@ -304,14 +301,14 @@ export const FEATURES = [
     module: 'matching',
     phase: '2',
     status: 'done',
-    requires: ['services/svc-matching'],
+    requires: ['crates/svc-matching'],
     dependsOn: ['ledger.double-entry'],
   }),
   f('matching.determinism', 'Determinism test — replay yields identical book', {
     module: 'matching',
     phase: '2',
     status: 'done',
-    requires: ['services/svc-matching/src/engine/engine.test.ts'],
+    requires: ['crates/svc-matching/tests/journal_replay.rs'],
     dependsOn: ['matching.engine'],
   }),
   f('trade.spot', 'Spot markets, order lifecycle, fees', {
@@ -335,20 +332,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot'],
-    requires: [
-      'services/svc-trade/src/futures/mount-vs-tracker.ts',
-      'services/svc-trade/src/futures/mount-vs-tracker.test.ts',
-      'services/svc-trade/src/futures/futures-policy.ts',
-      'services/svc-trade/src/futures/mark-gap-series-honesty.test.ts',
-      'services/svc-trade/src/futures/adl-disclosure.test.ts',
-      'services/svc-trade/src/futures/futures-ladder-owner-gate.ts',
-
-      'services/svc-trade/src/futures/futures-compose-wiring.ts',
-      'services/svc-trade/src/futures/futures-compose-wiring.test.ts',
-      'services/svc-trade/src/futures/futures-tracker-status-pin.test.ts',
-      'services/svc-trade/src/futures/futures-leverage-501-notsupported.test.ts',
-      'services/svc-trade/src/futures/futures-live-releverage.test.ts',
-    ],
+    requires: ['services/svc-trade/src/futures/futures-policy.ts', 'services/svc-trade/src/futures/futures-ladder-owner-gate.ts'],
     note:
       '**Done 2026-08-23:** isolated live re-leverage (POST /positions/leverage, ledger IM delta, sealed 10×). ' +
       'Owner D3 ladder/funding compose pass-through (blank = refuse). TRADE_FUTURES_MAX_LEVERAGE empty = DIRECTION 10× (D26-P0-07), not refuse-unset.',
@@ -365,7 +349,6 @@ export const FEATURES = [
       'services/svc-trade/src/spot/options-listing.ts',
       'services/svc-trade/src/spot/risk.ts',
       'services/svc-trade/src/spot/options-mount-vs-tracker.ts',
-      'services/svc-trade/src/spot/options-mount-vs-tracker.test.ts',
       'services/svc-trade/src/spot/options-compose-wiring.ts',
       'services/svc-trade/src/spot/options-compose-wiring.test.ts',
       'services/svc-trade/src/spot/options-tracker-status-pin.test.ts',
@@ -382,7 +365,6 @@ export const FEATURES = [
     dependsOn: ['trade.spot', 'token.staking'],
     requires: [
       'services/svc-trade/src/otc/mount-vs-tracker.ts',
-      'services/svc-trade/src/otc/mount-vs-tracker.test.ts',
       'services/svc-trade/src/otc/otc-rfq-settle-donebar.test.ts',
       'services/svc-trade/src/otc/otc-mount.reachable.test.ts',
       'services/svc-trade/src/otc/otc-policy.ts',
@@ -404,11 +386,9 @@ export const FEATURES = [
     dependsOn: ['trade.spot'],
     requires: [
       'services/svc-trade/src/copy/mount-vs-tracker.ts',
-      'services/svc-trade/src/copy/mount-vs-tracker.test.ts',
       'services/svc-trade/src/copy/copy-policy.ts',
       'services/svc-trade/src/copy/copy-auto-mirror-place-done-bar.test.ts',
       'services/svc-trade/src/copy/copy-compose-wiring.ts',
-      'services/svc-trade/src/copy/copy-compose-wiring.test.ts',
       'services/svc-trade/src/copy/copy-tracker-status-pin.test.ts',
     ],
     note:
@@ -425,7 +405,6 @@ export const FEATURES = [
       'services/svc-trade/src/spot/forex-settlement.ts',
       'services/svc-trade/src/spot/forex-settlement-public-doors.test.ts',
       'services/svc-trade/src/spot/forex-mount-vs-tracker.ts',
-      'services/svc-trade/src/spot/forex-mount-vs-tracker.test.ts',
       'services/svc-trade/src/spot/forex-compose-wiring.ts',
       'services/svc-trade/src/spot/forex-compose-wiring.test.ts',
       'services/svc-trade/src/spot/forex-tracker-status-pin.test.ts',
@@ -499,7 +478,7 @@ export const FEATURES = [
       'packages/venue-contracts/src/latency.ts',
     ],
     note:
-      '**Done 2026-08-22:** MD/trade/account factories for binance/bybit/okx; live-network CI smoke; OMS wire + operator cred pass-through on svc-execution compose. ' +
+      '**Done 2026-08-22:** MD/trade/account factories for binance/bybit/okx; live-network smoke (by hand since 15 Nov 2026); OMS wire + operator cred pass-through on svc-execution compose. ' +
       'Honest gaps closed — refuse-closed without operator credentials; no invented mids.',
   }),
   f('connect.venue-vault', 'Venue Vault — per-user external API keys, HSM-backed, withdrawal refused (§27)', {
@@ -522,11 +501,8 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['venue.aggregation'],
     requires: [
-      'packages/venue-adapter/src/latency-mount-vs-tracker.ts',
-      'packages/venue-adapter/src/latency-mount-vs-tracker.test.ts',
       'packages/venue-adapter/src/fabric/latency.ts',
       'packages/venue-adapter/src/fabric/latency-policy.ts',
-      'packages/venue-adapter/src/sor-cost-refuse-pin.test.ts',
       'packages/venue-contracts/src/latency.ts',
     ],
     note:
@@ -589,9 +565,6 @@ export const FEATURES = [
       'packages/execution-arb/src/arbitrage.ts',
       'packages/execution-arb/src/arbitrage.test.ts',
       'packages/execution-arb/src/arb-classes.ts',
-      'packages/execution-arb/src/arb-classes.test.ts',
-      'packages/execution-arb/src/mount-vs-tracker.ts',
-      'packages/execution-arb/src/mount-vs-tracker.test.ts',
       'packages/execution-arb/src/arb-policy.ts',
     ],
     note:
@@ -607,7 +580,6 @@ export const FEATURES = [
     dependsOn: ['execution.sor', 'trade.mm-bot'],
     requires: [
       'packages/execution-mm/src/mount-vs-tracker.ts',
-      'packages/execution-mm/src/mount-vs-tracker.test.ts',
       'packages/execution-mm/src/market-making.ts',
       'packages/execution-mm/src/mm-policy.ts',
       'packages/execution-mm/src/mm-spread-skew-bands.ts',
@@ -643,7 +615,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot', 'infra.ui-tokens', 'ws.depth'],
-    requires: ['apps/customer/src/screens/trade/desk/OrderBook.tsx', 'apps/customer/src/screens/trade/desk/book-math.ts'],
+    requires: ['apps/customer/src/features/trade/screen/desk/OrderBook.tsx', 'apps/customer/src/features/trade/screen/desk/book-math.ts'],
     note:
       '**Done 2026-08-22:** depth feed wired in the customer desk. Evidence here covers depth only. ' +
       'Residuals: brand drain / depth number refuse / snapshot provenance (Nitro craft L11).',
@@ -670,14 +642,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['matching.engine', 'ws.depth'],
-    requires: [
-      'services/svc-ws/src/gateway-mount-vs-tracker.ts',
-      'services/svc-ws/src/gateway-mount-vs-tracker.test.ts',
-      'services/svc-ws/src/gateway-policy.ts',
-      'services/svc-ws/src/empty-book-honesty.test.ts',
-      'services/svc-ws/src/empty-orders-honesty.test.ts',
-      'packages/market-data',
-    ],
+    requires: ['services/svc-ws/src/gateway-policy.ts', 'packages/market-data'],
     note:
       '**D26-P4-06 Done 2026-08-21:** depth/trade/private fan-out (`gateway-mount-vs-tracker.ts`); empty book stays empty. ' +
       'Matching-down → depth.engine_unavailable; never invent quiet market or positions blotter. ' +
@@ -708,7 +673,6 @@ export const FEATURES = [
     dependsOn: ['ledger.double-entry'],
     requires: [
       'services/svc-pay/src/gateway-mount-vs-tracker.ts',
-      'services/svc-pay/src/gateway-mount-vs-tracker.test.ts',
       'services/svc-pay/src/gateway-tracker-status-pin.test.ts',
       'services/svc-pay/src/checkout-page.ts',
       'services/svc-pay/src/router.mount.test.ts',
@@ -856,7 +820,6 @@ export const FEATURES = [
       'services/svc-pay/src/plugins/plugins-policy.ts',
       'services/svc-pay/src/plugins/plugins-done-bar.test.ts',
       'services/svc-pay/src/plugins/cms-adapters.ts',
-      'services/svc-pay/src/plugins/cms-adapters.test.ts',
       'plugins/woocommerce-intafaced-pay/intafaced-pay.php',
     ],
     note:
@@ -987,16 +950,12 @@ export const FEATURES = [
     status: 'done',
     owner: 'shehzad002',
     dependsOn: ['protocol.smart-accounts'],
-    requires: [
-      'services/svc-protocol/src/amm/mount-vs-tracker.ts',
-      'services/svc-protocol/src/amm/mount-vs-tracker.test.ts',
-      'services/svc-protocol/src/amm/mint-swap-onchain.test.ts',
-      'services/svc-protocol/contracts/amm',
-    ],
+    requires: ['services/svc-protocol/src/amm/mint-swap-onchain.test.ts', 'services/svc-protocol/contracts/amm'],
     note:
       '**D26-P1-A2 Done 2026-08-21:** constant-product pools mounted (`mount-vs-tracker.ts`); mint/swap on-chain proven. ' +
       'quoteExactIn + quoteFromPool + buildCreatePool + buildSwapExactIn on router. ' +
-      'Class X residual: external contract audit; live chain RPC Nitro.',
+      'Class X residual: external contract audit; live chain RPC Nitro. ' +
+      '2026-11-19: quoteExactIn, buildCreatePool, buildMintLiquidity, buildApprove and poolReserves were deleted, nothing called them (project-state#3292).',
   }),
   f('protocol.lending', 'On-chain lending markets, keeper liquidations', {
     module: 'protocol',
@@ -1150,7 +1109,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['ledger.double-entry'],
-    requires: ['services/svc-bank'],
+    requires: ['crates/svc-bank'],
     note: 'svc-bank on main; self-mounts /trpc with an edge-verified principal; UX product may expand',
   }),
   f('bank.loans', 'Collateralised loans, LTV, margin calls, liquidation', {
@@ -1158,7 +1117,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['bank.accounts', 'trade.spot'],
-    requires: ['services/svc-bank', 'packages/ledger-client/src/recipes/loans.ts'],
+    requires: ['crates/svc-bank/src/loans/service.rs', 'packages/ledger-client/src/recipes/loans.ts'],
     note: 'DONE on main #202 (2026-07-30). Collateral is purposed per loan (assertPurposedLocks covers collateral) so two loans in one asset cannot unsecure each other. Principal draws from loanReserve (module account, hard non-negative — underfunded reserve fails to lend rather than printing). No stored outstanding column — debt event-sourced. Liquidation ladder + accrual with per-(loan,day) idempotency. Value only via ledger-client recipes; amounts decimal strings / scaled bigint, never money-as-number for principal. Residual product: bank.earn / bank.cards / live go-live policy still separate.',
   }),
   f('bank.earn', 'Flexible + fixed yield pools', {
@@ -1166,7 +1125,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['bank.accounts', 'token.staking'],
-    requires: ['services/svc-bank/src/earn/earn-service.ts', 'packages/ledger-client/src/recipes/bank.ts'],
+    requires: ['crates/svc-bank/src/earn/service.rs', 'packages/ledger-client/src/recipes/bank.ts'],
     note:
       '**Reclaimed 2026-08-04** from Shehzad M6 — Nitro agents thin ledger-true. Class M. ' +
       'DONE 2026-08-04 against the bar in docs/adr/2026-08-04-bank-vertical-law.md (Accepted; correction 1 there says this row was stale, ' +
@@ -1188,11 +1147,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['bank.accounts'],
-    requires: [
-      'services/svc-bank/src/cards/card-service.ts',
-      'services/svc-bank/src/cards/issuer.ts',
-      'services/svc-bank/src/cards/cards-auth-product.test.ts',
-    ],
+    requires: ['crates/svc-bank/src/cards/core.rs', 'crates/svc-bank/src/cards/issuer.rs', 'crates/svc-bank/tests/cards_core_db.rs'],
     note:
       '**D26-P1-B2 public-door proof 2026-08-12 (#1765):** `cards-auth-product.test.ts` — auth path via mounted router + ledger half reachable; live-issuer latency stays socket.live-issuer. ' +
       '**SPLIT 2026-08-06** per docs/adr/2026-08-04-bank-vertical-law.md correction 3. This row is the LEDGER HALF, which is what the ' +
@@ -1223,10 +1178,10 @@ export const FEATURES = [
     status: 'done',
     dependsOn: ['bank.cards', 'protocol.smart-accounts'],
     requires: [
-      'services/svc-bank/src/cards/conversion.ts',
-      'services/svc-bank/src/cards/card-service.ts',
-      'services/svc-bank/src/cards/sovereign-card-product.test.ts',
-      'services/svc-bank/drizzle/0007_card_jit_conversion.sql',
+      'crates/svc-bank/src/cards/moves/conversion.rs',
+      'crates/svc-bank/src/cards/moves/decide.rs',
+      'crates/svc-bank/tests/card_ops_ledger_db.rs',
+      'crates/svc-bank/migrations/0007_card_jit_conversion.sql',
     ],
     note:
       '**Custodial half DONE #1174** (2026-08-09) · **D26-P1-B3 refuse-invent seal** (mounted-router product suite): ' +
@@ -1241,10 +1196,10 @@ export const FEATURES = [
     status: 'done',
     dependsOn: ['pay.rails'],
     requires: [
-      'services/svc-bank/src/ramps/ramp-service.ts',
-      'services/svc-bank/src/ramps/rails.ts',
-      'services/svc-bank/src/ramps/pay-fiat-adapter.ts',
-      'services/svc-bank/src/ramps/ramps-fiat-product.test.ts',
+      'crates/svc-bank/src/ramps/onramp/service.rs',
+      'crates/svc-bank/src/ramps/onramp/rails.rs',
+      'crates/svc-bank/src/ramps/offramp.rs',
+      'crates/svc-bank/tests/ramps_onramp_db.rs',
     ],
     note:
       '**D26-P1-B4 COMPLETE #1773** — Fiat on/off via PayFiatRampPort (svc-pay RailAdapter plane) on public doors ' +
@@ -1260,7 +1215,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['identity.accounts'],
-    requires: ['services/svc-agents'],
+    requires: ['crates/svc-agents'],
     note:
       'Reference mount — the /trpc + createEdgeContext recipe every other service copies. ' +
       '**D26-P1-A6 sealed:** metering-off audit-only forever (`metering/product-law.ts` + seal suite); no silent feeCharge when AGENTS_METERING_ENABLED=false.',
@@ -1273,10 +1228,10 @@ export const FEATURES = [
     dependsOn: ['agents.gateway'],
     // Path-narrowed 2026-08-15: was whole svc-agents; fence matches navigator dir like bank.auto-invest.
     requires: [
-      'services/svc-agents/src/navigator/mount-vs-tracker.ts',
-      'services/svc-agents/src/navigator/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/navigator/trade-data-http-port.ts',
-      'services/svc-agents/src/navigator/identity-session-http-port.ts',
+      'crates/svc-agents/src/navigator/mod.rs',
+      'crates/svc-agents/src/navigator/run.rs',
+      'crates/svc-agents/src/navigator/ports.rs',
+      'crates/svc-agents/tests/navigator_research_pg.rs',
     ],
     note:
       '**D26-P1-A1 Done 2026-08-21:** tool-calling inside guardrails; dark refuse bills zero (`mount-vs-tracker.ts`). ' +
@@ -1290,12 +1245,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'ops.support'],
-    requires: [
-      'services/svc-agents/src/support-agent/mount-vs-tracker.ts',
-      'services/svc-agents/src/support-agent/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/support-agent/d26-p1-a2-done-bar.test.ts',
-      'services/svc-agents/src/support-agent/desk-port.ts',
-    ],
+    requires: ['crates/svc-agents/src/factories/support.rs', 'crates/svc-agents/tests/factories_support_pg.rs'],
     note:
       '**D26-P1-A2 Done 2026-08-21:** KB + account-state grounded; AbortSignal stoppable; no invent balance (`mount-vs-tracker.ts`, #1735). ' +
       'Assist surface only — desk mountain is `ops.support` (D26-P1-O3 split). HTTP desk port when SUPPORT_URL set. ' +
@@ -1307,12 +1257,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'trade.spot'],
-    requires: [
-      'services/svc-agents/src/scanner/mount-vs-tracker.ts',
-      'services/svc-agents/src/scanner/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/scanner/spot-tickers-port.ts',
-      'services/svc-agents/src/scanner/trade-tickers-http-port.ts',
-    ],
+    requires: ['crates/svc-agents/src/factories/scanner.rs', 'crates/svc-agents/tests/factories_scanner_pg.rs'],
     note:
       '**D26-P1-A3 Done 2026-08-21:** P0-11 production allow-list empty → refuse all ranks (`adr/2026-08-12-scanner-signal-inputs-law.md`, Accepted 2026-08-15); fixture recipe test-only. ' +
       'SpotTickersPort + TRADE_URL HTTP door (#2574/#2577); live session refuses `no_live_tickers` when unset/empty — never invent quotes. ' +
@@ -1324,12 +1269,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'pay.routing'],
-    requires: [
-      'services/svc-agents/src/merchant/mount-vs-tracker.ts',
-      'services/svc-agents/src/merchant/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/merchant/pay-metrics-port.ts',
-      'services/svc-agents/src/merchant/pay-metrics-http-port.ts',
-    ],
+    requires: ['crates/svc-agents/src/factories/merchant.rs', 'crates/svc-agents/tests/factories_merchant_pg.rs'],
     note:
       '**D26-P1-A4 Done 2026-08-21:** missing/dark/stale pay metrics named refuse; never invent numeric rate (`mount-vs-tracker.ts`). ' +
       'PayMetricsPort + PAY_URL HTTP door; svc-pay merchant_watch_metrics store/project/refresh (#2607/#2614). ' +
@@ -1341,12 +1281,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'trade.copy'],
-    requires: [
-      'services/svc-agents/src/copy-intel/mount-vs-tracker.ts',
-      'services/svc-agents/src/copy-intel/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/copy-intel/copy-leader-fixtures-http-port.ts',
-      'services/svc-agents/src/copy-intel/returns-board-refuse.ts',
-    ],
+    requires: ['crates/svc-agents/src/factories/copy_intel.rs', 'crates/svc-agents/tests/factories_copy_intel_pg.rs'],
     note:
       '**D26-P1-A5 Done 2026-08-21:** audited leader stats + directory presentation; returns-ranked boards refused (`mount-vs-tracker.ts`, #1708). ' +
       'CopyLeaderFixturesPort + TRADE_URL HTTP door; live session refuses `no_live_leaders` when plane sealed. ' +
@@ -1359,10 +1294,10 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['identity.rank'],
     requires: [
-      'services/svc-academy/src/lobbies/mount-vs-tracker.ts',
-      'services/svc-academy/src/lobbies/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/access/room-access.ts',
-      'services/svc-academy/src/stream/provider.ts',
+      'crates/svc-academy/src/lobbies/mod.rs',
+      'crates/svc-academy/src/lobbies/seat.rs',
+      'crates/svc-academy/src/lobbies/stream.rs',
+      'crates/svc-academy/tests/lobbies_units.rs',
     ],
     note:
       'DONE: decideSeat capacity tiers (free/staked/invite); host bypass; NullStreamProvider refuses SFU creds. ' +
@@ -1374,7 +1309,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['academy.lobbies'],
-    requires: ['services/svc-academy/src/spatial/canvas.ts'],
+    requires: ['crates/svc-academy/src/lobbies/scene.rs'],
     note:
       'Done 2026-08-23: navigable shell is Canvas.vue on /academy (hub sessionIdFromHub, host click updateScene, empty session empty). ' +
       'sceneIsNavigableProductShell true. VR client residual (`socket.vr-client`) — do not invent VR.',
@@ -1386,10 +1321,9 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     requires: [
-      'services/svc-academy/src/curriculum/mount-vs-tracker.ts',
-      'services/svc-academy/src/curriculum/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/curriculum/import-pipeline.ts',
-      'services/svc-academy/src/curriculum/import-pipeline.test.ts',
+      'crates/svc-academy/src/curriculum/spine.rs',
+      'crates/svc-academy/src/curriculum/substance.rs',
+      'crates/svc-academy/tests/curriculum_spine.rs',
     ],
     note:
       '**D26-P1-C5 Done-bar sealed 2026-08-12 (#1738):** import substance bar (not char-count theater); ' +
@@ -1402,12 +1336,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['academy.curriculum', 'identity.rank'],
-    requires: [
-      'services/svc-academy/src/certs/mount-vs-tracker.ts',
-      'services/svc-academy/src/certs/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/certs/perk-plane.ts',
-      'services/svc-academy/src/certs/grant-ledger.test.ts',
-    ],
+    requires: ['crates/svc-academy/src/certs/perks.rs', 'crates/svc-academy/src/certs/xp.rs', 'crates/svc-academy/tests/certs_rules.rs'],
     note:
       '**D26-P1-C1 Done 2026-08-21:** cert→XP→identity perks or refuse invent (`mount-vs-tracker.ts`). ' +
       'grantCert + certPerkPlane + certPerkIntent refuse-closed. ' +
@@ -1420,10 +1349,9 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     requires: [
-      'services/svc-academy/src/ambassadors/mount-vs-tracker.ts',
-      'services/svc-academy/src/ambassadors/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/ambassadors/ifc-pay-rate-law.ts',
-      'services/svc-academy/src/ambassadors/ifc-pay.ts',
+      'crates/svc-academy/src/programme/ambassadors/rate_law.rs',
+      'crates/svc-academy/src/programme/ambassadors/ifc_pay.rs',
+      'crates/svc-academy/tests/programme_ambassadors.rs',
     ],
     note:
       '**D26-P1-C2 Done-bar sealed 2026-08-12 (#1725):** IFC pay under owner rate law — refuse invent rates. ' +
@@ -1436,11 +1364,10 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     status: 'done',
     requires: [
-      'services/svc-academy/src/tournaments/mount-vs-tracker.ts',
-      'services/svc-academy/src/tournaments/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/tournaments/tournament-policy.ts',
-      'services/svc-academy/src/tournaments/prize-refuse.test.ts',
-      'services/svc-academy/src/tournaments/season-lifecycle.test.ts',
+      'crates/svc-academy/src/programme/tournaments/policy.rs',
+      'crates/svc-academy/src/programme/tournaments/prize.rs',
+      'crates/svc-academy/src/programme/tournaments/lifecycle.rs',
+      'crates/svc-academy/tests/programme_tournaments_wire.rs',
     ],
     note:
       '**D26-P1-C3 Done 2026-08-21:** Stage-1 ladder + season lifecycle (`mount-vs-tracker.ts`); prize pools refuse `academy.prize_pool_unset`. ' +
@@ -1454,10 +1381,10 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot'],
     requires: [
-      'services/svc-academy/src/paper/mount-vs-tracker.ts',
-      'services/svc-academy/src/paper/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/paper/workbook-loop.ts',
-      'services/svc-academy/src/paper/ops-gate.ts',
+      'crates/svc-academy/src/programme/paper/workbook.rs',
+      'crates/svc-academy/src/programme/paper/ops.rs',
+      'crates/svc-academy/src/programme/paper/ban.rs',
+      'crates/svc-academy/tests/programme_paper.rs',
       'services/svc-trade/drizzle/0006_paper_markets.sql',
     ],
     note:
@@ -1471,16 +1398,12 @@ export const FEATURES = [
     plane: 'B',
     status: 'done',
     dependsOn: [],
-    requires: [
-      'services/svc-protocol/src/launch/mount-vs-tracker.ts',
-      'services/svc-protocol/src/launch/mount-vs-tracker.test.ts',
-      'services/svc-protocol/src/launch/token-factory-onchain.test.ts',
-      'services/svc-protocol/contracts/launch',
-    ],
+    requires: ['services/svc-protocol/src/launch/token-factory-onchain.test.ts', 'services/svc-protocol/contracts/launch'],
     note:
       '**D26-P1-L1 Done 2026-08-21:** token factory mounted (`mount-vs-tracker.ts`); CREATE2 launch proven on chain. ' +
       'status + predictTokenAddress + buildTokenDeployment + tokenInfo; unsigned calldata only. ' +
-      'Class X residual: template not audited; live factory Nitro RPC.',
+      'Class X residual: template not audited; live factory Nitro RPC. ' +
+      '2026-11-19: the four launch calls were deleted, nothing called them (project-state#3292); the contract and its on-chain proof remain.',
   }),
   f('launch.meme-factory', 'One-click meme launch + instant market + LP', {
     owner: 'shehzad002',
@@ -1633,7 +1556,7 @@ export const FEATURES = [
       'serialise every claim behind svc-token latency. That suite is DB-backed and skips without Postgres. ' +
       'RELEASE: vet() releases every open slot in the SAME transaction as any transition out of `approved` (suspended AND ' +
       'rejected) — split across two transactions, a crash leaves a suspended vendor holding every slot. NO unstake subscriber ' +
-      'and none wanted: no accepted bus subject exists, event-wiring reds on an orphan, and polling would be a second source of ' +
+      'and none wanted: no accepted bus subject exists, an orphan subject would be dark, and polling would be a second source of ' +
       'truth. Instead `slots` reports usable = min(held, capacity) and 0 for anyone not approved, so an unstaked vendor reads ' +
       'usable:0 instantly — that is how DoD clause 5 holds with no event. NO suspension POLICY was added: releasing on a ' +
       'transition an operator recorded is not deciding it. ' +
@@ -1670,11 +1593,7 @@ export const FEATURES = [
     module: 'mining-pool',
     phase: '5',
     dependsOn: ['token.emissions'],
-    requires: [
-      'services/svc-mining-pool/src/server.ts',
-      'services/svc-mining-pool/src/submit-share.test.ts',
-      'services/svc-edge/src/routes.ts',
-    ],
+    requires: ['services/svc-mining-pool/src/server.ts', 'services/svc-edge/src/routes.ts'],
   }),
   f('ops.custody', 'Custody operations — cold/warm/hot wallet tiers, multi-sig approval workflow', {
     module: 'core-ops',
@@ -1695,8 +1614,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['identity.accounts'],
     requires: [
-      'services/svc-support/src/mount-vs-tracker.ts',
-      'services/svc-support/src/mount-vs-tracker.test.ts',
       'services/svc-support/src/ticket-kb-loop.process.test.ts',
       'services/svc-support/src/http-app.ts',
       'docker-compose.apps.yml',
@@ -1714,8 +1631,6 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['ledger.double-entry'],
     requires: [
-      'services/svc-identity/src/affiliates/mount-vs-tracker.ts',
-      'services/svc-identity/src/affiliates/mount-vs-tracker.test.ts',
       'services/svc-identity/src/affiliates/accrual-tree-authority.ts',
       'services/svc-identity/src/affiliates/payout-engine.ts',
       'services/svc-identity/src/affiliates/producer-accrue.ts',
@@ -1756,7 +1671,6 @@ export const FEATURES = [
     dependsOn: ['infra.ui-tokens'],
     requires: [
       'apps/admin/src/lib/admin-mount-vs-tracker.ts',
-      'apps/admin/src/lib/admin-mount-vs-tracker.test.ts',
       'apps/admin/src/lib/admin-tracker-status-pin.test.ts',
       'apps/admin/src/lib/admin-compose-wiring.ts',
       'apps/admin/src/lib/operator-tools-catalog.ts',
@@ -1772,12 +1686,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['infra.events'],
-    requires: [
-      'services/svc-notify/src/mount-vs-tracker.ts',
-      'services/svc-notify/src/mount-vs-tracker.test.ts',
-      'services/svc-notify/src/channels/mountain-vs-sockets.ts',
-      'services/svc-notify/src/router.ts',
-    ],
+    requires: ['services/svc-notify/src/channels/mountain-vs-sockets.ts', 'services/svc-notify/src/router.ts'],
     note:
       '**D26-P1-O5 Done 2026-08-21:** fan-out mountain backend complete — in-app inbox + delivery rows (`mount-vs-tracker.ts`, `mountain-vs-sockets.ts`). ' +
       'Out-of-app email/push/SMS are §13 credential sockets; adapters refuse when unset — never invent providers. ' +
@@ -1848,10 +1757,9 @@ export const FEATURES = [
     owner: 'nitro-bank-roundup',
     dependsOn: ['bank.accounts', 'bank.cards', 'bank.earn', 'trade.convert', 'protocol.smart-accounts'],
     requires: [
-      'services/svc-bank/src/auto-invest/mount-vs-tracker.ts',
-      'services/svc-bank/src/auto-invest/mount-vs-tracker.test.ts',
-      'services/svc-bank/src/auto-invest/auto-invest-policy.ts',
-      'services/svc-bank/src/auto-invest/auto-invest.reachable.test.ts',
+      'crates/svc-bank/src/automations/auto_invest/service.rs',
+      'crates/svc-bank/src/automations/auto_invest/convert.rs',
+      'crates/svc-bank/tests/automations_auto_invest_db.rs',
     ],
     note:
       '**D26-P1-B4 Done 2026-08-21:** threshold sweep + card round-up mounted (`mount-vs-tracker.ts`). ' +
@@ -1865,8 +1773,8 @@ export const FEATURES = [
     status: 'done',
     // Path-narrowed 2026-08-12 (D26-P1-B4): was `services/svc-bank` (same over-fence as auto-invest).
     requires: [
-      'services/svc-bank/src/business/business-service.ts',
-      'services/svc-bank/src/business/business.test.ts',
+      'crates/svc-bank/src/business/service.rs',
+      'crates/svc-bank/tests/business_dual_control_db.rs',
       'packages/ledger-client/src/recipes/bank.ts',
     ],
     dependsOn: ['bank.accounts', 'bank.cards', 'pay.gateway'],
@@ -1884,7 +1792,7 @@ export const FEATURES = [
     plane: 'B',
     status: 'done',
     dependsOn: ['ledger.double-entry', 'connect.data-lake', 'indexer.readmodels'],
-    requires: ['services/svc-tax'],
+    requires: ['crates/svc-tax'],
     note:
       '**Done 2026-08-23:** svc-tax + /portfolio tax card. Caller selects FIFO|LIFO|HIFO. Blank owner TAX_JURISDICTION_MAP_JSON → tax.jurisdiction_unmapped (never a silent country). Empty books → empty pack, not $0 PnL. ' +
       'Residuals: counsel jurisdiction map (owner JSON); data-lake and indexer.readmodels blocked reads named absent on the pack (tax.data_lake_unavailable / tax.indexer_unavailable) — not invented, not CSV re-import.',
@@ -1899,7 +1807,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-studio-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-studio-mount-vs-tracker.test.ts',
       'packages/quant-honesty/src/quant-studio-tracker-status-pin.test.ts',
       'services/svc-quant/src/studio/save.ts',
       'services/svc-quant/src/studio/store.ts',
@@ -1919,7 +1826,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-backtest-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-backtest-mount-vs-tracker.test.ts',
       'packages/quant-honesty/src/quant-backtest-tracker-status-pin.test.ts',
       'services/svc-quant/src/backtest/run.ts',
     ],
@@ -1960,11 +1866,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'ops.portfolio'],
-    requires: [
-      'services/svc-agents/src/portfolio-agent/mount-vs-tracker.ts',
-      'services/svc-agents/src/portfolio-agent/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/portfolio-agent/plan.test.ts',
-    ],
+    requires: ['crates/svc-agents/src/advisors/portfolio.rs', 'crates/svc-agents/tests/advisors_pg.rs'],
     note:
       '**D26-P1-PF1 Done 2026-08-21:** plan-only rebalance mounted (`mount-vs-tracker.ts`); dark port refuses. ' +
       'Never places orders in this slice. Kill-switch + audit on plan path. ' +
@@ -1977,12 +1879,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'launch.trust-layer'],
-    requires: [
-      'services/svc-agents/src/launch/mount-vs-tracker.ts',
-      'services/svc-agents/src/launch/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/launch/pre-listing-assess.ts',
-      'services/svc-agents/src/launch/launch-route.test.ts',
-    ],
+    requires: ['crates/svc-agents/src/advisors/drafts.rs', 'crates/svc-agents/tests/advisors_pg.rs'],
     note:
       'DONE 2026-08-21 D26-P1-LA1: `launch.assess` — pattern flags from DeployerReputation counts only; `history_absent` refused (no clean badge). ' +
       'Class X residual: live chain reputation port wiring; block-vs-annotate listing policy (owner).',
@@ -1994,12 +1891,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'ops.compliance'],
-    requires: [
-      'services/svc-agents/src/risk-compliance/mount-vs-tracker.ts',
-      'services/svc-agents/src/risk-compliance/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/risk-compliance/screening-draft.ts',
-      'services/svc-agents/src/risk-compliance/draft-route.test.ts',
-    ],
+    requires: ['crates/svc-agents/src/advisors/drafts.rs', 'crates/svc-agents/tests/advisors_pg.rs'],
     note:
       'DONE 2026-08-21 D26-P1-RC1: `riskCompliance.draftScreening` — screening-support drafts only; refuses empty/unset list and `asDecision`. ' +
       'Never writes identity.kyc-review `reviewed_by`. Class X residual: sanctions list content (counsel); geo/VPN case UI.',
@@ -2012,10 +1904,9 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'academy.curriculum'],
     requires: [
-      'services/svc-agents/src/coach/mount-vs-tracker.ts',
-      'services/svc-agents/src/coach/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/coach/grounded-session.ts',
-      'services/svc-agents/src/coach/coach-route.test.ts',
+      'crates/svc-agents/src/advisors/coach_run.rs',
+      'crates/svc-agents/src/advisors/grounding.rs',
+      'crates/svc-agents/tests/advisors_pg.rs',
     ],
     note:
       'DONE 2026-08-15 S2S spine citations (GET ACADEMY_URL/internal/curriculum, fail-closed empty). ' +
@@ -2029,12 +1920,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['agents.gateway', 'ops.analytics'],
-    requires: [
-      'services/svc-agents/src/growth/mount-vs-tracker.ts',
-      'services/svc-agents/src/growth/mount-vs-tracker.test.ts',
-      'services/svc-agents/src/growth/campaign-proposal.ts',
-      'services/svc-agents/src/growth/growth-route.test.ts',
-    ],
+    requires: ['crates/svc-agents/src/advisors/drafts.rs', 'crates/svc-agents/tests/advisors_pg.rs'],
     note:
       '**D26-P1-G1 Done 2026-08-21:** campaign proposals mounted (`mount-vs-tracker.ts`); never publishes. ' +
       'Dark warehouse + returns-ranked copy + budget invent refused. ' +
@@ -2047,11 +1933,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['academy.curriculum'],
-    requires: [
-      'services/svc-academy/src/video/mount-vs-tracker.ts',
-      'services/svc-academy/src/video/mount-vs-tracker.test.ts',
-      'services/svc-academy/src/video/library.ts',
-    ],
+    requires: ['crates/svc-academy/src/authoring/video.rs', 'crates/svc-academy/tests/authoring_video.rs'],
     note:
       '**Done 2026-08-23:** stored VOD mounted (`videos` + `videoPlayback`); MinIO compose default off. ' +
       'Unconfigured → `academy.video_storage_unconfigured`. Signed expiring GET + tier/stake gate. ' +
@@ -2065,12 +1947,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'ZenYoda3',
     dependsOn: ['ledger.double-entry', 'indexer.readmodels'],
-    requires: [
-      'packages/portfolio-view/src/mount-vs-tracker.ts',
-      'packages/portfolio-view/src/mount-vs-tracker.test.ts',
-      'packages/portfolio-view/src/portfolio-view.ts',
-      'services/svc-ledger/src/router.ts',
-    ],
+    requires: ['packages/portfolio-view/src/portfolio-view.ts', 'crates/svc-ledger/src/balances.rs'],
     note:
       '**D26-P1-P2 Done 2026-08-21:** Stage-1 custodial ledger view mounted (`mount-vs-tracker.ts`). ' +
       'Indexer half named absent (`indexer.portfolio_positions_unwired`) — never zero chain balance. ' +
@@ -2108,12 +1985,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['ops.support'],
-    requires: [
-      'services/svc-support/src/kb-workflow-mount-vs-tracker.ts',
-      'services/svc-support/src/kb-workflow-mount-vs-tracker.test.ts',
-      'services/svc-support/src/kb-catalog.ts',
-      'services/svc-support/src/kb-catalog.test.ts',
-    ],
+    requires: ['services/svc-support/src/kb-catalog.ts', 'services/svc-support/src/kb-catalog.test.ts'],
     note:
       '**D26-P1-O4 Done 2026-08-21:** versioned i18n-keyed KB catalog (`kb-workflow-mount-vs-tracker.ts`); list/search/get doors. ' +
       'Published-only public wire; never invent SLA timings or vendor names in keys. ' +
@@ -2172,7 +2044,7 @@ export const FEATURES = [
     plane: 'P',
     status: 'done',
     dependsOn: ['infra.gates'],
-    requires: ['services/svc-dex'],
+    requires: ['crates/svc-dex'],
     note: "PROVEN END TO END 2026-08-03, and this is the part of svc-dex that is genuinely finished. packages/config/src/modules.ts declares `dex: { planes: ['protocol'], custodial: false }`, and `checkAccess` short-circuits exactly that shape to `allowed.permissionless` BEFORE any tier is read — with region screening still ahead of the short-circuit, which is the ordering §24 Lane A requires (sovereign does not mean unscreened). Enforced three ways, not asserted once: (1) `custody-scan` includes svc-dex in its Protocol Plane list and fails the build on any ledger write import — run clean at 97 files across 3 services; (2) env.ts withholds both DATABASE_URL and INTERNAL_SERVICE_SECRET, so a bug here could not reach `ledger.post` even if an import slipped past the scanner; (3) `/ready` states `{custodial: false, plane: 'protocol'}` and the `health` procedure's output schema types `custodial` as `z.literal(false)`, so a deployment that contradicted the posture could not typecheck. Live probe: `/health` 200, `/ready` 200 `{ready:true,custodial:false,plane:'protocol'}`, `health` procedure `{ok:true,service:'svc-dex',custodial:false}`. §0.6 holds — svc-dex moves no value and has no code path that could. 5 dedicated tests in permissionless.test.ts.",
   }),
   f('dex.route-preview', 'Best-execution routing arithmetic over caller-supplied quotes', {
@@ -2180,7 +2052,7 @@ export const FEATURES = [
     phase: '5',
     plane: 'P',
     status: 'done',
-    requires: ['services/svc-dex/src/router-quote.ts'],
+    requires: ['crates/svc-dex/src/route.rs'],
     note: 'Mounted, tested and probed live 2026-08-03. `routePreview` sweeps a set of venue quotes by effective price and returns the split. It is explicitly NOT a price and the router says so in its own header — it was called `quote` once, which is precisely how a caller ends up rendering invented numbers in good faith, so it was renamed rather than deleted because the arithmetic is genuinely useful for a routing explainer. Live probe with two venues (a: 3 @ 90000 @ 10bps, b: 4 @ 124000 @ 30bps, want 5) returned 200 and correctly took 3 from the cheaper venue and 2 from the dearer, effective prices 30030.03003003003003003 and 31093.279839518555667001, all decimal strings. Money law holds on the wire: a JSON-number `qty` is refused with HTTP 400 by the zod schema, and every amount is parsed to scaled bigint via parseAmount before any arithmetic. 16 tests in router-quote.test.ts plus 16 mount tests that would fail if it stopped being reachable.',
   }),
   f('dex.quote-router', 'Live cross-venue quote — real prices or a typed refusal', {
@@ -2190,7 +2062,7 @@ export const FEATURES = [
     plane: 'P',
     status: 'done',
     dependsOn: ['indexer.readmodels'],
-    requires: ['services/svc-dex/src/router.mount.test.ts', 'services/svc-dex/src/quote/quote-service.test.ts'],
+    requires: ['crates/svc-dex/tests/wire_replay.rs', 'crates/svc-dex/src/quote/service.rs'],
     note:
       '**D26-P1-D2 Done 2026-08-21:** cross-venue quote mounted (`quote-router-mount-vs-tracker.ts`); refuses when no venue. ' +
       'Never invent mid; degraded/singleVenue disclosed on wire. ' +
@@ -2212,14 +2084,8 @@ export const FEATURES = [
     status: 'done',
     owner: 'shehzad002',
     dependsOn: ['dex.quote-router'],
-    requires: [
-      'services/svc-dex/src/quote/clob-costs.ts',
-      'services/svc-dex/src/quote/dex-fee-compose-wiring.ts',
-      'services/svc-dex/src/quote/dex-fee-compose-wiring.test.ts',
-      'services/svc-dex/src/quote/dex-fee-mount-vs-tracker.ts',
-      'services/svc-dex/src/quote/dex-fee-mount-vs-tracker.test.ts',
-      'services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts',
-    ],
+    // `clob_costs` (env.rs) refuses a one-sided fee pair; tests/boot.rs pins the compose pass-through.
+    requires: ['crates/svc-dex/src/env.rs', 'crates/svc-dex/tests/boot.rs'],
     note:
       '**Done 2026-08-22:** S-I3 paired DEX_CLOB_FEE_BPS + DEX_CLOB_SETTLEMENT_COST compose pass-through; refuse when one-sided. ' +
       'Residuals: internal-book fee not sourced from svc-trade; CLOB quote path projection not eth_call.',
@@ -2352,7 +2218,7 @@ export const FEATURES = [
     dependsOn: ['bank.cards'],
     note:
       '§13 — a card-scheme sponsor and an issuing BIN are a commercial relationship, not code: no amount of engineering time produces a ' +
-      'licence or a contract. The seam exists and is named — the `CardIssuerAdapter` port in services/svc-bank/src/cards/issuer.ts, whose ' +
+      'licence or a contract. The seam exists and is named — the `CardIssuerAdapter` port in crates/svc-bank/src/cards/issuer.rs, whose ' +
       'default `noCardIssuer` REFUSES with bank.no_card_issuer rather than falling back to the simulator, because a deployment somebody ' +
       'believes is live must not approve authorisations against a counterparty that does not exist. The ledger half of bank.cards is DONE ' +
       'behind this port (#770); what a live implementation adds is transport, credentials, signature verification and a latency budget — ' +
@@ -2466,11 +2332,7 @@ export const FEATURES = [
     phase: '5',
     status: 'done',
     dependsOn: ['academy.lobbies'],
-    requires: [
-      'docker-compose.apps.yml',
-      'services/svc-academy/src/stream/provider.ts',
-      'services/svc-academy/src/stream/livekit-compose-pin.test.ts',
-    ],
+    requires: ['docker-compose.apps.yml', 'crates/svc-academy/src/lobbies/stream.rs', 'crates/svc-academy/tests/boot.rs'],
     note: 'Done 2026-08-23: docker-compose.apps.yml provides livekit/livekit-server:v1.9.0 on the internal compose network, while StreamProvider remains refuse-closed when LIVEKIT_URL or provider configuration is blank. The compose pin and NullStreamProvider tests preserve the unavailable state honestly until operator credentials are supplied.',
   }),
   // Found 2026-08-03 while separating the screening authority from the
@@ -2667,17 +2529,3 @@ export const FEATURES = [
     note: 'S-A13 2026-08-08: zod schema + example artefact. Real chain rows + explorer verified:true wait on Nitro RPC funding.',
   }),
 ];
-
-export const PHASE_ORDER = ['0', '1', '2', '3', '3P', '4', '4P', '5', '5P'];
-
-export const PHASE_NAMES = {
-  0: 'Foundations',
-  1: 'THE CORE',
-  2: 'Trade',
-  3: 'Pay + P2P',
-  '3P': 'Protocol P0',
-  4: 'Blueprint',
-  '4P': 'INTACHAIN',
-  5: 'Surfaces',
-  '5P': 'Protocol P2–P3',
-};

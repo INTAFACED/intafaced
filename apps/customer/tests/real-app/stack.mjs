@@ -1,9 +1,20 @@
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { answerAfterNavigation } from './navigation.mjs';
+import { execFile, execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCAL_TEST_DEVICE_KEY, localStackState, localTestDeviceState } from '../../../../tooling/scripts/local-test-facts.mjs';
+import {
+  JOURNEY_TMP,
+  LOCAL_TEST_DEVICE_KEY,
+  localStackState,
+  localTestDeviceState,
+  stackUrl,
+} from '../../../../tooling/scripts/local-test-facts.mjs';
+export { HOOK_PORTS, STACK_PORTS, stackUrl } from '../../../../tooling/scripts/local-test-facts.mjs';
+import { noteStackTool } from './partner-start.mjs';
+import { untilQuoted } from './book-wait.mjs';
+import { untilEdgeAnswers } from './edge-retry.mjs';
 
 // The parts of a real-app journey that are not the customer's browser: the stack's own tools (the TEST operators,
 // TEST funding, the other TEST trader) and the customer's own API through Edge, to read what the ledger holds.
@@ -21,15 +32,16 @@ export async function signOutBrowser(context) {
 }
 
 export const ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
-export const EDGE = 'http://127.0.0.1:14500';
-export const LEDGER = 'http://127.0.0.1:14501';
-export const ORIGIN = 'http://127.0.0.1:3210';
+// The stack's addresses come from its one port table (LOCAL_STACK_SLOT moves them all).
+export const EDGE = stackUrl('edge');
+export const LEDGER = stackUrl('ledger');
+export const ORIGIN = stackUrl('customer');
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
 
 /** A file in the running stack's own state folder (for example the stand-in engine's hold file). */
 export const stackFile = (name) => path.join(STATE, name);
-const RUN = process.env.JOURNEY_RUN_DIR ?? '/tmp/intafaced-real-app';
+const RUN = process.env.JOURNEY_RUN_DIR ?? JOURNEY_TMP;
 
 /**
  * The shared-world state of this worker's current journey file (journey.mjs, `worldBetweenFiles`): which file it is,
@@ -43,9 +55,14 @@ export const worldState = {
   read() {
     try {
       const state = JSON.parse(readFileSync(WORLD_FILE, 'utf8'));
-      return { file: state.file ?? null, makerArgs: state.makerArgs ?? null, accounts: state.accounts ?? [] };
+      return {
+        file: state.file ?? null,
+        makerArgs: state.makerArgs ?? null,
+        accounts: state.accounts ?? [],
+        venueId: state.venueId ?? null,
+      };
     } catch {
-      return { file: null, makerArgs: null, accounts: [] };
+      return { file: null, makerArgs: null, accounts: [], venueId: null };
     }
   },
   write(state) {
@@ -87,6 +104,13 @@ export function recordSignIn(url, body) {
 }
 
 /** One file per journey run, so a later step (a new worker after a failure) finds the account an earlier step made. */
+/** The account an earlier step of `journey` kept in its journey state (`run.write({ who })`); a step with none fails in words. */
+export function stepAccount(run, journey) {
+  const kept = run.read().who;
+  if (!kept) throw new Error(`${journey}: step 1 left no account, so this step has no one to sign in`);
+  return kept;
+}
+
 export function journeyState(id) {
   const file = path.join(RUN, `${id}.json`);
   return {
@@ -100,6 +124,15 @@ export function journeyState(id) {
       writeFileSync(file, JSON.stringify(state, null, 2), { mode: 0o600 });
       return state;
     },
+  };
+}
+
+/** A step's read of its run (`journeyState`), refusing by name when an earlier step left one of `keys` unset. */
+export function stepState(run, J) {
+  return function state(...keys) {
+    const s = run.read();
+    for (const k of keys) if (!s[k]) throw new Error(`${J}: an earlier step left no ${k}, so this step has nothing to act on`);
+    return s;
   };
 }
 
@@ -224,15 +257,114 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
 export function tool(script, ...args) {
+  noteStackTool(script, args);
   try {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
+}
+
+/**
+ * `tool`, awaited: the worker's event loop stays free while the tool runs. A long tool call (a service stopped or
+ * started, about 84 s) that blocks the loop outlives Edge's 72 s keep-alive without this process seeing Edge close the
+ * socket, so the next request through Edge is written to a closed socket and fails with "other side closed" (#7449,
+ * as approveKyb in #7461). Same output, limit and error as `tool`.
+ */
+export async function toolAwaited(script, ...args) {
+  noteStackTool(script, args);
+  try {
+    return await new Promise((resolve, reject) =>
+      execFile(
+        process.execPath,
+        [path.join(ROOT, 'tooling/scripts', script), ...args],
+        { cwd: ROOT, encoding: 'utf8', timeout: TOOL_CAP_MS, maxBuffer: 64 * 1024 * 1024 },
+        (error, stdout, stderr) => (error ? reject(Object.assign(error, { stdout, stderr })) : resolve(stdout)),
+      ),
+    );
+  } catch (error) {
+    // A killed run is the limit reached: it reads as `tool`'s timeout does.
+    const raw = error?.killed ? Object.assign(error, { code: 'ETIMEDOUT' }) : error;
+    if (typeof raw?.code === 'number') Object.assign(raw, { status: raw.code, code: null });
+    throw toolError(raw, script, args);
+  }
+}
+
+/**
+ * After a stop, start or restart: cheap reads of Edge's own health (unthrottled, it moves nothing) drop every kept-alive
+ * socket Edge closed while the stack tool ran, until three in a row answer, so the next request, a write included, goes
+ * out on a live socket and is never sent twice. A read that meets a closed socket fails before any answer
+ * (`UND_ERR_SOCKET`, "other side closed").
+ */
+async function dropClosedSockets() {
+  for (let i = 0, live = 0; i < 20 && live < 3; i++) {
+    try {
+      await fetch(`${EDGE}/health`, { headers: { origin: ORIGIN } }).then((r) => r.arrayBuffer());
+      live += 1;
+    } catch (error) {
+      if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+      live = 0;
+    }
+  }
+}
+
+/** Runs `fn` with these stack settings set (a string) or unset (`undefined` or `null`), and puts the environment back. */
+async function withSettings(settings, fn) {
+  const before = Object.fromEntries(Object.keys(settings).map((k) => [k, process.env[k]]));
+  const put = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (v === undefined || v === null) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  put(settings);
+  try {
+    return await fn();
+  } finally {
+    put(before);
+  }
+}
+
+/**
+ * The one supported way a journey stops, starts or restarts a stack service. The stack tool waits for the service's
+ * health (local-test-stack.mjs `waitHealthy`); it runs awaited, so this worker's event loop sees Edge close an idle
+ * kept-alive socket while it runs, and then every closed socket is dropped (`dropClosedSockets`). A blocking `tool(…)`
+ * restart froze the worker past Edge's 72 s keep-alive, and the next call through Edge failed with "other side closed"
+ * (#7449, #8395). `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
+ */
+export async function restartService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', service));
+  await dropClosedSockets();
+}
+
+/** A stack service stopped, as `restartService` (awaited, closed sockets dropped). */
+export async function stopService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'stop', service));
+  await dropClosedSockets();
+}
+
+/** A stopped stack service started again on its own (`start --only`), as `restartService`. */
+export async function startService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'start', '--only', service));
+  await dropClosedSockets();
 }
 
 /**
@@ -265,6 +397,18 @@ export function restartWithSetting(service, envKey, value) {
     if (before === undefined) delete process.env[envKey];
     else process.env[envKey] = before;
   }
+}
+
+/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
+export function textedCodes(phone) {
+  const file = stackFile('sms-outbox.log');
+  if (!existsSync(file)) return [];
+  const digits = phone.replace(/\D/g, '');
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\D/g, '').includes(digits))
+    .map((line) => /code=(\d{6})/.exec(line)?.[1])
+    .filter(Boolean);
 }
 
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
@@ -302,6 +446,15 @@ export function mailedLines(email, purpose) {
     .filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${wanted} `));
 }
 
+/** Every LOCAL-TEST mail line, to anyone, that carries `text`, oldest first: what every inbox on the stack received. */
+export function mailedAnywhere(text) {
+  const file = path.join(STATE, 'email-outbox.log');
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.includes(text));
+}
+
 /** Every LOCAL-TEST status subscription message to `email`, oldest first, from svc-notify's status outbox file. */
 export function statusMail(email) {
   const file = path.join(STATE, 'status-mail-outbox.log');
@@ -320,29 +473,84 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
     const codes = mailedCodes(email, purpose);
     if (codes.length > seen) return codes.at(-1);
     if (Date.now() >= until) throw new Error(`no ${purpose} reached ${email} within ${waitMs} ms`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await pause(250);
   }
 }
 
 /**
- * Sign up through /register as a real person would: details, then the mailed code. `who` needs handle, email and
- * password; the country and birth date are TEST answers. Lands signed in, off /register.
+ * A fresh TEST person: a handle that starts with `prefix`, its LOCAL-TEST address, and a TEST password made for this run,
+ * kept only in the run file (mode 600). Nothing is signed up.
  */
-export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
+export function testPerson(prefix) {
+  const handle = `${prefix}${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
+}
+
+/** One identity call as the open page makes it: its own origin, cookies and device. */
+async function identityCall(page, procedure, input) {
+  const { status, text } = await page.evaluate(
+    async ([path, body]) => {
+      const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      return { status: res.status, text: await res.text() };
+    },
+    [`/api/identity/trpc/${procedure}`, JSON.stringify(input)],
+  );
+  if (status !== 200) throw new Error(`${procedure} refused: ${status} ${text.slice(0, 300)}`);
+  return JSON.parse(text).result.data;
+}
+
+/**
+ * A new TEST person's account, made in this browser through the same three calls the sign-up sheet makes: the code to the
+ * address, the code back, then the details. `who` needs handle, email and password; the country and birth date are TEST
+ * answers. Lands signed in, on `landing`, and returns what the trading checks answered. The sheet itself is J-identity-01's.
+ */
+export async function signUpInBrowser(
+  page,
+  who,
+  { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual', landing = '/home' } = {},
+) {
   actedAs(who);
   const seen = mailedCodes(who.email).length;
-  await page.goto('/register');
-  if (accountType === 'business') await page.getByRole('radio', { name: /Business/ }).check();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption(country);
-  await page.getByLabel('Date of birth').fill(dateOfBirth);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((url) => url.pathname !== '/register');
+  await page.goto('/login');
+  const { flowId } = await identityCall(page, 'auth.loginCodeRequest', { identifier: who.email });
+  const opened = await identityCall(page, 'auth.loginWithCode', { flowId, code: await nextMailedCode(who.email, seen) });
+  if (opened.next !== 'about_you') throw new Error(`${who.email} already has an account`);
+  const { trading } = await identityCall(page, 'auth.signUpFinish', {
+    flowId: opened.flowId,
+    ticket: opened.ticket,
+    email: who.email,
+    legalName: 'TEST Person',
+    handle: who.handle,
+    password: who.password,
+    country,
+    usPerson: false,
+    dateOfBirth,
+    accountType,
+  });
+  // The page restores the session as it loads and the answer sets new cookies: a sign-out before it would be undone.
+  await answerAfterNavigation(
+    page,
+    (res) => res.url().includes('auth.refresh'),
+    () => page.goto(landing),
+  );
+  return trading;
+}
+
+/**
+ * These TEST people's accounts, made while the owner's sanctions list is blank, so the trading checks could not run and
+ * the accounts hold no level. Each is signed out again; `restart` World.
+ */
+export async function signUpUnchecked(page, ...people) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    for (const who of people) {
+      const { state } = await signUpInBrowser(page, who);
+      if (state !== 'not_run') throw new Error(`the trading checks answered "${state}" for ${who.email} with the list blank`);
+      await signOutBrowser(page.context());
+    }
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 }
 
 /** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */
@@ -350,6 +558,9 @@ export function fund(email, asset, amount, ref) {
   const out = tool('local-test-stack.mjs', 'fund', email, asset, amount, ...(ref ? ['--ref', ref] : []));
   return { out, tx: /ledger tx\s+(\S+)/.exec(out)?.[1], ref: /--ref\s+([A-Za-z0-9-]+)/.exec(out)?.[1] };
 }
+
+/** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A response as `{ status, body }`: the parsed JSON, or the raw text when it isn't JSON. */
 export async function json(res) {
@@ -359,6 +570,50 @@ export async function json(res) {
   } catch {
     return { status: res.status, body: text };
   }
+}
+
+/**
+ * A spot sell the ledger refused for less base than it asked, with the likely cause added to the refusal's message: a
+ * buy's fee is taken in the asset bought, so a sell of what was bought asks for more than the buy left (#8404
+ * `8cd82aa5`, J-algo-dev-05 #3: "requested 0.001, available 0.000999"). The answer is otherwise the app's own.
+ */
+export function withFeeNote(route, body, res) {
+  if (!/^\/api\/v1\/orders(\?|$)/.test(route) || body?.side !== 'sell' || res?.status !== 400) return res;
+  const message = res.body?.message;
+  const m = typeof message === 'string' ? /Insufficient (\S+): requested (\d[\d.]*\d|\d), available (\d[\d.]*\d|\d)/.exec(message) : null;
+  if (res.body?.intafacedCode !== 'ledger.insufficient_funds' || !m) return res;
+  let short;
+  try {
+    short = toUnits(m[3]) < toUnits(m[2]);
+  } catch {
+    return res;
+  }
+  if (!short) return res;
+  const note = ` (journey helper: a buy's fee is taken in the asset bought, so a sell of what was bought asks for more than the buy left; sell what the balance holds, (await api(who).balances()).${m[1]}.free)`;
+  return { ...res, body: { ...res.body, message: `${message}${note}` } };
+}
+
+/**
+ * A signed-out read (a GET, no session) of `url`, as a visitor's browser sends it: `{ status, body }`, the body parsed
+ * as JSON when it is JSON. A kept-alive socket the server closed while the test did other work (each server closes an
+ * idle one after its own keep-alive timeout) fails before any answer (`UND_ERR_SOCKET`, "other side closed"); the read
+ * is sent once more, and the closed socket is not reused. It moves nothing, so a second send doubles nothing. Any other
+ * failure, and a second socket failure, fails the test.
+ */
+export async function signedOutRead(url, init = {}) {
+  const send = () => fetch(url, { ...init, method: 'GET' });
+  const res = await send().catch((error) => {
+    if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+    return send();
+  });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON: the body reads as null, as `res.json().catch(() => null)` did */
+  }
+  return { status: res.status, body };
 }
 
 /**
@@ -381,19 +636,27 @@ export async function api(who, { totpCode } = {}) {
   });
   const token = login.body?.result?.data?.accessToken;
   if (!token) throw new Error(`sign-in for ${who.email} refused: ${login.status} ${JSON.stringify(login.body).slice(0, 300)}`);
+  // Edge's 503 edge.authority_unavailable forwarded nothing; the same request is sent again after the wait it names
+  // (edge-retry.mjs).
   const send = (method, route, body) =>
-    fetch(`${EDGE}${route}`, {
-      method,
-      headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    }).then(json);
+    untilEdgeAnswers(
+      () =>
+        fetch(`${EDGE}${route}`, {
+          method,
+          headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        }).then(async (res) => ({ ...(await json(res)), retryAfter: res.headers.get('retry-after') })),
+      { wait: pause },
+    );
   // A kept-alive socket that Edge closed while the test waited (a lane restart takes longer than Edge's idle timeout)
   // fails before any answer. A read is sent once more on a fresh socket; a write never is.
   const call = (method, route, body) =>
-    send(method, route, body).catch((error) => {
-      if (method !== 'GET' || error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
-      return send(method, route, body);
-    });
+    send(method, route, body)
+      .catch((error) => {
+        if (method !== 'GET' || error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+        return send(method, route, body);
+      })
+      .then((res) => (method === 'POST' ? withFeeNote(route, body, res) : res));
   return {
     /** The account's user id, as identity answered the sign-in. */
     userId: login.body.result.data.userId,
@@ -438,6 +701,24 @@ const frozenAt = new Map();
 export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
   const expectedVersion = frozenAt.get(userId);
   if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
+  await restoreAt(userId, expectedVersion, reason);
+}
+
+/**
+ * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
+ * same two-founder way as `staffRestore`.
+ */
+export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const founders = await gates.approverSessions(ctx);
+  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
+  const current = read.json?.result?.data;
+  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
+  await restoreAt(userId, current.version, reason);
+}
+
+async function restoreAt(userId, expectedVersion, reason) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const founders = await gates.approverSessions(ctx);
@@ -488,18 +769,16 @@ export function otherTrader() {
 /** Best bid and ask on the real book, as decimal strings, with up to `depth` levels a side in `body`. The journey's own
  * fills can take one side for a moment, so this waits for the market maker's next quote before it refuses. */
 export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_000) {
-  const until = Date.now() + waitMs;
-  for (;;) {
-    const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
-      headers: { origin: ORIGIN },
-    }).then(json);
-    if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
-    const bid = body.bids?.[0]?.[0];
-    const ask = body.asks?.[0]?.[0];
-    if (bid && ask) return { bid, ask, body };
-    if (Date.now() >= until) throw new Error(`the ${symbol} book has no bid or no ask: ${JSON.stringify(body).slice(0, 300)}`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+  return untilQuoted(
+    async () => {
+      const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
+        headers: { origin: ORIGIN },
+      }).then(json);
+      if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+      return body;
+    },
+    { symbol, waitMs, between: pause },
+  );
 }
 
 /** Decimal strings as scaled bigints, 18 places (the ledger answers USDT with more than 8; no floats near money). */
@@ -520,3 +799,12 @@ export function fromUnits(units) {
 }
 /** price x amount, in units. */
 export const times = (a, b) => (toUnits(a) * toUnits(b)) / SCALE;
+
+/** The svc-trade market id of a listed spot symbol, from the public markets list; throws by name when it is not listed. */
+export async function marketIdOf(symbol) {
+  const res = await fetch(`${EDGE}/api/v1/markets?limit=500`);
+  if (res.status !== 200) throw new Error(`the public markets list answered ${res.status}`);
+  const market = (await res.json()).find((m) => m.symbol === symbol);
+  if (!market) throw new Error(`${symbol} is not listed on the stack`);
+  return market.id;
+}

@@ -16,9 +16,9 @@ export type OmsAttributeInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsAttributeChildOutcome = 'attributed' | 'unknown' | 'already_stopped';
+type OmsAttributeChildOutcome = 'attributed' | 'unknown' | 'already_stopped';
 
-export type OmsAttributeChild = {
+type OmsAttributeChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsAttributeChildOutcome;
@@ -27,19 +27,19 @@ export type OmsAttributeChild = {
   readonly reason?: string;
 };
 
-export type OmsAttributeResidual = {
+type OmsAttributeResidual = {
   readonly filled: string;
   readonly remaining: string | null;
 };
 
-export type OmsAttributeOk = {
+type OmsAttributeOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string };
   readonly children: readonly OmsAttributeChild[];
   readonly residual: OmsAttributeResidual;
 };
 
-export type OmsAttributeRefuse =
+type OmsAttributeRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string }

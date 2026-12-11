@@ -98,15 +98,26 @@ const INTERNAL_SUFFIXES = [
 /** Names that mean "us". Single-label names are refused anyway; this is belt and braces. */
 const INTERNAL_NAMES: ReadonlySet<string> = new Set(['localhost', 'postgres', 'nats', 'redis']);
 
-function invalid(message: string): never {
-  throw new PayError(`${message} NOTHING WAS ATTEMPTED.`, 'pay.webhook_url_invalid');
+/** Why an address was refused, so a caller can name it: not https, private or internal, or otherwise not usable. */
+export type WebhookUrlRefusalReason = 'https' | 'private' | 'unresolvable' | 'invalid';
+
+/** `pay.webhook_url_invalid`, carrying the reason. The code is unchanged for every existing caller. */
+export class WebhookUrlRefusal extends PayError {
+  constructor(
+    message: string,
+    readonly reason: WebhookUrlRefusalReason,
+  ) {
+    super(message, 'pay.webhook_url_invalid');
+  }
+}
+
+function invalid(message: string, reason: WebhookUrlRefusalReason = 'invalid'): never {
+  throw new WebhookUrlRefusal(`${message} NOTHING WAS ATTEMPTED.`, reason);
 }
 
 function stripBrackets(hostname: string): string {
   return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
-
-// ── IP classification ───────────────────────────────────────────────────────
 
 function parseV4(ip: string): number[] | null {
   const parts = ip.split('.');
@@ -152,7 +163,7 @@ function parseV6(ip: string): number[] | null {
   if (halves.length === 2) {
     const missing = 8 - head.length - rest.length;
     if (missing < 1) return null;
-    groups = [...head, ...new Array<number>(missing).fill(0), ...rest];
+    groups = [...head, ...Array.from({ length: missing }, () => 0), ...rest];
   } else {
     groups = head;
   }
@@ -234,8 +245,6 @@ function isLocalHost(host: string): boolean {
   return host === 'localhost' || host === '::1' || (parseV4(host)?.[0] === 127 && isIP(host) === 4);
 }
 
-// ── Syntactic check ─────────────────────────────────────────────────────────
-
 /**
  * Throws `pay.webhook_url_invalid` unless `url` could plausibly be a public
  * merchant receiver. Returns the parsed URL. Syntax only: it cannot see what a
@@ -271,25 +280,24 @@ export function assertPublicWebhookUrl(url: string, opts: PublicWebhookUrlOption
       allowLocal
         ? 'Webhook URL must be https (http is only allowed for localhost).'
         : 'Webhook URL must be https (http is only allowed for localhost in dev/test).',
+      'https',
     );
   }
 
   if (local && allowLocal) return parsed;
 
   if (literal) {
-    if (!isPublicIpAddress(host)) invalid('Webhook URL points at a private, loopback, link-local or reserved address.');
+    if (!isPublicIpAddress(host)) invalid('Webhook URL points at a private, loopback, link-local or reserved address.', 'private');
   } else {
-    if (INTERNAL_NAMES.has(host) || host.startsWith('svc-')) invalid('Webhook URL points at an internal service name.');
-    if (!host.includes('.')) invalid('Webhook URL host must be a fully qualified public hostname.');
-    if (INTERNAL_SUFFIXES.some((s) => host.endsWith(s))) invalid('Webhook URL host is an internal-only name.');
+    if (INTERNAL_NAMES.has(host) || host.startsWith('svc-')) invalid('Webhook URL points at an internal service name.', 'private');
+    if (!host.includes('.')) invalid('Webhook URL host must be a fully qualified public hostname.', 'private');
+    if (INTERNAL_SUFFIXES.some((s) => host.endsWith(s))) invalid('Webhook URL host is an internal-only name.', 'private');
   }
 
   const port = parsed.port === '' ? 443 : Number(parsed.port);
   if (parsed.protocol === 'https:' && (port === 443 || port >= 1024) && !INFRA_PORTS.has(port)) return parsed;
   return invalid('Webhook URL port is not allowed (use 443, or a port from 1024 up that is not an infrastructure port).');
 }
-
-// ── DNS check ───────────────────────────────────────────────────────────────
 
 /**
  * Resolve `hostname` and return EVERY vetted address, in connect order.
@@ -321,13 +329,13 @@ export async function resolvePublicAddresses(
     try {
       answers = await resolver(host);
     } catch {
-      return invalid('Webhook host could not be resolved.');
+      return invalid('Webhook host could not be resolved.', 'unresolvable');
     }
   }
-  if (answers.length === 0) return invalid('Webhook host resolved to no addresses.');
+  if (answers.length === 0) return invalid('Webhook host resolved to no addresses.', 'unresolvable');
   for (const a of answers) {
     if (!isPublicIpAddress(a.address, opts)) {
-      return invalid('Webhook host resolves to a private, loopback, link-local or reserved address.');
+      return invalid('Webhook host resolves to a private, loopback, link-local or reserved address.', 'private');
     }
   }
   const all: ResolvedAddress[] = answers.map((a) => ({ address: a.address, family: isIP(a.address) === 6 ? 6 : 4 }));

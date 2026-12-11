@@ -1,7 +1,6 @@
-import { actionApprovalSchema } from '@intafaced/contracts';
 import { readAdminJson } from '@/lib/admin-json';
 import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } from '@/lib/founder-session';
-import { parseWith, payCall, type PayCallContext } from '@/lib/merchants/pay-call';
+import { payCall, type PayCallContext, type PayCallResult, payRecordCall, payRecordRead } from '@/lib/merchants/pay-call';
 import {
   acceptChange,
   asNetwork,
@@ -15,6 +14,12 @@ import {
 } from '@/lib/merchants/registry-model';
 import { fromFailure, json } from '@/lib/merchants/bff';
 import { moduleDisabledResponse } from '@/lib/modules';
+import {
+  IDENTITY_ACTION_APPROVAL_REJECT,
+  IDENTITY_ACTION_APPROVAL_PROPOSE,
+  IDENTITY_ACTION_APPROVAL_APPROVE,
+} from '@intafaced/contracts/identity-action-approval-records';
+import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from '@intafaced/contracts/pay-founder-admin-registries-procedures';
 
 /**
  * Merchants panel BFF: registry preview, second-founder approval and save.
@@ -39,8 +44,15 @@ const withoutApproval = (change: Record<string, unknown>): Record<string, unknow
 
 const viewParser = (kind: RegistryKind) => (kind === 'venue' ? asVenue : kind === 'network' ? asNetwork : asWalletRoute);
 
-async function previewOf(ctx: PayCallContext, kind: RegistryKind, change: Record<string, unknown>) {
-  return payCall(ctx, 'founderAdmin.registries.preview', 'GET', { registry: kind, change: withoutApproval(change) }, asPreview);
+/** The change read by the preview record first, so a change it refuses is refused here as `payRecordCall` refuses it. */
+async function previewOf(
+  ctx: PayCallContext,
+  kind: RegistryKind,
+  change: Record<string, unknown>,
+): Promise<PayCallResult<RegistryPreview>> {
+  const input = PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW.input.safeParse({ registry: kind, change: withoutApproval(change) });
+  if (!input.success) return { kind: 'refused', refusal: { code: null, message: input.error.message, status: 400 }, requestId: null };
+  return payRecordRead(ctx, PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW, input.data, asPreview);
 }
 
 export async function GET(request: Request) {
@@ -66,7 +78,7 @@ export async function POST(request: Request) {
     if (action === 'reject') {
       const approvalId = typeof body.approvalId === 'string' ? body.approvalId.trim() : '';
       if (approvalId === '' || approvalId.length > 128) throw new AdminSessionError('admin.merchants_input', 400);
-      const result = await payCall(ctx, 'actionApproval.reject', 'POST', { approvalId }, parseWith(actionApprovalSchema), 'identity');
+      const result = await payRecordCall(ctx, IDENTITY_ACTION_APPROVAL_REJECT, { approvalId });
       if (result.kind !== 'ok') return fromFailure(result);
       return json({ ok: true, approval: { approvalId: result.data.approvalId, status: result.data.status } });
     }
@@ -102,21 +114,14 @@ export async function POST(request: Request) {
         );
       }
       if (action === 'propose') {
-        const proposed = await payCall(
-          ctx,
-          'actionApproval.propose',
-          'POST',
-          {
-            actionType: hash.actionType,
-            targetService: 'svc-pay',
-            targetId: hash.actionType,
-            expectedVersion: '1',
-            payloadHash: hash.payloadHash,
-            policyVersion: 'v1',
-          },
-          parseWith(actionApprovalSchema),
-          'identity',
-        );
+        const proposed = await payRecordCall(ctx, IDENTITY_ACTION_APPROVAL_PROPOSE, {
+          actionType: hash.actionType,
+          targetService: 'svc-pay',
+          targetId: hash.actionType,
+          expectedVersion: '1',
+          payloadHash: hash.payloadHash,
+          policyVersion: 'v1',
+        });
         if (proposed.kind !== 'ok') return fromFailure(proposed);
         const a = proposed.data;
         return json({
@@ -133,14 +138,7 @@ export async function POST(request: Request) {
       const approvalId = typeof body.approvalId === 'string' ? body.approvalId.trim() : '';
       if (approvalId === '' || approvalId.length > 128) throw new AdminSessionError('admin.merchants_input', 400);
       // Bind the approval to the change this founder just reviewed: identity refuses unless its stored hash equals this one.
-      const approved = await payCall(
-        ctx,
-        'actionApproval.approve',
-        'POST',
-        { approvalId, expectedPayloadHash: hash.payloadHash },
-        parseWith(actionApprovalSchema),
-        'identity',
-      );
+      const approved = await payRecordCall(ctx, IDENTITY_ACTION_APPROVAL_APPROVE, { approvalId, expectedPayloadHash: hash.payloadHash });
       if (approved.kind !== 'ok') return fromFailure(approved);
       const a = approved.data;
       return json({

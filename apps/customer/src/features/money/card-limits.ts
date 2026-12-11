@@ -1,7 +1,7 @@
 import { decimalSchema, parseAmount } from '../../shared/money';
 
 /** The four spending ceilings a card carries. A blank ceiling is `null`: no cap of that kind, never zero. */
-export const LIMIT_KEYS = ['perAuthorizationLimit', 'dailyLimit', 'monthlyLimit', 'cashLimit'] as const;
+const LIMIT_KEYS = ['perAuthorizationLimit', 'dailyLimit', 'monthlyLimit', 'cashLimit'] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 export const CHANNEL_KEYS = ['online', 'contactless', 'atm', 'abroad'] as const;
 export type ChannelKey = (typeof CHANNEL_KEYS)[number];
@@ -50,18 +50,13 @@ export function limitMove(current: string | null, next: string | null): LimitMov
   return b === a ? 'same' : b > a ? 'higher' : 'lower';
 }
 
-export function limitMoves(card: CardLimits, next: CardLimits): Record<LimitKey, LimitMove> {
+function limitMoves(card: CardLimits, next: CardLimits): Record<LimitKey, LimitMove> {
   return {
     perAuthorizationLimit: limitMove(card.perAuthorizationLimit, next.perAuthorizationLimit),
     dailyLimit: limitMove(card.dailyLimit, next.dailyLimit),
     monthlyLimit: limitMove(card.monthlyLimit, next.monthlyLimit),
     cashLimit: limitMove(card.cashLimit, next.cashLimit),
   };
-}
-
-/** True when any ceiling goes up or comes off. The bank may ask for an extra security confirmation then. */
-export function loosensCard(card: CardLimits, next: CardLimits): boolean {
-  return Object.values(limitMoves(card, next)).some((move) => move === 'higher' || move === 'removed');
 }
 
 export function limitsUnchanged(card: CardLimits, next: CardLimits): boolean {

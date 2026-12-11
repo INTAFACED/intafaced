@@ -32,8 +32,8 @@ function adapter(family: ReferenceCmsFamily): ReferenceCmsAdapter {
 }
 
 export const woocommerceAdapter = adapter('woocommerce');
-export const magentoAdapter = adapter('magento');
-export const opencartAdapter = adapter('opencart');
+const magentoAdapter = adapter('magento');
+const opencartAdapter = adapter('opencart');
 export const REFERENCE_CMS_ADAPTERS = [woocommerceAdapter, magentoAdapter, opencartAdapter] as const;
 
 export function listReferenceCmsAdapters(): readonly ReferenceCmsFamily[] {

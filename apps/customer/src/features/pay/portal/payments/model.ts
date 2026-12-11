@@ -1,14 +1,11 @@
 import { parseAmount, formatAmount } from '../../../../shared/money';
 import type { AssetAmount, Payment, PaymentEvent, Series, Snapshot } from '../schemas';
 import {
-  DAY_MS,
   utcDay,
   addDays,
   isZeroAmount,
   sortKeys,
   type SortKey,
-  dayStart,
-  matchesSearch,
   compareAmounts,
   text,
   type PaymentStep,
@@ -30,9 +27,12 @@ export const hasActivity = (snapshot: Snapshot) =>
 export const seriesAssets = (series: Series) => [...new Set(series.points.map((p) => p.assetCode))].sort();
 /** The asset with the most volume in the series, which the chart opens on; ties and an empty series fall back to the first by name. */
 export function largestAsset(series: Series): string | undefined {
-  const totals = new Map<string, number>();
-  for (const p of series.points) totals.set(p.assetCode, (totals.get(p.assetCode) ?? 0) + Number(p.volume));
-  return seriesAssets(series).sort((a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0))[0];
+  const totals = new Map<string, bigint>();
+  for (const p of series.points) totals.set(p.assetCode, (totals.get(p.assetCode) ?? 0n) + parseAmount(p.volume));
+  return seriesAssets(series).sort((a, b) => {
+    const [x, y] = [totals.get(a) ?? 0n, totals.get(b) ?? 0n];
+    return x === y ? 0 : y > x ? 1 : -1;
+  })[0];
 }
 
 /** Share of payments in each status, as whole-number percentages that are only used to size a bar. */
@@ -41,26 +41,9 @@ export function mixShares(mix: Snapshot['statusMix']): Array<{ status: string; c
   return mix.filter((row) => row.count > 0).map((row) => ({ ...row, pct: total === 0 ? 0 : Math.round((row.count / total) * 100) }));
 }
 
-export function nextDueSoonest<T extends { responseDueAt: string | null }>(rows: readonly T[]): T | null {
-  const dated = rows.filter((r) => r.responseDueAt !== null).sort((a, b) => Date.parse(a.responseDueAt!) - Date.parse(b.responseDueAt!));
-  return dated[0] ?? null;
-}
-
 export const readSort = (raw: string): SortKey => ((sortKeys as readonly string[]).includes(raw) ? (raw as SortKey) : 'newest');
 
 export type PaymentFilters = { q: string; asset: string; from: string; to: string };
-
-export function filterPayments(rows: readonly Payment[], f: PaymentFilters): Payment[] {
-  const from = dayStart(f.from);
-  const to = dayStart(f.to);
-  return rows.filter((row) => {
-    if (f.asset && row.assetId !== f.asset) return false;
-    const at = Date.parse(row.createdAt);
-    if (from !== null && at < from) return false;
-    if (to !== null && at >= to + DAY_MS) return false;
-    return matchesSearch([row.id, row.railRef, row.method, row.railAdapter], f.q);
-  });
-}
 
 export function sortRows<T>(rows: readonly T[], sort: SortKey, at: (row: T) => string, amountOf: (row: T) => string): T[] {
   const out = [...rows];

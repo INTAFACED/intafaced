@@ -2,13 +2,13 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { Chip } from '@/components/chip';
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
 import { fetchNotify } from '@/lib/notify/browser';
 import { channelStats, failureRows, spanOf, type DeliveriesRead, type NotifyView } from '@/lib/notify/model';
 import { shortId } from '@/lib/desk/desk-model';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
-import { codeWords } from '@/lib/desk/words';
+import { codeWords } from '@/lib/code-words';
 
 /**
  * NOTIFY DELIVERY HEALTH — read-only.
@@ -28,7 +28,7 @@ function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { k
   );
 }
 
-export function ChannelTable({ read }: { read: DeliveriesRead }) {
+function ChannelTable({ read }: { read: DeliveriesRead }) {
   const stats = channelStats(read.rows);
   const span = spanOf(read);
   return (
@@ -93,7 +93,7 @@ export function ChannelTable({ read }: { read: DeliveriesRead }) {
   );
 }
 
-export function FailureList({ read }: { read: DeliveriesRead }) {
+function FailureList({ read }: { read: DeliveriesRead }) {
   const rows = failureRows(read.rows);
   if (rows.length === 0) return <p className="dk-muted">No refused, failed or abandoned deliveries in these rows.</p>;
   return (
@@ -130,13 +130,13 @@ export function FailureList({ read }: { read: DeliveriesRead }) {
   );
 }
 
-export interface NotifyViewProps {
+interface NotifyViewProps {
   readonly view: NotifyView | null;
   readonly loading: boolean;
   readonly onRefresh: () => void;
 }
 
-export function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
+function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
   return (
     <div className="dk" data-testid="notify-desk">
       <div className="adm-pagehead">

@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
-import { Button } from '@intafaced/ui';
+import { ButtonLink } from '@intafaced/ui/lit';
 import { EmptyState } from '../../ui-kit';
 import { navigate } from '../../../../app/location';
+import { useWhenSet } from '../../../../shared/outside';
 import { LayoutFrame } from '../home-layout/Frame';
 import { chromeCopy } from './copy';
 
@@ -13,9 +13,9 @@ export function PortalNotFound() {
       <EmptyState
         title={t('notFoundTitle')}
         action={
-          <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/merchant" />}>
+          <ButtonLink tone="primary" href="/pay/merchant">
             {t('notFoundAction')}
-          </Button>
+          </ButtonLink>
         }
       >
         {t('notFoundBody')}
@@ -26,8 +26,6 @@ export function PortalNotFound() {
 
 /** An old address that now lives elsewhere: replace the history entry so Back does not bounce. */
 export function Redirect({ to }: { to: string }) {
-  useEffect(() => {
-    navigate(to, true);
-  }, [to]);
+  useWhenSet(to, (address) => navigate(address, true));
   return null;
 }

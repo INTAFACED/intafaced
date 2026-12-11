@@ -38,8 +38,6 @@ export class MemoryChainSource implements ChainSource {
     return this.#chain[height - this.startHeight] ?? null;
   }
 
-  // ── Test-side controls ────────────────────────────────────────────────────
-
   /** Append one block to the tip. Returns it, so a test can name its hash. */
   append(events: readonly ChainEvent[] = [], timestamp?: number): ChainBlock {
     const tip = this.#chain.at(-1);

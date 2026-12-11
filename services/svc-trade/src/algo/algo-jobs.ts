@@ -16,7 +16,7 @@
  * outage or resume turns a TWAP into a market-order burst, and a restart cancel
  * can flip the parent cancelled while children stay live.
  *
- * ── Why the interval is capped, not just defaulted ──────────────────────────
+ * ── Why the interval is capped, not just defaulted
  *
  * `tickAll` emits at most ONE slice per parent per tick. So if this interval is
  * longer than a parent's `sliceIntervalMs`, the schedule silently STRETCHES and
@@ -25,7 +25,7 @@
  * `sliceIntervalMs` is 1s, so this interval must be ≤ 1s to keep any legal
  * schedule on time. That is enforced in `env.ts` rather than trusted here.
  *
- * ── What this does NOT solve ───────────────────────────────────────────────
+ * ── What this does NOT solve
  *
  * `job-host` has no leader election, so every replica that boots with the flag
  * on runs every job. Child placement survives that — `clientOrderId` is

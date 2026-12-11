@@ -9,15 +9,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client';
+import { composeServiceBlock } from '@intafaced/config/compose';
 
 export const CREATE_PROMO_PATH = '/api/v1/promotions' as const;
 
-export const PROMO_BUDGET_ENV = 'TRADE_PROMO_BUDGET' as const;
-export const PROMO_END_ENV = 'TRADE_PROMO_END' as const;
+const PROMO_BUDGET_ENV = 'TRADE_PROMO_BUDGET' as const;
+const PROMO_END_ENV = 'TRADE_PROMO_END' as const;
 
-export const PROMO_BUDGET_UNSET = 'trade.promo_budget_unset' as const;
-export const PROMO_END_UNSET = 'trade.promo_end_unset' as const;
-export const PROMO_IEEE = 'trade.promo_ieee' as const;
+const PROMO_BUDGET_UNSET = 'trade.promo_budget_unset' as const;
+const PROMO_END_UNSET = 'trade.promo_end_unset' as const;
+const PROMO_IEEE = 'trade.promo_ieee' as const;
 
 export type PromoRefuseCode = typeof PROMO_BUDGET_UNSET | typeof PROMO_END_UNSET | typeof PROMO_IEEE;
 
@@ -181,28 +182,9 @@ export function checkCreatePromo(input: CreatePromoInput = {}): CreatePromoResul
   };
 }
 
-/** Create-promo door. Refuses or previews; never posts; never accrues rebate. */
-export async function runCreatePromo(input: CreatePromoInput = {}): Promise<CreatePromoResult> {
-  const check = checkCreatePromo(input);
-  void input.post;
-  return check;
-}
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
 export function tradeComposeBlock(): string {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const match = compose.match(/^  svc-trade:\n(?:.*\n)*?(?=^  [a-z#]|\Z)/m);
-  if (!match) throw new Error('svc-trade service block missing from docker-compose.apps.yml');
-  return match[0];
-}
-
-export function promoOwnerEnvComposeWired(): boolean {
-  const block = tradeComposeBlock();
-  return (
-    /TRADE_PROMO_BUDGET:\s*\$\{TRADE_PROMO_BUDGET:-\}/.test(block) &&
-    /TRADE_PROMO_END:\s*\$\{TRADE_PROMO_END:-\}/.test(block) &&
-    !/TRADE_PROMO_BUDGET:\s*\$\{TRADE_PROMO_BUDGET:-[^}\s]+\}/.test(block) &&
-    !/TRADE_PROMO_END:\s*\$\{TRADE_PROMO_END:-[^}\s]+\}/.test(block)
-  );
+  return composeServiceBlock(compose, 'svc-trade');
 }

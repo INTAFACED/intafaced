@@ -1,12 +1,11 @@
-import { router, TRPCError } from '@intafaced/contracts';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
 import { withdrawalReturnToTrpcError } from './errors.js';
 import { getInputSchema, listInputSchema, recordInputSchema, recreditInputSchema, returnViewSchema } from './schemas.js';
-import { WithdrawalReturnService } from './service.js';
+import { WithdrawalReturnService, type WithdrawalReturnLedger } from './service.js';
 
 /** What a mount supplies besides the founder authority. */
 export type WithdrawalReturnMountDeps = Omit<WithdrawalReturnRouterDeps, 'founderAuthority'>;
@@ -14,7 +13,7 @@ export type WithdrawalReturnMountDeps = Omit<WithdrawalReturnRouterDeps, 'founde
 export interface WithdrawalReturnRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
-  readonly ledger: LedgerClient;
+  readonly ledger: WithdrawalReturnLedger;
 }
 
 function actorOf(ctx: unknown): string {

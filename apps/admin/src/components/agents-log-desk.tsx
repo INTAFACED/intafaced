@@ -176,13 +176,20 @@ export function AgentsLogDesk({
           void read(customer.trim(), { outcome: '', tool: '' });
         }}
       >
-        <label>
-          Customer reference (handle or account id)
-          <input value={customer} onChange={(event) => setCustomer(event.target.value)} autoComplete="off" spellCheck={false} />
-        </label>
-        <label>
-          Reason
-          <select value={reason} onChange={(event) => setReason(event.target.value)}>
+        <div className="adm-field">
+          <label htmlFor="al-customer">Customer reference (handle or account id)</label>
+          <input
+            id="al-customer"
+            className="adm-input"
+            value={customer}
+            onChange={(event) => setCustomer(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="al-reason">Reason</label>
+          <select id="al-reason" className="adm-select" value={reason} onChange={(event) => setReason(event.target.value)}>
             <option value="">Pick a reason</option>
             {reasons.map((r) => (
               <option key={r} value={r}>
@@ -190,7 +197,7 @@ export function AgentsLogDesk({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
           Search
         </button>
@@ -206,9 +213,11 @@ export function AgentsLogDesk({
           <p data-testid="log-read-audit">{audit(page.auditRows)}</p>
           <p data-testid="log-read-total">{readsSoFar(page.subjectReads)}</p>
           <div className="dk-row">
-            <label>
-              Outcome
+            <div className="adm-field">
+              <label htmlFor="al-outcome">Outcome</label>
               <select
+                id="al-outcome"
+                className="adm-select"
                 value={outcome}
                 onChange={(event) => {
                   const next = event.target.value as Outcome | '';
@@ -223,10 +232,12 @@ export function AgentsLogDesk({
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Tool
+            </div>
+            <div className="adm-field">
+              <label htmlFor="al-tool">Tool</label>
               <select
+                id="al-tool"
+                className="adm-select"
                 value={tool}
                 onChange={(event) => {
                   setTool(event.target.value);
@@ -240,7 +251,7 @@ export function AgentsLogDesk({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <button type="button" className="adm-btn" onClick={() => void exportRows()} disabled={busy}>
               Export CSV
             </button>

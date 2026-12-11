@@ -1,6 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
-import { TOKEN_A, UNBUILT, connectWallet, dexRun } from './dex.mjs';
+import { TOKEN_A, TOKEN_B, UNBUILT, connectWallet, dexRun } from './dex.mjs';
 
 // J-dex-protocol-11, in the running app (docs/roadmap/journeys.json): buy a little every week with a recurring order.
 // One test per step, titled "J-dex-protocol-11 #<n>", run in order with one TEST wallet holding TEST token A and a chosen
@@ -12,6 +12,8 @@ import { TOKEN_A, UNBUILT, connectWallet, dexRun } from './dex.mjs';
 //   stack, and the stack has no TEST chain for a round to fill on.
 const J = 'J-dex-protocol-11';
 const dex = dexRun(J);
+// The target token the person buys with each round.
+const TARGET = TOKEN_B;
 
 test.describe.configure({ mode: 'default' });
 
@@ -25,9 +27,11 @@ async function openRecurring(page) {
   return wallet;
 }
 
+// The journey's Starts line only: a connected TEST wallet holding TEST token A, with the target token known to it. The
+// Recurring buy room is each step's to open, so its absence fails the steps, not the start (as J-dex-protocol-14 and -15).
 test(`${J} starts: a TEST wallet with TEST token A and a target token chosen`, async ({ page }) => {
   dex.start();
-  await openRecurring(page);
+  await connectWallet(page, dex, { tokens: [TOKEN_A, TARGET] });
 });
 
 test(`${J} #1 creates a 4-round recurring buy of 40 TEST every hour: round 1 fills at the start and the output lands in the wallet`, async ({
@@ -36,7 +40,7 @@ test(`${J} #1 creates a 4-round recurring buy of 40 TEST every hour: round 1 fil
   await openRecurring(page);
   const form = page.getByRole('form', { name: 'New recurring buy' });
   await form.getByRole('combobox', { name: 'Spend' }).selectOption({ label: 'TEST Token A' }, UNBUILT);
-  await form.getByRole('combobox', { name: 'Buy' }).selectOption({ label: 'TEST Token B' });
+  await form.getByRole('combobox', { name: 'Buy' }).selectOption({ label: TARGET.name });
   await form.getByRole('textbox', { name: /^Total to spend/ }).fill('40');
   await form.getByRole('textbox', { name: /^Rounds/ }).fill('4');
   await form.getByRole('combobox', { name: 'Every' }).selectOption({ label: 'Hour' });

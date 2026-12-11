@@ -1,24 +1,9 @@
 import { parseAmount } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { CaptureLog } from './capture.js';
-import {
-  captureRecordFromTickFillWire,
-  describeTickFillNormalisationPipeline,
-  ingestTickFillWireRecord,
-  ingestTickFillWireRecords,
-} from './tick-fill-normalisation-pipeline.js';
+import { captureRecordFromTickFillWire, ingestTickFillWireRecord, ingestTickFillWireRecords } from './tick-fill-normalisation-pipeline.js';
 
 describe('tick/fill normalisation pipeline', () => {
-  it('describes honest normalisation without inventing quiet markets', () => {
-    expect(describeTickFillNormalisationPipeline()).toEqual({
-      normalisesFabricTicks: true,
-      normalisesFabricFills: true,
-      refusesUnconnected: true,
-      usesLedgerAmountFormatting: true,
-      neverInventsQuietMarket: true,
-    });
-  });
-
   it('normalises a connected tick wire row to measured decimal strings', () => {
     const record = captureRecordFromTickFillWire({
       kind: 'tick',

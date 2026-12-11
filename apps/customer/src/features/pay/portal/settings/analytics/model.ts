@@ -6,7 +6,7 @@ import type { FeePoint } from './schemas';
 export type Point = { period: string; assetCode: string; volume: string; count: number | null };
 
 export type Preset = 'today' | '7d' | '30d' | 'custom';
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 const dayStart = (ms: number) => new Date(Math.floor(ms / DAY) * DAY).toISOString();
 
 /** The window a choice means: whole UTC days, the end exclusive. */
@@ -67,17 +67,6 @@ export const totalCount = (points: readonly Point[]): number | null =>
   points.some((p) => p.count === null) ? null : points.reduce((n, p) => n + (p.count ?? 0), 0);
 export const periodsWithSales = (points: readonly Point[]) =>
   new Set(points.filter((p) => parseAmount(p.volume) > 0n).map((p) => p.period)).size;
-
-/** Bars for one asset, oldest first. Heights are pixels (a drawing value, never money); the exact amount stays in the table. */
-export function barsFor(points: readonly Point[], asset: string, height: number): Array<{ period: string; h: number; volume: string }> {
-  const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));
-  const max = Math.max(0, ...rows.map((r) => Number(r.volume)));
-  return rows.map((r) => ({
-    period: r.period,
-    volume: r.volume,
-    h: max > 0 ? Math.max(1, Math.round((Number(r.volume) / max) * height)) : 0,
-  }));
-}
 
 export const feeTotals = (points: readonly FeePoint[]) => ({
   gross: sumByAsset(points, (p) => p.gross),

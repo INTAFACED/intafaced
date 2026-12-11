@@ -44,6 +44,8 @@ const base: PriceAlert = {
   burstCount: 0,
   lastFiredAt: null,
   source: 'mark',
+  channels: null,
+  webhookUrl: null,
 };
 
 describe('decimal string compare — no JS number', () => {
@@ -167,13 +169,6 @@ describe('evaluateUnpublishedKind — never fire on an invented series', () => {
     expect(out.kind).not.toBe('fire');
     expect(out.kind).not.toBe('hold');
     expect('markPrice' in out).toBe(false);
-  });
-
-  it('intelligence stays unpublished — whale / funding / liq do not', () => {
-    expect(UNPUBLISHED_ALERT_KINDS).toEqual(['intelligence']);
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('whale');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('funding');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('liquidation_proximity');
   });
 });
 

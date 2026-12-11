@@ -8,14 +8,13 @@
  */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import {
-  OUTREACH_PUBLIC_SETTINGS,
-  outreachPublicSetKey,
-  type OutreachPublicErrorCode,
-  type OutreachPublicSetting,
-  type OutreachPublicSettings,
-  type OutreachPublicSettingsSetInput,
+import type {
+  OutreachPublicErrorCode,
+  OutreachPublicSetting,
+  OutreachPublicSettings,
+  OutreachPublicSettingsSetInput,
 } from '@intafaced/contracts';
+import { OUTREACH_PUBLIC_SETTINGS, outreachPublicSetKey } from '@intafaced/contracts/outreach-public';
 
 export type PublicValues = Pick<OutreachPublicSettings, OutreachPublicSetting>;
 
@@ -65,33 +64,6 @@ export function publicFingerprint(changes: Partial<PublicValues>, reason: string
   return createHash('sha256')
     .update(JSON.stringify([parts, reason]))
     .digest('hex');
-}
-
-export class MemoryPublicSettingsBook implements PublicSettingsBook {
-  private state: OutreachPublicSettings = blank();
-  private readonly byKey = new Map<string, string>();
-  readonly log: { key: string; before: OutreachPublicSettings; after: OutreachPublicSettings; by: string; reason: string; at: string }[] =
-    [];
-
-  async get(): Promise<OutreachPublicSettings> {
-    return this.state;
-  }
-
-  async set(change: PublicSettingsChange): Promise<OutreachPublicSettings> {
-    const key = outreachPublicSetKey(change.expectedRevision);
-    const fingerprint = publicFingerprint(change.changes, change.reason);
-    if (change.expectedRevision !== this.state.revision) {
-      if (this.byKey.get(key) === fingerprint) return this.state;
-      throw new PublicSettingsStaleError();
-    }
-    const next = applyChanges(this.state, change.changes);
-    if (sameValues(this.state, next)) return this.state;
-    const after: OutreachPublicSettings = { ...next, revision: this.state.revision + 1, updatedAt: change.at };
-    this.log.push({ key, before: this.state, after, by: change.by, reason: change.reason, at: change.at });
-    this.byKey.set(key, fingerprint);
-    this.state = after;
-    return after;
-  }
 }
 
 type Row = {

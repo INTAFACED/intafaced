@@ -32,14 +32,13 @@ import {
  *                        the asset, so there is nothing to verify.
  *   custody === true   → tiered verification per this matrix.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * OPERATOR NOTE — the seed entries below are a STRUCTURE, not legal advice.
  * Every `status` and `minTier` value must be signed off by counsel for the
  * relevant jurisdiction before that market is switched on. `reviewedBy` and
  * `reviewedAt` are required on any rule that ships to prod; `assertReviewed()`
  * is called by the DoD gate for launch markets.
  *
- * THE SANCTIONS LIST IS THE OWNER'S ROWS, UNSIGNED UNTIL HE SIGNS (OWNER 258 (1)).
+ * THE SANCTIONS LIST IS THE OWNER'S ROWS, UNSIGNED UNTIL HE SIGNS.
  * `SANCTIONED_LIST_ROWS` (screening.ts) screens dev and test stacks; a
  * production-like process screens with them only once every row is signed, or
  * with the operator's `INTAFACED_SANCTIONS_REGIONS` override. Every decision
@@ -47,7 +46,6 @@ import {
  * `assertScreeningConfigured()` refuses to let a production-like process boot
  * without one.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THIS FILE IS BUSINESS CONFIGURATION. IT IS NOT THE SANCTIONS AUTHORITY.
  *
  * Everything in `JURISDICTION_MATRIX` — `status`, `minTier`, `limitMultiplier`,
@@ -59,14 +57,14 @@ import {
  * (counsel, per DIRECTION §8) and it lives in `screening.ts`, supplied as
  * configuration at deploy time.
  *
- * They used to be able to satisfy each other. A `blocked: true` entry here was
- * folded into a `ScreeningList` and merged with the counsel-supplied one, so
- * ONE region blocked for a commercial reason flipped `assertScreeningConfigured`
- * from "refuse to start" to "satisfied" while the sanctions list was still empty
- * and nobody in counsel had supplied anything. Two authorities sharing one
- * literal, and the weaker one silently vouching for the stronger.
+ * Neither may satisfy the other. Were a `blocked: true` entry here folded into a
+ * `ScreeningList` and merged with the counsel-supplied one, ONE region blocked
+ * for a commercial reason would flip `assertScreeningConfigured` from "refuse to
+ * start" to "satisfied" while the sanctions list was still empty and nobody in
+ * counsel had supplied anything: two authorities sharing one literal, and the
+ * weaker one silently vouching for the stronger.
  *
- * They are separated now, and the separation runs both ways:
+ * So they are separate, and the separation runs both ways:
  *
  *   · A `blocked: true` entry here STILL REFUSES THE REGION. Nothing about the
  *     existing refusal is weakened — see `businessBlockFor` and `checkAccess`.
@@ -77,7 +75,6 @@ import {
  * Where the two cannot be told apart — a `blocked: true` entry whose reason
  * nobody wrote down — the ambiguous case refuses in both directions: the region
  * stays blocked, and the boot guard stays unsatisfied.
- * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export const KYC_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
@@ -126,7 +123,7 @@ export interface JurisdictionEntry {
    * satisfy `assertScreeningConfigured()`, and adding an entry here will not
    * make a production boot stop complaining that no screening list exists. That
    * is not an oversight — it is the point. This array is edited in ordinary PRs
-   * by ordinary contributors, and one commercially-blocked region used to be
+   * by ordinary contributors, and one commercially-blocked region must never be
    * enough to tell the whole platform that counsel had supplied a sanctions
    * list when counsel had supplied nothing.
    *
@@ -225,7 +222,7 @@ export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [
       },
     },
   },
-  // The launch default for blocked places is Hyperliquid's own restricted list (OWNER 258 (1)). Its terms
+  // The launch default for blocked places is Hyperliquid's own restricted list. Its terms
   // (https://app.hyperliquid.xyz/terms, "Last updated on June 15, 2026", read 9 Nov 2026), clause 1.6: "Restricted
   // Persons include: (a) persons or entities who reside in, are located in, are incorporated in, or have a registered
   // office in the United States of America or Ontario, Canada; (b) ... jurisdictions subject to applicable economic
@@ -237,13 +234,13 @@ export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [
   // operator's `INTAFACED_SANCTIONS_REGIONS` override, screening.ts), never this file: residence there refuses through `checkAccess`,
   // citizenship through `checkCitizenship`. A business block never satisfies the screening guard.
   //
-  // The US is not served at launch, on every module and plane (OWNER 237, 8 Nov 2026).
+  // The US is not served at launch, on every module and plane (8 Nov 2026).
   {
     region: 'US',
     blocked: true,
     reason: 'The United States is not served at launch.',
   },
-  // Ontario is not served at launch; the rest of Canada is (clause 1.6 (a), OWNER 258 (1)).
+  // Ontario is not served at launch; the rest of Canada is (clause 1.6 (a)).
   {
     region: 'CA-ON',
     blocked: true,
@@ -253,8 +250,6 @@ export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [
 
 const BY_REGION = new Map(JURISDICTION_MATRIX.map((e) => [e.region.toUpperCase(), e]));
 
-// ── The two authorities, wired separately ───────────────────────────────────
-//
 // BUSINESS BLOCKS (below) — `blocked: true` in the matrix. Commercial and
 // licensing decisions, edited here in ordinary PRs. They refuse regions.
 //
@@ -298,7 +293,7 @@ export interface BusinessBlock {
  *
  * Takes the entries rather than reading the module constant so the rule can be
  * tested against any staged matrix, not only whatever the shipped one happens to
- * hold (today the US alone, OWNER 237). A rule about the blocked case that can
+ * hold (today the US alone). A rule about the blocked case that can
  * only be exercised through the shipped entries is a rule with no test of its own.
  */
 export function businessBlocksFrom(entries: readonly JurisdictionEntry[]): readonly BusinessBlock[] {
@@ -308,11 +303,11 @@ export function businessBlocksFrom(entries: readonly JurisdictionEntry[]): reado
 }
 
 /**
- * The business blocks the shipped matrix actually declares. Currently one: the US (OWNER 237).
+ * The business blocks the shipped matrix actually declares. Currently one: the US.
  *
  * EXPORTED, AND THAT IS THE SEAM. Every function below that consults business
  * blocks takes them as a defaulted parameter defaulting to this — because the
- * shipped matrix had ZERO `blocked: true` entries until the US (OWNER 237), and a
+ * shipped matrix had ZERO `blocked: true` entries until the US, and a
  * rule that can only be exercised through whatever ships is a rule no test can
  * hold to account.
  *
@@ -608,7 +603,7 @@ export interface AccessQuery {
    * one does — with one difference that matters. `screening` could always be
    * pointed at a populated list, so the screened-region branches of this
    * function were genuinely exercised. The business branches were not: until
-   * the US (OWNER 237) the shipped matrix declared ZERO `blocked: true` entries, so
+   * the US the shipped matrix declared ZERO `blocked: true` entries, so
    * `businessBlockFor` returned `undefined` in every test that has ever run,
    * and `blockedBy: 'business'`, the business half of the region check, and the
    * §24 Lane A ordering for a commercially-blocked region were all unreachable.
@@ -715,6 +710,29 @@ export function ruleFor(module: ModuleId, region: RegionCode): JurisdictionRule 
   return DEFAULT_MODULE_RULES[module];
 }
 
+/** Where an effective rule came from: the region's business block, its own module override, the `*` default, or an unresolved region code (blank or `XX`), which `ruleFor` blocks. */
+export type EffectiveRuleSource = 'region-block' | 'override' | 'default' | 'unresolved';
+
+/**
+ * The rule a module actually has in a region, as an operator must read it: a business block on the region (or on
+ * its parent country, for a subdivision) refuses every module, whatever the module's own rule says; otherwise the
+ * region's override, else the default. `ruleFor` answers only the module half, so drawing it for a blocked region
+ * shows the region OPEN beside the block that refuses it. Screening is not consulted: this
+ * is the compiled matrix, and the sanctions list is a separate authority (`isRegionBlocked`, `checkAccess`).
+ */
+export function effectiveRuleFor(
+  module: ModuleId,
+  region: RegionCode,
+  business: readonly BusinessBlock[] = SHIPPED_BUSINESS_BLOCKS,
+): { readonly rule: JurisdictionRule; readonly source: EffectiveRuleSource } {
+  const block = businessBlockFor(region, business);
+  if (block) return { rule: { ...BLOCKED, notes: block.reason ?? `Not served in ${block.region}` }, source: 'region-block' };
+  const code = canonicalRegion(region);
+  if (isUnresolvedRegionCode(code)) return { rule: ruleFor(module, region), source: 'unresolved' };
+  const explicit = regionCodeChain(code).some((c) => BY_REGION.get(c)?.modules?.[module] !== undefined);
+  return { rule: ruleFor(module, region), source: explicit ? 'override' : 'default' };
+}
+
 /**
  * Is this region blocked outright, whatever the module?
  *
@@ -727,7 +745,7 @@ export function ruleFor(module: ModuleId, region: RegionCode): JurisdictionRule 
  * Use `screeningStatus()` if you need to know whether anything was screened.
  *
  * `business` is the seam, for the same reason `screening` is one: until the US
- * (OWNER 237) the shipped matrix had no `blocked: true` entry, so the business
+ * the shipped matrix had no `blocked: true` entry, so the business
  * half of this OR could never return `true` under test without it.
  */
 export function isRegionBlocked(
@@ -867,7 +885,6 @@ export function checkAccess(q: AccessQuery): AccessDecision {
   const blockedBy: BlockAuthority | undefined = screened ? 'screening' : businessBlock ? 'business' : undefined;
   const regionBlockReason = screened?.reason ?? businessBlock?.reason;
 
-  // ── Sovereignty law ──────────────────────────────────────────────────────
   // Protocol plane + non-custodial module = there is nothing to KYC.
   // Region blocks still apply at the hosted front end (sanctions screening,
   // §24 Lane A) but the protocol itself is permissionless infrastructure.
@@ -902,7 +919,6 @@ export function checkAccess(q: AccessQuery): AccessDecision {
     };
   }
 
-  // ── Fiat plane / custodial path ──────────────────────────────────────────
   if (regionBlocked) {
     return {
       allowed: false,
@@ -1033,8 +1049,6 @@ export function regionsWithEntries(): RegionCode[] {
   return JURISDICTION_MATRIX.map((e) => e.region).filter((r) => r !== '*');
 }
 
-// ── The screening control, made visible and made mandatory ──────────────────
-
 export interface ScreeningStatus {
   /** `false` = nothing was screened. Not "clear". Never render this as a tick. */
   readonly configured: boolean;
@@ -1110,17 +1124,21 @@ export function screeningStatus(
   const sourceSet = screening.declaration !== 'unset' && !fromRows && screening.source !== `env:${SANCTIONS_REGIONS_ENV}`;
   const sourceNote = sourceSet ? `source set in ${SANCTIONS_SOURCE_ENV}` : `no source set in ${SANCTIONS_SOURCE_ENV}`;
   const valuesNote = 'Region codes and the source are not logged.';
+  // On dev/test the unsigned rows are added to an env list (screening.ts configuredScreeningList).
+  const rowsAdded = fromRows ? 0 : screening.regions.filter((r) => r.source === SANCTIONED_ROWS_SOURCE_UNSIGNED).length;
+  const fromEnv = blockedRegions.length - rowsAdded;
+  const rowsNote = rowsAdded === 0 ? '' : ` Plus ${rowsAdded} from the config rows (SANCTIONED_LIST_ROWS, UNSIGNED: dev/test only).`;
   const summary =
     moneyGrade === 'fixture'
       ? `sanctions screening: FIXTURE / TEST LIST — not counsel. Must not be read as screened clean. ` +
-        `${blockedRegions.length} region(s) on the list from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}. ${valuesNote}` +
+        `${fromEnv} region(s) on the list from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}.${rowsNote} ${valuesNote}` +
         businessNote
       : fromRows
         ? `sanctions screening: ${blockedRegions.length} region(s) blocked from the config rows (SANCTIONED_LIST_ROWS, ` +
           `${screening.source === SANCTIONED_ROWS_SOURCE_SIGNED ? 'signed' : 'UNSIGNED: dev/test only'}).` +
           businessNote
         : screening.declaration === 'listed'
-          ? `sanctions screening: ${blockedRegions.length} region(s) blocked from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}. ${valuesNote}` +
+          ? `sanctions screening: ${fromEnv} region(s) blocked from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}.${rowsNote} ${valuesNote}` +
             businessNote
           : screening.declaration === 'reviewed-empty'
             ? `sanctions screening: REVIEWED, DELIBERATELY EMPTY — 0 regions screened out, on the authority of ` +

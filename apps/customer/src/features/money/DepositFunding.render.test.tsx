@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
@@ -9,7 +10,10 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 const address = vi.fn();
 const readFundingNotices = vi.hoisted(() => vi.fn());
-vi.mock('../session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
+vi.mock('../session', async (original) => ({
+  ...(await original<typeof import('../session')>()),
+  useSession: () => ({ userId: 'u1', api: {} }),
+}));
 // The funding notice banner reads on its own; FundingNotices.render.test.tsx covers it.
 vi.mock('./funding-notices-reads', async (original) => ({
   ...(await original<typeof import('./funding-notices-reads')>()),
@@ -43,7 +47,7 @@ afterEach(() => {
 const catalogue: DepositCatalogue = {
   assets: [
     {
-      assetId: 'USDT',
+      assetId: asAssetId('USDT'),
       networks: [
         { id: 'ethereum', label: 'Ethereum', minimumDeposit: '10', confirmationsRequired: 12, estimatedArrivalMinutes: 5 },
         { id: 'tron', label: 'Tron', minimumDeposit: '5.5', confirmationsRequired: 20, estimatedArrivalMinutes: 3 },
@@ -172,6 +176,22 @@ describe('deposit network picker', () => {
     );
     expect(host.querySelector('select')!.disabled).toBe(true);
     expect(host.textContent).toContain('No networks are published for BTC.');
+  });
+
+  it('marks each switched-off network option data-halted, and no open one (J-wallet-01-custodial reads the mark)', async () => {
+    const withOff = {
+      status: 'ready',
+      data: {
+        assets: catalogue.assets,
+        halted: [{ assetId: 'USDT', networkId: 'base', label: 'Base', haltNote: null, blockedBy: 'registry', assetState: 'halted' }],
+      },
+    };
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={withOff as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    const options = [...host.querySelector('select')!.options];
+    expect(options.filter((o) => o.dataset.halted === 'true').map((o) => o.value)).toEqual(['base']);
+    expect(options.filter((o) => o.value && o.dataset.halted === undefined).map((o) => o.value)).toEqual(['ethereum', 'tron']);
   });
 
   it('with custody unset keeps the old blocker reason and offers no retry; a failed read offers one', async () => {

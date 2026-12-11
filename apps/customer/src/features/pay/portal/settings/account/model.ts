@@ -2,8 +2,6 @@ import type { Member, MemberRole } from '../../schemas';
 import type { Address, BusinessProfile, ProfileFields, SensitiveKey } from './schemas';
 import { SENSITIVE_KEYS } from './schemas';
 
-// ---- team ---------------------------------------------------------------------------------------------------
-
 const ROLE_RANK: Record<MemberRole, number> = { owner: 0, admin: 1, finance: 2, developer: 3, viewer: 4 };
 
 /** What a person is called in a list: the label the team gave them, else a plain word. A raw user id is never the label. */
@@ -28,8 +26,6 @@ export function pinOwner(members: readonly Member[], fallbackName: string): Memb
 
 export const memberKey = (m: Pick<Member, 'memberId' | 'userId'>) => m.memberId ?? `owner:${m.userId}`;
 
-// ---- network ----------------------------------------------------------------------------------------------
-
 /** The network pages belong to platform accounts only. The menu hides them for everyone else, and the pages say so if opened by address. */
 export const isPlatformAccount = (mode: string | null | undefined): boolean => mode === 'payfac';
 
@@ -46,8 +42,6 @@ export function parsePercentToBps(text: string): number | null {
   const bps = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0');
   return bps >= 0 && bps <= 10_000 ? bps : null;
 }
-
-// ---- business profile ----------------------------------------------------------------------------------------
 
 export type ProfileForm = {
   displayName: string;
@@ -88,7 +82,7 @@ const orNull = (v: string) => (clean(v) === '' ? null : clean(v));
 const ADDRESS_FIELDS = ['line1', 'line2', 'city', 'region', 'postalCode', 'country'] as const;
 
 /** The address typed in the form, or null when every address box is empty. */
-export function formAddress(form: ProfileForm): Address | null {
+function formAddress(form: ProfileForm): Address | null {
   if (ADDRESS_FIELDS.every((k) => clean(form[k]) === '')) return null;
   return {
     line1: clean(form.line1),
@@ -142,8 +136,6 @@ export function validateProfile(form: ProfileForm): ProfileErrors {
 
 /** A change still waiting on someone: INTAFACED review, or a second approver on this team. */
 export const isWaiting = (status: string) => status === 'pending' || status === 'pending_review';
-
-// ---- network names ------------------------------------------------------------------------------------------
 
 /** What a sub-merchant is called: its own display or legal name when the summary gave one, else "Sub-merchant" plus the start of its id. */
 export const nodeName = (node: { id: string; displayName?: string | null; legalName?: string | null }, word: string): string =>

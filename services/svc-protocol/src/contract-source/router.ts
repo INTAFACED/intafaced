@@ -1,19 +1,20 @@
 import { decodeErrorResult, getAddress, type Abi, type Address, type Hex } from 'viem';
-import { publicJurisdictionProcedure, router, TRPCError } from '@intafaced/contracts';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import {
+  PROTOCOL_CONTRACT_BUILD_WRITE,
+  PROTOCOL_CONTRACT_INSPECT,
+  PROTOCOL_CONTRACT_READ,
+} from '@intafaced/contracts/protocol-chain-procedures';
 import {
   CONTRACT_ANSWER_UNREADABLE,
   CONTRACT_CALL_REVERTED,
   CONTRACT_INTERFACE_UNKNOWN,
   CONTRACT_READ_GAS_EXCEEDED,
   CONTRACT_ARGUMENT_INVALID,
-  protocolContractBuildWriteInputSchema,
-  protocolContractBuildWriteOutputSchema,
-  protocolContractInspectInputSchema,
-  protocolContractInspectOutputSchema,
-  protocolContractReadInputSchema,
-  protocolContractReadOutputSchema,
   type ProtocolContractInspect,
 } from '@intafaced/contracts/protocol-contract-source';
+import { protocolRefusal } from '../refusal.js';
 import { classifyChainError } from '../chain/availability.js';
 import type { ProtocolChain } from '../chain/client.js';
 import { isExecutionRevert } from '../chain/revert.js';
@@ -86,7 +87,7 @@ export function contractChain(chain: ProtocolChain): ContractChain {
 const READ_GAS_TEXT = `the read ran past the ${CONTRACT_READ_GAS} gas this platform allows one read.`;
 
 /** The node said the call ran out of gas (geth: "out of gas", anvil: "OutOfGas"), anywhere in the cause chain. */
-export function ranOutOfGas(err: unknown): boolean {
+function ranOutOfGas(err: unknown): boolean {
   for (let link: unknown = err, depth = 0; link && typeof link === 'object' && depth < 10; depth += 1) {
     const text = `${String((link as { details?: unknown }).details ?? '')} ${String((link as { message?: unknown }).message ?? '')}`;
     if (/out ?of ?gas/i.test(text)) return true;
@@ -107,7 +108,7 @@ function revertData(err: unknown): Hex | null {
 }
 
 /** The contract's own reason for a revert: its custom error or `Error(string)`, else "No reason returned". */
-export function revertReason(abi: Abi, err: unknown): string {
+function revertReason(abi: Abi, err: unknown): string {
   const data = revertData(err);
   if (!data || data === '0x') return 'No reason returned';
   try {
@@ -203,15 +204,15 @@ export function createContractSourceRouter(deps: ContractSourceDeps) {
   };
 
   return router({
-    inspect: publicJurisdictionProcedure('protocol', 'protocol')
-      .input(protocolContractInspectInputSchema)
-      .output(protocolContractInspectOutputSchema)
-      .query(({ input }) => guard(async () => (await inspect(input.address as Address)).output)),
+    inspect: mountRecord(
+      PROTOCOL_CONTRACT_INSPECT,
+      ({ input }) => guard(async () => (await inspect(input.address as Address)).output),
+      protocolRefusal,
+    ),
 
-    read: publicJurisdictionProcedure('protocol', 'protocol')
-      .input(protocolContractReadInputSchema)
-      .output(protocolContractReadOutputSchema)
-      .query(({ input }) =>
+    read: mountRecord(
+      PROTOCOL_CONTRACT_READ,
+      ({ input }) =>
         guard(async () => {
           const found = await inspect(input.address as Address);
           const abi = requireInterface(found);
@@ -236,12 +237,12 @@ export function createContractSourceRouter(deps: ContractSourceDeps) {
           }
           return { blockNumber: found.block.toString(), outputs };
         }),
-      ),
+      protocolRefusal,
+    ),
 
-    buildWrite: publicJurisdictionProcedure('protocol', 'protocol')
-      .input(protocolContractBuildWriteInputSchema)
-      .output(protocolContractBuildWriteOutputSchema)
-      .query(({ input }) =>
+    buildWrite: mountRecord(
+      PROTOCOL_CONTRACT_BUILD_WRITE,
+      ({ input }) =>
         guard(async () => {
           const found = await inspect(input.address as Address);
           const fn = findFunction(requireInterface(found), input.signature, 'write');
@@ -257,6 +258,7 @@ export function createContractSourceRouter(deps: ContractSourceDeps) {
             value: `0x${value.toString(16)}`,
           };
         }),
-      ),
+      protocolRefusal,
+    ),
   });
 }

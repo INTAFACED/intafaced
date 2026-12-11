@@ -7,6 +7,7 @@ import type { DropService } from './drops.js';
 import { createCampaignsRouter } from './router.js';
 import type { TaskService } from './tasks.js';
 import type { VoucherService } from './vouchers.js';
+import type { WatchService } from './watch.js';
 import { parseTgeSchedule, tgeView } from './tge.js';
 
 /**
@@ -42,6 +43,7 @@ function setup(schedule: string | undefined = undefined) {
         claimKey: `drop:${input.dropId}:${input.accountId}`,
         kind: 'entitlement' as const,
         claimedAt: '2026-10-24T12:00:00.000Z',
+        reward: null,
       },
       created: true,
       remaining: 2,
@@ -99,12 +101,13 @@ function setup(schedule: string | undefined = undefined) {
     campaigns,
     tasks,
     api: (c: Context) =>
-      createCampaignsRouter(
-        drops as unknown as DropService,
-        campaigns as unknown as CampaignService,
-        tasks as unknown as TaskService,
-        {} as VoucherService,
-      ).createCaller(c),
+      createCampaignsRouter({
+        drops: drops as unknown as DropService,
+        campaigns: campaigns as unknown as CampaignService,
+        tasks: tasks as unknown as TaskService,
+        vouchers: {} as VoucherService,
+        watch: {} as WatchService,
+      }).createCaller(c),
   };
 }
 
@@ -114,7 +117,7 @@ describe('campaigns router', () => {
   it('claims for the signed-in account, never one named in the request', async () => {
     const { drops, api } = setup();
     const out = await api(await ctx(['campaigns:read', 'campaigns:write'])).drops.claim({ dropId: 'drop_1' });
-    expect(drops.claim).toHaveBeenCalledWith({ dropId: 'drop_1', accountId: ME });
+    expect(drops.claim).toHaveBeenCalledWith({ dropId: 'drop_1', accountId: ME, forwarded: expect.any(Object) });
     expect(out.claim.claimKey).toBe(`drop:drop_1:${ME}`);
     await expect(
       api(await ctx(['campaigns:write'])).drops.claim({ dropId: 'drop_1', accountId: 'someone-else' } as never),
@@ -138,7 +141,7 @@ describe('campaigns router', () => {
   it('claims a task reward for the signed-in account only, behind campaigns:write', async () => {
     const { tasks, api } = setup();
     const out = await api(await ctx(['campaigns:write'])).tasks.claim({ campaignId: 'cmp_1' });
-    expect(tasks.claim).toHaveBeenCalledWith({ campaignId: 'cmp_1', accountId: ME });
+    expect(tasks.claim).toHaveBeenCalledWith({ campaignId: 'cmp_1', accountId: ME, forwarded: expect.any(Object) });
     expect(out.reward.rewardKey).toBe(`task:cmp_1:${ME}:once`);
     await expect(
       api(await ctx(['campaigns:write'])).tasks.claim({ campaignId: 'cmp_1', accountId: 'someone-else' } as never),
@@ -149,7 +152,7 @@ describe('campaigns router', () => {
   it('reads My Rewards for the signed-in account only, behind campaigns:read', async () => {
     const { tasks, api } = setup();
     expect(await api(await ctx(['campaigns:read'])).rewards.mine({})).toEqual({ rewards: [], totals: [], more: false });
-    expect(tasks.myRewards).toHaveBeenCalledWith({ accountId: ME });
+    expect(tasks.myRewards).toHaveBeenCalledWith({ accountId: ME, forwarded: expect.any(Object) });
     await expect(api(await ctx(['campaigns:read'])).rewards.mine({ accountId: 'someone-else' } as never)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });

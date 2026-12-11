@@ -1,3 +1,4 @@
+import { isRecord } from '@intafaced/contracts/guards';
 /**
  * The launch issuer lens (J-more-catalogue-14): svc-token's `launch.*` shapes as this console reads and sends them. Pure: no
  * service call here. svc-token is the authority for every rule; this file only refuses what it can never accept.
@@ -7,17 +8,7 @@
 export const LAUNCH_ID = /^[a-z0-9][a-z0-9-]{2,62}$/;
 export const LAUNCH_ISSUER_STATES = ['applied', 'reviewing', 'onboarded', 'suspended'] as const;
 export type LaunchIssuerState = (typeof LAUNCH_ISSUER_STATES)[number];
-export const LAUNCH_STATUSES = [
-  'draft',
-  'announced',
-  'snapshot',
-  'open',
-  'closed',
-  'allocated',
-  'distributing',
-  'complete',
-  'cancelled',
-] as const;
+const LAUNCH_STATUSES = ['draft', 'announced', 'snapshot', 'open', 'closed', 'allocated', 'distributing', 'complete', 'cancelled'] as const;
 export type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
 /** The statuses an operator can move a launch to from this console. Past closed needs a ledger recipe that is not wired. */
 export const LAUNCH_MOVE_TARGETS = ['announced', 'snapshot', 'open', 'closed', 'cancelled'] as const;
@@ -226,7 +217,6 @@ export interface LaunchMove {
   at: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 const int = (v: unknown): v is number => Number.isInteger(v);
@@ -296,7 +286,7 @@ export function readTrails(raw: unknown): Record<string, LaunchMove[]> | null {
   return out;
 }
 
-export function readMoves(raw: unknown): LaunchMove[] | null {
+function readMoves(raw: unknown): LaunchMove[] | null {
   if (!Array.isArray(raw)) return null;
   const out: LaunchMove[] = [];
   for (const r of raw) {

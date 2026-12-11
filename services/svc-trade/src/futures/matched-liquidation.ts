@@ -59,6 +59,7 @@ import { runLastResortAdlAfterInsuranceUnderfunded } from './liquidation-adl-gat
 import type { AdlLastResortOutcome } from './adl-last-resort.js';
 import type { LiquidationRungStore, RungRecord } from './liquidation-rungs.js';
 import type { IncreasingOrderBook, LiquidationPositionRow, LiquidationTickDeps, LiquidationTickItemResult } from './liquidation-tick.js';
+import type { DatedSettlementRestingOrders } from './dated-futures-settlement.js';
 
 /** The engine took the IOC but did not say what happened: never sent again, the rung waits for the engine's events. */
 export const LIQUIDATION_SUBMIT_UNKNOWN = 'trade.futures_submit_unknown' as const;
@@ -104,6 +105,8 @@ export interface MatchedLiquidationPort {
   driveBook(input: LiquidationBookInput): Promise<LiquidationBookResult>;
   /** The account's resting orders, for the tick's pull of increasing orders before any rung. */
   readonly increasingOrders: IncreasingOrderBook;
+  /** Resting orders on an expired dated market, pulled before dated settlement posts and closes positions. */
+  readonly expiredOrders?: DatedSettlementRestingOrders;
   /** The position's size if it is still open, else null. Read from the row the rung holds. */
   openSize(positionId: string): Promise<Amount | null>;
 }

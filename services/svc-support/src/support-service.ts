@@ -1,48 +1,44 @@
 import { randomUUID } from 'node:crypto';
+import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
+import type {
+  SupportCustomerProperty,
+  SupportMyTicketProperties,
+  SupportCategories,
+  SupportAttachmentDownload,
+  SupportAttachmentKey,
+  SupportAttachmentLimits,
+  SupportBulkChange,
+  SupportBulkPolicy,
+  SupportBulkResult,
+  SupportMergePreview,
+  SupportMergeResult,
+  SupportAttachmentStatus,
+  SupportAwaitingMine,
+  SupportTicketLifecycle,
+  SupportTicketProperties,
+  SupportTicketPropertyChange,
+} from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_ROUTES,
   SUPPORT_CUSTOMER_PROPERTIES_UNSET,
-  type SupportCustomerProperty,
-  type SupportMyTicketProperties,
   SUPPORT_FRAUD_REPORT_KEY_REQUIRED,
   SUPPORT_FRAUD_ROUTE_MISSING,
   SUPPORT_FRAUD_ROUTE_UNSET,
   supportTicketCategorySchema,
-  type SupportCategories,
-  SUPPORT_KB_STORED_BODY_KEY,
-  SUPPORT_KB_STORED_TITLE_KEY,
-  supportKbBodyProblem,
-  supportKbTitleProblem,
-  SUPPORT_ATTACHMENT_DOWNLOAD_TYPE,
-  SUPPORT_ATTACHMENT_KEYS,
   SUPPORT_KB_AUDIENCES,
   SUPPORT_LABELS_MAX,
   kbAudienceVisibleTo,
-  SUPPORT_BULK_CAP_KEY,
   SUPPORT_VIEW_PERSONAL_CAP_KEY,
   SUPPORT_VIEW_SHARED_CAP_KEY,
-  supportBulkKey,
   supportLabelSchema,
   supportTicketPrioritySchema,
   supportTicketTypeSchema,
-  type SupportAttachmentDownload,
-  type SupportAttachmentKey,
-  type SupportAttachmentLimits,
-  type SupportBulkChange,
-  type SupportBulkPolicy,
-  type SupportBulkResult,
-  type SupportMergePreview,
-  type SupportMergeResult,
-  type SupportAttachmentStatus,
-  type SupportTicketPriority,
-  type SupportAwaitingMine,
-  type SupportTicketLifecycle,
-  type SupportTicketProperties,
-  type SupportTicketPropertyChange,
-  type SupportTicketType,
-  supportMacroUnfilled,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support';
+import { SUPPORT_ATTACHMENT_DOWNLOAD_TYPE, SUPPORT_ATTACHMENT_KEYS } from '@intafaced/contracts/support-attachments';
+import { SUPPORT_BULK_CAP_KEY, supportBulkKey } from '@intafaced/contracts/support-bulk';
+import { supportKbBodyProblem, supportKbTitleProblem } from '@intafaced/contracts/support-kb-library';
+import { supportMacroUnfilled } from '@intafaced/contracts/support-macros';
 import type {
   CreateTicketInput,
   EscalateTicketInput,
@@ -87,7 +83,6 @@ import {
   assertKbTopic,
   getKb,
   KbCatalogError,
-  kbVersionOf,
   namesVendor,
   relatedPublished,
   searchKb,
@@ -121,7 +116,6 @@ import {
 import { SUPPORT_SETTLE_REFUSE, checkSupportSettlement, type SupportForbiddenSettlementAct } from './settlement-refuse.js';
 import {
   FEEDBACK_COMMENT_MAX,
-  READER_ACTOR_PREFIX,
   SEARCH_QUERY_CONTRACT_MAX,
   SUPPORT_ASSISTANT_MODEL_UNSET,
   SUPPORT_FEEDBACK_RATE_EXCEEDED,
@@ -153,6 +147,9 @@ import { MemoryRatingRequestBook, RatingRequestOutbox } from './rating-request.j
 import { MemoryPropertiesBook, normaliseLabels, type PropertiesBook } from './desk-properties.js';
 import { MemoryGroupBook, deskCanSee, type DeskGroup, type DeskViewer, type GroupBook, type GroupLogEntry } from './desk-groups.js';
 import { withSupportSpan } from './tracing.js';
+import { UNWIRED_CHARTS_SOURCES, type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
+import type { SupportChartsLookup } from '@intafaced/contracts';
+import { chartsLookupNote } from '@intafaced/contracts/support-charts-lookup';
 import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
 const INVALID = Symbol('invalid');
@@ -171,11 +168,11 @@ const heldKey = (storeKey: string): string => `held/${storeKey}`;
 const scanRefused = (): SupportError => new SupportError('attachment did not pass the scanner', 'support.attachment_scan_refused');
 
 /** The owner setting a blank comment cap names (`SUPPORT_COMMENT_CAP`). */
-export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
+const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
 /**
- * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary)
- * that holds a card number or a recovery phrase is refused before anything is stored.
+ * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary,
+ * an article feedback comment) that holds a card number or a recovery phrase is refused before anything is stored.
  */
 export function refuseCommentSecret(body: string): void {
   const found = findCommentSecret(body);
@@ -235,7 +232,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
 
 /** Existing support ops list door max (listQueue) — not a newly invented default. */
-export const LIST_ALL_LIMIT_MAX = 500;
+const LIST_ALL_LIMIT_MAX = 500;
 
 /** Owner-published listAll page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListAllTicketsLimit(limit: number | undefined): number {
@@ -253,7 +250,7 @@ export function assertListAllTicketsLimit(limit: number | undefined): number {
 export const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll) — not a newly invented default. */
-export const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listMine page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListMineTicketsLimit(limit: number | undefined): number {
@@ -271,7 +268,7 @@ export function assertListMineTicketsLimit(limit: number | undefined): number {
 export const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine) — not a newly invented default. */
-export const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listComments page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListCommentsLimit(limit: number | undefined): number {
@@ -300,7 +297,7 @@ export function assertListAttachmentsLimit(limit: number | undefined): number {
 export const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published events page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListEventsLimit(limit: number | undefined): number {
@@ -315,7 +312,7 @@ export function assertListEventsLimit(limit: number | undefined): number {
 }
 
 /** setKbAudience got something outside public, signed_in and staff. */
-export const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
+const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
 
 /**
  * The reader of a help door, from the signed principal and nothing else.
@@ -337,7 +334,7 @@ function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
 export const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listKb page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListKbLimit(limit: number | undefined): number {
@@ -584,7 +581,15 @@ export class SupportService implements SupportContract {
       if (!prior) throw new SupportError('that command is still in progress', 'support.idempotency_conflict');
       return prior;
     }
-    const value = await run();
+    let value: T;
+    try {
+      value = await run();
+    } catch (err) {
+      // A typed refusal changed nothing, so the key is freed: a retry is judged afresh and answers its own refusal,
+      // never a key held with no answer. Any other failure keeps the key, as a crash would.
+      if (err instanceof SupportError) await this.staff.release(key, fingerprint);
+      throw err;
+    }
     await this.staff.save(key, value);
     return value;
   }
@@ -655,6 +660,9 @@ export class SupportService implements SupportContract {
         });
         if (grouped === 'unknown_group') throw new SupportError('the fraud report group does not exist', SUPPORT_FRAUD_ROUTE_MISSING);
       }
+      // A new request starts its first-reply clock while a response target is active (SP-sla-01). Keyed by the ticket, so a
+      // replay keeps the first clock; a crash before this line leaves the request with no due time (its replay starts it).
+      await this.responseTargetBook.startClock(ticket.id, ticket.createdAt, await this.responseTargetBook.policy());
       span.setAttribute('intafaced.support.ticket_id', ticket.id);
       return ticket;
     });
@@ -716,7 +724,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTickets', { op: 'listAllTickets' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return this.store.listAll({ limit });
-      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -1012,6 +1023,60 @@ export class SupportService implements SupportContract {
     });
   }
 
+  /** Where a charts lookup reads alerts (svc-notify) and layouts (svc-identity). Unwired until the process wires them. */
+  private charts: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource } = UNWIRED_CHARTS_SOURCES;
+  useChartsSources(sources: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource }): void {
+    this.charts = sources;
+  }
+
+  /**
+   * A CUSTOMER'S ALERTS AND LAYOUTS, FOR THIS TICKET (C-ops-03 (a), J-charts-desk-19 #1). Read-only.
+   *
+   * The customer comes off the ticket. ONE `charts_lookup` trail row (the agent, the customer, the time) is written
+   * BEFORE anything is read: when it does not land the lookup is refused `support.charts_lookup_unaudited` and nothing
+   * is read, so there is no read without its row. A source that cannot answer reads `unread` with its reason.
+   */
+  async readChartsLookup(input: { operatorId: string; ticketId: string }): Promise<SupportChartsLookup> {
+    return withSupportSpan('support.readChartsLookup', { op: 'readChartsLookup' }, async (span) => {
+      await this.assertDeskVisible(input.operatorId, input.ticketId);
+      const ticket = await this.store.findById(input.ticketId);
+      if (!ticket) throw ticketNotFound();
+      span.setAttribute('intafaced.support.ticket_id', ticket.id);
+
+      let row: SupportTicketEvent;
+      try {
+        row = await this.store.appendEvent({
+          ticketId: ticket.id,
+          kind: 'charts_lookup',
+          actorId: input.operatorId,
+          actorRole: 'operator',
+          note: chartsLookupNote(ticket.userId),
+        });
+      } catch {
+        throw new SupportError('the lookup was not recorded, so nothing was read', 'support.charts_lookup_unaudited');
+      }
+
+      const [alerts, layouts] = await Promise.all([
+        this.charts.alerts.alertsOf(ticket.userId),
+        this.charts.layouts.layoutsOf(ticket.userId),
+      ]);
+      span.setAttribute('intafaced.support.charts_alerts', alerts.status);
+      span.setAttribute('intafaced.support.charts_layouts', layouts.status);
+      return {
+        ticketId: ticket.id,
+        audit: { sequence: row.sequence, agentId: row.actorId, customerId: ticket.userId, at: row.occurredAt },
+        alerts:
+          alerts.status === 'read'
+            ? { status: 'read', items: alerts.data.alerts, more: alerts.data.more, history: alerts.data.history }
+            : { status: 'unread', reason: alerts.reason },
+        layouts:
+          layouts.status === 'read'
+            ? { status: 'read', items: layouts.data.layouts, active: layouts.data.active }
+            : { status: 'unread', reason: layouts.reason },
+      };
+    });
+  }
+
   /**
    * READ ONE ORDER FOR THIS TICKET.
    *
@@ -1206,6 +1271,8 @@ export class SupportService implements SupportContract {
       const article = await this.store.getPublishedKb(query.id);
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
+    // An unpublished article is hidden whichever version is named, so no version of it is served or refused by name.
+    if (!(await this.store.getPublishedKb(query.id))) return null;
     try {
       const history = await this.store.listKbVersions(query.id);
       // The head decides first, so an unknown version of a hidden article is not told apart from a missing one.
@@ -1346,6 +1413,60 @@ export class SupportService implements SupportContract {
     return toPublicKb(result.article);
   }
 
+  /** The desk's response targets (SP-sla-01). In memory until the process wires its own book. */
+  private responseTargetBook: ResponseTargetBook = new MemoryResponseTargetBook();
+  /** Wires the desk to its stored response targets. */
+  useResponseTargets(book: ResponseTargetBook): void {
+    this.responseTargetBook = book;
+  }
+
+  /** The desk's response target policy as stored. */
+  async responseTargets(): Promise<ResponseTargetPolicy> {
+    return this.responseTargetBook.policy();
+  }
+
+  /** A lead's change to the response targets, from the revision they read; on with no target refuses `support.sla_targets_unset`. */
+  async saveResponseTargets(input: {
+    actorId: string;
+    firstReplyMinutes?: number | null;
+    active?: boolean;
+    expectedRevision: number;
+    reason: string;
+    approval?: { readonly approvedBy: string; readonly approvalId: string };
+  }): Promise<ResponseTargetPolicy> {
+    const actor = await this.staff.get(input.actorId);
+    if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
+    try {
+      return await this.responseTargetBook.save({
+        ...(input.firstReplyMinutes !== undefined ? { firstReplyMinutes: input.firstReplyMinutes } : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+        expectedRevision: input.expectedRevision,
+        by: input.actorId,
+        reason: input.reason,
+        at: this.now().toISOString(),
+        ...(input.approval ? { approval: input.approval } : {}),
+      });
+    } catch (err) {
+      if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);
+      throw err;
+    }
+  }
+
+  /** The queue's entries with each one's first-reply due time, while a response target is active; none otherwise. */
+  private async withResponseDue<T extends QueueEntry>(entries: readonly T[]): Promise<T[]> {
+    const policy = await this.responseTargetBook.policy();
+    if (!policy.active || entries.length === 0) return entries.map((entry) => ({ ...entry, responseDue: null }));
+    const clocks = await this.responseTargetBook.clocks(entries.map((entry) => entry.ticketId));
+    return entries.map((entry) => {
+      const clock = clocks.get(entry.ticketId);
+      return { ...entry, responseDue: clock ? { dueAt: clock.dueAt, targetMinutes: clock.targetMinutes } : null };
+    });
+  }
+
+  private async queueWithResponseDue(result: QueueResult): Promise<QueueResult> {
+    return result.status === 'empty' ? result : { status: 'ok', entries: await this.withResponseDue(result.entries) };
+  }
+
   /** The requests linked to a `recovery_required` order (J-support-public-20 #1); none until links are wired. */
   private recoveryLinks: () => Promise<ReadonlySet<string>> = async () => new Set();
   /** Wires the queue to the ticket links, so a request with a recovery-required order ranks first. */
@@ -1366,7 +1487,8 @@ export class SupportService implements SupportContract {
         tickets = tickets.filter((t) => carrying.has(t.id));
       }
       const recovery = await this.recoveryLinks();
-      if (!this.deskQueryAsked(options)) return buildOperatorQueue(tickets, { limit, now: this.now(), recovery });
+      if (!this.deskQueryAsked(options))
+        return this.queueWithResponseDue(buildOperatorQueue(tickets, { limit, now: this.now(), recovery }));
       const facts = await this.narrow(await this.deskFacts(options.viewerId), { ...options, label: undefined });
       const allowed = new Set(tickets.map((ticket) => ticket.id));
       const visible = facts.filter((fact) => allowed.has(fact.ticket.id));
@@ -1382,16 +1504,18 @@ export class SupportService implements SupportContract {
         const ordered = orderFacts(
           ranked.map((entry) => byId.get(entry.ticketId)).filter((fact): fact is DeskFact => fact !== undefined),
           sort,
-          this.now(),
+          { now: this.now(), recovery },
         );
         const page = ordered.slice(0, limit);
         if (page.length === 0) return { status: 'empty' };
         const entryById = new Map(ranked.map((entry) => [entry.ticketId, entry]));
-        return { status: 'ok', entries: page.map((fact) => entryById.get(fact.ticket.id)!) };
+        return this.queueWithResponseDue({ status: 'ok', entries: page.map((fact) => entryById.get(fact.ticket.id)!) });
       }
-      return buildOperatorQueue(
-        visible.map((fact) => fact.ticket),
-        { limit, now: this.now(), recovery },
+      return this.queueWithResponseDue(
+        buildOperatorQueue(
+          visible.map((fact) => fact.ticket),
+          { limit, now: this.now(), recovery },
+        ),
       );
     });
   }
@@ -1400,7 +1524,8 @@ export class SupportService implements SupportContract {
   async peekNext(viewerId?: string): Promise<QueueEntry | null> {
     return withSupportSpan('support.peekNext', { op: 'peekNext' }, async () => {
       const tickets = await this.visibleTickets(viewerId, await this.store.listAll());
-      return assignNext(tickets, { recovery: await this.recoveryLinks() });
+      const next = assignNext(tickets, { recovery: await this.recoveryLinks() });
+      return next ? ((await this.withResponseDue([next]))[0] ?? null) : null;
     });
   }
 
@@ -1540,7 +1665,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTicketsInScope', { op: 'listAllTicketsInScope' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return (await this.visibleTickets(options.viewerId, await this.store.listAll())).slice(0, limit);
-      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -2041,6 +2169,7 @@ export class SupportService implements SupportContract {
       const result = await this.store.mergeTickets(input);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
+        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
         throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
       }
       const { merge } = result;
@@ -2199,8 +2328,9 @@ export class SupportService implements SupportContract {
         const meta = live.status === 'ok' ? live.attachment : first;
         if (meta.scanState === 'clean') return meta;
         if (meta.scanState === 'blocked') throw scanRefused();
-        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with.
-        if (bytes.byteLength !== meta.byteLength) {
+        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with: the kept copy's exact bytes, else (none was stored) their length.
+        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
+        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
           throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
         }
         return this.settleScan(desk, meta, bytes);
@@ -2528,6 +2658,8 @@ export class SupportService implements SupportContract {
       if (comment.length > FEEDBACK_COMMENT_MAX) {
         throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
       }
+      // The comment is stored with the vote and copied into the request it opens.
+      if (comment) refuseCommentSecret(comment);
       // A vote on an article the reader may not see answers like a vote on a missing one.
       const article = await this.store.getPublishedKb(input.id);
       if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {
@@ -2569,10 +2701,6 @@ export class SupportService implements SupportContract {
       throw new SupportError('client request id is required', 'support.client_request_id_required');
     }
   }
-}
-
-export function requireSupportWrite(principal: Principal): void {
-  requireScope(principal, 'support:write');
 }
 
 export function requireSupportOps(principal: Principal): void {
