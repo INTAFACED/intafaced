@@ -32,10 +32,12 @@ export function useDeskDataStatus({
   market,
   feed,
   now,
+  newestTradeMs = null,
 }: {
   market: VenueChartMarket;
   feed: Loadable<Candle[]>;
   now: number;
+  newestTradeMs?: number | null;
 }): { status: DataStatus; stop: { code: TradeRefusal; state: string | null } | null } {
   const serverClock = useServerClock();
   const owner = useChartOwnerCounts();
@@ -45,6 +47,7 @@ export function useDeskDataStatus({
     symbol,
     feed,
     now,
+    newestTradeMs,
   );
   const lastTradeSeenMs = rememberLastTrade(symbol, lastTrade);
   const status = dataStatus({

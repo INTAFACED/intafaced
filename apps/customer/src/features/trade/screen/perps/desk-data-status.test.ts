@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../../data/types';
-import { dataStatus } from '../../../charts';
+import { dataStatus, newestPrintMs, venueStatusInputs } from '../../../charts';
 import { CANDLE_POLL_MS } from '../chart/candles';
 import { deskFeed } from './desk-data-status';
 
@@ -8,7 +8,7 @@ const NOW = 1_800_000_000_000;
 const BAR: Candle = { t: NOW - 60_000, o: '1', h: '1', l: '1', c: '1', v: '1', filled: false };
 const retry = () => undefined;
 
-const chipOf = (feed: ReturnType<typeof deskFeed>) =>
+const chipOf = (feed: ReturnType<typeof deskFeed>, lastTradeMs: number | null = BAR.t) =>
   dataStatus({
     now: NOW,
     serverClock: { status: 'ready', data: 0, asOf: NOW },
@@ -16,7 +16,7 @@ const chipOf = (feed: ReturnType<typeof deskFeed>) =>
     lifecycle: { status: 'ready', data: { state: 'OPEN', effectiveAt: null, evidenceRefs: [] }, asOf: NOW },
     bookHalt: { status: 'ready', data: { halted: false, venueHalted: false, haltedSinceMs: null, venueHaltedSinceMs: null }, asOf: NOW },
     candles: feed,
-    lastTrade: { status: 'ready', data: BAR.t, asOf: NOW },
+    lastTrade: { status: 'ready', data: lastTradeMs, asOf: NOW },
     pollIntervalMs: CANDLE_POLL_MS,
   });
 
@@ -41,5 +41,23 @@ describe('the desk chart feed as the data status reads it (J-charts-desk-02 #4)'
     const streamed = deskFeed([BAR], false, true, NOW - 10 * CANDLE_POLL_MS, NOW, retry);
     expect(streamed).toMatchObject({ status: 'ready', asOf: NOW });
     expect(chipOf(streamed).feed).toBe('connected');
+  });
+});
+
+describe('the chart head counts the last trade from the tape, not the bar (#14975)', () => {
+  const venue = { kind: 'venue', venueId: '', venueName: '', test: false, intervals: [], asOf: 0, markets: [] } as const;
+
+  it('reads 1 s ago for a 5m bar opened 4 min ago and a trade 1 s ago', () => {
+    const feed = deskFeed([{ ...BAR, t: NOW - 240_000 }], false, true, NOW, NOW, retry);
+    const tape = [{ tradedAt: new Date(NOW - 3_000).toISOString() }, { tradedAt: new Date(NOW - 1_000).toISOString() }];
+    const { lastTrade } = venueStatusInputs(venue, 'BTC-PERP', feed, NOW, newestPrintMs(tape));
+    expect(lastTrade).toMatchObject({ status: 'ready', data: NOW - 1_000 });
+    expect(chipOf(feed, lastTrade.status === 'ready' ? lastTrade.data : null)).toMatchObject({ ageSeconds: 1 });
+  });
+
+  it('keeps the bar as the last trade while no tape has been read', () => {
+    const feed = deskFeed([BAR], false, true, NOW, NOW, retry);
+    expect(newestPrintMs(undefined)).toBeNull();
+    expect(venueStatusInputs(venue, 'BTC-PERP', feed, NOW, newestPrintMs(undefined)).lastTrade).toMatchObject({ data: BAR.t });
   });
 });
