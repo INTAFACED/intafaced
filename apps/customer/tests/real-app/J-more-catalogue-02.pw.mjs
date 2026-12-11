@@ -2,7 +2,7 @@
 // Stack: fresh
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, fund, journeyState, ORIGIN, toUnits, tool } from './stack.mjs';
+import { api, fund, journeyState, ORIGIN, signedOutRead, toUnits, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { approvedSeller, publishStrategyListing } from './market-listing.mjs';
@@ -49,8 +49,7 @@ async function openListing(page) {
 async function marketRead(who, procedure, input) {
   const route = `/api/market/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`;
   if (who) return (await api(who)).get(route);
-  const res = await fetch(`${ORIGIN}${route}`);
-  return { status: res.status, body: await res.json().catch(() => null) };
+  return signedOutRead(`${ORIGIN}${route}`);
 }
 
 /** The public listing read (`market.listing`) of this run's listing, as svc-market answers it. */
@@ -496,7 +495,7 @@ test(`${J} #4 presses Buy on the strategy: the charge into the held account once
   await listing.getByRole('button', { name: 'Buy' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm purchase' }).click();
   // The page also carries the stack's own TEST banner as a status, so the outcome is read where the buyer is: the listing.
-  await expect(listing.getByRole('status')).toContainText('Held until the refund window ends');
+  await expect(listing.getByRole('status').filter({ hasText: 'Held until the refund window ends' })).toBeVisible();
   expect(toUnits((await usdt(who)).free)).toBe(toUnits(before.free) - toUnits(price));
   // The record, read back from the service, is held with its refund window; the seller's balance has not moved.
   const [bought, ...more] = await purchasesOf(who);

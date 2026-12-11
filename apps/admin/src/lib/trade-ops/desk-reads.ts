@@ -141,8 +141,6 @@ export function readInsuranceHistory(ctx: TradeCtx, asset: string): Promise<Outc
   );
 }
 
-// ── One order, the reconcile sweep, the trade bust and the trade audit (J-cex-spot-18) ──────────────────────────
-
 /** admin.orders.get: one order in any state, with its fills and reject code. The service audits each read. */
 export function readOrder(ctx: TradeCtx, orderId: string): Promise<Outcome<OrderRead>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.orders.get', 'query', { orderId }, parseOrderRead));

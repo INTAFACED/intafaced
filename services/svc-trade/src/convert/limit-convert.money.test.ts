@@ -13,6 +13,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import {
+  LedgerError,
   MemoryLedger,
   formatAmount,
   orderHoldAccount,
@@ -378,6 +379,35 @@ describe('limit convert (PG-hard)', () => {
     expect(fills()).toHaveLength(0);
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
     expect(await held(ALICE, 'USDT', limit.id)).toBe(0n);
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('a retried settle hold refused after its earlier attempt booked: the limit stays triggered, never ended', async () => {
+    const trade = service();
+    const limit = await place(trade, '100');
+    matching.asks = [['98', '5']];
+    const post = ledger.post.bind(ledger);
+    let released = false;
+    // The settle's own hold commits and its reply is lost; the client's retry is refused for funds.
+    const spy = vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
+      const done = await post(req);
+      if (req.reason === 'order.hold.released') released = true;
+      else if (released && req.reason === 'order.hold') {
+        spy.mockRestore();
+        const err = new LedgerError('short', 'ledger.insufficient_funds');
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+      return done;
+    });
+    await trade.sweepLimitConverts();
+    const [row] = await trade.limitConverts(alice());
+    expect(row).toMatchObject({ id: limit.id, status: 'triggered' });
+    expect(fills()).toHaveLength(0);
+    // Its next sweep finds the hold booked and fills once.
+    await trade.sweepLimitConverts();
+    expect((await trade.limitConverts(alice()))[0]).toMatchObject({ id: limit.id, status: 'filled' });
+    expect(fills()).toHaveLength(1);
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 

@@ -21,6 +21,7 @@ import { ActionRequired, RequestEntry } from './HelpFrontDoor';
 import { helpCentreSwitchedOff, useHelpCentre } from './help-centre';
 import { HelpLibraryNav } from './HelpLibrary';
 import { kbArticleText } from './kb-text';
+import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, Waiting } from '../more';
@@ -210,7 +211,7 @@ export function PublicHelp() {
     </div>
   );
   const retryButton = (
-    <Button tone="primary" onClick={retry}>
+    <Button tone="secondary" onClick={retry}>
       {t('retry')}
     </Button>
   );
@@ -333,7 +334,8 @@ export function PublicHelp() {
     <div className="lt-stack">
       <ActionRequired />
       <form
-        className="lt-stack"
+        className="lt-field-row"
+        role="search"
         data-testid="help-search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -348,25 +350,25 @@ export function PublicHelp() {
           value={queryText}
           onChange={(text) => setQuery({ actor, text })}
         />
-        <div className="lt-actions">
-          <Button type="submit" tone="primary">
-            {t('search')}
-          </Button>
-        </div>
+        <Button type="submit" tone="primary">
+          {t('search')}
+        </Button>
       </form>
       <div className="lt-stack" data-testid="help-request">
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
       </div>
       <HelpLibraryNav />
-      <p className="lt-hint" role="status">
-        {loaded ? (
-          <>
-            <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-          </>
-        ) : (
-          t('loadingCatalogue')
-        )}
-      </p>
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
       {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
       {visible?.status === 'failed' && (
         <div className="lt-stack">
@@ -392,6 +394,7 @@ export function PublicHelp() {
               <p>{t('bodyUnavailable')}</p>
             )}
           </article>
+          {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
           {selection.version !== undefined && (
             <div className="lt-stack">
               <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">

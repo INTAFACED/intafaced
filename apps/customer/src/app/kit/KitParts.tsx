@@ -50,13 +50,13 @@ import {
 } from '@intafaced/ui/lit/templates';
 import type { OrderBook as WireBook } from '@intafaced/exchange-contract/schemas';
 import { ShellIcon, type ShellIconName } from '../icons';
-import { PriceChart } from '../../screens/trade/chart/PriceChart';
-import { BookPanel } from '../../screens/trade/desk/OrderBook';
-import type { DeskMarket } from '../../screens/trade/desk/market';
+import { PriceChart } from '../../features/trade/screen/chart/PriceChart';
+import { BookPanel } from '../../features/trade/screen/desk/OrderBook';
+import type { DeskMarket } from '../../features/trade/screen/desk/market';
 import type { Candle, Loadable, TickerRow } from '../../data/types';
 // The chart and the book draw with the desk's own sheets, as on the trade desk.
-import '../../screens/trade/desk/desk.css';
-import '../../screens/trade/chart/chart.css';
+import '../../features/trade/screen/desk/desk.css';
+import '../../shared/price-chart.css';
 
 /**
  * The parts of the kit /kit did not show before intafaced issue 9326: type roles, form controls, overlays, the stepper,
@@ -72,6 +72,11 @@ const ROLE_SAMPLE: Record<TypeRole, string> = {
   body: 'Bitcoin, Ether and more, paid from your USDT or USDC balance.',
   label: 'Est. total value',
   micro: 'TEST · ref 4F2A',
+  pane: 'Perp account',
+  caption: 'Account overview',
+  readout: 'TEST · O 57,638.2 H 57,702.0',
+  notice: 'No open positions',
+  menu: 'Moving average',
 };
 
 export function TypeRoles() {

@@ -1,6 +1,6 @@
 import type { AnySpotRefusedOrderType, SpotOrderTypes } from '@intafaced/contracts/spot-order-types';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { REFUSED_NAME_KEY, TYPE_TAB_KEY } from '../../../screens/trade/desk/tif';
+import { deskCopy } from '../../trade';
+import { REFUSED_NAME_KEY, TYPE_TAB_KEY } from '../../trade';
 import { venueCopy } from '../../trade';
 import { tradingApiCopy } from './trading-api-copy';
 

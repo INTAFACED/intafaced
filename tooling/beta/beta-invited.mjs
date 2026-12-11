@@ -7,7 +7,10 @@
  * the mailbox (beta-host.mjs) records each token it sees in `invited.json`. Every invited person opens the mailbox to
  * read their sign-up code, so every one is recorded before they can confirm an account. An account is an invited
  * person's when its email is a recorded token, or the token, a dot and more, at `local-test.invalid`: exactly the
- * addresses the mailbox shows that person. Any other account, uninvited or made on the box itself, gets nothing here.
+ * addresses the mailbox shows that person. It is theirs too when its email is the one Cloudflare Access verified for
+ * that token (#14902): the front fetches that address's code from the mailbox for them, which records the token with its
+ * email (`emails` in invited.json) before the account exists. Any other account, uninvited or made on the box itself,
+ * gets nothing here.
  *
  *   node tooling/beta/beta-invited.mjs revoke <token> [--root <dir>] [--checkout <dir>]
  *       remove one tester (beta-host.mjs revoke <email> runs it): off the invite list for good, their live sessions ended
@@ -24,7 +27,7 @@
  *       fund id, so a restart of svc-bank (which empties the TEST partner) puts it back whether or not the person is
  *       signed in (#12441). On a stack whose svc-ledger runs custody off, as the beta's does and launch will
  *       (#11019), the ledger holds no tester's money: the grant posts nothing there (`local:fund` to a person refuses then)
- *       and is kept only at the TEST partner. An invited account holding full that has made its own embedded wallet gets
+ *       and is kept only at the TEST partner. An invited account cleared to trade that has made its own embedded wallet gets
  *       TEST USDC on Hyperliquid's TEST network in that wallet, once (beta-testnet.mjs, #10842). Prints one line per
  *       action and nothing when there is nothing to do. `--root` holds invited.json, granted.json and
  *       testnet-funded.json (default ~/.intafaced/beta); `--checkout` is the stack's checkout whose tools it runs (default: this file's own).
@@ -37,12 +40,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { viewerToken } from './beta-front.mjs';
 import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 
-/** The TEST funds an invited person's verified account gets, once. */
-export const GRANT = Object.freeze({ asset: 'USDT', amount: '1000' });
+/**
+ * The TEST funds an invited person's verified account gets, once: USDC, the asset the venue takes as a deposit, so the
+ * trader can move it from the TEST partner to their trading account (J-derivatives-25 starts with "TEST 1000 USDC in
+ * the TEST partner account"; in USDT it could neither move nor convert, #14647).
+ */
+export const GRANT = Object.freeze({ asset: 'USDC', amount: '1000' });
 /** How many of one person's accounts are funded: the TEST funds one invite can reach are capped at 3 × GRANT. */
 export const MAX_FUNDED_PER_PERSON = 3;
 /** The only domain an invited person's TEST addresses use (the mailbox's own example address). */
@@ -50,9 +58,16 @@ const INVITED_DOMAIN = 'local-test.invalid';
 /** A viewer token's shape (beta-front.mjs viewerToken): lowercase letters, digits and dashes, then 10 hex characters. */
 export const TOKEN_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{10}$/;
 
-/** The recorded token that owns `email`, or null: its local part is the token, or the token, a dot and more. */
+/**
+ * The recorded token that owns `email`, or null: its local part is the token, or the token, a dot and more; or it is
+ * exactly the Access email recorded for a token in `tokens` (readInvited's `emails`, #14902).
+ */
 export function invitedOwner(email, tokens) {
-  const e = String(email ?? '').toLowerCase();
+  const e = String(email ?? '')
+    .trim()
+    .toLowerCase();
+  const own = tokens.emails?.get(e);
+  if (own && tokens.has(own)) return own;
   const at = e.lastIndexOf('@');
   if (at < 1 || e.slice(at + 1) !== INVITED_DOMAIN) return null;
   const local = e.slice(0, at);
@@ -73,8 +88,11 @@ export const agentsInvite = (token) => String(token ?? '').startsWith(AGENTS_INV
 
 /** The ledger reference of an account's one grant: fixed, so a second post of it is a no-op. */
 export const grantRef = (userId) => `beta-invite-${userId}`;
-/** The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id. */
-export const PARTNER_FUND_ID = 'beta-invite:v1';
+/**
+ * The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id, and refuses the
+ * same id again with another asset, so the grant's move to USDC (#14647) took a new id; `v1` was the USDT grant.
+ */
+export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 /**
  * The granted accounts whose GRANT is kept at the TEST partner on this pass: every account granted to a token still
@@ -156,22 +174,43 @@ export function readInvited(file, { seenSince, seen } = {}) {
   const doc = readJson(file, {});
   const revoked = doc?.revoked ?? {};
   const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
-  if (seenSince === undefined) return new Set(tokens.map(([t]) => t));
   const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
-  const on = (t, at) => Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
-  return new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
+  const on = (t, at) => seenSince === undefined || Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
+  const kept = new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
+  return withEmails(
+    kept,
+    Object.entries(doc?.emails ?? {})
+      .filter(([t]) => kept.has(t))
+      .map(([t, e]) => [e, t]),
+  );
+}
+
+/**
+ * `tokens` carrying `emails`: each recorded Access email (lowercased) to its token, which invitedOwner reads, so every
+ * reader of the invite list (the pass, the testnet step, the testers' view) counts that address's account (#14902).
+ */
+function withEmails(tokens, pairs) {
+  tokens.emails = new Map(pairs.map(([e, t]) => [String(e).trim().toLowerCase(), t]));
+  return tokens;
 }
 
 /**
  * Record a token the mailbox saw on an Access-verified request, with the time of its last view; true when it is new. A
- * malformed token is never kept.
+ * malformed token is never kept. `email` is the Access email the front named with it (#14902), kept in `emails` only
+ * when it is that token's own (viewerToken of it is the token), so no viewer can name another's address.
  */
-export function recordInvited(file, token, now = new Date()) {
+export function recordInvited(file, token, now = new Date(), email = null) {
   if (!TOKEN_RE.test(String(token ?? ''))) return false;
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-invited', label: 'TEST beta: tokens of invited viewers', tokens: {} };
   if (Object.hasOwn(doc.revoked ?? {}, token)) return false;
+  const own = email ? String(email).trim().toLowerCase() : null;
+  const newEmail = own !== null && viewerToken(own) === token && doc.emails?.[token] !== own;
+  if (newEmail) doc.emails = { ...doc.emails, [token]: own };
   const seen = doc.tokens?.[token];
-  if (seen && !(now.getTime() - Date.parse(seen) >= SEEN_EVERY_MS)) return false;
+  if (seen && !(now.getTime() - Date.parse(seen) >= SEEN_EVERY_MS)) {
+    if (newEmail) writePrivate(file, doc);
+    return false;
+  }
   doc.tokens = { ...doc.tokens, [token]: now.toISOString() };
   writePrivate(file, doc);
   return !seen;
@@ -196,9 +235,12 @@ export function revokeInvited(file, token, now = new Date()) {
   return true;
 }
 
-/** The accounts a revoked `token` owns, whose live sessions `revoke` ends: its TEST addresses' accounts, as invitedOwner reads them. */
-export function revokePlan({ users, token }) {
-  const one = new Set([token]);
+/**
+ * The accounts a revoked `token` owns, whose live sessions `revoke` ends: its TEST addresses' accounts and the account of
+ * its recorded Access email (`email`, #14902), as invitedOwner reads them.
+ */
+export function revokePlan({ users, token, email = null }) {
+  const one = withEmails(new Set([token]), email ? [[email, token]] : []);
   return users.filter((u) => invitedOwner(u.email, one) === token).map((u) => u.id);
 }
 
@@ -214,7 +256,8 @@ async function revoke({ root, checkout, token }) {
   const gates = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-gates.mjs')).href);
   const secrets = readJson(gates.gatePaths().secrets, null);
   if (!secrets) return void console.log('revoke: the stack has no secrets.json (down?): no session to end');
-  const userIds = revokePlan({ users: gates.listAccountsAndTiers(secrets).users, token });
+  const email = readJson(files.invited, {})?.emails?.[token] ?? null;
+  const userIds = revokePlan({ users: gates.listAccountsAndTiers(secrets).users, token, email });
   const ended = gates.endSessions(secrets, userIds);
   console.log(`revoke: ${userIds.length} account(s) of ${token}; ${ended} live session(s) ended`);
 }
@@ -305,7 +348,7 @@ async function pass({ root, checkout }) {
 }
 
 /**
- * TEST USDC on the testnet to an invited, Full account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
+ * TEST USDC on the testnet to an invited, cleared-to-trade account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
  * through svc-protocol's `protocol.embeddedWallet.status` record, else its own browser wallet connected on /wallet/venue
  * (`protocol.venueWallet.status`, testnetAddress), each read as that person on their live session.
  */

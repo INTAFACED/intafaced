@@ -27,7 +27,7 @@ const browserZone = () => {
  * that manage products add a store and archive or reopen one; a store is never deleted. Each product's page says where
  * it is sold.
  */
-export function Stores({ portal }: { portal: PortalApi }) {
+function Stores({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const [shown, setShown] = useUrlParam('status', 'active');

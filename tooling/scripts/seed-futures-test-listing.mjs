@@ -35,8 +35,6 @@ const REQUIRED = [
   'takerBps',
 ];
 
-const DECIMAL_KEYS = ['leverageCap', 'tickSize', 'lotSize', 'minQty', 'minNotional'];
-
 export class SeedRefusal extends Error {
   constructor(message) {
     super(message);

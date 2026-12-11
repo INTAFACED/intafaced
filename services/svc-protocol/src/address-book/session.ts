@@ -51,7 +51,7 @@ export class WalletSessionRefusedError extends Error {
 }
 
 /** How long a challenge waits for its signature: an engineering bound, the same as svc-identity's wallet challenge. */
-export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The shortest secret accepted: 32 characters, as every other HMAC secret on the platform. */
 export const WALLET_SESSION_SECRET_MIN = 32;
 
@@ -111,8 +111,6 @@ function requireSetting(setting: WalletSessionSetting | null): WalletSessionSett
   return setting;
 }
 
-// ── Sealing ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** `venue-challenge` is the venue wallet connection's challenge (src/venue-wallet/connection.ts), sealed with the same secret. */
 export type SealPurpose = 'challenge' | 'session' | 'venue-challenge';
 type Purpose = SealPurpose;
@@ -140,8 +138,6 @@ export function unseal(secret: string, purpose: Purpose, token: string): Record<
     return null;
   }
 }
-
-// ── Challenge ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface ChallengeFields {
   readonly address: Address;
@@ -216,8 +212,6 @@ function readChallenge(secret: string, token: string): ChallengeFields | null {
   if (typeof i !== 'number' || typeof e !== 'number') return null;
   return { address: a as Address, chainId: c, origin: o, nonce: n, issuedAt: i, expiresAt: e };
 }
-
-// ── Session ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface WalletSession {
   readonly session: string;

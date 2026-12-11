@@ -506,10 +506,28 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   const partnerSum = sum(await amountsOf('partner'));
   expect(partnerSum.USDT).toBe(partner.reduce((acc, p) => acc + (p.direction === 'in' ? 1n : -1n) * units(p.amount), 0n));
 
-  // Export CSV downloads the list as shown, one line per row, each with its source's own reference.
+  // Export CSV downloads the list as shown, one line per row (a trade row here is one fill), each with its source's own
+  // reference, and each trade line carries its market, side, price, size, fees and realised result as the venue sent them.
   const sheet = await exportedCsv(page, list);
   expect(sheet.name).toMatch(/^intafaced-activity-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(sheet.head).toEqual(['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference']);
+  expect(sheet.head).toEqual([
+    'Date (UTC)',
+    'Activity',
+    'Source',
+    'Direction',
+    'Asset',
+    'Amount',
+    'Status',
+    'Reference',
+    'Market',
+    'Side',
+    'Price',
+    'Size',
+    'Venue fee',
+    'Builder fee',
+    'Fee asset',
+    'Realised PnL',
+  ]);
   const shownRefs = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-ref')));
   expect(sheet.rows.map((r) => r[7])).toEqual(shownRefs);
   for (const f of fills) {
@@ -521,6 +539,8 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
       `${f.side === 'buy' ? '' : '-'}${f.amount}`,
     ]);
     expect(line[0]).toBe(new Date(f.filledAt).toISOString());
+    expect(line.slice(8, 15)).toEqual([f.symbol, f.side, f.price, f.amount, f.venueFee, f.builderFee, f.feeAsset]);
+    expect(line[15]).toBe(f.realisedPnl ?? '');
   }
   expect(await (await api(who)).balances()).toEqual(ledgerStart);
 });
@@ -628,12 +648,24 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
   );
   await clear();
 
-  // Date: from tomorrow, nothing; from today, everything (days in this device's clock, as the list reads them).
-  const day = (days) => page.evaluate((d) => new Date(Date.now() + d * 86_400_000).toLocaleDateString('en-CA'), days);
-  await bar.getByLabel('From', { exact: true }).fill(await day(1));
+  // Date: from the day after the newest line, nothing; from the oldest line's day, everything. Days are in this device's
+  // clock, as the list reads them, and come from the lines' own times, never the wall clock: a run that crosses midnight
+  // in this zone (Auckland's midnight is 11:00 UTC) reads the same days.
+  const lineDays = await page.evaluate(
+    (ats) => {
+      const ms = ats.map((at) => Date.parse(at));
+      if (ms.length === 0 || !ms.every(Number.isFinite)) return null;
+      const newest = new Date(Math.max(...ms));
+      const after = new Date(newest.getFullYear(), newest.getMonth(), newest.getDate() + 1);
+      return { first: new Date(Math.min(...ms)).toLocaleDateString('en-CA'), after: after.toLocaleDateString('en-CA') };
+    },
+    everything.map((r) => r.at),
+  );
+  expect(lineDays, 'every line carries its time').not.toBeNull();
+  await bar.getByLabel('From', { exact: true }).fill(lineDays.after);
   await expect(empty).toContainText('No matches');
   await expect(rows).toHaveCount(0);
-  await bar.getByLabel('From', { exact: true }).fill(await day(0));
+  await bar.getByLabel('From', { exact: true }).fill(lineDays.first);
   await expect.poll(keys).toEqual(all);
   await clear();
 
@@ -668,8 +700,9 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
   // Year: a UTC calendar year. The screen asks the bank for the partner's lines of one year by number, and keeps the
   // wallet's and the venue's by the UTC year each source gives; the bank keeps exactly the partner lines whose UTC year it
   // is, in every year asked.
-  const thisYear = new Date().getUTCFullYear();
-  for (const r of everything) expect(new Date(r.at).getUTCFullYear(), `${r.key} moved this UTC year`).toBe(thisYear);
+  // The lines' own UTC year, never the wall clock's, so a run across the UTC new year reads the same year.
+  const thisYear = new Date(Math.max(...everything.map((r) => Date.parse(r.at)))).getUTCFullYear();
+  for (const r of everything) expect(new Date(r.at).getUTCFullYear(), `${r.key} moved in one UTC year`).toBe(thisYear);
   for (const asked of [thisYear, thisYear - 1, thisYear + 1]) {
     const kept = await partnerAsked(who, { year: asked });
     expect(kept.status, JSON.stringify(kept.body).slice(0, 300)).toBe(200);

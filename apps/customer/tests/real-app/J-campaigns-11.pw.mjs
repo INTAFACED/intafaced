@@ -280,6 +280,7 @@ test(`${J} starts: signed in; an active volume competition with a threshold, sea
 
 test(`${J} #1 opens a competition at /campaigns/<id>: rules, threshold, prize table, seats left and the ranking basis (volume)`, async ({
   browser,
+  stepPicture,
 }) => {
   const { campaignId, since, ann, rival } = state('campaignId', 'since', 'ann', 'rival');
   const page = await (await browser.newContext()).newPage();
@@ -311,10 +312,13 @@ test(`${J} #1 opens a competition at /campaigns/<id>: rules, threshold, prize ta
   // Not joined yet: no entry of mine, and the Join button.
   await expect(room.getByTestId('competition-mine-none')).toBeVisible();
   await expect(page.getByRole('button', { name: `Join TEST competition ${tag}` })).toBeVisible();
+  // The step's picture: this page, whole, with the competition's rules, threshold, prizes, seats left and basis on it.
+  await stepPicture(page);
 });
 
 test(`${J} #2 joins when only one seat is left, together with another account: one wins; the other gets the typed seat refusal`, async ({
   browser,
+  stepPicture,
 }) => {
   const { campaignId, ann, cat } = state('campaignId', 'ann', 'cat');
   const [a, c] = await Promise.all([
@@ -358,12 +362,14 @@ test(`${J} #2 joins when only one seat is left, together with another account: o
   const refusal = page.getByTestId('campaign-refusal');
   await expect(refusal).toHaveAttribute('data-code', 'campaigns.seats_full');
   await expect(refusal).toHaveText('Every seat in this competition is taken, so you cannot join it.');
+  await stepPicture(page);
   expect((await boardOf(loser.who, campaignId)).mine).toBeNull();
   run.write({ ...run.read(), winner, loser });
 });
 
 test(`${J} #3 trades on the venue through INTAFACED: volume counts once per venue fill, read from the venue, and the leaderboard order is stable`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { campaignId, winner, rival } = state('campaignId', 'winner', 'rival');
@@ -443,6 +449,7 @@ test(`${J} #3 trades on the venue through INTAFACED: volume counts once per venu
     expect(Date.parse(again.asOf)).toBeGreaterThan(Date.parse(asOf));
     asOf = again.asOf;
   }
+  await stepPicture(page);
   const board = await boardOf(rival.who, campaignId);
   expect(board.standings.map((s) => [s.rank, s.seat, s.you, s.volume, s.fills])).toEqual([
     [1, 2, false, expected, mine.ours.length],
@@ -451,7 +458,7 @@ test(`${J} #3 trades on the venue through INTAFACED: volume counts once per venu
   expect(board.standings.every((s) => s.qualifies)).toBe(true);
 });
 
-test(`${J} #4 reaches a milestone tier: the milestone shows reached, and its prize is queued once`, async ({ browser }) => {
+test(`${J} #4 reaches a milestone tier: the milestone shows reached, and its prize is queued once`, async ({ browser, stepPicture }) => {
   test.setTimeout(120_000);
   const { campaignId, since, winner, rival } = state('campaignId', 'since', 'winner', 'rival');
   // The tier is reached on the venue's own record: the winner's volume there is at or over the milestone, and the
@@ -468,6 +475,7 @@ test(`${J} #4 reaches a milestone tier: the milestone shows reached, and its pri
   const tier = room.locator('[data-testid="competition-milestone"][data-tier="1"]');
   await expect(tier).toHaveAttribute('data-reached', 'true', { timeout: 30_000 });
   await expect(tier.getByTestId('competition-milestone-state')).toHaveText('Reached: prize queued');
+  await stepPicture(page);
   const key = await tier.getAttribute('data-reward-key');
   expect(key).toMatch(new RegExp(`^competition:${campaignId}:1:.+:m1$`));
   // Queued once: one reward record under its key, owed by INTAFACED for exactly the milestone's prize, held until the
@@ -490,6 +498,7 @@ test(`${J} #4 reaches a milestone tier: the milestone shows reached, and its pri
 
 test(`${J} #5 the period closes: prizes are paid once each to the winners' connected wallets; winners see them in My Rewards with the chain reference`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   const { campaignId, since, winner, rival, milestoneKey } = state('campaignId', 'since', 'winner', 'rival', 'milestoneKey');
@@ -575,4 +584,6 @@ test(`${J} #5 the period closes: prizes are paid once each to the winners' conne
     await expect(row.getByTestId('reward-chain-tx')).toHaveAttribute('data-tx', prize.chainTx);
     await expect(row.getByTestId('reward-amount')).toContainText(prize.amount);
   }
+  // The step's picture: My Rewards, with the winner's prizes paid and their chain references.
+  await stepPicture(page);
 });

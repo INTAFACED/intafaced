@@ -22,7 +22,7 @@ const FREEZE_SET_KEYS = { title: 'notify.ledger.freeze.set.title', body: 'notify
 const FREEZE_CLEARED_KEYS = { title: 'notify.ledger.freeze.cleared.title', body: 'notify.ledger.freeze.cleared.body' } as const;
 
 /** The copy keys are not in the catalog: nothing is written, and the event is redelivered. */
-export class FreezeCopyUnsetError extends Error {
+class FreezeCopyUnsetError extends Error {
   readonly code = FREEZE_COPY_UNSET;
   constructor(readonly keys: readonly string[]) {
     super(`${FREEZE_COPY_UNSET}: ${keys.join(', ')}`);

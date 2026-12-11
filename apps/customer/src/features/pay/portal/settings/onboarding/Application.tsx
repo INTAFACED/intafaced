@@ -758,8 +758,6 @@ function ChangeType({ portal, application, types, onChanged }: Inner) {
   );
 }
 
-// ---- one write at a time, with its outcome in words ------------------------------------------------------
-
 type SavedKey = 'saved' | 'savedDone' | 'uploaded';
 type Saver = ReturnType<typeof useSaver>;
 

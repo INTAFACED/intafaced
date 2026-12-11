@@ -10,10 +10,12 @@
  * directory names and journey file names, never text a record's request or page carried):
  *   { v, mode: 'reach' | 'full', why?, runs: [{ id, head, created }], journeys: [file], full: { [file]: reason },
  *     services: { 'services/svc-x': [journey index] }, packages: { 'packages/x': [journey index] },
- *     customer: { 'apps/customer/src/…': [journey index] }, consumers: { 'packages/x': [consumer dir] },
+ *     customer: { 'apps/customer/src/…': [journey index] }, serviceFiles?: { 'services/svc-x/src/…': [journey index] }
+ *     (each service source file with a function that ran while the journey ran: the records' `code`), consumers: { 'packages/x': [consumer dir] },
  *     dependents: { 'packages/x': [package dir] }, harness: [dir], subscribers: [service dir], money: [dir],
  *     importers?: { 'apps/customer/src/…': [path] } (only the customer files no run recorded), built?: [path],
- *     computed?: [path], screens?: [path] (the screens SCREENS loads only when they open), busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
+ *     computed?: [path], screens?: [path] (the screens SCREENS loads only when they open), busLogged?: true (every record it is built from ran with a bus that logs each delivery),
+ *     apps?: { 'apps/admin': [journey index] } (the journeys that sent the founder console a request: appsOf) }
  * Built (buildMap) only from main's full runs that are whole: every journey file at the run's head in its report, and a
  * record for each. A journey whose record is incomplete (a reason code, or an afterAll record that never came) or that
  * has no record in a run where it existed reaches everything: it runs for every product change. With fewer than
@@ -24,8 +26,8 @@
  * copy, so `verify` on main rebuilds it from the same baseline. Open edge, not covered: a service that publishes an
  * event from background work without logging while a journey runs is not tied to the journey that sees the
  * subscriber's effect (review 7561-R1 #3;
- * subscribers are full). A pull request that changes the committed map is held to `verify` (the Doctrine gates job in
- * ci.yml, main's copy of this file in a worktree of main): it rebuilds the map from main's runs up to the newest run the
+ * subscribers are full). A pull request that changes the committed map is held to `verify` (the Rules from main job in
+ * ci.yml, the base commit's copy of this file in a worktree): it rebuilds the map from main's runs up to the newest run the
  * map names and compares it byte for byte, so a hand-edited map, or one built from hand-picked runs, fails (review
  * 7561-R1 #2). The Touched-journeys map workflow (journey-reach-map.yml, started by Main trust after each green journeys
  * run on main) builds it in CI with the workflow's own read-only token and keeps it as an artifact; nothing pushes it to
@@ -49,10 +51,13 @@
  *     or a page loads it, or the chain ends at a file nothing but tests loads;
  *   - packages/x/…: the journeys whose pages ran its built code (the customer bundles `packages/x/dist`, read back to
  *     the package) and the journeys that reached a service depending on it. Full when the package is not in the map,
- *     when an app no record covers depends on it (apps/admin, apps/mobile, apps/invitation), when the journey harness
+ *     when an app no record covers depends on it (apps/mobile, apps/invitation; apps/admin too while the map holds no
+ *     journey that ran it, else its journeys join), when the journey harness
  *     imports it (tooling/scripts, the real-app helpers: every journey runs it), when a service that subscribes to bus
  *     events depends on it and the map isn't `busLogged`, or when it reaches no journey;
- *   - any other product path (apps/admin, other apps, apps/customer outside src): full.
+ *   - apps/admin/…: the journeys that sent the founder console (or its TLS front) a request (`apps`, appsOf): the whole
+ *     app, not its files. Full when the map holds none;
+ *   - any other product path (other apps, apps/customer outside src): full.
  * Every journey the map can't speak for runs too: the map's `full` journeys and a journey file at the head the map
  * doesn't know. A selection holding every journey is the full run. The whole map is off, and every product change
  * full, when REACH_MAP_MODE is 'full', the map is missing, unreadable, of another version or built from fewer than
@@ -72,6 +77,7 @@ import { join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainRun, manifestsAt, moneyCodeDirs, rootInputs, stepOf, testPassed } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
+import { slotPorts } from '../scripts/local-test-facts.mjs';
 
 /**
  * The off switch: 'full' sends every product change to the full suite, whatever the map says. 'reach' uses the map.
@@ -102,6 +108,24 @@ const JOURNEY_FILE = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+(?:-[a-z0-9-]+)?\
 const SERVICE_DIR = /^services\/svc-[a-z0-9-]+$/;
 const PACKAGE_DIR = /^packages\/[a-z0-9-]+$/;
 const CUSTOMER_SRC = /^apps\/customer\/src\/[A-Za-z0-9._@/-]+$/;
+/** A service's own source file as service-reach.mjs records it (`services/svc-x/src/a/b.ts`). */
+const SERVICE_SOURCE = /^services\/svc-[a-z0-9-]+\/src\/[A-Za-z0-9._@/-]+$/;
+/**
+ * The founder console (apps/admin) as the records see it: a request a journey's Node code or its pages sent to the
+ * console's port, or to its LOCAL TEST HTTPS front (`team-tls`, the Customer app's Team link), on any slot's stack
+ * (`<port> <METHOD>`, journey-reach.mjs requestKey). Nothing else serves those ports, and nothing but a journey asks the
+ * console for anything (it is a front end over Edge: no service calls it), so a journey with no such request never ran
+ * the console's code (intafaced #14713). Coarse: the whole app, not its files.
+ */
+const ADMIN_APP = 'apps/admin';
+export const CONSOLE_PORTS = new Set([0, 1, 2, 3].flatMap((slot) => [slotPorts(slot).stack.admin, slotPorts(slot).stack['team-tls']]));
+/** The apps a record's requests show it ran, keyed by the app's directory: only the founder console so far. */
+export function appsOf(record) {
+  const out = new Set();
+  for (const k of record?.http ?? []) if (CONSOLE_PORTS.has(Number(String(k).split(' ')[0]))) out.add(ADMIN_APP);
+  return out;
+}
+
 /** The bus's subscribe call: a service holding one handles events no request log shows. */
 export const SUBSCRIBES = /\.subscribe\s*\(|\bconsumers\.get\s*\(|\bpullSubscribe\s*\(/;
 
@@ -287,6 +311,8 @@ export function runReach(records, services) {
       services: new Set(),
       packages: new Set(),
       customer: new Set(),
+      code: new Set(),
+      apps: new Set(),
       incomplete: new Set(),
       due: false,
       after: false,
@@ -304,12 +330,15 @@ export function runReach(records, services) {
       if (own?.customer) o.customer.add(own.customer);
       if (own?.package) o.packages.add(own.package);
     }
+    // A service's own source files with a function that ran while the file ran (service-reach.mjs).
+    for (const c of r.code ?? []) if (SERVICE_SOURCE.test(String(c))) o.code.add(String(c));
+    for (const a of appsOf(r)) o.apps.add(a);
   }
   const out = {};
   for (const [f, o] of Object.entries(by)) {
     if (o.incomplete.size) out[f] = { full: `its record is incomplete (${[...o.incomplete].sort().join(', ')})` };
     else if (o.due && !o.after) out[f] = { full: 'its afterAll record never came, so its record is partial' };
-    else out[f] = { services: o.services, packages: o.packages, customer: o.customer };
+    else out[f] = { services: o.services, packages: o.packages, customer: o.customer, code: o.code, apps: o.apps };
   }
   return out;
 }
@@ -429,10 +458,17 @@ function resolveImport(root, p) {
 
 const CUSTOMER_DIR = 'apps/customer/src/';
 /** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
- *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
- *  config; the journeys' config runs tests/real-app). */
+ *  tests import (`*.test-util.ts`, `*.testkit.ts`: the lint's TEST_FILE counts both), and a Playwright file or config
+ *  inside the customer source (each run by its own config; the journeys' config runs tests/real-app). */
 export const isTest = (f) =>
-  /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
+  /\.(test|spec|test-util|testkit)\.[cm]?[jt]sx?$/.test(f) ||
+  (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f)) ||
+  RUST_TEST.test(f);
+/** A crate's integration test, bench or example (`crates/svc-ledger/tests/it.rs`): Cargo builds each as its own binary
+ *  for `cargo test`, `cargo bench` or `cargo run --example`, never into the service's binary, so no journey runs it. Only
+ *  a crate's `src/` (and its build files) ships. (#14591, 7 Dec 2026: three crates/svc-ledger/tests files were read as
+ *  svc-ledger's product code, and the seal asked for all 414 journey files.) */
+export const RUST_TEST = /^crates\/[^/]+\/(?:tests|benches|examples)\//;
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 /**
@@ -632,7 +668,7 @@ function mayOpen(screen, { texts, based }) {
   const id = folder
     .slice(CUSTOMER_DIR.length)
     .replace(/^(?:screens|features)\//, '')
-    .replace(/\/screen$/, '');
+    .replace(/\/screen(?=\/|$)/, ''); // features/trade/screen/perps is the screen trade/perps
   const named = new RegExp(`['"\`](?!\\.)[^'"\`\\s]*\\b${id}(?![\\w-])`);
   return [...texts].some(
     ([g, t]) =>
@@ -840,10 +876,12 @@ export function buildMap({
   const services_ = {};
   const packages = {};
   const customer = {};
+  const serviceFiles = {};
+  const apps = {};
   for (const f of journeys) {
     let why = null;
     let clean = 0;
-    const union = { services: new Set(), packages: new Set(), customer: new Set() };
+    const union = { services: new Set(), packages: new Set(), customer: new Set(), code: new Set(), apps: new Set() };
     const counts = speaksFor(whole, f, unbuilt);
     whole.forEach((r, i) => {
       if (why || !r.files.has(f)) return;
@@ -856,7 +894,7 @@ export function buildMap({
       // lacks or passed, or a red test of a file some whole run doesn't hold. This run can't speak for it.
       else {
         clean += 1;
-        for (const k of Object.keys(union)) for (const v of x[k]) union[k].add(v);
+        for (const k of Object.keys(union)) for (const v of x[k] ?? []) union[k].add(v);
       }
     });
     if (!why && !clean)
@@ -870,6 +908,8 @@ export function buildMap({
     for (const d of union.services) (services_[d] ??= []).push(i);
     for (const d of union.packages) (packages[d] ??= []).push(i);
     for (const d of union.customer) (customer[d] ??= []).push(i);
+    for (const d of union.code) (serviceFiles[d] ??= []).push(i);
+    for (const d of union.apps) (apps[d] ??= []).push(i);
   }
   const sorted = (o) =>
     Object.fromEntries(
@@ -885,6 +925,11 @@ export function buildMap({
     services: sorted(services_),
     packages: sorted(packages),
     customer: sorted(customer),
+    // Each service source file's own reach (fileReach), only once the records carry it: a map built from runs before the
+    // service recorder (intafaced #9173) is byte for byte what it was.
+    ...(Object.keys(serviceFiles).length ? { serviceFiles: sorted(serviceFiles) } : {}),
+    // The apps beside the customer app each journey ran (appsOf), on the same terms: absent when none did.
+    ...(Object.keys(apps).length ? { apps: sorted(apps) } : {}),
     consumers: sorted(consumers),
     dependents: sorted(dependents),
     harness: [...harness].sort(),
@@ -1148,7 +1193,7 @@ export function pathReach(map, path, subscribesHere = false, head = null) {
   if (pkg) {
     const cons = map.consumers?.[pkg];
     if (!cons) return { full: `the map doesn't know ${pkg}` };
-    const unrecorded = cons.filter((d) => d !== 'apps/customer' && !SERVICE_DIR.test(d));
+    const unrecorded = cons.filter((d) => d !== 'apps/customer' && !SERVICE_DIR.test(d) && !map.apps?.[d]?.length);
     if (unrecorded.length) return { full: `${unrecorded.join(', ')} depend(s) on ${pkg}, and no record covers them` };
     const out = new Set(map.packages?.[pkg] ?? []);
     if (cons.includes('apps/customer') && !map.packages?.[pkg])
@@ -1156,11 +1201,32 @@ export function pathReach(map, path, subscribesHere = false, head = null) {
     for (const d of cons) {
       if (map.subscribers?.includes(d) && map.busLogged !== true) return { full: `${d} depends on ${pkg} and subscribes to bus events` };
       for (const j of map.services?.[d] ?? []) out.add(j);
+      for (const j of map.apps?.[d] ?? []) out.add(j);
     }
     return out.size ? { journeys: [...out] } : { full: `no journey was recorded reaching ${pkg}` };
   }
-  if (p.startsWith('apps/admin/')) return { full: 'the admin app, which no record covers' };
+  if (p.startsWith(`${ADMIN_APP}/`)) {
+    const js = map.apps?.[ADMIN_APP];
+    return js?.length ? { journeys: js } : { full: 'the admin app, which no record covers' };
+  }
   return { full: 'a product path the map does not cover' };
+}
+
+/**
+ * The journeys recorded running this very file, as indices into the map's `journeys`: a customer source file's own
+ * record (`customer`), or a service source file whose functions ran while the journey ran (`serviceFiles`, from the
+ * records' `code`: service-reach.mjs). Empty for anything else, and for a file no record names (new, or never run).
+ * Narrower than pathReach, which reads a service whole, and never used to narrow: a change that reaches a top-level line
+ * every journey ran at the stack's start shows here only where a function of the file ran, so this only adds journeys
+ * to a pull request's bounded set (journey-touch.mjs pullPick), never removes one. (Failure it prevents: #12793 changed
+ * svc-identity's enroll-passkey.ts, which 61 of 410 journeys ran, J-more-catalogue-09 among them; svc-identity as a whole
+ * reaches 408, so the change was full and ran a bounded set of 15 files without it, and J-more-catalogue-09 #7 went red
+ * on main, revert #12811.)
+ */
+export function fileReach(map, path) {
+  const p = String(path);
+  const own = CUSTOMER_SRC.test(p) ? map?.customer?.[p] : SERVICE_SOURCE.test(p) ? map?.serviceFiles?.[p] : null;
+  return Array.isArray(own) ? own : [];
 }
 
 /**

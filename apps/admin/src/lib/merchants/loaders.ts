@@ -174,8 +174,6 @@ export async function loadTreasury(ctx: PayCallContext, now: Date = new Date()):
   return { exposure, halts, status, pending, readAt: now.toISOString() };
 }
 
-// ── merchant drill-down tabs: Controls, Approvals, Halts ────────────────────
-
 export interface ControlsData {
   readonly profile: PayCallResult<MerchantControlProfile>;
   readonly usage: PayCallResult<UsageView>;

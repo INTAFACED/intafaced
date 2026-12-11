@@ -16,14 +16,16 @@ const PRF_INPUT = new TextEncoder().encode('INTAFACED post-quantum account v1');
 const TIMEOUT_MS = 60_000;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-function derive(secret: ArrayBuffer): Promise<string> {
+function inWorker<T>(message: ArrayBuffer | { secret: ArrayBuffer; message: Uint8Array }, secret: ArrayBuffer): Promise<T> {
   const worker = new Worker(new URL('./pq-key.worker.ts', import.meta.url), { type: 'module' });
-  return new Promise<string>((resolve, reject) => {
-    worker.onmessage = (event: MessageEvent<string>) => resolve(event.data);
+  return new Promise<T>((resolve, reject) => {
+    worker.onmessage = (event: MessageEvent<T>) => resolve(event.data);
     worker.onerror = () => reject(new Error('the key could not be made'));
-    worker.postMessage(secret, [secret]);
+    worker.postMessage(message, [secret]);
   }).finally(() => worker.terminate());
 }
+
+const derive = (secret: ArrayBuffer) => inWorker<string>(secret, secret);
 
 /**
  * Makes a passkey and the post-quantum public key it derives. The secret is asked for again after the passkey is made, the
@@ -62,6 +64,33 @@ export async function makePqPasskey(label: string, others: readonly ArrayBuffer[
     const secret = used instanceof PublicKeyCredential ? used.getClientExtensionResults().prf?.results?.first : undefined;
     if (!(secret instanceof ArrayBuffer)) return { ok: false, failure: 'no_prf' };
     return { ok: true, id: made.rawId, publicKey: await derive(secret) };
+  } catch {
+    return { ok: false, failure: 'passkey' };
+  }
+}
+
+export type SignResult = { ok: true; publicKey: string; signature: string } | { ok: false; failure: PasskeyFailure };
+
+/**
+ * One passkey prompt (J-wallet-27 #4): whichever of the person's post-quantum passkeys on this device answers gives its
+ * PRF secret, and this page's worker derives that passkey's key and signs `message` with it. Returns the public key, so
+ * the page can tell which of the account's two passkeys signed, and the signature. Nothing is kept.
+ */
+export async function signWithPqPasskey(message: Uint8Array): Promise<SignResult> {
+  if (!window.isSecureContext || !window.PublicKeyCredential) return { ok: false, failure: 'unsupported' };
+  try {
+    const used = await navigator.credentials.get({
+      publicKey: {
+        challenge: random(32),
+        userVerification: 'required',
+        timeout: TIMEOUT_MS,
+        extensions: { prf: { eval: { first: PRF_INPUT } } },
+      },
+    });
+    const secret = used instanceof PublicKeyCredential ? used.getClientExtensionResults().prf?.results?.first : undefined;
+    if (!(secret instanceof ArrayBuffer)) return { ok: false, failure: 'no_prf' };
+    const signed = await inWorker<{ publicKey: string; signature: string }>({ secret, message }, secret);
+    return { ok: true, ...signed };
   } catch {
     return { ok: false, failure: 'passkey' };
   }

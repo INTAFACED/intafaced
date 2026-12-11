@@ -7,7 +7,7 @@
  */
 
 /** The session id an access token names (its `sid` claim), first 8 characters, or `none`. Never the token itself. */
-export function tokenSession(token) {
+function tokenSession(token) {
   if (typeof token !== 'string' || token.length === 0) return 'none';
   try {
     const sid = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')).sid;
@@ -18,7 +18,7 @@ export function tokenSession(token) {
 }
 
 /** The typed code a refusal body carries, as the app reads it (`shared/api.ts`), or `-`. */
-export function refusalCode(body) {
+function refusalCode(body) {
   const error = typeof body?.error === 'object' && body.error !== null ? body.error : undefined;
   const code =
     error?.data?.intafacedCode ?? body?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code ?? body?.code ?? undefined;
@@ -34,7 +34,7 @@ function answeredToken(text) {
  * One line for one answer worth keeping, or null: `+<ms> <page path> <request path> <status> <code> sent:<sid> got:<sid>
  * id:<request id>`. `sent` is the session of the token the request carried; `got`, on a refresh, the session it answered.
  */
-export function traceLine({ at, page, path, status, authorization, text, requestId }) {
+function traceLine({ at, page, path, status, authorization, text, requestId }) {
   const refresh = path.endsWith('/auth.refresh');
   if (!refresh && status !== 401) return null;
   let body;
@@ -46,6 +46,15 @@ export function traceLine({ at, page, path, status, authorization, text, request
   const sent = tokenSession(authorization?.replace(/^Bearer\s+/i, ''));
   const got = refresh && status === 200 ? ` got:${tokenSession(answeredToken(text ?? ''))}` : '';
   return `+${at}ms ${page} ${path} ${status} ${status === 200 ? '-' : refusalCode(body)} sent:${sent}${got} id:${requestId ?? '-'}`;
+}
+
+/**
+ * One line when the page's requests start carrying another session's token than the one before, or null. The app changes
+ * its token without a refresh answer of its own only when another tab shares one (`ifc-session`) or a 401 heals: this
+ * names that change and the request that first carried it.
+ */
+function tokenChangeLine({ at, page, path, before, now }) {
+  return before === now ? null : `+${at}ms ${page} ${path} token ${before}->${now}`;
 }
 
 /** Starts recording on `page`; `read()` gives the lines so far, `stop()` stops listening. */
@@ -90,14 +99,27 @@ export function traceSession(page) {
     if (path.endsWith('/auth.refresh'))
       lines.push(`+${Date.now() - started}ms ${on()} ${path} failed (${request.failure()?.errorText ?? 'no answer'})`);
   };
+  // The session each API request carried, so a token the page took up without a refresh answer here is named.
+  let carried = 'none';
+  const sent = (request) => {
+    const path = new URL(request.url()).pathname;
+    // A refresh carries the cookie, never a bearer token: it is not the page's token.
+    if (!path.startsWith('/api/') || path.endsWith('/auth.refresh')) return;
+    const now = tokenSession(request.headers().authorization?.replace(/^Bearer\s+/i, ''));
+    const line = tokenChangeLine({ at: Date.now() - started, page: on(), path, before: carried, now });
+    carried = now;
+    if (line) lines.push(line);
+  };
+  page.on('request', sent);
   page.on('response', answered);
   page.on('requestfailed', failed);
   return {
     async read() {
       await Promise.allSettled(pending);
-      return lines.length ? lines.join('\n') : 'no refresh answer and no 401';
+      return lines.length ? lines.join('\n') : 'no refresh answer, no 401 and no token change';
     },
     stop() {
+      page.off('request', sent);
       page.off('response', answered);
       page.off('requestfailed', failed);
     },

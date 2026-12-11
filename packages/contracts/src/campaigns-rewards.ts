@@ -2,8 +2,6 @@ import { z } from 'zod';
 import { CAMPAIGN_STATES, asset, campaignDecimal, campaignRewardSchema, id, iso } from './campaigns-base.js';
 import { BONUS_APPLIES_TO, KYC_GATES, TASK_EVENTS } from './campaigns-tasks.js';
 
-// ── Task progress, claims and the reward saga (CM-tasks-quests-01, CM-payouts-ledger-02) ─────────────────────────────
-
 /**
  * A reward intent's state (ENGINE RW-1 to RW-11). `qualified`: written, not yet posted. `posting`: a post is in flight.
  * `posted`: the ledger booked it (with its transaction). `pending_funding`: the reward pot could not cover it, the same

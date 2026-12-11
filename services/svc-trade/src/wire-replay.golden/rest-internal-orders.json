@@ -20,7 +20,6 @@
       "absent svc-token": [403, 1],
       "absent svc-support": [503, 2],
       "absent svc-market": [403, 1],
-      "absent svc-fix": [403, 1],
       "absent svc-agents": [403, 1],
       "absent svc-tax": [403, 1]
     }

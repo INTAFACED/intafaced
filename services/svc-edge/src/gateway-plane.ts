@@ -17,24 +17,22 @@ import { userCopy } from './user-copy.js';
  * plane gates long-lived API keys only.
  */
 
-export const GATEWAY_KEY_PLANE = 'identity.apikeys' as const;
-
 /** Two dialects. A third key here is the failure this row exists to refuse. */
-export const GATEWAY_DIALECTS = {
+const GATEWAY_DIALECTS = {
   trade: 'ccxt',
   pay: 'pay',
 } as const;
 
 export type GatewayDoor = keyof typeof GATEWAY_DIALECTS;
 
-export function doorForPath(pathname: string): GatewayDoor | null {
+function doorForPath(pathname: string): GatewayDoor | null {
   if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) return 'trade';
   if (pathname === '/api/trade' || pathname.startsWith('/api/trade/')) return 'trade';
   if (pathname === '/api/pay' || pathname.startsWith('/api/pay/')) return 'pay';
   return null;
 }
 
-export function requiredScopeFor(door: GatewayDoor, method: string): Scope {
+function requiredScopeFor(door: GatewayDoor, method: string): Scope {
   const verb = method.toUpperCase();
   const write = verb !== 'GET' && verb !== 'HEAD' && verb !== 'OPTIONS';
   if (door === 'trade') return write ? 'trade:write' : 'trade:read';
@@ -60,7 +58,7 @@ export type GatewayDecision =
     };
 
 /** The published permission-to-endpoint table. A fixed path: it names no account, so it tells a caller nothing about one. */
-export const PERMISSION_TABLE_DOCS = '/developers/permissions' as const;
+const PERMISSION_TABLE_DOCS = '/developers/permissions' as const;
 
 function scopeMessage(scope: Scope): string {
   return `Scope "${scope}" is required`;
@@ -106,10 +104,10 @@ export function quotaRefuseBody(
 }
 
 /** The published limits page: tiers, costs and the backoff guidance. */
-export const RATE_LIMITS_DOCS = '/developers/rate-limits' as const;
+const RATE_LIMITS_DOCS = '/developers/rate-limits' as const;
 
 /** A key's limit or a route's cost that the owner has not set: nothing is metered on a guess, so nothing passes. */
-export function limitsUnsetBody(code: 'edge.limits_unset' | 'edge.cost_unset' | 'edge.api_key_bearer_required'): Record<string, unknown> {
+function limitsUnsetBody(code: 'edge.limits_unset' | 'edge.cost_unset' | 'edge.api_key_bearer_required'): Record<string, unknown> {
   return { error: userCopy(code), code, docs: RATE_LIMITS_DOCS };
 }
 
@@ -123,10 +121,10 @@ export type KeyEnvironment = 'live' | 'sandbox';
  * Doors with a sandbox backing. Only pay has one (its card-sandbox rail); trade has no sandbox book, so a sandbox key
  * at a trade door is refused rather than served from live. Any other path has no sandbox backing either.
  */
-export const SANDBOX_BACKED_DOORS: ReadonlySet<GatewayDoor> = new Set<GatewayDoor>(['pay']);
+const SANDBOX_BACKED_DOORS: ReadonlySet<GatewayDoor> = new Set<GatewayDoor>(['pay']);
 
 /** One `EDGE_SANDBOX_HOSTS` entry: a host name, IPv4 or bracketed IPv6, an optional port. No scheme, path or wildcard. */
-export const SANDBOX_HOST_ENTRY = /^(\[[0-9a-f:.]+\]|[a-z0-9-]+(\.[a-z0-9-]+)*\.?)(:\d{1,5})?$/i;
+const SANDBOX_HOST_ENTRY = /^(\[[0-9a-f:.]+\]|[a-z0-9-]+(\.[a-z0-9-]+)*\.?)(:\d{1,5})?$/i;
 
 /** True when every comma-separated entry of `EDGE_SANDBOX_HOSTS` is a `SANDBOX_HOST_ENTRY`. Blank is valid. */
 export function sandboxHostsValid(raw: string | undefined): boolean {
@@ -141,7 +139,7 @@ export function sandboxHostsValid(raw: string | undefined): boolean {
  * A Host header value in one spelling: trimmed, case-folded, a trailing root dot dropped and a default port (80, 443)
  * dropped, so `Sandbox.Example.:443` and `sandbox.example` name the same environment.
  */
-export function normalizeHost(raw: string | null | undefined): string {
+function normalizeHost(raw: string | null | undefined): string {
   const h = (raw ?? '').trim().toLowerCase();
   const m = /^(\[[^\]]*\]|[^:]*)(?::(\d+))?$/.exec(h);
   if (!m) return h;
@@ -161,7 +159,7 @@ export function parseSandboxHosts(raw: string | undefined): ReadonlySet<string> 
 }
 
 /** The environment a request addresses, from its Host header. Anything not named a sandbox host is live. */
-export function hostEnvironment(host: string | null | undefined, sandboxHosts: ReadonlySet<string>): KeyEnvironment {
+function hostEnvironment(host: string | null | undefined, sandboxHosts: ReadonlySet<string>): KeyEnvironment {
   const h = normalizeHost(host);
   return h && sandboxHosts.has(h) ? 'sandbox' : 'live';
 }
@@ -172,7 +170,7 @@ const ENV_MISMATCH_MESSAGE = 'This key belongs to the other environment';
  * The refusal in the dialect of the door it happens at, like the scope refusal: CCXT PermissionDenied on trade, tRPC
  * FORBIDDEN on pay, the edge's own `{ error, code }` anywhere else. All three carry `env.mismatch`.
  */
-export function envMismatchBody(door: GatewayDoor | null): Record<string, unknown> {
+function envMismatchBody(door: GatewayDoor | null): Record<string, unknown> {
   if (door === 'trade') {
     return { code: 'PermissionDenied', message: ENV_MISMATCH_MESSAGE, intafacedCode: 'env.mismatch' };
   }
@@ -182,12 +180,6 @@ export function envMismatchBody(door: GatewayDoor | null): Record<string, unknow
     };
   }
   return { error: userCopy('env.mismatch'), code: 'env.mismatch' };
-}
-
-/** The `env.mismatch` code read from any of the three refusal bodies. */
-export function envMismatchCodeOf(body: Record<string, unknown>): string | undefined {
-  const error = body.error as { data?: { intafacedCode?: string } } | undefined;
-  return (body.intafacedCode as string | undefined) ?? error?.data?.intafacedCode ?? (body.code as string | undefined);
 }
 
 /**

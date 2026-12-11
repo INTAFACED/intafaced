@@ -19,18 +19,18 @@
   margin: 0;
 }
 .mining-room h2 {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
+  font-size: 1.2143rem;
+  line-height: 1.5714rem;
   font-weight: 600;
 }
 .mining-room p,
 .mining-room dd {
-  font-size: var(--if-text-base);
+  font-size: 0.9286rem;
   line-height: 22px;
 }
 .mining-room h3 {
-  font-size: var(--if-text-md);
-  line-height: var(--if-leading-md);
+  font-size: 1rem;
+  line-height: 1.4286rem;
   font-weight: 500;
 }
 .mining-room-status {
@@ -45,16 +45,16 @@
 }
 .mining-room h3.mining-room-required {
   padding-bottom: var(--if-space-3);
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  font-size: 0.9286rem;
+  line-height: 1.4286rem;
   font-weight: 400;
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .mining-room-requirements > div {
   display: flex;
   flex-direction: column;
   gap: var(--if-space-2);
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   padding: var(--if-space-4) 0;
 }
 .mining-room-requirements dt {
@@ -62,8 +62,8 @@
   align-items: baseline;
   gap: var(--if-space-3);
   font-weight: 500;
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  font-size: 0.9286rem;
+  line-height: 1.4286rem;
 }
 .mining-room-requirements dt > span:first-child {
   flex: 1;
@@ -73,28 +73,28 @@
   width: 88px;
   flex: 0 0 88px;
   text-align: end;
-  color: var(--color-muted);
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
   font-weight: 400;
   overflow-wrap: anywhere;
 }
 .mining-room-requirements dd {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .mining-room-health {
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
 }
 .mining-room-health summary {
   min-height: 44px;
   padding: var(--if-space-3) 0;
   cursor: pointer;
-  color: var(--if-accent-text);
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  color: var(--lit-text-1);
+  font-size: 0.9286rem;
+  line-height: 1.4286rem;
 }
 .mining-room-health summary:focus-visible {
-  outline: 2px solid var(--if-focus);
+  outline: 2px solid var(--lit-focus);
   outline-offset: 3px;
 }
 .mining-room-health-body {
@@ -113,21 +113,21 @@
   flex-direction: column;
   gap: var(--if-space-1);
   padding-top: var(--if-space-3);
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
 }
 .mining-room-health-record dt {
-  color: var(--color-muted);
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
 }
 .mining-room-health-record dd {
   overflow-wrap: anywhere;
 }
 .mining-room-health-record small {
   display: block;
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
-  color: var(--color-muted);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
+  color: var(--lit-text-2);
 }
 .mining-room-job {
   display: block;

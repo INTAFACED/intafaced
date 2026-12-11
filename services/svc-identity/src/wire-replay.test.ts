@@ -92,6 +92,8 @@ import { listRecoveryEstates, verifyRecoveryClaim } from './auth/death-notices.j
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
+import { createDeviceKeyRouter } from './device-key-router.js';
+import { DeviceKeys } from './auth/device-keys.js';
 import {
   freezeWithdrawalsForSupport,
   registerSupportWithdrawalFreezeRoute,
@@ -447,6 +449,7 @@ export function createReplayIdentityRouter() {
     createFreezeLinkRouter(auth),
     createAppealsRouter(stub('appeals'), auth),
     createTrustedDevicesRouter(auth, securityStepUp),
+    createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
     createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
     createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
     createActionApprovalRouter(actionApprovals, {

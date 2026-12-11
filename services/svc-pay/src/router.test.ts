@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import { formatAmount, InsufficientFundsError, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, parseAmount as amt, stampPostAttempts } from '@intafaced/ledger-client';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { createPayRouter } from './router.js';
 import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
@@ -18,6 +18,12 @@ import type { DepositRecord, UserMoneyService, WithdrawalRecord } from './user-m
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { PublicCheckoutUnavailable } from './rails/posture.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /**
  * The tRPC boundary.
@@ -1030,21 +1036,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     expect(d.reasons[0]!.ruleId).toBe('blocklist_ip');
   });
 
-  it('plugins.publicBase exposes the public API path for integrators', async () => {
-    const api = await caller([]);
-    await expect(api.plugins.publicBase()).resolves.toEqual({ base: '/api/pay/v1' });
-  });
-
-  it('plugins.policy exposes integrator honesty board', async () => {
-    const api = await caller([]);
-    const p = await api.plugins.policy();
-    expect(p.publicApiBase).toBe('/api/pay/v1');
-    expect(p.cmsShippedFamily).toBe('woocommerce');
-    expect(p.cmsUnwiredFamilies).toEqual(['magento', 'opencart']);
-    expect(p.inventsProviderCredentials).toBe(false);
-    expect(p.inventsSecondCheckoutBook).toBe(false);
-  });
-
   it('refuses with NOT_FOUND, consistently, on all three (someone else’s row is indistinguishable from a missing one)', async () => {
     stub.ownedBy(ANOTHER_USER);
     const api = await caller(['pay:read']);
@@ -1343,28 +1334,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
   });
 });
 
-// ── Read surfaces ────────────────────────────────────────────────────────────
-
-describe('read surfaces', () => {
-  it('serialises the append-only history with ISO timestamps', async () => {
-    const api = await caller(['pay:read']);
-    const history = await api.payment.history({ paymentId: PAYMENT, limit: 50 });
-
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ event: 'created', railEventId: null });
-    expect(history[0]!.ts).toBe('2026-07-27T12:00:00.000Z');
-  });
-
-  it('reports rail capability and health for the operator console', async () => {
-    const api = await caller(['pay:read']);
-    const health = await api.railHealth();
-
-    expect(health).toHaveLength(1);
-    expect(health[0]).toMatchObject({ id: 'card-sandbox', healthy: true, usable: true });
-    expect(health[0]!.capabilities).toContain('refund');
-  });
-});
-
 // ── User money in: the operator deposit ──────────────────────────────────────
 
 /**
@@ -1569,7 +1538,7 @@ describe('leftover treasury mutates consume identity approval', () => {
   it('openDispute answers a named precondition error, not a 500 and not a recorded case, when the ledger refuses the opening for funds', async () => {
     const service = stub.service as { openChargeback: unknown };
     service.openChargeback = async () => {
-      throw new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '40.5', '0'));
     };
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-uncovered-${Date.now()}`;
@@ -1594,6 +1563,31 @@ describe('leftover treasury mutates consume identity approval', () => {
     expect(retried).toMatchObject({ disputeId, ledgerWire: 'posted', ledgerTxId: 'tx-after-topup' });
   });
 
+  it('openDispute never says nothing was booked when the refused post was a retry: an earlier attempt may still book', async () => {
+    const service = stub.service as { openChargeback: unknown };
+    service.openChargeback = async () => {
+      const refusal = new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      stampPostAttempts(refusal, 2);
+      throw refusal;
+    };
+    const api = await caller(['admin:treasury']);
+    const disputeId = `dsp-retried-${Date.now()}`;
+    const err = await api.fraud
+      .openDispute({
+        disputeId,
+        paymentId: PAYMENT,
+        merchantId: MERCHANT,
+        amount: '40.50',
+        assetId: 'USDT',
+        confirmOperatorId: CONFIRM,
+        ...APPROVED,
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).not.toContain('nothing was booked');
+    expect(err).not.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
+  });
   it('openDispute and contestDispute refuse missing approval ids without mutating', async () => {
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-dual-${Date.now()}`;

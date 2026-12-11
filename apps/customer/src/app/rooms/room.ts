@@ -17,8 +17,14 @@ export type Room = {
   alias?: string;
   /** Not offered in search: a parameter route, or a sign-in step. */
   hidden?: boolean;
-  /** Redesigned screen that renders this route; rooms without one render their old view inside `.legacy-room`. */
+  /** Redesigned screen that renders this route; rooms without one render their old view through `LegacyRoom`. */
   screen?: ScreenId;
+  /**
+   * An old view that draws only the kit's own parts and templates: it renders in `.desk-room` (`roomFrame` in
+   * app/LegacyRoom.tsx), even in an area with a frame of its own (banking, Pay). No room renders in the old wrapper
+   * (`.legacy-room`) any more (issue 14327).
+   */
+  kit?: true;
   /**
    * A public room a sign-in returns to. The help centre promises that an answer kept for signed-in readers opens again
    * after sign-in; every other public room (sign-in, sign-up, recovery, the front page) sends a signed-in person home.

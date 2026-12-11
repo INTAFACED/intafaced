@@ -50,8 +50,6 @@ export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
 export const DISPLAY_STATUSES = ['Completed', 'Pending', 'Rejected', 'Failed', 'Blocking time expired', 'Canceled', 'Bypassed'] as const;
 export type DisplayStatus = (typeof DISPLAY_STATUSES)[number];
 
-// ── owner rules and wait limits ───────────────────────────────────────────────
-
 export const setRuleInputSchema = z
   .object({
     region,
@@ -103,8 +101,6 @@ export const waitLimitsViewSchema = z.object({
 });
 export type WaitLimitsView = z.infer<typeof waitLimitsViewSchema>;
 
-// ── assessment ────────────────────────────────────────────────────────────────
-
 export const assessInputSchema = z
   .object({ region, entity: z.enum(ENTITIES), assetId, amount, collected: z.array(field).optional() })
   .strict()
@@ -119,8 +115,6 @@ export const assessmentViewSchema = z.object({
   missing: z.array(field),
 });
 export type AssessmentView = z.infer<typeof assessmentViewSchema>;
-
-// ── transfers ─────────────────────────────────────────────────────────────────
 
 export const openInputSchema = z
   .object({

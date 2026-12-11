@@ -76,7 +76,7 @@ export function newCode(): string {
 }
 
 /** One CSV cell: quoted when it needs it, and a leading formula character neutralised so a spreadsheet never runs it. */
-export function csvCell(value: string | number | null): string {
+function csvCell(value: string | number | null): string {
   if (value === null) return '';
   let s = String(value);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
@@ -88,7 +88,7 @@ export function canonicalFields(dataset: ExportDataset, fields: readonly string[
   return (EXPORT_FIELDS[dataset] as readonly string[]).filter((f) => fields.includes(f));
 }
 
-export const exportKeyOf = (campaignId: string, dataset: ExportDataset, fields: readonly string[]) =>
+const exportKeyOf = (campaignId: string, dataset: ExportDataset, fields: readonly string[]) =>
   `export:${campaignId}:${dataset}:${canonicalFields(dataset, fields).join(',')}`;
 
 export type WatchLimits = {
@@ -452,8 +452,6 @@ export class WatchService {
     };
   }
 
-  // ── Code batches ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   private batchLimit(n: number): void {
     const max = this.limits().codeBatchMax;
     if (max === null) {
@@ -647,8 +645,6 @@ export class WatchService {
       return toWatchVoucher(done!);
     });
   }
-
-  // ── Exports ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Asks for an export; the same one while its job is open or its link valid returns that job. A new job runs now. */
   async requestExport(input: {

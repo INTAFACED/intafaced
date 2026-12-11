@@ -14,9 +14,7 @@ import { compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/m
  * payments refuse", never a placeholder.
  */
 
-// ── views the service returns that the contract package does not publish ────
-
-export interface Threshold {
+interface Threshold {
   readonly assetCode: string;
   readonly amount: string;
 }
@@ -82,8 +80,6 @@ export const CAP_HINT: Record<CapKind, string> = {
   beneficiaries_per_day: 'How many different payout destinations can receive money in one UTC day.',
 };
 
-// ── strict readers ──────────────────────────────────────────────────────────
-
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -107,7 +103,7 @@ function listOf<T>(raw: unknown, each: (x: unknown) => T | null): T[] | null {
   return out;
 }
 
-export function asCap(raw: unknown): PayCap | null {
+function asCap(raw: unknown): PayCap | null {
   if (!isRec(raw)) return null;
   if (raw.kind === 'beneficiaries_per_day') {
     const keys = Object.keys(raw).sort().join(',');
@@ -226,8 +222,6 @@ export function asUsage(raw: unknown): UsageView | null {
   return { merchantId: raw.merchantId, tierId: raw.tierId, asOf: raw.asOf, rows };
 }
 
-// ── describing values in words ──────────────────────────────────────────────
-
 /** 150 -> "1.50% (150 bps)". Integer arithmetic only. */
 export function bpsText(bps: number): string {
   return `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}% (${bps} bps)`;
@@ -279,8 +273,6 @@ export function pricingChain(rules: readonly PricingRuleView[]): PricingChainRow
   });
 }
 
-// ── the change form ─────────────────────────────────────────────────────────
-
 export const CHANGE_KINDS = [
   {
     id: 'set_tier',
@@ -328,7 +320,7 @@ export interface ChangeFormValues {
 export const EMPTY_CAP: CapRow = { kind: '', assetCode: '', limit: '' };
 export const EMPTY_BAND: BandRow = { fromAmount: '', feeBps: '', flatFee: '' };
 
-export const EMPTY_CHANGE_FORM: ChangeFormValues = {
+const EMPTY_CHANGE_FORM: ChangeFormValues = {
   kind: 'set_tier',
   tierId: '',
   archetypeId: '',
@@ -470,7 +462,7 @@ export function buildControlChange(v: ChangeFormValues, merchantId: string): Bui
 
 // ── strict reader for a change that travels as text (the second founder's paste) ──
 
-export function acceptControlChange(raw: unknown, merchantId: string): ControlChange | null {
+function acceptControlChange(raw: unknown, merchantId: string): ControlChange | null {
   if (!isRec(raw)) return null;
   if (raw.kind === 'set_tier') {
     return Object.keys(raw).sort().join(',') === 'archetypeId,kind,tierId' &&
@@ -518,8 +510,6 @@ export function acceptControlChange(raw: unknown, merchantId: string): ControlCh
   }
   return null;
 }
-
-// ── the change in words ─────────────────────────────────────────────────────
 
 export interface SummaryLine {
   readonly key: string;
@@ -603,8 +593,6 @@ function capToRow(cap: PayCap): CapRow {
     : { kind: cap.kind, assetCode: cap.assetCode, limit: cap.limit };
 }
 
-// ── hand-off between the two founders ───────────────────────────────────────
-
 export interface Handoff {
   readonly requestId: string;
   readonly merchantId: string;
@@ -653,7 +641,6 @@ export function isSameChange(a: { change: ControlChange; reason: string } | null
 const sortRules = <T extends { assetCode: string }>(list: readonly T[]) =>
   [...list].sort((a, b) => (a.assetCode < b.assetCode ? -1 : a.assetCode > b.assetCode ? 1 : 0));
 
-// ── comparing what the service reports with what a change should produce ────
 // Amounts are compared by VALUE (the service re-formats them: "0.30" comes back as "0.3"), never as strings.
 
 const amountEq = (a: string, b: string): boolean => (isDec(a) && isDec(b) ? compareDecimal(a, b) === 0 : a === b);
@@ -812,8 +799,6 @@ export function relevantTiersChanged(
     return stable(relevant(a)) !== stable(relevant(b));
   });
 }
-
-// ── approvals: age and expiry in words ──────────────────────────────────────
 
 export interface AgeView {
   readonly age: string;

@@ -2,8 +2,9 @@
 // It sits on top of the Buy card's mock (markets, order preview and placement, balance) and adds what the page itself
 // reads: the ticker with 24 h figures, candles per range, and the person's fills. Overrides replace one answer: a JSON
 // body, a function of the request, 'error' (500), 'hang' (held until release()), or { status, json }.
-import { mock as tradeMock } from '../../../screens/trade/buy/trade.mock.mjs';
-import { book } from '../../../screens/trade/buy/trade.fixtures.mjs';
+import { mock as tradeMock } from '../../../shared/trade.mock.mjs';
+import { book } from '../../../shared/trade.fixtures.mjs';
+import { kycAnswer } from '../../../shared/wire.fixtures.mjs';
 import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mjs';
 
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
@@ -74,6 +75,7 @@ export async function mock(page, overrides = {}, options = {}) {
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
   await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
   const accountFavorites = { namespace: 'trade.favorites', version: 0, value: null };
+  await page.route('**/api/identity/trpc/kyc.status**', (route) => route.fulfill(trpc(kycAnswer())));
   await page.route('**/api/identity/trpc/preferences.get**', (route) => route.fulfill(trpc(accountFavorites)));
   await page.route('**/api/identity/trpc/preferences.set**', (route) => {
     const body = route.request().postDataJSON();

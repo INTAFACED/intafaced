@@ -12,10 +12,13 @@ export function useVenueLoading(mode: VenueMode): Extract<RoomState, { kind: 'lo
   return mode.mode === 'checking' && mode.retrying ? { kind: 'loading', note: t('Reconnecting') } : { kind: 'loading' };
 }
 
-/** The same words for a part with no room template of its own (a tab, a panel): drawn only while the read is retrying. */
+/**
+ * The same words for a part with no room template of its own (a tab, a panel): drawn only while the read is retrying,
+ * whether still checking or across a `reload()` that keeps the last `on` status.
+ */
 export function VenueReconnecting({ mode }: { mode: VenueMode }) {
   const { t } = venueCopy.useCopy();
-  if (mode.mode !== 'checking' || !mode.retrying) return null;
+  if (mode.mode === 'off' || !mode.retrying) return null;
   return (
     <p className="lt-hint" role="status" data-venue-reconnecting>
       {t('Reconnecting')}

@@ -11,8 +11,6 @@ import type { RoomProps } from './types.js';
 type Slot = React.ReactNode;
 const isPro = (p: RoomProps) => p.mode === 'pro';
 
-// ---- Overview: balance or business home ---------------------------------------------------------------------
-
 export interface OverviewProps extends RoomProps {
   /** The balance on a money surface, with its breakdown grouped by protection. */
   hero: Slot;
@@ -68,8 +66,6 @@ export function OverviewTemplate(p: OverviewProps) {
   );
 }
 
-// ---- Record list: filters, table, export; and each record's own page ---------------------------------------
-
 export interface RecordListProps extends RoomProps {
   filters?: Slot;
   export?: Slot;
@@ -124,8 +120,6 @@ export function RecordListTemplate(p: RecordListProps) {
     </RoomFrame>
   );
 }
-
-// ---- Monitor: key figures, status panels, charts over time --------------------------------------------------
 
 export interface MonitorProps extends RoomProps {
   /** Two to four key figures with their period. Simple shows the first only. */
@@ -187,8 +181,6 @@ export function MonitorTemplate(p: MonitorProps) {
     </RoomFrame>
   );
 }
-
-// ---- Flow: one task, review, receipt ------------------------------------------------------------------------
 
 export interface FlowProps extends RoomProps {
   /** Step names and where the person is. Simple asks one question per screen on a phone. */
@@ -256,8 +248,6 @@ export function FlowTemplate(p: FlowProps) {
   );
 }
 
-// ---- Settings: sections of switches, limits, keys -----------------------------------------------------------
-
 export interface SettingsProps extends RoomProps {
   /** Section index: a list on a phone (then each section is its own page), a column on a computer. */
   index?: Slot;
@@ -286,8 +276,6 @@ export function SettingsTemplate(p: SettingsProps) {
     </RoomFrame>
   );
 }
-
-// ---- Catalogue: browse products, pick one -------------------------------------------------------------------
 
 export interface CatalogueProps extends RoomProps {
   filters?: Slot;
@@ -327,8 +315,6 @@ export function CatalogueTemplate(p: CatalogueProps) {
     </RoomFrame>
   );
 }
-
-// ---- Desk: chart, book, ticket ------------------------------------------------------------------------------
 
 export interface DeskProps extends RoomProps {
   /** Pair, last price with its time, 24 h figures. */
@@ -417,8 +403,6 @@ export function DeskTemplate(p: DeskProps) {
     </RoomFrame>
   );
 }
-
-// ---- Reading: help, status, docs, fees ----------------------------------------------------------------------
 
 export interface ReadingProps extends RoomProps {
   /** Date and reading time. */

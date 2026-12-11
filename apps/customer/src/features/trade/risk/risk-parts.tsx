@@ -3,7 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { defaultDeskPair } from '../../../app/navigation';
-import { BusySheet } from '../../../screens/trade/futures/close-all/CloseAllDialog';
+import { BusySheet } from '../screen/futures/close-all/CloseAllDialog';
 import { readStatusFeed } from '../../../shared/notify-reads';
 import { Section, Waiting } from '../../more';
 import { openIncidents, type CancelEverythingVerdict } from './risk-model';

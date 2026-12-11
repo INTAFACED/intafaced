@@ -31,14 +31,13 @@ const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
 /// `SERVICE_NAMES`: services that sign or receive S2S calls.
-pub const SERVICE_NAMES: [&str; 23] = [
+pub const SERVICE_NAMES: [&str; 22] = [
     "svc-academy",
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
     "svc-edge",
     "svc-execution",
-    "svc-fix",
     "svc-identity",
     "svc-ledger",
     "svc-market",

@@ -23,7 +23,7 @@ function Sandbox({ api }: { api: SettingsBApi }) {
   return <SandboxView keys={keys.resource} health={health.resource} reload={() => (keys.reload(), health.reload())} />;
 }
 
-export function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>; health: Resource<Health>; reload: () => void }) {
+function SandboxView({ keys, health, reload }: { keys: Resource<ApiKey[]>; health: Resource<Health>; reload: () => void }) {
   const { t } = c.useCopy();
   const testKeys =
     keys.status === 'ready' ? keys.data.filter((k) => k.mode === 'sandbox' && isPayKey(k.scopes) && !k.revoked).length : null;

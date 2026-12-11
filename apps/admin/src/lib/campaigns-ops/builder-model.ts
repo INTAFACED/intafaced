@@ -179,7 +179,7 @@ export function resumeStep(c: Campaign): BuilderStep {
 }
 
 /** The stored definition, as the update door takes it back, so a tab changes only its own fields. */
-export function definitionOf(c: Campaign): CampaignDefinitionInput {
+function definitionOf(c: Campaign): CampaignDefinitionInput {
   return {
     name: c.name,
     type: c.type,

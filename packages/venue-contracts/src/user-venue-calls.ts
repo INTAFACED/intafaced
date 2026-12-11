@@ -1,4 +1,4 @@
-import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
+import type { UserVenue, UserVenueSubAccountReads, VenueIntent } from './user-venue.js';
 
 /**
  * Every `UserVenue` call that moves nothing, as it travels to a venue reached over HTTP: its path, and the names its
@@ -13,10 +13,10 @@ import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
 type Calls = UserVenue & UserVenueSubAccountReads;
 type Fn = (...args: never[]) => unknown;
 
-/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit` and `watchBook` (a push, not a read: http-user-venue.ts). */
+/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`, `watchBook` and `watchTrades` (pushes, not reads: http-user-venue.ts). */
 export type UserVenueReadName = Exclude<
   { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
-  'submit' | 'watchBook'
+  'submit' | 'watchBook' | 'watchTrades'
 >;
 
 /** One argument name for each of the method's parameters. */
@@ -51,6 +51,7 @@ export const USER_VENUE_READS = {
   depositRoutes: { path: '/deposit-routes', args: [] },
   deposits: { path: '/deposits', args: ['account'] },
   arrivals: { path: '/arrivals', args: ['account'] },
+  departures: { path: '/departures', args: ['account'] },
   builderFeeApproval: { path: '/builder-fee-approval', args: ['account', 'builder'] },
   feeStatus: { path: '/fee-status', args: ['account'] },
   builderTotals: { path: '/builder-totals', args: ['builder'] },
@@ -99,6 +100,16 @@ export function userVenueReads(call: (path: `/${string}`, body: Record<string, u
   // The one assertion: the `satisfies` on USER_VENUE_READS holds each read's path and argument names to UserVenue, and
   // the answer's type is the venue's own (the transport decodes it, as each hand-written method did).
   return reads as UserVenueReads;
+}
+
+/**
+ * What one venue's adapter refuses `not_offered` before anything is signed or sent: each action kind it does not build,
+ * with its words, and each read it does not have. The adapter derives it from its own code (packages/venue-hyperliquid
+ * `HYPERLIQUID_NOT_OFFERED`); the TEST simulator in strict real-venue mode refuses exactly it (packages/venue-sim `realVenue`).
+ */
+export interface UserVenueNotOffered {
+  readonly intents: Readonly<Partial<Record<VenueIntent['kind'], string>>>;
+  readonly reads: readonly UserVenueReadName[];
 }
 
 /**

@@ -5,7 +5,7 @@
 import { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider } from '../../../shared/eip1193';
 
 export { ADDRESS, firstAddress, parseChainId, toHexChainId, type Eip1193Provider };
-export { discoverWallets, type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
+export { type DiscoveredWallet, type WalletInfo } from '../../../shared/eip1193';
 
 /** The chain the Web3 rooms work on until the owner says otherwise: Base Sepolia, which is not INTACHAIN. */
 export const APP_CHAIN_ID = 84532;
@@ -22,7 +22,11 @@ export function chainGuard(observed: number | null, configured: number = APP_CHA
 export type SignResult =
   | { status: 'signed'; signature: string }
   | { status: 'sent'; hash: string }
-  | { status: 'rejected' }
+  /**
+   * Not signed: the plain-words sheet cancelled, or the wallet said no. `detail` is the wallet's own words when the wallet
+   * said no: its no may be a check that did not pass (an embedded wallet's passkey), not the person's (intafaced#14801).
+   */
+  | { status: 'rejected'; detail?: string }
   | {
       status: 'failed';
       reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request';
@@ -30,7 +34,8 @@ export type SignResult =
     };
 
 export type SignRequest =
-  | { kind: 'typedData'; typedData: TypedDataDocument }
+  /** `purpose`: what the signature is for, in the room's own words, above the exact data. */
+  | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string }
   | { kind: 'message'; message: string }
   | {
       kind: 'transaction';
@@ -126,7 +131,10 @@ export async function runSignRequest(
         ? { status: 'sent', hash }
         : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no transaction hash.' };
     } catch (error) {
-      if (isRejection(error)) return { status: 'rejected' };
+      if (isRejection(error)) {
+        const words = (error as { message?: unknown }).message;
+        return typeof words === 'string' && words.trim() ? { status: 'rejected', detail: words.trim() } : { status: 'rejected' };
+      }
       if (isLimitExceeded(error))
         return {
           status: 'failed',

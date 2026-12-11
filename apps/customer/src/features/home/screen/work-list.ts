@@ -78,15 +78,13 @@ export function workList(config: ConfigRead, sources: Readonly<Record<WorkItemSo
   const missing: Extract<WorkList, { state: 'ready' }>['missing'] = [];
   // While one owner is still loading the list is not final: show it loading rather than a partial list that reshuffles.
   if (WORK_SOURCES.some((source) => sources[source].state === 'loading')) return { state: 'loading' };
-  // An owner that refuses until the person is verified (a 403 that says verify first) has nothing of theirs to list yet, and
-  // identity's verification item is already the one ask: that refusal is not a source Home failed to check. Without that
-  // item, or as any other answer (an outage, a 5xx that happens to name KYC), it stays a failure.
-  const identity = sources.identity;
-  const asksToVerify = identity.state === 'ready' && identity.items.some((item) => item.kind === 'verification');
+  // An owner that refuses until the person is verified (a 403 that says verify first) has nothing of theirs to list yet: that
+  // refusal is not a source Home failed to check, and nothing here asks them to verify. Any other answer (an outage, a 5xx
+  // that happens to name KYC) stays a failure.
   for (const source of WORK_SOURCES) {
     const read = sources[source];
     if (read.state === 'ready') merged.push(...read.items);
-    else if (read.state === 'failed' && asksToVerify && read.status === 403 && classifyRefusal(read.code) === 'verify') continue;
+    else if (read.state === 'failed' && read.status === 403 && classifyRefusal(read.code) === 'verify') continue;
     else if (read.state === 'failed') missing.push({ source, state: 'failed', code: read.code });
     else if (read.state === 'unwired') missing.push({ source, state: 'unwired' });
   }

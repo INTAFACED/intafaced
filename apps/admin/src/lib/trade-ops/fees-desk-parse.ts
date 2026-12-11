@@ -46,7 +46,7 @@ export const parseSnapshotRuns = (raw: unknown): SnapshotRun[] | null =>
       : null,
   );
 
-export interface DeskBounds {
+interface DeskBounds {
   readonly minQty: string;
   readonly maxQty: string;
 }
@@ -285,7 +285,7 @@ export const parseOnrampQuotes = (raw: unknown): OnrampQuote[] | null =>
  * A buy ask the partner's ramp gave no fee for (svc-bank `ops.onrampFeesNotKnown`): no fee, pay amount or rate was quoted,
  * so the room shows "not known", never 0.
  */
-export interface OnrampFeeNotKnown {
+interface OnrampFeeNotKnown {
   readonly requestId: string;
   readonly userId: string;
   readonly assetId: string;

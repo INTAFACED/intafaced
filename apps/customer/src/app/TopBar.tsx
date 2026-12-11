@@ -8,7 +8,7 @@ import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
 import { proCopy } from '../features/home/screen/pro-copy';
-import { BellPopover } from '../screens/notifications/BellPopover';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
@@ -136,7 +136,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
         {hasMenu && <ChevronDown size={14} aria-hidden="true" className="tb-chev" />}
       </a>
       {hasMenu && open && (
-        // TODO(B1): swap to the Base UI NavigationMenu in @intafaced/ui (same rows, same copy).
         <div data-testid="tb-menu" className="tb-popover tb-menu" id={menuId} role="group" aria-label={doorLabel(tab.door, language)}>
           {groupedPay ? (
             <Suspense fallback={null}>
@@ -167,7 +166,8 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+/** The account key and its menu: the desk's bar and the Web3 frame's both carry it. */
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -352,9 +352,15 @@ export function TopBar({
           session ? (
             <AccountButton onSignOut={onSignOut} />
           ) : restoring ? null : (
-            <a className="tb-login" href={signIn}>
-              {t('Log in')}
-            </a>
+            // Signed out, the room's bar offers both ways in, as the app's own bar does (J-home-ia-07 #4).
+            <>
+              <a className="tb-login" href={signIn}>
+                {t('Log in')}
+              </a>
+              <a className="tb-signup" href="/register">
+                {t('Sign up')}
+              </a>
+            </>
           ),
           slots.account,
         )}
@@ -362,7 +368,7 @@ export function TopBar({
     );
   return (
     <>
-      <header data-testid="tb" className="tb" data-obscures="top">
+      <header data-testid="tb" className="tb" data-obscures="top" data-panels="tiles">
         <a className="tb-brand" href="/home" aria-label={t('Go to Home')}>
           <BrandBar />
         </a>

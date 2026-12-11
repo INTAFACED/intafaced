@@ -10,7 +10,7 @@
  * Loss   → futuresRealizeLoss (margin first, optional insurance shortfall)
  * Flat   → margin release only
  */
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
@@ -143,11 +143,6 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     profitId,
     reason,
   };
-}
-
-export function summarizeClose(plan: ClosePlan): string {
-  if (!plan.close) return `skip (${plan.reason})`;
-  return `close ${plan.reason} pnl=${formatAmount(plan.realizedPnl)} release=${formatAmount(plan.residualRelease)} calls=${plan.calls.length}`;
 }
 
 /** Exposed for tests — notional helper if needed later. */

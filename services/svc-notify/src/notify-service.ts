@@ -332,8 +332,6 @@ export class NotifyService {
     });
   }
 
-  // ── channels ──────────────────────────────────────────────────────────────
-
   /**
    * Configured vs unprobed vs not wired.
    *
@@ -527,8 +525,6 @@ export class NotifyService {
     if (!this.deps?.recipientHealth) throw new Error('notify.recipient_health_unconfigured');
     return this.deps.recipientHealth.release({ ...input, reason, actorId, now: new Date() });
   }
-
-  // ── Preferences (mute) ─────────────────────────────────────────────────────
 
   async getMutePrefs(userId: string): Promise<ChannelMutePrefs> {
     if (!this.deps?.muteStore) return { muted: new Set() };

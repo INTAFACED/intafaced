@@ -64,8 +64,6 @@ const session = z.string().min(1).max(2048);
 // A 65-byte signature, or its 64-byte compact form (EIP-2098).
 const signature = z.string().regex(/^0x(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{130})$/);
 
-// ── walletSession ────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const protocolWalletSessionChallengeInputSchema = z.object({
   address,
   /** The page's own origin (`location.origin`). The message is written for it only when the owner lists it. */
@@ -89,8 +87,6 @@ export const protocolWalletSessionOpenOutputSchema = z.object({
   expiresAt: isoTime,
 });
 export type ProtocolWalletSession = z.infer<typeof protocolWalletSessionOpenOutputSchema>;
-
-// ── addressBook ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const protocolContactSchema = z.object({
   id,

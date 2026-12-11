@@ -5,8 +5,6 @@
 import { dec, str, times } from '../../../data/decimal';
 import type { Offer, Reputation, TakeQuote, Trade } from '../schemas';
 
-// ── Orders ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type OrderBucket = 'active' | 'disputed' | 'completed' | 'cancelled';
 export type OrderFilter = OrderBucket | 'all';
 
@@ -24,18 +22,6 @@ export function orderBucket(trade: Pick<Trade, 'status'>): OrderBucket {
       return 'cancelled';
   }
 }
-
-export function filterOrders<T extends Pick<Trade, 'status'>>(trades: readonly T[], filter: OrderFilter): T[] {
-  return filter === 'all' ? [...trades] : trades.filter((trade) => orderBucket(trade) === filter);
-}
-
-export function orderCounts(trades: readonly Pick<Trade, 'status'>[]): Record<OrderFilter, number> {
-  const counts: Record<OrderFilter, number> = { all: trades.length, active: 0, disputed: 0, completed: 0, cancelled: 0 };
-  for (const trade of trades) counts[orderBucket(trade)] += 1;
-  return counts;
-}
-
-// ── The escrow path of one order ────────────────────────────────────────────────────────────────────────────────
 
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
@@ -172,8 +158,6 @@ export function disputeStages(dispute: {
   });
 }
 
-// ── Offers ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const offerMethodIds = (offer: Pick<Offer, 'methods'>): string[] =>
   offer.methods.flatMap((method) =>
     typeof method === 'string'
@@ -213,8 +197,6 @@ export function checkTake(
   if (typed > remaining) return { kind: 'aboveRemaining' };
   return { kind: 'ok', amount: str(typed), fiatTotal: offer.priceType === 'fixed' ? str(times(typed, price)) : null };
 }
-
-// ── Taking an offer ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** True when the signed-in person made this offer. A maker never gets a take form on their own offer. */
 export const isOwnOffer = (offer: Pick<Offer, 'makerId'>, userId: string | null | undefined): boolean =>
@@ -577,8 +559,6 @@ export function placedNotice(input: {
   return held ? 'resent' : null;
 }
 
-// ── Who is on the other side ────────────────────────────────────────────────────────────────────────────────────
-
 export type MakerSummary =
   | { kind: 'new' }
   | { kind: 'unfinished'; orders: number }
@@ -608,8 +588,6 @@ export function splitDuration(seconds: number): { unit: 'seconds' | 'minutes' | 
   if (total < 3600) return { unit: 'minutes', major: Math.floor(total / 60), minor: total % 60 };
   return { unit: 'hours', major: Math.floor(total / 3600), minor: Math.floor((total % 3600) / 60) };
 }
-
-// ── Offer form ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface OfferFormValues {
   side: 'buy' | 'sell';

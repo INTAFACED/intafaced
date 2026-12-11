@@ -3,6 +3,7 @@ import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { journalCopy } from './journal-copy';
+import { tradePrice } from './journal-model';
 import { journalTradesCopy } from './journal-trades-copy';
 
 type T = ReturnType<typeof journalTradesCopy.useCopy>['t'];
@@ -56,8 +57,20 @@ function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string 
     { key: 'market', label: t('Journal market'), cell: (r) => r.symbol },
     { key: 'side', label: t('Journal side'), cell: (r) => (r.side === 'long' ? t('Journal long') : t('Journal short')) },
     { key: 'closed', label: t('Journal closed'), cell: (r) => when(r.closedAt) },
-    { key: 'entry', label: t('Journal entry'), align: 'end', cell: (r) => r.entryPrice, cellMarks: () => ({ 'data-cell': 'entry' }) },
-    { key: 'exit', label: t('Journal exit'), align: 'end', cell: (r) => r.exitPrice, cellMarks: () => ({ 'data-cell': 'exit' }) },
+    {
+      key: 'entry',
+      label: t('Journal entry'),
+      align: 'end',
+      cell: (r) => tradePrice(r.entryPrice, r),
+      cellMarks: () => ({ 'data-cell': 'entry' }),
+    },
+    {
+      key: 'exit',
+      label: t('Journal exit'),
+      align: 'end',
+      cell: (r) => tradePrice(r.exitPrice, r),
+      cellMarks: () => ({ 'data-cell': 'exit' }),
+    },
     { key: 'size', label: t('Journal size'), align: 'end', cell: (r) => r.size, cellMarks: () => ({ 'data-cell': 'size' }) },
     {
       // The net result, and beneath it each part as the venue reports it: realised, the venue's fee, our builder fee,
@@ -188,10 +201,10 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
 
       <dl data-testid="journal-prices" className="lt-stack-tight">
         <Line part="entry" label={t('Journal entry average')}>
-          {trade.entryPrice}
+          {tradePrice(trade.entryPrice, trade)}
         </Line>
         <Line part="exit" label={t('Journal exit average')}>
-          {trade.exitPrice}
+          {tradePrice(trade.exitPrice, trade)}
         </Line>
         <Line part="size" label={t('Journal largest size')}>
           {trade.size}

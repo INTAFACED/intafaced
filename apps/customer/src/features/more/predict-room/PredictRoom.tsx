@@ -1,6 +1,6 @@
 // volt-room: /predict
 import { useId } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../../shared/resource';
 import { ServiceOffNotice } from '../../../shared/service-off';
@@ -153,9 +153,9 @@ export function PredictMarkets() {
           <Ticket key={`${market.id}:${instrument.symbol}`} market={market} outcome={outcome === 'No' ? 'no' : 'yes'} />
         ) : (
           <div>
-            <h2>
+            <KitText as="h2" variant="heading">
               <ticketCopy.Copy k="title" />
-            </h2>
+            </KitText>
             <p className="lt-hint">
               <ticketCopy.Copy k="idleBody" />
             </p>
@@ -188,9 +188,9 @@ function Questions({
   const { Copy, t, languageFor, directionFor } = predictionCatalogueCopy.useCopy();
   return (
     <section data-testid="prediction-catalogue" lang={languageFor('questions')} dir={directionFor('questions')}>
-      <h2>
+      <KitText as="h2" variant="heading">
         <Copy k="questions" />
-      </h2>
+      </KitText>
       <div data-testid="prediction-blocker">
         <ServiceOffNotice code="owner.decision" action={t('publishAction')} role="note" />
         <p className="lt-hint">
@@ -207,9 +207,9 @@ function Questions({
             <div className="lt-grid">
               {rows.map((m) => (
                 <article key={m.id}>
-                  <h3 lang="und" dir="auto">
+                  <KitText as="h3" variant="label" lang="und" dir="auto">
                     {m.question}
-                  </h3>
+                  </KitText>
                   <p className="lt-hint">
                     <Copy k="closes" />{' '}
                     <time lang="und" dir="ltr" dateTime={m.closeAt}>
@@ -258,7 +258,9 @@ function Ticket({ market, outcome }: { market: PublishedOutcome; outcome: 'yes' 
   const asset = market.settlementAssetId;
   return (
     <section aria-label={copy.t('title')}>
-      <h2>{copy.t('title')}</h2>
+      <KitText as="h2" variant="heading">
+        {copy.t('title')}
+      </KitText>
       <p className="lt-refusal" data-testid="prediction-ticket-blocker" role="status" id={why}>
         {copy.t('chainReason')}
       </p>

@@ -10,8 +10,6 @@ export const TRIAL_PASS_REFUSAL_CODES = [
   'campaigns.trial_pass_unreachable',
 ] as const;
 
-// ── VIP trial passes (CM-vip-tiers-01, J-campaigns-14 #2 to #4) ─────────────────────────────────────────────────────
-
 /**
  * A `trial_pass` campaign's terms: the fee tier its pass grants (a tier of the owner's tier programme on spend) and for
  * how many seconds. A pass is granted once per campaign and person, keyed `trial-pass:<campaign>:<account>`, and held by

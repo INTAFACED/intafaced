@@ -14,7 +14,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { decimalSchema, displayAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Radio, Text } from '@intafaced/ui/lit';
 import { Details, Limit } from './catalogue-parts';
 import { EmptyNote, KitRead, ScrollTable } from './volt-parts';
 import { tokenVotingCopy } from './token-voting-copy';
@@ -106,7 +106,9 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
   );
   return (
     <section className="lt-stack" aria-label={t('power')}>
-      <h3>{t('power')}</h3>
+      <Text as="h3" variant="label">
+        {t('power')}
+      </Text>
       <KitRead resource={power.resource} retry={power.reload}>
         {(p) => (
           <>
@@ -126,7 +128,9 @@ export function VotingPower({ power, version }: { power: PowerRead; version: num
           </>
         )}
       </KitRead>
-      <h4>{t('history')}</h4>
+      <Text as="h4" variant="label">
+        {t('history')}
+      </Text>
       <KitRead resource={history.resource} retry={history.reload}>
         {(rows) =>
           rows.length === 0 ? (
@@ -291,43 +295,47 @@ export function ChoiceBallot({
             : t('splitWeights');
   return (
     <form aria-label={t('ballot')} onSubmit={submit} className="lt-stack">
-      <h3>{t('ballot')}</h3>
+      <Text as="h3" variant="label">
+        {t('ballot')}
+      </Text>
       <p>
         {t('ballotIntro', { type: t(votingType) })} {intro}
       </p>
       <fieldset className="lt-group lt-stack" disabled={!open || busy}>
         <legend>{t(votingType)}</legend>
         {choices.map((choice, index) =>
-          votingType === 'single_choice' || votingType === 'approval' ? (
-            <label key={index} className="lt-field">
-              <input
-                type={votingType === 'single_choice' ? 'radio' : 'checkbox'}
-                name={`ballot-${proposalId}`}
-                checked={picked.has(index)}
-                onChange={(e) =>
-                  setPicked((before) => {
-                    const next = votingType === 'single_choice' ? new Set<number>() : new Set(before);
-                    if (e.target.checked) next.add(index);
-                    else next.delete(index);
-                    return next;
-                  })
-                }
-              />
+          votingType === 'single_choice' ? (
+            <Radio key={index} name={`ballot-${proposalId}`} checked={picked.has(index)} onSelect={() => setPicked(new Set([index]))}>
               <span lang="und">{choice}</span>
-            </label>
+            </Radio>
+          ) : votingType === 'approval' ? (
+            <Checkbox
+              key={index}
+              name={`ballot-${proposalId}`}
+              checked={picked.has(index)}
+              onCheckedChange={(checked) =>
+                setPicked((before) => {
+                  const next = new Set(before);
+                  if (checked) next.add(index);
+                  else next.delete(index);
+                  return next;
+                })
+              }
+            >
+              <span lang="und">{choice}</span>
+            </Checkbox>
           ) : (
-            <label key={index} className="lt-field">
-              <span>{split ? t('weightOf', { choice }) : t('rankOf', { choice })}</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={split ? 0 : 1}
-                max={split ? 100 : choices.length}
-                step={split ? 0.01 : 1}
-                value={inputs[index] ?? ''}
-                onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
-              />
-            </label>
+            <Field
+              key={index}
+              label={split ? t('weightOf', { choice }) : t('rankOf', { choice })}
+              type="number"
+              inputMode="decimal"
+              min={split ? 0 : 1}
+              max={split ? 100 : choices.length}
+              step={split ? 0.01 : 1}
+              value={inputs[index] ?? ''}
+              onChange={(e) => setInputs((before) => before.map((value, at) => (at === index ? e.target.value : value)))}
+            />
           ),
         )}
       </fieldset>
@@ -337,7 +345,9 @@ export function ChoiceBallot({
         </p>
       )}
       <section className="lt-stack" aria-label={t('message')}>
-        <h4>{t('message')}</h4>
+        <Text as="h4" variant="label">
+          {t('message')}
+        </Text>
         {message ? <pre lang="zxx">{message}</pre> : <p className="lt-muted">{t('messagePending')}</p>}
         <p className="lt-muted">{t('messageNote')}</p>
         <KitRead resource={power.resource} retry={power.reload}>
@@ -386,7 +396,9 @@ export function ChoiceTallyView({
   const rankOf = new Map(tally.ranking.map((choice, position) => [choice, position + 1]));
   return (
     <section className="lt-stack" aria-label={t('choiceTally')}>
-      <h3>{t('choiceTally')}</h3>
+      <Text as="h3" variant="label">
+        {t('choiceTally')}
+      </Text>
       <ScrollTable label={t('choiceTally')} headers={[t('hChoice'), t('hTotal'), t('hRank')]}>
         {choices.map((choice, index) => (
           <tr key={index}>

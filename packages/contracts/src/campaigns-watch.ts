@@ -80,8 +80,6 @@ export type WatchOverview = z.infer<typeof watchOverviewSchema>;
 
 export const alertEnableInputSchema = z.object({ kind: z.enum(ALERT_KINDS), enabled: z.boolean() }).strict();
 
-// ── Code batches (CM-campaign-types-03) ─────────────────────────────────────────────────────────────────────────────
-
 export const CODE_BATCH_SOURCES = ['generated', 'imported'] as const;
 export const codeBatchSchema = z.object({
   id,
@@ -133,8 +131,6 @@ export const watchVoucherSchema = z.object({
 });
 export type WatchVoucher = z.infer<typeof watchVoucherSchema>;
 
-// ── Exports (CM-campaign-admin-02) ──────────────────────────────────────────────────────────────────────────────────
-
 export const EXPORT_DATASETS = ['participants', 'redemptions', 'vouchers'] as const;
 export type ExportDataset = (typeof EXPORT_DATASETS)[number];
 /** The fields each export may carry; a voucher export carries the last four characters, never a code. */
@@ -185,8 +181,6 @@ export type ExportRequestResult = z.infer<typeof exportRequestResultSchema>;
 export const exportDownloadInputSchema = z.object({ id }).strict();
 export const exportFileSchema = z.object({ filename: z.string(), body: z.string(), rows: count });
 export type ExportFile = z.infer<typeof exportFileSchema>;
-
-// ── One campaign (CM-campaign-admin-01) ─────────────────────────────────────────────────────────────────────────────
 
 export const watchCampaignInputSchema = z.object({ id }).strict();
 export const watchCampaignSchema = z.object({

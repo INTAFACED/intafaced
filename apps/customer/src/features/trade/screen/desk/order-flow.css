@@ -1,0 +1,317 @@
+/*
+ * The desk's DOM, time and sales, depth chart and the chart's trade buttons (J-charts-desk-14). Role tokens only, sizes in
+ * rem, logical sides.
+ */
+@layer theme, base, components, utilities;
+@layer components {
+  .of-dom {
+    gap: var(--if-space-2);
+    padding: var(--if-space-3);
+    font: 400 var(--lit-type-micro-size) / var(--lit-type-micro-line) var(--lit-font-ui);
+  }
+  .of-title-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--if-space-2);
+  }
+  .of-title {
+    font: 600 var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
+  }
+  .of-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-2);
+  }
+  .of-field,
+  .of-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--if-space-1);
+    color: var(--lit-text-2);
+  }
+  .of-field select,
+  .of-field input {
+    min-block-size: 1.75rem;
+    padding-inline: var(--if-space-2);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-chip);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+    font: inherit;
+  }
+  .of-field input {
+    inline-size: 6rem;
+  }
+  /* The app resets native inputs to appearance: none, which leaves a checkbox with no size: keep the browser's own. */
+  .of-check input {
+    appearance: auto;
+    flex: none;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    accent-color: var(--lit-text-1);
+  }
+  .of-field input[aria-invalid='true'] {
+    border-color: var(--lit-error-text);
+  }
+  .of-close,
+  .of-cell button,
+  .of-trade button {
+    min-block-size: 1.75rem;
+    padding-inline: var(--if-space-2);
+    border: 0;
+    border-radius: var(--lit-radius-chip);
+    background: transparent;
+    color: var(--lit-text-2);
+    font: inherit;
+    cursor: pointer;
+  }
+  .of-close:hover,
+  .of-cell button:hover {
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+  }
+  .of-note {
+    color: var(--lit-text-3);
+  }
+  .of-note--bad {
+    color: var(--lit-error-text);
+  }
+  .of-note--warn {
+    color: var(--lit-warn-text);
+  }
+  .of-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--if-space-3);
+  }
+  @media (max-width: 60rem) {
+    .of-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .of-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-3);
+    min-inline-size: 0;
+  }
+  .of-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1-5);
+  }
+  .of-ladder {
+    max-block-size: 26rem;
+    overflow-y: auto;
+  }
+  .of-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    align-items: center;
+    min-block-size: 1.75rem;
+    text-align: end;
+  }
+  .of-row[data-columns='double'] {
+    grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
+  }
+  .of-row--head {
+    color: var(--lit-text-3);
+  }
+  .of-cell button {
+    inline-size: 100%;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .of-cell--bid button {
+    color: var(--market-up-text);
+  }
+  .of-cell--ask button {
+    color: var(--market-down-text);
+  }
+  .of-price {
+    color: var(--lit-text-1);
+    font-variant-numeric: tabular-nums;
+  }
+  .of-mine {
+    color: var(--lit-warn-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .of-row[data-highlight='best-bid'] {
+    background: var(--market-up-bg-soft);
+  }
+  .of-row[data-highlight='best-ask'] {
+    background: var(--market-down-bg);
+  }
+  .of-row[data-highlight='mine'] {
+    background: var(--lit-solid-bg-raised);
+  }
+  .of-tape {
+    display: flex;
+    flex-direction: column;
+    max-block-size: 16rem;
+    overflow-y: auto;
+  }
+  .of-tape-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    min-block-size: 1.5rem;
+    align-items: center;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .of-tape-bar {
+    position: absolute;
+    inset-block: 0.0625rem;
+    inset-inline-end: 0;
+    inline-size: calc(var(--of-bar, 0) / 1000 * 100%);
+    background: var(--lit-solid-bg-raised);
+    pointer-events: none;
+  }
+  .of-tape-row > :not(.of-tape-bar) {
+    position: relative;
+  }
+  .of-tape-price[data-side='buy'] {
+    color: var(--market-up-text);
+  }
+  .of-tape-price[data-side='sell'] {
+    color: var(--market-down-text);
+  }
+  .of-prints {
+    color: var(--lit-text-3);
+  }
+  .of-depth {
+    inline-size: 100%;
+    block-size: 9rem;
+    background: var(--lit-solid-bg);
+    border-radius: var(--lit-radius-chip);
+  }
+  .of-depth-bid {
+    fill: var(--market-up-bg-soft);
+    stroke: var(--market-up);
+    stroke-width: 1;
+  }
+  .of-depth-ask {
+    fill: var(--market-down-bg);
+    stroke: var(--market-down);
+    stroke-width: 1;
+  }
+  .of-depth-cursor {
+    stroke: var(--lit-text-3);
+    stroke-dasharray: 2 2;
+  }
+
+  /* Buy and Sell on the chart, with the spread between them. */
+  .of-trade {
+    position: absolute;
+    inset-block-start: var(--if-space-2);
+    inset-inline-start: var(--if-space-2);
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-1);
+    padding: var(--if-space-1);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: 0.5714rem;
+    background: var(--lit-solid-bg);
+    font: 400 var(--lit-type-micro-size) / var(--lit-type-micro-line) var(--lit-font-ui);
+  }
+  .of-trade .of-buy {
+    background: var(--market-up);
+    color: var(--lit-on-accent);
+  }
+  .of-trade .of-sell {
+    background: var(--market-down);
+    color: var(--lit-on-accent);
+  }
+  .of-trade .of-spread {
+    color: var(--lit-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .of-trade-note {
+    flex-basis: 100%;
+    color: var(--lit-text-2);
+  }
+  .of-trade-note[data-tone='bad'] {
+    color: var(--lit-error-text);
+  }
+  /* One-click trading (J-charts-desk-14 #6 and #7). */
+  .of-oneclick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-2);
+    padding: var(--if-space-2);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-chip);
+  }
+  .of-oneclick[data-instant='on'] {
+    border-color: var(--lit-warn-text);
+  }
+  .of-instant,
+  .of-presets {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-1);
+  }
+  .of-instant [role='switch'],
+  .of-presets button,
+  .of-close-all,
+  .of-row-cancel {
+    min-block-size: 1.75rem;
+    padding-inline: var(--if-space-2);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-chip);
+    background: transparent;
+    color: var(--lit-text-2);
+    font: inherit;
+    cursor: pointer;
+  }
+  .of-instant [role='switch'][aria-checked='true'],
+  .of-presets button[aria-pressed='true'] {
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+    border-color: var(--lit-text-2);
+  }
+  .of-presets button:disabled,
+  .of-close-all:disabled,
+  .of-instant [role='switch']:disabled {
+    cursor: not-allowed;
+    color: var(--lit-text-3);
+  }
+  .of-row-cancel {
+    min-block-size: 1.25rem;
+    margin-inline-start: var(--if-space-1);
+    padding-inline: var(--if-space-1);
+  }
+  .of-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+    padding-inline-start: var(--if-space-4);
+    list-style: disc;
+    color: var(--lit-text-2);
+  }
+  .of-queue {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1-5);
+  }
+  .of-queue-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-0-5);
+    padding-block: var(--if-space-1-5);
+    border-block-end: 0.0625rem solid var(--lit-line-strong);
+  }
+  .of-queue-head {
+    font-weight: 600;
+    color: var(--lit-text-1);
+  }
+}

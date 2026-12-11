@@ -45,7 +45,7 @@ import type { RefusalView } from '@/lib/refusal-copy';
  * platform required a redeploy, and the one surface that was supposed to reach
  * them reached nothing.
  *
- * ── The credential ──────────────────────────────────────────────────────────
+ * ── The credential
  *
  * `ADMIN_OPERATOR_TOKEN` — an access token held server-side and never sent to
  * the browser. `ADMIN_TREASURY_TOKEN` is separate and optional, because halting
@@ -137,8 +137,6 @@ export async function setKillSwitch(input: ToggleInput, approval?: { approvalId:
     return unresolved(intent, 'The connection ended before svc-edge confirmed the original module command outcome.');
   }
 }
-
-// ── The money plane ─────────────────────────────────────────────────────────
 
 import {
   decodeFreezeRead,

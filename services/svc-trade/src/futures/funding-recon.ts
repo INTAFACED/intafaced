@@ -20,7 +20,7 @@ export type FundingSurface = (typeof FUNDING_SURFACES)[number];
 export const FUNDING_RATE_UNSET = 'trade.funding_rate_unset' as const;
 export const FUNDING_RECON_DIVERGED = 'trade.funding_recon_diverged' as const;
 
-export type FundingReconRefuseCode = typeof FUNDING_RATE_UNSET | typeof FUNDING_RECON_DIVERGED;
+type FundingReconRefuseCode = typeof FUNDING_RATE_UNSET | typeof FUNDING_RECON_DIVERGED;
 
 export class FundingReconError extends Error {
   readonly code: FundingReconRefuseCode;

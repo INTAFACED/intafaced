@@ -1,4 +1,4 @@
-import { add, formatAmount, parseAmount, sub, ZERO } from '@intafaced/money-math';
+import { abs, add, formatAmount, isNegative, neg, parseAmount, SCALE, sub, ZERO } from '@intafaced/money-math';
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 
 /** One closed trade on both lines: what it made and what it counts keeping the person's rules, each running total after it. */
@@ -71,4 +71,21 @@ export function equityPlaces(points: readonly EquityPoint[]) {
 export function minusOneRLessFees(trade: JournalTrade): string | null {
   if (trade.rules.oneR === null) return null;
   return formatAmount(sub(sub(ZERO, parseAmount(trade.rules.oneR)), parseAmount(feesOf(trade))));
+}
+
+/** The decimal places of a price as the venue wrote it ("1407.25" → 2). */
+const placesOf = (price: string) => price.split('.')[1]?.length ?? 0;
+
+/**
+ * A trade's average price (its entry or exit, size-weighted over its fills) as the journal shows it: to the finest price
+ * step among the trade's own fills, half away from zero. svc-trade keeps the exact average for the trade's sums, so a
+ * trade closed in parts can carry eighteen places; the fills are on the market's tick, so their places are the tick's.
+ */
+export function tradePrice(value: string, trade: Pick<JournalTrade, 'fills'>): string {
+  const places = Math.min(18, Math.max(0, ...trade.fills.map((f) => placesOf(f.price))));
+  const a = parseAmount(value);
+  const step = SCALE / 10n ** BigInt(places);
+  const q = abs(a) / step;
+  const out = ((abs(a) % step) * 2n >= step ? q + 1n : q) * step;
+  return formatAmount(isNegative(a) ? neg(out) : out);
 }

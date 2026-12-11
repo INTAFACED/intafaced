@@ -32,7 +32,7 @@ export function assertMerchantHistoryLimit(limit: number | undefined): number {
  * `TRK-p2p.merchants.md` Stage 1: schema + apply/approve. `merchant-programme.ts`
  * holds the rules; this file is the only thing that writes them down.
  *
- * ── EVERY TRANSITION LEAVES A ROW ────────────────────────────────────────
+ * ── EVERY TRANSITION LEAVES A ROW
  *
  * `p2p_merchant_events` is append-only and enforced by a trigger, for the
  * reason svc-pay's ADR gives about its own merchants: an operator must be able
@@ -40,7 +40,7 @@ export function assertMerchantHistoryLimit(limit: number | undefined): number {
  * alone cannot, and a standing that changes without a record is one nobody can
  * defend a decision about — least of all to the merchant.
  *
- * ── NO MONEY HERE, AND THAT IS THE POINT ─────────────────────────────────
+ * ── NO MONEY HERE, AND THAT IS THE POINT
  *
  * Membership is not a balance and grants no custody. Escrow still moves every
  * coin through `ledger-client` recipes exactly as it does for an ordinary

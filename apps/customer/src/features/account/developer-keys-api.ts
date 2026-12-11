@@ -33,6 +33,8 @@ import type { ApiKeysCopyKey } from './api-keys-copy';
 import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
+import { passkeysIn } from './security-guards';
 import { IDENTITY_LIST_ORGS } from '@intafaced/contracts/identity-list-orgs-procedures';
 import {
   IDENTITY_DEVELOPER_KEYS_CREATE,
@@ -68,6 +70,11 @@ const SUBACCOUNT_LIMIT = 50;
 export async function readKeySubaccounts(api: ApiClient, signal: AbortSignal): Promise<ApiResult<Subaccount[]>> {
   const rows = await callAs(api, IDENTITY_SUB_ACCOUNTS_LIST, { limit: SUBACCOUNT_LIMIT }, subaccountsIn(SUBACCOUNT_LIMIT), { signal });
   return rows.ok ? { ok: true, data: rows.data.filter((row) => !row.revoked) } : rows;
+}
+
+export async function readHasPasskey(api: ApiClient, signal: AbortSignal): Promise<ApiResult<boolean>> {
+  const rows = await callAs(api, IDENTITY_WEBAUTHN_LIST, { limit: 1 }, passkeysIn(1), { signal });
+  return rows.ok ? { ok: true, data: rows.data.length > 0 } : rows;
 }
 
 export function readMyOrgs(api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof orgsOut>>> {

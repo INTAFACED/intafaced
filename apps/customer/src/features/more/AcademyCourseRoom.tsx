@@ -1,4 +1,5 @@
 // volt-room: /academy/learning/course/:slug
+import { Text as KitText } from '@intafaced/ui/lit';
 import { ACADEMY_CURRICULUM_PATHS } from '@intafaced/contracts/academy-catalogue';
 import { ACADEMY_PUBLIC_COURSE } from '@intafaced/contracts/academy-public-course-procedures';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
@@ -73,11 +74,15 @@ function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn:
         <div className="lt-stack">
           <nav aria-label={t('breadcrumb')}>{back}</nav>
           <section aria-label={t('courseSummary')}>
-            <h3>{t('courseSummary')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseSummary')}
+            </KitText>
             <p className="lt-hint">{data.summary ?? t('courseNoSummary')}</p>
           </section>
           <section aria-label={t('courseOutcomes')}>
-            <h3>{t('courseOutcomes')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseOutcomes')}
+            </KitText>
             <ul className="lt-stack">
               {data.outcomes.map((outcome) => (
                 <li key={outcome} lang="und">
@@ -87,7 +92,9 @@ function AcademyCourse({ slug, signedIn }: { slug: string | undefined; signedIn:
             </ul>
           </section>
           <section aria-label={t('courseSyllabus')}>
-            <h3>{t('courseSyllabus')}</h3>
+            <KitText as="h3" variant="label">
+              {t('courseSyllabus')}
+            </KitText>
             <ol className="lt-stack">
               {data.syllabus.map((row) => (
                 <li key={row.slug} className="lt-stack">

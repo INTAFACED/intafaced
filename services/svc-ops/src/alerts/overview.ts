@@ -35,7 +35,7 @@ const requirementSchema = z.object({
   mode: z.enum(['detect', 'enforce']),
 });
 
-export function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
+function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
   if (maxAgeSeconds === null) {
     return { last, maxAgeSeconds: null, overdue: null, code: OPS_HEARTBEAT_WINDOW_UNSET };
   }

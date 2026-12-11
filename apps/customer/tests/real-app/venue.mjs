@@ -3,7 +3,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -120,6 +120,13 @@ export async function testVenue(path, body) {
   return testVenueAt(TEST_VENUE, path, body);
 }
 
+/** The deposit route the TEST venue itself publishes: its chain, token, address, asset, minimum and warning. */
+export async function venueDepositRoute() {
+  const res = await testVenue('/venue');
+  if (res.status !== 200 || !res.body?.deposit) throw new Error(`the TEST venue publishes no deposit route (${res.status})`);
+  return res.body.deposit;
+}
+
 /**
  * A read sent again once when the keep-alive socket it went out on had already been closed by the venue
  * (`SocketError: other side closed`, as after a stack restart left the connection idle). Only a GET: it changes
@@ -152,11 +159,29 @@ export async function testVenueInfoAt(base) {
  */
 const JOURNEY_READS = new Set(['/best-prices']);
 
+/**
+ * The journey's own calls name the test runner as their caller (packages/venue-sim `WEIGHT_CALLER_HEADER`), so the TEST
+ * venue charges their weight to the runner's budget, as Hyperliquid limits another caller on its own: a record read
+ * never meets the minute the app's services spent.
+ */
+const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
+
+/**
+ * On Hyperliquid's live test network the box's venue server weighs every read against the one address's minute
+ * (packages/venue-hyperliquid budget.ts): a read that names no lane is background, and the desk's watches, posters and
+ * recons spend that share. The journey waits on its own reads as a person waits on the desk, so they go in the person
+ * lane (`VENUE_LANE_HEADER`, venue-contracts), counted against the account they read, never refused because the
+ * box's background share is spent. The simulator ignores the lane.
+ */
+const JOURNEY_LANE = { 'x-venue-lane': 'person' };
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
+      ...JOURNEY_CALLER,
+      ...JOURNEY_LANE,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
     },
@@ -349,6 +374,37 @@ export async function shownBalance(page, asset) {
 }
 
 /** A decimal string's exact value, so "1000" and "1000.0" compare equal. */
+/** A tick's decimal places, trailing zeros aside. */
+const tickDigits = (tick) => (tick.split('.')[1] ?? '').replace(/0+$/, '').length;
+
+/** `exact` rounded half away from zero to `tick`'s decimal places. */
+function onTick(exact, tick) {
+  const step = 10n ** BigInt(18 - tickDigits(tick));
+  const units = toUnits(exact);
+  const abs = units < 0n ? -units : units;
+  const rounded = ((abs + step / 2n) / step) * step;
+  return fromUnits(units < 0n ? -rounded : rounded);
+}
+
+/** The tick of `symbol` on the venue's own market list, as `owner` reads it. */
+export async function marketTick(owner, symbol, base = TEST_VENUE) {
+  const market = (await venueRecord(owner, '/markets', {}, base)).value.find((m) => m.symbol === symbol);
+  expect(market, `${symbol} is on the venue's own market list`).toBeTruthy();
+  return market.tickSize;
+}
+
+/**
+ * A price on the positions room's row (J-derivatives-01 #9): at its market's own digits, the venue's figure rounded to
+ * the market's tick, with the venue's exact figure on hover.
+ */
+export async function expectVenuePrice(cell, exact, tick, options = {}) {
+  await expect(cell.locator('[title]')).toHaveAttribute('title', exact, options);
+  const shown = (await cell.innerText()).replace(/,/g, '').trim();
+  const digits = tickDigits(tick);
+  expect(shown, `a price at the ${tick} tick's digits`).toMatch(new RegExp(`^-?\\d+${digits ? `\\.\\d{${digits}}` : ''}$`));
+  expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);

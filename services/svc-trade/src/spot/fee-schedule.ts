@@ -362,7 +362,7 @@ export interface FeeSelector {
  * A decimal minimum fee refuses too, because no ledger recipe takes an amount-level floor; refusing keeps the floor from
  * being silently skipped. A maker rebate is not a refusal: it is paid by its own ledger post after the fill.
  */
-export function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
+function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
   if (!schedule.rows) return null;
   const pairGroup = schedule.pairGroups?.[selector.symbol] ?? schedule.defaultPairGroup;
   const tierId = selector.tierId ?? REGULAR_FEE_TIER;
@@ -429,20 +429,6 @@ export function publishedProductBps(
     return row ? { makerBps: row.makerBps, takerBps: row.takerBps } : { makerBps: schedule.makerBps, takerBps: schedule.takerBps };
   }
   return schedule.perpetual;
-}
-
-/**
- * Trading rates and a withdrawal network fee stay on different lines.
- * A blank trade schedule does not rewrite the network fee.
- */
-export function feeScreenLines(input: { readonly schedule: OwnerFeeSchedule; readonly withdrawalNetworkFee: string }): {
-  readonly trading: { readonly makerBps: number; readonly takerBps: number } | null;
-  readonly withdrawalNetworkFee: string;
-} {
-  return {
-    trading: input.schedule.published === true ? { makerBps: input.schedule.makerBps, takerBps: input.schedule.takerBps } : null,
-    withdrawalNetworkFee: input.withdrawalNetworkFee,
-  };
 }
 
 /**

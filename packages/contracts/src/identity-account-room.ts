@@ -11,7 +11,6 @@ import { unsignedAmountSchema } from './wire-amount.js';
 const guid = z.string().guid();
 const isoDate = z.string().datetime({ offset: true });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The authenticator (`totpManage`) and the step-up that gates turning it off or replacing it.
 
 export const totpStatusSchema = z.object({
@@ -61,7 +60,6 @@ export const totpSetupSchema = z
 /** `totp.confirm`. */
 export const totpConfirmedSchema = z.object({ ok: z.literal(true) });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Passkeys (`webauthn`) and signing out everywhere.
 
 /** An instant with an offset whose calendar date exists (no 31 February). */
@@ -114,7 +112,6 @@ export const passkeyRemovedSchema = z.object({ removed: z.boolean() });
 /** `auth.logoutAll`: how many sessions it ended. */
 export const loggedOutEverywhereSchema = z.object({ revoked: z.number().int().safe().nonnegative() });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Signed-in devices (`listSessions` and the family sign-outs) and trusted devices (`trustedDevices`).
 
 export const deviceListSchema = z.object({
@@ -157,7 +154,6 @@ export const trustedDeviceRemovedSchema = z.object({ removed: z.boolean(), sessi
 export const trustedDeviceApprovedSchema = z.object({ approved: z.literal(true) });
 export const signInConfirmedSchema = z.object({ confirmed: z.number().int().nonnegative() });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The membership offer (`membership.offer`): no tier while none is published.
 
 const membershipTierSchema = z
@@ -175,7 +171,6 @@ export const membershipOfferSchema = z.union([
   z.object({ offered: z.literal(true), tiers: z.array(membershipTierSchema), current: z.null() }).strict(),
 ]);
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The partner programme (`affiliates.partnerEligibility`, `myPartnerApplication`, `applyPartner`, `mySubTree`).
 
 export const partnerEligibilitySchema = z.object({
@@ -201,7 +196,6 @@ export const partnerSubTreeSchema = z.object({
   beyondDepth: z.number().int().nonnegative(),
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Referral records (`affiliates.myReferrer`, `affiliates.myAccruals`, `affiliates.myLapse`).
 
 const nonblank = z

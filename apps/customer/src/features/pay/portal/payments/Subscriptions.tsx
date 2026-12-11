@@ -23,7 +23,7 @@ import { createSubscriptionWithRecovery, replaySubscriptionCreate } from './subs
 import { cadenceLabel, pathLabel } from './subscription-words';
 import { SubscriptionPriceFact, SubscriptionPricePicker, subscriptionPriceLabel } from '../catalog/SubscriptionPrice';
 
-export { NextRun, SubscriptionDetailView, SubscriptionsView } from './SubscriptionList';
+export { NextRun } from './SubscriptionList';
 
 type Subscription = z.infer<typeof subscriptionSchema>;
 type Mandate = z.infer<typeof mandateSchema>;
@@ -121,7 +121,7 @@ function SubscriptionRecovery({
   );
 }
 
-export function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
+function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
   return (
     <Details
       values={[
@@ -158,7 +158,7 @@ function CreateSubscription({ portal, merchantId, pay }: { portal: PortalApi; me
   );
 }
 
-export function CreateSubscriptionView({
+function CreateSubscriptionView({
   mandates,
   subscriptions,
   posture,

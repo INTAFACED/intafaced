@@ -19,9 +19,9 @@ import {
 import { draftId, keys, type VenueOrder } from '../../trade';
 import { venueCopy } from '../../trade';
 import { DeskSessionLine, DeskSessionProvider } from '../../trade';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPrivate } from '../../../screens/trade/desk/data';
-import { FillsTable, LoadState, OrdersTable, precisionOf } from '../../../screens/trade/desk/OrderTables';
+import { deskCopy } from '../../trade';
+import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPrivate } from '../../trade';
+import { DeskFillsTable as FillsTable, LoadState, DeskOrdersTable as OrdersTable, precisionOf } from '../../trade';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
@@ -263,7 +263,7 @@ function OwnerVenueOrders({ owner, status }: { owner: string; status: Extract<Ve
         </a>
       </div>
       <OutcomeLine result={cancelResult} owner={owner} />
-      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} cancelled={[]} />
+      <VenueOrdersTable orders={account.openOrders.data} test={test} onCancel={(o) => void cancel(o)} />
       <h2 data-testid="money-trade-tab__head" className="lt-heading">
         {t('Order history')}
       </h2>

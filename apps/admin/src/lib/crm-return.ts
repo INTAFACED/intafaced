@@ -10,7 +10,7 @@ export const isUuid = (value: unknown): value is string => typeof value === 'str
 export const isEnquiryId = isUuid;
 
 /** The path and query to return to ("/crm?enquiry=..."), or null when `raw` is not a safe /crm path. The fragment is dropped. */
-export function safeCrmPath(raw: unknown): string | null {
+function safeCrmPath(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 512) return null;
   if (!raw.startsWith('/') || raw.startsWith('//')) return null;
   if (/[\\\u0000-\u001f\u007f]/.test(raw)) return null;
@@ -28,8 +28,7 @@ export function safeCrmPath(raw: unknown): string | null {
 }
 
 /** "/crm?enquiry=<id>" for a valid enquiry id, else "/crm". */
-export const enquiryPath = (enquiryId: string | null | undefined): string =>
-  isEnquiryId(enquiryId) ? `/crm?enquiry=${enquiryId}` : '/crm';
+const enquiryPath = (enquiryId: string | null | undefined): string => (isEnquiryId(enquiryId) ? `/crm?enquiry=${enquiryId}` : '/crm');
 
 /** The sign-in page, told where to send the founder back to. */
 export const signInHref = (enquiryId?: string | null): string => `/login?next=${encodeURIComponent(enquiryPath(enquiryId))}`;

@@ -39,11 +39,11 @@ import { attributionFromPrincipal, withCallAttribution, type AuthAttribution } f
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradeError, type Market, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import { spotOrderMove, startSpotOrder } from '../order-status.js';
+import type { Queryable } from '@intafaced/db';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { assertSamePlaceCommand } from './internal.js';
 import { assertAdmittedUnderOverload } from '../../futures/overload.js';
 
-// ── The order flow (§5.2) ──────────────────────────────────────────────────
 export async function placeOrder(svc: TradeServiceInternal, principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
   return withMoneySpan(
     'trade.placeOrder',
@@ -75,7 +75,6 @@ export async function placeOrderInner(
   kind: TradingOperationKind,
   parentBusinessId?: string,
 ): Promise<OrderRecord> {
-  // ── 1 · AUTH + SCOPE ────────────────────────────────────────────────────
   // First, before anything is read and long before anything is held. The
   // tRPC router applies the same check as a `scopedProcedure`; it is repeated
   // here so that every caller of this service — router, event consumer,
@@ -115,7 +114,6 @@ export async function placeOrderInner(
     throw new TradeError('seed/mm place is disabled by the operator kill-switch', 'trade.seed_disabled');
   }
 
-  // ── 2 · RISK CHECKS ─────────────────────────────────────────────────────
   const market = await svc.requireMarket(input);
 
   // Retry identity is resolved before mutable market/operator/dependency
@@ -484,8 +482,6 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ? evidence.tierVolume
       : !seeded && input.subAccountId == null && !isPlacedForThem(input.clientOrderId);
   const feeIfc = readFeeIfc(evidence.feeIfc);
-  // ── 2b · THE INTENT ROW ─────────────────────────────────────────────────
-  //
   // If this crashes exactly here, whose funds are stranded? Nobody's. A
   // `pending` row is an order with no ledger post behind it and no engine
   // presence, so the only correct recovery is to delete it, and that is the
@@ -539,8 +535,6 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     throw err;
   }
 
-  // ── 3 · THE HOLD ────────────────────────────────────────────────────────
-  //
   // Quote for buys, base for sells (§5.2). Keyed `order.hold:<orderId>` — a
   // business key, never a random one, so a retry finds the original post.
   try {
@@ -627,7 +621,8 @@ export async function placePaperOrderIsolated(
   const existing = await svc.findOrder(orderId);
   if (existing) return assertSamePlaceCommand(existing, input, orderType, tif, false);
 
-  const inserted = await svc.sql<Array<{ id: string }>>`
+  const insertOrder = (db: Queryable) =>
+    db`
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
       price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, protection_price, seeded, lifecycle_proof,
@@ -647,6 +642,29 @@ export async function placePaperOrderIsolated(
     ON CONFLICT DO NOTHING
     RETURNING id
   `;
+  // A paper option order holds its cost from the paper options balance and fills against the contract's own quote
+  // (paper-options.ts): the order row, its hold and any fill are written in one transaction. Nothing here is posted.
+  if (market.kind === 'options') {
+    if (input.price == null) throw new TradeError('a paper option order rests as a limit and needs a price', 'trade.invalid_price');
+    let wrote = false;
+    await svc.paperOptions.place({
+      orderId,
+      userId,
+      market,
+      side: input.side,
+      price: input.price,
+      qty: input.qty,
+      tif,
+      now: () => svc.now(),
+      insertOrder: async (tx) => (wrote = (await insertOrder(tx)).length === 1),
+    });
+    const placed = await svc.findOrder(orderId);
+    if (!placed) throw new TradeError(`order ${orderId} vanished during paper place`, 'trade.order_not_found');
+    if (!wrote) return assertSamePlaceCommand(placed, input, orderType, tif, false);
+    await svc.publishOrderUpdated(placed);
+    return placed;
+  }
+  const inserted = await insertOrder(svc.sql);
   if (inserted.length === 0) {
     const raced = await svc.findOrder(orderId);
     if (raced) return assertSamePlaceCommand(raced, input, orderType, tif, false);

@@ -17,7 +17,7 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
-import { newCommentRules } from './new-comment-rule.js';
+import { lowValueCommentRules } from './low-value-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
@@ -240,7 +240,7 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
-    ...newCommentRules,
+    ...lowValueCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,

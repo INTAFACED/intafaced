@@ -14,7 +14,7 @@ import { TokenError } from './token-service.js';
  * Read owner tick ms. Missing / blank / non-integer / below 1000 is unset —
  * never coerced to 86400000.
  */
-export function readEmissionsTickMs(raw: string | undefined): number | undefined {
+function readEmissionsTickMs(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;

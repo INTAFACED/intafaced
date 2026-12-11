@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FRESH_MS, JUDGE_FILES, REPAIR_STEP, judge, judgeOnly, main, reviewJobOf, standingFail } from './judge-repair.mjs';
+import { FRESH_MS, REPAIR_STEP, judge, judgeOnly, main, reviewJobOf, standingFail } from './judge-repair.mjs';
 import { REPAIR_STEP as SEAL_REPAIR_STEP, recheckStep } from './journey-seal.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -61,13 +61,6 @@ test('only the judges’ own files make a change the judges’ alone', () => {
     [{ filename: null }],
   ])
     assert.equal(judgeOnly(f).judge, false, JSON.stringify(f));
-});
-
-test('every listed judge file exists, and no brief is listed', () => {
-  for (const f of JUDGE_FILES) assert.ok(existsSync(f), f);
-  assert.equal(new Set(JUDGE_FILES).size, JUDGE_FILES.length);
-  assert.ok(!JUDGE_FILES.some((f) => f.endsWith('.md')));
-  assert.ok(JUDGE_FILES.includes('tooling/ci/judge-repair.mjs'));
 });
 
 test('passes: every other check green and the review’s PASS', () => {

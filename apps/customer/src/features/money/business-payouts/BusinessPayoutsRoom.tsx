@@ -2,8 +2,8 @@
 // volt-room: /bank/business/contractor-join
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
-import { Button, DateInput } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, DateInput } from '@intafaced/ui/lit';
+import { FileField, FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   businessBulkRunSchema,
   businessContractorBatchSchema,
@@ -399,10 +399,7 @@ function Parts({
             );
           }}
         >
-          <label className="lt-field">
-            <span>{t('file')}</span>
-            <input type="file" name="payments" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <FileField label={t('file')} name="payments" accept=".csv,text/csv" onChange={(f) => setFile(f)} />
           <Button type="submit" tone="primary" disabled={change.busy || !file}>
             {t('import')}
           </Button>
@@ -583,22 +580,10 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
             });
         }}
       >
-        <label className="lt-field">
-          <span>{t('name')}</span>
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </label>
-        <label className="lt-field">
-          <span>{t('email')}</span>
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        </label>
-        <label className="lt-field">
-          <span>{t('iban')}</span>
-          <input value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} />
-        </label>
-        <label className="lt-field">
-          <span>{t('wallet')}</span>
-          <input value={form.wallet} onChange={(e) => setForm({ ...form, wallet: e.target.value })} />
-        </label>
+        <TextField label={t('name')} value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
+        <TextField label={t('email')} type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
+        <TextField label={t('iban')} value={form.iban} onChange={(v) => setForm({ ...form, iban: v })} />
+        <TextField label={t('wallet')} value={form.wallet} onChange={(v) => setForm({ ...form, wallet: v })} />
         <Button type="submit" tone="primary" disabled={change.busy || !form.name.trim()}>
           {t('addContractor')}
         </Button>
@@ -622,16 +607,13 @@ function ContractorParts({ accountId, people, change, t }: { accountId: string; 
           }}
         >
           {open.map((i) => (
-            <label key={i.id} className="lt-field">
-              <input
-                type="checkbox"
-                checked={picked.includes(i.id)}
-                onChange={(e) => setPicked(e.target.checked ? [...picked, i.id] : picked.filter((x) => x !== i.id))}
-              />
-              <span>
-                {t('pick', { number: i.number })} · {i.who} · {i.amount} {i.assetId}
-              </span>
-            </label>
+            <Checkbox
+              key={i.id}
+              checked={picked.includes(i.id)}
+              onCheckedChange={(checked) => setPicked(checked ? [...picked, i.id] : picked.filter((x) => x !== i.id))}
+            >
+              {t('pick', { number: i.number })} · {i.who} · {i.amount} {i.assetId}
+            </Checkbox>
           ))}
           <Button type="submit" tone="primary" disabled={change.busy || picked.length === 0}>
             {t('payBatch')}
@@ -681,14 +663,8 @@ function ContractorRow({ c, change, t }: { c: BusinessContractor; change: Change
             });
         }}
       >
-        <label className="lt-field">
-          <span>{t('invoiceNumber')}</span>
-          <input value={inv.number} onChange={(e) => setInv({ ...inv, number: e.target.value })} />
-        </label>
-        <label className="lt-field">
-          <span>{t('invoiceAmount')}</span>
-          <input inputMode="decimal" value={inv.amount} onChange={(e) => setInv({ ...inv, amount: e.target.value })} />
-        </label>
+        <TextField label={t('invoiceNumber')} value={inv.number} onChange={(v) => setInv({ ...inv, number: v })} />
+        <TextField label={t('invoiceAmount')} inputMode="decimal" value={inv.amount} onChange={(v) => setInv({ ...inv, amount: v })} />
         <label className="lt-field">
           <span>{t('invoiceDue')}</span>
           <DateInput type="date" value={inv.due} onChange={(e) => setInv({ ...inv, due: e.target.value })} />
@@ -793,10 +769,7 @@ function SignatureField({
         {t('signWithWallet')}
       </Button>
       {missing ? <p>{t('noBrowserWallet')}</p> : null}
-      <label className="lt-field">
-        <span>{t('signature')}</span>
-        <input value={value} onChange={(e) => onChange(e.target.value.trim())} />
-      </label>
+      <TextField label={t('signature')} value={value} onChange={(v) => onChange(v.trim())} />
     </>
   );
 }
@@ -829,10 +802,7 @@ function WalletParts({
             });
         }}
       >
-        <label className="lt-field">
-          <span>{t('walletAddress')}</span>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} />
-        </label>
+        <TextField label={t('walletAddress')} value={address} onChange={(v) => setAddress(v)} />
         <Button tone="primary" type="submit" disabled={change.busy || !address.trim()}>
           {t('walletOffer')}
         </Button>
@@ -885,19 +855,16 @@ function PayrollSetup({ accountId, people, change, t }: { accountId: string; peo
         );
       }}
     >
-      <label className="lt-field">
-        <span>{t('payrollName')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label className="lt-field">
-        <span>{t('payrollDay')}</span>
-        <input inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value)} />
-      </label>
+      <TextField label={t('payrollName')} value={name} onChange={(v) => setName(v)} />
+      <TextField label={t('payrollDay')} inputMode="numeric" value={day} onChange={(v) => setDay(v)} />
       {withWallet.map((c) => (
-        <label key={c.id} className="lt-field">
-          <span>{t('memberAmount', { name: c.name })}</span>
-          <input inputMode="decimal" value={amounts[c.id] ?? ''} onChange={(e) => setAmounts({ ...amounts, [c.id]: e.target.value })} />
-        </label>
+        <TextField
+          key={c.id}
+          label={t('memberAmount', { name: c.name })}
+          inputMode="decimal"
+          value={amounts[c.id] ?? ''}
+          onChange={(v) => setAmounts({ ...amounts, [c.id]: v })}
+        />
       ))}
       <Button type="submit" tone="primary" disabled={change.busy || !name.trim() || !day || members.length === 0}>
         {t('createPayroll')}
@@ -928,10 +895,7 @@ function PayrollView({ p, change, t }: { p: BusinessCryptoPayroll; change: Chang
           );
         }}
       >
-        <label className="lt-field">
-          <span>{t('period')}</span>
-          <input value={period} onChange={(e) => setPeriod(e.target.value)} />
-        </label>
+        <TextField label={t('period')} value={period} onChange={(v) => setPeriod(v)} />
         <Button tone="primary" type="submit" disabled={change.busy || !period.trim()}>
           {t('prepareRun')}
         </Button>
@@ -1043,22 +1007,10 @@ export function ContractorJoinRoom({ search }: { search: string }) {
                     });
                 }}
               >
-                <label className="lt-field">
-                  <span>{t('name')}</span>
-                  <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </label>
-                <label className="lt-field">
-                  <span>{t('email')}</span>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-                </label>
-                <label className="lt-field">
-                  <span>{t('iban')}</span>
-                  <input value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} />
-                </label>
-                <label className="lt-field">
-                  <span>{t('wallet')}</span>
-                  <input value={form.wallet} onChange={(e) => setForm({ ...form, wallet: e.target.value })} />
-                </label>
+                <TextField label={t('name')} value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
+                <TextField label={t('email')} type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
+                <TextField label={t('iban')} value={form.iban} onChange={(v) => setForm({ ...form, iban: v })} />
+                <TextField label={t('wallet')} value={form.wallet} onChange={(v) => setForm({ ...form, wallet: v })} />
                 <Button type="submit" tone="primary" disabled={change.busy || !form.name.trim()}>
                   {t('join')}
                 </Button>

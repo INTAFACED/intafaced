@@ -59,5 +59,4 @@ const en = {
     'Your earlier transfer got no answer, and it may already be on the chain. Nothing more was sent. Check your wallet’s balance and the venue’s deposits; press Deposit again only to send another.',
   nonceUnread: 'Your wallet could not be read from the chain, so nothing was signed.',
 } as const;
-export type VenueDepositCopyKey = keyof typeof en;
 export const venueDepositCopy = defineCopy('protocol.venueDeposit', en);

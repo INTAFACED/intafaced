@@ -65,7 +65,10 @@ describe('Edge screening boot log carries no secret value', () => {
 
   it('a listed list with no source says so, still without values', () => {
     const { lines, raw } = bootLog({ APP_ENV: 'test', INTAFACED_SANCTIONS_REGIONS: `${REGION_A},${REGION_B}` });
-    expect(lines[0]).toMatchObject({ declaration: 'listed', blocked: 2, sourceSet: false });
+    // On test the ten unsigned config rows are added to the env list.
+    expect(lines[0]).toMatchObject({ declaration: 'listed', blocked: 12, sourceSet: false });
+    expect(String(lines[0]!.msg)).toContain('2 region(s) blocked from INTAFACED_SANCTIONS_REGIONS');
+    expect(String(lines[0]!.msg)).toContain('Plus 10 from the config rows');
     expect(String(lines[0]!.msg)).toContain('no source set');
     expectNoStandIn(raw);
   });
@@ -77,7 +80,8 @@ describe('Edge screening boot log carries no secret value', () => {
       INTAFACED_SANCTIONS_REGIONS: `${REGION_A}:${REASON}`,
       INTAFACED_SANCTIONS_LIST_SOURCE: fixtureSource,
     });
-    expect(lines[0]).toMatchObject({ moneyGrade: 'fixture', blocked: 1, sourceSet: true });
+    expect(lines[0]).toMatchObject({ moneyGrade: 'fixture', blocked: 11, sourceSet: true });
+    expect(String(lines[0]!.msg)).toContain('1 region(s) on the list from INTAFACED_SANCTIONS_REGIONS');
     expect(String(lines[0]!.msg)).toContain('FIXTURE / TEST LIST');
     expect(raw).not.toContain(fixtureSource);
     expectNoStandIn(raw);

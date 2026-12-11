@@ -280,10 +280,7 @@ function LimitItem({ row, test }: { row: LimitRow; test: boolean }) {
 const keyOf = (r: Pick<LimitRow, 'kind' | 'assetCode'>) => `${r.kind}:${r.assetCode ?? ''}`;
 
 /** Caps the merchant typed, checked against what they have now. An ask only counts if it is more than today's limit. */
-export function askCaps(
-  rows: readonly LimitRow[],
-  typed: Record<string, string>,
-): { caps: Cap[]; problem: 'none' | 'format' | 'notMore' | null } {
+function askCaps(rows: readonly LimitRow[], typed: Record<string, string>): { caps: Cap[]; problem: 'none' | 'format' | 'notMore' | null } {
   const caps: Cap[] = [];
   let problem: 'format' | 'notMore' | null = null;
   for (const row of rows) {

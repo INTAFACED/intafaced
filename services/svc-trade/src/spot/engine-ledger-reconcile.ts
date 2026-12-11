@@ -6,7 +6,7 @@
  * (destructive cancel probe, no schedule). Stranded money stayed silent
  * unless a human POSTed.
  *
- * ── What this does ──────────────────────────────────────────────────────────
+ * ── What this does
  *
  * 1. Load open/pending rows from `trade.orders`.
  * 2. Read each order's real ledger hold (`holdAccountOf`) — never the
@@ -24,7 +24,7 @@
  *    engine `GET /markets`. Symmetric diff is log/alert only — never invents
  *    a listing, never deletes a market, never moves value.
  *
- * ── What this deliberately does NOT do ──────────────────────────────────────
+ * ── What this deliberately does NOT do
  *
  * - Call `reconcileOrder` (operator single-order tool: engine-miss refunds
  *   only when `trade.fills` prove empty; unknown is fail-closed, hold stays).

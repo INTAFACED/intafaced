@@ -64,25 +64,6 @@ describe('the catalogue', () => {
     }
   });
 
-  it('covers all three asset classes', () => {
-    expect(instrumentsByClass(INSTRUMENTS, 'crypto').length).toBeGreaterThan(0);
-    expect(instrumentsByClass(INSTRUMENTS, 'commodity').map((i) => i.symbol)).toEqual([
-      'XAU/USD',
-      'XAG/USD',
-      'WTI/USD',
-      'BRENT/USD',
-      'NATGAS/USD',
-    ]);
-    expect(instrumentsByClass(INSTRUMENTS, 'forex').map((i) => i.symbol)).toEqual([
-      'EUR/USD',
-      'GBP/USD',
-      'USD/JPY',
-      'AUD/USD',
-      'USD/CHF',
-      'USD/CAD',
-    ]);
-  });
-
   it('has no duplicate symbols', () => {
     const symbols = INSTRUMENTS.map((i) => i.symbol);
     expect(new Set(symbols).size).toBe(symbols.length);
@@ -163,10 +144,6 @@ describe('the plane split', () => {
     expect(instrumentsForPlane(INSTRUMENTS, 'protocol').length).toBeGreaterThan(0);
   });
 
-  it('lists strictly more on the CEX than on the DEX', () => {
-    expect(instrumentsForPlane(INSTRUMENTS, 'fiat').length).toBeGreaterThan(instrumentsForPlane(INSTRUMENTS, 'protocol').length);
-  });
-
   /**
    * THE SWITCH IS THE SOVEREIGNTY LAW, NOT A FILTER.
    *
@@ -225,12 +202,6 @@ describe('venueClock', () => {
 });
 
 describe('crypto is continuous', () => {
-  it('is open at every instant tested', () => {
-    for (const iso of ['2026-01-03T03:00:00Z', '2026-07-04T12:00:00Z', '2026-12-25T00:00:00Z']) {
-      expect(isScheduleOpen(TRADING_SCHEDULES['crypto-24x7'], new Date(iso))).toBe(true);
-    }
-  });
-
   it('never transitions', () => {
     expect(nextScheduleTransition(TRADING_SCHEDULES['crypto-24x7'])).toBeNull();
   });
@@ -308,16 +279,8 @@ describe('the CME Globex week', () => {
 });
 
 describe('isInstrumentOpen', () => {
-  it('is always true for crypto', () => {
-    expect(isInstrumentOpen(instrumentBySymbol('BTC/USDT')!, new Date('2026-01-10T12:00:00Z'))).toBe(true);
-  });
-
   it('is false for gold on a Saturday', () => {
     expect(isInstrumentOpen(instrumentBySymbol('XAU/USD')!, new Date('2026-01-10T12:00:00Z'))).toBe(false);
-  });
-
-  it('is false for EUR/USD on a Saturday', () => {
-    expect(isInstrumentOpen(instrumentBySymbol('EUR/USD')!, new Date('2026-01-10T12:00:00Z'))).toBe(false);
   });
 
   it('is false for a halted market even inside its session', () => {

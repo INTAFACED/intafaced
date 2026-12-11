@@ -44,8 +44,6 @@ export const FREEZE_KINDS = [
   },
 ] as const;
 
-// ── What the operator types ─────────────────────────────────────────────────
-
 export function validateUserId(raw: unknown): Validated<string> {
   const v = typeof raw === 'string' ? raw.trim() : '';
   if (!v) return bad('trade_ops.user_id_required', 'Enter the account user id (a UUID).');
@@ -89,8 +87,6 @@ export function validateChange(body: Record<string, unknown>): Validated<Restric
   return { ok: true, value: { userId: user.value, action: body.action, reason, expectedVersion: body.expectedVersion } };
 }
 
-// ── In words ────────────────────────────────────────────────────────────────
-
 export const REFUSAL_WORDS: Record<string, string> = {
   'operator.denied': 'You are not allowed to change this. Your operator access is missing or was revoked.',
   'mfa.required': 'A second sign-in factor is needed. Verify your second factor, then try again.',
@@ -108,7 +104,7 @@ export const stateWords = (s: Pick<AccountControlState, 'restricted'>): string =
   s.restricted ? 'Restricted: new orders are blocked, cancels still work' : 'Not restricted: trading normally';
 
 /** One sentence per history row. */
-export function describeResult(r: AccountControlResult): string {
+function describeResult(r: AccountControlResult): string {
   const verb = r.action === 'restrict' ? 'restrict trading' : 'lift the restriction';
   switch (r.outcome) {
     case 'changed':

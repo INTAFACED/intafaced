@@ -360,8 +360,6 @@ export const settlements = pay.table(
   ],
 );
 
-// ── USER MONEY IN AND OUT ────────────────────────────────────────────────────
-//
 // Everything above this line is MERCHANT money: a third party pays a merchant,
 // and svc-pay clears and settles it. The two tables below are the other half —
 // a USER's own balance entering and leaving the book.
@@ -476,6 +474,11 @@ export const withdrawals = pay.table(
      * NULL on a row held before that: its dispatch history is unknown, so it is never cancelled.
      */
     dispatchJournaled: boolean('dispatch_journaled'),
+    /**
+     * When `withdraw` last asked the ledger for this row's hold (stamped and committed before each ask). A cancel of a
+     * `pending` row with no hold on the ledger waits `POST_IN_FLIGHT_BOUND_SECONDS` from here before deciding. NULL: never asked.
+     */
+    holdAttemptedAt: tstz('hold_attempted_at'),
     /**
      * A send out of the platform (J-wallet-05 #6, issue #6517): the network it goes on, the fee quote the person accepted and
      * that quote's fee, which rides the hold, the settle and every reverse of this withdrawal. All NULL on a send inside the
@@ -775,8 +778,6 @@ export const merchantWebhookDeliveries = pay.table(
     index('merchant_webhook_deliveries_merchant_idx').on(t.merchantId, t.createdAt),
   ],
 );
-
-// ── Subscriptions (SPEC §4) — schema only; runner/charge land later ──────────
 
 export const subscriptionCadenceEnum = pay.enum('subscription_cadence', ['daily', 'weekly', 'monthly']);
 export const mandateStatusEnum = pay.enum('mandate_status', ['active', 'cancelled', 'expired']);

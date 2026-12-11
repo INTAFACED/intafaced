@@ -32,7 +32,7 @@ export function parseSurveillanceCases(raw: unknown): SurveillanceCase[] | null 
 }
 
 /** One detector as svc-matching reports it. `gap` is the service's own code when the detector is off (today `detector_gap`). */
-export interface DetectorView {
+interface DetectorView {
   readonly enabled: boolean;
   readonly gap: string | null;
 }

@@ -1,8 +1,9 @@
 /**
  * Toast: a short confirmation that something just happened ("Link copied", "Handle changed"), shown for a moment at the
- * top of the screen and announced politely, so it never interrupts what a screen reader is saying. Mount
- * `ToastProvider` once around the room (or the app); any part under it raises one with `useToast().add(...)`. The live
- * region is in the page before any toast arrives, so the first one is heard too. A toast is never the only place a
+ * top of the screen and announced politely, so it never interrupts what a screen reader is saying. The app mounts one
+ * `ToastProvider` host around every room; a room that keeps its toasts apart (Pay, the trading desk's stack) nests
+ * its own inside it. Any part raises one with `useToast().add(...)`, which reaches the nearest provider above it. The
+ * live region is in the page before any toast arrives, so the first one is heard too. A toast is never the only place a
  * result is shown: money results go in the room's receipt. Words arrive as props.
  *
  * A `stack` provider (the trading desk's order results) draws its toasts as a stack: the newest in front, each one behind
@@ -20,8 +21,8 @@ export interface ToastOptions {
 
 interface Shown extends ToastOptions {
   id: string;
-  /** Going out: still drawn while its way out plays (stack only). */
-  leaving?: boolean;
+  /** Going out: still drawn while its way out plays (stack only). The number names the close() that sent it out. */
+  leaving?: number;
 }
 
 interface ToastApi {
@@ -69,7 +70,7 @@ function ToastItem({
     <div
       className="lit-toast"
       data-slot="toast"
-      data-leaving={toast.leaving || undefined}
+      data-leaving={toast.leaving ? true : undefined}
       onAnimationEnd={(e) => {
         if (e.animationName === 'lit-toast-stack-out') onGone?.(id);
       }}
@@ -120,6 +121,16 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
   const next = React.useRef(0);
+  const closes = React.useRef(0);
+  /** The way-out removals still to run, cleared when the provider leaves the page. */
+  const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  React.useEffect(() => {
+    const pending = wayOut.current;
+    return () => {
+      for (const timer of pending) clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
   const remove = React.useCallback((id?: string) => setToasts((now) => (id === undefined ? [] : now.filter((t) => t.id !== id))), []);
   const close = React.useCallback(
     (id?: string) => {
@@ -127,8 +138,15 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       const out = region.current?.querySelector<HTMLElement>('[data-slot="toast"]');
       const way = out ? getComputedStyle(out).getPropertyValue('--toast-out').trim() : '';
       if (way === '' || /^0m?s$/.test(way)) return remove(id);
-      setToasts((now) => now.map((t) => (id === undefined || t.id === id ? { ...t, leaving: true } : t)));
-      setTimeout(() => remove(id), WAY_OUT_BOUND_MS);
+      // This close() removes only the toasts it sent out, so one raised during their way out stays.
+      closes.current += 1;
+      const mark = closes.current;
+      setToasts((now) => now.map((t) => (!t.leaving && (id === undefined || t.id === id) ? { ...t, leaving: mark } : t)));
+      const timer = setTimeout(() => {
+        wayOut.current.delete(timer);
+        setToasts((now) => now.filter((t) => t.leaving !== mark));
+      }, WAY_OUT_BOUND_MS);
+      wayOut.current.add(timer);
     },
     [stack, remove],
   );
@@ -137,7 +155,13 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       add: (options) => {
         next.current += 1;
         const id = `toast-${next.current}`;
-        setToasts((now) => [...now.filter((t) => !t.leaving), { timeout, ...options, id }].slice(-limit));
+        // A toast on its way out stays until its own way out takes it (onGone, or WAY_OUT_BOUND_MS); the limit counts
+        // only the ones staying, the oldest of them going first.
+        setToasts((now) => {
+          const added: Shown = { timeout, ...options, id };
+          const staying = [...now.filter((t) => !t.leaving), added].slice(-limit);
+          return [...now, added].filter((t) => t.leaving || staying.includes(t));
+        });
         return id;
       },
       close,

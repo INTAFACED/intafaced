@@ -13,8 +13,6 @@ import { z } from 'zod';
  * that produces a profile, here or anywhere a user can see.
  */
 
-// ── The five axes (§7.1) ─────────────────────────────────────────────────────
-//
 // Categorical, not scalar. Crew matching is about complementarity — "these two
 // decide differently" is the question, and a distance between two numbers on an
 // invented scale would answer it less honestly than set membership does.
@@ -91,8 +89,6 @@ export const blueprintSchema = z.object({
   createdAt: z.string().datetime({ offset: true }),
 });
 export type BlueprintRecord = z.infer<typeof blueprintSchema>;
-
-// ── The share card (§7.1 "the acquisition artifact", §7.2 exit criterion) ────
 
 /**
  * The two share sizes §7.2 names, and the only two.
@@ -237,8 +233,6 @@ export const setVisibilityInput = z.object({
   visibility: visibilitySchema,
 });
 
-// ── Crews (§7.1, §33) ────────────────────────────────────────────────────────
-
 export const crewSchema = z.object({
   id: z.string().guid(),
   name: z.string(),
@@ -267,8 +261,6 @@ export const mentorMatchSchema = z.object({
   status: z.enum(['shortlisted', 'accepted', 'declined', 'ended']),
 });
 export type MentorMatch = z.infer<typeof mentorMatchSchema>;
-
-// ── Onboarding (§7.1 flow) ───────────────────────────────────────────────────
 
 /**
  * One answer in the guided sequence. The session is conducted by the agents

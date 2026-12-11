@@ -3,7 +3,7 @@
  *
  * Done bar: every money route is killable from the same surface family, proven.
  *
- * ── Same surface family (do not invent a second console) ────────────────────
+ * ── Same surface family (do not invent a second console)
  *
  *   · Module kills  → `POST /admin/kill-switches` on svc-edge (`admin:write`+MFA)
  *                     enforced by the edge `onRequest` kill-switch guard.
@@ -15,7 +15,7 @@
  * ledger freeze, and they must not invent a fake "freeze pay" / "freeze trade"
  * book switch — those refuse via `assertFreezeAuthority`.
  *
- * ── What this file is / is not ──────────────────────────────────────────────
+ * ── What this file is / is not
  *
  * Catalogue + invariants only. No I/O. Behaviour is proved by
  * `services/svc-edge/src/money-routes.kill-switch.test.ts` and the money matrix

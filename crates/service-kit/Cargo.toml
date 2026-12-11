@@ -19,9 +19,16 @@ getrandom = "0.3"
 postgres = "0.19"
 # Vendored with the pool fix of #9432 (crates/vendor/tiny_http/VENDORED.md).
 tiny_http = { path = "../vendor/tiny_http" }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# rustls on aws-lc-rs, not ring: aws-lc-rs offers the hybrid post-quantum group X25519MLKEM768 first and X25519 beside
+# it, so a far end without ML-KEM agrees X25519 as before (intafaced#12935). `http::tls_config` hands it to every agent.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 url = "2"
 
 [[test]]
 name = "it"
 path = "tests/it.rs"
+
+[dev-dependencies]
+# tests/pq_tls.rs: the public roots the live handshake checks the venue's certificate against.
+webpki-roots = "1"

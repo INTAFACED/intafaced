@@ -97,7 +97,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
   function door(
     gate: MemoryWalletConnectionGate,
     store = new InMemoryPreparedActionStore(),
-    opts: { onVenuePrepare?: () => void } = {},
+    opts: { onVenuePrepare?: () => void; noPqAccounts?: true } = {},
   ): UserVenueDoor {
     const deps = {
       connect: async () => {
@@ -125,6 +125,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       walletConnection: gate,
+      ...(opts.noPqAccounts ? {} : { pqAccounts: gate }),
     };
     return new UserVenueDoor(deps);
   }
@@ -487,5 +488,57 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     gate.down = false;
     const sent = await d.submit(principal, prepared.actionKey, sig);
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+  });
+
+  // J-wallet-27 #3: a send leaves the account for another, so the door sends only to the owner's own post-quantum account.
+  it('sends to the owner’s own post-quantum account and refuses any other address, a wallet with none, and a check that is down or unset, before the venue is asked', async () => {
+    const gate = new MemoryWalletConnectionGate();
+    gate.connect(USER, LIVE);
+    const pq = privateKeyToAccount(keccak256(toHex('intafaced TEST pq account #13453'))).address.toLowerCase();
+    const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST stranger #13453'))).address.toLowerCase();
+    const store = new InMemoryPreparedActionStore();
+    let venuePrepareCalls = 0;
+    const d = door(gate, store, { onVenuePrepare: () => venuePrepareCalls++ });
+    const send = (destination: string, sendKey: string) => ({
+      owner: LIVE,
+      signer: { role: 'owner' as const, address: LIVE },
+      intent: { kind: 'usd_send' as const, destination, asset: 'USDC', amount: a('25'), sendKey },
+    });
+    const venueUsdc = async (owner: string) =>
+      (await sim.balances({ venueId: sim.venue.id, owner, subAccount: null })).value.find((b) => b.asset === 'USDC')?.total ?? ZERO;
+    const before = await venueUsdc(LIVE);
+
+    // No post-quantum account yet: refused by name, nothing stored or asked.
+    await expect(d.prepare(principal, send(pq, `pq-send:${LIVE}:1`))).rejects.toMatchObject({
+      code: 'trade.venue_send_not_own',
+      status: 403,
+    });
+    gate.pqAccounts.set(LIVE, pq);
+    // Another address than the owner's own account: refused.
+    await expect(d.prepare(principal, send(stranger, `pq-send:${LIVE}:2`))).rejects.toMatchObject({
+      code: 'trade.venue_send_not_own',
+      status: 403,
+    });
+    // The check down: refused, nothing sent.
+    gate.down = true;
+    await expect(d.prepare(principal, send(pq, `pq-send:${LIVE}:3`))).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+    });
+    gate.down = false;
+    // No svc-protocol address for the check: refused, nothing sent.
+    await expect(door(gate, store, { noPqAccounts: true }).prepare(principal, send(pq, `pq-send:${LIVE}:5`))).rejects.toMatchObject({
+      code: 'trade.pq_account_check_unavailable',
+      status: 503,
+    });
+    for (const key of [1, 2, 3, 5]) expect(await store.find(USER, `pq-send:${LIVE}:${key}`)).toBeNull();
+    expect(venuePrepareCalls).toBe(0);
+
+    // The owner's own account: prepared, signed by the owner's wallet, applied once by the venue.
+    const p = await d.prepare(principal, send(pq.toUpperCase().replace('0X', '0x'), `pq-send:${LIVE}:4`));
+    expect(p.prepared.intent).toMatchObject({ kind: 'usd_send', destination: pq });
+    const sent = await d.submit(principal, p.actionKey, await signWith(liveKey, p.prepared));
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(before - (await venueUsdc(LIVE))).toBe(a('25'));
+    expect(await venueUsdc(pq)).toBe(a('24'));
   });
 });

@@ -99,5 +99,4 @@ const en = {
   incidentsOpen: 'Open since {since}',
   incidentsOpenPage: 'Open the status page',
 } as const;
-export type RiskCopyKey = keyof typeof en;
 export const riskCopy = defineCopy('trade.risk', en);

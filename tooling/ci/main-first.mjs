@@ -39,7 +39,7 @@
  * only unstarted job is waiting for a runner reads `queued` (42542683115, its scoreboard job, at 03:13 UTC); and a job
  * waiting on `needs` is not listed until it is created (42542683115's jobs at 02:49 UTC listed no scoreboard job).
  */
-import { runJobs } from './run-jobs.mjs';
+import { runJobs, runJobsUntil } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isBudgetResponse } from './api-budget.mjs';
@@ -49,8 +49,13 @@ export const WORKFLOW = 'real-app-journeys.yml';
 /** The touch job's step that marks a deferred run (real-app-journeys.yml; workflow-concurrency.test.mjs holds the
  *  name), so `--release` can find it in the jobs API. */
 export const DEFER_MARK = "Deferred: main's journeys or the cap come first";
-/** A deferred run older than this is not re-run: its branch has moved on, or a person re-runs it. */
+/** The release reads only runs created this recently (the runs list's cost: windowRuns); a deferred run older than this
+ *  is let go by the seal waiting on it instead (strandedWhy). */
 export const RELEASE_WINDOW_MS = 6 * 3600_000;
+/** How long the release reads before it stops, well inside its job's 10-minute timeout (real-app-journeys.yml): a job
+ *  that times out ends main's whole run `cancelled` (toRelease). */
+export const RELEASE_BUDGET_MS = 6 * 60_000;
+const STARTED = Date.now();
 /** The most runs one release re-runs, so one call can't flood the queue. */
 export const RELEASE_MAX = 40;
 /** The most hand-dispatched full runs off main that hold runners at once. */
@@ -118,16 +123,29 @@ export async function dispatchBusy(runs, jobsOf, self) {
   return busy >= DISPATCH_CAP ? `${busy} hand-dispatched full runs already hold their runners (at most ${DISPATCH_CAP} at once)` : null;
 }
 
+/** How many candidates' jobs the release reads at once. One at a time, the release outran its 10-minute limit: on 8 Dec
+ *  2026 main's run 48039996650 (head 2e4ed4f) found 1141 runs in its 6-hour window, about 400 branches' newest, and read
+ *  each one's whole jobs list in turn (intafaced#14697). Eight at once stays far below GitHub's limit on concurrent calls. */
+export const RELEASE_READS = 8;
+
 /**
- * The deferred runs to re-run: `runs` are WORKFLOW's recent runs, any status; `jobsOf(id)` gives one run's latest jobs.
- * Per branch and event, only the newest run counts (an older one is superseded, and re-running it would cancel the newer
- * in their concurrency group); it is re-run when it is completed, off main, created within RELEASE_WINDOW_MS of `now`,
- * and its touch job marked it deferred. A run whose jobs can't be read is passed over, as in mainWaiting: GitHub answers
- * 502 every time on a 64-shard run's jobs page (runs 43984802314 and 44002204748, 17 Nov 2026), and one such run in the
- * window threw the whole release, leaving intafaced #8729's deferred journeys run unreleased for 40 minutes. A 403 or 429
- * still stops it. Pure apart from `jobsOf`. Returns ids, oldest first, at most RELEASE_MAX.
+ * The deferred runs to re-run: `runs` are WORKFLOW's recent runs, any status; `jobsOf(id)` gives one run's latest jobs
+ * (releaseJobs: enough of them to hold its touch job). Per branch and event, only the newest run counts (an older one is
+ * superseded, and re-running it would cancel the newer in their concurrency group); it is re-run when it is completed,
+ * off main, created within RELEASE_WINDOW_MS of `now`, and its touch job marked it deferred. A run whose jobs can't be
+ * read is passed over, as in mainWaiting: GitHub answers 502 every time on a 64-shard run's jobs page (runs 43984802314
+ * and 44002204748, 17 Nov 2026), and one such run in the window threw the whole release, leaving intafaced #8729's
+ * deferred journeys run unreleased for 40 minutes. A 403 or 429 still stops it: no read starts after one. Pure apart
+ * from `jobsOf` and `release`. Returns ids, oldest first, at most RELEASE_MAX.
+ *
+ * `release(id)`, when given, lets each one go as soon as it is found, and no run is read once `deadline` (a time in ms)
+ * has passed: a release that ran out its job's timeout let nothing go and ended main's whole run `cancelled` though
+ * every shard passed (main's run 48039996650, 8 Dec 2026, its release job timed out at 10 minutes reading every page of
+ * each pull request run's jobs), so main counted as neither green nor red and no map was built from it. `reads` runs
+ * are read at once (main() passes RELEASE_READS): read one at a time, that window's 1141 runs, about 400 branches'
+ * newest, outlast the deadline (intafaced#14697).
  */
-export async function toRelease(runs, jobsOf, now = Date.now()) {
+export async function toRelease(runs, jobsOf, now = Date.now(), { release = null, deadline = Infinity, clock = Date.now, reads = 1 } = {}) {
   const newest = new Map();
   for (const r of runs ?? []) {
     if (!r || r.head_branch === 'main' || !['pull_request', 'workflow_dispatch'].includes(r.event)) continue;
@@ -135,22 +153,99 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
     const had = newest.get(key);
     if (!had || Date.parse(r.created_at) > Date.parse(had.created_at)) newest.set(key, r);
   }
+  const candidates = [...newest.values()]
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .filter((r) => r.status === 'completed' && now - Date.parse(r.created_at) <= RELEASE_WINDOW_MS);
   const out = [];
-  for (const r of [...newest.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
-    if (r.status !== 'completed' || now - Date.parse(r.created_at) > RELEASE_WINDOW_MS) continue;
-    let jobs;
-    try {
-      jobs = await jobsOf(r.id);
-    } catch (e) {
-      if (/GitHub (403|429)/.test(e?.message ?? '')) throw e;
-      console.log(`::notice::run ${r.id}'s jobs could not be read (${e?.message}); passed over`);
-      continue;
+  let next = 0;
+  let stop = false;
+  let refused = null;
+  const worker = async () => {
+    while (!stop && next < candidates.length) {
+      const r = candidates[next];
+      if (clock() > deadline) {
+        console.log(`::notice::the release's time is up; runs from ${r.id} on are left to the next main run or their seal`);
+        stop = true;
+        return;
+      }
+      next++;
+      let jobs;
+      try {
+        jobs = await jobsOf(r.id);
+      } catch (e) {
+        if (/GitHub (403|429)/.test(e?.message ?? '')) {
+          refused ??= e;
+          stop = true;
+          return;
+        }
+        console.log(`::notice::run ${r.id}'s jobs could not be read (${e?.message}); passed over`);
+        continue;
+      }
+      if (refused || out.length >= RELEASE_MAX) return;
+      const touch = Array.isArray(jobs) ? jobs.find((j) => j?.name === TOUCH_JOB) : null;
+      if ((touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success')) {
+        out.push(r);
+        if (out.length >= RELEASE_MAX) stop = true;
+        if (release) await release(r.id);
+      }
     }
-    const touch = Array.isArray(jobs) ? jobs.find((j) => j?.name === TOUCH_JOB) : null;
-    if ((touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success')) out.push(r.id);
-    if (out.length >= RELEASE_MAX) break;
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(reads, candidates.length)) }, worker));
+  if (refused) throw refused;
+  return out.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map((r) => r.id);
+}
+
+/**
+ * One run's jobs for the release: page after page until the one holding its touch job (runJobsUntil), which is the
+ * run's first job, so one page of a 90-shard run's three. `getJson(path)` reads one page. Null as runJobs is.
+ */
+export async function releaseJobs(id, getJson) {
+  const got = await runJobsUntil(`/actions/runs/${id}/jobs?filter=latest`, getJson, (j) => j?.name === TOUCH_JOB);
+  return got ? got.jobs : null;
+}
+
+/** Runs per page of the release's read, GitHub's most. */
+export const RELEASE_PAGE = 100;
+/**
+ * Every WORKFLOW run created within RELEASE_WINDOW_MS of `now`, read page by page (`page(n)` answers one page of the
+ * workflow's runs list), so toRelease sees every branch's newest run in its window. The release read one page of 100
+ * before: on 5 Dec 2026, 119 runs were created between 07:08 and 08:55 UTC, so main's 08:55 release (run 47495998364)
+ * never saw runs 47492541252 (#13496) and 47492364554 (#13611), both deferred at 07:14, and their seals failed closed
+ * at 09:44 UTC, still waiting (project-state#2548). GitHub's list ends at 1000 runs per filter, which stops it too.
+ */
+export async function windowRuns(page, now = Date.now()) {
+  const out = [];
+  for (let n = 1; n <= 1000 / RELEASE_PAGE; n++) {
+    const got = (await page(n))?.workflow_runs ?? [];
+    out.push(...got);
+    if (got.length < RELEASE_PAGE || got.some((r) => now - Date.parse(r?.created_at) > RELEASE_WINDOW_MS)) break;
   }
   return out;
+}
+/**
+ * Why the seal waiting on deferred run `run` re-runs it itself, or null. Main's release reads only runs created within
+ * RELEASE_WINDOW_MS, so a deferred run older than that is never let go by main, and a seal waiting on it failed closed
+ * every hour, for good: #13221's run 47382776475, created and deferred on 4 Dec 2026, was still deferred on 6 Dec,
+ * when main's release at 16:09 UTC (run 47669985342) let 0 runs go and seal job 146157283921 failed closed on it. It is
+ * let go only when main's release can no longer see it and main is not waiting for runners (`main()`, mainWaiting), as
+ * the release would: one seal, one run, so the cost stays bounded. Pure apart from `main`.
+ */
+export async function strandedWhy(run, main, now = Date.now()) {
+  const age = now - Date.parse(run?.created_at);
+  if (!(age > RELEASE_WINDOW_MS)) return null;
+  if (await main()) return null;
+  return `deferred run ${run.id} was created ${Math.round(age / 3600_000)} h ago, past the ${RELEASE_WINDOW_MS / 3600_000} h main's release reads, and main is not waiting for runners`;
+}
+
+/** mainWaiting over WORKFLOW's runs on main, queued or in progress: `list(path)` reads a repository-relative path. */
+export async function readMainWaiting(list, jobsOf) {
+  const lists = await Promise.all(
+    ['queued', 'in_progress'].map((s) => list(`/actions/workflows/${WORKFLOW}/runs?branch=main&status=${s}&per_page=20`)),
+  );
+  return mainWaiting(
+    lists.flatMap((l) => l?.workflow_runs ?? []),
+    jobsOf,
+  );
 }
 
 /** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
@@ -202,9 +297,20 @@ async function main() {
   if (!REPO) return console.log('::notice::main-first has no REPO; going on');
   const jobsOf = (id) => runJobs(`/actions/runs/${id}/jobs?filter=latest`, (p) => get(REPO, p, GH_TOKEN));
   if (process.argv.includes('--release')) {
-    const list = await get(REPO, `/actions/workflows/${WORKFLOW}/runs?per_page=100`, GH_TOKEN);
-    const ids = await toRelease(list?.workflow_runs, jobsOf);
-    for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
+    const since = new Date(Date.now() - RELEASE_WINDOW_MS).toISOString();
+    const runs = await windowRuns((n) =>
+      get(
+        REPO,
+        `/actions/workflows/${WORKFLOW}/runs?per_page=${RELEASE_PAGE}&page=${n}&created=${encodeURIComponent(`>=${since}`)}`,
+        GH_TOKEN,
+      ),
+    );
+    const ids = await toRelease(runs, (id) => releaseJobs(id, (p) => get(REPO, p, GH_TOKEN)), Date.now(), {
+      reads: RELEASE_READS,
+      deadline: STARTED + RELEASE_BUDGET_MS,
+      release: async (id) =>
+        console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`),
+    });
     return console.log(`${ids.length} deferred run(s) let go`);
   }
   const read = () =>
@@ -221,17 +327,7 @@ async function main() {
                 }),
               )
           : null,
-      main: async () => {
-        const lists = await Promise.all(
-          ['queued', 'in_progress'].map((s) =>
-            get(REPO, `/actions/workflows/${WORKFLOW}/runs?branch=main&status=${s}&per_page=20`, GH_TOKEN),
-          ),
-        );
-        return mainWaiting(
-          lists.flatMap((l) => l?.workflow_runs ?? []),
-          jobsOf,
-        );
-      },
+      main: () => readMainWaiting((p) => get(REPO, p, GH_TOKEN), jobsOf),
       cap:
         DISPATCH_FULL === 'true'
           ? async () => {

@@ -1,8 +1,3 @@
-import { z } from 'zod';
-import { sessionSettings } from '@intafaced/contracts/customer-account-session-limits-api';
-
-export type SessionSettings = z.infer<typeof sessionSettings>;
-
 export const OUT_OF_RANGE = 'identity.session_setting_out_of_range';
 
 /** Whole minutes from a form value, or null when it is not a whole number of minutes above zero. */

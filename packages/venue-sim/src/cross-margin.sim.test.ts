@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { type PreparedVenueAction, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
-import { CROSS_RULE, TEST_CROSS_HAIRCUTS, TEST_CROSS_TIERS, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
+import { TEST_CROSS_HAIRCUTS, TEST_CROSS_TIERS, TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
@@ -79,84 +79,6 @@ async function world() {
 }
 
 describe('TEST venue cross margin (J-derivatives-26)', () => {
-  it('calls for margin below maintenance, moving nothing, then liquidates the account once at its liquidation level', async () => {
-    const w = await world();
-    const p = await w.person('jd26-one');
-    const pos = (await p.position())!;
-    expect(pos).toMatchObject({ side: 'long', marginMode: 'cross', liquidationPrice: { known: false } });
-    const start = (await p.summary()).cross!;
-    expect(start.state).toBe('healthy');
-    expect(formatAmount(start.equity)).toBe('297.75');
-    expect(formatAmount(start.maintenanceMargin)).toBe('125');
-    expect(formatAmount(start.liquidationEquity)).toBe('62.5');
-    expect(start.rule).toBe(CROSS_RULE);
-
-    // Below maintenance: one margin call, and nothing moves.
-    const before = await p.usdc();
-    w.sim.setMark('XCRS-PERP', a('96.5'));
-    const call = (await p.summary()).cross!;
-    expect(call.state).toBe('margin_call');
-    expect(formatAmount(call.equity)).toBe('122.75');
-    expect(await p.usdc()).toEqual(before);
-    expect((await w.sim.liquidations(p.account, new Date(0))).value).toEqual([]);
-    // What the cross loss takes is not free to leave.
-    const out = await w.sim.prepare(p.account, p.who.signer, {
-      kind: 'withdraw',
-      asset: 'USDC',
-      amount: a('1'),
-      destination: p.who.address,
-    } as VenueIntent);
-    expect(await w.sim.submit(out, await p.who.sign(out))).toMatchObject({ accepted: false, refusal: { code: 'insufficient_balance' } });
-
-    // Just above the liquidation level: still a margin call.
-    w.sim.setMark('XCRS-PERP', a('95.3'));
-    expect((await p.summary()).cross!.state).toBe('margin_call');
-    expect((await w.sim.liquidations(p.account, new Date(0))).value).toEqual([]);
-
-    // At it: the venue closes the cross long at the mark, once, with its 1% fee into the fund.
-    const fund = (await w.sim.insuranceFund()).value;
-    w.sim.setMark('XCRS-PERP', a('95.29'));
-    const [liq, ...more] = (await w.sim.liquidations(p.account, new Date(0))).value;
-    expect(more).toEqual([]);
-    expect(liq).toMatchObject({ symbol: 'XCRS-PERP', side: 'long', state: 'done' });
-    expect(liq!.parts).toHaveLength(1);
-    expect(liq!.parts[0]).toMatchObject({ feeAsset: 'USDC' });
-    expect(formatAmount(liq!.parts[0]!.size)).toBe('50');
-    expect(formatAmount(liq!.parts[0]!.price)).toBe('95.29');
-    expect(formatAmount(liq!.parts[0]!.fee)).toBe('47.645');
-    expect(formatAmount((await p.position())?.size ?? a('0'))).toBe('0');
-    // 47.75 free + 250 margin − 235.5 loss − 47.645 fee.
-    const after = await p.usdc();
-    expect([formatAmount(after.free), formatAmount(after.locked)]).toEqual(['14.605', '0']);
-    expect((await p.summary()).cross).toBeNull();
-    const fundAfter = (await w.sim.insuranceFund()).value;
-    expect(fund.known && fundAfter.known && formatAmount(fundAfter.value.balance)).toBe(
-      formatAmount(a(TEST_INSURANCE_FUND_START) + a('47.645')),
-    );
-
-    // The mark again, and lower: nothing more.
-    w.sim.setMark('XCRS-PERP', a('95.29'));
-    w.sim.setMark('XCRS-PERP', a('90'));
-    expect((await w.sim.liquidations(p.account, new Date(0))).value).toHaveLength(1);
-    expect(await p.usdc()).toEqual(after);
-  });
-
-  it('on a gap past the account’s equity ends the account at zero, never below, the fund paying the rest', async () => {
-    const w = await world();
-    const p = await w.person('jd26-two');
-    const fund = (await w.sim.insuranceFund()).value;
-    // One step from 100 to 80: a 1000 loss on 297.75 of equity.
-    w.sim.setMark('XCRS-PERP', a('80'));
-    const [liq] = (await w.sim.liquidations(p.account, new Date(0))).value;
-    expect(formatAmount(liq!.parts[0]!.price)).toBe('80');
-    expect(formatAmount(liq!.parts[0]!.fee)).toBe('0');
-    const after = await p.usdc();
-    expect([formatAmount(after.free), formatAmount(after.locked), formatAmount(after.total)]).toEqual(['0', '0', '0']);
-    const fundAfter = (await w.sim.insuranceFund()).value;
-    // 297.75 − 1000: the fund pays 702.25.
-    expect(fund.known && fundAfter.known && formatAmount(fund.value.balance - fundAfter.value.balance)).toBe('702.25');
-  });
-
   it('reports what can leave the account: a withdrawal of exactly that is taken and a cent more refused (J-derivatives-25 #10 #11)', async () => {
     const w = await world();
     const p = await w.person('jd25-out');

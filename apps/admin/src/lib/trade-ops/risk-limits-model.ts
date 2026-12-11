@@ -1,7 +1,6 @@
 import type { MarketRow } from './reads';
 import type { RiskCurrent, RiskLimitValues } from './desk-parse';
-import { BLOCKERS } from './blockers';
-import { blocked, refused, type Outcome } from './outcome';
+import {} from './outcome';
 
 /**
  * Pure rules for the Risk limits room: which limits are readable per market, which engine checks exist but
@@ -275,8 +274,6 @@ export function limitText(value: string | null): string {
 export const FUTURES_NOTE =
   'The open-interest limit, the per-account share and the dynamic price range are set with the operator limits on a futures market. With either open-interest value blank, every futures open on that market is refused; with the price range blank, new orders keep the usual band. On other markets they are shown as not applying. Auto-deleveraging (ADL) and the insurance fund have no operator controls in this room.';
 
-// ── exact decimal helpers (BigInt, no floats) ────────────────────────────────
-
 const DEC = /^\d+(\.\d+)?$/;
 const INT = /^\d+$/;
 
@@ -294,21 +291,21 @@ function align(a: string, b: string): [bigint, bigint] {
   return [big(a), big(b)];
 }
 
-export function isPositiveDecimal(s: string): boolean {
+function isPositiveDecimal(s: string): boolean {
   if (!DEC.test(s)) return false;
   const [v] = align(s, '0');
   return v > 0n;
 }
 
 /** True when `value` is a whole multiple of `step` (step must be positive). */
-export function isMultipleOf(value: string, step: string): boolean {
+function isMultipleOf(value: string, step: string): boolean {
   if (!DEC.test(value) || !isPositiveDecimal(step)) return false;
   const [v, s] = align(value, step);
   return v % s === 0n;
 }
 
 /** a >= b as exact decimals. */
-export function decimalGte(a: string, b: string): boolean {
+function decimalGte(a: string, b: string): boolean {
   const [x, y] = align(a, b);
   return x >= y;
 }
@@ -336,7 +333,7 @@ export function currentValue(market: MarketRow, field: LimitField): string | nul
   }
 }
 
-export interface LimitEditInput {
+interface LimitEditInput {
   readonly symbol: string;
   readonly field: LimitField;
   readonly value: string;
@@ -410,10 +407,4 @@ export function checkLimitEdit(input: Record<string, unknown>, markets: readonly
   if (secondApproverId === signedInUserId.trim())
     return { ok: false, code: 'missing_operator', message: 'The second approver must be a different operator than you.' };
   return { ok: true, edit: { symbol, field, value, reason, secondApproverId } };
-}
-
-/** The handler's whole answer today: validated, then the typed blocker. Nothing is sent. */
-export function limitEditOutcome(input: Record<string, unknown>, markets: readonly MarketRow[], signedInUserId: string): Outcome<never> {
-  const c = checkLimitEdit(input, markets, signedInUserId);
-  return c.ok ? blocked(BLOCKERS.market_rules_no_operator_api) : refused(c.code, c.message, 400);
 }

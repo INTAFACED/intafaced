@@ -43,7 +43,7 @@ const DEPTH_RANK: readonly DepthMatchingTradingCode[] = [
   DEPTH_VENUE_HALTED,
 ];
 
-export function strongerTradingCode(
+function strongerTradingCode(
   a: DepthMatchingTradingCode | null | undefined,
   b: DepthMatchingTradingCode | null | undefined,
 ): DepthMatchingTradingCode | null {
@@ -187,9 +187,4 @@ export function ordersSubmitsResumedFrame(userId: string, channel: 'orders' | 'f
       ? { type: 'status', code: ORDERS_SUBMITS_RESUMED, channel, userId }
       : { type: 'status', code: ORDERS_SUBMITS_RESUMED, channel, userId, marketId };
   return JSON.stringify(frame);
-}
-
-/** A priced snapshot while matching is not taking submits is a tradable lie. */
-export function wouldInventTradableBook(hasRestingDepth: boolean, trading: DepthMatchingTradingCode | null): boolean {
-  return hasRestingDepth && trading !== null;
 }

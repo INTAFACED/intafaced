@@ -60,7 +60,12 @@ export function readAgentAccounts(api: ApiClient, signal?: AbortSignal): Promise
   return api.rest(BASE, agentAccountsSchema, { signal });
 }
 
-export function readAgentConnections(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ connections: AgentConnection[] }>> {
+export type RevokeWaiting = { keyId: string; accountId: string };
+
+export function readAgentConnections(
+  api: ApiClient,
+  signal?: AbortSignal,
+): Promise<ApiResult<{ connections: AgentConnection[]; revokesWaiting: RevokeWaiting[] }>> {
   return api.rest(`${BASE}/connections`, agentConnectionsSchema, { signal });
 }
 

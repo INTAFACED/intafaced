@@ -27,6 +27,7 @@ import { WhereTiles } from './WhereTiles';
 import { ValuationNote } from './ValuationNote';
 import { Movers, spokenOf } from './Movers';
 import { clockTime } from '../../../shared/time';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
@@ -1056,6 +1057,10 @@ function PartnerSource({
       />
       {read.state === 'reading' ? (
         <p className="lt-hint">{t('Reading')}</p>
+      ) : read.state === 'unread' && read.verify ? (
+        <div data-testid="partner-verify-first">
+          <VerifyFirstNote />
+        </div>
       ) : read.state === 'unread' ? (
         <p role="alert">{t('Partner read failed')}</p>
       ) : (

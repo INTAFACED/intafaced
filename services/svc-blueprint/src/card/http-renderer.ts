@@ -11,7 +11,7 @@ import type { CardRasterizeRequest, CardRenderer } from './card-renderer.js';
  * and one error taxonomy — the same shape as `HttpNeuralEngineClient`, on
  * purpose.
  *
- * ── Every failure here is `unavailable`, never a URL ────────────────────────
+ * ── Every failure here is `unavailable`, never a URL
  *
  * Timeout, transport error, non-2xx, unparseable body, or a body that does not
  * match the contract: all of them return the `unavailable` arm with a code. None

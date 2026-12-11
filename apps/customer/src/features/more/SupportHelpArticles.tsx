@@ -5,7 +5,7 @@ import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
-import { helpHref, kbArticleText } from '../public';
+import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText } from '../public';
 import { t as legacyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';
 import { EmptyNote, KitRead } from './volt-parts';
@@ -67,7 +67,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
       <form
-        className="lt-toolbar"
+        className="lt-field-row"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -145,6 +145,7 @@ function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction
     <details onToggle={(event) => event.currentTarget.open && setOpened(true)}>
       <summary lang={text.titleLanguage ?? 'und'}>{title}</summary>
       {body ? <p lang={text.bodyLanguage ?? 'und'}>{body}</p> : <p className="lt-hint">{missing(row.bodyKey)}</p>}
+      {opened && row.id === MONEY_ARTICLE_ID && <MoneyTerms />}
       <p>
         <a className="lt-link lt-link-alone" href={helpHref(row.id, row.version)}>
           {copy.t('readArticle')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />

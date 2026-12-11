@@ -6,10 +6,10 @@
  *
  * `mining.pg_unavailable` matches window-store — same refuse, this door does not import it.
  */
-export const MINING_LEDGER_UNAVAILABLE = 'mining.ledger_unavailable' as const;
-export const MINING_LEDGER_UNPROBED = 'mining.ledger_unprobed' as const;
-export const MINING_PG_UNAVAILABLE = 'mining.pg_unavailable' as const;
-export const MINING_PG_UNPROBED = 'mining.pg_unprobed' as const;
+const MINING_LEDGER_UNAVAILABLE = 'mining.ledger_unavailable' as const;
+const MINING_LEDGER_UNPROBED = 'mining.ledger_unprobed' as const;
+const MINING_PG_UNAVAILABLE = 'mining.pg_unavailable' as const;
+const MINING_PG_UNPROBED = 'mining.pg_unprobed' as const;
 
 export type MiningDepHonesty =
   | { readonly status: 'absent'; readonly code: typeof MINING_LEDGER_UNAVAILABLE | typeof MINING_PG_UNAVAILABLE }

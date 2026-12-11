@@ -1,6 +1,6 @@
 // volt-room: /blueprint/shared/:cardId
 import { useRef, useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Text } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, Sheet } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import type { ApiClient, ApiResult } from '../../shared/api';
@@ -197,7 +197,9 @@ export function BlueprintSharedCard({ path }: { path: string }) {
   const parsed = sharedCardSelection.safeParse(draft);
   return (
     <section aria-labelledby="blueprint-shared-title" data-blueprint-shared lang={languageFor('title')}>
-      <h2 id="blueprint-shared-title">{t('title')}</h2>
+      <Text as="h2" variant="heading" id="blueprint-shared-title">
+        {t('title')}
+      </Text>
       <p>{t('intro')}</p>
       <form
         onSubmit={(event) => {
@@ -312,7 +314,9 @@ export function BlueprintSharedCard({ path }: { path: string }) {
           )}
           {failure && (
             <div role="status" data-part="failure">
-              <h3>{t(failure.failure === 'unsafe' ? 'invalidResponse' : failure.failure)}</h3>
+              <Text as="h3" variant="label">
+                {t(failure.failure === 'unsafe' ? 'invalidResponse' : failure.failure)}
+              </Text>
               <p>
                 {t(
                   failure.failure === 'unavailable'
