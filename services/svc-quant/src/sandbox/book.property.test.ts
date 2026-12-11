@@ -2,12 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createPaperBook } from './book.js';
 
-// A cap must count the right set: the pyramiding limit counts the entries filled since the position was flat and the
-// resting limit buys, each an entry the position may still take.
-// Every figure is a TEST simulation input; the fee is a labelled TEST 10 bps and the marks are the fixture marks.
 const SYMBOLS = ['BTC-USD', 'ETH-USD'] as const;
 type Pair = (typeof SYMBOLS)[number];
-/** A limit below the fixture mark rests; one above it is marketable and fills at the mark. */
 const LIMITS: Record<Pair, { rests: string; fills: string }> = {
   'BTC-USD': { rests: '49000', fills: '51000' },
   'ETH-USD': { rests: '2900', fills: '3100' },

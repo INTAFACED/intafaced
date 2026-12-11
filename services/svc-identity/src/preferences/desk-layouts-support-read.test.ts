@@ -22,7 +22,6 @@ const LAYOUT: SavedDeskLayout = {
   savedAt: '2026-11-18T10:00:00.000Z',
 };
 
-/** A tagged-template stand-in that answers every query with `rows`. */
 // oxlint-disable-next-line garden/no-double-cast -- a tagged-template stand-in: no real handle exists in a unit test
 const sqlAnswering = (rows: unknown[]) => (async () => rows) as unknown as Sql;
 

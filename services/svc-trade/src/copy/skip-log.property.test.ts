@@ -6,7 +6,6 @@ import { AgentVenueRefusal } from '../venue/agent-orders.js';
 import { UserVenueDoorError, type UserVenueDoorCode } from '../venue/user-venue-door.js';
 import { copySkipReasonFor, isCopySkipRefusal } from './skip-log.js';
 
-/** Venue answers: only `venue_down` is a passing one, every other code is the venue's own definite no. */
 const VENUE_CODES: readonly VenueRefusalCode[] = [
   'venue_down',
   'insufficient_balance',
@@ -16,7 +15,6 @@ const VENUE_CODES: readonly VenueRefusalCode[] = [
   'agent_cap_exceeded',
   'venue_rejected',
 ];
-/** The follower's copy account: caps, closed accounts and blank owner values are final; reads that failed are passing. */
 const ACCOUNT_CODES: readonly AgentAccountCode[] = [
   'agents.order_size_cap_exceeded',
   'agents.order_cap_exceeded',
@@ -29,7 +27,6 @@ const ACCOUNT_CODES: readonly AgentAccountCode[] = [
   'trade.account_frozen_self',
   'trade.freeze_unavailable',
 ];
-/** The venue door: the daily loss limit, a restriction, a slippage cap, and doors that could not read. */
 const DOOR_CODES: readonly UserVenueDoorCode[] = [
   'trade.daily_loss_limit_reached',
   'trade.daily_loss_unreadable',
@@ -43,7 +40,6 @@ const DOOR_CODES: readonly UserVenueDoorCode[] = [
 
 const PASSING_CODES = new Set(['idempotency.in_progress', 'trade.venue_action_unknown', 'agents.account_action_unknown']);
 const CAP_CODES = new Set(['agents.order_size_cap_exceeded', 'agents.order_cap_exceeded', 'agents.account_cap_exceeded']);
-/** Every refusal saying the follower's own daily loss limit or a freeze holds the copy back, counted or not. */
 const RISK_CODES = new Set([
   'agents.daily_loss_cap_reached',
   'trade.daily_loss_limit_reached',

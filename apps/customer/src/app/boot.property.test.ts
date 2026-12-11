@@ -3,10 +3,6 @@ import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOOT_SCRIPT, VIEW_KEY } from './boot';
 
-// The boot frame in index.html is the page's own markup, outside #root: while it stays in the page, hidden or not,
-// every selector a page or a test writes for its own parts (a table's tbody, a heading) can also match the frame's.
-// So the frame is in the page exactly while the page is marked for it, on every path, preference and ending.
-
 const html = document.documentElement;
 const frame = () => document.getElementById('boot-frame');
 

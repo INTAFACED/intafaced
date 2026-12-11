@@ -95,7 +95,6 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   ],
 });
 
-/** Why the Coach could not read the person's own journal (J-portfolio-19 #7): nothing was run or charged. */
 export const COACH_JOURNAL_REFUSAL_CODES = ['agents.coach_journal_unavailable', 'agents.coach_journal_not_own'] as const;
 
 const chargeSchema = z.discriminatedUnion('state', [
@@ -103,10 +102,6 @@ const chargeSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unpaid'), code: z.string() }),
 ]);
 
-/**
- * The Coach asked from Journal (J-portfolio-19 #7): it reads the person's own journal in svc-trade for the trades they
- * opened after a losing close and answers over them, metered as every Coach run is. It never makes a buy or sell call.
- */
 export const AGENTS_COACH_JOURNAL = defineProcedure({
   ...base,
   name: 'agents.coach.journal',

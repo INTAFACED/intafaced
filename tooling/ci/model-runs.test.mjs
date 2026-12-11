@@ -1,11 +1,3 @@
-/**
- * The TLA+ model runs that cover code the models once lagged (#13651): each run named here exists in its model's
- * check.sh and ends as that run expects (`ok <name>`). CI's Model check runs every model whole; this runs only the
- * named runs (check.sh's ONLY), so a model that drops one of these paths, or no longer catches its broken variant, fails
- * here by name. Needs Java 11+ (`java` on the PATH, or $JAVA); with none it skips outside CI and fails in CI. The TLA+
- * tools download into a temporary folder of its own (TLA_CACHE), never the shared cache.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';

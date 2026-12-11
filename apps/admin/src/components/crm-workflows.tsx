@@ -210,7 +210,6 @@ function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<st
     } finally {
       if (current === generation.current) setLoading(false);
     }
-    // `input` is read through a ref and is covered by `url`.
   }, [url, view]);
   useResource((signal) => {
     signal.addEventListener('abort', () => generation.current++);

@@ -18,6 +18,9 @@ import {
   verifyPassword,
   verifyRecoveryCodeHash,
 } from './passwords.js';
+import type { Reservation } from './attempt-lockout.js';
+
+const TEST_MFA = {} as Reservation<'mfa'>;
 
 describe('password hashing', () => {
   it('produces a verifiable hash', async () => {
@@ -157,8 +160,8 @@ describe('recovery code hashing', () => {
     expect(await verifyRecoveryCodeHash(legacy, 'wrong')).toBe(false);
 
     const list = [saltedA, legacy];
-    expect(await indexOfVerifiedRecoveryCode(list, code)).toBe(0);
-    expect(await indexOfVerifiedRecoveryCode(list, '99999-11111')).toBe(1);
-    expect(await indexOfVerifiedRecoveryCode(list, 'NOPE0-00000')).toBe(-1);
+    expect(await indexOfVerifiedRecoveryCode(TEST_MFA, list, code)).toBe(0);
+    expect(await indexOfVerifiedRecoveryCode(TEST_MFA, list, '99999-11111')).toBe(1);
+    expect(await indexOfVerifiedRecoveryCode(TEST_MFA, list, 'NOPE0-00000')).toBe(-1);
   });
 });

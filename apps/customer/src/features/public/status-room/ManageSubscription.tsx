@@ -1,76 +1,25 @@
-// volt-room: /status/manage
 import { useState, type FormEvent } from 'react';
-import { held, useResource } from '../../shared/resource';
-import { keyOf } from '../../shared/resource-key';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { useLinkToken } from '../../shared/link-token';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
-import { KeyValue, SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
-import { useDataEnv } from '../../data/hooks';
+import { KeyValue } from '@intafaced/ui/lit/templates';
+import { useDataEnv } from '../../../data/hooks';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import { authoredRefusal, type ApiResult } from '../../shared/api';
-import { statusPageFetcher, type StatusPage } from './status';
-import { statusSubscribeCopy } from './status-subscribe-copy';
-import { RefusalReference } from '../../shared/refusal-reference';
+import { authoredRefusal, type ApiResult } from '../../../shared/api';
+import { statusPageFetcher, type StatusPage } from '../status';
+import { statusSubscribeCopy } from '../status-subscribe-copy';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export type View = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof statusSubscribeCopy.useCopy>['t'];
 
 export const DEAD = new Set(['status.subscription_link_invalid', 'status.subscriber_unknown']);
-
-export function StatusManageRoom() {
-  const { t } = statusSubscribeCopy.useCopy();
-  const { api } = useDataEnv();
-  const token = useLinkToken();
-  const manageToken = token || null;
-  const readKey = `status-manage:${keyOf(api, manageToken)}`;
-  const { resource } = useResource(
-    (): Promise<ApiResult<View>> => (manageToken ? api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET, { token: manageToken }) : held()),
-    readKey,
-  );
-  const [changed, setChanged] = useState<{ key: string; view: View } | null>(null);
-  const view = changed?.key === readKey ? changed.view : resource.status === 'ready' ? resource.data : null;
-  const refusal: Refusal | null = resource.status === 'failed' ? resource.failure : null;
-  const setView = (next: View) => setChanged({ key: readKey, view: next });
-
-  const dead = !token || DEAD.has(refusal?.code ?? '');
-  let state: RoomState = { kind: 'ready' };
-  let sections = null;
-  if (dead)
-    sections = (
-      <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
-        <p className="lt-refusal-body">{t('deadBody')}</p>
-        {refusal?.code ? <RefusalReference code={refusal.code} /> : null}
-      </div>
-    );
-  else if (view && manageToken) sections = <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />;
-  else state = { kind: 'loading' };
-  return (
-    <SettingsTemplate
-      title={dead ? t('deadTitle') : t('manageTitle')}
-      description={t('eyebrow')}
-      state={state}
-      index={
-        <nav aria-label={t('sectionsLabel')}>
-          <ul>
-            <li>
-              <a className="lt-link" href="/status">
-                {t('toStatus')}
-              </a>
-            </li>
-          </ul>
-        </nav>
-      }
-      sections={sections}
-      explain={state.kind === 'loading' ? <p role="status">{t('manageLoading')}</p> : <p>{t('manageExplain')}</p>}
-    />
-  );
-}
 
 const NONE: StatusPage['components'] = [];
 
