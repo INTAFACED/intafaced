@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
 import { casesKept, titleMatches } from './test-diff-guard.mjs';
-import { renamesOf } from './test-catches.mjs';
+import { isFixSubject, renamesOf } from './test-catches.mjs';
 
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
 export const snappable = (f) => !f.startsWith('tooling/') && !JOURNEY.test(f);
@@ -251,6 +251,7 @@ const TITLE = /\b(?:describe|suite|it|test)(?:\.\w+)*\(\s*(['"`])((?:(?!\1)[^\n]
 export function namesInTitles(src) {
   return [...src.matchAll(TITLE)].some((m) => JOURNEY_NAMED.test(m[2]) || CITES_ISSUE.test(m[2]));
 }
+const SAYS_RED = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b|\b\d{11}\b/i;
 
 function testCall(stmt) {
   if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') return null;
@@ -320,7 +321,13 @@ export function cutCases(file, src, keep, free = false) {
           want.has(t.title) ||
           (t.dynamic &&
             [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
-      const stays = t.title === null || (t.dynamic && !free) || JOURNEY_NAMED.test(name) || CITES_ISSUE.test(name) || wanted;
+      const stays =
+        t.title === null ||
+        (t.dynamic && !free) ||
+        JOURNEY_NAMED.test(name) ||
+        CITES_ISSUE.test(name) ||
+        SAYS_RED.test(src.slice(st.start, st.end)) ||
+        wanted;
       if (wanted) matched++;
       if (stays) {
         left++;
@@ -423,16 +430,12 @@ export function emptied(tests, tracked) {
   return [...pkgs].filter((p) => p.includes('/')).sort();
 }
 
-const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
-const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
-const TAG_FIX = /^[A-Z][A-Z0-9-]{2,}:/;
-
 export function bugEvidence(text, subjects, runMin) {
   const run = [...text.matchAll(/\b\d{11}\b/g)].map(Number).find((n) => n >= runMin);
   if (run) return `names run ${run}`;
   const red = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b/i.exec(text);
   if (red) return `reads "${red[0]}"`;
-  const fix = subjects.find((s) => !PURGE.test(s) && (FIX.test(s) || TAG_FIX.test(s)));
+  const fix = subjects.find(isFixSubject);
   return fix ? `touched by "${fix.slice(0, 90)}"` : null;
 }
 
