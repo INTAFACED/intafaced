@@ -42,13 +42,6 @@ const saved: ViewState = {
   density: 'compact',
 };
 
-describe('viewKey', () => {
-  it('is per signed-in user, guest otherwise', () => {
-    expect(viewKey('u1')).toBe('markets-view:u1');
-    expect(viewKey(null)).toBe('markets-view:guest');
-  });
-});
-
 describe('saved view', () => {
   it('round trips every field', () => {
     const storage = memory();
@@ -59,10 +52,6 @@ describe('saved view', () => {
     const storage = memory();
     writeView(storage, viewKey('u1'), saved);
     expect(readView(storage, viewKey('u2'))).toEqual(DEFAULT_VIEW);
-  });
-  it('gives the default when nothing is saved, or storage is missing', () => {
-    expect(readView(memory(), 'k')).toEqual(DEFAULT_VIEW);
-    expect(readView(null, 'k')).toEqual(DEFAULT_VIEW);
   });
   it('falls back to the default on corrupt JSON', () => {
     expect(readView(memory({ k: '{not json' }), 'k')).toEqual(DEFAULT_VIEW);

@@ -1,35 +1,3 @@
-//! Slice `cards`' secrets (card details, PIN and phone wallets, J-bank-14 #3, #4; and `cards.rewards`), against the Rust
-//! door on a real Postgres. Ports the checks of `cards/cards-procedures.test.ts` ("customer card procedures (PG-hard)")
-//! and `bank-honesty.public.test.ts` ("card rewards") that fall on `cards.reveal`, `cards.pin.reveal`, `cards.pin.set`,
-//! `cards.walletProvision`, `cards.walletTokens`, `cards.secretsOffered` and `cards.rewards`, each test named after the
-//! TypeScript test's words and entering through the door (`BankDoor`) where the TypeScript calls the router, or through
-//! the slice's own function where it calls `CardService` (`bank.cards.issue`, `cards.walletProvision`).
-//!
-//! What differs from the TypeScript, and why:
-//! - "refuses PAN, PIN reveal and PIN set when step-up is not switched on" and "returns a live issuer secret once,
-//!   audits the reveal, and does not store the secret" use a hand-written live issuer fixture (`liveIssuer()`, programme
-//!   `outside-issuer`, fixed PAN, PIN and payload). The Rust issuer port has no such fixture: its only issuer that
-//!   answers a secret is the TEST partner's simulator with `secrets: "test"`, which runs the same path
-//!   (`liveSecretProgramme` is true for both). These two run on it, so their answers say `test: true` and the secrets
-//!   are the simulator's derived ones; "the issuer was not called" is read from the simulator's own book (no PIN held).
-//! - "sets a TEST PIN and blocks it at the owner count of wrong tries, until a new PIN is set": the PIN typed at a
-//!   terminal goes through `ops.cardAuthorize`, slice `card-ops`', not ported. Its `cards.pin.*` half is ported here
-//!   (not set, set, shown, never stored), and the try count is read on the issuer's own `verifyPin`, the call
-//!   `cardAuthorize` makes, to show that a PIN set through `cards.pin.set` clears the wrong tries.
-//! - "a phone-wallet add sent twice at once with one provision id is one token and no error (#8895)": the TypeScript holds
-//!   every call's token insert until the round's calls all reach it; here eight threads start each round at one barrier
-//!   on their own connections, which races the audit and the token insert without lining the inserts up exactly.
-//!
-//! Not ported:
-//! - "declines a typed PIN by name while the owner has not set the try limit": wholly `ops.cardAuthorize` (`card-ops`).
-//! - The completion of 3D Secure and fraud reports in the same suite: area `safety`'s.
-//! - `partner-terms.test.ts`, "the TEST partner card details, PIN and wallet switch": parsing the switch and the PIN try
-//!   limit (`terms.rs`), not these calls.
-//! - `bank-honesty.public.test.ts`, "keeps the card programme marked simulated and does not name an issuer":
-//!   `cards.programme`, area `core`'s.
-//! - `cards.procedures (source)` "is not skip-green": reads the TypeScript source file.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -80,9 +48,6 @@ const EXPIRES: &str = "2026-06-15T12:01:00.000Z";
 fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// svc-identity's same-person consume: the TypeScript suite's `FakeIdentity` (user, session, hash; once).
 
 struct Row {
     action_type: String,
@@ -167,7 +132,6 @@ impl Approvals for FakeIdentity {
 
 struct Setup {
     secrets: bool,
-    /// `BANK_STEP_UP_MONEY_OUT=required`, with the stand-in identity.
     step_up: bool,
     partner: bool,
     pool: usize,

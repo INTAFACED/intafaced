@@ -1,7 +1,3 @@
-//! The book's scrape surface (`services/svc-ledger/src/metrics.ts`): the kit's request metrics
-//! (`service_kit::metrics`, served at `GET /metrics` through the door's `Door::metrics`) and the two reconciliation
-//! gauges read from the book on each scrape. `tooling/infra/prometheus.yaml` scrapes it at `svc-ledger:4001/metrics`.
-
 use service_kit::metrics::GaugeSample;
 
 use crate::db::Store;

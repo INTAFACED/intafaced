@@ -1973,48 +1973,6 @@ export function eventBySubject(s: string): EventDef | undefined {
   return ALL_EVENTS.find((e) => e.subject === s);
 }
 
-/**
- * AN EVENT WITH NO PUBLISHER, OR NO SUBSCRIBER — SAID OUT LOUD.
- *
- * The bus could not tell anyone that a declared subject had no producer, no
- * consumer, or a schema neither side agreed on. Three separate audits arrived
- * at the same shape from three directions, and every one of them found it by
- * accident:
- *
- *   · `bankMarginCalled` was a complete, correct event with a complete, correct
- *     consumer and NOTHING THAT PUBLISHED IT. svc-notify logged a warning about
- *     a consumer it could not attach on every boot since it shipped. CLOSED —
- *     svc-bank owns INTAFACED_BANK and publishes the call.
- *   · `xpEarned` was published by two services and read by none. The tracker
- *     called `p2p.reputation` done on the strength of it "feeding the same XP
- *     graph"; the graph was fed by a direct call and this stream was discarded.
- *     CLOSED — svc-identity subscribes (`subscribeXpEvents`), and the tracker
- *     row is now true rather than nearly true.
- *   · `orderFilled` lost account ids to a stale build, because `z.object()`
- *     strips unknown keys and says nothing.
- *
- * All three are kept here after the fact, because the SHAPE is what this list
- * exists for and every one of them was found by accident rather than on purpose.
- *
- * An unwired event is RECORDED HERE, with a reason a human wrote and a CLASS.
- * No CI check reads the code against this list since the event-wiring gate was
- * removed: svc-notify logs an undeclared consumer at ERROR and counts it on
- * /ready at boot, and a journey that needs the event fails.
- *
- * THE RULES, because a socket list rots into a suppression list otherwise:
- *
- *   1. A reason names WHAT is missing and WHY it is acceptable today. "to do",
- *      "later" and "not yet" are not reasons; the gate rejects a reason under
- *      40 characters for exactly that.
- *   2. Deleting the event is never how an entry leaves this list. An orphan is
- *      a finding — sometimes a deliberate socket waiting for its publisher, as
- *      `bankMarginCalled` is. Wiring it is how it leaves.
- *   3. `satisfies` below is load-bearing: an entry naming an event that does
- *      not exist is a compile error, so this list cannot outlive its catalog.
- *
- * Recorded here does NOT mean healthy — it means known, attributed, and
- * reviewable in one place. Read it as the bus's list of things it cannot do yet.
- */
 export type SocketClass = 'A' | 'B' | 'C';
 
 export interface WiringSocket {

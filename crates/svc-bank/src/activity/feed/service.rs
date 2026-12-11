@@ -297,13 +297,7 @@ const GET_MAX_PAGES: usize = 100;
 const PAR_ASSETS: [&str; 3] = ["USDT", "USDC", "USD"];
 
 pub fn clamp_limit(limit: Option<i64>) -> usize {
-    #[allow(
-        clippy::cast_sign_loss,
-        clippy::cast_possible_truncation,
-        reason = "clamped to 1..=200"
-    )]
-    let n = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT) as usize;
-    n
+    usize::try_from(limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)).unwrap_or(1)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -696,8 +690,7 @@ impl Feed<'_> {
         let mut items: Vec<Item> = Vec::new();
         let mut cursor: Option<String> = None;
         while items.len() < input.limit {
-            #[allow(clippy::cast_possible_wrap, reason = "at most 200")]
-            let limit = 200.min(input.limit - items.len()) as i64;
+            let limit = i64::try_from(200.min(input.limit - items.len())).unwrap_or(200);
             let page = self.list(
                 user_id,
                 &Query {
@@ -794,8 +787,7 @@ impl Feed<'_> {
             matches.extend(take);
             let window_start = self.position_body(user_id, asset, position.as_deref())?;
             if took < rest_len {
-                #[allow(clippy::cast_possible_truncation, reason = "a page count")]
-                let s = (skip + took) as u32;
+                let s = u32::try_from(skip + took).unwrap_or(u32::MAX);
                 return Ok(Page {
                     items: matches,
                     next_cursor: Some(cursor::encode(
@@ -1035,7 +1027,6 @@ impl Feed<'_> {
         let total = newest_first.len();
         let items: Vec<Item> = newest_first.into_iter().skip(skip).take(limit).collect();
         let shown = skip + items.len();
-        #[allow(clippy::cast_possible_truncation, reason = "at most 2,000")]
         let next_cursor = (shown < total).then(|| {
             cursor::encode(
                 secret,
@@ -1044,7 +1035,7 @@ impl Feed<'_> {
                     asset_id: asset.map(str::to_owned),
                     owners: Vec::new(),
                     filter_key: Some(key),
-                    skip: shown as u32,
+                    skip: u32::try_from(shown).unwrap_or(u32::MAX),
                 },
             )
         });

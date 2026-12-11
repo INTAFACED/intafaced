@@ -1,19 +1,3 @@
-//! Part `portfolio` of slice `activity` against the Rust door on a real Postgres. Every check enters through the door
-//! (`/trpc/portfolio.*`) with the part's real wiring over svc-bank's own tables: the person's Spaces from `bank.spaces`
-//! (made by `spaces.create` and `spaces.archive`) and a personal send's fee from `bank.personal_transfers`. svc-ledger's
-//! balances, history pages and holdings history and svc-trade's prices are stand-ins. Each test is named after the
-//! TypeScript test's words.
-//!
-//! Ported: "the balance page names each personal send's fee and state; other entries' fee stays unknown"
-//! (`transfers/send-review.db.test.ts`, its `balanceEntries` half; the send is the row `transfers.toUser` writes, the
-//! money the stand-in book's two legs), and the checks of `portfolio/*.test.ts` that read svc-bank's own Space table,
-//! run here against the table itself. Every other `portfolio/*.test.ts` check is a unit test in
-//! `src/activity/portfolio/` (its stand-ins are the TypeScript's: a Space list, not the table).
-//!
-//! Not ported: `portfolio/` has no `.db.test.ts` of its own; the door's guards (anonymous, no `bank:read`) and input
-//! checks are held for every call by `tests/guard_grid.rs`, `tests/wire_replay.rs` and `tests/input_parity.rs`.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -71,7 +55,6 @@ struct Book {
 }
 
 impl Book {
-    /// One leg on an owner's available account: a debit adds, a credit takes away (the book's convention).
     fn leg(
         &self,
         tx: &str,

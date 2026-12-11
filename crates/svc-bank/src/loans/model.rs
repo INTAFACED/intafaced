@@ -567,11 +567,10 @@ pub fn set_product_rate(
             "A rate change needs its approval id",
         ));
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "checked within 0..10000 above"
-    )]
-    let (to, from) = (ch.apr_bps as i32, ch.from_apr_bps as i32);
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let (to, from) = (int4(ch.apr_bps)?, int4(ch.from_apr_bps)?);
     let rows = c
         .query(
             &format!(

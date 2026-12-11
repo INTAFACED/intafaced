@@ -15,7 +15,6 @@ use crate::book::wire::spread_json;
 use crate::engine::{MatchingEngine, SpreadOrderInput};
 use crate::errors;
 
-/// What the listing door spends its approval with: the venue's consumer and its operator list.
 pub struct Approvals<'a> {
     pub consumer: &'a dyn Consumer,
     pub operator_ids: &'a [String],

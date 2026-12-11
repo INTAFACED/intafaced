@@ -18,7 +18,7 @@ Only a commitment crosses from the Fiat plane to the Protocol plane. The rasteri
 
 ## Zero-PII bar
 
-No optional PII fields; no "hash and hope". IP, geo, device id, user-agent and unique perk/crew combinations are identifiers. A nullifier or serial must not be the custodial id or a public hash of one. An attestation proves only rank for a named epoch under an issuer key, with expiry; the caller cannot choose the band. Refuse if issuance would read the §10 PII store, the verifier would need a KYC API, or `protocol.smart-accounts` is unconfigured.
+No optional PII fields; no "hash and hope". IP, geo, device id, user-agent and unique perk/crew combinations are identifiers. A nullifier or serial must not be the custodial id or a public hash of one. An attestation proves only rank for a named epoch under an issuer key, with expiry; the caller cannot choose the band. Refuse if issuance would read the §10 PII store, the verifier would need a KYC API, or `protocol.smart-accounts` is unconfigured. Fiat erasure cannot unsay a public payload, so §10 store contents never go on-chain; until a deployed verifier meets this bar surfaces stay a socket, with no invented badge in `svc-blueprint`.
 
 ## Product Done
 

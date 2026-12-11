@@ -1,12 +1,3 @@
-//! The wallet's order session (`auth/`), carried from `services/svc-dex/src/auth/order-session.test.ts` (D-limit-dca-01,
-//! SIG-1..SIG-3): the challenge shows the scope, the session end and the cap before anything is signed; a REAL EIP-712
-//! wallet signature (tests/wallet, a fixed key) issues a session once and its nonce is spent on disk, so a replay is
-//! refused even after a restart; another wallet's signature spends nothing; refresh is single use and never outlives the
-//! end the wallet signed; logout and logoutAll revoke; blank owner settings refuse by name and write nothing.
-//!
-//! The TypeScript reads a token's wallet through `principal(accessToken)`, which no route calls; the Rust port has no
-//! such method. Here a token is read through `logout`/`logoutAll`, which read the access token first and refuse
-//! `dex.auth.unauthenticated` exactly where `principal` does.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

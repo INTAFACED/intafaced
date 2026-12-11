@@ -119,12 +119,7 @@ pub fn read(
             reason: r.try_get(3).map_err(|e| pg(&e))?,
         });
     }
-    #[allow(
-        clippy::cast_sign_loss,
-        clippy::cast_possible_truncation,
-        reason = "a page of at most 200"
-    )]
-    let page_len = page as usize;
+    let page_len = usize::try_from(page).unwrap_or(0);
     let earlier = changes.len() > page_len;
     changes.truncate(page_len);
     changes.reverse();

@@ -1771,7 +1771,6 @@ fn send(d: &Deps<'_>, row: &PaymentRow, partner: Option<&Held<'_>>) -> Result<Se
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
 mod tests {
     use super::*;
 

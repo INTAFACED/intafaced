@@ -12,7 +12,6 @@ const SRC = join(HERE, '..');
 const ROOT = join(SRC, '..', '..', '..');
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-// Public anvil dev phrase. A test fixture, never a real value.
 const FIXTURE_PHRASE = 'test test test test test test test test test test test junk';
 
 const LIVE_ENV = {

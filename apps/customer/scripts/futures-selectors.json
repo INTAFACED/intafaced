@@ -979,6 +979,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Trailing stop", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Turn off", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -1061,6 +1062,12 @@
       "kind": "role",
       "role": "checkbox",
       "name": "Open it anyway, past my daily loss limit of 100 USDC",
+      "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
+    },
+    {
+      "kind": "role",
+      "role": "checkbox",
+      "name": "Open it anyway, past my trade limit",
       "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
     },
     {
@@ -1223,6 +1230,7 @@
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "group", "name": "Past the limit", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "group",
@@ -1349,6 +1357,7 @@
     { "kind": "role", "role": "link", "name": "Money", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "link", "name": "Replay this trade", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "role", "role": "link", "name": "Trading permissions", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },
+    { "kind": "role", "role": "link", "name": "Your risk rules", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "list", "name": "Formulas", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
     {
       "kind": "role",
@@ -1465,6 +1474,12 @@
     },
     { "kind": "role", "role": "region", "name": "Chart", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "region", "name": "Coach answer", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "region",
+      "name": "Decide with your own figures",
+      "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"]
+    },
     { "kind": "role", "role": "region", "name": "Depth of market", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "role",
@@ -1774,6 +1789,13 @@
         "project-state:tooling/beta/tester.mjs"
       ]
     },
+    { "kind": "role", "role": "textbox", "name": "Opening orders a day", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "textbox",
+      "name": "Opening orders an hour",
+      "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
+    },
     {
       "kind": "role",
       "role": "textbox",
@@ -2059,6 +2081,7 @@
     { "kind": "testid", "name": "loss-cooldown-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-cooling", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-pending", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "loss-cooldown-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
@@ -2308,6 +2331,13 @@
       "name": "step-up-confirm",
       "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-wallet-26.pw.mjs"]
     },
+    { "kind": "testid", "name": "trade-limit", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-pending", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "trade-limit-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "trade-replay", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "trading-liquidations", "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs"] },
     { "kind": "testid", "name": "trading-permission-refused", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },

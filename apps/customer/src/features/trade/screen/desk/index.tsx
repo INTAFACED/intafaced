@@ -84,7 +84,8 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const bookData = book.status === 'ready' ? book.data : null;
   const bestBid = bookData?.bids[0]?.[0] ?? null;
   const bestAsk = bookData?.asks[0]?.[0] ?? null;
-  const reference = useMemo<Reference | null>(() => (bookData ? { bestBid, bestAsk } : null), [bookData !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasBook = bookData !== null;
+  const reference = useMemo<Reference | null>(() => (hasBook ? { bestBid, bestAsk } : null), [hasBook, bestBid, bestAsk]);
   const referenceFresh = bookData !== null && now - bookData.timestamp < STALE_BOOK_MS;
   const symbol = market.symbol;
   const waitingStop =

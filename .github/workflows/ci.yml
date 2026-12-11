@@ -774,6 +774,103 @@ jobs:
           node "$guard" --dex "$RUNNER_TEMP/pr/target/release/svc-dex" \
             --drive tooling/bench/shadow/drive-rs/target/release/shadow-drive --ceilings tooling/ci/ceilings.json
 
+  # CI time (tooling/ci/ci-time.mjs, project-state#4696): the Doctrine gates step, the fixed part of every run's critical
+  # path, keeps its time in this run under its ceiling in main's tooling/ci/ceilings.json. It reads the step's times from
+  # GitHub and runs none of the pull request's code; the pull request's own copy judges only while main has none. Also on
+  # a push to main that ran the gates (no reuse), so main holds a reading project-state's scorer checks the ceiling against.
+  ci-time:
+    name: CI time
+    needs: [gates]
+    if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # healthy run: seconds
+    permissions:
+      contents: read
+      actions: read # this run's Doctrine gates job and its step times
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: CI time ceiling (rules from main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          guard=tooling/ci/ci-time.mjs
+          if [ ! -f "$GITHUB_WORKSPACE/$guard" ]; then echo "main has no $guard yet: the pull request's own judges"; git fetch --no-tags --quiet --depth 1 origin "$GITHUB_SHA"; git checkout -q FETCH_HEAD; fi
+          node "$GITHUB_WORKSPACE/$guard" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+
+  # Phone desk cold (tooling/ci/phone-cold.mjs, project-state#4696): the desk this pull request's stack serves, opened
+  # cold at phone size by main's bench (desk-bench.yml's desk-phone-bench.mjs: Lighthouse's mobile throttling, over
+  # HTTP/2, five opens), keeps its usable median under its ceiling in main's tooling/ci/ceilings.json. Only when the
+  # change builds the Customer app, as Wire bytes; main's guard judges, the pull request's own only while main has none.
+  # A fork's pull request gets no repository secret, so its stack would refuse every money read; it does not run.
+  phone-cold:
+    name: Phone desk cold
+    needs: [build]
+    if: github.event_name == 'pull_request' && needs.build.outputs.customer == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40 # healthy run: about 12 min
+    permissions:
+      contents: read
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      MERGE_SHA: ${{ github.sha }}
+      # The owner's labelled TEST screening placeholder and the beta's stack settings, as desk-bench.yml starts its stack.
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_CUSTODY_LAYER: 'off'
+      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_USER_VENUE: 'on'
+      LOCAL_STACK_TEST_MARKETS: 'off'
+      LOCAL_STACK_VALUATION_PRICES: test
+      LOCAL_STACK_CHAIN_HISTORY: '3600'
+      LOCAL_STACK_CODE_REACH: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install main's bench and the pull request's stack
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$MERGE_SHA" "$PR_HEAD_SHA"
+          git worktree add --detach -q "$RUNNER_TEMP/pr" "$MERGE_SHA"
+          if [ ! -f tooling/ci/phone-cold.mjs ]; then echo "main has no tooling/ci/phone-cold.mjs yet: the pull request's own bench judges"; git checkout -q "$MERGE_SHA"; fi
+          pnpm install --frozen-lockfile
+          (cd "$RUNNER_TEMP/pr" && pnpm install --frozen-lockfile)
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Start the pull request's stack (TEST funds only)
+        working-directory: ${{ runner.temp }}/pr
+        run: |
+          timeout --kill-after=30 240 pnpm exec playwright install chromium
+          node tooling/scripts/local-test-stack.mjs start verify launch
+      - name: Phone desk cold ceiling (rules from main)
+        run: |
+          guard=tooling/ci/phone-cold.mjs
+          node "$GITHUB_WORKSPACE/$guard" --app "$RUNNER_TEMP/pr" --ceilings "$GITHUB_WORKSPACE/tooling/ci/ceilings.json"
+      - name: Stop the stack
+        if: always()
+        working-directory: ${{ runner.temp }}/pr
+        run: node tooling/scripts/local-test-stack.mjs stop || true
+
   build:
     name: Typecheck & build
     # Not on a push to main whose pull request's CI passed this exact tree (main-reuse.mjs).
@@ -1371,7 +1468,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, wire, test-full, rust-parts, rust, rust-p99, phone-cold, ci-time, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

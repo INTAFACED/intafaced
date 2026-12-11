@@ -1,7 +1,3 @@
-//! What the door says about itself (`quote/door-honesty.ts`): it holds no balance, whether the custodial internal book
-//! is in the venue set, whether an AMM or an external venue is wired, and that ranking is not a best-execution claim.
-//! svc-dex never claims best execution, so `bestEx` is always `{ ok: true, claimed: false }` (`refuseBestExClaim`).
-
 use service_kit::json::Json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

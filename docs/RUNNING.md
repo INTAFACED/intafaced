@@ -6,7 +6,7 @@ Where this file disagrees with [`AGENTS.md`](../AGENTS.md) or the code, they win
 
 ### Founder access on the local Docker stack
 
-Customer app http://localhost:8090, founder console http://localhost:3100 (use `localhost`, not `127.0.0.1`: passkey RP ID). Local only: commands refuse unless `NODE_ENV` is not `production`, `INTAFACED_LOCAL_FOUNDER=1` and `APP_ENV` is `dev` or `test`.
+Customer app http://localhost:8090, founder console http://localhost:3100 (use `localhost`, not `127.0.0.1`: passkey RP ID). Use Chrome or Firefox for the console: Safari will not store its Secure cookie over plain http. Local only: commands refuse unless `NODE_ENV` is not `production`, `INTAFACED_LOCAL_FOUNDER=1` and `APP_ENV` is `dev` or `test`.
 
 1. `INTAFACED_LOCAL_FOUNDER=1 pnpm local:founder init` (secrets in git-ignored `.env.founder.local`, `.env.founder-secrets.local`; invites valid 72 h).
 2. `pnpm platform:up:founder`.
@@ -18,7 +18,7 @@ Customer app http://localhost:8090, founder console http://localhost:3100 (use `
 
 ### Optional investor outreach runtime
 
-Opt-in: `docker compose -f docker-compose.apps.yml -f docker-compose.outreach.yml up -d --build`, after supplying every owner value in `.env.example` (inputs, not evidence that a host, provider, domain or delivery route is verified).
+Opt-in: `docker compose -f docker-compose.apps.yml -f docker-compose.outreach.yml up -d --build`, after supplying every owner value in `.env.example` (inputs, not evidence that a host, provider, domain or delivery route is verified). `NOTIFY_EMAIL_GATEWAY_URL` must implement svc-notify's HTTP gateway contract; SMTP or a generic provider API is not compatible.
 
 - On an existing volume `tooling/infra/postgres-init/01-service-schemas.sql` does not rerun: a DBA creates the `svc_ops` role and `ops` schema before `OPS_DATABASE_URL` is set; no broad grant, no `intafaced_ops`, no local password.
 - Production: bootstrap identity and edge with guest CRM capture unavailable, each founder completes own TOTP or WebAuthn enrolment, bind the exact ordered pair before enabling the overlay. No fixture IDs in production.

@@ -1,31 +1,3 @@
-//! Slice `loans` against Postgres: repayment, its overlap with liquidation, lost ledger receipts and their recovery,
-//! and the loan tables' own guards. Each test is named after the TypeScript test's words, from
-//! `services/svc-bank/src/loans/`:
-//!
-//! - `repay-liquidation-one-lock.test.ts`, `repay-lost-ack-no-double-collect.test.ts`,
-//!   `repay-overlapping-once.test.ts`, `repay-public-door.test.ts`, `repay-retry-id.test.ts`,
-//!   `repay-retry-releases-collateral.test.ts`, `lost-receipt-recovery-guards.test.ts`;
-//! - `settled-needs-ledger-tx.test.ts`, `loan-bps-bounds.test.ts`, `loan-floor-blank.test.ts`,
-//!   `loan-interest-zero-principal.test.ts`, `opening-collateral-write-once.test.ts` (raw SQL on the migrated schema;
-//!   a down then up migration runs inside a transaction that rolls back);
-//! - `blank-min-principal.test.ts` (on a real database where the TypeScript recorded the SQL it would have sent).
-//!
-//! A `LoanService` call is the Rust function it became; a router call goes through the door. A TypeScript test that
-//! wraps `ledger.post` is the [`Tap`] here, which wraps the kit's book the same way (fail before it, lose the answer
-//! after it, or park after it). Two calls "in flight together" run on two threads, each with its own pool, as two
-//! replicas would.
-//!
-//! Not ported, because they read TypeScript source text, not behaviour:
-//! - `repay-public-door.test.ts` › "repay loads the loan before recipes.loanRepay" and "public door looks up the loan
-//!   before repay" (string positions in `loan-service.ts` and `router.ts`);
-//! - `repay-retry-id.test.ts` › "repay requires eventId before nextSequence and does not mint" and "public door
-//!   requires eventId so omit is not a second loanRepay" (regexes over the same files);
-//! - the last block of `loan-floor-blank.test.ts` (the line declaring `min_principal` in `db/schema.ts` has no
-//!   `.default(` and no `.notNull(`); the rest of that test is ported.
-//!
-//! Where the Rust types close a case the TypeScript had to test (`blank-min-principal.test.ts` passes `''`, `'   '`
-//! and `null` as a floor; the Rust floor is `Option<Amount>`, so only `None` is expressible, and a numeric column cannot
-//! store `''`), the reachable case is tested and the rest is named in the test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -260,8 +232,6 @@ fn open_at(k: &Kit, now: Instant) -> model::Loan {
     .loan
 }
 
-/// `openLoan` of `lost-receipt-recovery-guards.test.ts`: as [`open_at`] at the kit's clock, with a funded market
-/// maker, `collateral` BTC for `principal` USDT, and the product's policy changed by `policy`.
 fn open_for_recovery(
     k: &Kit,
     collateral: &str,
@@ -382,7 +352,6 @@ fn a_repay_post_and_a_liquidation_sale_overlap_on_one_ledger_post_the_other_wait
             loan.id
         ))
         .unwrap();
-    // The overlapping pair must not collect the same principal twice.
     assert!(
         amt(&repaid) + amt(&sold) <= amt("5000"),
         "{repaid} + {sold}"
@@ -1346,8 +1315,6 @@ fn refuses_a_non_positive_liquidation_stop_and_an_apr_above_1000000_on_a_new_ins
     tx.rollback().unwrap();
 }
 
-// loan-floor-blank.test.ts › loan product min_principal blank floor
-
 const FLOOR_UP: &str = include_str!("../migrations/0021_loan_floor_blank.sql");
 const FLOOR_DOWN: &str = include_str!("../migrations/0021_loan_floor_blank.down.sql");
 
@@ -1476,8 +1443,6 @@ fn stores_an_omitted_floor_as_null_and_keeps_an_explicit_floor_including_0() {
     assert_eq!(find(&blank.0), None);
     tx.rollback().unwrap();
 }
-
-// loan-interest-zero-principal.test.ts › loan interest on a zero principal basis
 
 const INTEREST_UP: &str = include_str!("../migrations/0023_loan_interest_zero_principal.sql");
 const INTEREST_DOWN: &str =
@@ -1725,9 +1690,6 @@ fn keeps_a_pledged_amount_leaves_a_legacy_null_null_and_allows_another_column_to
     );
     tx.rollback().unwrap();
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// blank-min-principal.test.ts › blank loan minPrincipal refuses and is not stored as 0
 
 const PRODUCT_ID: &str = "11111111-1111-4111-8111-111111111111";
 

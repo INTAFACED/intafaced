@@ -1,20 +1,3 @@
-//! Slice `ramps` (`PORT.md`): the customer's address book, the on-ramp and add money, and the off-ramp.
-//!
-//! - `book`: saved withdrawal addresses and everything that guards them (`withdraw-destination.ts`, the address half of
-//!   `ramps/customer-ramps.ts`, `address-approval.ts`, `wallet-ownership.ts`, `trusted-devices.ts`, `fraud-list.ts`,
-//!   `sanctions-list.ts`, `send-destination.ts`, `withdraw-networks.ts`, `offramp-cooling.ts`), and the desk's fraud
-//!   list calls.
-//! - `onramp`: the programme, quotes, on-ramps and add money, and their TEST stand-ins (`rails.ts`,
-//!   `pay-fiat-adapter.ts`, the quote half of `customer-ramps.ts`, `add-money.ts`, `payin-sim*.ts`, `onramp-sim.ts`,
-//!   `ramp-partner-book.ts`, `test-ramp-partner-record.ts`, `ops/ramp-health.ts`, `ramp-metrics.ts`,
-//!   `onramp-quotes.ts`), the operator's credit, the pay-in jobs and the TEST pages and record doors.
-//! - `offramp`: the customer's off-ramp and withdrawal address (`ramp-service.ts`'s `offramp` and
-//!   `setWithdrawDestination`).
-//!
-//! Money moves only through svc-ledger's recipe door (`deposit`, `withdrawHold`, `withdrawSettle`), never by entries
-//! assembled here; with the custodial layer off each of those refuses `bank.no_partner_bank` before svc-ledger is
-//! asked, as `custodyGuardedLedger` does.
-
 pub mod book;
 pub mod cooling;
 pub mod offramp;
@@ -63,7 +46,6 @@ pub struct Deps<'a> {
     pub store: &'a Store,
     pub ledger: &'a dyn crate::spaces::ports::Ledger,
     pub partner: &'a crate::partner::router::Wiring,
-    /// The transfers slice's wiring: the security lock and the operator's approvals.
     pub transfers: &'a crate::transfers::Wiring,
     pub w: &'a Wiring,
     pub now: Instant,

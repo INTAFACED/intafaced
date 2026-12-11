@@ -2849,6 +2849,8 @@ import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_AFTER_LOSS, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
+import { TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF } from './trade-limit-procedures.js';
+
 import {
   TRADE_OPTIONS_POLICY,
   TRADE_OPTIONS_CATALOGUE,
@@ -5871,6 +5873,8 @@ const part_trade_journal_procedures: readonly ProcedureRecord[] = [
   TRADE_JOURNAL_REPLAY,
 ];
 
+const part_trade_limit_procedures: readonly ProcedureRecord[] = [TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF];
+
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_POLICY,
   TRADE_OPTIONS_CATALOGUE,
@@ -6317,6 +6321,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_grid_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_limit_procedures,
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,

@@ -25,13 +25,6 @@ export function collectSources(dir = CONTRACTS_DIR) {
   return sources;
 }
 
-/**
- * One suite, and it is dev-only on purpose.
- *
- * If a second suite ever appears here, ask hard whether it belongs in this
- * service at all — svc-indexer READS chain state. It does not own contracts, and
- * the one `.sol` under `contracts/` is a log emitter for tests.
- */
 export const SUITES = [
   {
     name: 'dev',

@@ -483,18 +483,6 @@ function ServingWhileDarkPanel({ states, total }: { states: readonly FlagState[]
   );
 }
 
-/**
- * The rows with a real switch that this console cannot see the position of.
- *
- * Separate from the panel above on purpose. There, the honest answer is "this
- * will not stop, ever, from here". Here it is "something can stop it, and you
- * must ask the service which way it is set" — and the two send an operator to
- * different places. Collapsing them into one "we are not sure" list would lose
- * the only actionable half.
- *
- * `NOTIFY_FANOUT_ENABLED` and `INDEXER_INGEST_ENABLED` both default to on, so
- * the likeliest reading of a `Dark` chip here was also the wrong one.
- */
 function RuntimeUnknownPanel({ states }: { states: readonly FlagState[] }) {
   if (states.length === 0) return null;
 

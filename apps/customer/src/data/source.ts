@@ -6,8 +6,7 @@ export interface Source<T> {
 }
 
 type Snap<S> = S extends Source<infer T> ? Loadable<T> : never;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnySource = Source<any>;
+export type AnySource = Source<unknown>;
 export type Snaps<I extends readonly AnySource[]> = { [K in keyof I]: Snap<I[K]> };
 
 export type Blocking = Exclude<Loadable<never>, { status: 'ready' }>;

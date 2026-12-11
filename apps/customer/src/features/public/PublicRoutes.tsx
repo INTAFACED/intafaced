@@ -3,9 +3,7 @@ import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
-import { CannotSignIn } from './CannotSignIn';
 import { ConfirmEmail } from './ConfirmEmail';
-import { RecoverAccount } from './RecoverAccount';
 import { FreezeConfirm } from './FreezeConfirm';
 import { AppealSignedOut } from './AppealSignedOut';
 import { Invitation } from './Invitation';
@@ -18,6 +16,7 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
+import { getBackInPart } from './GetBackInParts';
 import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
 import { AppPage } from './AppPage';
@@ -94,10 +93,12 @@ export function PublicHeader({ path }: { path: string }) {
 }
 export function PublicRoutes({
   path,
+  search = '',
   SharedResult,
   framed = false,
 }: {
   path: string;
+  search?: string;
   SharedResult: ComponentType<{ path: string }>;
   framed?: boolean;
 }) {
@@ -111,10 +112,6 @@ export function PublicRoutes({
       <Body id={framed ? undefined : 'main'}>
         {path === '/confirm-email' ? (
           <ConfirmEmail />
-        ) : path === '/cannot-sign-in' ? (
-          <CannotSignIn />
-        ) : path === '/recover-account' ? (
-          <RecoverAccount />
         ) : path === '/freeze/confirm' ? (
           <FreezeConfirm />
         ) : path === '/appeal' ? (
@@ -132,7 +129,7 @@ export function PublicRoutes({
         ) : library ? (
           <HelpLibraryRoom at={library} />
         ) : path === '/findPwd' ? (
-          <PasswordRecovery />
+          <PasswordRecovery at={getBackInPart(search)} />
         ) : path === '/completePasswordReset' ? (
           <PasswordRecovery linkCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (

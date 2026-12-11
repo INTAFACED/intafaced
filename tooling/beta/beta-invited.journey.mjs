@@ -1,20 +1,3 @@
-/**
- * Journey-style test of #10243 on a running TEST stack: an invited address signs up, requests Full and places a TEST
- * order within a minute with no operator step; an uninvited address gets nothing.
- *
- *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
- *
- * Run it with the stack's environment (LOCAL_STACK_SLOT, LOCAL_STACK_STATE), under the user's systemd manager as
- * docs/runbooks/beta-link.md says, so the stack's tools can read its processes. `--checkout` is the stack's checkout,
- * whose tools it calls (default: this one). `--root` holds invited.json and granted.json (default: a new temporary
- * folder). The invited person stands in for one Cloudflare Access let through: the front passes their token to the
- * mailbox. `--watch` runs `beta-host.mjs serve`'s own TEST mailbox (on a free port, fetched with that token as the
- * front sends it) and its invited loop on `--root`, reading the beta's status.json; without it, a running `serve` on
- * `--root` must do both, and the test writes the record the mailbox would.
- *
- * It creates two TEST accounts on the stack and places one resting TEST order far under the market; it moves no other
- * money. Prints the timeline as one JSON line; exits 1 on any failed check.
- */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -29,10 +29,6 @@ export interface AuthErrorEntry {
   readonly anchor: string;
 }
 
-/**
- * Severity and category per cause. A stale, future or replayed signature is an `error`: the call must be signed again
- * (a fresh timestamp and nonce) before it can succeed. The edge's own outages are `temporary` and `platform`.
- */
 const CLASS: Readonly<Record<AuthErrorCause, readonly [ErrorSeverity, ErrorCategory]>> = {
   missing: ['error', 'authentication'],
   denied: ['error', 'authentication'],

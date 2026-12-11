@@ -24,9 +24,6 @@ import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * A refund whose rail reply was lost is finished by the same refund id, and by nothing else.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -127,7 +124,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     return { merchant, payment };
   }
 
-  /** The rail sends, then the reply is lost before the core records it. */
   function loseNextReply(): void {
     const real = crypto.refund.bind(crypto);
     let lose = true;
@@ -200,7 +196,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     await expect(pay.refund(payment.id, amt('10'), { refundId: 'r-7' })).rejects.toThrow('reply lost');
     const winner = await pay.refund(payment.id, amt('10'), { refundId: 'r-7' });
     expect(winner.status).toBe('refunded');
-    // A later retry of the same id (a second lost reply) finds the payment already refunded: it gets the refund, not a refusal.
     const again = await pay.refund(payment.id, amt('10'), { refundId: 'r-7' });
     expect(again.status).toBe('refunded');
     expect(chain.outboundTransfers()).toHaveLength(1);
@@ -225,9 +220,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
       throw new Error('before send');
     };
     await expect(pay.refund(payment.id, amt('4'), options)).rejects.toThrow('before send');
-    // The refund posted before the window opens; only its reversal posts inside it.
-    // The window is [from, to) at millisecond grain, so a `from` read off the wall clock can share the refund's
-    // millisecond and take it in. The clock is set past the refund's own ledger stamp before the window opens.
     const forward = await ledger.getTxByKey(`payment.refund:${payment.id}:${options.refundId}`);
     expect(forward).not.toBeNull();
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -313,7 +305,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     );
   }
 
-  /** Broadcasts the send on `MemoryChain`, then fails as a lost reply so `refund()` throws `RailOutcomeUnknownError`. */
   function broadcastThenTimeout(): void {
     const realSend = chain.send.bind(chain);
     let fail = true;
@@ -347,7 +338,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     });
     const address = await chain1.acceptanceAddress(payment.id, 'ETH');
 
-    // Inbound 10 ETH mined at block 5, tip 10 (6 confirmations >= 4).
     const pub1 = Reflect.get(chain1, 'public') as Record<string, unknown>;
     const wal1 = Reflect.get(chain1, 'wallet') as Record<string, unknown>;
     pub1.getBlockNumber = async () => 10n;
@@ -374,7 +364,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     if (!first.ok) expect(first.error).toBeInstanceOf(RailOutcomeUnknownError);
     expect(await broadcasts.get(`pay.refund:${address}:${refundId}`)).toBe(OUT_TX);
 
-    // Restart: fresh EvmLiveChain (empty watch set / observed map) and fresh adapter sharing only the durable BroadcastStore.
     const chain2 = makeEvmChain(broadcasts);
     const pub2 = Reflect.get(chain2, 'public') as Record<string, unknown>;
     pub2.getBlockNumber = async () => 20n;
@@ -426,7 +415,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
       hash === IN_TX ? { status: 'success', transactionHash: IN_TX, blockNumber: 5n, to: address, logs: [] } : null;
     wal1.prepareTransactionRequest = async () => ({});
     wal1.signTransaction = async () => '0x02' as Hex;
-    // Crash between putSigned and put(txHash): sendRawTransaction throws after signed bytes are journalled.
     pub1.sendRawTransaction = async () => {
       throw new Error('connection reset during sendRawTransaction');
     };
@@ -439,7 +427,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(first.ok).toBe(false);
     expect(await broadcasts.hasSigned(`pay.refund:${address}:${refundId}`)).toBe(true);
 
-    // Restart: empty watch set / observed map. Must stay in flight (unknown), never reverse.
     const chain2 = makeEvmChain(broadcasts);
     const pub2 = Reflect.get(chain2, 'public') as Record<string, unknown>;
     pub2.getBlockNumber = async () => 20n;
@@ -455,7 +442,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(resumedSigned.ok).toBe(false);
     if (!resumedSigned.ok) expect(resumedSigned.error).toBeInstanceOf(RailOutcomeUnknownError);
 
-    // Now the tx hash lands in BroadcastStore, but receipt is still pending (null): still unknown, never reversed.
     await broadcasts.put(`pay.refund:${address}:${refundId}`, OUT_TX);
     const resumedPending = await settleRefund(pay2, payment.id, amt('10'), refundId);
     expect(await ledger.getTxByKey(`payment.refund.reverse:${payment.id}:${refundId}`)).toBeNull();
@@ -496,7 +482,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     if (!first.ok) expect(first.error).toBeInstanceOf(RailOutcomeUnknownError);
     expect(chain.outboundTransfers()).toHaveLength(1);
 
-    // A second address sends a final transfer to the payment's acceptance address before the resume.
     chain.creditAnother({ address, assetId: 'USDT', amount: amt('0.000001'), from: '0xstranger', confirmations: 12, txHash: '0xdust-1' });
 
     const resumed = await settleRefund(pay, payment.id, amt('10'), refundId);
@@ -509,7 +494,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
   });
 
   it('only reverses a resumed refund on a not-ok answer when the rail proves nothing was sent (#12416)', async () => {
-    // Part 1: broadcast went out, then rail returns not-ok on resume — core must NOT reverse.
     const { merchant, payment } = await capturedPayment();
     broadcastThenTimeout();
     const sentId = 'r-not-ok-but-sent';
@@ -544,7 +528,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(first.ok).toBe(false);
     expect(chain.outboundTransfers()).toHaveLength(0);
 
-    // Rail is now down, so resume returns not-ok; nothing was sent, so lookupSend closes the key and Phase 3 reverses.
     crypto.setHealthy(false);
     const resumed = await settleRefund(pay, payment.id, amt('10'), unsentId);
     expect(resumed.ok).toBe(false);
@@ -553,7 +536,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect((await pay.history(payment.id, 50)).filter((e) => e.event === 'refund.reversed')).toHaveLength(1);
     expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('10');
 
-    // The closed key refuses any late send so nothing can ever broadcast after reversal.
     await expect(
       chain.send({
         to: '0xbuyer',
@@ -568,7 +550,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     const { merchant, payment } = await capturedPayment();
     const address = await chain.acceptanceAddress(payment.id, 'USDT');
 
-    // Anyone can send dust to a public acceptance address after the payment was funded.
     chain.creditAnother({
       address,
       assetId: 'USDT',
@@ -595,7 +576,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(first.ok).toBe(false);
     expect(chain.outboundTransfers()).toHaveLength(1);
 
-    // Hold both concurrent sendDepth calls at a barrier so both miss completedRefundKeys before either writes.
     const realDepth = chain.sendDepth.bind(chain);
     let arrived = 0;
     let release!: () => void;
@@ -632,7 +612,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     const captured = await chain.inboundTransfers(address);
     const buyerTx = captured[0]!;
 
-    // Simulate an older unrelated transfer from a stranger appearing ahead of the buyer's captured transfer.
     const realInbound = chain.inboundTransfers.bind(chain);
     chain.inboundTransfers = async (addr) => {
       const list = await realInbound(addr);
@@ -652,7 +631,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(first.ok).toBe(true);
     expect(chain.outboundTransfers()).toHaveLength(1);
 
-    // Fresh adapter simulates restart so the second call checks the broadcast journal.
     const crypto2 = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
     const pay2 = makePay(crypto2);
 
@@ -696,17 +674,14 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     loseNextCardReply();
     await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' })).rejects.toThrow('card provider reply lost');
 
-    // Changed amount on the in-flight key conflicts before touching the provider.
     await expect(pay.refund(payment.id, amt('4'), { refundId: 'card-full-1' })).rejects.toMatchObject({
       code: 'pay.refund_id_conflict',
     });
 
-    // Exact same key and payload recovers from the provider receipt without exceeds_captured or a second debit.
     const recovered = await pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' });
     expect(recovered.status).toBe('refunded');
     expect(formatAmount(recovered.refundedAmount)).toBe('10');
 
-    // Subsequent replay after completion still succeeds once.
     const replay = await pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' });
     expect(replay.status).toBe('refunded');
     expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
@@ -727,7 +702,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
     expect((await pay.history(payment.id, 50)).filter((e) => e.event === 'refunded')).toHaveLength(1);
 
-    // Remaining 6 is still refundable under a new refundId — proves the provider did not double-debit.
     const rest = await pay.refund(payment.id, amt('6'), { refundId: 'card-part-2' });
     expect(rest.status).toBe('refunded');
     expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
@@ -739,7 +713,6 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     loseNextCardReply();
     await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-unk-1' })).rejects.toThrow('card provider reply lost');
 
-    // A later provider failure on a key that queryRefund reports sent must NEVER reverse the ledger.
     card.refund = async (railRef, amount) =>
       railFailure({
         railRef,

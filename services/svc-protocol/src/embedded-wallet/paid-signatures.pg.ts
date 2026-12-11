@@ -2,11 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { perPersonPaidSignatureCeiling, type PaidSignatureStore } from './paid-signatures.js';
 
-/**
- * Postgres `PaidSignatureStore` over `protocol.paid_signatures` (20261129130000). The business key is the primary key,
- * and each take holds the month's advisory lock, so two prepares at once never both take the month's or person's last
- * place.
- */
 const CountRow = z.object({ n: z.number().int() });
 const TakeCountsRow = z.object({ n: z.number().int(), person_n: z.number().int() });
 const KeyRow = z.object({ key: z.string() });

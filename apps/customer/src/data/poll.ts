@@ -48,7 +48,7 @@ const BURST = 20;
 const EARLY_RETRY_MS = 2_000;
 const EARLY_RETRIES = 3;
 
-export class RequestBudget {
+class RequestBudget {
   private stamps: number[] = [];
   peak = 0;
   total = 0;

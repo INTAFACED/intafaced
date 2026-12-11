@@ -1,5 +1,7 @@
 // volt-room: /findPwd
 // volt-room: /completePasswordReset
+// volt-room: /cannot-sign-in
+// volt-room: /recover-account
 import { useId, useReducer, useRef, type FormEvent } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
@@ -15,6 +17,7 @@ import { MAX_INPUT_LENGTH, passwordIssue, passwordProblem, singleFlight } from '
 import { passwordCopy } from '../../shared/password-copy';
 import { ContactSupport } from './help/ContactSupport';
 import { HandleRecovery } from './HandleRecovery';
+import { LockedOutCard, RecoveryLinkPart, type GetBackInPart } from './GetBackInParts';
 import {
   RECOVERY_STEPS,
   clearsCode,
@@ -38,7 +41,7 @@ import { RefusalReference } from '../../shared/refusal-reference';
 const TITLE = { request: 'step1', reset: 'step2', done: 'step3' } as const;
 const BODY = { request: 'step1Body', reset: 'step2Body', done: 'step3Body' } as const;
 
-export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
+export function PasswordRecovery({ linkCode, at }: { linkCode?: string; at?: GetBackInPart } = {}) {
   const copy = recoveryCopy.useCopy();
   const { t: pw } = passwordCopy.useCopy();
   const { api } = useSession();
@@ -57,7 +60,13 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
   const problemId = useId();
 
   useLeave(() => abort.current?.abort());
-  useFocusStep([state.step], () => form.current?.querySelector<HTMLInputElement>('input'));
+  const part = useRef<HTMLHeadingElement | null>(null);
+  const opened = useRef(false);
+  useFocusStep([state.step], () => {
+    const first = !opened.current;
+    opened.current = true;
+    return first && at ? part.current : form.current?.querySelector<HTMLInputElement>('input');
+  });
 
   function wipe(...names: string[]) {
     for (const name of names) {
@@ -135,6 +144,7 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
       }
       step={
         <div className="lt-stack">
+          {at === 'recovery-link' ? <RecoveryLinkPart headingRef={part} /> : null}
           <ol className="lt-list lt-stack" aria-label={copy.t('stepsLabel')}>
             {RECOVERY_STEPS.map((step, index) => (
               <li key={step} className="lt-stack" data-step={states[step]} aria-current={states[step] === 'current' ? 'step' : undefined}>
@@ -175,6 +185,7 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
       }
       help={
         <div className="lt-stack">
+          <LockedOutCard headingRef={at === 'locked-out' ? part : undefined} />
           <ContactSupport context="recovery" />
           <p>
             <a className="lt-link" href="/help">

@@ -685,13 +685,6 @@ export class AlertService {
     return { markSource: 'live', canFire: true, code: null };
   }
 
-  /**
-   * Whether a whale watch this deployment holds can fire at all.
-   *
-   * Separate from `evaluationStatus()` on purpose: a live price print is not a
-   * flow. Dark whale wiring refuses `alerts.whale_mark_dark` even when the
-   * price mark is live.
-   */
   whaleEvaluationStatus(): AlertEvaluationStatus {
     if (this.whaleMarks.kind !== 'live') {
       return {

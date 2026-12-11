@@ -43,7 +43,6 @@ struct PendingBracket {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TriggerState {
     pending: Vec<(String, PendingBracket)>,
-    /// A take-profit still resting after its exits were armed, with the stop it must pull: `(tp_id, sl_id)`.
     live_exits: Vec<(String, String)>,
     trail_rows: Vec<String>,
 }
@@ -151,7 +150,6 @@ fn positive(v: &Opt<Amount>) -> Option<Amount> {
     v.get().filter(|a| *a > Amount::ZERO)
 }
 
-/// `namedId`: a trimmed, non-empty id, else none.
 fn named(v: &Opt<String>) -> Option<String> {
     v.value()
         .map(|s| s.trim().to_owned())
@@ -484,8 +482,6 @@ impl OrderBook {
         self.pull_live_stop(result, &armed_before)
     }
 
-    /// `restExits`: rest the take-profit, then the stop-loss for the size still open. A refused stop pulls the
-    /// take-profit back and keeps the fills it already made.
     fn rest_exits(&mut self, rec: &PendingBracket, now: Option<i64>) -> SubmitResult {
         let side = opposite(rec.side);
         let mut tp_order = EngineOrder::new(
@@ -502,7 +498,6 @@ impl OrderBook {
         if !tp.accepted {
             return tp;
         }
-        // A partial take-profit has already sold: the stop covers only what is still open.
         let sold: Amount = all_fills(&tp)
             .iter()
             .filter(|f| touches(f, &rec.tp_id))
@@ -655,8 +650,6 @@ impl OrderBook {
         combined
     }
 
-    /// `pullLiveStop`: a take-profit armed before this submit that traded in it pulls its stop, which the book's own
-    /// sibling rule no longer finds once the take-profit has left.
     fn pull_live_stop(
         &mut self,
         mut result: SubmitResult,
@@ -698,8 +691,6 @@ impl OrderBook {
         result
     }
 
-    /// `installOcoLink`'s submit: a linked cancel first, then an OCO's two legs, rehearsed on a copy so a refused
-    /// take-profit never leaves the stop's fills on the live book.
     fn submit_oco_link(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         if wants_oco_cancel(order) {
             return self.oco_cancel(order);

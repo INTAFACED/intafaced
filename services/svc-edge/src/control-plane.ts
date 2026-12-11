@@ -104,12 +104,6 @@ export function registerKillSwitchGuard(app: FastifyInstance, killSwitches: Kill
     }
 
     req.log.warn({ module: decision.module, path: pathname }, 'edge: refused — module killed by operator');
-    // 503 with `retry-after`, not 403: this is a temporary operational state, and
-    // a client that reads 403 as "you may never do this" will stop retrying once
-    // the incident is over.
-    //
-    // Wave 13: halt codes residual — operatorReason + haltCode so a client never
-    // confuses "module killed" with undecidable/network refuse.
     const operatorReason = decision.module != null ? (killSwitches.reasonFor(decision.module) ?? null) : null;
     return reply
       .code(503)
