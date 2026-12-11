@@ -1,21 +1,3 @@
-//! A send out of the partner bank to an outside address (`ramps.partnerSend.quote`, `ramps.partnerSend.start`).
-//!
-//! At launch INTAFACED holds no customer money (`docs/adr/2026-11-10-launch-money-model.md`): a person's bank money is
-//! held by the partner, and a withdrawal of it is one the partner carries out for them. The person names a coin, a
-//! network the asset registry opens for it, an outside address and the amount that arrives; the quote gives the
-//! partner's own fee on top and what leaves their balance, and moves nothing. The start asks again, refuses if the
-//! partner's fee is no longer the one the person read, and hands the partner one send under the request's business key
-//! (`bank.partner-send:<user>:<request>`): the amount out to the address, and the partner's fee, in one step. A retry
-//! under the same request answers the send already made, and one asking other terms under it is a conflict; the ledger
-//! posts nothing.
-//!
-//! Every check comes before the partner is asked: the money must be at the partner, the security lock and the owner's
-//! self-freeze open, the network one the registry lists for the coin, the address an address on it and clear of the
-//! fraud and sanctions lists (a blank sanctions list refuses), the address a ready entry of the person's address book
-//! (saved for the coin on the network, approved, past its cooling-off: the gate svc-pay's withdrawal passes too), and
-//! the amount with its fee within what the partner lets go now (its purchase holds left out). A partner that does not
-//! say its fee is "not known", and nothing is sent.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -34,7 +16,6 @@ use super::book::fraud;
 use super::refs::{is_evm_address_ref, js_trim};
 use super::{Deps, sanctions};
 
-/// What the person asks: the coin, the network, the outside address and the amount that arrives.
 pub struct Ask<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
@@ -43,7 +24,6 @@ pub struct Ask<'a> {
     pub amount: &'a str,
 }
 
-/// The partner's terms for one send, read before anything moves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
     pub asset_id: String,
@@ -51,9 +31,7 @@ pub struct Quote {
     pub network_label: String,
     pub address: String,
     pub amount: Amount,
-    /// The partner's fee on top, or `None` while it does not say it.
     pub fee: Option<Amount>,
-    /// What the partner lets go of the person's balance now.
     pub withdrawable: Amount,
     pub held_at: &'static str,
 }
@@ -89,12 +67,10 @@ fn not_held() -> Refusal {
     )
 }
 
-/// The number of places a decimal text gives after its point.
 fn places(text: &str) -> usize {
     text.split_once('.').map_or(0, |(_, f)| f.len())
 }
 
-/// `quote`: every check, then the partner's fee. Moves nothing.
 pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
     let custody = d.partner.custody(d.store);
     let Some(bank) = custody.bank_for(ask.user_id) else {
@@ -192,8 +168,6 @@ pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
     })
 }
 
-/// The address-book gate every send out to an outside address passes, as svc-pay's withdrawal does: the address saved
-/// for this coin on this network, approved by its emailed link or another device, and past its cooling-off.
 fn address_ready(
     d: &Deps<'_>,
     user_id: &str,
@@ -240,13 +214,10 @@ fn address_ready(
     ))
 }
 
-/// The send's business key: this person's request.
 pub fn send_key(user_id: &str, request_id: &str) -> String {
     format!("bank.partner-send:{user_id}:{request_id}")
 }
 
-/// Whether a retry asks the coin, network, address and amount of the send already made under its request, read as
-/// `quote` reads them.
 fn asks_what_was_made(ask: &Ask<'_>, made: &Move) -> bool {
     let Some(to) = &made.sent_to else {
         return false;
@@ -257,7 +228,6 @@ fn asks_what_was_made(ask: &Ask<'_>, made: &Move) -> bool {
         && parse_amount(js_trim(ask.amount)).ok() == Some(made.amount)
 }
 
-/// `start`: the same checks, the fee the person read, the locks open, then one send at the partner under the request.
 pub fn start(
     d: &Deps<'_>,
     ask: &Ask<'_>,
@@ -269,8 +239,6 @@ pub fn start(
         return Err(not_held());
     };
     let key = send_key(ask.user_id, request_id);
-    // A retry of a send already made answers it, whatever has changed since (the balance it took, the fee now); a
-    // retry asking other terms under its request is a conflict, and moves nothing.
     let made = bank.move_by_key(&key);
     if let Some(m) = &made
         && !asks_what_was_made(ask, m)
@@ -361,7 +329,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// The send's calls; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let path = ctx.call.path;
     if path != "ramps.partnerSend.quote" && path != "ramps.partnerSend.start" {

@@ -60,7 +60,6 @@ const CHECKER: &str = "44444444-4444-4444-8444-444444444444";
 const PAYEE: &str = "55555555-5555-4555-8555-555555555555";
 const FROZEN: &str = "66666666-6666-4666-8666-666666666666";
 
-/// `PEOPLE`: `(userId, handle, email, active)`.
 const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (ADMIN, "Ada_Admin", "ada@example.com", true),
     (SECOND, "Bea_Admin", "bea@example.com", true),
@@ -70,8 +69,6 @@ const PEOPLE: &[(&str, &str, &str, bool)] = &[
     (FROZEN, "Fro_Zen", "fro@example.com", false),
 ];
 
-/// `memoryBusinessDirectory`: the kit's directory, looked up as the TypeScript's double does ("Exact,
-/// case-insensitive"); the kit's own `People` matches a handle or an email case-sensitively.
 struct Folded(People);
 
 fn same_error(e: &DirError) -> DirError {
@@ -119,7 +116,6 @@ impl Freeze for Open {
     }
 }
 
-/// The kit's door (`business_kit::door_over`) with the case-insensitive directory, and the step-up gate on or off.
 fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -179,7 +175,6 @@ fn door_for(b: &Bank, step_up: bool) -> BankDoor {
     .with_transfers(w)
 }
 
-/// A bank and the door the test's callers enter through.
 struct Bk {
     b: Bank,
     door: BankDoor,
@@ -192,14 +187,12 @@ impl Deref for Bk {
     }
 }
 
-/// A bank with no directory people yet.
 fn bare() -> Option<Bk> {
     let b = bank()?;
     let door = door_for(&b, false);
     Some(Bk { b, door })
 }
 
-/// A bank with `memoryBusinessDirectory(PEOPLE)`.
 fn seeded() -> Option<Bk> {
     let t = bare()?;
     seed(&t);
@@ -215,7 +208,6 @@ fn seed(b: &Bank) {
     }
 }
 
-/// `caller(bank, user).<path>(input)`.
 fn c(b: &Bk, user: &str, path: &str, input: &str) -> Answer {
     call_door(&b.door, user, WRITE, path, &j(input))
 }
@@ -233,7 +225,6 @@ fn create(b: &Bk) -> String {
     s(&a.ok(), "id")
 }
 
-/// `openTeam()`: the account's id.
 fn open_team(b: &Bk) -> String {
     let id = create(b);
     for (user, role) in [(SECOND, "admin"), (MAKER, "maker"), (CHECKER, "checker")] {
@@ -624,7 +615,6 @@ fn stops_recipient_lookup_after_the_caller_budget() {
             &format!(r#"{{"accountId":"{account}","assetId":"USDT","handle":"{handle}"}}"#),
         )
     };
-    // The budget is the default 30 (see the module's note), where the TypeScript mounts 2.
     for _ in 0..30 {
         ask("nobody_here").ok();
     }
@@ -690,7 +680,6 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
         &waiting[0],
         r#"{"makerHandle":"Max_Maker","receiverOwnerHandle":"Pat_Payee","status":"pending"}"#,
     );
-    // The room tells your own waiting payment from a teammate's by these ids (#9792).
     assert_eq!(field(&waiting[0], "makerUserId"), &Json::str(MAKER));
     assert_eq!(field(&waiting[0], "checkerUserId"), &Json::Null);
 
@@ -976,8 +965,6 @@ fn lets_an_administrator_withdraw_a_pending_threshold_so_another_proposal_can_st
     assert_eq!(ids, vec![next_id]);
 }
 
-/// #10267: a history page's cursor holds its last approval's time to the millisecond, so an older approval in that
-/// same millisecond is the next page's first row, never skipped.
 #[test]
 fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
     let Some(b) = seeded() else { return };
@@ -1000,7 +987,6 @@ fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
         .unwrap();
     let all: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
     assert_eq!(all.len(), 2);
-    // The lower id gets the later time, so the full-precision order and the id order disagree.
     for (id, stamp) in [
         (&all[0], "2026-11-20T12:00:00.123900Z"),
         (&all[1], "2026-11-20T12:00:00.123100Z"),

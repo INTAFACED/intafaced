@@ -1,6 +1,3 @@
-//! svc-bank's environment against the TypeScript's own answers (`tests/fixtures/env-parity.golden.json`, recorded
-//! by `scripts/record-door.mjs` running `services/svc-bank/src/env.ts` once per case in a fresh process): the same
-//! loaded values, key for key and in the same order, or the same refusal, word for word.
 #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
 
 use std::collections::BTreeMap;
@@ -48,8 +45,6 @@ fn every_environment_loads_or_refuses_as_the_typescript_does() {
     );
 }
 
-/// `/ready` (`src/ready.rs`) for every environment that loads, against the body `index.ts` builds from it (recorded
-/// beside each case by `scripts/env-probe.mjs`).
 #[test]
 fn every_loaded_environment_reports_the_ready_body_the_typescript_does() {
     let golden = json::parse(include_str!("fixtures/env-parity.golden.json")).unwrap();
