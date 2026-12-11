@@ -378,7 +378,7 @@ test(`${J} #6 exports the list as a CSV file, and an import adds only the listed
     await expect(row(page, symbol).locator('td[data-column="last"]')).toHaveAttribute('data-state', 'live');
   }
   // The file's prices are the page's last ticker read, and this step reads Edge after it. With the TEST maker walking and
-  // crossing, the two drifted 0.59% apart on ETH/USDT in main's run 48739550381 (#15007). So the maker holds every listed
+  // crossing, the two drifted 0.59% apart on ETH/USDT in main's run 48739550381. So the maker holds every listed
   // market's quotes as they rest, with no crossing, for this step (as #5 does), and the file must then carry the very last
   // price Edge serves: an export taken before the page's first read after the hold may still carry an older one, so the
   // person exports again until it does.
