@@ -276,21 +276,19 @@ export function stillCatching(
   return cut
     .filter((path) => caught[path] && Date.parse(String(caught[path]).split(' ')[0]) >= since)
     .filter((path) => {
-      if (money(path)) return true;
       const t = texts(path);
       if (JOURNEY_FILE.test(path)) return true;
-      if (!cases[path] && proven.has(catchBug(caught[path]))) return false;
-      const keep = cases[path]?.filter((n) => !bugsOf(n).some((b) => proven.has(b)));
+      const swap = !money(path);
+      if (swap && !cases[path] && proven.has(catchBug(caught[path]))) return false;
+      const keep = swap ? cases[path]?.filter((n) => !bugsOf(n).some((b) => proven.has(b))) : cases[path];
       if (cases[path]?.length && !keep.length) return false;
       return !casesKept(keep, t.head, t.base, path);
     })
     .map((path) => ({
       path,
-      why: money(path)
-        ? `row d76, the 90-day rule: a money protection that caught a bug (${caught[path]}) stays whole`
-        : cases[path]
-          ? `row d76, the 90-day rule: it caught a bug (${caught[path]}) in cases ${cases[path].map((c) => `"${c}"`).join(', ')}, and not all of them are still there exactly as on main`
-          : `row d76, the 90-day rule: it caught a bug (${caught[path]}), so it stays`,
+      why: cases[path]
+        ? `row d76, the 90-day rule: it caught a bug (${caught[path]}) in cases ${cases[path].map((c) => `"${c}"`).join(', ')}, and not all of them are still there exactly as on main`
+        : `row d76, the 90-day rule: it caught a bug (${caught[path]}), so it stays`,
     }));
 }
 
