@@ -130,7 +130,6 @@ async function readReference(response: Response): Promise<string | null> {
       if (typeof id === 'string') return id;
       if (typeof id === 'number') return String(id);
     }
-  } catch {
-  }
+  } catch {}
   return null;
 }

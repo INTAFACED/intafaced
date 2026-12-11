@@ -38,8 +38,7 @@ export function createOutreachNotificationClient(options: {
     const url = new URL(options.notifyUrl ?? '');
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
-  } catch {
-  }
+  } catch {}
   const sign = serviceCallSigner({ service: 'svc-ops', audience: 'svc-notify', legacySecret: options.secret ?? '', s2s: options.s2s });
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';
   const configured = base !== null && credentialed;

@@ -108,13 +108,7 @@ export interface ServiceVerifyOptions {
   now?: Date | undefined;
 }
 
-export type ServiceRejectReason =
-  | 'missing'
-  | 'bad-signature'
-  | 'stale'
-  | 'body-mismatch'
-  | 'missing-body-digest'
-  | 'body-unavailable';
+export type ServiceRejectReason = 'missing' | 'bad-signature' | 'stale' | 'body-mismatch' | 'missing-body-digest' | 'body-unavailable';
 
 export interface ServiceVerifyResult {
   service: string | null;

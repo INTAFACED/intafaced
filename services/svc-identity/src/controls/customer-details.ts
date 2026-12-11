@@ -91,8 +91,7 @@ export class CustomerDetailsDesk {
   }
 
   private requireKey(): void {
-    if (!this.key)
-      throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
+    if (!this.key) throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
   }
 
   private async read(tx: Queryable, userId: string): Promise<{ version: string; details: CustomerDetails }> {

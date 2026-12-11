@@ -59,8 +59,7 @@ export default class TestResultsReporter {
     let name = rel(root);
     try {
       name = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name ?? name;
-    } catch {
-    }
+    } catch {}
     const report = reportOf({ dir: rel(root), name, testModules, unhandledErrors, reason });
     mkdirSync(out, { recursive: true });
     const file = `${name.replace(/[^\w.-]+/g, '_')}.${process.pid}.${Date.now()}.json`;

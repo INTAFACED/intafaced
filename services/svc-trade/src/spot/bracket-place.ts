@@ -435,11 +435,9 @@ async function placeExitsAfterFills(service: TradeService, orderIds: readonly st
     for (const row of rows) {
       try {
         await settleIntent(service, row, 'fill');
-      } catch {
-      }
+      } catch {}
     }
-  } catch {
-  }
+  } catch {}
 }
 
 export function withBracketPlace(Base: typeof TradeService): typeof TradeService {

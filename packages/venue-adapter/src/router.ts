@@ -29,15 +29,7 @@ export interface RoutePlan {
 
 export interface RejectedVenue {
   readonly venueId: string;
-  readonly reason:
-    | 'unhealthy'
-    | 'stale'
-    | 'no_quote'
-    | 'slippage'
-    | 'venue_cap'
-    | 'filled'
-    | 'incomplete_cost'
-    | 'zero_weight';
+  readonly reason: 'unhealthy' | 'stale' | 'no_quote' | 'slippage' | 'venue_cap' | 'filled' | 'incomplete_cost' | 'zero_weight';
   readonly detail?: string;
 }
 

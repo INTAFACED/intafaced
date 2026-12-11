@@ -1178,8 +1178,7 @@ describe('svc-p2p payment instruments', () => {
         try {
           responses.push(await (fn as (i: unknown) => Promise<unknown>)(inputs[path]));
           succeeded.push(path);
-        } catch {
-        }
+        } catch {}
       }
 
       expect(succeeded.length).toBeGreaterThan(3);

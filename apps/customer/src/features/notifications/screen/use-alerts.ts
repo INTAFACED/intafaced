@@ -48,9 +48,7 @@ export interface AlertMarket {
   tickSize: string | null;
 }
 export type MarketsState =
-  | { status: 'loading' }
-  | { status: 'failed' }
-  | { status: 'ready'; markets: AlertMarket[]; tradable: AlertMarket[] };
+  { status: 'loading' } | { status: 'failed' } | { status: 'ready'; markets: AlertMarket[]; tradable: AlertMarket[] };
 
 type ListedMarket = z.infer<typeof marketRow>;
 

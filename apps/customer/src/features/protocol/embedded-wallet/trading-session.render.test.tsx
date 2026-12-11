@@ -417,8 +417,7 @@ function keysFor(address: string, text: string): string[] {
       const candidate = `0x${run.slice(i, i + 64)}` as const;
       try {
         if (privateKeyToAccount(candidate).address.toLowerCase() === address) found.push(candidate);
-      } catch {
-      }
+      } catch {}
     }
   }
   return found;
