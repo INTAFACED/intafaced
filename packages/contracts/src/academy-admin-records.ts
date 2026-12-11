@@ -33,6 +33,7 @@ import {
   academyTopicSchema,
   academyWithdrawAssignmentInputSchema,
   academyWithdrawLessonInputSchema,
+  academySetLessonAddressInputSchema,
   academySaveAssignmentInputSchema,
   academySaveReviewStepsInputSchema,
   academyGradeSubmissionInputSchema,
@@ -590,6 +591,34 @@ export const ACADEMY_ADMIN_WITHDRAW_LESSON = defineProcedure({
   output: academyLessonSchema,
   samples: [
     { verdict: 'accept', input: { itemId: '33333333-3333-4333-8333-333333333333', courseRevision: 1, reason: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** AC-articles-02: give a lesson its reader address (and with it a visitor's read), or take it away. */
+export const ACADEMY_ADMIN_SET_LESSON_ADDRESS = defineProcedure({
+  ...base,
+  name: 'academy.admin.setLessonAddress',
+  kind: 'mutation',
+  path: 'admin.setLessonAddress',
+  access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
+  refusals: {
+    'academy.course_not_editable': 'CONFLICT',
+    'academy.course_revision_stale': 'CONFLICT',
+    'academy.course_slug_taken': 'CONFLICT',
+    'academy.item_has_no_lesson': 'BAD_REQUEST',
+    'academy.outline_item_unknown': 'CONFLICT',
+    'academy.permission_denied': 'FORBIDDEN',
+    'academy.role_not_found': 'NOT_FOUND',
+    'academy.slug_reserved': 'BAD_REQUEST',
+  },
+  input: academySetLessonAddressInputSchema,
+  output: academyLessonSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: { itemId: '33333333-3333-4333-8333-333333333333', courseRevision: 1, address: 'position-size', reason: 'placeholder' },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

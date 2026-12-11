@@ -1327,9 +1327,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -6819,9 +6822,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -7592,9 +7598,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -10267,9 +10276,12 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "address": {
+                        "type": ["string", "null"]
                       }
                     },
-                    "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+                    "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
                     "additionalProperties": false
                   },
                   "revisions": {
@@ -10707,9 +10719,12 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "address": {
+                        "type": ["string", "null"]
                       }
                     },
-                    "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+                    "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
                     "additionalProperties": false
                   },
                   "revisions": {
@@ -12379,9 +12394,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -14585,9 +14603,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -16347,9 +16368,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -19488,9 +19512,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -22878,6 +22905,484 @@
         }
       ]
     },
+    "academy.admin.setLessonAddress": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.setLessonAddress",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.course_not_editable": "CONFLICT",
+        "academy.course_revision_stale": "CONFLICT",
+        "academy.course_slug_taken": "CONFLICT",
+        "academy.item_has_no_lesson": "BAD_REQUEST",
+        "academy.outline_item_unknown": "CONFLICT",
+        "academy.permission_denied": "FORBIDDEN",
+        "academy.role_not_found": "NOT_FOUND",
+        "academy.slug_reserved": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "courseRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["itemId", "courseRevision", "address", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "courseTitle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "courseState": {
+            "type": "string",
+            "enum": ["draft", "published", "concluded", "archived", "deleted"]
+          },
+          "courseRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "item": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["lesson", "video", "file", "quiz", "assignment", "discussion", "link", "subheader"]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "indent": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              },
+              "url": {
+                "type": ["string", "null"]
+              },
+              "lessonRevision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "liveRevision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "address": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
+            "additionalProperties": false
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "source": {
+                  "type": "string",
+                  "enum": ["saved", "reverted", "duplicated", "imported", "assisted"]
+                },
+                "fromRevision": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "fromItemId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "blocks": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "text"
+                          },
+                          "markdown": {
+                            "type": "string",
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
+                          }
+                        },
+                        "required": ["type", "markdown"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "image"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "starts_with",
+                            "pattern": "^https:\\/\\/.*"
+                          },
+                          "alt": {
+                            "type": "string",
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                          }
+                        },
+                        "required": ["type", "url", "alt"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "audio"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "starts_with",
+                            "pattern": "^https:\\/\\/.*"
+                          },
+                          "title": {
+                            "type": "string",
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                          }
+                        },
+                        "required": ["type", "url", "title"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "pdf"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "starts_with",
+                            "pattern": "^https:\\/\\/.*"
+                          },
+                          "title": {
+                            "type": "string",
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                          }
+                        },
+                        "required": ["type", "url", "title"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "code"
+                          },
+                          "language": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9+#-]{1,20}$"
+                          },
+                          "source": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 20000
+                          }
+                        },
+                        "required": ["type", "language", "source"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "actor": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": ["revision", "source", "fromRevision", "fromItemId", "blocks", "actor", "at"],
+              "additionalProperties": false
+            }
+          },
+          "importMaxBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "basedOnRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "template"
+                  },
+                  "blocks": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "text"
+                            },
+                            "markdown": {
+                              "type": "string",
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
+                            }
+                          },
+                          "required": ["type", "markdown"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "image"
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 2048,
+                              "format": "starts_with",
+                              "pattern": "^https:\\/\\/.*"
+                            },
+                            "alt": {
+                              "type": "string",
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                            }
+                          },
+                          "required": ["type", "url", "alt"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "audio"
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 2048,
+                              "format": "starts_with",
+                              "pattern": "^https:\\/\\/.*"
+                            },
+                            "title": {
+                              "type": "string",
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                            }
+                          },
+                          "required": ["type", "url", "title"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "pdf"
+                            },
+                            "url": {
+                              "type": "string",
+                              "maxLength": 2048,
+                              "format": "starts_with",
+                              "pattern": "^https:\\/\\/.*"
+                            },
+                            "title": {
+                              "type": "string",
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                            }
+                          },
+                          "required": ["type", "url", "title"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "code"
+                            },
+                            "language": {
+                              "type": "string",
+                              "pattern": "^[a-z0-9+#-]{1,20}$"
+                            },
+                            "source": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20000
+                            }
+                          },
+                          "required": ["type", "language", "source"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "createdBy": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": ["basedOnRevision", "kind", "blocks", "createdBy", "createdAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "featured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "courseId",
+          "courseTitle",
+          "courseState",
+          "courseRevision",
+          "item",
+          "revisions",
+          "importMaxBytes",
+          "draft",
+          "featured"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "itemId": "33333333-3333-4333-8333-333333333333",
+            "courseRevision": 1,
+            "address": "position-size",
+            "reason": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "academy.admin.setSectionRelease": {
       "service": "svc-academy",
       "module": "academy",
@@ -24209,9 +24714,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "address": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision"],
+            "required": ["id", "kind", "title", "indent", "url", "lessonRevision", "liveRevision", "address"],
             "additionalProperties": false
           },
           "revisions": {
@@ -35428,6 +35936,218 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "academy.publicLesson": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "publicLesson",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "academy.curriculum_not_found": "NOT_FOUND",
+        "academy.slug_reserved": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": ["slug"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "course": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["slug", "title"],
+            "additionalProperties": false
+          },
+          "blocks": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
+                    }
+                  },
+                  "required": ["type", "markdown"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "image"
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "starts_with",
+                      "pattern": "^https:\\/\\/.*"
+                    },
+                    "alt": {
+                      "type": "string",
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                    }
+                  },
+                  "required": ["type", "url", "alt"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "audio"
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "starts_with",
+                      "pattern": "^https:\\/\\/.*"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                    }
+                  },
+                  "required": ["type", "url", "title"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "pdf"
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "format": "starts_with",
+                      "pattern": "^https:\\/\\/.*"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+                    }
+                  },
+                  "required": ["type", "url", "title"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "code"
+                    },
+                    "language": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9+#-]{1,20}$"
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20000
+                    }
+                  },
+                  "required": ["type", "language", "source"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": ["slug", "title"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["slug", "title", "course", "blocks", "publishedAt", "updatedAt", "related"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "slug": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },

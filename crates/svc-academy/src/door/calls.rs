@@ -4,7 +4,7 @@
 use super::{Access, Call, Kind, Slice};
 
 /// The 297 calls.
-pub const CALLS: [Call; 297] = [
+pub const CALLS: [Call; 299] = [
     Call {
         path: "abandonCoursePurchase",
         kind: Kind::Mutation,
@@ -1149,6 +1149,15 @@ pub const CALLS: [Call; 297] = [
         has_input: true,
     },
     Call {
+        path: "admin.setLessonAddress",
+        kind: Kind::Mutation,
+        access: Access::Scope("admin:write"),
+        guarded: true,
+        approval: false,
+        slice: Slice::Authoring,
+        has_input: true,
+    },
+    Call {
         path: "admin.setQuiz",
         kind: Kind::Mutation,
         access: Access::Scope("admin:write"),
@@ -2263,6 +2272,15 @@ pub const CALLS: [Call; 297] = [
         approval: false,
         slice: Slice::Curriculum,
         has_input: false,
+    },
+    Call {
+        path: "publicLesson",
+        kind: Kind::Query,
+        access: Access::Public,
+        guarded: true,
+        approval: false,
+        slice: Slice::Curriculum,
+        has_input: true,
     },
     Call {
         path: "publicVideos",

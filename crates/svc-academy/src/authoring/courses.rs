@@ -1419,6 +1419,7 @@ fn write_outline(
         sql::exec(
             tx,
             &format!(
+                // conflict-keys-ok: course_items_address_uq — this insert and its update never write `address`, so it stays null here and the partial index holds no row of theirs
                 "INSERT INTO academy.course_items (id, course_id, section_id, position, kind, title, indent, url) VALUES {} \
                  ON CONFLICT (id) DO UPDATE SET section_id = EXCLUDED.section_id, position = EXCLUDED.position, kind = EXCLUDED.kind, \
                    title = EXCLUDED.title, indent = EXCLUDED.indent, url = EXCLUDED.url",

@@ -9,13 +9,16 @@
 use crate::authoring_kit;
 
 use authoring_kit::{
-    at, at_path, code, equals, is_null, len, matches, message, n, s, same, store, v,
+    at, at_path, code, data, door, equals, is_null, len, matches, message, n, refused, s, same,
+    store, v, visitor,
 };
 use service_kit::json::Json;
 use svc_academy::authoring::courses::{CourseRecords, Limits};
 use svc_academy::authoring::lessons::Lessons;
 use svc_academy::db::Store;
 use svc_academy::errors::Refusal;
+use svc_academy::ports::Ports;
+use svc_academy::settings::Settings;
 
 const A: &str = "33333333-3333-4333-8333-333333333333";
 const B: &str = "44444444-4444-4444-8444-444444444444";
@@ -1030,4 +1033,169 @@ fn after_a_discard_asking_for_the_template_draft_again_drafts_it_again() {
         &again,
         r#"{"draft":{"basedOnRevision":0,"kind":"template"}}"#,
     );
+}
+
+fn address(
+    l: &Lessons<'_>,
+    item: &str,
+    course_revision: i64,
+    address: Option<&str>,
+    t: i64,
+) -> Result<Json, Refusal> {
+    let address = address.map_or("null".to_owned(), |a| format!("\"{a}\""));
+    l.set_address(
+        &v(&format!(
+            r#"{{"itemId":"{item}","courseRevision":{course_revision},"address":{address},"reason":"TEST open it to visitors"}}"#
+        )),
+        A,
+        t,
+    )
+}
+
+/// `publicLesson` as a visitor asks it, through the door: its data, or the refusal's code.
+fn read_public(gate: &svc_academy::door::AcademyDoor, slug: &str) -> Result<Json, Refusal> {
+    let answer = visitor(
+        gate,
+        "publicLesson",
+        Some(&Json::obj([("slug", Json::str(slug))])),
+    );
+    if answer.0 == 200 {
+        return Ok(data(&answer));
+    }
+    let cause = answer
+        .1
+        .get("error")
+        .and_then(|e| e.get("data"))
+        .and_then(|d| d.get("cause"))
+        .and_then(|c| c.get("code"))
+        .and_then(|c| match c {
+            Json::String(code) => Some(code.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| refused(&answer).1);
+    Err(Refusal::Academy(svc_academy::errors::AcademyError::new(
+        answer.1.compact(),
+        &cause,
+    )))
+}
+
+// Catches: a lesson read without an account before staff gave it an address, while its course is a draft, after it is
+// withdrawn, or under a tab, a shipped lesson or another lesson's address, and a republish moving its first date (J-academy-01
+// #6); no type or schema sees which rows the public read selects or which address a save lets through.
+#[test]
+fn a_visitor_reads_a_lesson_only_at_the_address_staff_gave_it_while_it_is_live_in_a_published_course()
+ {
+    let Some((db, st)) = store() else { return };
+    let gate = door(&db, Settings::empty(), Ports::unwired());
+    let public_lesson = |_st: &Store, slug: &str| read_public(&gate, slug);
+    let d = draft_with_outline(&st);
+    let c = courses();
+    let l = Lessons {
+        pool: &st,
+        courses: &c,
+        import_max_bytes: None,
+    };
+    let id = s(&d.lesson, "id");
+    let unknown = "academy.curriculum_not_found";
+    save(
+        &l,
+        &id,
+        0,
+        &text("1. Size the position\n2. Set the stop"),
+        A,
+        now(),
+    )
+    .unwrap();
+    let course_revision = n(&d.course, "revision");
+    assert_eq!(
+        code(address(&l, &id, course_revision, Some("videos"), now())),
+        "academy.slug_reserved"
+    );
+    let shipped = svc_academy::curriculum::spine::slugs()[0];
+    assert_eq!(
+        code(address(&l, &id, course_revision, Some(shipped), now())),
+        "academy.course_slug_taken"
+    );
+    assert_eq!(
+        code(address(
+            &l,
+            &s(&d.link, "id"),
+            course_revision,
+            Some("reading"),
+            now()
+        )),
+        "academy.item_has_no_lesson"
+    );
+    let named = address(&l, &id, course_revision, Some("position-size"), now()).unwrap();
+    assert_eq!(s(&named, "item.address"), "position-size");
+    same(
+        &address(&l, &id, course_revision, Some("position-size"), later()).unwrap(),
+        &named,
+    );
+    // An address alone opens nothing: the lesson has no live revision, then its course is still a draft.
+    assert_eq!(code(public_lesson(&st, "position-size")), unknown);
+    // A copy of the lesson can't take its address.
+    let copy = duplicate(&l, &id, n(&named, "courseRevision"), now()).unwrap();
+    assert_eq!(
+        code(address(
+            &l,
+            &s(&copy, "item.id"),
+            n(&copy, "courseRevision"),
+            Some("position-size"),
+            now()
+        )),
+        "academy.course_slug_taken"
+    );
+    let live = publish(&l, &id, 1, n(&copy, "courseRevision"), "first cut", now()).unwrap();
+    assert_eq!(code(public_lesson(&st, "position-size")), unknown);
+    let open = c
+        .set_state(
+            &st,
+            &v(&format!(
+                r#"{{"courseId":"{}","to":"published","revision":{},"reason":"TEST open"}}"#,
+                s(&d.course, "id"),
+                n(&live, "courseRevision")
+            )),
+            A,
+            now(),
+        )
+        .unwrap();
+    let read = public_lesson(&st, "position-size").unwrap();
+    matches(
+        &read,
+        &format!(
+            r#"{{"slug":"position-size","title":"Position size","course":{{"slug":"risk-basics","title":"Risk basics"}},"publishedAt":"{NOW}","updatedAt":null,"related":[]}}"#
+        ),
+    );
+    equals(
+        at_path(&read, "blocks"),
+        &text("1. Size the position\n2. Set the stop"),
+    );
+    assert_eq!(code(public_lesson(&st, "risk-basics")), unknown);
+    // A later publish is the lesson's update; the date learners first saw it stays.
+    save(
+        &l,
+        &id,
+        1,
+        &text("1. Size the position\n2. Set the stop\n3. Write it down"),
+        A,
+        later(),
+    )
+    .unwrap();
+    let again = publish(&l, &id, 2, n(&open, "revision"), "second cut", later()).unwrap();
+    matches(
+        &public_lesson(&st, "position-size").unwrap(),
+        &format!(r#"{{"publishedAt":"{NOW}","updatedAt":"{LATER}"}}"#),
+    );
+    // Withdrawn, the lesson is gone from its address.
+    l.withdraw(
+        &v(&format!(
+            r#"{{"itemId":"{id}","courseRevision":{},"reason":"TEST withdraw"}}"#,
+            n(&again, "courseRevision")
+        )),
+        A,
+        later(),
+    )
+    .unwrap();
+    assert_eq!(code(public_lesson(&st, "position-size")), unknown);
 }

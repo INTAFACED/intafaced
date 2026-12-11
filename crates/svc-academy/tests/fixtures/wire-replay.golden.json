@@ -636,6 +636,11 @@
       "caller": "scope"
     },
     {
+      "path": "admin.setLessonAddress",
+      "type": "mutation",
+      "caller": "scope"
+    },
+    {
       "path": "admin.setQuiz",
       "type": "mutation",
       "caller": "scope"
@@ -1252,6 +1257,11 @@
     },
     {
       "path": "publicHub",
+      "type": "query",
+      "caller": "public"
+    },
+    {
+      "path": "publicLesson",
       "type": "query",
       "caller": "public"
     },
@@ -2570,6 +2580,16 @@
       }
     },
     {
+      "path": "admin.setLessonAddress",
+      "kind": "mutation",
+      "valid": {
+        "itemId": "33333333-3333-4333-8333-333333333333",
+        "courseRevision": 1,
+        "address": null,
+        "reason": "placeholder"
+      }
+    },
+    {
       "path": "admin.setQuiz",
       "kind": "mutation",
       "valid": {
@@ -3448,6 +3468,13 @@
     {
       "path": "publicHub",
       "kind": "query"
+    },
+    {
+      "path": "publicLesson",
+      "kind": "query",
+      "valid": {
+        "slug": "placeholder"
+      }
     },
     {
       "path": "publicVideos",
@@ -4967,6 +4994,13 @@
       "store-down extra-key": [0, 6, 6, 24],
       "refuses valid": [0, 6, 6, 102]
     },
+    "admin.setLessonAddress": {
+      "store-down valid": [0, 6, 6, 2],
+      "store-down absent": [0, 6, 6, 3],
+      "store-down wrong-type": [0, 6, 6, 4],
+      "store-down extra-key": [0, 6, 6, 5],
+      "refuses valid": [0, 6, 6, 102]
+    },
     "admin.setQuiz": {
       "store-down valid": [0, 6, 6, 24],
       "store-down absent": [0, 6, 6, 3],
@@ -5833,6 +5867,13 @@
       "store-down absent": [2, 2, 2, 2],
       "store-down wrong-type": [2, 2, 2, 2],
       "store-down extra-key": [2, 2, 2, 2],
+      "refuses valid": [102, 102, 102, 102]
+    },
+    "publicLesson": {
+      "store-down valid": [24, 24, 24, 24],
+      "store-down absent": [3, 3, 3, 3],
+      "store-down wrong-type": [4, 4, 4, 4],
+      "store-down extra-key": [5, 5, 5, 5],
       "refuses valid": [102, 102, 102, 102]
     },
     "publicVideos": {

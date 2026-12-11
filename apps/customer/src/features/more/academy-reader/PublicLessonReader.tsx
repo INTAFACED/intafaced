@@ -22,6 +22,18 @@ function SignIn() {
   );
 }
 
+/** The visitor's way on from a lesson: why to sign in, and the sign-in link back to this address. */
+export function PublicSignIn() {
+  return (
+    <>
+      <p className="lt-hint">
+        <copy.Copy k="publicSignInPrompt" />
+      </p>
+      <SignIn />
+    </>
+  );
+}
+
 export function PublicLesson({ slug }: { slug: string }) {
   const api = useApi();
   const { t, Copy } = copy.useCopy();

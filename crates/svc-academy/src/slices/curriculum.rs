@@ -1,6 +1,7 @@
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 
+use crate::authoring::lessons;
 use crate::curriculum::links::{self, Sort};
 use crate::curriculum::{gates, spine, substance};
 use crate::db::Store;
@@ -108,6 +109,12 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
             let slug = js_trim(text(input, "slug").unwrap_or(""));
             let n = limit()?;
             summaries(&spine::related(slug, n)?)
+        }
+        "publicLesson" => {
+            enter(ctx)?;
+            let slug = js_trim(text(input, "slug").unwrap_or(""));
+            spine::assert_slug_not_reserved(slug)?;
+            lessons::public_lesson(ctx.store, slug)?
         }
         "publicHub" => {
             enter(ctx)?;
