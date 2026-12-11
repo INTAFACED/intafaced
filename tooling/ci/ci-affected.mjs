@@ -384,6 +384,8 @@ export function sealNeeded(flags, results) {
   const always = ['changes', 'gates', 'build'];
   for (const name of always) {
     const r = results[name];
+    // A push to main whose pull request's CI passed this exact tree builds nothing (main-reuse.mjs): skipped, not missing.
+    if (name === 'build' && flags.reused && r === 'skipped') continue;
     if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
   }
   // A skipped test job counts as a failure unless the classifier said there was nothing to test.
@@ -488,6 +490,7 @@ function runSeal() {
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
+    reused: Boolean(process.env.REUSED),
   };
   const results = {
     changes: process.env.CHANGES,
@@ -507,6 +510,11 @@ function runSeal() {
     }
     process.exit(1);
   }
+  for (const [what, run] of [
+    ['the tests', process.env.REUSED],
+    ['the Doctrine gates', process.env.GATES_REUSED],
+  ])
+    if (run) console.log(`${what}: pull request CI run ${run} passed this exact tree (tooling/ci/main-reuse.mjs)`);
   console.log('✓ CI merge seal: required jobs succeeded');
 }
 
