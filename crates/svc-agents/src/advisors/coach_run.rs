@@ -552,6 +552,8 @@ pub struct JournalAsk<'a> {
     pub request_id: &'a str,
     pub question: &'a str,
     pub owner: &'a str,
+    /// The person's signed principal, forwarded to svc-trade so the journal is read as them.
+    pub forwarded: &'a [(String, String)],
 }
 
 pub fn run_coach_journal(
@@ -577,7 +579,7 @@ pub fn run_coach_journal(
             return Err(Ungrounded::Refused(JOURNAL_UNAVAILABLE));
         };
         let journal = reader
-            .after_loss(ask.user_id, &owner)
+            .after_loss(ask.forwarded, &owner)
             .map_err(Ungrounded::Refused)?;
         Ok(Grounds {
             system: journal_system_prompt(&journal),

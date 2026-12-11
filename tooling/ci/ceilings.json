@@ -1,20 +1,20 @@
 {
-  "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job; for Rust p99, svc-dex's whole-mix p99 in microseconds on main's bench, its Rust p99 job; for phone desk cold frame, the desk's usable median in ms opened cold at phone size by main's desk bench, its Phone desk cold job; for CI time, the Doctrine gates step's seconds in this run, its CI time job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
+  "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job; for Rust p99, svc-dex's whole-mix p99 in microseconds on main's bench, its Rust p99 job; for phone desk cold frame, the desk's usable median in ms opened cold at phone size by main's desk bench, its Phone desk cold job; for CI time, the Doctrine gates step's seconds in this run, its CI time job; for F2 survivors, the planted faults a changed step test no longer catches, replayed by its F2 survivors job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
   "numbers": {
     "comment lines": {
-      "max": 24262,
+      "max": 7735,
       "room": 1500
     },
     "suppressions": {
-      "max": 311,
+      "max": 247,
       "room": 5
     },
     "product lines": {
-      "max": 1759902,
+      "max": 1737362,
       "room": 60000
     },
     "test cases": {
-      "max": 28104,
+      "max": 26743,
       "room": 300
     },
     "wire bytes": {
@@ -36,6 +36,10 @@
     "markdown lines": {
       "max": 4044,
       "room": 100
+    },
+    "F2 survivors": {
+      "max": 0,
+      "room": 0
     }
   }
 }

@@ -1,5 +1,6 @@
 {
   "failInAddedFiles": [
+    "garden/no-comment",
     "garden/no-hand-schema",
     "garden/no-screen-literal",
     "garden/no-hand-typed-patch",

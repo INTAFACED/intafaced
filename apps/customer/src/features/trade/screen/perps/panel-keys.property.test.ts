@@ -4,13 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 type PanelKey = (e: KeyboardEvent, room: HTMLElement | null) => void;
 
-/** The desk's widget keys, wherever the desk keeps them (the desk moved from screens/trade to features/trade/screen). */
 const modules = import.meta.glob(['./frame/frame-keys.ts', '../../../../screens/trade/perps/PerpsFrame.tsx'], { eager: true });
 const panelKey = Object.values(modules)
   .map((m) => (m as { panelKey?: PanelKey }).panelKey)
   .find((f): f is PanelKey => typeof f === 'function')!;
 
-/** What a panel may hold first: a text field, a menu key, a plain key or a link; or nothing to press at all. */
 type Control = 'field' | 'menu' | 'button' | 'link';
 type Panel = { labelled: boolean; controls: Control[] };
 const CONTROL: Record<Control, string> = {
@@ -64,7 +62,6 @@ describe('Shift with an arrow moves between the desk panels', () => {
               const landed = document.activeElement as HTMLElement;
               expect(e.defaultPrevented).toBe(true);
               expect(slot.contains(landed), `press ${key} should land in panel ${at}`).toBe(true);
-              // The panel itself (its labelled section, or its place): never a field, menu key or other control inside it.
               expect(landed === slot || landed.matches('section[aria-label]'), `landed on <${landed.tagName.toLowerCase()}>`).toBe(true);
             }
             expect(clicks).toBe(0);

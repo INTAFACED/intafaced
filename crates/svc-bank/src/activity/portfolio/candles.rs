@@ -135,9 +135,8 @@ impl HttpCloses {
             rows.iter()
                 .filter_map(|row| match row {
                     Json::Array(cells) => match (cells.first(), cells.get(4)) {
-                        #[allow(clippy::cast_possible_truncation, reason = "a candle's epoch ms")]
                         (Some(Json::Number(at)), Some(Json::String(close))) => {
-                            Some((*at as i64, close.clone()))
+                            service_kit::json::whole(*at).map(|at| (at, close.clone()))
                         }
                         _ => None,
                     },

@@ -595,3 +595,27 @@ test('a case under a journey-step describe stays, whatever its own title', () =>
   const r = cutCases('a.test.ts', src, ['caught']);
   assert.equal(r.src, "describe('panel (J-charts-desk-19 #1)', () => {\n  it('reads nothing until asked', f);\n});\nit('caught', f);\n");
 });
+
+// Catches: a case whose name cites an issue cut because test-catches.json does not list it; the list is a lower bound,
+// and a case citing a bug fixed inside the window is its regression test (CI review of intafaced#15157: #14005, #10582).
+test('a case whose vitest name cites an issue number stays; a step number does not count', () => {
+  const src =
+    "describe('settlement (#12394)', () => {\n  it('pays once', f);\n});\nit('still counted (#14005)', f);\nit('#3 a step', f);\nit('caught', f);\nit('other', f);\n";
+  const r = cutCases('a.test.ts', src, ['caught']);
+  assert.equal(
+    r.src,
+    "describe('settlement (#12394)', () => {\n  it('pays once', f);\n});\nit('still counted (#14005)', f);\nit('caught', f);\n",
+  );
+});
+
+// Catches: a journey case cut because its id and step are written apart (a describe `J-wallet-13 …` over a case `#1 …`),
+// as `step 8`, or as the journey alone; the CI review of intafaced#15157 found 182 such cases in 27 files.
+test('a case whose vitest name names a journey, in any form, stays', () => {
+  const src =
+    "describe('J-wallet-13 the freeze', () => {\n  it('#1 revokes every key', f);\n});\ndescribe('preview (J-cex-spot-02 step 8)', () => {\n  it('refuses a halted market', f);\n});\ndescribe('sim: J-agents-21 sub-accounts', () => {\n  it('moves once', f);\n});\nit('caught', f);\nit('other', f);\nit('RC-p2p-02 escrow', f);\n";
+  const r = cutCases('a.test.ts', src, ['caught']);
+  assert.equal(
+    r.src,
+    "describe('J-wallet-13 the freeze', () => {\n  it('#1 revokes every key', f);\n});\ndescribe('preview (J-cex-spot-02 step 8)', () => {\n  it('refuses a halted market', f);\n});\ndescribe('sim: J-agents-21 sub-accounts', () => {\n  it('moves once', f);\n});\nit('caught', f);\n",
+  );
+});

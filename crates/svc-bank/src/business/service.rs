@@ -2261,13 +2261,12 @@ pub fn run_payroll(d: &Deps<'_>, ask: &Payroll<'_>) -> Result<PayrollRun, Refusa
 }
 
 pub fn operator_limit(limit: Option<f64>) -> Result<i64, Refusal> {
-    match limit {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 200"
-        )]
-        Some(l) if l.fract() == 0.0 && (1.0..=200.0).contains(&l) => Ok(l as i64),
-        _ => Err(refuse(
+    match limit
+        .and_then(service_kit::json::whole)
+        .filter(|l| (1..=200).contains(l))
+    {
+        Some(l) => Ok(l),
+        None => Err(refuse(
             "bank.ops_business_approvals_limit_unset",
             "The operator approval queue needs a limit from 1 to 200 (bank.ops_business_approvals_limit_unset)",
         )),

@@ -1,7 +1,7 @@
 import { hostname } from 'node:os';
 import type { Sql } from 'postgres';
 
-export const HEARTBEAT_FRESH_INTERVALS = 3;
+const HEARTBEAT_FRESH_INTERVALS = 3;
 
 const SCHEDULER_REASONS = ['jobs_disabled', 'heartbeat_unknown', 'heartbeat_stale', 'jobs_interval_unset'] as const;
 

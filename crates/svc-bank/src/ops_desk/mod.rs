@@ -34,11 +34,7 @@ fn bool_of(v: &Value, key: &str) -> bool {
 }
 
 fn int_of(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number; out of range saturates and is refused"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 fn amount(s: &str) -> Result<Amount, Refusal> {
