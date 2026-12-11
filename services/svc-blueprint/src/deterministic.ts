@@ -1,19 +1,5 @@
 import { createHash } from 'node:crypto';
 
-/**
- * Deterministic primitives.
- *
- * Everything in this service that could plausibly have reached for randomness
- * or a clock reaches for these instead. The requirement is blunt: **a user who
- * re-runs matching must land in the same crew**, and a crew formed twice for
- * the same person must be the same crew, not two crews with one member each.
- *
- * `Math.random()` and `Date.now()` appear nowhere in the matching or engine-mock
- * paths. Timestamps are recorded (a `match_run` happened at a time) but never
- * feed a placement decision.
- */
-
-/** SHA-256 over a length-prefixed join, so ('a','bc') and ('ab','c') differ. */
 export function digest(...parts: readonly string[]): Buffer {
   const hash = createHash('sha256');
   for (const part of parts) {
@@ -25,49 +11,18 @@ export function digest(...parts: readonly string[]): Buffer {
   return hash.digest();
 }
 
-/**
- * Read a 32-bit window of a digest as an unsigned integer.
- *
- * `slot` indexes windows, not bytes, and wraps — a caller asking for more
- * windows than the digest holds gets a defined answer rather than an exception
- * at some future point when someone adds a sixth axis.
- */
 export function windowAt(seed: Buffer, slot: number): number {
   const windows = Math.floor(seed.length / 4);
   const offset = (((slot % windows) + windows) % windows) * 4;
   return seed.readUInt32BE(offset);
 }
 
-/**
- * Pick one item from a list, deterministically, using window `slot`.
- *
- * Modulo introduces a bias toward earlier items when the list length does not
- * divide 2^32. For a four-element list it divides exactly, and the lists here
- * are small and fixed; the bias is bounded at well under a part in a billion
- * and, more to the point, it is *the same bias every time*, which is the
- * property this function is actually for.
- */
 export function pick<T>(items: readonly T[], seed: Buffer, slot: number): T {
   if (items.length === 0) throw new Error('pick() needs a non-empty list');
   const chosen = items[windowAt(seed, slot) % items.length];
-  // `noUncheckedIndexedAccess` cannot see that the modulo bounds the index.
   return chosen as T;
 }
 
-/**
- * A UUID derived from a namespace and a name, in the shape of a v4.
- *
- * Used for crew ids so that forming a crew is idempotent: two concurrent
- * onboarding runs that both decide "no open crew, make one" compute the SAME
- * id, collide on the primary key, and one of them joins the other's crew. With
- * `gen_random_uuid()` they would each get their own crew of one, and the pair
- * who should have been crewmates would never meet.
- *
- * Not a real RFC 4122 v5 (that is SHA-1 and a fixed namespace layout); it is a
- * SHA-256 truncation with the version and variant bits set so it is a valid,
- * storable uuid. We never claim v5 semantics — nothing outside this service
- * re-derives these ids.
- */
 export function deterministicUuid(namespace: string, name: string): string {
   const bytes = Buffer.from(digest(namespace, name).subarray(0, 16));
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;

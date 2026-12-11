@@ -1,96 +1,32 @@
 import { createHash } from 'node:crypto';
 
-/**
- * DERIVED IDENTIFIERS.
- *
- * §5 money paths: "Idempotency keys are business keys … never
- * `crypto.randomUUID()`. A retry must find the original."
- *
- * Every ledger post this service makes is keyed on an id derived here, so a
- * retry — from a bot, from a JetStream redelivery, or from an operator
- * replaying a day — computes the same key and the ledger returns the original
- * transaction instead of moving the money a second time.
- *
- * The output is a syntactically valid UUID because the columns that hold these
- * are `uuid`, and a `uuid` column is what stops a string id from silently
- * becoming a second, subtly different id somewhere downstream.
- *
- * Version nibble 8 = RFC 9562 custom. It is deliberately not 4: these are not
- * random, and a reader who checks the version should be told so.
- */
 function derive(namespace: string, name: string): string {
   const digest = createHash('sha256').update(namespace).update('\0').update(name).digest();
 
   const bytes = Uint8Array.prototype.slice.call(digest, 0, 16);
-  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x80; // version 8
-  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80; // RFC 4122 variant
+  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x80;
+  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
 
   const hex = Buffer.from(bytes).toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-/**
- * The order id for a caller-supplied `clientOrderId`.
- *
- * Scoped to (user, market) because a client id is only unique within one
- * caller's namespace — two users may both call their order "1", and they are
- * not the same order.
- */
 export function orderIdFor(userId: string, marketId: string, clientOrderId: string): string {
   return derive('intafaced.trade.order', `${userId}:${marketId}:${clientOrderId}`);
 }
 
-/**
- * The id of a match, as the LEDGER sees it — one per match, not one per side.
- *
- * `(market, engine sequence)` is the engine's own business key for a fill
- * (svc-matching keys `intafaced.matching.order.filled` on exactly this), so
- * settling the same fill twice is impossible whether the second attempt arrives
- * from a retried submission or a redelivered event.
- */
 export function fillIdFor(marketId: string, sequence: number): string {
   return derive('intafaced.trade.fill', `${marketId}:${sequence}`);
 }
 
-/**
- * The id of one LEG of a match — the maker's row or the taker's row.
- *
- * Distinct from `fillIdFor` on purpose: the ledger settles a match once, while
- * the fills table records it twice, and giving the two the same id would make
- * "how many fills settled" and "how many rows exist" look like a discrepancy
- * when they are simply different questions.
- */
 export function fillLegIdFor(marketId: string, sequence: number, role: 'maker' | 'taker'): string {
   return derive('intafaced.trade.fill.leg', `${marketId}:${sequence}:${role}`);
 }
 
-/**
- * Deterministic order id for an MM seed intent (trade.mm-bot).
- *
- * Must be a UUID: trade.fills.order_id / hold keys travel through uuid columns
- * and matching accepts string ids. Scoped to (run, market, side, level) so a
- * reseed with the same run id reuses holds.
- */
 export function mmSeedOrderIdFor(runId: string, marketId: string, side: 'buy' | 'sell', level: number): string {
   return derive('intafaced.trade.mm-seed', `${runId}:${marketId}:${side}:L${level}`);
 }
 
-/**
- * The three ledger ids one OTC settle needs, all derived from the quote.
- *
- * The quote id is the business key. Minting these with `randomUUID()` defeats
- * recipe idempotency exactly when it is needed — a settle that throws after the
- * taker hold has posted leaves the bound fill in place, and a retry that
- * generates fresh ids posts a SECOND hold against the same quote with no path
- * that ever releases the first.
- *
- * SCOPE, honestly: this makes a retry safe WITHIN one process lifetime. The
- * quote and the bound fill live in in-process `Map`s — `otc_quotes` is deferred
- * (`drizzle/0000_trade_init.sql`) — so a genuine crash erases the only record
- * of what needed settling, and no operator replay can reconstruct it. Stable
- * keys are necessary here, not sufficient; the durable quote table is what
- * would make them sufficient.
- */
 export function otcSettleIdsFor(quoteId: string): {
   takerOrderId: string;
   makerOrderId: string;
@@ -103,14 +39,6 @@ export function otcSettleIdsFor(quoteId: string): {
   };
 }
 
-/**
- * Synthetic user uuid for house market-maker fill rows (not a real identity user).
- * Matching STP still uses account id `house:market-maker`.
- */
 export const HOUSE_MM_USER_UUID = 'a0000000-0000-4000-8000-000000000001';
 
-/**
- * Synthetic user uuid for the token buyback's own orders and fill rows (not a real identity user).
- * Its money is the rewards engine's (`buyback-order.ts`). Matching STP uses account id `house:buyback`.
- */
 export const HOUSE_BUYBACK_USER_UUID = 'a0000000-0000-4000-8000-000000000002';

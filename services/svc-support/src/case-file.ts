@@ -10,27 +10,6 @@ import type {
   SupportKbArticle,
 } from '@intafaced/contracts';
 
-/**
- * THE CASE FILE — assembled here, purely, so the rule that makes it worth
- * having is testable without a database.
- *
- * The rule: an escalation must be able to say what it read. Not "an operator
- * looked at some things" — the specific article, the specific account state,
- * the specific comment, each with a digest of the content as it stood. A
- * support answer that cannot cite its sources is indistinguishable from one
- * that was made up, and this repo's honesty doctrine exists because the two
- * look identical to the person receiving them.
- *
- * WHY DIGESTS AND NOT COPIES. The obvious design is to snapshot what was read
- * into the case file. It is also how a support system becomes a PII archive: a
- * ticket about a failed withdrawal escalates, the operator had the account
- * panel open, and now `support.case_files` holds a row of identity facts that
- * §10 spent a migration and an encrypted vault keeping in one place. A digest
- * answers "did they read the right thing, and has it changed" — which is what
- * a review of the escalation actually asks — and answers nothing else.
- */
-
-/** sha256 hex of a canonical string form. The proof, not the content. */
 export function digestOf(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
@@ -39,37 +18,14 @@ function cite(kind: SupportCitationKind, ref: string, content: string, readAt: s
   return { kind, ref, digest: digestOf(content), readAt };
 }
 
-/**
- * Cite a KB article by id, digesting its i18n KEYS.
- *
- * Keys and not rendered copy, deliberately: the digest must change when the
- * article a user was pointed at changes, and must NOT change merely because a
- * translator improved the German. Otherwise every locale edit would invalidate
- * every historic citation and the signal would be discarded as noise.
- */
 export function citeKbArticle(article: SupportKbArticle, readAt: string): SupportCitation {
   return cite('kb_article', article.id, `${article.titleKey}\0${article.bodyKey}`, readAt);
 }
 
-/**
- * Cite the account projection.
- *
- * The digest covers status and tier — the two facts the desk acted on — so a
- * reviewer can tell whether the account has been frozen SINCE the escalation.
- * `ref` is the user id, which the ticket already carries; this adds no new
- * identifier to the record.
- */
 export function citeAccountState(state: AccountState, readAt: string): SupportCitation {
   return cite('account_state', state.userId, `${state.status}\0${state.kycTier}`, readAt);
 }
 
-/**
- * Cite a comment on the ticket.
- *
- * The comment BODY is digested and discarded. A user's own words are the single
- * most likely place for an account number or a document detail to appear, so
- * this is the citation that most needed to not be a copy.
- */
 export function citeComment(comment: SupportComment, readAt: string): SupportCitation {
   return cite('ticket_comment', comment.id, comment.body, readAt);
 }
@@ -79,19 +35,6 @@ export type CaseFileRefuseReason = 'ungrounded' | 'empty_summary';
 export type BuildCaseFileResult =
   { readonly status: 'ok'; readonly caseFile: SupportCaseFile } | { readonly status: 'refuse'; readonly reason: CaseFileRefuseReason };
 
-/**
- * Assemble a case file, or refuse.
- *
- * `ungrounded` is the load-bearing refusal: zero citations means the operator
- * escalated without reading anything, and a case file recording that is worse
- * than no case file, because it looks like context while carrying none.
- *
- * Note what is NOT a refusal: a dark grounding plane. `grounding.status:
- * 'unread'` with `reason: 'plane_dark'` is a legitimate case file provided
- * something else was read — the KB article the operator worked from, the
- * comments they replied to. Requiring account state would mean svc-identity
- * being down blocks every escalation on the desk.
- */
 export function buildCaseFile(input: {
   ticketId: string;
   escalatedBy: string;
@@ -119,10 +62,6 @@ export function buildCaseFile(input: {
   };
 }
 
-/**
- * The account grounding for a read that succeeded or a plane that was dark.
- * One construction site so the two variants cannot drift into three.
- */
 export function groundingFor(state: AccountState | null, readAt: string): SupportAccountGrounding {
   return state === null ? { status: 'unread', reason: 'plane_dark' } : { status: 'read', state, readAt };
 }
