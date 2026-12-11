@@ -1099,7 +1099,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
   const set = await testVenue('/test/account-mode', { account: await venueAccount(owner), mode: 'standard' });
   expect(set.status, JSON.stringify(set.body)).toBe(200);
-  expect(set.body.mode).toBe('standard');
+  expect(set.body.value.mode).toBe('standard');
 
   // Moves TEST 20 USDC from perps to spot, then TEST 10 back, each one signed venue transfer on the trading account.
   const wallet = await goWithWallet(page, '/trade/account');
