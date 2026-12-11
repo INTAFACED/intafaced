@@ -1395,6 +1395,7 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     desk.unload();
   });
 
+  // Catches: an access token's expiry is whole seconds, so another tab's word tying it was dropped and the desk signed out.
   it('a token another tab got in the same second as the one the cookie just gave, its expiry equal to the second, is taken, not signed out', async () => {
     const tied = new Date(Math.ceil((Date.now() + 900_000) / 1_000) * 1_000).toISOString();
     const net = fakeFetch((_call, n) => ok(n === 1 ? session('t1') : { userId: USER, accessToken: 't2', expiresAt: tied }));
