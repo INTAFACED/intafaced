@@ -36,24 +36,12 @@ import {
   type WalletSanctionsList,
 } from './connection.js';
 
-/**
- * `venueWallet.*` (J-wallet-09): a signed-in person's own wallet connected to their account. Every procedure needs a
- * person (no service caller) and runs the jurisdiction guard first, so a visitor from a blocked region is refused
- * `denied.region_blocked` with its reason before a message is written. The person comes from the signed principal, never
- * from the input; the wallet's ownership comes from its own signature.
- */
 export interface VenueWalletRouterDeps extends VenueConnectionDeps {
   now?: () => Date;
-  /**
-   * Spends one paid signature for the Connect message the person's wallet is about to sign (embedded-wallet
-   * paid-signatures.ts); a refusal means no message is written. Absent, nothing is counted.
-   */
   spend?: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
-  /** Recorded embedded wallets, so `venueWallet.check` admits a person's own non-disconnected, unsanctioned embedded wallet. */
   embedded?: Pick<EmbeddedWalletStore, 'find'>;
 }
 
-/** How each refusal reaches the wire. Unlisted codes (an invalid challenge, an unlisted origin) are BAD_REQUEST. */
 const HTTP_CODE: Partial<Record<VenueConnectionRefusalCode, TRPCError['code']>> = {
   [WALLET_SESSION_UNSET]: 'PRECONDITION_FAILED',
   [VENUE_CONNECTION_TTL_UNSET]: 'PRECONDITION_FAILED',
@@ -65,7 +53,6 @@ const HTTP_CODE: Partial<Record<VenueConnectionRefusalCode, TRPCError['code']>> 
   [VENUE_CHALLENGE_USED]: 'CONFLICT',
 };
 
-/** The refusal's code leads the message, as the wallet session's do, so the page can read it. */
 function venueWalletTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
   if (err instanceof VenueConnectionRefusedError) {
@@ -122,7 +109,6 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
     disconnect: mountProtocolRecord(PROTOCOL_VENUE_WALLET_DISCONNECT, ({ ctx, input }) =>
       guarded(async () => {
         const address = toChecksum(input.address.toLowerCase() as Address);
-        // Disconnecting a wallet that is not connected answers the same: the end state is the one asked for.
         await deps.store.revoke(ctx.principal.userId, deps.chainId(), address, now());
         return { address, disconnected: true as const };
       }),
@@ -135,7 +121,6 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
   });
 }
 
-/** A connection store that is not wired: nothing is connected, and connecting fails loudly rather than pretending. */
 export const unwiredVenueConnectionStore: VenueConnectionStore = {
   open: async () => {
     throw new Error('venue connection store is not wired');

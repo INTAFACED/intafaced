@@ -1,9 +1,3 @@
-/**
- * OTC RFQ desk errors (trade.otc / D-S-02 Part A).
- *
- * Codes are stable for wire mapping — never invent rates to avoid a refuse.
- */
-
 export type OtcErrorCode =
   | 'trade.otc_desk_law_blank'
   | 'trade.otc_stake_gate'
@@ -39,7 +33,6 @@ export type OtcErrorCode =
   | 'trade.otc_level_insufficient'
   | 'trade.otc_provider_spread_unset'
   | 'trade.rfq_other_quote_accepted'
-  /** NotConnected (allowlisted blocker class): a provider routed to an outside venue the platform has no feed for. */
   | 'feed.market';
 
 export class OtcError extends Error {
@@ -53,7 +46,6 @@ export class OtcError extends Error {
   }
 }
 
-/** Customer text when OTC desk law is unpublished. Spec id stays in the server log. */
 export const OTC_DESK_LAW_RESIDUAL = 'OTC quotes are not available yet: the spread, minimum stake, and counterparty are not set.';
 
 export const RFQ_ALLOCATION_RESIDUAL = 'This request cannot be split across accounts yet: allocation rules are not set.';

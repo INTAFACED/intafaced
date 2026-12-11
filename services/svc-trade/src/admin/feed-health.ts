@@ -1,23 +1,3 @@
-/**
- * Market feed health for the founder console (C-ops-01 (a), C-embed-feed-ops-03 feed journal; J-charts-desk-18 #1 #2).
- *
- *   admin.feedHealth.list     every spot market's candle stream: last tick, age, state (admin:read)
- *   admin.feedHealth.market   one market's row, its candle gaps in a window, and its feed event journal (admin:read)
- *
- * The candle stream is what the chart draws: 1-minute buckets of the public taker tape with seeded fills left out
- * (spot/candles.ts, SD-3). A market's last tick is its newest such fill. Its age is judged against the owner's two ages
- * (C-ops-04; row d115, 17 Nov 2026: delayed and stale are the owner's two ages, the same on every screen): past the
- * stale age (`staleAgeSeconds`) the stream reads `stale`; past the delayed age (`delayedBoundarySeconds`) but not the
- * stale one it reads `delayed`. While the stale age is blank no stream is judged stale: the state is
- * `threshold_not_set`, and the age is still shown. No number here is a default.
- *
- * The journal is written by the feed watcher (`runFeedWatchTick`), never by a person: a `drop` when a stream passes the
- * stale age, a `reconnect` when a tick arrives after a drop. Each row says when, why, and that the actor is the system.
- * It is append-only and read-only on the page. The watcher ticks every FEED_WATCH_INTERVAL_MS; while the stale age is
- * blank it writes nothing, and the page says so.
- *
- * Nothing here moves money or imports a ledger write: these are reads of the trade tape.
- */
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { requireOperator, TradeOpsError } from './common.js';
@@ -26,18 +6,11 @@ import { readChartScalars } from './chart-owner-values.js';
 const FEED_STATES = ['live', 'delayed', 'stale', 'no_ticks', 'threshold_not_set'] as const;
 export type FeedState = (typeof FEED_STATES)[number];
 
-/** The gap window a caller may ask for, in minutes. The page shows its own value in the field; this is a schema bound. */
 export const FEED_GAP_WINDOW_MAX_MINUTES = 1_440;
-/** Most gap runs and journal rows one read returns, newest first. A bound on the answer, not a business value. */
 const FEED_LIST_MAX = 200;
 const MAX_MARKETS = 500;
 const BUCKET_MS = 60_000;
 
-/**
- * How often the watcher looks, in ms. An operational tick, not an owner value: what it judges against is the owner's
- * stale age, and a blank stale age writes nothing. A transition's `at` is the stream's own time, so the tick only bounds
- * how soon a row appears (within this many ms).
- */
 export const FEED_WATCH_INTERVAL_MS = 5_000;
 
 const FEED_SYMBOL_UNKNOWN = 'trade.feed.symbol_unknown' as const;
@@ -45,34 +18,26 @@ const FEED_SYMBOL_UNKNOWN = 'trade.feed.symbol_unknown' as const;
 export interface FeedRow {
   readonly symbol: string;
   readonly test: boolean;
-  /** Newest candle tick (non-seeded taker fill), ISO, or null when the market has none. */
   readonly lastTickAt: string | null;
-  /** Whole seconds from the last tick to `asOf`, or null with no tick. */
   readonly ageSeconds: number | null;
   readonly state: FeedState;
 }
 
 export interface FeedWatcherView {
-  /** How often the watcher looks, in ms. */
   readonly intervalMs: number;
-  /** False while the owner's stale age is blank: the watcher judges nothing and writes no row. */
   readonly writing: boolean;
 }
 
 export interface FeedListView {
   readonly asOf: string;
-  /** The owner's stale age in seconds, or null while it is not set. */
   readonly staleAgeSeconds: number | null;
-  /** The owner's delayed age in seconds, or null while it is not set. */
   readonly delayedAgeSeconds: number | null;
   readonly watcher: FeedWatcherView;
   readonly markets: readonly FeedRow[];
 }
 
 export interface FeedGap {
-  /** Start of the first empty 1-minute bucket, ISO. */
   readonly from: string;
-  /** End of the last empty bucket (exclusive), ISO. */
   readonly to: string;
   readonly minutes: number;
 }
@@ -80,7 +45,6 @@ export interface FeedGap {
 export interface FeedEvent {
   readonly id: string;
   readonly kind: 'drop' | 'reconnect';
-  /** When it happened on the stream: the moment the stale age passed (drop) or the first tick back (reconnect). */
   readonly at: string;
   readonly observedAt: string;
   readonly reason: string;
@@ -90,10 +54,8 @@ export interface FeedEvent {
 export interface FeedMarketView extends FeedListView {
   readonly market: FeedRow;
   readonly gapWindowMinutes: number;
-  /** Empty closed 1-minute buckets since the window start (or the first tick, if later), newest first. */
   readonly gaps: readonly FeedGap[];
   readonly gapsTruncated: boolean;
-  /** Newest first. */
   readonly journal: readonly FeedEvent[];
 }
 
@@ -121,19 +83,16 @@ async function readTicks(sql: Sql, symbol?: string): Promise<TickRow[]> {
      LIMIT ${MAX_MARKETS}`;
 }
 
-/** The owner's two ages in seconds (C-ops-04, row d115); null is not set. */
 export interface FeedAges {
   readonly staleSeconds: number | null;
   readonly delayedSeconds: number | null;
 }
 
-/** The owner's two ages as svc-trade's charts owner values hold them. */
 async function readAges(sql: Sql): Promise<FeedAges> {
   const { values } = await readChartScalars(sql);
   return { staleSeconds: values.staleAgeSeconds, delayedSeconds: values.delayedBoundarySeconds };
 }
 
-/** The state of one stream at `now`, judged against the owner's two ages. Pure. */
 export function feedStateOf(lastTick: Date | null, ages: FeedAges, now: Date): Omit<FeedRow, 'symbol' | 'test'> {
   if (lastTick === null) return { lastTickAt: null, ageSeconds: null, state: 'no_ticks' };
   const ageSeconds = Math.max(0, Math.floor((now.getTime() - lastTick.getTime()) / 1000));
@@ -149,11 +108,6 @@ export function feedStateOf(lastTick: Date | null, ages: FeedAges, now: Date): O
   return { lastTickAt: lastTick.toISOString(), ageSeconds, state };
 }
 
-/**
- * The empty closed 1-minute buckets in [start, now), where start is the window start or the first tick's bucket, whichever
- * is later. `filled` holds the bucket starts (epoch ms) that have a candle. Runs of empty buckets are returned newest first.
- * Pure.
- */
 export function candleGaps(
   filled: ReadonlySet<number>,
   firstTickMs: number | null,
@@ -265,16 +219,9 @@ export interface FeedWatchResult {
   readonly checked: number;
   readonly drops: number;
   readonly reconnects: number;
-  /** True when the owner's stale age is blank: nothing was judged and nothing was written. */
   readonly boundaryUnset: boolean;
 }
 
-/**
- * One pass of the feed watcher. For each spot market with a tick: a stream past the stale age whose last journal row is not
- * a drop gets a `drop` dated when the stale age passed; a stream within the stale age whose last row is a drop gets a
- * `reconnect` dated at its newest tick. Each market is decided under its own advisory lock, so two replicas never write
- * the same transition twice. A blank stale age writes nothing.
- */
 export async function runFeedWatchTick(sql: Sql, now: Date = new Date()): Promise<FeedWatchResult> {
   const ages = await readAges(sql);
   const boundarySeconds = ages.staleSeconds;
@@ -292,7 +239,6 @@ export async function runFeedWatchTick(sql: Sql, now: Date = new Date()): Promis
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.feed_events:${row.symbol}`}, 0))`;
       const [last] = await tx<Array<{ kind: string; at: Date; boundary_seconds: number }>>`
         SELECT kind, at, boundary_seconds FROM trade.feed_events WHERE symbol = ${row.symbol} ORDER BY id DESC LIMIT 1`;
-      // The drop's own last tick: its time less the stale age it was judged by, so a stale age changed since still finds it.
       const droppedTickMs = last?.kind === 'drop' ? last.at.getTime() - last.boundary_seconds * 1000 : null;
       if (state === 'stale' && last?.kind !== 'drop') {
         const at = new Date(lastTick.getTime() + boundarySeconds * 1000);

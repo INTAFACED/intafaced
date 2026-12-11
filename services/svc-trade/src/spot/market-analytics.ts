@@ -1,15 +1,3 @@
-/**
- * Market analytics (SP-markets-data-03 b; J-cex-spot-14 #9): the aggressor differential and window stats for one pair,
- * computed on read from the public trade tape the same `/api/v1/trades/:symbol` publishes. Nothing is stored and no
- * second book is kept: a retry for the same window returns the same figures for the same prints.
- *
- *   GET /api/v1/analytics/:symbol?window=5m|1h|24h
- *
- * The window is named by the caller from a fixed list and echoed back; a blank window refuses
- * (`trade.analytics_window_unset`), an unknown one refuses (`trade.analytics_window_invalid`). The tape's print side is
- * the taker's, so a buy print is buy-initiated. When the window holds more prints than one read returns, the answer
- * says so (`complete: false`, with the earliest print it covers: the newest prints are read first), never extrapolates.
- */
 import type { FastifyInstance } from 'fastify';
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { badRequest, badSymbol } from '../ccxt-errors.js';
@@ -20,8 +8,7 @@ const ANALYTICS_WINDOWS = { '5m': 5 * 60_000, '1h': 60 * 60_000, '24h': 24 * 60 
 export type AnalyticsWindow = keyof typeof ANALYTICS_WINDOWS;
 const TRADE_ANALYTICS_WINDOW_UNSET = 'trade.analytics_window_unset';
 const TRADE_ANALYTICS_WINDOW_INVALID = 'trade.analytics_window_invalid';
-/** The most prints one analytics read takes from the tape. */
-export const ANALYTICS_MAX_PRINTS = 500; // the public tape's own published cap (PUBLIC_TAPE_LIMIT_MAX)
+export const ANALYTICS_MAX_PRINTS = 500;
 
 export interface MarketAnalytics {
   readonly symbol: string;
@@ -32,17 +19,13 @@ export interface MarketAnalytics {
   readonly trades: number;
   readonly buyTrades: number;
   readonly sellTrades: number;
-  /** Base quantity bought by takers (buy-initiated). */
   readonly buyVolume: string;
-  /** Base quantity sold by takers (sell-initiated). */
   readonly sellVolume: string;
-  /** buyVolume minus sellVolume: positive when buyers were the aggressors. */
   readonly aggressorDifferential: string;
   readonly quoteVolume: string;
   readonly high: string | null;
   readonly low: string | null;
   readonly last: string | null;
-  /** False when the window held more prints than one read takes: the figures cover `coveredFrom` to `to` only. */
   readonly complete: boolean;
   readonly coveredFrom: string | null;
 }
@@ -56,7 +39,6 @@ export function parseAnalyticsWindow(raw: unknown): { ok: true; window: Analytic
   return { ok: true, window: text as AnalyticsWindow };
 }
 
-/** The figures for `prints` (newest first or any order) inside [nowMs - window, nowMs]. */
 export function computeAnalytics(
   symbol: string,
   window: AnalyticsWindow,

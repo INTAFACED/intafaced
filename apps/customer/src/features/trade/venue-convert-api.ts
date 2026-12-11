@@ -11,11 +11,6 @@ import type { ApiClient } from '../../shared/api';
 import { preparedAnswerSchema, submitAnswerSchema, type KeptSignature } from './venue-api';
 import type { DeskSigner } from './venue/session-signer';
 
-/**
- * Convert on the person's own venue account (J-cex-spot-11). A quote holds nothing and locks nothing; accepting it
- * prepares its one venue order for the wallet to sign under `convert:<owner>:<quoteId>`, and `submit` sends it once. A
- * conversion's paid and received amounts are read from the venue's own fills.
- */
 export type ConvertPairs = z.infer<typeof venueConvertPairsSchema>;
 export type ConvertPair = ConvertPairs['pairs'][number];
 export type ConvertQuote = z.infer<typeof venueConvertQuoteSchema>;

@@ -1,33 +1,9 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
 
-/**
- * Environment for svc-indexer.
- *
- * Note what this service does NOT need, and must never acquire:
- *
- *   · no signing key of any kind. A read model originates no transaction, so
- *     there is nothing here for a key to authorise (§16.10)
- *   · no ledger connection, and no `LEDGER_URL`. This plane posts nothing —
- *     `custody-scan` asserts it, and `sovereignty.test.ts` asserts it again
- *   · no write credentials against any other service's schema (§2)
- *
- * If a future change adds a private key or a ledger URL to this file, that
- * change is either wrong or belongs in svc-bridge, which is custodial by design
- * (§17.3).
- *
- * `EDGE_PRINCIPAL_SECRET` is here because this service self-mounts `/trpc`.
- * Every read procedure is permissionless,
- * so the secret authorises nothing — but the mount recipe is the mount recipe,
- * and a service that cannot tell an edge-vouched principal from a caller-typed
- * one should not be the service that decides it does not need to.
- */
 const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
   z.object({
     SERVICE_NAME: z.string().default('svc-indexer'),
-    // 4013: every port from 4000 to 4012 is taken by another service in
-    // docker-compose.apps.yml, and a default that collides is a default that
-    // works on a laptop and fails in the fleet.
     HTTP_PORT: z.coerce.number().int().default(4013),
 
     /**
@@ -181,13 +157,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
     /** Poll cadence for the ingest loop, in ms. */
     INDEXER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(600_000).default(2_000),
 
-    /**
-     * Blocks pulled per sync pass. Bounds how long one pass holds the loop.
-     *
-     * No default. A git-default of 200 publishes a blocks-per-pass bound the
-     * operator never named. Blank/unset refuse boot. An operator-set 200 is
-     * that size — this mill does not invent one.
-     */
     /**
      * D-explorer-01: owner-published explorer list window (1..200). Raw here on
      * purpose: blank/unset does NOT refuse boot; `indexer.explorer.blocks.list`

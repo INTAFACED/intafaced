@@ -1,13 +1,3 @@
-/**
- * Operator revoke of one customer API key (DV-keys-04, ENGINE KS-11).
- *
- * A support agent or founder-ops operator with `admin:write`, a second factor and a live session revokes one key of
- * one account and must give a reason. The first revoke flips `api_keys.revoked` and writes one audit row with the
- * actor and the reason in the same transaction; the key stops verifying at once (`verifyApiKey` reads
- * `revoked = false`). A repeat on the same key is a no-op that returns the stored row. The operator never sees a
- * secret, a hash or a prefix. Whole-account freeze stays with `compliance.freezeIdentity`; the ledger posting freeze
- * is not touched here.
- */
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
@@ -31,9 +21,7 @@ export class OperatorApiKeyError extends Error {
 export type OperatorRevokeKeyResult = {
   readonly userId: string;
   readonly keyId: string;
-  /** True only for the call that revoked the key. */
   readonly changed: boolean;
-  /** The operator revoke on record, or null when the key was already revoked another way (owner, freeze, expiry). */
   readonly revocation: { readonly actorId: string; readonly reason: string; readonly revokedAt: string } | null;
 };
 
@@ -76,7 +64,6 @@ export async function revokeApiKeyForUser(
     const [key] = await tx<Array<{ revoked: boolean }>>`
       SELECT revoked FROM api_keys WHERE id = ${keyId} AND user_id = ${userId} FOR UPDATE
     `;
-    // Another account's key and a missing key answer the same.
     if (!key) throw new OperatorApiKeyError('API key not found', 'auth.not_found');
     const [prior] = await tx<Array<{ actor_id: string; reason: string; revoked_at: Date }>>`
       SELECT actor_id, reason, revoked_at FROM api_key_operator_revocations WHERE key_id = ${keyId}

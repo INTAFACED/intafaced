@@ -20,13 +20,11 @@ import * as rules from './campaigns-rules.js';
 import * as tasks from './campaigns-tasks.js';
 import * as vouchers from './campaigns-vouchers.js';
 
-/** The modules campaigns-catalogue.ts re-exports: what it mounts from them is not its own declaration. */
 const REEXPORTED = new Set([base, earning, feeSaver, kinds, points, rewards, rules, tasks, vouchers].flatMap((m) => Object.keys(m)));
 const FIX =
   'a campaign kind goes in a file of its own, src/campaigns-<kind>.ts (its terms schema, its <KIND>_REFUSAL_CODES and its reads), ' +
   'and one line each in src/campaigns-kinds.ts; never in campaigns-catalogue.ts';
 
-/** What campaigns-catalogue.ts itself declares: the campaign object, its catalogue, its definition and its gate. */
 const CATALOGUE_OWN = [
   'CAMPAIGN_REFUSAL_CODES',
   'CampaignRefusalCode',
@@ -62,7 +60,6 @@ const CATALOGUE_OWN = [
   'campaignCalendarSchema',
   'CampaignCalendar',
 ];
-/** The refusal codes written in campaigns-catalogue.ts itself; every later one comes from its kind's file. */
 const CATALOGUE_OWN_CODE_COUNT = 81;
 
 describe('campaign kinds live in files of their own (project-state #2654)', () => {

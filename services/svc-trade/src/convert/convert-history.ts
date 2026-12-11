@@ -1,17 +1,9 @@
-/**
- * Convert history, export, and status. Reads the caller's stored quotes.
- * Does not scan ledger lines. A point read of a known hold or fill key is
- * used only to tell `unknown` from `quoted` and to return a transaction id
- * the ledger already holds.
- */
-
 import type { Sql } from 'postgres';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { convertSettleIdsFor } from './ids.js';
 import { convertCustomerHoldKey } from './settle.js';
 
-/** Database-protection bound. Not a commercial history limit. */
 const CONVERT_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 const CONVERT_LIST_LIMIT_MAX = 500;
 
@@ -93,7 +85,6 @@ interface StoredQuoteRow {
 
 type LedgerPoint = { getTxByKey(idempotencyKey: string): Promise<{ id: string } | null> };
 
-/** Fill idempotency key from `recipes.marketMakerMakerFill`. Not a ledger scan. */
 function convertFillLedgerKey(fillId: string): string {
   return `trade.fill.mm-maker:${fillId}`;
 }
@@ -146,7 +137,6 @@ function decodeConvertCursor(cursor: string): { createdAt: string; quoteId: stri
   return { createdAt, quoteId };
 }
 
-/** List projection from the stored row. Does not read the ledger, so a lost accept stays `quoted` here. */
 function listLifecycle(row: Pick<StoredQuoteRow, 'lifecycle' | 'refusal_code' | 'expires_at'>, now: Date): ConvertPublicLifecycle {
   if (row.lifecycle === 'settled') return 'settled';
   if (row.lifecycle === 'bound') return 'accepted';

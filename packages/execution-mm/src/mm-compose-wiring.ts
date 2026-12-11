@@ -1,6 +1,3 @@
-/**
- * execution.market-making fleet compose wiring — spread/skew owner env pass-through.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

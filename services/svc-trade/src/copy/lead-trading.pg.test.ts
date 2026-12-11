@@ -1,9 +1,3 @@
-/**
- * The lead limits against real Postgres (J-copy-bots-otc-04 #7): the holding and the
- * daily buy cap count only lead orders that exist in `trade.orders`, a live buy whole, a finished buy as filled, and a
- * sell only as filled. A row whose place was refused, a cancelled buy and a sell that never ran count for nothing.
- * TEST figures only.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +65,6 @@ describe('the lead limits count only lead orders that exist, by what they commit
       VALUES (${MARKET}, 'USDC/USDT', 'TEST USDC/USDT', 'USDC', 'USDT', '0.0001', '0.01', '0.01', '1000000', '1', 10, 20)`;
   });
 
-  /** A lead order row, and its order when `status` is given (none: the place was refused or never ran). */
   async function leadOrder(side: 'buy' | 'sell', qty: string, status?: string, filled = '0') {
     n += 1;
     const id = `55555555-5555-4555-8555-${n.toString(16).padStart(12, '0')}`;

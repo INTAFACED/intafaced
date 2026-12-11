@@ -1,9 +1,3 @@
-/**
- * D26-P1-P8 — pay.plugins mount vs tracker honest gaps.
- *
- * WooCommerce adapter + TS reference path shipped; Magento/OpenCart §13 unwired.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

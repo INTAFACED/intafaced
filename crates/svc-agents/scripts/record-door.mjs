@@ -1,25 +1,3 @@
-// Records, from the TypeScript svc-agents in this checkout, what the Rust crate's door is held to:
-//
-// - `src/door/calls.rs`: every call's path, query or mutation, who may call it (public, a service, or a scope with its
-//   guards), the checks its own middleware runs before the input is read, the person checks its handler runs first
-//   after it, and which slice owns it. Each is read from the call's middlewares themselves, run on probe callers.
-// - `src/door/schemas.json`: every call's input schema, as the tree of zod 4 parts the kit's zod engine runs.
-// - `src/errors_table.rs`: every `AgentErrorCode`, and whether `AGENT_ERROR_CODES` lists it.
-// - `tests/fixtures/input-parity/`: zod's own verdict on a few thousand inputs, made from each schema.
-// - `tests/fixtures/env-parity.golden.json`: what `env.ts` answers for a set of environments.
-// - `src/boot_agents.json`: every `agent_definitions` row the boot upserts (`index.ts`: the product factories, the Coach,
-//   the catalogue-only agents), in boot order, as `runtime.registerAgent` writes it. The TypeScript test
-//   `services/svc-agents/src/fleet/boot-agents-rust.test.ts` fails while it is stale.
-// - `src/tool_shapes.json`: every declared tool shape by tool name (`own/catalog.ts` `DECLARED_TOOL_SHAPES`), which
-//   `agent.get` shows. The TypeScript test `services/svc-agents/src/own/tool-shapes-rust.test.ts` fails while it is stale.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-agents^..." build`):
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-door.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-agents/scripts/record-door.mjs --check  fails when a written file is stale
-//
-// It reads the TypeScript service and `services/svc-agents/wire-replay.golden/`; it never writes there. It stops being
-// runnable when the TypeScript service is deleted, and from then on what it wrote is the reference.
-
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -42,7 +20,6 @@ if (process.env.TZ !== 'UTC') {
   console.error(`${NAME}: run with TZ=UTC (new Date(text) reads a time with no offset in the local zone)`);
   process.exit(2);
 }
-// The wire replay's process: the blank sanctions list, vitest's NODE_ENV and svc-agents' vitest env.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 process.env.NODE_ENV = 'test';
 process.env.APP_ENV = 'test';
@@ -51,14 +28,12 @@ process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
 const { createAgentsRouter } = await import(`${SVC}router.ts`);
 const { NO_TIER_LAWS } = await import(`${SVC}tier-laws.ts`);
 const { AGENT_ERROR_CODES } = await import(`${SVC}errors.ts`);
-// The service's own packages, resolved from the service as its tests resolve them.
 const fromService = createRequire(`${SVC}index.ts`);
 const load = (name) => import(pathToFileURL(fromService.resolve(name)).href);
 const { createEdgeContext, encodePrincipal, signPrincipalHeader } = await load('@intafaced/contracts');
 const { default: Fastify } = await load('fastify');
 const { fastifyTRPCPlugin } = await load('@trpc/server/adapters/fastify');
 
-/** The router as the wire replay builds it: every optional dependency left out, a runtime that holds nothing. */
 const deps = () => ({
   runtime: {},
   gateway: { routingTable: { routes: [] } },
@@ -84,9 +59,6 @@ const golden = {
 };
 if (JSON.stringify(golden.callers.map((c) => c.path)) !== JSON.stringify(paths)) throw new Error('the router and the recording disagree');
 
-// ── Who owns each call ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The slices (one Rust module each, `README.md`'s `## Slices`), and the calls each owns: exact paths, then `prefix*`. */
 const SLICES = {
   door: ['health'],
   gateway: ['routes.*'],
@@ -147,8 +119,6 @@ const SLICES = {
     'own.consents.*',
   ],
   'own-sharing': ['own.access.*', 'own.coOwners.*', 'own.share.*', 'own.sharedWithMe', 'own.identity.*'],
-  // The run webhooks (J-agents-12 #5). Porting them includes the delivery row the runtime and background slices write
-  // in the transaction that ends a run (`webhooks/run-webhooks.ts` `enqueueRunFinished`), which neither writes yet.
   webhooks: ['webhook.*'],
 };
 
@@ -165,11 +135,8 @@ function sliceOf(path) {
   return matches[0][1];
 }
 
-// ── The door table ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const SUB = '44444444-4444-4444-8444-444444444444';
-/** Every scope a probe caller may hold: enough that no check refuses for a scope it does not name. */
 const ALL_SCOPES = ['agents:read', 'agents:execute', 'identity:write', 'admin:read', 'admin:write', 'pay:write'];
 const SERVICES = readdirSync(`${ROOT}services`).filter((n) => n.startsWith('svc-'));
 
@@ -184,7 +151,6 @@ const principal = (over = {}) => ({
   ...over,
 });
 
-/** One middleware run on a probe context: `null` when it passed on to `next`, else the error it threw. */
 async function run(mw, ctx) {
   try {
     await mw({ ctx, next: async () => ({ ok: true, marker: 'probe' }), path: 'probe', type: 'query', getRawInput: async () => undefined });
@@ -208,7 +174,6 @@ const COACH_RUN =
   /^\(\{\s*ctx,\s*next\s*\}\)\s*=>\s*\{\s*if\s*\(!hasScope\(ctx\.principal\.scopes,\s*"agents:execute"\)\)\s*\{\s*throw new TRPCError\(\{\s*code:\s*"FORBIDDEN",\s*message:\s*"agents\.execute_scope_unset"\s*\}\);?\s*\}\s*try\s*\{\s*requireScope\(ctx\.principal,\s*"agents:execute"\);?\s*\}\s*catch\s*\(err\)\s*\{\s*if\s*\(err instanceof AuthError\)\s*throw new TRPCError\(\{\s*code:\s*"FORBIDDEN",\s*message:\s*err\.message,\s*cause:\s*err\s*\}\);?\s*throw err;?\s*\}\s*if\s*\(ctx\.principal\.kid\s*\|\|\s*ctx\.principal\.sub_account\)\s*\{\s*throw new TRPCError\(\{\s*code:\s*"FORBIDDEN",\s*message:\s*"agents\.execute_person_only"\s*\}\);?\s*\}\s*return next\(\);?\s*\}$/;
 const flat = (fn) => fn.toString().replace(/\s+/g, ' ').trim();
 
-/** The scoped middleware's guards, read by running it: its scope, whether a service is refused, and the region check. */
 async function scopedGuards(path, mw) {
   const ctx = (over) => ({ principal: principal(), region: 'DE', service: null, ...over });
   const missing = said(await run(mw, ctx({ principal: principal({ scopes: [] }) })));
@@ -226,7 +191,6 @@ async function scopedGuards(path, mw) {
   const region = said(await run(mw, { ...only({}), region: 'US' }));
   const module = region !== null;
   if (module && !region.startsWith('FORBIDDEN ')) throw new Error(`${path}: the region refused as ${region}`);
-  // `ownSession`: a key or a sub-account refused with the call's own code, before the scope, whatever it holds.
   const key = said(await run(mw, ctx({ principal: principal({ scopes: [], kid: 'key-1' }) })));
   const sub = said(await run(mw, ctx({ principal: principal({ scopes: [], sub_account: SUB }) })));
   const ownCode = /^FORBIDDEN (agents\.[a-z_.]+)$/.exec(key ?? '')?.[1] ?? null;
@@ -234,7 +198,6 @@ async function scopedGuards(path, mw) {
   return { guards: { scope, person, module }, ownSession: ownCode };
 }
 
-/** The checks a call runs before its input, from its middlewares in order. */
 async function chainOf(path, proc) {
   const mws = proc._def.middlewares.filter(
     (m) => m.name !== 'outputValidatorMiddleware' && m.name !== 'resolveMiddleware' && m.name !== 'errorFormatterMiddleware',
@@ -274,8 +237,6 @@ async function chainOf(path, proc) {
   return out;
 }
 
-// The handlers' first checks, read by sending each call a valid input from callers that differ in one thing.
-/** The probe app's edge secret: a placeholder that signs only the recorder's own requests. */
 const SECRET = 'placeholder-agents-record-door-edge-secret';
 const app = Fastify();
 await app.register(fastifyTRPCPlugin, {
@@ -306,7 +267,6 @@ async function hit(path, kind, input, p) {
   return { status: res.statusCode, message: body.error?.message ?? null };
 }
 
-/** A caller that differs from the person in one thing, and what the handler's first check would say to it. */
 const VARIANTS = {
   key: { kid: 'key-1' },
   sub_account: { sub_account: SUB },
@@ -319,42 +279,29 @@ async function postOf(path, proc, chain, valid) {
   if (chain.access.t !== 'scope' || valid === undefined) return none;
   const kind = proc._def.type;
   const person = await hit(path, kind, valid, principal());
-  // The sample did not pass the schema: nothing past the input is reached.
   const isIssues = (a) => a.status === 400 && (a.message ?? '').startsWith('[');
   if (isIssues(person)) return none;
   const hasInput = proc._def.inputs.length > 0;
   const post = { ...none };
   for (const [name, over] of Object.entries(VARIANTS)) {
     const a = await hit(path, kind, valid, principal(over));
-    // Refused only once the input passed (a call with no input has nothing to pass): the handler's own first check.
     const after = !hasInput || isIssues(await hit(path, kind, 7, principal(over)));
     if (a.status === 403 && a.message === SESSION_REQUIRED && person.message !== SESSION_REQUIRED && after) post[name] = true;
     else if (hasInput && a.status === 403 && a.message !== person.message && after && a.message !== SESSION_REQUIRED) {
-      // A refusal of its own words belongs to the slice; noted so a later slice finds it.
       post.other = [...(post.other ?? []), `${name}: ${a.message}`];
     }
   }
   return post;
 }
 
-// ── The input schemas ──────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Each refine's function source, named: the Rust crate implements each by its name (`src/door/refines.rs`). */
 const REFINES = {
   'args=>Object.keys(args).length<=8': 'at_most_eight_keys',
   '(args) => Object.keys(args).length <= 8': 'at_most_eight_keys',
 };
-/** `superRefine`s, by the schema that carries them (their check's source is zod's own wrapper). */
 const SUPER_REFINES = new Map([]);
 
-/** The one transform the doors use: `(s) => s.trim()` on a string, as tsx prints it. */
 const TRIM_TRANSFORMS = new Set(['(s) => s.trim()', 's=>s.trim()']);
 
-/**
- * A pipe. `z.string().transform((s) => s.trim())` is recorded as the string with `trim` as its one check: the same
- * parse, since the transform only ever sees a string that passed. Any other pipe is recorded as one: the first part,
- * then the second on what passed it. Any other transform is refused, never guessed.
- */
 function pipe(s, checks) {
   const d = s._zod.def;
   if (checks.length) throw new Error('a pipe with its own checks');
@@ -369,7 +316,6 @@ function pipe(s, checks) {
 
 const ids = new Map();
 const nodes = [];
-/** Refines found with no name: the recorder lists them all, then stops. */
 const UNNAMED = new Set();
 
 function messageOf(def) {
@@ -504,11 +450,8 @@ for (const path of paths) {
 
 if (UNNAMED.size) throw new Error(`unnamed refines:\n${[...UNNAMED].join('\n---\n')}`);
 
-// ── zod's verdicts ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 const byNode = [...ids.entries()].reduce((m, [s, id]) => m.set(id, s), new Map());
 
-/** `ok <output>`, `issues <zod's issues>`, or `throws <message>` when a refine itself throws (tRPC answers 400 with it). */
 function verdict(schema, input, text) {
   let r;
   try {
@@ -518,11 +461,9 @@ function verdict(schema, input, text) {
   }
   if (!r.success) return `issues ${JSON.stringify(r.error.issues)}`;
   const out = JSON.stringify(r.data) ?? 'undefined';
-  // `ok =`: the output is the input as sent.
   return out === text ? 'ok =' : `ok ${out}`;
 }
 
-/** Strings tried for each string part: what one accepts is a valid sample of it, the rest probe its checks. */
 const POOL = [
   '',
   ' ',
@@ -601,14 +542,12 @@ const POOL = [
   'x'.repeat(41),
 ];
 
-/** How a long probe is written in the parity file: `["repeat", before, unit, count, after]`, read back the same way. */
 const LONG = new Map();
 function long(before, unit, count, after = '') {
   const s = before + unit.repeat(count) + after;
   if (s.length > 64) LONG.set(s, ['repeat', before, unit, count, after]);
   return s;
 }
-/** `["many", element as JSON text, count]`: an array of one element repeated. */
 const MANY = new WeakMap();
 function many(el, count) {
   const arr = Array.from({ length: count }, () => el);
@@ -666,7 +605,6 @@ const DATES = [
   {},
 ];
 
-/** A value the part accepts, when one is found; `undefined` otherwise. */
 function sample(id, depth = 0) {
   const s = byNode.get(id);
   const n = nodes[id];
@@ -705,7 +643,6 @@ function sample(id, depth = 0) {
         if (sv !== undefined) out[k] = sv;
       }
       if (ok(out)) return out;
-      // Try the refines' usual escape: every nullable field null, every optional left out.
       const lean = {};
       for (const [k, v] of n.shape) {
         const inner = nodes[v];
@@ -720,7 +657,6 @@ function sample(id, depth = 0) {
       if (el === undefined) return [];
       const arr = Array.from({ length: Math.max(min, 1) }, () => structuredClone(el));
       if (ok(arr)) return arr;
-      // Unique ids: number each element's string fields.
       const numbered = arr.map((e, i) => (typeof e === 'object' && e && !Array.isArray(e) ? { ...e, id: `${e.id ?? 'id'}-${i}` } : e));
       return ok(numbered) ? numbered : arr;
     }
@@ -738,7 +674,6 @@ function sample(id, depth = 0) {
   }
 }
 
-/** Values to put at one place in a sample, chosen from the part found there. */
 function probes(id) {
   const s = byNode.get(id);
   const n = nodes[id];
@@ -770,7 +705,6 @@ function probes(id) {
   }
 }
 
-/** Every place in a value's tree, with the part that checks it: [path, nodeId]. */
 function places(id, value, path = [], depth = 0, out = []) {
   if (depth > 4) return out;
   let n = nodes[id];
@@ -806,7 +740,6 @@ function setAt(value, path, v) {
   return copy;
 }
 
-/** A cheap deterministic shuffle, so a schema's many probes are thinned the same way on every run. */
 function pick(list, max, seed) {
   if (list.length <= max) return list;
   const scored = list.map((v, i) => [createHash('sha256').update(`${seed}:${i}`).digest().readUInt32BE(0), v]);
@@ -816,11 +749,6 @@ function pick(list, max, seed) {
     .map(([, v]) => v);
 }
 
-/**
- * Each case is `[path, input, verdict]`; an input is null (none), JSON text, or `[base, at, value]`: base `bases[base]`
- * with the value at path `at` replaced by `value`, or removed when `value` is null. `value` is JSON text, or a long one
- * written short: `["repeat", before, unit, count, after]` (a string) or `["many", element JSON text, count]` (an array).
- */
 const cases = [];
 const bases = [];
 const seenRoots = new Map();
@@ -830,7 +758,6 @@ for (const path of paths) {
     cases.push([path, null, verdict({ safeParse: () => ({ success: true, data: undefined }) }, undefined, null)]);
     continue;
   }
-  // Calls sharing one schema share its cases: the first one carries them, the rest one each.
   const schema = byNode.get(id);
   const texts = new Set();
   const add = (v, encoded) => {
@@ -860,7 +787,6 @@ for (const path of paths) {
     path,
   ))
     add(m, [base, p, encodeProbe(v)]);
-  // Two faults at once, so the order issues come in is held too.
   const ps = places(id, mine);
   if (ps.length >= 2) {
     const [[p1], [p2]] = [ps[0], ps.at(-1)];
@@ -868,8 +794,6 @@ for (const path of paths) {
     if (both !== undefined) add(both);
   }
 }
-
-// ── The door table, from the chains and a valid input each ────────────────────────────────────────────────────────
 
 const table = [];
 const otherFirstChecks = [];
@@ -887,16 +811,12 @@ for (const c of golden.callers) {
 }
 await app.close();
 
-// ── The error catalogue ────────────────────────────────────────────────────────────────────────────────────────────
-
 const errorsSource = readFileSync(`${SVC}errors.ts`, 'utf8');
 const union = /export type AgentErrorCode =([\s\S]*?);\n/.exec(errorsSource)?.[1];
 if (!union) throw new Error('errors.ts: no AgentErrorCode union');
 const errorCodes = [...union.matchAll(/\|\s*'([a-z_.]+)'/g)].map((m) => m[1]);
 for (const code of AGENT_ERROR_CODES)
   if (!errorCodes.includes(code)) throw new Error(`AGENT_ERROR_CODES lists ${code}, the union does not`);
-
-// ── The environment ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ENV_BASE = {
   EDGE_PRINCIPAL_SECRET: 'placeholder-agents-env-parity-edge-secret',
@@ -1008,11 +928,6 @@ const envCases = ENV_CASES.map((overrides) => {
   return { env: vars, answer: JSON.parse(out) };
 });
 
-/**
- * The parity fixture, in files the CI review can read: the distinct verdicts and base inputs once
- * (`input-parity/verdicts.golden.json`), and each slice's cases (`input-parity/<slice>.golden.json`), each case naming
- * its verdict by index.
- */
 function parityFiles() {
   const verdicts = [];
   const at = new Map();
@@ -1027,8 +942,6 @@ function parityFiles() {
     ...Object.entries(bySlice).map(([slice, rows]) => [`${dir}${slice}.golden.json`, `{"cases":[${rows.join(',')}]}`]),
   ];
 }
-
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const HEADER = '// @generated by crates/svc-agents/scripts/record-door.mjs from the TypeScript svc-agents. Do not edit by hand.\n';
 const rustStr = (s) => JSON.stringify(s);
@@ -1089,7 +1002,6 @@ ${errorCodes.map((c) => `    (${rustStr(c)}, ${AGENT_ERROR_CODES.includes(c)}),`
 ];
 `;
 
-/** The rows the TypeScript boot upserts, captured from its own three calls on a runtime that only records them. */
 const { registerProductAgentsAtBoot } = await import(`${SVC}fleet/boot-register.ts`);
 const { registerCoachAgent } = await import(`${SVC}coach/coach-run.ts`);
 const { registerCatalogueOnlyAgents } = await import(`${SVC}fleet/catalogue-only.ts`);
@@ -1122,7 +1034,6 @@ const outputs = [
   [`${CRATE}src/tool_shapes.json`, `${JSON.stringify(DECLARED_TOOL_SHAPES, null, 2)}\n`],
 ];
 
-/** Each file leaves in the shape the repo's checks hold it to: `cargo fmt --check` for Rust, `format:check` for JSON. */
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const formatted = (file, text) => {
   if (file.endsWith('.rs')) return execFileSync('rustfmt', ['--edition', '2024', '--emit', 'stdout'], { input: text, encoding: 'utf8' });

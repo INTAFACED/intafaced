@@ -40,8 +40,6 @@ fn kit() -> Option<Kit> {
     Kit::new()
 }
 
-/// `openAt(collateralPrice)`: a funded reserve, 1 BTC on the borrower, a funded market maker, a 5000 USDT loan opened
-/// at 10000, then the mark moved to `price`.
 fn open_at(k: &Kit, price: &str) -> service::Opened {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -62,7 +60,6 @@ fn liquidations(k: &Kit, loan_id: &str) -> i64 {
     ))
 }
 
-/// `saleCount()`: the `loan.liquidated` posts booked.
 fn sale_count(k: &Kit) -> usize {
     k.ledger.posts("loanLiquidate").len()
 }
@@ -72,7 +69,6 @@ fn collateral(k: &Kit, loan_id: &str) -> Amount {
     k.d(|d| service::collateral_of(d, &l)).unwrap()
 }
 
-/// The slice's dependencies with this test's own store, ledger and venue in place of the kit's.
 fn with_parts<T>(
     k: &Kit,
     store: &Store,
@@ -95,7 +91,6 @@ fn with_parts<T>(
     })
 }
 
-/// `sweepAt(at)` with this test's own store, ledger and venue.
 fn sweep_with(k: &Kit, store: &Store, ledger: &dyn Ledger, venue: &dyn Venue, t: Instant) -> Swept {
     k.prices.stamp(t);
     with_parts(k, store, ledger, venue, t, |d| {
@@ -104,7 +99,6 @@ fn sweep_with(k: &Kit, store: &Store, ledger: &dyn Ledger, venue: &dyn Venue, t:
     .unwrap()
 }
 
-/// A venue that answers `proceeds` from the market maker, whatever it is asked (`laterQuote`).
 struct Quote(&'static str);
 
 impl Venue for Quote {
@@ -117,8 +111,6 @@ impl Venue for Quote {
     }
 }
 
-/// The stored-sale suites' opening: a funded reserve, market maker and insurance fund, a full-tranche product, and a
-/// 1 BTC / 5000 USDT loan.
 fn stored_sale_loan(k: &Kit) -> String {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -158,7 +150,6 @@ fn post_sale(k: &Kit, loan_id: &str, sold: &str) -> LedgerTx {
         .unwrap()
 }
 
-/// The pending tranche-0 row a crash left behind, with its sale's ledger tx (and the bad debt's, when given).
 fn insert_pending(
     k: &Kit,
     loan_id: &str,
@@ -202,9 +193,6 @@ fn tx_id(k: &Kit, key: &str) -> Option<String> {
     k.ledger.by_key(key).map(|b| b.tx.id)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the risk sweep
-
 #[test]
 fn leaves_a_healthy_loan_alone() {
     let Some(k) = kit() else { return };
@@ -218,7 +206,7 @@ fn leaves_a_healthy_loan_alone() {
 #[test]
 fn raises_a_margin_call_records_it_and_delivers_it() {
     let Some(k) = kit() else { return };
-    let o = open_at(&k, "6500"); // 5000/6500 = 76.93%
+    let o = open_at(&k, "6500");
     let s = sweep_at(&k, k.now);
     assert_eq!(s.called, 1);
     assert_eq!(k.calls.len(), 1);
@@ -229,16 +217,14 @@ fn raises_a_margin_call_records_it_and_delivers_it() {
     ));
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0][1].as_deref(), Some("true"));
-    // The cure figure is what actually clears the call, rounded up.
     assert!(amt(rows[0][2].as_deref().unwrap()) > Amount::ZERO);
     assert_eq!(k.status(&o.loan.id), "margin_call");
 }
 
-/// A loan that crosses the liquidation threshold on its first mark is called, not liquidated.
 #[test]
 fn does_not_liquidate_on_the_first_mark_that_crosses_the_threshold() {
     let Some(k) = kit() else { return };
-    let o = open_at(&k, "5700"); // ~87.7%: above liquidation, below insolvency
+    let o = open_at(&k, "5700");
     let s = sweep_at(&k, k.now);
     assert_eq!(s.liquidated, 0);
     assert_eq!(s.called, 1);
@@ -250,7 +236,6 @@ fn does_not_liquidate_while_grace_is_still_running() {
     let Some(k) = kit() else { return };
     let o = open_at(&k, "5700");
     sweep_at(&k, k.now);
-    // Ten minutes later; grace is an hour.
     let s = sweep_at(&k, plus(k.now, 10 * MINUTE));
     assert_eq!(s.liquidated, 0);
     assert_eq!(liquidations(&k, &o.loan.id), 0);
@@ -272,7 +257,6 @@ fn liquidates_a_partial_tranche_once_the_call_has_been_served_and_grace_has_expi
     assert_eq!(rows[0][0].as_deref(), Some("0"));
     assert_eq!(rows[0][3].as_deref(), Some("settled"));
     assert_eq!(rows[0][2].as_deref(), Some("false"));
-    // Partial. Not the whole position.
     let sold = amt(rows[0][1].as_deref().unwrap());
     assert!(sold > Amount::ZERO);
     assert!(sold < amt("1"));
@@ -282,7 +266,7 @@ fn liquidates_a_partial_tranche_once_the_call_has_been_served_and_grace_has_expi
 #[test]
 fn waives_grace_past_the_insolvency_threshold_and_records_that_it_did() {
     let Some(k) = kit() else { return };
-    let o = open_at(&k, "5200"); // ~96.2%
+    let o = open_at(&k, "5200");
     let s = sweep_at(&k, k.now);
     assert_eq!(s.liquidated, 1);
     assert_eq!(
@@ -310,7 +294,6 @@ fn clears_a_margin_call_when_the_borrower_posts_collateral() {
     assert_eq!(s.cleared, 1);
     let l = k.loan(&o.loan.id);
     assert_eq!(l.status, "active");
-    // The grace clock is reset: a fresh warning and a fresh hour before anything is sold.
     assert_eq!(l.margin_called_at, None);
     assert_eq!(
         k.count(&format!(
@@ -321,7 +304,6 @@ fn clears_a_margin_call_when_the_borrower_posts_collateral() {
     );
 }
 
-/// Call raised, recorded, grace, then the tranche: a borrower's first notice is never the receipt.
 #[test]
 fn a_liquidation_is_always_preceded_by_a_recorded_margin_call() {
     let Some(k) = kit() else { return };
@@ -351,7 +333,6 @@ fn refuses_to_liquidate_on_a_mark_quality_that_must_not_seize_collateral() {
     let Some(k) = kit() else { return };
     let o = open_at(&k, "5700");
     sweep_at(&k, k.now);
-    // Same price, now from a single trade print.
     k.prices.set(&[("BTC", "5700", Some(MarkQuality::Last))]);
     let s = sweep_at(&k, plus(k.now, 2 * HOUR));
     assert_eq!(s.liquidated, 0);
@@ -385,7 +366,6 @@ fn will_not_liquidate_when_no_counterparty_can_take_the_collateral() {
     );
 }
 
-/// A full collateral sale that leaves unpaid interest must not false-cure the loan to a healthy `active`.
 #[test]
 fn does_not_false_cure_to_active_after_full_coll_sale_leaves_unpaid_interest() {
     let Some(k) = kit() else { return };
@@ -394,17 +374,14 @@ fn does_not_false_cure_to_active_after_full_coll_sale_leaves_unpaid_interest() {
     k.ledger.seed_market_maker("USDT", "100000");
     // Insurance covers the principal shortfall after the dust sale.
     k.ledger.seed_insurance("USDT", "10000");
-    // Full-tranche policy so one insolvency rung exhausts the collateral.
     let p = k.product_with(|p| {
         p.apr_bps = 3_650;
         p.policy = policy(|q| q.max_tranche_bps = 10_000);
     });
     let id = k.open(&p.id, "1", "5000").unwrap().loan.id;
-    // ~5 USDT of interest after one day at 36.5% APR on 5000.
     k.d(|d| service::accrue(d, &id, plus(k.now, DAY))).unwrap();
     assert!(k.debt(&id).interest > Amount::ZERO);
 
-    // Gap crash: 1 USDT/BTC, proceeds 1 < interest; insolvency waives grace.
     k.prices.btc("1");
     let crash = sweep_at(&k, k.now);
     assert_eq!(crash.liquidated, 1);
@@ -425,7 +402,6 @@ fn does_not_false_cure_to_active_after_full_coll_sale_leaves_unpaid_interest() {
     assert!(k.debt(&id).interest > Amount::ZERO);
 }
 
-/// One bad mark must not stop the sweep for everybody else.
 #[test]
 fn keeps_sweeping_past_a_loan_it_cannot_mark() {
     let Some(k) = kit() else { return };
@@ -438,11 +414,9 @@ fn keeps_sweeping_past_a_loan_it_cannot_mark() {
     k.fund_reserve("USDT", "100000");
     let _ = k.open_as(OTHER, &uuid(), &exotic.id, "10", "1");
     let s = sweep_at(&k, k.now);
-    // The BTC loan was marked; the ETH one has no mark and is reported.
     assert!(s.marked + i64::try_from(s.refused.len()).unwrap() >= 1);
 }
 
-/// A crash after the sale and the bad-debt post, before `settled`: a later quote replaces nothing and posts nothing.
 #[test]
 fn keeps_the_stored_shortfall_when_a_pending_liquidation_with_a_ledger_tx_is_retried_on_a_later_quote()
  {
@@ -489,8 +463,6 @@ fn keeps_the_stored_shortfall_when_a_pending_liquidation_with_a_ledger_tx_is_ret
     assert_eq!(k.ledger.of(&insurance_fund("USDT")), insurance_before);
 }
 
-/// A crash after the sale's tx is stored and before its shortfall is written: the retry posts the 4000 shortfall
-/// once, from the stored sale, before the row settles.
 #[test]
 fn finishes_a_pending_liquidation_from_the_stored_sale_when_shortfall_is_still_0() {
     let Some(k) = kit() else { return };
@@ -537,7 +509,6 @@ fn finishes_a_pending_liquidation_from_the_stored_sale_when_shortfall_is_still_0
     );
 }
 
-/// The same crash window on a sale that left collateral behind: settle at shortfall 0 and post no bad debt.
 #[test]
 fn settles_a_non_closing_stored_sale_at_shortfall_0_without_posting_bad_debt() {
     let Some(k) = kit() else { return };
@@ -570,7 +541,6 @@ fn settles_a_non_closing_stored_sale_at_shortfall_0_without_posting_bad_debt() {
     assert_eq!(k.ledger.of(&insurance_fund("USDT")), insurance_before);
 }
 
-/// The kit's book, with a hook run once, right after the first read of one account (`loans.collateralOf` replaced).
 struct AfterFirstRead<'a> {
     inner: Book,
     watched: LedgerAccount,
@@ -622,7 +592,6 @@ fn does_not_sell_a_stale_collateral_plan_after_an_add_collateral_top_up_with_unc
         inner: k.ledger.clone(),
         watched: collateral_account(BORROWER, "BTC", &id),
         reads: Mutex::new(Vec::new()),
-        // A real top-up after the sweep reads its collateral, before it can take the liquidation lock. Debt unchanged.
         hook: Mutex::new(Some(Box::new(|| {
             topped_up.store(true, Ordering::SeqCst);
             k.d(|d| service::add_collateral(d, &id, &uuid(), amt("1")))
@@ -642,14 +611,10 @@ fn does_not_sell_a_stale_collateral_plan_after_an_add_collateral_top_up_with_unc
     k.ledger.closes();
 }
 
-/// Where the two overlapping sweeps are held.
 #[derive(Default)]
 struct Hold {
-    /// The first sale has posted.
     first_sale: bool,
-    /// The first sale is parked inside its post, its loan's lock still held.
     parked: bool,
-    /// The park is over.
     released: bool,
 }
 
@@ -675,8 +640,6 @@ impl Gate {
     }
 }
 
-/// One sweep's view of the book: its first collateral read waits until both sweeps have read their debt (and, for
-/// the second, until the first sale has posted); the first sale parks inside its post until released.
 struct Overlap<'a> {
     inner: Book,
     pot: LedgerAccount,
@@ -689,7 +652,6 @@ struct Overlap<'a> {
 impl Ledger for Overlap<'_> {
     fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
         if *a == self.pot && !self.first_read.swap(true, Ordering::SeqCst) {
-            // The debt is read before the collateral: both sweeps now hold the old debt.
             self.both_read_debt.wait();
             if self.second {
                 self.gate.wait_until(|h| h.first_sale);
@@ -731,14 +693,11 @@ impl Ledger for Overlap<'_> {
     }
 }
 
-/// Two sweeps read the debt before the first sale; the second reads collateral after it. Its stale debt must not
-/// authorise another tranche. The first sale is held until the second waits on the real session lock.
 #[test]
 fn two_overlapping_sweeps_of_one_open_loan_do_not_each_sell_the_same_collateral() {
     let Some(k) = kit() else { return };
     let o = open_at(&k, "5200");
     let id = o.loan.id.clone();
-    // A pool with room for both sweeps' session locks, as the TypeScript's pool has.
     let store = db::open(&k.db.url, "svc-bank", 10, false).unwrap();
     let gate = Gate::default();
     let barrier = Barrier::new(2);
@@ -819,7 +778,6 @@ fn does_not_sell_a_loan_that_is_already_liquidating() {
     assert_eq!(k.status(&o.loan.id), "liquidating");
 }
 
-/// A venue that closes the loan while it quotes: the loan is repaid or liquidated before the sale's claim.
 struct ClosesOnQuote<'a> {
     k: &'a Kit,
     loan_id: String,
@@ -885,9 +843,6 @@ fn finishes_a_pending_rung_that_already_has_a_ledger_tx_while_the_loan_is_liquid
     assert_eq!(tx_id(&k, &format!("bank.loan.liquidate:{id}:1")), None);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reconciliation
-
 #[test]
 fn the_reserve_identity_holds_funded_equals_reserve_plus_outstanding_independent() {
     let Some(k) = kit() else { return };
@@ -899,7 +854,6 @@ fn the_reserve_identity_holds_funded_equals_reserve_plus_outstanding_independent
     assert_eq!(fmt(r.reserve_balance), "95000");
     assert_eq!(fmt(r.outstanding_principal), "5000");
     assert_eq!(fmt(r.funded), "100000");
-    // `funded` is the bank's funding table sum, independent of the ledger's reserve.
     assert!(r.independent);
     assert_eq!(fmt(r.drift), "0");
 }
@@ -908,7 +862,6 @@ fn the_reserve_identity_holds_funded_equals_reserve_plus_outstanding_independent
 fn reconcile_reserve_reports_independent_drift_when_funding_table_and_ledger_disagree() {
     let Some(k) = kit() else { return };
     k.fund_reserve("USDT", "50000");
-    // Take from the reserve without a funding row: the drift must surface, not hide as 0.
     k.ledger.shift(
         &reserve_account("USDT"),
         &loans_kit::available(BORROWER, "USDT"),
@@ -948,12 +901,10 @@ fn a_shortfall_insurance_covered_is_not_reported_as_reserve_drift() {
 #[test]
 fn pending_undrawn_principal_does_not_inflate_outstanding_reserve_never_left() {
     let Some(k) = kit() else { return };
-    // An empty reserve: open locks collateral and fails the draw, leaving the loan pending.
     k.fund(BORROWER, "BTC", "1");
     let p = k.product();
     let _ = k.open(&p.id, "1", "5000");
     let r = k.d(|d| service::reconcile_reserve(d, "USDT")).unwrap();
-    // No draw happened: outstanding stays zero though a loan row names 5000.
     assert_eq!(fmt(r.outstanding_principal), "0");
     assert_eq!(fmt(r.reserve_balance), "0");
     assert_eq!(fmt(r.funded), "0");
@@ -992,15 +943,12 @@ fn marks_a_portfolio_reporting_the_aggregate_and_each_loan_on_its_own() {
     k.open(&p.id, "1", "1000").unwrap();
     let mark = k.d(|d| sweep::mark_user(d, BORROWER)).unwrap();
     assert_eq!(mark.loans.len(), 2);
-    // Portfolio LTV is 6000/20000 = 30%; each loan's own figure is reported too, since aggregate health is a warning
-    // and never authority to reach across to another loan's collateral.
     assert_eq!(mark.portfolio_ltv_bps, 3_000);
     assert!(mark.loans.iter().any(|l| l.ltv_bps == 5_000));
 }
 
 #[test]
 fn repeated_batches_mark_and_accrue_loans_beyond_the_oldest_batch() {
-    // A batch of one and two open loans: every run must still mark and charge the newer loan, not only the oldest.
     let Some(k) = kit() else { return };
     let (product, old) = k.opened();
     k.fund(OTHER, "BTC", "1");

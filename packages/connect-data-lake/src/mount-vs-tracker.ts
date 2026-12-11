@@ -1,9 +1,3 @@
-/**
- * D26-P2-DL1 — connect.data-lake mount vs tracker honest gaps.
- *
- * Stage-1 capture log with fleet TSDB + tick/fill normalisation pipeline on tip.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,15 +66,13 @@ export function dataLakeStage1Honest(): boolean {
 export function dataLakeCaptureConsumerHonestInSource(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'capture-lake-consumer.ts'), 'utf8');
-  return /venue_not_connected/.test(src) && /never a synthetic book/i.test(src) && /isCaptureLakeHole/.test(src);
+  return /venue_not_connected/.test(src) && /isCaptureLakeHole/.test(src);
 }
 
 export function dataLakePersistenceSinkHonestInSource(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'persistence-sink.ts'), 'utf8');
-  return (
-    /Refuse-closed when env blank/i.test(src) && /persistCaptureRecordsToPostgres/.test(src) && /flushCaptureLogToPersistenceSink/.test(src)
-  );
+  return /persistCaptureRecordsToPostgres/.test(src) && /flushCaptureLogToPersistenceSink/.test(src);
 }
 
 export function dataLakeCapturePolicyHonest(): boolean {

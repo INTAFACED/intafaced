@@ -2,17 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { quantApprovalPolicySchema, quantApprovalStateSchema } from './quant-research.js';
 
-/**
- * svc-quant's live approval (RC-algo-dev-01; J-algo-dev-16 #4), one record per call the app makes: a strategy's approval
- * state (`approval.get`), the account's policy (`approval.policy.set`), the owner's ask for a review (`approval.request`)
- * and a teammate's decision (`approval.decide`). Each is a setting of a simulated strategy's go-live gate: none moves
- * value. svc-quant mounts each from here (`routes/approval.ts`) and the customer app calls each by its record.
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 
-/** The status each refusal leaves with: svc-quant's `toTrpc` (`routes/core.ts`). */
 const STATUS = {
   'quant.studio_not_found': 'NOT_FOUND',
   'quant.database_url_unset': 'PRECONDITION_FAILED',
@@ -22,13 +13,10 @@ const STATUS = {
   'quant.approval_not_reviewer': 'FORBIDDEN',
   'quant.approval_decided': 'CONFLICT',
   'quant.approval_hash_stale': 'CONFLICT',
-  // `toTrpc` names no status for it, so it leaves as its fallback, BAD_REQUEST.
   'quant.approval_not_found': 'BAD_REQUEST',
-  // A teammate row whose stored timestamp cannot be read (svc-quant's team store on Postgres).
   'quant.params_invalid': 'BAD_REQUEST',
 } as const satisfies Refusals;
 type QuantRefusalCode = keyof typeof STATUS;
-/** Every call reads the account's stores: no database wired refuses by name. */
 const refuse = (...more: QuantRefusalCode[]): Refusals =>
   Object.freeze(
     Object.fromEntries(
@@ -42,11 +30,9 @@ const refuse = (...more: QuantRefusalCode[]): Refusals =>
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
 const strategyId = z.string().min(1).max(128);
-/** An operator or teammate may name the account; otherwise it is the caller's own (`resolveStudioAccount`). */
 const accountField = { accountId: z.string().guid().optional() };
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
-/** One strategy's approvals and whether its newest version may go live now. The owner or a teammate reads it. */
 export const QUANT_APPROVAL_GET = defineProcedure({
   ...base,
   name: 'quant.approval.get',
@@ -63,7 +49,6 @@ export const QUANT_APPROVAL_GET = defineProcedure({
   ],
 });
 
-/** Whether the account's live use needs an independent review; the business key makes a second press one row. */
 export const QUANT_APPROVAL_POLICY_SET = defineProcedure({
   ...base,
   name: 'quant.approval.policy.set',
@@ -80,7 +65,6 @@ export const QUANT_APPROVAL_POLICY_SET = defineProcedure({
   ],
 });
 
-/** The owner asks for a review of one version, bound to its hash now; with no policy set it refuses by name. */
 export const QUANT_APPROVAL_REQUEST = defineProcedure({
   ...base,
   name: 'quant.approval.request',
@@ -96,10 +80,6 @@ export const QUANT_APPROVAL_REQUEST = defineProcedure({
   ],
 });
 
-/**
- * A teammate decides one request, once: the requester or the owner refuses self-review, a non-teammate is no reviewer,
- * a changed version refuses stale, and a decided request answers again only the same reviewer's same decision.
- */
 export const QUANT_APPROVAL_DECIDE = defineProcedure({
   ...base,
   name: 'quant.approval.decide',

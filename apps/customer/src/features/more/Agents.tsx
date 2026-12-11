@@ -49,6 +49,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
 import { inspectionSchema } from './Agents-stored';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
 type AgentAction = z.infer<typeof actionSchema>;
@@ -165,8 +166,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     try {
       localStorage.setItem(`intafaced:agents:selected:${userId}`, JSON.stringify(next));
-    } catch {
-    }
+    } catch {}
     if (remember) void api.call(AGENTS_SESSION_SELECT, { sessionId: row.sessionId }).then((res) => setSelectNotKept(!res.ok));
   }
   function contextMatches(expected: typeof currentContext.current) {
@@ -1084,7 +1084,9 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
-          <td>{r.occurredAt}</td>
+          <td>
+            <Stamp at={r.occurredAt} />
+          </td>
           <td>
             {r.agentId}
             <small className="lt-mono lt-muted">{r.sessionId}</small>

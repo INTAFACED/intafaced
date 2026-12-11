@@ -174,7 +174,6 @@ describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
   });
 
   it('quote price uses the decimal-string parser, not a JavaScript number', async () => {
-    // A JavaScript number would round these digits; the decimal parser keeps the caller's spelling.
     const exact = '9007199254740993.000000000000000001';
     expect(presentQuote({ kind: 'mark', price: exact }).price).toBe(exact);
     expect(requirePositiveQuotePrice('0.000000000000000001')).toBe('0.000000000000000001');
@@ -182,7 +181,6 @@ describe('svc-market market-data honesty (PTX-M06-R06/R09)', () => {
       expect(() => requirePositiveQuotePrice(bad), bad).toThrow(MarketError);
     }
 
-    // The public door takes the same schema: a bad string refuses before presentQuote, a good one comes back as sent.
     const ctx = createEdgeContext({ secret: 'a-market-quote-test-edge-secret-long', serviceName: 'svc-market' })({
       headers: { 'x-intafaced-region': 'DE' },
       id: 'req-quote',

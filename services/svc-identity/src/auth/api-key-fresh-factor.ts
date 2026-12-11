@@ -1,12 +1,3 @@
-/**
- * A fresh second factor for API-key actions that mint, widen, rotate or reveal.
- *
- * A live session alone is not enough to create or loosen a key: the factor must
- * be a TOTP code, a passkey assertion (over the `auth.stepUpOptions` challenge)
- * or a proof row from the last five minutes. Revoking a key never needs one, so
- * the owner can always switch a key off. API-key and sub-account callers can
- * never take these actions.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { TRPCError } from '@intafaced/contracts/trpc';
@@ -57,11 +48,6 @@ function toGateError(err: unknown): TRPCError {
   throw err;
 }
 
-/**
- * Run `run` only for a person with a fresh second factor, in one transaction with its audit row.
- * Nothing changes on a refusal. Errors thrown by `run` itself pass through untouched for the
- * caller's own mapping; only the gate's own refusals become TRPCErrors here.
- */
 export async function guardedApiKeyAction<T>(
   gate: ApiKeyFactorGate,
   caller: Caller,
@@ -88,11 +74,6 @@ export async function guardedApiKeyAction<T>(
   }
 }
 
-/**
- * True when the change only narrows an allowlist: the new list is non-empty and
- * every entry was already allowed (or the list was unrestricted before). An empty
- * list is unrestricted, so reaching it, or adding an entry, is a widening.
- */
 function narrowsAllowlist(current: readonly string[], next: readonly string[], norm: (v: string) => string = (v) => v): boolean {
   if (next.length === 0) return false;
   if (current.length === 0) return true;
@@ -100,16 +81,6 @@ function narrowsAllowlist(current: readonly string[], next: readonly string[], n
   return next.every((entry) => allowed.has(norm(entry)));
 }
 
-/**
- * Change one key so the narrow-or-widen decision and the write share one transaction.
- *
- * The key row is locked (`readLocked` must `SELECT ... FOR UPDATE`) and `narrows` decides from the
- * locked value, so a concurrent change cannot slip between the read and the write. A change that
- * narrows commits on its own. Anything else, including a change that only turned into a widening
- * because another request got there first, takes the guarded path: the fresh factor is consumed and
- * audited in the same transaction as the write, and the row is locked (and `readLocked`'s own
- * refusals checked) again there.
- */
 export async function narrowOrGuardedChange<L, T>(args: {
   sql: Sql;
   gate: ApiKeyFactorGate;
@@ -134,7 +105,6 @@ export async function narrowOrGuardedChange<L, T>(args: {
   });
 }
 
-/** An allowlist change through `narrowOrGuardedChange`: it narrows when `narrowsAllowlist` says so. */
 export async function narrowOrGuardedAllowlistChange<T>(args: {
   sql: Sql;
   gate: ApiKeyFactorGate;

@@ -11,7 +11,6 @@ use service_kit::server::Response;
 
 use crate::errors_table::USER_COPY;
 
-/// `userCopy(code)`: the catalogue sentence, or the code itself when the catalogue has none.
 pub fn user_copy(code: &str) -> String {
     USER_COPY
         .iter()
@@ -28,7 +27,6 @@ fn json(status: u16, fields: Vec<(&str, Json)>) -> Response {
     }
 }
 
-/// `unauthenticatedBody`: 401, with why the signature was refused.
 pub fn unauthenticated(rejected: &str) -> Response {
     let mut fields = vec![
         ("code", Json::str("Unauthenticated")),
@@ -40,7 +38,6 @@ pub fn unauthenticated(rejected: &str) -> Response {
     json(401, fields)
 }
 
-/// `forbiddenBody`: 403, a proven service that is not on the door's list.
 pub fn forbidden() -> Response {
     json(
         403,
@@ -51,7 +48,6 @@ pub fn forbidden() -> Response {
     )
 }
 
-/// zod's issue as the router writes it: `<path joined with dots>: <message>`.
 pub fn issue_line(issue: &Issue) -> String {
     let path: Vec<String> = issue
         .path()
@@ -64,7 +60,6 @@ pub fn issue_line(issue: &Issue) -> String {
     format!("{}: {}", path.join("."), issue.message())
 }
 
-/// 400 `BadRequest` with these issue lines.
 pub fn bad_request(lines: Vec<String>) -> Response {
     json(
         400,
@@ -78,7 +73,6 @@ pub fn bad_request(lines: Vec<String>) -> Response {
     )
 }
 
-/// 400 with a code and its user copy: an unpublished list window.
 pub fn coded(status: u16, code: &str) -> Response {
     json(
         status,
@@ -89,7 +83,6 @@ pub fn coded(status: u16, code: &str) -> Response {
     )
 }
 
-/// 400 with a code and a fixed sentence (`matching.idempotency_key_invalid`, `matching.market_required`).
 pub fn plain(status: u16, code: &str, message: &str) -> Response {
     json(
         status,
@@ -97,7 +90,6 @@ pub fn plain(status: u16, code: &str, message: &str) -> Response {
     )
 }
 
-/// The founder door with neither the edge secret nor the edge key: 503, and it reads nothing.
 pub fn operator_auth_unconfigured() -> Response {
     plain(
         503,
@@ -133,7 +125,6 @@ pub fn auth_error(code: &str, message: &str) -> Response {
     )
 }
 
-/// Fastify's answer to a path parameter over its 100 characters.
 pub fn param_too_long(url: &str) -> Response {
     json(
         414,
@@ -149,7 +140,6 @@ pub fn param_too_long(url: &str) -> Response {
     )
 }
 
-/// Fastify's 404 for a route nobody serves.
 pub fn route_not_found(method: &str, url: &str) -> Response {
     json(
         404,
@@ -164,7 +154,6 @@ pub fn route_not_found(method: &str, url: &str) -> Response {
     )
 }
 
-/// Fastify's 500 for an error a handler threw.
 pub fn thrown(message: &str) -> Response {
     json(
         500,

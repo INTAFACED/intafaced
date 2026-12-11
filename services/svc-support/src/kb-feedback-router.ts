@@ -13,19 +13,12 @@ const voteOutput = z.object({
 
 const readerToken = z.string().regex(/^[A-Za-z0-9_-]{16,80}$/);
 
-/**
- * SP-kb-03 procedures that the existing help screen does not call yet:
- * a signed-out vote, the desk's counts and miss list, a result click, and the
- * answer panel. `kbFeedback` itself stays on the main router so its input can
- * grow a comment and a request without moving the procedure the screen calls.
- */
 export function kbFeedbackProcedures(
   support: SupportService,
   mapError: (err: unknown) => never,
   helpCentreOpen: (principal: Pick<Principal, 'scopes'> | null | undefined) => Promise<void> = async () => {},
 ) {
   return {
-    /** Signed-out vote. Blank rate refuses and stores nothing. The token is not returned. */
     kbFeedbackPublic: publicProcedure
       .input(
         z.object({
@@ -45,7 +38,6 @@ export function kbFeedbackProcedures(
         }
       }),
 
-    /** Helpful and unhelpful counts. support:ops. No reader id in the rows. */
     kbFeedbackSummary: scopedProcedure('support:ops')
       .input(z.object({ limit: z.number().int().positive().max(500).optional() }).optional())
       .output(
@@ -67,7 +59,6 @@ export function kbFeedbackProcedures(
         }
       }),
 
-    /** Searches that found nothing. support:ops. No reader id. */
     kbSearchMisses: scopedProcedure('support:ops')
       .input(z.object({ limit: z.number().int().positive().max(500).optional() }).optional())
       .output(z.array(z.object({ query: z.string(), at: z.string().datetime(), resultCount: z.literal(0) })))
@@ -80,7 +71,6 @@ export function kbFeedbackProcedures(
         }
       }),
 
-    /** One click per request id, only on an article this caller may see. */
     kbSearchClick: publicProcedure
       .input(
         z.object({
@@ -102,10 +92,6 @@ export function kbFeedbackProcedures(
         }
       }),
 
-    /**
-     * Answer panel. A blank model refuses `support.assistant_model_unset`.
-     * The body is the ranked articles and nothing else: no provider name.
-     */
     kbAnswer: publicProcedure
       .input(
         z

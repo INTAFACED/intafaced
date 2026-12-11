@@ -46,16 +46,6 @@ function assetOf(assetId: string | undefined): string | null {
   return assetId;
 }
 
-/**
- * Volume (captured) and fees (settlement gross, fees, net, refunds) from the
- * merchant-day projection. Each row is one period and one asset. The query
- * groups by both, so two assets are never added together.
- *
- * `effectiveRate` stays null: assets are not added into one rate. `rates` is
- * fees ÷ gross per asset over the whole window, from the same projection.
- * The quotient is exact at 18 decimal places or it is withheld. Conversion
- * cost is not on this projection.
- */
 export class MerchantAnalyticsService {
   constructor(
     private readonly sql: Sql,
@@ -105,11 +95,6 @@ export class MerchantAnalyticsService {
     };
   }
 
-  /**
-   * Declines over a window of UTC days (M-adv-payments-core-02): of the payments made in the window that have finished,
-   * how many were declined, the rate, and the reasons. Read straight from the payments and their last `failed` event in
-   * one read-only snapshot; a reason is the catalogue's (`safeFailure`), so an unknown code counts as `pay.failed`.
-   */
   async declines(userId: string | undefined, input: { merchantId: string; from: string; to: string; assetId?: string }) {
     await this.fence(userId, input.merchantId, 'payment', 'payments.read');
     const range = resolveRange(input.from, input.to);
@@ -169,7 +154,6 @@ export class MerchantAnalyticsService {
     return { asOf: asOf.toISOString(), lagSeconds: Math.max(0, Math.trunc((now.getTime() - asOf.getTime()) / 1000)) };
   }
 
-  /** Fees ÷ gross per asset for the whole window, not the current page. */
   private async windowRates(
     tx: Queryable,
     merchantId: string,
@@ -255,7 +239,6 @@ export class MerchantAnalyticsService {
   }
 }
 
-/** The declines read from its grouped rows. Exported for its unit test: the arithmetic is the contract. */
 export function declineSummary(
   merchantId: string,
   range: DayRange,

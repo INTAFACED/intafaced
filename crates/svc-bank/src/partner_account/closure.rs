@@ -16,7 +16,6 @@ use super::Deps;
 use super::recovery::ledger::Ledger;
 use crate::db::{StoreError, with_client};
 
-/// What this part holds: svc-ledger's balance reads (`index.ts` hands `registerClosureCheck` its `ledger`).
 pub struct Wiring {
     pub ledger: Box<dyn Ledger>,
 }
@@ -29,7 +28,6 @@ impl Wiring {
     }
 }
 
-/// `ClosureCheckBody`, as `parseClosureCheckBody` returns it (the door already held the body to it).
 struct Check {
     user_id: String,
     sub_account_ids: Vec<String>,
@@ -55,7 +53,6 @@ fn parse(body: &Value) -> Check {
     }
 }
 
-/// The bank's open rows that block a closure, in `runBankClosureCheck`'s order: each table and the statuses that count.
 const COUNTS: [(&str, &[&str]); 7] = [
     (
         "loans",
@@ -69,7 +66,6 @@ const COUNTS: [(&str, &[&str]); 7] = [
     ("earn_positions", &["pending", "active"]),
 ];
 
-/// `runBankClosureCheck`: the balances left across the accounts asked about, and the blockers.
 fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
     let subs: Vec<&String> = check
         .sub_account_ids
@@ -105,7 +101,6 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
         })
         .collect();
 
-    // user_id values whose rows count: the main account unless the question is about sub-accounts only.
     let mut ids: Vec<String> = Vec::new();
     if !check.sub_accounts_only {
         ids.push(check.user_id.clone());
@@ -116,8 +111,6 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
         COUNTS
             .iter()
             .map(|(table, statuses)| {
-                // `status IN ${sql(statuses)}`: the statuses are this file's own constants, written as literals so a
-                // status column of an enum type compares as the TypeScript's untyped parameters do.
                 let statuses: Vec<String> = statuses.iter().map(|s| format!("'{s}'")).collect();
                 let sql = format!(
                     "SELECT count(*)::int AS n FROM \"bank\".\"{table}\" WHERE status IN ({}) AND user_id = ANY($1::text[])",
@@ -158,7 +151,6 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
     ]))
 }
 
-/// The closure check's answer past its door checks: 200 with what is open, or 503 when anything could not be read.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     if path != "/internal/closure-check" {
         return None;

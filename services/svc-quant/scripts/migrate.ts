@@ -3,11 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-/**
- * Applies every `NNNN_*.sql` in drizzle/, tracked in `quant.__migrations`.
- * DATABASE_URL is required. There is no localhost default.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const down = process.argv.includes('--down');
@@ -21,9 +16,6 @@ if (!url) {
 const sql = postgres(url, { max: 1, onnotice: () => undefined });
 
 async function main() {
-  // postgres-init creates schema quant owned by svc_quant. That role has no
-  // database CREATE, and CREATE SCHEMA IF NOT EXISTS still checks it (42501)
-  // even when the schema already exists. Create only when it is missing.
   const existing = await sql`SELECT 1 FROM pg_namespace WHERE nspname = 'quant'`;
   if (existing.length === 0) await sql`CREATE SCHEMA quant`;
   await sql`

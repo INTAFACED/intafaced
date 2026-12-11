@@ -1,29 +1,9 @@
-/**
- * Money.
- *
- * Postgres stores numeric(38,18). In TypeScript that is a scaled bigint — never
- * a `number`. A float cannot represent 0.1, and the ledger reconciles to 18
- * decimal places (§4.2), so floats are simply not allowed anywhere near a
- * balance. The wire format is a decimal string; the internal format is bigint
- * scaled by 10^18.
- *
- * Rounding is always explicit. There is no default rounding mode, because
- * "whichever way the language rounds" is how a book drifts.
- */
-
 export const DECIMALS = 18;
 export const SCALE = 10n ** BigInt(DECIMALS);
-/**
- * Largest magnitude `numeric(38,18)` can store, in scaled units.
- * 20 nines before the point and 18 after. 10^38 scaled is 10^20 exactly,
- * which is one integer digit past that column.
- */
 export const MAX_AMOUNT: Amount = 10n ** 38n - 1n;
 
-/** A decimal string as it crosses a service boundary, e.g. "1234.5". */
 export type AmountString = string;
 
-/** Scaled integer representation: value * 10^18. */
 export type Amount = bigint;
 
 const AMOUNT_RE = /^(-)?(\d+)(?:\.(\d+))?$/;
@@ -41,17 +21,12 @@ function fitsColumn(value: Amount): void {
   }
 }
 
-/** Parse a decimal string into the scaled bigint. Rejects anything lossy, and anything the column cannot hold. */
 export function parseAmount(input: AmountString | Amount): Amount {
   const value = typeof input === 'bigint' ? input : parseScaled(input);
   fitsColumn(value);
   return value;
 }
 
-/**
- * `parseAmount` without the column's limit, for an input a recipe only derives the amount it posts from (a token fee's
- * gross before its discount): the column's limit is the posted amount's, and the recipe checks that.
- */
 export function parseUnboundedAmount(input: AmountString): Amount {
   return parseScaled(input);
 }
@@ -73,7 +48,6 @@ function parseScaled(input: AmountString): Amount {
   return sign === '-' ? -value : value;
 }
 
-/** Canonical decimal string: no trailing zeros, no exponent, "0" for zero. */
 export function formatAmount(value: Amount): AmountString {
   const negative = value < 0n;
   const abs = negative ? -value : value;
@@ -139,7 +113,6 @@ function divideScaled(numerator: bigint, denominator: bigint, rounding: Rounding
   if (r !== 0n) {
     switch (rounding) {
       case 'ceil':
-        // Ceil on the true value: away from zero for positives, toward zero for negatives.
         if (!negative) q += 1n;
         break;
       case 'floor':
@@ -154,75 +127,26 @@ function divideScaled(numerator: bigint, denominator: bigint, rounding: Rounding
   return negative ? -q : q;
 }
 
-/**
- * Multiply two scaled amounts (e.g. price × quantity). Rounding must be stated.
- */
 export function mul(a: Amount, b: Amount, rounding: Rounding = 'half-up'): Amount {
   return divideScaled(a * b, SCALE, rounding);
 }
 
-/** Divide two scaled amounts. Rounding must be stated. */
 export function div(a: Amount, b: Amount, rounding: Rounding = 'half-up'): Amount {
   if (b === 0n) throw new MoneyError('Division by zero');
   return divideScaled(a * SCALE, b, rounding);
 }
 
-/**
- * Apply a basis-point rate (1 bps = 0.01%).
- *
- * Fees round `ceil` by default: a fee that rounds to zero is a fee the house
- * pays. Anything credited TO a user should pass 'floor' explicitly, so rounding
- * never invents value that has to come from somewhere.
- */
 export function mulBps(amount: Amount, bps: number, rounding: Rounding = 'ceil'): Amount {
   if (!Number.isInteger(bps) || bps < 0) throw new MoneyError(`bps must be a non-negative integer, got ${bps}`);
   return divideScaled(amount * BigInt(bps), 10_000n, rounding);
 }
 
-/** Sum with no intermediate rounding. */
 export function sum(amounts: readonly Amount[]): Amount {
   let total = 0n;
   for (const a of amounts) total += a;
   return total;
 }
 
-/**
- * Split an amount into `parts` weighted shares with zero remainder.
- *
- * Used for pro-rata staking rewards and PPLNS mining payouts: floor every
- * share, then hand the leftover dust out one unit at a time to the largest
- * remainders. The result always sums back to exactly `total` — the ledger will
- * not accept anything less.
- *
- * The dust order is by the *magnitude* of the remainder, which for a positive
- * total is just the remainder. For a negative one it is not, and the difference
- * paid out to the wrong people:
- *
- *     total  0.000000000000000003  weights [88, 7, 0, 5, 0] -> [3, 0, 0, 0, 0]
- *     total -0.000000000000000003  weights [88, 7, 0, 5, 0] -> [-2, 0, -1, 0, 0]
- *                                                                    ^ weight 0
- *
- * Every `numerator` is negative, so every `numerator % totalWeight` is negative
- * — except a zero weight, whose remainder is exactly `0`. Sorting raw
- * remainders descending put that `0` FIRST, so the participants who were owed
- * nothing were paid before the ones weighted 7 and 5, who got nothing.
- *
- * It never violated conservation: the shares always summed back to `total`
- * exactly. That is what made it dangerous — the ledger accepts a misallocation
- * as readily as a correct split. Measured over a 509 059-check fuzz: 42 817 of
- * 58 713 negative-total splits misallocated, and zero positive-total splits did.
- *
- * Sorting on magnitude fixes it without a special case for zero weights: dust
- * can only come from entries that truncated, a zero weight never truncates, so
- * every unit is consumed before the sort reaches one. Ordering by magnitude is
- * also what the doc comment above always claimed — "the largest remainders".
- *
- * A negative individual weight is refused even when the other weights keep the
- * total positive. That participant would receive a negative share and the
- * others would be increased until the shares still added up to `total`. The
- * split would conserve, and the ledger would post the misallocation. A zero
- * weight still receives zero.
- */
 export function proRata(total: Amount, weights: readonly Amount[]): Amount[] {
   for (const weight of weights) {
     if (weight < 0n) throw new MoneyError('proRata refuses a negative weight');
@@ -258,5 +182,4 @@ export function proRata(total: Amount, weights: readonly Amount[]): Amount[] {
   return shares;
 }
 
-/** Convenience for tests and seeds: `amount("10.5")`. */
 export const amount = parseAmount;

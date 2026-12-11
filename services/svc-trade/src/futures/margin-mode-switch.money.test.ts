@@ -1,17 +1,3 @@
-/**
- * CARD F2 money proof — margin mode switch refuses (PTX-M08-R02 / R08).
- *
- * Hitch (`checkMarginModeSwitch`) is already on origin/main `margin-mode.ts`.
- * This file does not recut `router.ts`, `trade-service.ts`, `position-service.ts`,
- * `types.ts`, or `ccxt-errors.ts`. POST /positions/margin-mode stays 501 — no
- * live switch product. Mill audits refused attempts. Isolated rows are not
- * one cross book. Owner IM / haircuts stay unset.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,17 +257,13 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
   const SWITCH = ['checkMarginModeSwitch', 'attemptMarginModeSwitch', 'readIsolatedMarginAggregation', 'auditSwitchAttempt'];
 
   it('owner numbers not invented — no new bps/haircut constants copied into jobs/index', async () => {
-    // The mill exports no figure: no number, and nothing named for a haircut or a bps.
     const mill = await import('./margin-mode.js');
     expect(Object.entries(mill).filter(([, value]) => typeof value === 'number' || typeof value === 'bigint')).toEqual([]);
     expect(Object.keys(mill).filter((name) => /haircut|bps/i.test(name))).toEqual([]);
-    // The jobs cannot reach the mill at all: futures-jobs.ts loads with margin-mode.ts refused.
     const jobs = await loadsRefusing('futures/futures-jobs.ts', ['futures/margin-mode.ts']);
     expect(jobs.reached).toEqual([]);
     expect(jobs.error).toBeNull();
     expect(jobs.notInForce).toEqual([]);
-    // The live boot calls none of the switch's doors, hands the haircut layer nothing but the class it wraps, and
-    // writes no haircut into the env.
     const boot = await envReadsDuring(['TRADE_COLLATERAL_HAIRCUT_BPS'], () =>
       bootTrade(
         {},
@@ -298,17 +280,14 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
       for (const name of SWITCH) expect(boot.result.calls[name] ?? [], name).toEqual([]);
       expect(boot.result.calls.withCollateralHaircutOpen).toEqual([[boot.result.results.withPositionModeOpen![0]]]);
       expect(boot.writes).toEqual([]);
-      // Read only by the haircut mill (the boot harness's own copy of the env and the env loader aside).
       const readers = boot.reads.filter((r) => r.file !== '__tests__/entry.ts' && !r.file.includes('/node_modules/'));
       expect(readers.filter((r) => !r.file.startsWith('futures/collateral-haircut'))).toEqual([]);
-      // A switch asked of the running service is the 501, and still nothing but the audit path runs the mill.
       const res = await boot.result.request('/api/v1/positions/margin-mode', {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...bootHeaders() },
         body: JSON.stringify({ symbol: 'BTC/USDT-PERP', marginMode: 'cross' }),
       });
       expect(res.status).toBe(501);
-      // The door's own audit (attemptMarginModeSwitch, when an audit is wired) is the most that ran; nothing aggregated.
       expect((boot.result.calls.attemptMarginModeSwitch ?? []).length).toBeLessThanOrEqual(1);
       expect(boot.result.calls.readIsolatedMarginAggregation ?? []).toEqual([]);
       expect(boot.result.calls.auditSwitchAttempt ?? []).toEqual([]);
@@ -318,8 +297,6 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
   }, 120_000);
 
   it('router.ts has no margin-mode recut', async () => {
-    // The router cannot reach the mill itself: it loads with margin-mode.ts refused, the three modules that use the
-    // mill on their own doors (position-service.ts, matched-orders.ts, private-rest.ts) stood in.
     const fence = await loadsRefusing(
       'router.ts',
       ['futures/margin-mode.ts'],
@@ -351,7 +328,6 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
         expect(res.json(), JSON.stringify(payload)).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
       }
       await app.close();
-      // With the audit wired every attempt is written as the check answered it, and none is applied.
       if (marginModeAudit) {
         const rows = await marginModeAudit.list();
         expect(rows.map((r) => r.toMode)).toEqual(['cross', 'portfolio', 'isolated', 'cash', null]);
@@ -360,11 +336,9 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
   });
 
   it('mill attempt is check-then-audit — no ledger post, no margin_mode rewrite', async () => {
-    // The mill cannot post: it loads with ledger-client refused at its root and every subpath.
     const fence = await loadsRefusing('futures/margin-mode.ts', [...LEDGER_CLIENT_ENTRIES]);
     expect(fence.reached).toEqual([]);
     expect(fence.error).toBeNull();
-    // Every attempt answers exactly the check, then writes one audit row with that answer.
     const audit = memoryMarginModeSwitchAudit();
     const inputs = [
       { from: 'isolated', to: 'isolated', hasOpenRisk: true, eligible: true },
@@ -381,7 +355,6 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
         return check.ok ? ['admitted', null] : ['refused', check.code];
       }),
     );
-    // The only SQL the mill runs is its own audit table: it never updates a position or sets its margin mode.
     const queries: string[] = [];
     const sql = Object.assign(
       (strings: TemplateStringsArray) => {
@@ -409,7 +382,6 @@ describe('the switch stays a check-then-audit mill on every path: no live host, 
     for (const fed of [false, true]) {
       if (fed) feed('50000');
       const listed = await service.listOpen(DOOR_USER_ID);
-      // One answer per row, each the row's own figures, in the rows' order: nothing is summed across them.
       expect(listed.map((p) => [p.id, p.initialMargin, p.collateral])).toEqual(
         rows.map((r) => [r.id, String(Number(r.margin_initial)), String(Number(r.margin_current))]),
       );

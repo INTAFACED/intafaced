@@ -17,7 +17,6 @@ describe('SupportService Stage-1', () => {
     });
     expect(t.status).toBe('open');
     expect(t.assigneeId).toBeNull();
-    // no money fields
     expect(t).not.toHaveProperty('balance');
     expect(t).not.toHaveProperty('refundAmount');
 
@@ -136,7 +135,6 @@ describe('SupportService Stage-2 operator queue', () => {
     expect(claimed.status).toBe('pending');
     expect(claimed).not.toHaveProperty('balance');
 
-    // idempotent same operator
     await expect(svc.claimForOperator({ operatorId: OP, ticketId: t.id })).resolves.toMatchObject({
       assigneeId: OP,
     });
@@ -164,15 +162,6 @@ describe('SupportService Stage-2 operator queue', () => {
   });
 });
 
-/**
- * "Somebody else's ticket" and "no such ticket" must be the SAME answer.
- *
- * Answering a foreign ticket with `not_found` rather than a forbidden is a
- * deliberate choice, and it only works if the two are indistinguishable. They
- * were not: the missing case interpolated the id and the foreign case did not,
- * and `mapError` puts i18n `userCopy(err.code)` on the wire — so a caller could ask about
- * any id and read its existence off whether the id came back.
- */
 describe('a foreign ticket is indistinguishable from a missing one', () => {
   const MISSING = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -190,7 +179,6 @@ describe('a foreign ticket is indistinguishable from a missing one', () => {
 
     expect(foreign).toBeInstanceOf(Error);
     expect(missing).toBeInstanceOf(Error);
-    // The whole property, in one line: nothing about the two refusals differs.
     expect((foreign as Error).message).toBe((missing as Error).message);
     expect(foreign).toMatchObject({ code: 'support.not_found' });
     expect(missing).toMatchObject({ code: 'support.not_found' });
@@ -204,7 +192,6 @@ describe('a foreign ticket is indistinguishable from a missing one', () => {
       expect(err.message).not.toContain(id);
     }
 
-    // setStatus is operator-only but reads the same table and used to echo too.
     const status = (await svc.setStatus({ operatorId: OP, ticketId: MISSING, status: 'resolved' }).catch((e: Error) => e)) as Error;
     expect(status.message).not.toContain(MISSING);
   });
@@ -212,9 +199,6 @@ describe('a foreign ticket is indistinguishable from a missing one', () => {
   it('holds on the paths that reach getTicket indirectly', async () => {
     const { svc, ticket } = await ownedTicket();
 
-    // comment and listComments both route through getTicket, so they inherit
-    // the check — asserted rather than assumed, because "it inherits it" is
-    // exactly the sentence that stops being true after a refactor.
     for (const call of [
       () => svc.comment({ userId: OTHER, ticketId: ticket.id, body: 'x' }),
       () => svc.listComments({ userId: OTHER, ticketId: ticket.id, limit: 100 }),
@@ -226,15 +210,6 @@ describe('a foreign ticket is indistinguishable from a missing one', () => {
   });
 });
 
-/**
- * The operator bypass, executed.
- *
- * `asOperator` is the flag that decides whether a caller may read another
- * user's ticket. Before this, no test invoked the router handlers that compute
- * it, and the service-level tests covered only the refusal — so the line that
- * grants the bypass, and the line that withholds it on the indirect paths, ran
- * in no test at all.
- */
 describe('the operator bypass', () => {
   it('grants an operator every path a user is refused', async () => {
     const svc = new SupportService();
@@ -251,8 +226,6 @@ describe('the operator bypass', () => {
 
   it('does not turn a missing ticket into a readable one', async () => {
     const svc = new SupportService();
-    // The bypass skips the OWNERSHIP check, not existence. An operator asking
-    // for a ticket that is not there gets the same refusal as anyone else.
     const err = (await svc
       .getTicket({ userId: OP, ticketId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', asOperator: true })
       .catch((e: Error) => e)) as Error;

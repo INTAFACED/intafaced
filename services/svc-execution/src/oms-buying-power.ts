@@ -1,8 +1,3 @@
-/**
- * Worst-case pre-trade risk refuses if buying-power path unset.
- * Live slice stays oms-slice.ts (twap|vwap|pov). This wraps it — do not dual-implement.
- * Scale / IS / sniper / trailing paper stays paper. No invented buying power.
- */
 import { parseAmount, formatAmount, ZERO } from '@intafaced/ledger-client';
 
 type OmsBuyingPowerRefuseReason = 'buying_power_unset';
@@ -17,7 +12,6 @@ function refuseUnset(detail: string): OmsBuyingPowerRefusal {
   return { ok: false, reason: 'buying_power_unset', detail };
 }
 
-/** Missing/blank/invalid/non-string buying power refuses — never invent a limit. */
 export function refuseUnsetBuyingPower(raw: unknown): OmsBuyingPowerRefusal | { readonly ok: true; readonly buyingPower: string } {
   if (typeof raw !== 'string') {
     return refuseUnset('buying-power path is unset — refusing worst-case pre-trade risk rather than inventing buying power');

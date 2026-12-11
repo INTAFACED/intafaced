@@ -13,25 +13,13 @@ import { payWithdrawalTierLimitsOutputSchema } from './pay-withdrawal-tier-limit
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { withdrawalAllowanceSchema } from './withdrawal-allowance.js';
 
-/**
- * svc-pay `withdrawal.*`: a person's own balance leaving the book, and the reads around it, one record per call. The
- * caller is always the token's user: no input names an account. Sending takes `trade:withdraw` (interactive, step-up),
- * quoting and cancelling `trade:write`, reading `trade:read`; module `ledger`, which holds the balance. svc-pay mounts
- * each from here (`router.ts`) and the customer app calls each by its record.
- */
-
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
-/** The asset id the withdrawal doors have always taken. */
 const assetId = assetIdSchema.min(1).max(16);
 const id = z.string().guid();
-/** A quote's or a send's network: the registry's lower-case id. */
 const sendNetworkId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-/** The caller's own business key for one quote, kept across a retry so a retry reads the same quote. */
 const quoteRef = z.string().regex(/^[A-Za-z0-9:_.-]{1,64}$/);
 
-/** Each refusal by its code, with the status svc-pay sends it with (`router.ts` `toTrpcError` and each error's own table). */
 const STATUS = {
-  // The send's own door (`withdrawals/send-out/door.ts`, `user-money-service.ts`).
   'pay.invalid_amount': 'BAD_REQUEST',
   'pay.wallet_withdraw_unavailable': 'BAD_REQUEST',
   'pay.withdraw_confirmations_unset': 'BAD_REQUEST',
@@ -60,7 +48,6 @@ const STATUS = {
   'pay.rail_amount_mismatch': 'BAD_REQUEST',
   'pay.rail_outcome_unknown': 'PRECONDITION_FAILED',
   'pay.ledger_outcome_unknown': 'PRECONDITION_FAILED',
-  // The guards every send passes (`seams/guards.ts`): a rule said no is FORBIDDEN, could not decide SERVICE_UNAVAILABLE.
   'pay.guard_unavailable': 'SERVICE_UNAVAILABLE',
   'pay.guard_halted': 'SERVICE_UNAVAILABLE',
   'pay.guard_halt_store_unavailable': 'SERVICE_UNAVAILABLE',
@@ -75,10 +62,8 @@ const STATUS = {
   'pay.guard_withdrawal_limits_off': 'SERVICE_UNAVAILABLE',
   'pay.guard_withdrawal_limits_unwired': 'SERVICE_UNAVAILABLE',
   'pay.guard_withdrawal_tier_unwired': 'SERVICE_UNAVAILABLE',
-  // The direct door's approval gate (`withdrawals/approvals`).
   'withdrawal_approval.required': 'PRECONDITION_FAILED',
   'withdrawal_approval.amount_invalid': 'BAD_REQUEST',
-  // Fee quotes (`withdrawals/quotes/errors.ts`).
   'pay.fee_unset': 'PRECONDITION_FAILED',
   'withdrawal_quote.policy_unset': 'PRECONDITION_FAILED',
   'withdrawal_quote.fee_source_unwired': 'PRECONDITION_FAILED',
@@ -100,10 +85,8 @@ const STATUS = {
   'withdrawal_quote.required': 'BAD_REQUEST',
   'withdrawal_quote.terms_differ': 'CONFLICT',
   'withdrawal_quote.fee_mode_unsupported': 'PRECONDITION_FAILED',
-  // A network's own rules (`withdrawals/network-rules/service.ts`).
   'withdrawal_network_rules.unset': 'PRECONDITION_FAILED',
   'withdrawal_network_rules.unwired': 'SERVICE_UNAVAILABLE',
-  // Reading and cancelling one's own.
   'pay.withdrawal_not_found': 'NOT_FOUND',
   'pay.withdrawal_not_cancellable': 'CONFLICT',
   'pay.withdrawal_list_limit_unset': 'PRECONDITION_FAILED',
@@ -113,7 +96,6 @@ const STATUS = {
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
-/** What the owner's limits refuse with: a blank limit is never shown as room (`limits/reader.ts`). */
 const LIMITS = [
   'pay.guard_unavailable',
   'pay.guard_withdrawal_limit_unset',
@@ -121,9 +103,7 @@ const LIMITS = [
   'pay.guard_withdrawal_limits_unwired',
   'pay.guard_withdrawal_tier_unwired',
 ] as const;
-/** The rules for one asset on one network: unpublished, or no database to read them from. */
 const RULES = ['withdrawal_network_rules.unset', 'withdrawal_network_rules.unwired'] as const;
-/** A quote's own refusals, before anything is stored. */
 const QUOTE = [
   'withdrawal_quote.unwired',
   'withdrawal_quote.policy_unset',
@@ -141,7 +121,6 @@ const QUOTE = [
   'withdrawal_quote.quote_differs',
   ...RULES,
 ] as const;
-/** The codes a send never refuses with: reading, listing and cancelling one's own, and a quote's own checks. */
 const NOT_SEND: ReadonlySet<string> = new Set([
   'pay.withdrawal_not_found',
   'pay.withdrawal_not_cancellable',
@@ -150,13 +129,11 @@ const NOT_SEND: ReadonlySet<string> = new Set([
   'pay.withdrawal_history_unwired',
   ...QUOTE.filter((code) => code !== 'withdrawal_network_rules.unset'),
 ]);
-/** Everything a send may refuse with, before or after it is claimed. */
 const SEND: Refusals = Object.freeze(Object.fromEntries(Object.entries(STATUS).filter(([code]) => !NOT_SEND.has(code))));
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', module: 'ledger' } as const;
-/** `trade:withdraw` is interactive only: no API key holds it and a session needs a fresh step-up. */
 const WITHDRAW = { caller: 'scope', scope: 'trade:withdraw', module: 'ledger' } as const;
 const WITHDRAWAL_ID = '33333333-3333-4333-8333-333333333333';
 const ADDRESS = '0x1111111111111111111111111111111111111111';
@@ -248,11 +225,8 @@ export const PAY_WITHDRAWAL_CREATE = defineProcedure({
       assetId,
       amount,
       railId: z.string().min(1),
-      /** A tag or memo, when the sender names one: refused by name, never silently dropped. */
       destination: z.object({ kind: z.string().min(1), ref: z.string().min(1), tag: z.string().min(1).max(64).optional() }).strict(),
-      /** Required: a retried send without one would open a second withdrawal, a second debit. */
       clientRef: z.string().min(1).max(64),
-      /** A send out of the platform names its network and the quote the person accepted; a send inside takes neither. */
       networkId: sendNetworkId.optional(),
       quoteRef: quoteRef.optional(),
     })
@@ -322,7 +296,6 @@ export const PAY_WITHDRAWAL_HISTORY = defineProcedure({
       id: id.optional(),
       since: z.string().datetime({ offset: true }).optional(),
       until: z.string().datetime({ offset: true }).optional(),
-      /** Optional so a missing one reaches `pay.withdrawal_list_limit_unset`: there is no default page size. */
       limit: z.number().int().min(1).max(200).optional(),
       after: z.string().max(200).optional(),
     })
@@ -335,7 +308,6 @@ export const PAY_WITHDRAWAL_HISTORY = defineProcedure({
   ],
 });
 
-/** Every `withdrawal.*` record svc-pay serves the customer, in the router's order. */
 export const PAY_WITHDRAWAL_PROCEDURES = [
   PAY_WITHDRAWAL_CREATE,
   PAY_WITHDRAWAL_DESTINATION,

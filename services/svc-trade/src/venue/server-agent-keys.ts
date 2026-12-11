@@ -6,25 +6,6 @@ import type { Principal } from '@intafaced/auth';
 import type { UserVenue, UserVenueAccount, UserVenueAgent } from '@intafaced/venue-contracts';
 import { UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
-/**
- * LIFECYCLE OF SERVER-HELD TRADING AGENT KEYS ON THE PERSON'S MAIN VENUE ACCOUNT.
- *
- * Five trading features share this model (recurring buys, grid bots, auto top-up, engine protections, and spot
- * conditionals + venue TWAPs). No private key is ever stored: each key derives from `TRADE_AGENT_KEY_SEED`, the user id,
- * the venue owner address and a monotonic `generation` (0, 1, 2, ...).
- *
- * Invariants:
- *   1. Every `approve_agent` carries a non-null `validUntil` within the venue's 180-day limit (`SERVER_AGENT_TTL_MS`).
- *   2. Inside the renewal window (`SERVER_AGENT_RENEW_BEFORE_MS` before `validUntil`), the active key keeps signing so
- *      live features do not break, while a `pending_renewal` generation (`generation + 1`) is prepared for the wallet.
- *      Once the venue lists the renewal key, it promotes to `active` and the superseded key becomes `stopped`.
- *   3. Turning off the last live use of a key, explicit revoke, or an account freeze moves all `active` and
- *      `pending_renewal` keys to `stopped` at once: our server refuses to sign any new opening/trading action with a
- *      stopped key, and offers `revoke_agent` to the wallet while the venue still lists the address.
- *   4. Turning the feature on again allocates `generation + 1`, producing a brand-new address: an approved address is
- *      never approved again (`trade.venue_session_key_reused`).
- */
-
 export type ServerAgentKeyKind = 'recurring-buys' | 'grid-bots' | 'auto-top-up' | 'protections' | 'spot-orders';
 export type ServerAgentKeyStatus = 'active' | 'pending_renewal' | 'stopped';
 
@@ -68,20 +49,16 @@ const REVOKE_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Default validity for server-held trading agent approvals: 90 days (well inside the venue's 180-day limit). */
 export const SERVER_AGENT_TTL_MS = 90 * DAY_MS;
-/** Safety buffer below the venue's maximum so clock skew or prepare-to-submit delay never exceeds 180 days. */
 const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
-/** Venue hard ceiling when a descriptor does not state a shorter one (Hyperliquid & TEST simulator: 180 days). */
+/** External: Venue hard ceiling when a descriptor does not state a shorter one (Hyperliquid & TEST simulator: 180 days). */
 const VENUE_AGENT_MAX_DEFAULT_MS = 180 * DAY_MS;
-/** How far before `validUntil` the customer is asked to renew onto a new key generation. */
 export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
 
 export type NextMode = 'strict' | 'ifConnected' | 'none';
 
 const WALLET_NOT_CONNECTED: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
 
-/** An approval end date strictly inside the venue's limit (180 days max, 90 days default). */
 export function agentValidUntil(now: Date, venueMaxMs?: number): Date {
   const ceiling = venueMaxMs !== undefined && Number.isSafeInteger(venueMaxMs) && venueMaxMs > 0 ? venueMaxMs : VENUE_AGENT_MAX_DEFAULT_MS;
   const maxAllowed = Math.max(60_000, ceiling - VENUE_MAX_SAFETY_MS);
@@ -127,11 +104,8 @@ export interface ServerAgentKeyStore {
   list(scope: ServerAgentKeyScope): Promise<readonly ServerAgentKey[]>;
   listForUser(userId: string, kind: ServerAgentKeyKind): Promise<readonly ServerAgentKey[]>;
   insertOnce(row: ServerAgentKey): Promise<ServerAgentKey>;
-  /** Promotes `generation` from `pending_renewal` to `active` and stops any earlier `active` generation as `'renewed'`. */
   promoteRenewal(scope: ServerAgentKeyScope, generation: number, at: Date): Promise<void>;
-  /** Moves every `active` and `pending_renewal` row for `scope` to `stopped`. */
   stopAll(scope: ServerAgentKeyScope, reason: string, at: Date): Promise<readonly ServerAgentKey[]>;
-  /** Stops a single generation (e.g., an expired active key). */
   stopOne(scope: ServerAgentKeyScope, target: { readonly generation: number; readonly reason: string; readonly at: Date }): Promise<void>;
 }
 
@@ -327,15 +301,10 @@ export class SqlServerAgentKeyStore implements ServerAgentKeyStore {
 export interface ServerAgentVenueStatus {
   readonly active: ServerAgentKey | null;
   readonly pendingRenewal: ServerAgentKey | null;
-  /** The most recent stopped key that the venue still lists as live (needs `revoke_agent` from the wallet). */
   readonly pendingRevoke: ServerAgentKey | null;
-  /** True iff an `active` key exists, has not expired, and is listed live on the venue. */
   readonly approved: boolean;
-  /** The effective expiry of the active key on the venue (or its planned expiry if not yet approved). */
   readonly validUntil: Date | null;
-  /** When the customer should be asked to renew (14 days before `validUntil`), or null when not approved. */
   readonly renewBefore: Date | null;
-  /** True iff `approved` and `now >= renewBefore`. */
   readonly needsRenewal: boolean;
 }
 
@@ -353,7 +322,6 @@ export interface ServerAgentKeysDeps {
   readonly now: () => Date;
 }
 
-/** Coordinates generation allocation, 180-day expiry, renewal before expiry, immediate server-side stop, and revoke_agent. */
 export class ServerAgentKeys {
   constructor(private readonly deps: ServerAgentKeysDeps) {}
 
@@ -366,7 +334,6 @@ export class ServerAgentKeys {
     return deriveServerAgentKey({ ...input, seed: this.deps.keySeed });
   }
 
-  /** Returns the current non-expired active key, or allocates the next generation (0 first time, max+1 after stop/expiry). */
   async ensureActive(scope: ServerAgentKeyScope, venueMaxMs?: number): Promise<ServerAgentKey> {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
@@ -400,7 +367,6 @@ export class ServerAgentKeys {
     });
   }
 
-  /** Allocates (or returns) the `pending_renewal` generation for an active key inside its renewal window. */
   async ensurePendingRenewal(scope: ServerAgentKeyScope, venueMaxMs?: number): Promise<ServerAgentKey> {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
@@ -427,11 +393,6 @@ export class ServerAgentKeys {
     });
   }
 
-  /**
-   * Reads the venue's live agent list and synchronizes renewal state: adopts a pre-migration generation-0 key once if
-   * already live on the venue, promotes any newly approved `pending_renewal` key to `active`, and finds the newest
-   * stopped key still listed on the venue for wallet revocation.
-   */
   async statusOnVenue(input: {
     readonly userId: string;
     readonly kind: ServerAgentKeyKind;
@@ -492,7 +453,6 @@ export class ServerAgentKeys {
     return { active, pendingRenewal, pendingRevoke, approved, validUntil: effectiveValidUntil, renewBefore, needsRenewal };
   }
 
-  /** Prepares `approve_agent` for either the active unapproved key or (during the renewal window) the next generation. */
   async prepareApproval(input: {
     readonly door: UserVenueDoor;
     readonly principal: Principal;
@@ -540,7 +500,6 @@ export class ServerAgentKeys {
     }
   }
 
-  /** Stops all active/pending_renewal keys for `scope` immediately so our server signs nothing more. */
   async stopKey(scope: ServerAgentKeyScope, reason: string): Promise<readonly ServerAgentKey[]> {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
@@ -566,13 +525,11 @@ export class ServerAgentKeys {
     return this.deps.store.stopAll(normalized, reason, at);
   }
 
-  /** The next generation index that will be allocated for `scope` when no active key exists. */
   async nextGeneration(scope: ServerAgentKeyScope): Promise<number> {
     const all = await this.deps.store.list(scope);
     return all.reduce((m, r) => Math.max(m, r.generation), -1) + 1;
   }
 
-  /** Stops all keys of `kind` for `userId` across every owner/venue, and prepares `revoke_agent` on the door for any still live. */
   async freezeUser(input: {
     readonly door: UserVenueDoor;
     readonly principal: Principal;
@@ -600,10 +557,6 @@ export class ServerAgentKeys {
     return stoppedCount;
   }
 
-  /**
-   * Prepares `revoke_agent` for the most recent stopped key still listed live on the venue, or returns `null` if none is
-   * listed. Safe to repeat: reuses the stored prepared revoke action under its business key.
-   */
   async prepareRevokeIfListed(input: {
     readonly door: UserVenueDoor;
     readonly principal: Principal;
@@ -631,11 +584,6 @@ export class ServerAgentKeys {
     return { key: target, answer };
   }
 
-  /**
-   * Returns the signer for a server-initiated action, or `null` if our signing has been stopped or expired.
-   * For `cancel_order` cleanup during freeze/stop, `allowStoppedForCancel` prefers the active key listed live on the
-   * venue, else the most recent stopped key still listed live on the venue, never a `pending_renewal` or unlisted key.
-   */
   async signingKeyFor(
     scope: ServerAgentKeyScope,
     opts: { readonly allowStoppedForCancel?: boolean; readonly agentAddress?: string; readonly venue?: UserVenue } = {},
@@ -696,7 +644,6 @@ export class ServerAgentKeys {
     return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: active.generation }), key: active };
   }
 
-  /** Checks whether `actionKey` belongs to an approval (active or pending renewal) or a revoke for `scope`. */
   async classifyActionKey(
     scope: ServerAgentKeyScope,
     actionKey: string,

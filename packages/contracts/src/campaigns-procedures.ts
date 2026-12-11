@@ -67,18 +67,8 @@ import {
 import type { CampaignsRefusalCode } from './campaigns-drops.js';
 import type { CampaignRefusalCode } from './campaigns-catalogue.js';
 
-/**
- * svc-campaigns' calls that are mounted from records, one record per call. The service mounts each from here
- * (`mountRecord`), so its path, guard, input, output and named refusals are this file, not its routes. The rest of
- * svc-campaigns' calls move here area by area, each with every caller, so no call has two ways at once.
- *
- * Operator calls (`ops.*`) need `campaigns:ops` and a second factor on the session: the scope is the record's guard, the
- * second factor a live fact of the session the service checks first in the handler (FORBIDDEN, no code).
- */
-
 export type CampaignsCode = CampaignsRefusalCode | CampaignRefusalCode;
 
-/** The status each named refusal is sent with. Every code has one: a code missing here does not compile. */
 export const CAMPAIGNS_REFUSAL_STATUS: Readonly<Record<CampaignsCode, RefusalStatus>> = {
   'campaign.unknown': 'NOT_FOUND',
   'campaign.name_taken': 'CONFLICT',
@@ -210,7 +200,6 @@ export const CAMPAIGNS_REFUSAL_STATUS: Readonly<Record<CampaignsCode, RefusalSta
   'chain.go': 'PRECONDITION_FAILED',
 };
 
-/** The refusals a call may send, each with the one status `CAMPAIGNS_REFUSAL_STATUS` gives it. */
 const refuse = (...codes: readonly CampaignsCode[]): Refusals =>
   Object.freeze(Object.fromEntries(codes.map((code) => [code, CAMPAIGNS_REFUSAL_STATUS[code]])));
 
@@ -218,13 +207,10 @@ const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' 
 const guard = { module: 'campaigns', plane: 'fiat' } as const;
 const READ = { caller: 'scope', scope: 'campaigns:read', ...guard } as const;
 const WRITE = { caller: 'scope', scope: 'campaigns:write', ...guard } as const;
-/** Plus a second factor on the session, which the service checks first. */
 const OPS = { caller: 'scope', scope: 'campaigns:ops', ...guard } as const;
 
-/** My vouchers takes nothing, or an empty object. */
 const VOUCHERS_MINE_INPUT = z.object({}).strict().optional();
 
-/** Joins for the caller's own account only. A second call returns the first participation. */
 export const CAMPAIGNS_PARTICIPATION_JOIN = defineProcedure({
   ...base,
   name: 'campaigns.participation.join',
@@ -252,7 +238,6 @@ export const CAMPAIGNS_PARTICIPATION_JOIN = defineProcedure({
   ],
 });
 
-/** One eligibility review request for the caller's own account, for a campaign whose rules refuse them. */
 export const CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW = defineProcedure({
   ...base,
   name: 'campaigns.participation.requestReview',
@@ -276,7 +261,6 @@ export const CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW = defineProcedure({
   ],
 });
 
-/** One competition's board: terms, seats left, the leaderboard by venue volume, the caller's own entry and milestones, and the settlement once the period closed. */
 export const CAMPAIGNS_COMPETITION_BOARD = defineProcedure({
   ...base,
   name: 'campaigns.competition.board',
@@ -301,7 +285,6 @@ export const CAMPAIGNS_COMPETITION_BOARD = defineProcedure({
   ],
 });
 
-/** One draw's board: odds, prize table, the caller's own chances and the cap for their user type, the seed's commitment and the entry list's hash, and why the draw does not run. */
 export const CAMPAIGNS_DRAW_BOARD = defineProcedure({
   ...base,
   name: 'campaigns.draw.board',
@@ -325,7 +308,6 @@ export const CAMPAIGNS_DRAW_BOARD = defineProcedure({
   ],
 });
 
-/** One reward pool's board: its terms, each day with the caller's share once settled, and today with the caller's venue balance read now. */
 export const CAMPAIGNS_POOL_BOARD = defineProcedure({
   ...base,
   name: 'campaigns.pool.board',
@@ -341,7 +323,6 @@ export const CAMPAIGNS_POOL_BOARD = defineProcedure({
   ],
 });
 
-/** The caller's own progress on one task campaign, its claim window and its reward record with the redemption log. */
 export const CAMPAIGNS_TASKS_PROGRESS = defineProcedure({
   ...base,
   name: 'campaigns.tasks.progress',
@@ -373,7 +354,6 @@ export const CAMPAIGNS_TASKS_PROGRESS = defineProcedure({
   ],
 });
 
-/** Claims for the caller's own account only. A second call returns the first claim's reward. */
 export const CAMPAIGNS_TASKS_CLAIM = defineProcedure({
   ...base,
   name: 'campaigns.tasks.claim',
@@ -419,7 +399,6 @@ export const CAMPAIGNS_TASKS_CLAIM = defineProcedure({
   ],
 });
 
-/** My vouchers: the caller's own, newest claim first, with what is left and every redemption. */
 export const CAMPAIGNS_VOUCHERS_MINE = defineProcedure({
   ...base,
   name: 'campaigns.vouchers.mine',
@@ -435,7 +414,6 @@ export const CAMPAIGNS_VOUCHERS_MINE = defineProcedure({
   ],
 });
 
-/** What a code would give the caller; changes nothing. A code the caller may not claim is the generic refusal. */
 export const CAMPAIGNS_VOUCHERS_VALIDATE = defineProcedure({
   ...base,
   name: 'campaigns.vouchers.validate',
@@ -459,7 +437,6 @@ export const CAMPAIGNS_VOUCHERS_VALIDATE = defineProcedure({
   ],
 });
 
-/** Claims a code for the caller's own account only. */
 export const CAMPAIGNS_VOUCHERS_CLAIM = defineProcedure({
   ...base,
   name: 'campaigns.vouchers.claim',
@@ -483,7 +460,6 @@ export const CAMPAIGNS_VOUCHERS_CLAIM = defineProcedure({
   ],
 });
 
-/** The n-th redemption of the caller's own voucher; the same one again returns the first. */
 export const CAMPAIGNS_VOUCHERS_REDEEM = defineProcedure({
   ...base,
   name: 'campaigns.vouchers.redeem',
@@ -520,7 +496,6 @@ export const CAMPAIGNS_VOUCHERS_REDEEM = defineProcedure({
   ],
 });
 
-/** Every campaign on the calendar, in the platform time zone. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.calendar',
@@ -533,7 +508,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The activation gate's answer for the campaign's stored revision. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.validate',
@@ -590,7 +564,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE = defineProcedure({
   ],
 });
 
-/** Each earning rule's answer to one TEST event; writes nothing. A points rule refuses for itself only. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.earning.evaluate',
@@ -612,7 +585,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE = defineProcedure({
   ],
 });
 
-/** A voucher campaign's vouchers, each with the revision and face value it was issued under. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.vouchers.list',
@@ -628,7 +600,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST = defineProcedure({
   ],
 });
 
-/** Publishes one voucher under the live revision; the same code again returns it. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.vouchers.issue',
@@ -655,7 +626,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE = defineProcedure({
   ],
 });
 
-/** Deactivates one voucher: its claim and every later use refuse. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.vouchers.deactivate',
@@ -671,7 +641,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE = defineProcedure({
   ],
 });
 
-/** The payout board: every intent by where it stands (owed, pending funding, sending, paid, failed, other), with its keys, its ledger transactions and its one payment's chain transaction. Read only. */
 export const CAMPAIGNS_OPS_PAYOUTS_BOARD = defineProcedure({
   ...base,
   name: 'campaigns.ops.payouts.board',
@@ -701,7 +670,6 @@ export const CAMPAIGNS_OPS_PAYOUTS_BOARD = defineProcedure({
   ],
 });
 
-/** An airdrop's plan, account by account: the run as it stands. Read only. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_PLAN = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.distribution.plan',
@@ -723,7 +691,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_PLAN = defineProcedure({
   ],
 });
 
-/** An airdrop's snapshot: taken now if it is due, or resumed where it stopped; run again it returns the run as it stands and owes nothing twice. The operator and their reason are audited. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_RUN = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.distribution.run',
@@ -751,7 +718,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_RUN = defineProcedure({
   ],
 });
 
-/** The risk review queue. */
 export const CAMPAIGNS_OPS_RISK_QUEUE = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.queue',
@@ -764,7 +730,6 @@ export const CAMPAIGNS_OPS_RISK_QUEUE = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One account's risk case. */
 export const CAMPAIGNS_OPS_RISK_CASE = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.case',
@@ -780,7 +745,6 @@ export const CAMPAIGNS_OPS_RISK_CASE = defineProcedure({
   ],
 });
 
-/** Withholds one held reward; the operator is recorded from their own token. */
 export const CAMPAIGNS_OPS_RISK_WITHHOLD = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.withhold',
@@ -796,7 +760,6 @@ export const CAMPAIGNS_OPS_RISK_WITHHOLD = defineProcedure({
   ],
 });
 
-/** Revokes an account's rewards; the operator is recorded from their own token. */
 export const CAMPAIGNS_OPS_RISK_REVOKE = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.revoke',
@@ -817,7 +780,6 @@ export const CAMPAIGNS_OPS_RISK_REVOKE = defineProcedure({
   ],
 });
 
-/** The appeal's decision, by a second person. */
 export const CAMPAIGNS_OPS_RISK_DECIDE_APPEAL = defineProcedure({
   ...base,
   name: 'campaigns.ops.risk.decideAppeal',
@@ -841,7 +803,6 @@ export const CAMPAIGNS_OPS_RISK_DECIDE_APPEAL = defineProcedure({
   ],
 });
 
-/** The watch desk, counted from the rows on each read. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.watch.overview',
@@ -854,7 +815,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** One campaign on the watch desk, counted from its rows. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.watch.campaign',
@@ -870,7 +830,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN = defineProcedure({
   ],
 });
 
-/** Switches an alert on or off; on refuses while its owner threshold is blank. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.watch.alert',
@@ -886,7 +845,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT = defineProcedure({
   ],
 });
 
-/** Makes a batch and returns its plain codes in this answer only; the same reference again returns none. Stored as hashes and last four characters only. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.codes.generate',
@@ -915,7 +873,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE = defineProcedure({
   ],
 });
 
-/** Imports a batch of codes; stored as hashes and last four characters only. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.codes.import',
@@ -946,7 +903,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT = defineProcedure({
   ],
 });
 
-/** Publishes a batch. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.codes.publish',
@@ -962,7 +918,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH = defineProcedure({
   ],
 });
 
-/** One export job per export while it is open or its link valid. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.exports.request',
@@ -984,7 +939,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST = defineProcedure({
   ],
 });
 
-/** An export's file, while its link is valid. */
 export const CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.exports.download',

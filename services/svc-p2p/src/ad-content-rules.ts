@@ -41,7 +41,6 @@ function phrasePattern(phrase: string): RegExp {
   return new RegExp(`${lead}${escape(phrase)}${tail}`, 'u');
 }
 
-/** Blank or omitted is absent. A JSON object of rule class to a non-empty list of phrases is the list; anything else is invalid. */
 export function parseAdContentRules(raw: string | undefined): AdContentRules {
   if (raw === undefined || raw.trim() === '') return { status: 'absent' };
   let parsed: unknown;
@@ -66,7 +65,6 @@ export function parseAdContentRules(raw: string | undefined): AdContentRules {
   return { status: 'active', rules };
 }
 
-/** The first rule class the text breaks, or null. An invalid list is the caller's refusal, not a match. */
 export function brokenRuleClass(rules: AdContentRules, text: string): string | null {
   if (rules.status !== 'active' || text.trim() === '') return null;
   const folded = fold(text);

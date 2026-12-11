@@ -1,17 +1,6 @@
 import { z } from 'zod';
 import { OPS_IDENTITY_UNWIRED, OPS_SUPPORT_UNWIRED } from './codes.js';
 
-/**
- * GET /ready never probes identity or support, and never constructs a client.
- *
- * `identityUrl: Boolean(IDENTITY_URL)` sold a set env URL as a live peer
- * next to `ready: true`. A URL is config. This process does not fetch.
- * Blank stays `ops.identity_unwired` / `ops.support_unwired`.
- *
- * `configured` + `unprobed` still looked like a constructed client that
- * could be fetched later. OpsService identity/support sources are hardcoded
- * `{ status: 'absent' }` regardless of the URL. Name that on /ready.
- */
 const OPS_IDENTITY_UNPROBED = 'ops.identity_unprobed' as const;
 const OPS_SUPPORT_UNPROBED = 'ops.support_unprobed' as const;
 const OPS_SOURCE_HARDCODED_ABSENT = 'hardcoded-absent' as const;
@@ -45,7 +34,6 @@ function supportUrlHonesty(url: string | undefined): SupportHonesty {
   return { status: 'configured', code: OPS_SUPPORT_UNPROBED };
 }
 
-/** Public pair: env URL vs the thing this process does not probe or construct. */
 export function opsReadyUrlHonesty(env: { IDENTITY_URL?: string; SUPPORT_URL?: string }): {
   identityUrlConfigured: boolean;
   supportUrlConfigured: boolean;

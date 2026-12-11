@@ -1,12 +1,3 @@
-/**
- * J-academy-14 #1: one account as a support desk needs it, found by its exact email, exact handle or account id. The
- * handle, the email masked, the status and sign-up time, and sign-in statistics counted from identity's own sessions.
- * Nothing else leaves: no full email, device, address or token.
- *
- * `admin:read` on a signed-in, second-factor operator session (never an API key, a sub-account or a service call), so a
- * read-only support session can look a learner up; the account search with masked lists stays `admin:compliance`. Every
- * lookup is audited as a hash of the term, as the account search is. An exact match only: no prefix, no listing.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -29,7 +20,6 @@ function reader(context: Context): string {
   return principal.userId;
 }
 
-/** Exactly one of the three, as the operator typed it. */
 export function learnerCardTerm(input: z.infer<typeof identityLearnerCardInputSchema>): { kind: 'email' | 'handle' | 'id'; value: string } {
   const terms = [
     input.email ? { kind: 'email' as const, value: input.email.trim().toLowerCase() } : null,

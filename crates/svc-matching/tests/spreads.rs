@@ -59,21 +59,16 @@ use svc_matching::journal::replay::{
 use svc_matching::journal::{EngineJournal, JournalCommand, JournalRecord, MemoryJournal};
 use svc_matching::journal::{decode_all, encode};
 
-// ═══ harness ═════════════════════════════════════════════════════════════════════════════════════════════════════
-
 const SCALE: Amount = Amount::ONE;
 
-/// Calendar: buying the spread sells the near leg and buys the far leg. Spread = far - near. Near is the anchor.
 const CAL: &str = "BTC-CAL-MAR-JUN";
 const NEAR: &str = "BTC-27MAR";
 const FAR: &str = "BTC-26JUN";
-/// Inter-coin 2:1: buying the spread buys 2 ETH and sells 1 BTC. Spread = 2 x ETH - BTC. ETH is the anchor.
 const PAIR: &str = "ETH-BTC-2X1";
 
 const OPERATOR: &str = "ops-1";
 const CONFIRM: &str = "ops-2";
 
-/// 2026-10-20T00:00:00.000Z.
 const DAY: i64 = 1_792_454_400_000;
 
 thread_local! {
@@ -89,7 +84,6 @@ fn uuid() -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }
 
-/// `fixedClock()`: one second further per read, from 2026-10-20.
 fn fixed_clock() -> i64 {
     let tick = TICK.with(|t| {
         t.set(t.get() + 1);
@@ -102,7 +96,6 @@ fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// A bus the test reads after handing it to the engine.
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -133,7 +126,6 @@ struct Built {
 }
 
 impl Built {
-    /// The `RecordingPublisher`'s rows: every `spreadFilled` the engine announced.
     fn published(&self) -> Vec<Published> {
         self.bus.emitted("spreadFilled")
     }
@@ -152,7 +144,6 @@ fn engine_on(journal: MemoryJournal, bus: Bus, spread_fills: bool) -> MatchingEn
     })
 }
 
-/// `build({ journal, publisher })`: `publisher: null` is `spread_fills: false`.
 fn build_on(journal: MemoryJournal, publisher: bool) -> Built {
     TICK.with(|t| t.set(0));
     let bus = Bus::default();
@@ -166,7 +157,6 @@ fn build() -> Built {
     build_on(MemoryJournal::new(), true)
 }
 
-/// The same journal handed to a second engine.
 fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in records {
@@ -184,7 +174,6 @@ fn journal_len(engine: &MatchingEngine) -> usize {
     engine.journal().len()
 }
 
-/// A market mode switched as the venue door journals it, read back by a cold start: the engine that follows.
 fn with_mode(built: &Built, kind: &str, market: &str) -> Built {
     let mut journal = same_journal(&records(&built.engine));
     journal
@@ -254,7 +243,6 @@ fn instrument_of(input: &SpreadListingInput) -> SpreadInstrument {
     read_spread_listing(input).unwrap()
 }
 
-/// `spreadOrder(spec)`: account `acct-taker`, GTC, anchor reference 60000 unless set.
 #[derive(Clone)]
 struct Spec {
     side: Side,
@@ -336,7 +324,6 @@ fn sign(side: Side) -> i128 {
     }
 }
 
-/// Legs in exact ratio, positive prices, and the leg prices sum to the spread price with no rounding.
 fn expect_whole_spread(fill: &Fill, instrument: &SpreadInstrument) {
     let legs = fill.legs.as_ref().expect("a spread fill carries its legs");
     assert_eq!(legs.len(), instrument.legs.len());
@@ -354,7 +341,6 @@ fn expect_whole_spread(fill: &Fill, instrument: &SpreadInstrument) {
             leg.side.opposite()
         };
         assert_eq!(printed.taker_side, taker_side);
-        // BigInt division truncates; both factors are positive, so this is the floor.
         spread += sign(leg.side) * mul_div(leg.ratio, printed.price, SCALE, Rounding::Trunc);
     }
     assert_eq!(spread, fill.price);
@@ -393,7 +379,6 @@ fn code(r: &SubmitResult) -> Option<&str> {
     r.rejected.as_ref().map(|r| r.code.as_str())
 }
 
-/// A limit order at a spread price, outright unless `spread` is set.
 fn limit(account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
         uuid(),
@@ -414,7 +399,6 @@ fn with_spread(mut o: EngineOrder, instrument: SpreadInstrument, reference: &str
     o
 }
 
-/// `unchanged(...)`: the books, the journal and the spread fills announced are the same after `act`.
 fn unchanged(
     built: &mut Built,
     act: impl FnOnce(&mut MatchingEngine) -> SubmitResult,
@@ -429,7 +413,6 @@ fn unchanged(
     out
 }
 
-/// A key the payload carries, as text.
 fn text(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -437,7 +420,6 @@ fn text(j: &Json, key: &str) -> String {
     }
 }
 
-/// The books replay rebuilds, and every fill replay printed with its market (`replayJournal(...).fills`).
 #[derive(Default)]
 struct Books {
     books: HashMap<String, OrderBook>,
@@ -455,7 +437,6 @@ impl Books {
         }
     }
 
-    /// `serializeBooks`.
     fn serialize(&self) -> String {
         let mut ids: Vec<&String> = self.books.keys().collect();
         ids.sort_by(|x, y| js_sort_cmp(x, y));
@@ -524,8 +505,6 @@ fn replay(records: &[JournalRecord]) -> Books {
     books
 }
 
-// ═══ spread-book.test.ts ═════════════════════════════════════════════════════════════════════════════════════════
-
 mod spread_listing {
     use super::*;
 
@@ -560,7 +539,6 @@ mod spread_listing {
         assert_eq!(journal_len(&built.engine), 2);
     }
 
-    /// The `it.each` rows: a label, the listing with one field changed, and the code it refuses with.
     fn refusal_rows() -> Vec<(&'static str, SpreadListingInput, &'static str)> {
         let with = |f: &dyn Fn(&mut SpreadListingInput)| {
             let mut l = cal_listing();
@@ -982,7 +960,6 @@ mod equal_or_nothing {
     fn given_a_fill_that_would_price_the_residual_leg_at_or_below_zero_nothing_fills_not_even_a_good_level_first()
      {
         let mut built = listed(&[cal_listing()]);
-        // Rests priced for their own reference: far = 100 - 70 = 30 and 100 + 10 = 110.
         place(
             &mut built.engine,
             CAL,
@@ -997,7 +974,6 @@ mod equal_or_nothing {
                 .account("mm")
                 .reference(Some("100")),
         );
-        // Taker reference 60: the -70 level would print far at -10. The 10 level alone would be fine.
         let refused = unchanged(&mut built, |e| {
             place(e, CAL, &spec(Side::Buy, "2", "10").reference(Some("60")))
         });
@@ -1013,7 +989,6 @@ mod equal_or_nothing {
     #[test]
     fn an_order_whose_own_price_cannot_price_the_residual_leg_refuses_before_it_can_rest() {
         let mut built = listed(&[pair_listing()]);
-        // 2 x 120 - 300 = -60 for BTC.
         let refused = unchanged(&mut built, |e| {
             place(e, PAIR, &spec(Side::Buy, "1", "300").reference(Some("120")))
         });
@@ -1296,8 +1271,6 @@ mod journal_and_replay {
             live.engine.spread_book(CAL, 10)
         );
 
-        // Recovery re-announces each spread fill once, under the original key (ordered by sequence, as for outright
-        // fills).
         let keys = |rows: Vec<Published>| {
             let mut k: Vec<String> = rows.into_iter().map(|r| r.key).collect();
             k.sort();
@@ -1320,7 +1293,6 @@ mod journal_and_replay {
         let records = records(&live.engine);
         let text: Vec<String> = records.iter().map(|r| encode(r).unwrap()).collect();
         let decoded = decode_all(&text.join("\n")).unwrap();
-        // `toEqual(JSON.parse(JSON.stringify(records)))`: the same records, whatever the order of their keys.
         assert_eq!(decoded.len(), records.len());
         for (got, want) in decoded.iter().zip(&records) {
             assert!(
@@ -1450,7 +1422,6 @@ mod book_hitch {
 mod property {
     use super::*;
 
-    /// Mulberry32: seeded, so a failure reproduces. JavaScript's `>>> 0`, `Math.imul` and `^` are u32 wrapping here.
     #[expect(
         clippy::float_arithmetic,
         reason = "the TypeScript's generator returns a JavaScript number in [0, 1)"
@@ -1551,7 +1522,6 @@ mod property {
                 for fill in &result.fills {
                     fills += 1;
                     expect_whole_spread(fill, instrument);
-                    // Each leg is exactly re-derivable from the journalled taker reference.
                     let again = spread_leg_fills(
                         instrument,
                         reference,
@@ -1567,11 +1537,9 @@ mod property {
                 }
             }
 
-            // The workload must actually fill and refuse, or the property is vacuous.
             assert!(fills > 10, "seed {seed}: {fills} fills");
             assert!(refusals > 0, "seed {seed}");
 
-            // Every announced spread fill carries both legs.
             for event in built.published() {
                 match event.payload.get("legs") {
                     Some(Json::Array(legs)) => assert_eq!(legs.len(), 2),
@@ -1579,7 +1547,6 @@ mod property {
                 }
             }
 
-            // Replay of the journal reaches the same books and prints only whole spreads.
             let replayed = replay(&records(&built.engine));
             assert_eq!(
                 replayed.serialize(),
@@ -1590,20 +1557,14 @@ mod property {
             for (market, fill) in &replayed.fills {
                 expect_whole_spread(fill, &instruments[market.as_str()]);
             }
-            // #11465: so does a cold start from a durable snapshot after any record, then the records after it.
             crate::snapshot_oracle::holds(&built.engine, fixed_clock);
         }
     }
 }
 
-// ═══ spread-core-refuse.test.ts ══════════════════════════════════════════════════════════════════════════════════
-
 mod core_book {
     use super::*;
 
-    /// The TypeScript core book, unhitched, refused every spread order. The Rust book always runs the spread layer, so
-    /// what is held is the reason for that refusal: a spread order never rests a price its legs cannot print, a
-    /// refusal takes no sequence, and every fill it makes carries its legs.
     #[test]
     fn core_book_without_the_spread_hitch_a_spread_order_never_rests_or_matches_without_its_legs() {
         let listing = SpreadListingInput {
@@ -1634,7 +1595,6 @@ mod core_book {
             o
         };
         let mut book = OrderBook::new("BTC-CAL");
-        // Far = 100 - 150 = -50: no leg price, so no rest and no sequence.
         let unpriced = book.submit(
             &order("00000000-0000-4000-8000-000000000001", Side::Buy, "-150"),
             None,
@@ -1642,7 +1602,6 @@ mod core_book {
         assert_eq!(code(&unpriced), Some("spread_leg_unfillable"));
         assert_eq!(book.current_sequence(), 0);
 
-        // The TypeScript's own order (-5 at 100: far 95) rests as a spread, and a fill against it prints both legs.
         let rest = book.submit(
             &order("00000000-0000-4000-8000-000000000002", Side::Buy, "-5"),
             None,
@@ -1656,13 +1615,10 @@ mod core_book {
     }
 }
 
-// ═══ the doors: spread.router.test.ts and spread-fill-publisher.test.ts ═════════════════════════════════════════
-
 mod doors {
     use super::*;
 
     pub const SECRET: &str = "matching-spread-router-secret-32chars!!";
-    /// The door's clock: 2026-10-20T12:00:00.000Z, the proofs' time.
     const NOW_SECONDS: i64 = 1_792_497_600;
 
     fn door_now() -> i64 {
@@ -1671,7 +1627,6 @@ mod doors {
 
     pub const LISTING: &str = r#"{"kind":"calendar","legs":[{"symbol":"BTC-27MAR","side":"sell","ratio":"1"},{"symbol":"BTC-26JUN","side":"buy","ratio":"1"}],"tick":"0.5","lot":"0.001","operatorId":"ops-1","confirmOperatorId":"ops-confirm","approvalId":"appr-1","operationId":"op-1"}"#;
 
-    /// `stubApprovalConsumer('ops-confirm')`, counting what it spends.
     struct Counting {
         inner: Stub,
         count: Arc<AtomicUsize>,
@@ -1695,7 +1650,6 @@ mod doors {
             self.consumed.load(Ordering::SeqCst)
         }
 
-        /// The `spreadFills` publisher's rows.
         pub fn fills(&self) -> Vec<Published> {
             self.bus.emitted("spreadFilled")
         }
@@ -1736,7 +1690,6 @@ mod doors {
         door_over(engine_on(MemoryJournal::new(), bus.clone(), true), bus)
     }
 
-    /// `engine.halt(market, ...)`: the venue door's record, read back by a cold start under a fresh door.
     fn halted(m: &Mounted, market: &str) -> Mounted {
         let mut journal = same_journal(&records(&m.door.engine()));
         journal
@@ -1800,8 +1753,6 @@ mod doors {
         json::parse(LISTING).unwrap()
     }
 
-    /// `createMarketLifecycleAdmissionProof(snapshot, 'PLACE')`: the snapshot as the TypeScript builds it, and its id
-    /// the sha256 of that snapshot's JSON.
     pub fn proof_for(market_id: &str) -> Json {
         let observed_at = "2026-10-20T12:00:00.000Z";
         let snapshot = Json::obj([
@@ -1844,7 +1795,6 @@ mod doors {
         ])
     }
 
-    /// `orderBody(over)`.
     pub fn order_body(over: &[(&str, Json)]) -> Json {
         let mut fields: Vec<(String, Json)> = vec![
             (
@@ -1886,7 +1836,6 @@ mod doors {
 
     #[test]
     fn the_proof_hashes_its_snapshot_as_the_recording_does() {
-        // The recording's proof for this market, taken at its own clock: the same construction must give its id.
         let recorded = "trade.lifecycle.snapshot:0b864e828707b03ccaf658f0af584b68f570e2b1801d7e405102c700136e8472";
         let snapshot = j(&format!(
             r#"{{"marketId":"{CAL}","ruleVersion":"test.rules.v1","instrumentId":"{CAL}","instrumentVersion":"test.instrument.v1","state":"OPEN","reasonCategory":"NORMAL","reasonCode":"trade.lifecycle.ready","effectiveAt":"2026-11-19T00:00:00.000Z","observedAt":"2026-11-19T00:00:00.000Z","lastGoodState":"OPEN","allowedActions":["PLACE","PLACE_POST_ONLY","AMEND"],"transitionId":"test.transition","evidenceRefs":["test.evidence"]}}"#
@@ -1895,8 +1844,6 @@ mod doors {
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(format!("trade.lifecycle.snapshot:{hex}"), recorded);
     }
-
-    // ── GET /spreads and /spreads/:id/book ──
 
     #[test]
     fn given_no_listing_the_list_is_empty_and_a_book_read_refuses_spread_unlisted() {
@@ -1916,8 +1863,6 @@ mod doors {
         let (status, _) = get(&m, &format!("/spreads/{CAL}/book"));
         assert_eq!(status, 400);
     }
-
-    // ── POST /spreads/:id/list ──
 
     #[test]
     fn lists_through_dual_control_approval_the_list_and_the_book_show_it() {
@@ -1976,8 +1921,6 @@ mod doors {
         assert_eq!(status, 401);
     }
 
-    // ── POST /spreads/:id/orders ──
-
     #[test]
     fn rests_and_fills_at_the_spread_price_the_fill_carries_both_legs_as_decimal_strings() {
         let m = mount();
@@ -2029,7 +1972,6 @@ mod doors {
             &negative,
             &j(r#"{"accepted":true,"resting":{"price":"-25"}}"#),
         );
-        // The outright depth doors still read a spread book: decimal strings, and SBE refuses or encodes, never a 500.
         let (_, depth) = get(&m, &format!("/markets/{CAL}/depth?limit=10"));
         assert_matches(&depth, &j(r#"{"bids":[["-25","2"]],"asks":[]}"#));
         let (sbe, _) = get(&m, &format!("/markets/{CAL}/depth/sbe?limit=10"));
@@ -2108,9 +2050,6 @@ mod doors {
         assert_matches(&cancel, &j(r#"{"cancelled":true}"#));
     }
 
-    // ── spread-fill-publisher.test.ts ──
-
-    /// `/^[0-9a-fA-F]{8}-...{12}(:(tp|sl))?$/`.
     fn is_order_id(s: &str) -> bool {
         let id = s
             .strip_suffix(":tp")
@@ -2124,7 +2063,6 @@ mod doors {
                 .all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_hexdigit()))
     }
 
-    /// `amountSchema` (`signed`: `signedAmountSchema`).
     fn is_amount(s: &str, signed: bool) -> bool {
         let body = if signed {
             s.strip_prefix('-').unwrap_or(s)
@@ -2146,8 +2084,6 @@ mod doors {
         matches!(j, Some(Json::String(s)) if !s.is_empty())
     }
 
-    /// `EVENT_CATALOG.spreadFilled.schema.parse(payload)` gives the payload back unchanged: exactly the catalog's
-    /// fields (zod strips any other), each of the catalog's type (`packages/events/src/catalog.ts`, `spreadFilled`).
     fn catalog_valid(p: &Json) -> bool {
         let Json::Object(fields) = p else {
             return false;
@@ -2241,7 +2177,6 @@ mod doors {
         assert_eq!(sent.len(), 1);
         let env = &sent[0];
         assert_eq!(env.name, "spreadFilled");
-        // The catalog schema is what svc-trade's consumer parses with; the envelope must pass it unchanged.
         assert!(catalog_valid(&env.payload), "{}", env.payload.compact());
         assert_matches(
             &env.payload,
@@ -2249,9 +2184,7 @@ mod doors {
                 r#"{{"spreadId":"{CAL}","makerOrderId":"11111111-1111-4111-8111-111111111111","takerOrderId":"22222222-2222-4222-8222-222222222222","makerAccountId":"mm","takerAccountId":"taker","takerSide":"buy","price":"-25","qty":"2","legs":[{{"symbol":"{NEAR}","takerSide":"sell","qty":"2","price":"60000"}},{{"symbol":"{FAR}","takerSide":"buy","qty":"2","price":"59975"}}]}}"#
             )),
         );
-        // No outright print for a spread fill: svc-trade must never settle it as an order.filled trade.
         assert_eq!(m.bus.emitted("orderFilled").len(), 0);
-        // The envelope carries the engine's journal key, which the consumer dedupes on.
         let Some(Json::Number(sequence)) = env.payload.get("sequence") else {
             panic!("sequence")
         };
@@ -2259,9 +2192,6 @@ mod doors {
     }
 }
 
-// ═══ JSON comparison ═════════════════════════════════════════════════════════════════════════════════════════════
-
-/// `toEqual`: the same value, whatever the order of an object's keys.
 fn same(a: &Json, b: &Json) -> bool {
     match (a, b) {
         (Json::Object(x), Json::Object(y)) => {
@@ -2276,7 +2206,6 @@ fn same(a: &Json, b: &Json) -> bool {
     }
 }
 
-/// `toMatchObject`: every key `expected` names holds a value that matches; arrays match element for element.
 fn matches_object(actual: &Json, expected: &Json) -> bool {
     match (actual, expected) {
         (Json::Object(_), Json::Object(want)) => want

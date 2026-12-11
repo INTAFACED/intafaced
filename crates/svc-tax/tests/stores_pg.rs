@@ -40,8 +40,6 @@ fn admin_url() -> Option<String> {
             .filter(|v| !v.is_empty())
     };
     let url = pick("TEST_DATABASE_URL_TAX").or_else(|| pick("TEST_DATABASE_URL"));
-    // CI's Rust job has no Postgres service yet: it sets REQUIRE_POSTGRES=1 when it gets one, and from then on a missing
-    // URL fails instead of skipping.
     let required = std::env::var("REQUIRE_POSTGRES").is_ok_and(|v| v == "1");
     assert!(
         url.is_some() || !required,
@@ -61,7 +59,6 @@ fn assert_test_database(c: &mut Client) {
     );
 }
 
-/// One private database, dropped when this goes out of scope.
 struct TestDb {
     admin: String,
     name: String,
@@ -114,7 +111,6 @@ impl TestDb {
         Arc::new(Pool::new(&self.url, 8))
     }
 
-    /// `svc-tax migrate [--down]`, the binary itself: its exit code and everything it printed.
     fn migrate(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-tax"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
@@ -155,8 +151,6 @@ macro_rules! db_or_skip {
         }
     };
 }
-
-// ── basis-store.pg.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
 
 type Column = (String, String, Option<i32>, Option<i32>, String);
 
@@ -373,7 +367,6 @@ fn the_runner_applies_every_migration_on_a_fresh_database() {
             "20261024150000_pnl_settings.sql"
         ]
     );
-    // Run again: every file already applied, nothing re-run.
     let (code, out) = db.migrate(false);
     assert_eq!(code, 0, "{out}");
     assert!(!out.contains('↑'), "{out}");
@@ -445,8 +438,6 @@ fn the_runner_refuses_a_stored_non_decimal_string_and_leaves_the_text_columns() 
     assert_eq!(price, "not-a-decimal");
     assert_eq!(applied(&mut c), vec![RECORDED]);
 }
-
-// ── choices.pg.test.ts ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const CHOICES: &str = "20261024110000_cost_basis_choices.sql";
 const SETTINGS: &str = "20261024150000_pnl_settings.sql";

@@ -1,9 +1,3 @@
-/**
- * TRD-0324: the overload switch refuses new risk on every order kind that reaches the book — a direct
- * place, a copy mirror and a grid level — and still admits a reduce-only or close-position order. The service is the
- * real `TradeService`; its database, ledger and matching engine record any touch, so a refusal is shown to come
- * before anything is read or held.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client';

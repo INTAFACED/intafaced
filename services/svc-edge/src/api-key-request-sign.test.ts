@@ -12,7 +12,6 @@ import {
   type RequestSignMaterial,
 } from './api-key-request-sign.js';
 
-// The real compare, watched: every signature verdict must come from it.
 vi.mock('node:crypto', async (original) => {
   const crypto = await original<typeof import('node:crypto')>();
   return { ...crypto, timingSafeEqual: vi.fn(crypto.timingSafeEqual) };
@@ -138,12 +137,10 @@ describe('inbound API key request signature', () => {
     const flipped = `${good.slice(0, -1)}${good.endsWith('0') ? '1' : '0'}`;
     expect(signaturesEqual(good, signRequest(SECRET, 'canonical'))).toBe(true);
     expect(signaturesEqual(flipped, good)).toBe(false);
-    // Both verdicts on equal-length signatures were the constant-time compare's own answers.
     expect(compare.mock.results.map((r) => r.value)).toEqual([true, false]);
     compare.mockClear();
     for (const short of ['ab', '', 'zz', `${good}00`]) expect(signaturesEqual(short, good), short).toBe(false);
     expect(compare).not.toHaveBeenCalled();
-    // The verifier reaches its tampered verdict through the same compare, never a string equality.
     const signed = material();
     await expect(assess(true, { ...signed, bodyHash: hashBody('{"amount":"9.99"}') }, new MemoryNonceStore())).resolves.toEqual({
       ok: false,

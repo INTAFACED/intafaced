@@ -8,20 +8,10 @@ import { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_RE
 
 export { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED };
 
-/**
- * Independent drop-copy evidence stream (PX-S04 / PTX-M05-R03 bounded slice).
- *
- * Not the trading `/private/stream` orders/fills channel under a new name.
- * This hub never places or cancels. It assigns its own sequence domain.
- * Replay is not durable — connect always watermarks incompleteness instead of
- * pretending an empty session ring is a complete historical tape.
- */
-
 export type DropCopySink = DepthSink;
 
 export const DROP_COPY_CHANNEL = 'drop_copy' as const;
 
-/** How complete this replica can honestly claim the tape is. Never `complete`. */
 export type DropCopyCompleteness = 'SESSION' | 'RECOVERY_REQUIRED' | 'COMMON_UPSTREAM_FAILURE';
 
 export interface DropCopyExecutionInput {
@@ -36,7 +26,6 @@ export interface DropCopyExecutionInput {
   readonly quoteAmount: string;
   readonly feeAsset: string;
   readonly feeAmount: string;
-  /** Matching/book sequence from `fillSettled` — provenance, not drop-copy seq. */
   readonly engineSequence: number;
   readonly ts: string;
 }
@@ -46,13 +35,10 @@ export interface DropCopyExecution extends DropCopyExecutionInput {
 }
 
 export interface DropCopyHubOptions {
-  /** Owner-published lag buffer bound. Unset = unpublished; attach refuses. Never invent 1048576. */
   readonly highWaterBytes: number | undefined;
-  /** Owner-published lag ticks. Unset = unpublished; attach refuses. Never invent 20. */
   readonly maxLagTicks: number | undefined;
   readonly maxConnections: number | undefined;
   readonly maxConnectionsPerUser?: number;
-  /** Owner-published session-window replay. Unset = unpublished; attach refuses. Not durable history. */
   readonly recentLimit: number | undefined;
 }
 
@@ -93,7 +79,6 @@ export function isInventedCompleteEmptyDropCopy(frame: string): boolean {
   }
 }
 
-/** Fill money on the wire: optional sign, digits, at most 18 fractional places. A JSON number is not money. */
 const WIRE_DECIMAL = /^-?\d+(\.\d{1,18})?$/;
 
 function isWireDecimal(value: unknown): value is string {
@@ -151,7 +136,6 @@ export class DropCopyHub {
     return this.#options.maxConnectionsPerUser;
   }
 
-  /** Session replay length attach enforces. Unset = unpublished. */
   get recentLimit(): number | undefined {
     return this.#options.recentLimit;
   }
@@ -196,10 +180,6 @@ export class DropCopyHub {
     };
   }
 
-  /**
-   * Drop-copy consumer attached (independent durable, not the private orders half).
-   * Re-announces ready so seats that connected with bus:false see the truth.
-   */
   announceBus(bus: boolean): void {
     this.#bus = bus;
     for (const sub of this.#subscriptions) {
@@ -275,13 +255,6 @@ export class DropCopyHub {
     };
   }
 
-  /**
-   * Fan one settled fill. Invents nothing: no fillId → refused.
-   * Blank or non-decimal price, qty, fee, or quote is refused before sequence,
-   * snapshot, and fan-out. A JSON number is not copied onto the execution.
-   * Sequence is this hub's domain, independent of matching `fill.sequence`
-   * and of the private fills channel.
-   */
   publishExecution(input: DropCopyExecutionInput): DropCopyExecution | null {
     if (!isPublishedDropCopyRecentLimit(this.#options.recentLimit)) return null;
     if (!input.fillId || !input.userId) {
@@ -354,7 +327,6 @@ export class DropCopyHub {
       try {
         sub.sink.close(1001, reason);
       } catch {
-        /* ignore */
       }
     }
     this.#subscriptions.clear();
@@ -411,7 +383,6 @@ export class DropCopyHub {
     this.#recent.set(execution.userId, ring);
   }
 
-  /** Dedupe follows the positive replay ring, including while no seat is attached. */
   #forgetTrimmedFills(userId: string, dropped: readonly DropCopyExecution[]): void {
     const seen = this.#seenFill.get(userId);
     if (!seen) return;
@@ -422,8 +393,6 @@ export class DropCopyHub {
     for (const s of this.#subscriptions) {
       if (!s.closed && s.userId === userId) return;
     }
-    // Session replay and its fill IDs are process-local. The issued sequence
-    // stays, but reconnect must not advertise a durable or complete tape.
     this.#recent.delete(userId);
     this.#seenFill.delete(userId);
   }
@@ -455,7 +424,6 @@ export class DropCopyHub {
         `slow consumer: outbound buffer over ${this.#options.highWaterBytes} bytes for ${sub.lagTicks} ticks`,
       );
     } catch {
-      /* already gone */
     }
     this.#log.warn({ userId: sub.userId }, 'ws-drop-copy: evicted lagging client');
   }

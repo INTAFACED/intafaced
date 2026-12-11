@@ -7,15 +7,10 @@ import { CampaignsError } from '../codes.js';
 import { mapError, opsProcedure, refusalOf } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
-/** Lucky draws (J-campaigns-12). */
 export function drawRoutes({ draws }: CampaignServices) {
   return {
     customer: {
       draw: router({
-        /**
-         * One draw's board (J-campaigns-12): odds, prize table, the caller's own chances and the cap for their user type, the
-         * seed's commitment and the entry list's hash, and why the draw does not run. The account is the signed principal's.
-         */
         board: mountRecord(
           CAMPAIGNS_DRAW_BOARD,
           async ({ ctx, input }) => {
@@ -27,10 +22,6 @@ export function drawRoutes({ draws }: CampaignServices) {
       }),
     },
     opsCampaigns: {
-      /**
-       * Running and settling a draw (J-campaigns-12 #3): refused `owner.decision` while the owner's decision on chance-based
-       * rewards is open; the attempt is audited with its reason and nothing is drawn or paid.
-       */
       draw: router({
         run: opsProcedure
           .input(drawRunInputSchema)

@@ -63,7 +63,6 @@ function makePorts(over: Partial<TwapEnginePorts> = {}): TwapEnginePorts & {
       t += ms;
     },
   };
-  // Keep now/markFor on the mutable clock unless the test replaced now.
   if (!over.now) ports.now = () => new Date(t);
   if (!over.markFor) {
     ports.markFor = async (marketId): Promise<AlgoQuotedMark | null> => ({
@@ -210,17 +209,6 @@ describe('TwapEngine — D-S-04 done bar', () => {
     expect(engine.get(parent.id)!.status).toBe('halted');
   });
 
-  /**
-   * The restart case: the schedule survived, the caller's authority did not.
-   *
-   * `algoPrincipals` is in-process and only written by `createTwap`, so after a
-   * restart `tickAllAlgos` rehydrates parents that have no principal. Treated
-   * as an ordinary child refusal this was a MISS — which ADVANCES the schedule
-   * — so every surviving algo burned its whole remaining plan in
-   * `sliceIntervalMs × N` and ended `completed` having placed nothing.
-   *
-   * It must halt instead, and the slice index must not move.
-   */
   it('no authority to act halts the schedule and consumes no slice', async () => {
     const ports = makePorts({
       placeChild: async () => {
@@ -236,11 +224,9 @@ describe('TwapEngine — D-S-04 done bar', () => {
 
     const after = engine.get(parent.id)!;
     expect(after.status).toBe('halted');
-    // The whole point: the plan is intact and the user can still cancel it.
     expect(after.nextSliceIndex).toBe(0);
     expect(after.children).toHaveLength(0);
 
-    // A further tick does not grind through the rest of the schedule either.
     await engine.tick(parent.id);
     expect(engine.get(parent.id)!.nextSliceIndex).toBe(0);
     expect(engine.get(parent.id)!.status).toBe('halted');
@@ -273,7 +259,6 @@ describe('TwapEngine — D-S-04 done bar', () => {
     expect(resumed.nextSliceIndex).toBe(1);
     expect(resumed.status).toBe('active');
 
-    // Advance clock past slice 1 due time
     ports.advance(3_000);
     await engine.tick(parent.id);
     expect(ports.placed).toHaveLength(2);
@@ -295,17 +280,10 @@ describe('TwapEngine — D-S-04 done bar', () => {
   });
 });
 
-/**
- * ADR 2026-08-08 — the interval is the promise.
- *
- * Done bar items 1–6. Item 1 / the measured defect: a 10-slice one-per-minute
- * TWAP paused 20 minutes and resumed placed 9 slices in ~8s on the unfixed
- * engine. These tests must fail if due-time reverts to startedAt-only.
- */
 describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
   const INTERVAL = 60_000;
-  const DURATION = 600_000; // 10 slices
-  const TOTAL = parseAmount('0.010'); // 10 lots of 0.001
+  const DURATION = 600_000;
+  const TOTAL = parseAmount('0.010');
 
   function overdueInput(over: Partial<CreateTwapInput> = {}): CreateTwapInput {
     return baseInput({
@@ -317,31 +295,25 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
   }
 
   it('1+6: overdue resume never places two children less than sliceIntervalMs apart (fails on startedAt-only due)', async () => {
-    // Pause long enough that many slices are overdue under startedAt+index*interval
-    // (old engine burst) but under 2× duration so resume is still legal.
-    // ADR's 20-min pause on a 10-min order is refused by item 4 instead.
     const ports = makePorts();
     const engine = new TwapEngine(ports);
     const parent = engine.create(USER, overdueInput(), LOT);
     expect(parent.slicesPlanned).toBe(10);
 
-    await engine.tick(parent.id); // slice 0
+    await engine.tick(parent.id);
     expect(ports.placed).toHaveLength(1);
 
     engine.pause(USER, parent.id);
-    ports.advance(5 * 60_000); // 5 minutes overdue — multi-interval, still ≤ 2×
+    ports.advance(5 * 60_000);
     const resumed = engine.resume(USER, parent.id);
     expect(resumed.scheduleStretchReason).toBe('user_pause');
 
-    // Burst window: many ticks in ~8s of wall clock — unfixed engine placed all due.
     for (let i = 0; i < 20; i++) {
       await engine.tick(parent.id);
       ports.advance(400);
     }
-    // Exactly one more place (the resume instant), not a market-order burst.
     expect(ports.placed).toHaveLength(2);
 
-    // After a full interval, one more is legal.
     ports.advance(INTERVAL);
     await engine.tick(parent.id);
     expect(ports.placed).toHaveLength(3);
@@ -365,7 +337,6 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
     ports.advance(5 * 60_000);
     engine.resume(USER, parent.id);
 
-    // Drive remaining schedule with correct spacing.
     for (let i = 0; i < 30; i++) {
       await engine.tick(parent.id);
       ports.advance(INTERVAL);
@@ -376,7 +347,7 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
     expect(after.children).toHaveLength(plan.length);
     const placedQty = after.children.reduce((a, c) => a + c.qty, 0n);
     expect(placedQty).toBe(plannedSum);
-    expect(placedQty).toBe(TOTAL); // no drop on this lot-aligned total
+    expect(placedQty).toBe(TOTAL);
   });
 
   it('3: resume returns a new projectedEndsAt that differs from the original after a pause', async () => {
@@ -391,7 +362,6 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
     const resumed = engine.resume(USER, parent.id);
 
     expect(resumed.projectedEndsAt.getTime()).toBeGreaterThan(originalEnd);
-    // Remaining 9 slices from resume instant: now + 9 * interval
     const expected = ports.now().getTime() + 9 * INTERVAL;
     expect(resumed.projectedEndsAt.getTime()).toBe(expected);
   });
@@ -399,8 +369,6 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
   it('4: resume exceeding 2× original duration is refused; parent stays paused', async () => {
     const ports = makePorts();
     const engine = new TwapEngine(ports);
-    // duration 60s, 2 slices @ 30s — pause long enough that remaining * interval from now
-    // makes span from startedAt > 2 * durationMs.
     const parent = engine.create(
       USER,
       baseInput({
@@ -410,10 +378,6 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
       }),
       LOT,
     );
-    // Do not place any slices — remaining = 2.
-    // projectedEnd = now+pause + 2*30s; span = pause + 60s; need span > 120s → pause > 60s.
-    // Actually: startedAt = t0, pause at t0, advance 90s, resume at t0+90s.
-    // projectedEnd = t0+90s + 2*30s = t0+150s; span = 150s; 2*duration = 120s → refuse.
     engine.pause(USER, parent.id);
     ports.advance(90_000);
 
@@ -434,14 +398,12 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
     await engine.tick(parent.id);
     expect(engine.get(parent.id)!.scheduleStretchReason).toBeNull();
 
-    // Advance past nextDueAt by more than one interval while still active.
     ports.advance(INTERVAL * 3 + 1_000);
     await engine.tick(parent.id);
 
     const after = engine.get(parent.id)!;
     expect(after.scheduleStretchReason).toBe('tick_outage');
     expect(after.children).toHaveLength(2);
-    // Re-spaced: next due is now+interval, not a burst of remaining slices.
     const placedBefore = ports.placed.length;
     await engine.tick(parent.id);
     expect(ports.placed).toHaveLength(placedBefore);
@@ -454,8 +416,6 @@ describe('TwapEngine — ADR 2026-08-08 overdue re-space', () => {
     const plan = engine.planOf(parent.id)!;
     const now = ports.now();
 
-    // Simulate a hydrate that would place under startedAt-only formula
-    // (startedAt epoch + index*interval is long past) but nextDueAt is future.
     engine.hydrate(
       {
         ...parent,
@@ -505,19 +465,16 @@ describe('TwapEngine — cancel honesty (engineering defects A/B)', () => {
       code: 'trade.algo_child_cancel_failed',
     });
     expect(engine.get(parent.id)!.status).not.toBe('cancelled');
-    // W4 C1: partial cancel pauses so the next tick cannot place more children.
     expect(engine.get(parent.id)!.status).not.toBe('active');
     expect(engine.get(parent.id)!.status).toBe('paused');
     expect(engine.get(parent.id)!.haltReason).toBe('cancel_incomplete');
-    // Collect-all: both children were asked before the flip decision.
     expect(attempted.sort()).toEqual(['order-0', 'order-1']);
 
     ports.advance(2_000);
     const after = await engine.tick(parent.id);
     expect(after).toEqual({ kind: 'idle', reason: 'paused' });
-    expect(ports.placed).toHaveLength(2); // no third child
+    expect(ports.placed).toHaveLength(2);
 
-    // Resume refused until re-cancel succeeds (adversarial Class M).
     try {
       engine.resume(USER, parent.id);
       throw new Error('expected resume refuse');
@@ -525,7 +482,6 @@ describe('TwapEngine — cancel honesty (engineering defects A/B)', () => {
       expect(e).toBeInstanceOf(TradeError);
       expect((e as TradeError).code).toBe('trade.algo_cancel_incomplete');
     }
-    // Pause is refused with the same code: the only way forward is another cancel.
     expect(() => engine.pause(USER, parent.id)).toThrow(expect.objectContaining({ code: 'trade.algo_cancel_incomplete' }));
     expect(engine.get(parent.id)!.status).toBe('paused');
     expect(engine.get(parent.id)!.haltReason).toBe('cancel_incomplete');
@@ -558,8 +514,6 @@ describe('TwapEngine — cancel honesty (engineering defects A/B)', () => {
     expect(live!.status).not.toBe('completed');
     expect(live!.status).not.toBe('active');
     expect(live!.children).toHaveLength(1);
-    // Awaited onChange: durable park landed before the refuse, so a job host
-    // cannot still list this parent as active after cancel failed.
     expect(durable).toEqual({ status: 'paused', haltReason: 'cancel_incomplete' });
   });
 
@@ -627,10 +581,8 @@ describe('TwapEngine — tickAll isolation (W4 C2)', () => {
       LOT,
     );
     const reports = await engine.tickAll();
-    // Bad parent threw; good parent still placed one child.
     expect(engine.get(good.id)!.children).toHaveLength(1);
     expect(ports.placed.length).toBe(1);
-    // The pass answers each parent's tick: the bad one failed, the good one placed (the bot pass door's answer).
     expect(reports.map((r) => r.result.kind)).toEqual(['failed', 'placed']);
     expect(reports[1]!.id).toBe(good.id);
   });
@@ -686,7 +638,6 @@ describe('VWAP and POV engines', () => {
     const placed = await engine.tick(parent.id);
     expect(placed.kind).toBe('placed');
     if (placed.kind === 'placed') {
-      // 1.0 * 1000bps = 0.10, remaining 0.010 → 0.010
       expect(placed.child.qty).toBe(parseAmount('0.010'));
     }
 
@@ -706,14 +657,12 @@ describe('TwapEngine.whenSaved (#7219)', () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
     const engine = new TwapEngine(makePorts(), {
-      // The first save is held back, so every later save waits in the engine's queue, not yet handed to onChange.
       onChange: async (parent) => {
         if (landed.length === 0) await held;
         landed.push(`${parent.status}:${parent.nextSliceIndex}`);
       },
     });
     const parent = engine.create(USER, baseInput(), LOT);
-    // The tick waits for its own save, which waits behind the held first one: start it, do not await it yet.
     const ticking = engine.tick(parent.id);
     await new Promise((r) => setTimeout(r, 0));
     expect(landed).toEqual([]);
@@ -737,8 +686,6 @@ describe('TwapEngine.whenSaved (#7219)', () => {
 });
 
 describe('TwapEngine: a slow queued save never leaves the store behind the engine', () => {
-  // Production wiring: onChange = store.save; tickAlgo = tick, then a direct save of the live parent. The store keeps
-  // whichever save lands last. The first queued save after create is slow; the one after it fails.
   async function run(over: Partial<TwapEnginePorts> = {}) {
     const ports = makePorts(over);
     const store = new MemoryTwapParentStore(() => true);

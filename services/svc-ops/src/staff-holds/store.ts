@@ -2,12 +2,6 @@ import type { Sql, TransactionSql } from 'postgres';
 import type { StaffHoldState } from '@intafaced/contracts';
 import { normaliseStaffHoldAmount } from '@intafaced/contracts/ops-staff-holds';
 
-/**
- * Staff hold rows and the ledger posts made for them (OPS-accounts-desk-01). The balance itself lives in the ledger
- * (`ops:hold:<holdNo>` pots); a row here records what svc-ops asked the ledger to do and what the ledger answered, so a
- * lost reply is settled by reading the ledger by key and never by guessing.
- */
-
 export type MovementKind = 'place' | 'release' | 'confirm';
 export type MovementStatus = 'settling' | 'posted' | 'refused' | 'pending_retry';
 export type MovementCause = 'staff' | 'approval' | 'expiry';
@@ -29,36 +23,27 @@ export interface HoldRow {
 export interface MovementRow {
   readonly holdNo: string;
   readonly kind: MovementKind;
-  /** Release number or confirm attempt, allocated once and stored before the post. Place is 1. */
   readonly no: string;
   readonly amount: string;
   readonly status: MovementStatus;
   readonly cause: MovementCause;
-  /** The ledger idempotency key. */
   readonly ledgerKey: string;
-  /** svc-ops' own replay key: the place key, `ops.hold.release:<approvalId>`, `ops.hold.confirm:<approvalId>` or `expiry:<holdNo>`. */
   readonly requestKey: string;
   readonly approvalId: string | null;
   readonly requesterId: string | null;
   readonly approverId: string | null;
   readonly expiresAt: string | null;
-  /** The owner-named confirm account slug in force when a confirm was asked for; a retry posts the same body. */
   readonly confirmAccount: string | null;
   readonly txId: string | null;
   readonly code: string | null;
-  /** Posts sent under the key. */
   readonly attempts: number;
-  /** True once any post under the key ended without a definite answer: from then on only the ledger's book decides. */
   readonly uncertain: boolean;
   readonly at: string;
   readonly lastAttemptAt: string | null;
-  /** When the answer was recorded; null while the movement is open. */
   readonly settledAt: string | null;
-  /** When the settling worker last looked at the movement: it works through the oldest-looked-at first. */
   readonly checkedAt: string | null;
 }
 
-/** A movement refused `ledger.post_lost`, still worth reading again. */
 export interface LostMovement {
   readonly holdNo: string;
   readonly requestKey: string;
@@ -86,7 +71,6 @@ export interface NewMovement {
   readonly expiresAt: string | null;
   readonly confirmAccount: string | null;
   readonly at: string;
-  /** Builds the ledger key from the allocated number. */
   readonly ledgerKey: (no: string) => string;
 }
 
@@ -98,62 +82,32 @@ export interface AttemptOutcome {
   readonly at: string;
 }
 
-/** One hold, locked for the length of the callback: no other action on it runs until this one returns. */
 export interface LockedHold {
   readonly hold: HoldRow;
   readonly movements: readonly MovementRow[];
-  /** Store a new movement at `settling` with the next number for its kind. */
   addMovement(movement: NewMovement): Promise<MovementRow>;
-  /** Record one post's answer for a movement, and the hold's new remaining amount and state. */
   settle(requestKey: string, outcome: AttemptOutcome, hold: { remaining: string; state: StaffHoldState }): Promise<void>;
-  /** Count one more post sent under the movement's key. The movement is `settling` from here until its answer is recorded. */
   attempt(requestKey: string, at: string): Promise<void>;
-  /** Note that the settling worker looked at the movement now. */
   check(requestKey: string, at: string): Promise<void>;
 }
 
 export interface StaffHoldStore {
   list(userId: string): Promise<{ hold: HoldRow; movements: MovementRow[] }[]>;
-  /** The hold whose place key or movement replay key this is. */
   findByRequestKey(requestKey: string): Promise<{ hold: HoldRow; movement: MovementRow } | null>;
-  /** Create a hold at `placing` with its place movement at `settling` (key `ops:hold:<holdNo>`), or return the one stored under the key. */
   placeIntent(hold: NewHold): Promise<{ hold: HoldRow; movement: MovementRow; created: boolean }>;
   lock<T>(holdNo: string, fn: (locked: LockedHold) => Promise<T>): Promise<T | null>;
-  /**
-   * Holds whose expiry has passed and that still hold something (`active` or `partially_released`), with no movement
-   * open and no expiry release the ledger refused since the hold last changed.
-   */
   expired(nowIso: string, limit: number): Promise<string[]>;
-  /**
-   * Holds with a movement that is `settling`, or `pending_retry` and due again at `nowIso` (`retryWaitMs`), the one looked
-   * at longest ago first.
-   */
   unsettled(nowIso: string, limit: number): Promise<string[]>;
-  /**
-   * Movements declared `ledger.post_lost` (uncertain) at or after `lostSince` and not looked at since `checkedBefore`, the
-   * one looked at longest ago first.
-   */
   lost(lostSince: string, checkedBefore: string, limit: number): Promise<LostMovement[]>;
 }
 
 const placeKey = (holdNo: string) => `ops:hold:${holdNo}`;
 
-/**
- * How long a `pending_retry` movement (the posting freeze, or a request that never left this process) waits after its
- * `attempts`-th send before it is sent again: 5 s after the first, twice as long after each further one, up to a minute,
- * so a ledger that is down or misaddressed is not asked every tick. The SQL store applies the same rule in `unsettled`.
- */
 const RETRY_FIRST_WAIT_MS = 5_000;
 const RETRY_LONGEST_WAIT_MS = 60_000;
 const retryWaitMs = (attempts: number) => Math.min(RETRY_FIRST_WAIT_MS * 2 ** Math.max(0, attempts - 1), RETRY_LONGEST_WAIT_MS);
-/** Whether a `pending_retry` movement has waited `retryWaitMs` since its last send (anything else is always due). */
 export const retryDue = (m: MovementRow, nowMs: number) =>
   m.status !== 'pending_retry' || m.lastAttemptAt === null || Date.parse(m.lastAttemptAt) + retryWaitMs(m.attempts) <= nowMs;
-/**
- * An expiry release the ledger refused is not tried again until another movement on the hold posts after it: a release
- * found in the book after it was declared lost changes what is held, so the next expiry release is sized from the
- * corrected amount.
- */
 export const expiryBlocked = (movements: readonly MovementRow[]) =>
   movements.some(
     (e) =>
@@ -346,7 +300,6 @@ type MovementDb = {
 const isoOf = (v: Date | string) => new Date(v).toISOString();
 const isoOrNull = (v: Date | string | null) => (v === null ? null : isoOf(v));
 
-/** numeric(38,18) comes back padded ("40.000000000000000000"); the wire carries the plain decimal. */
 const plainDecimal = normaliseStaffHoldAmount;
 
 const holdOf = (r: HoldDb): HoldRow => ({
@@ -416,7 +369,6 @@ export class SqlStaffHoldStore implements StaffHoldStore {
 
   async placeIntent(input: NewHold) {
     return this.sql.begin(async (tx) => {
-      // One place per key: the second of two racing requests waits here and then finds the first.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.staff_hold.place:${input.placeKey}`}))`;
       const prior = await tx<MovementDb[]>`SELECT * FROM ops.staff_hold_movements WHERE request_key = ${input.placeKey}`;
       if (prior[0]) {
@@ -441,10 +393,6 @@ export class SqlStaffHoldStore implements StaffHoldStore {
     }) as Promise<{ hold: HoldRow; movement: MovementRow; created: boolean }>;
   }
 
-  /**
-   * The hold row is locked FOR UPDATE for the whole callback, including the call to identity that spends an approval
-   * (bounded by the approval client's timeout). The ledger post itself runs outside the lock, between two of these.
-   */
   async lock<T>(holdNo: string, fn: (locked: LockedHold) => Promise<T>): Promise<T | null> {
     return this.sql.begin(async (tx) => {
       const rows = await tx<HoldDb[]>`SELECT * FROM ops.staff_holds WHERE hold_no = ${holdNo} FOR UPDATE`;
@@ -511,7 +459,6 @@ export class SqlStaffHoldStore implements StaffHoldStore {
   }
 
   async unsettled(nowIso: string, limit: number) {
-    // retryWaitMs in SQL: 5 s doubled per send after the first, at most 60 s.
     const rows = await this.sql<{ hold_no: string }[]>`
       SELECT hold_no FROM ops.staff_hold_movements
        WHERE status = 'settling'

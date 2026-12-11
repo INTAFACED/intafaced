@@ -22,33 +22,9 @@ import {
   type AccountRef,
 } from './types.js';
 
-/**
- * THE ADAPTER TEST (§4.2, ADR 2026-08-02 "adopt the vendored product, keep our
- * ledger").
- *
- * The ADR keeps the vendored product's money controllers and redirects only
- * their balance writes into our ledger through an adapter. Their member ids are
- * `bigint`; ours are `uuid`; `ledger.accounts.owner_id` was `text` and took
- * either.
- *
- * That combination has no failure mode. It has a SILENCE mode. An adapter that
- * passes the wrong identifier opens a second, individually perfect account for
- * a human who already has one: the transaction sums to zero, the hash chain
- * verifies, reconciliation replays without drift, the non-negative CHECK holds
- * on both rows, and every gate in the repo reports clean. Nothing in the book
- * records that the two owners are one person, because nothing in the book was
- * ever told what an owner id IS.
- *
- * These tests fail on the pre-fix code by PASSING the post. That is the whole
- * point: the bug's signature is a green result, so the test has to assert a
- * refusal.
- */
-
-/** A real `identity.users.id`, taken from the shape Postgres emits. */
 const USER_UUID = '0007e7f3-2e25-4dc9-88b4-146db6d491f0';
 const OTHER_UUID = '4286702e-ae18-4d68-8764-62d4b53cc145';
 
-/** What the vendored `Member.id` (a `Long`) looks like once it crosses a wire. */
 const VENDORED_MEMBER_ID = String(1042n);
 
 function deposit(account: AccountRef, key: string) {
@@ -82,9 +58,6 @@ describe('owner identifier space — the adapter must be refused, not silently a
       OwnerIdentitySpaceError,
     );
 
-    // The failure being guarded is a SECOND row for one human. If a refused
-    // post still left the row behind, the dual book would exist anyway and only
-    // the balance would be missing.
     expect(await ledger.balances('user', VENDORED_MEMBER_ID)).toEqual([]);
     const balance = await ledger.balance(userAvailable(VENDORED_MEMBER_ID, 'USDT'));
     expect(balance.accountId).toBe('');
@@ -94,8 +67,6 @@ describe('owner identifier space — the adapter must be refused, not silently a
   it('the same human does not end up with two books', async () => {
     await ledger.post(deposit(userAvailable(USER_UUID, 'USDT'), 'deposit:rail:real-user'));
 
-    // The adapter now writes for what it believes is a different owner. Before
-    // this fix that post succeeded and this expectation would have been `2`.
     await expect(ledger.post(deposit(userAvailable(VENDORED_MEMBER_ID, 'USDT'), 'deposit:vendor:member:1042'))).rejects.toThrow(
       OwnerIdentitySpaceError,
     );
@@ -105,8 +76,6 @@ describe('owner identifier space — the adapter must be refused, not silently a
   });
 
   it('refuses the mix-up in the other direction — a user UUID in a platform account', () => {
-    // A UUID beginning with a hex letter satisfies the platform slug grammar on
-    // its own, so this is not hypothetical.
     const hexLeadingUuid = 'a50e8400-e29b-41d4-a716-446655440000';
     expect(isValidOwnerId('house', hexLeadingUuid)).toBe(false);
     expect(isValidOwnerId('treasury', OTHER_UUID)).toBe(false);

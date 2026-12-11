@@ -10,14 +10,6 @@ import { SqlStaffBook } from './desk-staff.js';
 import { SqlLifecycleBook } from './ticket-lifecycle.js';
 import { PostgresSupportStore } from './store.js';
 
-/**
- * Staff, unclaim and assign against Postgres.
- *
- * The shared test server's database is named `test`, and the suite guard only
- * accepts a name ending in `_test`. This file creates `adminops_harness_test`
- * on that server when the role can, then isolates the run with createTestDatabase.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -72,7 +64,6 @@ if (!url) {
       await staff.release('assign:k1', 'fp');
       expect(await staff.begin('assign:k1', 'other')).toBe('new');
       await staff.save('assign:k1', { ok: true });
-      // A key that holds an answer is never released.
       await staff.release('assign:k1', 'other');
       expect(await staff.begin('assign:k1', 'other')).toBe('replay');
       expect(await staff.read('assign:k1')).toEqual({ ok: true });
@@ -175,7 +166,6 @@ if (!url) {
       expect(await book.ticketsWithLabel('absent')).toEqual(new Set());
       const cleared = await book.set({ ticketId: ticket.id, priority: null, by: LEAD, reason: null, at: '2026-10-20T09:31:00.000Z' });
       expect(cleared).toMatchObject({ priority: null, labels: ['a-b', 'vip'] });
-      // The newest save is kept when the limit cuts, and entries still come oldest first.
       expect((await book.changes(ticket.id, 1)).map((c) => [c.field, c.from, c.to])).toEqual([['priority', 'high', null]]);
       expect((await book.changes(ticket.id, 100)).map((c) => c.field)).toEqual(['priority', 'labels', 'priority']);
       await expect(db.sql`UPDATE support.ticket_properties SET priority = 'critical' WHERE ticket_id = ${ticket.id}`).rejects.toThrow();

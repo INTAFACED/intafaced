@@ -46,7 +46,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// One venue with depth on both sides, read at the recording's clock.
 struct ReplayVenue;
 
 impl Venue for ReplayVenue {
@@ -193,8 +192,6 @@ fn signed(typed: Json) -> Json {
     obj(vec![("typedOrder", typed), ("signature", signature())])
 }
 
-/// Each call with its own inputs: the valid one first.
-/// One call: its path, whether it is a query, and its own named inputs.
 type Call = (&'static str, bool, Vec<(&'static str, Option<Json>)>);
 
 fn calls() -> Vec<Call> {
@@ -411,7 +408,6 @@ fn calls() -> Vec<Call> {
     ]
 }
 
-/// Every call also gets: nothing; null; a wrong type; an empty object; its valid input plus a key; every field null.
 fn inputs(own: &[(&'static str, Option<Json>)]) -> Vec<(&'static str, Option<Json>)> {
     let valid = own[0].1.clone();
     let fields = match &valid {
@@ -475,7 +471,6 @@ fn headers(region: &str, how: &str) -> Vec<(String, String)> {
     h
 }
 
-/// `"latencyMs":<digits>` as `"latencyMs":0`.
 fn zero_latency(body: &str) -> String {
     let key = "\"latencyMs\":";
     let mut out = String::new();

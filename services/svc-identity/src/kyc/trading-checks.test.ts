@@ -1,7 +1,3 @@
-/**
- * The trading checks' list and screen (J-cex-spot-01 #3, OWNER 258 (4)), without a database: what the owner's list must
- * look like, that a blank one is no list, that a TEST list is refused outside a test stack, and what counts as a hit.
- */
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import {
@@ -77,7 +73,6 @@ describe('the country screened is the one recorded at sign-up', () => {
     expect(() => screeningCountry('', 'DE')).toThrow(expect.objectContaining({ code: 'kyc.country_unknown' }));
   });
 
-  /** A database that answers what the check reads and records every statement, so a refusal is seen to write nothing. */
   function fakeSql(region: string) {
     const statements: string[] = [];
     const tag = (strings: TemplateStringsArray) => {
@@ -110,7 +105,6 @@ describe('the country screened is the one recorded at sign-up', () => {
 
   it('a listed person who types another country is never cleared: refused, and held on the recorded one', async () => {
     const db = fakeSql('DE');
-    // The listed entry is DE; typing FR (where the screen would read clear) is refused before any screen or write.
     await expect(desk(db.sql).run('u2', { legalName: 'TEST Listed Person', country: 'FR', confirmed: true })).rejects.toMatchObject({
       code: 'kyc.country_mismatch',
     });

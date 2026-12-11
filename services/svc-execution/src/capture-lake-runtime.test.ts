@@ -9,7 +9,6 @@ const REFUSED_DRAIN = {
   persistence: { ok: false as const, reason: 'no_tsdb' as const },
 };
 
-/** Node's signed 32-bit timer ceiling. One past this becomes a 1ms loop. */
 const MAX_DRAIN_INTERVAL_MS = 2_147_483_647;
 
 const BOOK: VenueBookSnapshot = {

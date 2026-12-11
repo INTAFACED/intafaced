@@ -3,12 +3,8 @@ import { assetIdSchema } from './asset-id.js';
 import { defineProcedure } from './procedure.js';
 import { usageSummarySchema } from './agents-review.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `usage.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
-/** What the current window would cost if it settled now. Bills nothing. */
 export const AGENTS_USAGE_CURRENT = defineProcedure({
   ...base,
   name: 'agents.usage.current',
@@ -24,10 +20,6 @@ export const AGENTS_USAGE_CURRENT = defineProcedure({
   ],
 });
 
-/**
- * The person's usage from sealed windows: the newest `limit` windows, the count of all of them, and the totals by
- * agent, user and task, each adding up to the same total. `limit` is the caller's page size and is never defaulted.
- */
 export const AGENTS_USAGE_SUMMARY = defineProcedure({
   ...base,
   name: 'agents.usage.summary',

@@ -17,8 +17,6 @@ use std::time::Duration;
 
 use service_kit::json::{self, Json};
 
-/// Reads the binary's start-up line (`LOG_LEVEL` at `info` or lower, stdout piped) for the port it bound, and drains
-/// the rest of its stdout so it never blocks on a full pipe. Panics with its exit and stderr if it ends before listening.
 pub fn bound_port(child: &mut Child) -> u16 {
     let out = child.stdout.take().expect("the binary's stdout is piped");
     let (tx, rx) = mpsc::channel();

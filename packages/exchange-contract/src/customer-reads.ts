@@ -1,14 +1,7 @@
-/**
- * svc-trade's spot REST answers (`/api/v1/...`) as the customer's trade desk reads them: its orders with their recovery
- * fields, the dead-man switch, the person's own ledger lines, statement exports, batch cancels, the order preview, the
- * queue position and an order's amends and replaces. Browser-safe (zod only). Every amount is an exact decimal string,
- * checked by contracts' one wire amount rule.
- */
 import { z } from 'zod';
 import { unsignedAmountSchema as decimalSchema } from '@intafaced/contracts/wire-amount';
 import { balancesSchema, orderSchema as contractOrderSchema } from './schemas.js';
 
-/** An exact decimal above zero, as every trade amount and price is. */
 const positive = decimalSchema.refine((value) => /[1-9]/.test(value), { error: 'Expected a positive exact decimal string' });
 
 export const orderSchema = contractOrderSchema.extend({
@@ -22,10 +15,6 @@ export const orderSchema = contractOrderSchema.extend({
   reconciliationKey: z.string().nullable(),
 });
 export type Order = z.infer<typeof orderSchema>;
-/**
- * The dead-man switch (cancel-all-after): the caller's countdown and the timeouts the venue publishes, in whole seconds.
- * `timeouts` is null while none are published, and the switch cannot be armed.
- */
 export const cancelAllAfterSchema = z.object({
   armed: z.boolean(),
   timeout: z.number().int().nonnegative(),
@@ -34,7 +23,6 @@ export const cancelAllAfterSchema = z.object({
 });
 export type CancelAllAfter = z.infer<typeof cancelAllAfterSchema>;
 
-/** One balance change on the person's own account, as the ledger booked it: `referenceId` is the ledger transaction. */
 export const ledgerEntrySchema = z.object({
   id: z.string().regex(/^\d{1,19}$/),
   referenceId: z.string().min(1),
@@ -50,7 +38,6 @@ export const ledgerEntrySchema = z.object({
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
 export const ledgerPageSchema = z.object({ entries: z.array(ledgerEntrySchema), nextCursor: z.string().nullable() });
 export type LedgerPage = z.infer<typeof ledgerPageSchema>;
-/** A statement export job: one per request key, built once; `rows` and `sha256` once it is finished. */
 export const statementJobSchema = z.object({
   id: z.string().guid(),
   requestKey: z.string(),
@@ -69,7 +56,6 @@ export const statementJobSchema = z.object({
 export type StatementJob = z.infer<typeof statementJobSchema>;
 export const statementFileSchema = z.object({ filename: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/), csv: z.string() });
 export type StatementFile = z.infer<typeof statementFileSchema>;
-/** One answer per id of a batch cancel, in the order sent: cancelled, refused with the service's reason, or unknown. */
 export const batchCancelSchema = z.object({
   atomic: z.literal(false),
   results: z.array(
@@ -108,13 +94,11 @@ export const previewSchema = z.object({
   feeAsset: z.string().nullable(),
   feeBps: z.number().int().nonnegative().nullable(),
   feeRole: z.enum(['maker', 'taker']).nullable(),
-  /** The maker rebate this market publishes if the order rests (0 = none); absent on older wires. Never a negative fee. */
   makerRebateBps: z.number().int().nonnegative().nullable().optional(),
   orderable: z.boolean(),
   refusals: z.array(
     z.object({ code: z.string(), field: z.string(), message: z.string(), data: z.record(z.string(), z.string()).optional() }),
   ),
-  /** The fee each linked exit leg would post if it filled. Absent or null when the draft has no exit legs. */
   exitFees: z
     .object({
       side: z.enum(['buy', 'sell']),
@@ -125,11 +109,6 @@ export const previewSchema = z.object({
     .optional(),
 });
 export type Preview = z.infer<typeof previewSchema>;
-/**
- * My place in the queue for one of my own resting orders (GET /orders/:id/queue, svc-trade spot/queue-position.ts): the
- * orders and size ahead of it at its price in the native matching queue, and an estimated chance of a fill only when the
- * owner has set the window. With the window blank there is no `fillProbability`, only the reason.
- */
 export const queuePositionSchema = z.object({
   orderId: z.string(),
   marketId: z.string(),
@@ -154,7 +133,6 @@ export const queuePositionSchema = z.object({
 });
 export type QueuePosition = z.infer<typeof queuePositionSchema>;
 
-/** One amend or replace of an order, as GET /orders/:id/amendments lists it (oldest first). */
 export const orderChangeSchema = z.object({
   kind: z.enum(['amend', 'replace']),
   at: z.string(),
@@ -193,7 +171,6 @@ export const replacementSchema = z.object({
   replacement: orderSchema.nullable(),
 });
 
-/** `GET /account/balance`, each asset's figures checked as exact decimal strings. */
 export const accountBalancesSchema = balancesSchema.extend({
   balances: z.record(z.string(), z.object({ free: decimalSchema, used: decimalSchema, total: decimalSchema })),
 });

@@ -80,9 +80,6 @@ export class BinanceSpotAccount implements AccountAdapter {
     return mapBinanceSpotBalances(body, new Date(this.#clock()));
   }
 
-  /**
-   * Spot has no futures positions. An empty list here is honest, not "not built".
-   */
   async positions(): Promise<[]> {
     requireCredentials(VENUE.id, 'positions', this.#credentials);
     return [];
@@ -93,7 +90,7 @@ export class BinanceSpotAccount implements AccountAdapter {
     throw new VenueUnavailableError(VENUE.id, 'not_ready', TRANSFER_RAILS_REFUSED);
   }
 
-  /** User-data listen key (API-key header only — Binance does not HMAC this POST). */
+  /** External: User-data listen key (API-key header only — Binance does not HMAC this POST). */
   async createListenKey(): Promise<string> {
     const keys = requireCredentials(VENUE.id, 'createListenKey', this.#credentials);
     const post = this.#http.post?.bind(this.#http);

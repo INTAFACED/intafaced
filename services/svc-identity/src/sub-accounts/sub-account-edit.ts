@@ -1,10 +1,3 @@
-/**
- * Edit the label and purpose of one of the caller's own sub-accounts (RC-identity-14, TRD-0707).
- * Display fields only: the row id (the ledger owner id) is never touched, no money moves, and freeze is separate.
- * Session only, parent only, step-up `identity.step_up.sub_account_edit` (the spec's `subaccount_edit`, named like `sub_account_delete`).
- * The step-up is spent inside the transaction, after the row lock and the same-value check. Every change writes an audit row with the
- * old and new text in the same transaction; a repeat with the same values answers `changed: false` and spends nothing.
- */
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import type { Sql } from 'postgres';
@@ -14,7 +7,6 @@ import { userCopy } from '../user-copy.js';
 
 const SUB_ACCOUNT_EDIT_SCOPE = 'identity.step_up.sub_account_edit';
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-// The limits `subAccounts.create` already uses, plus no control characters.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 export type SubAccountEditCode =
@@ -48,9 +40,7 @@ export type SubAccountEditInput = {
   apiKey: boolean;
   subAccount: boolean;
   subAccountId: string;
-  /** Always sent, so the step-up is minted over exactly the text that is saved. */
   label: string;
-  /** Always sent; null or empty clears it. */
   purpose: string | null;
   stepUpApprovalId: string;
   clientRequestId: string;
@@ -71,9 +61,7 @@ export class SubAccountEditService {
     const next = { label: input.label, purpose: input.purpose === '' ? null : input.purpose };
     if (!validSubAccountLabel(next.label, next.purpose)) throw new SubAccountEditError('identity.sub_account_label_invalid');
     return transaction(this.deps.sql, async (tx) => {
-      // Row lock: concurrent edits run one after the other, last writer wins, one audit row each.
       const locked = await this.owned(tx, input.userId, input.subAccountId);
-      // Same values again: the same answer, no step-up spent, no audit row.
       if (locked.label === next.label && locked.purpose === next.purpose) return { id: input.subAccountId, changed: false };
       await this.consume(input, next);
       await tx`UPDATE sub_accounts SET label = ${next.label}, purpose = ${next.purpose} WHERE id = ${input.subAccountId} AND parent_user_id = ${input.userId}`;

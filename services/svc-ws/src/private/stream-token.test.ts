@@ -21,10 +21,6 @@ import {
   type PrivateWebSocketGateway,
 } from './gateway.js';
 
-// J-developer-09 #2 at the private door: a short-lived stream token (an access token cut from an API key's exchange,
-// carrying its `kid`) is subscribed; at its end the stream names `ws.token_expired`; a new connection with the spent
-// token is refused by that code; a fresh token works; a revoked key's token is refused and its open stream dropped.
-
 const SECRET = 'test-access-secret-at-least-32-chars!!';
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SESSION = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -32,7 +28,6 @@ const KEY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const tokens: TokenConfig = { secret: SECRET, issuer: 'intafaced', audience: 'intafaced.api', accessTtlSeconds: 900 };
 
-/** Identity's current authority as the lease reads it: eligible until the key is revoked. */
 function keyAuthority(): CurrentAuthorityPort & { revoked: boolean } {
   const state = { revoked: false };
   return {
@@ -88,7 +83,6 @@ describe('private stream with a short-lived stream token', () => {
     });
   }
 
-  /** A stream token as identity mints it: the key's claims, the stream audience, a short life. */
   async function streamToken(seconds: number): Promise<{ token: string; expiresAt: Date }> {
     return issueAccessToken(
       { userId: USER, sessionId: SESSION, scopes: ['trade:read'], apiKeyId: KEY, keyEnv: 'live' },
@@ -96,7 +90,6 @@ describe('private stream with a short-lived stream token', () => {
     );
   }
 
-  /** A stream token with the key's trade:write scope, as a trading key's token carries it. */
   async function writeStreamToken(seconds: number): Promise<string> {
     return (
       await issueAccessToken(
@@ -106,7 +99,6 @@ describe('private stream with a short-lived stream token', () => {
     ).token;
   }
 
-  /** An access token cut from the key for the platform audience (what the edge's exchange makes internally). */
   async function platformKeyToken(): Promise<string> {
     return (await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:read'], apiKeyId: KEY, keyEnv: 'live' }, tokens))
       .token;
@@ -123,7 +115,6 @@ describe('private stream with a short-lived stream token', () => {
     return seat;
   }
 
-  /** Waits for an outcome on the socket (a frame or the close), up to `ms`. */
   async function until(check: () => boolean, ms = 5_000): Promise<void> {
     await vi.waitFor(
       () => {
@@ -144,7 +135,6 @@ describe('private stream with a short-lived stream token', () => {
     return seat;
   }
 
-  /** The raw HTTP answer to an upgrade: its status and body. */
   function upgrade(token: string): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
       const req = httpRequest(
@@ -184,17 +174,14 @@ describe('private stream with a short-lived stream token', () => {
     expect(typeof ack.receivedAt).toBe('number');
     expect(ack.receivedAt as number).toBeLessThanOrEqual(ack.sentAt as number);
 
-    // The end of the token's lifetime: an error frame by the typed code, then the 4003 close.
     await until(() => live.closed !== null, Math.max(0, first.expiresAt.getTime() - Date.now()) + 3_000);
     expect(live.frames.some((f) => f.type === 'error' && f.code === TOKEN_EXPIRED_CODE)).toBe(true);
     expect(live.closed!.code).toBe(CLOSE_UNAUTHORIZED);
 
-    // The spent token: refused before the upgrade, naming the code.
     const spent = await upgrade(first.token);
     expect(spent.status).toBe(401);
     expect(JSON.parse(spent.body)).toEqual({ code: TOKEN_EXPIRED_CODE });
 
-    // A fresh token works again.
     const again = await subscribed((await streamToken(30)).token, 'sub-2');
     expect(again.ws.readyState).toBe(WebSocket.OPEN);
     again.ws.close();
@@ -207,7 +194,6 @@ describe('private stream with a short-lived stream token', () => {
     const live = await subscribed(token, 'sub-r');
 
     authority.revoked = true;
-    // The lease re-reads identity's authority within its five-second window; a refused read ends the seat.
     await until(() => live.closed !== null, 7_000);
     expect(live.frames.some((f) => f.code === TOKEN_EXPIRED_CODE)).toBe(false);
 
@@ -217,8 +203,6 @@ describe('private stream with a short-lived stream token', () => {
   }, 15_000);
 
   it("a signing key's stream token opens the stream; the same key's platform token is still refused", async () => {
-    // The key signs every request. A stream token could only be minted through a signed request, so it passes the
-    // signed-key belt; a platform token cut from the same key never does.
     const signingKey: LiveCredentialPort = {
       async getSession() {
         return null;

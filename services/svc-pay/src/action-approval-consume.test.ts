@@ -17,7 +17,6 @@ import {
 } from './action-approval-consume.js';
 
 type Attestation = { approverIsFounder?: boolean; requesterIsFounder?: boolean };
-/** What identity attests on a consume of a founder-only row: both parties are live founders. */
 const FOUNDERS: Attestation = { approverIsFounder: true, requesterIsFounder: true };
 
 function consumeResult(
@@ -81,7 +80,6 @@ describe('pay action-approval consume', () => {
   });
 
   it('a fetch that never resolves is aborted by the signal', async () => {
-    // AbortSignal.timeout is not driven by fake timers. This waits the real 2000ms.
     const realFetch = globalThis.fetch;
     globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
       new Promise((_resolve, reject) => {
@@ -285,14 +283,11 @@ describe('pay action-approval consume', () => {
       expect(a).toBe(b);
       expect(a).toMatch(/^sha256:[0-9a-f]{64}$/);
 
-      // Changing any field changes the digest.
       expect(payActionPayloadHashV2('pay.deposit_credit', { userId: 'u-1', amount: '11', assetId: 'USDT' })).not.toBe(a);
-      // A field literally named `actionType` cannot shadow the real actionType.
       expect(payActionPayloadHashV2('pay.real_action', { actionType: 'pay.other_action', amount: '10' })).not.toBe(
         payActionPayloadHashV2('pay.other_action', { actionType: 'pay.other_action', amount: '10' }),
       );
 
-      // Own property `__proto__` is preserved as data rather than dropped.
       const withProto = Object.defineProperty({ amount: '10' }, '__proto__', {
         value: 'evil',
         enumerable: true,
@@ -315,7 +310,6 @@ describe('pay action-approval consume', () => {
         targetId: 'pay.merchant_decide_kyb',
       });
 
-      // Tampered body must fail every version and leave the outstanding v1 approval unconsumed.
       await expect(
         consumePayApproval(
           store.consumer,
@@ -327,7 +321,6 @@ describe('pay action-approval consume', () => {
       ).rejects.toMatchObject({ code: ACTION_APPROVAL_PAYLOAD_MISMATCH });
       expect(store.consumed()).toBe(0);
 
-      // Exact original body succeeds via versioned fallback to v1.
       const approver = await consumePayApproval(
         store.consumer,
         { approvalId: 'appr-v1', operationId: 'op-v1' },
@@ -351,7 +344,6 @@ describe('pay action-approval consume', () => {
         targetId: 'pay.deposit_credit',
       });
 
-      // Explicit v1 cannot consume a v2 approval.
       await expect(
         consumePayApproval(
           store.consumer,
@@ -362,7 +354,6 @@ describe('pay action-approval consume', () => {
       ).rejects.toMatchObject({ code: ACTION_APPROVAL_PAYLOAD_MISMATCH });
       expect(store.consumed()).toBe(0);
 
-      // Transition consumer succeeds on the first try (v2) even with reordered field keys.
       const approver = await consumePayApproval(
         store.consumer,
         { approvalId: 'appr-v2', operationId: 'op-v2' },
@@ -372,7 +363,6 @@ describe('pay action-approval consume', () => {
       );
       expect(approver).toBe('founder-b');
       expect(store.consumed()).toBe(1);
-      // Last attempt was v2 directly.
       expect(store.attempts[store.attempts.length - 1]).toEqual({
         payloadHash: v2.payloadHash,
         expectedVersion: PAY_APPROVAL_DIGEST_V2,

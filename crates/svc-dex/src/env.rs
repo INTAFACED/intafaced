@@ -13,7 +13,6 @@ use crate::auth::{self, Cap};
 use crate::order::settings::{self, Domain};
 use crate::quote::venue::{ExternalConfig, Kind, Pool};
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DexEnv {
     pub node_env: String,
@@ -50,11 +49,9 @@ pub struct DexEnv {
     pub auth_refresh_ttl_s: Option<i64>,
     pub order_cap_schedule: Option<Vec<Cap>>,
     pub order_store_dir: Option<String>,
-    /// The whole process environment, for the jurisdiction guard's switches and lists.
     pub raw: BTreeMap<String, String>,
 }
 
-/// `z.preprocess(blank → undefined, z.coerce.number().int().min(lo).max(hi).optional())`.
 fn optional_int(f: &mut Fields<'_>, name: &str, lo: i64, hi: i64) -> Option<i64> {
     let v = f
         .blank(name)
@@ -63,7 +60,6 @@ fn optional_int(f: &mut Fields<'_>, name: &str, lo: i64, hi: i64) -> Option<i64>
     f.field(name, v, None)
 }
 
-/// `envTransform(name, parse)`: blank is unset, a value that does not parse refuses to boot with the parser's message.
 fn transform<T>(
     f: &mut Fields<'_>,
     name: &str,
@@ -77,7 +73,6 @@ fn decimal_18(s: &str) -> bool {
     crate::inputs::is_decimal_18(s)
 }
 
-/// One `DEX_EXTERNAL_VENUES` row (`externalVenueConfigSchema`): its issues, or the row.
 fn external_row(row: &Json, i: usize) -> Result<ExternalConfig, Vec<String>> {
     let mut issues = Vec::new();
     let Json::Object(_) = row else {
@@ -218,7 +213,6 @@ fn external_venues(raw: &str) -> Result<Vec<ExternalConfig>, String> {
     }
 }
 
-/// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<DexEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
     service_kit::posture::assert_no_local_test_fixtures(source)?;
@@ -326,7 +320,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<DexEnv, EnvError> {
     })
 }
 
-/// `clobCostsFromOptional`: both CLOB knobs or neither; one alone refuses to boot.
 pub fn clob_costs(env: &DexEnv) -> Result<Option<(i64, Amount)>, String> {
     let cost = env
         .clob_settlement_cost

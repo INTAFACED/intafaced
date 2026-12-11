@@ -268,7 +268,6 @@ describe('WaitlistService — referral rank and waves (RC-campaigns-03)', () => 
     expect(place.position).toBe(1);
     expect(place.waiting).toBe(5);
     expect(place.release).toBeNull();
-    // One referral moves b above a; a tie at one each goes back to join order, so a is ahead again.
     await svc.enroll({ email: 'b1@example.com', referralCode: b.entry.referralCode });
     expect((await svc.position(b.entry.referralCode)).rank).toBe(2);
     await svc.enroll({ email: 'a1@example.com', referralCode: a.entry.referralCode });

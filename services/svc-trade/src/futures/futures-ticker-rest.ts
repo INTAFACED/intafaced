@@ -14,12 +14,10 @@ export interface FuturesTickerRestDeps {
   marketBySymbol(symbol: string): Promise<FuturesTickerMarket | null>;
   markForMarket(marketId: string, symbol: string): Promise<{ price: string; source: FuturesMarkProvenance } | null>;
   fundingForMarket(marketId: string): FundingRateEntry | null;
-  /** Stored aggregates. The route copies them. It does not invent a sum or a change. */
   factsForMarket(marketId: string, nowMs: number): Promise<FuturesTickerFacts>;
   now?: () => number;
 }
 
-/** Public futures strip. Missing market facts stay null; this route never synthesises ticks or cadence. */
 export function registerFuturesTickerRest(app: FastifyInstance, deps: FuturesTickerRestDeps): void {
   app.get<{ Querystring: { symbol?: string } }>('/api/v1/futures/ticker', publicRead, async (req, reply) => {
     const symbol = req.query.symbol?.trim();

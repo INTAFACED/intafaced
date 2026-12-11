@@ -1,12 +1,3 @@
-/**
- * Unit card — consolidated trade.algo policy honesty door
- * 1. Promise: TWAP product path, jobs default OFF, cancel_incomplete park, VWAP/POV immature refuse
- * 2. Break: describeAlgoPolicy omits capability or cancel / volume immature law
- * 3. Done bar: algo.policy answers trade.algoPolicy(), with the service's own flags
- * 4. Class N
- * 5. Paths: svc-trade/src/algo/algo-policy.ts, router.ts
- */
-
 import { describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
@@ -27,7 +18,6 @@ import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 describe('describeAlgoPolicy — trade.algo honesty door', () => {
@@ -84,7 +74,6 @@ describe('algo.policy route (trade.algo honesty door)', () => {
 
   it('router mounts the service policy on algo.policy', async () => {
     const trade = service({ algoJobsEnabled: true });
-    // Byte for byte: the answer is the service's own policy, key order included.
     expect(JSON.stringify(await policyOf(trade))).toBe(JSON.stringify(trade.algoPolicy()));
   });
 

@@ -17,7 +17,6 @@ import {
 } from '@intafaced/venue-contracts';
 import { mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-/** Venue order filters. A missing filter is not replaced with a default tick. */
 export interface ConversionSymbolFilters {
   readonly tickSize: Amount;
   readonly stepSize: Amount;
@@ -25,17 +24,6 @@ export interface ConversionSymbolFilters {
 }
 import { ConversionError } from './errors.js';
 
-/**
- * SANDBOX CONVERSION VENUE.
- *
- * Live mode refuses to boot. A host that is not on the testnet allow-list
- * refuses to boot. With no testnet key configured, quote and order refuse —
- * they do not invent a fill. Quote expiry comes from the venue (or, for a book
- * mid, from PAY_CONVERSION_QUOTE_TTL_MS). An unset TTL refuses; it is not given
- * a default.
- */
-
-/** Hosts a sandbox conversion may talk to. Anything else, including a live API host, refuses. */
 const CONVERSION_TESTNET_HOSTS = ['testnet.binance.vision', 'api-testnet.bybit.com'] as const;
 
 export interface ConversionVenueQuote {
@@ -49,20 +37,10 @@ export interface ConversionVenue {
   readonly venueId: string;
   quote(input: { symbol: string; fromAmount: Amount; now: Date }): Promise<ConversionVenueQuote>;
   placeOrder(request: PlaceOrderRequest): Promise<VenueOrder>;
-  /**
-   * Realtime / open lookup. `null` only when the venue has confirmed the id is
-   * not on the open list. A closed spot order is not here — see `fetchClosedOrder`.
-   */
   fetchOrder(symbol: string, clientOrderId: string): Promise<VenueOrder | null>;
-  /** Closed spot orders. `null` is a confirmed miss, not a transport failure. */
   fetchClosedOrder(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null>;
   cancelOrder(symbol: string, clientOrderId: string): Promise<VenueOrder>;
-  /**
-   * Taker commission as a fraction of quote notional (`0.001` is 10 bps).
-   * Null means the venue did not say. A quote then refuses.
-   */
   commissionRate(symbol: string): Promise<Amount | null>;
-  /** Tick, step and min notional. Null means the symbol or a filter is unknown. */
   symbolFilters(symbol: string): Promise<ConversionSymbolFilters | null>;
 }
 
@@ -73,14 +51,8 @@ export interface ConversionBootConfig {
   readonly venueId: string | null;
   readonly restBase: string | null;
   readonly credentials: VenueCredentials | null;
-  /** Null = not configured. Quote then refuses. Never a default. */
   readonly quoteTtlMs: number | null;
-  /** Null = not configured. A quote refuses. Never a default tolerance. */
   readonly slippageBps: number | null;
-  /**
-   * How long a `placing` row must sit before a miss is reconciliation rather
-   * than a wait. Null = not configured, and a miss refuses instead of placing again.
-   */
   readonly placingMaxAgeMs: number | null;
 }
 
@@ -88,7 +60,6 @@ function credentialsUnconfigured(): ConversionError {
   return new ConversionError('pay.conversion_credentials_unconfigured', 'PRECONDITION_FAILED');
 }
 
-/** A venue that refuses every call. Used when sandbox mode has no testnet key. */
 export function unconfiguredConversionVenue(venueId = 'unconfigured'): ConversionVenue {
   const refuse = () => Promise.reject(credentialsUnconfigured());
   return {
@@ -112,12 +83,6 @@ function isTestnetRestBase(raw: string): boolean {
   }
 }
 
-/**
- * Fail closed at boot.
- * `live` refuses. A REST base that is not a known testnet host refuses.
- * Keys present while mode is off refuse — a key must not sit on a process that
- * is not explicitly in sandbox.
- */
 export function assertConversionBoot(env: Env): void {
   const config = readConversionConfig(env);
   if (config.mode === 'off' && config.credentials) {
@@ -168,7 +133,6 @@ export function readConversionConfig(env: Env): ConversionBootConfig {
   return { mode: modeRaw, venueId, restBase, credentials, quoteTtlMs, slippageBps, placingMaxAgeMs };
 }
 
-/** Unset is null. Zero is a configured value. Anything else refuses to boot. */
 function readNonNegativeInt(raw: string | undefined, name: string): number | null {
   const trimmed = raw?.trim() ?? '';
   if (trimmed.length === 0) return null;
@@ -179,7 +143,7 @@ function readNonNegativeInt(raw: string | undefined, name: string): number | nul
 }
 
 /**
- * A confirmed miss, and nothing else.
+ * External: A confirmed miss, and nothing else.
  * Binance says "order does not exist". Bybit's realtime list comes back empty
  * for an id that is not open — that is not proof the order was never accepted.
  * A timeout is neither of these.
@@ -237,11 +201,6 @@ function conversionVenueFromTrade(trade: TradeAdapter, quote: ConversionVenue['q
   };
 }
 
-/**
- * The process venue. No key → every call refuses. A key → the venue-adapter
- * trade adapter on the configured testnet host. Quote uses that venue's book
- * mid and the configured TTL; a missing TTL or an empty book refuses.
- */
 export function openConversionVenue(
   env: Env,
   ports?: { trade?: VenueTradeAdapterOptions; market?: VenueMarketDataOptions },
@@ -259,8 +218,6 @@ export function openConversionVenue(
     }
     if (!market) throw new ConversionError('pay.conversion_quote_unconfigured', 'PRECONDITION_FAILED');
     const snapshot = await market.snapshotBook(input.symbol);
-    // A conversion sells the from-asset, so the quote is the bid. Mid would
-    // promise a price the book will not pay.
     const bid = topOfBook(snapshot.bids, snapshot.asks).bestBid;
     if (bid === null || bid <= 0n) throw new ConversionError('pay.conversion_quote_unconfigured', 'PRECONDITION_FAILED');
     const targetAmount = mul(input.fromAmount, bid);
@@ -276,60 +233,30 @@ export function openConversionVenue(
 
 export interface MemoryConversionVenue extends ConversionVenue {
   readonly placeCount: () => number;
-  /** Latest order for a client id, open or closed. Assertions read this. Lookups do not. */
   readonly orders: Map<string, VenueOrder>;
   readonly lastPlace: () => PlaceOrderRequest | null;
-  /** Windows passed to closed-order lookups, in order. */
   readonly closedWindows: () => ReadonlyArray<ClosedOrderWindow | undefined>;
-  /**
-   * The next place accepts the order, then throws a timeout. The following
-   * `misses` realtime and history lookups report that the order does not exist.
-   */
   armLag(misses: number): void;
-  /** The next place throws this and does not remember an order. */
   refuseNext(error: Error): void;
 }
 
 export interface MemoryFill {
   readonly status: VenueOrder['status'];
   readonly filled: Amount;
-  /** Quote per base. Required once `filled` is positive, unless the book touch supplies it. */
   readonly averagePrice: Amount | null;
-  /** `null` means the venue did not say. Omit to charge the venue commission. */
   readonly feePaid?: Amount | null;
   readonly feeAsset?: string | null;
 }
 
-/**
- * In-memory venue whose awkward cases match Binance and Bybit.
- *
- * A filled client id can be reused and creates a second order. A timed-out
- * place is followed by "order does not exist" until the lag passes. A sell
- * fills at the bid and a buy at the ask, never at the mid. An IOC that cannot
- * trade expires, including with `executedQty > 0` when the scripted fill says
- * so. Client ids longer than 36 characters are rejected. Commission is charged
- * unless the caller sets a known fee. Closed orders are absent from the
- * realtime lookup and present only in history.
- */
 export function createMemoryConversionVenue(opts: {
   venueId?: string;
-  /** Sell-side touch. Quote and marketable sells use this, not the mid. */
   bid: Amount;
-  /** Buy-side touch. */
   ask: Amount;
   expiresAt: (now: Date) => Date;
-  /** Scripted outcome. Absent uses the book: marketable IOC fills at the touch. */
   fill?: (request: PlaceOrderRequest) => MemoryFill;
-  /** Charged on a fill when the script does not set `feePaid`. Known zero is `0n`, not null. */
   commission?: Amount;
-  /**
-   * Fraction of quote notional. `null` is unknown and a quote refuses.
-   * Omitted is a known zero, so existing fixtures keep pricing a limit.
-   */
   commissionRate?: Amount | null;
-  /** Omitted uses a 1e-8 grid and no min notional. `null` is unknown. */
   filters?: ConversionSymbolFilters | null;
-  /** Thrown from the next place, before the order is remembered. */
   now?: () => Date;
 }): MemoryConversionVenue {
   const venueId = opts.venueId ?? 'binance-spot';
@@ -429,7 +356,6 @@ export function createMemoryConversionVenue(opts: {
       lagAfterTimeout = misses;
       timeoutNext = true;
     },
-    /** The next place throws this and does not remember an order. */
     refuseNext(error: Error) {
       refuseNext = error;
     },

@@ -6,11 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
 import { describe, expect, it } from 'vitest';
 
-/**
- * svc-mining-pool's direct entrypoint (`server.ts`) must refuse local-test
- * stand-ins outside explicit dev/test APP_ENV.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'server.ts');
 
@@ -31,12 +26,6 @@ async function freePort(): Promise<number> {
 
 type Outcome = { listened: boolean; exitCode: number | null; output: string };
 
-/**
- * Loaded into the child before `server.ts`: when one of the child's own HTTP servers is bound, it says so on the IPC
- * channel with the port it holds. "Listened" is that word from the child, never a /health answer on a port this test
- * only probed free: between the probe closing and the child binding, another test's server can take the port and
- * answer.
- */
 const REPORT_LISTENING = `data:text/javascript,${encodeURIComponent(`
 import net from 'node:net';
 import http from 'node:http';
@@ -82,10 +71,8 @@ async function boot(extra: Record<string, string | undefined>, port?: number): P
     });
     void exited.then(() => resolve(false));
   });
-  // The child either binds or exits; the test's own timeout bounds a child that does neither.
   let listened = await bound;
   if (listened) {
-    // The child holds the port now, so this answer is its own.
     const res = await fetch(`http://127.0.0.1:${httpPort}/health`).catch(() => null);
     listened = res?.ok === true;
   }

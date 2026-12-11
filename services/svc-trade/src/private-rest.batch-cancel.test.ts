@@ -1,6 +1,3 @@
-/**
- * Private REST: batch cancel by id list is sequential, per-item, and refuses request-wide before any item.
- */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';

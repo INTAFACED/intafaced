@@ -1,10 +1,3 @@
-/**
- * CARD R-E6 — auto delta-hedge refuse when target/range/instrument unset.
- *
- * PX-S08-O11 / PTX-M11-R09. Independent of MMP remaining-size hedge.
- * Do not invent MMP or delta numbers. Owner sockets are decimal strings.
- * This door does not list a live option and does not post.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export const DELTA_HEDGE_PATH = '/api/v1/greeks/delta-hedge' as const;
@@ -45,7 +38,6 @@ export type AutoDeltaHedgeInput = {
   readonly target?: unknown;
   readonly range?: unknown;
   readonly instrument?: unknown;
-  /** Must never be invoked — auto hedge does not post while this mill is refuse/preview. */
   readonly post?: (recipe: unknown) => Promise<unknown>;
 };
 
@@ -90,11 +82,6 @@ function pickSocket(input: unknown, fromEnv: unknown): unknown {
   return present(input) ? input : fromEnv;
 }
 
-/**
- * Auto delta-hedge admission. Blank owner target/range/instrument refuses
- * by name. Never invents a delta, MMP threshold, or hedge size. Preview
- * only — no child orders.
- */
 export function checkAutoDeltaHedge(input: AutoDeltaHedgeInput = {}): AutoDeltaHedgeResult {
   void input.post;
 

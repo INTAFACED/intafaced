@@ -26,11 +26,6 @@ import { SUPPORT_CHAT_POLL } from '@intafaced/contracts/support-chat-poll-proced
 import { SUPPORT_CHAT_CLOSE } from '@intafaced/contracts/support-chat-close-procedures';
 import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from '@intafaced/contracts/support-chat-continue-by-email-procedures';
 
-/**
- * Live chat (SP-chat-01). The customer doors are public, so a guest can chat: a signed principal counts only when it may
- * write support requests (`support:write`), and a session is then its own. Access tokens and keys travel in a POST body,
- * never in an address, so the customer's reads are mutations. The desk doors need `support:ops`.
- */
 export function chatProcedures(chat: SupportChat | undefined, mapError: (err: unknown) => never) {
   const run = async <T>(call: (chat: SupportChat) => Promise<T>): Promise<T> => {
     try {
@@ -40,7 +35,6 @@ export function chatProcedures(chat: SupportChat | undefined, mapError: (err: un
       mapError(err);
     }
   };
-  /** The signed account a customer door acts for, or null for a guest. A principal without `support:write` is refused. */
   const accountOf = (principal: Principal | null | undefined): string | null => {
     if (!principal) return null;
     requireScope(principal, 'support:write');
@@ -49,7 +43,6 @@ export function chatProcedures(chat: SupportChat | undefined, mapError: (err: un
   return {
     chatAvailability: mountRecord(SUPPORT_CHAT_AVAILABILITY, () => run((c) => c.availability()), supportRefusal),
 
-    /** A claim naming the caller's own account, for a page that embeds the chat. */
     chatIdentityToken: scopedProcedure('support:write')
       .output(supportChatIdentityTokenSchema)
       .mutation(({ ctx }) => run(async (c) => c.identityToken(ctx.principal!.userId))),
@@ -141,7 +134,6 @@ export function chatProcedures(chat: SupportChat | undefined, mapError: (err: un
         }),
       ),
 
-    /** Where a request came from: the chat, its transcript and the profile type identity answered. Null for any other. */
     requestSource: scopedProcedure('support:ops')
       .input(supportRequestSourceInputSchema)
       .output(supportRequestSourceSchema.nullable())

@@ -1,8 +1,3 @@
-/**
- * Closed registration with an invited list: REGISTRATION_OPEN=false plus REGISTRATION_EMAIL_ALLOWLIST lets
- * only the listed addresses sign up; every other address gets the existing closed refusal; an open registration
- * ignores the list; unset stays unset.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { Context } from '@intafaced/contracts';

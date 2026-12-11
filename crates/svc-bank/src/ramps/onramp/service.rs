@@ -20,16 +20,13 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{at, in_tx, owner_list_limit, pg, with};
 
-/// `fiatSettle`: names the rail ids, or refuses. Mode `none` refuses the socket first; posts nothing.
 pub fn fiat_settle(o: &Onramp<'_>) -> Result<Json, Refusal> {
     let programme = o.programme();
     rails::assert_fiat_socket_when_none(&programme)?;
     let listed = o.w.pay_fiat.list()?;
-    // Every programme is simulated: no live mode sets `simulated: false`.
     rails::assert_empty_rails_cannot_look_live(&listed, true, false)?;
     let onramp = rails::resolve_rail_id(o.w.pay_fiat.as_ref(), "onramp")?;
     let offramp = rails::resolve_rail_id(o.w.pay_fiat.as_ref(), "offramp")?;
-    // A resolved pay rail is not an outside cash company while the programme is still simulated, which it always is.
     let _ = (onramp, offramp);
     Err(rails::live_ramp_unset())
 }
@@ -79,7 +76,6 @@ impl Credit {
         })
     }
 
-    /// `ramps.onramps`' row.
     pub fn list_json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -103,7 +99,6 @@ fn limit_of(limit: Option<f64>, code: &str, name: &str) -> Result<i64, Refusal> 
     owner_list_limit(limit, code, name)
 }
 
-/// `onrampsOf`: the customer's credits, newest first.
 pub fn onramps_of(d: &Deps<'_>, user_id: &str, limit: Option<f64>) -> Result<Vec<Credit>, Refusal> {
     let page = limit_of(limit, "bank.onramps_list_limit_unset", "ramps.onramps")?;
     with(d.store, |c| {
@@ -121,7 +116,6 @@ pub fn onramps_of(d: &Deps<'_>, user_id: &str, limit: Option<f64>) -> Result<Vec
     })
 }
 
-/// `offrampsOf`: the customer's off-ramps, newest first, as `ramps.offramps` answers them.
 pub fn offramps_of(d: &Deps<'_>, user_id: &str, limit: Option<f64>) -> Result<Vec<Json>, Refusal> {
     let page = limit_of(limit, "bank.offramps_list_limit_unset", "ramps.offramps")?;
     with(d.store, |c| {
@@ -179,7 +173,6 @@ pub struct CreditAsk<'a> {
     pub credited_by: &'a str,
 }
 
-/// `assertRampAssetId`.
 fn assert_asset_id(asset_id: &str) -> Result<(), Refusal> {
     let trimmed = js_trim(asset_id);
     if trimmed.is_empty() || trimmed != asset_id {
@@ -191,7 +184,6 @@ fn assert_asset_id(asset_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `claimOnramp`: the pending row under (rail, railRef), or the one already there on the same terms.
 fn claim(d: &Deps<'_>, ask: &CreditAsk<'_>, rail: &str) -> Result<Credit, Refusal> {
     in_tx(d.store, |tx| {
         let inserted = tx
@@ -325,7 +317,6 @@ pub fn credit_onramp(d: &Deps<'_>, o: &Onramp<'_>, ask: &CreditAsk<'_>) -> Resul
     })
 }
 
-/// One attempt health reads (`attemptsSince`'s row).
 pub struct Attempt {
     pub rail: String,
     pub status: String,
@@ -333,7 +324,6 @@ pub struct Attempt {
     pub settled_at: Option<Instant>,
 }
 
-/// `attemptsSince`: on- and off-ramp attempts opened at or after `since`.
 pub fn attempts_since(d: &Deps<'_>, since: Instant) -> Result<Vec<Attempt>, Refusal> {
     with(d.store, |c| {
         let mut out = Vec::new();

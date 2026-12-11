@@ -107,16 +107,10 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
 export interface LaunchRouterOptions {
   approvals: ActionApprovalConsumer;
   participants: ParticipantSource;
-  /** The owner values as read at startup. Each check parses them again, so a blank one refuses every check with its own code. */
   eligibilityEnv: () => { TOKEN_LAUNCH_MIN_KYC_TIER?: string; TOKEN_LAUNCH_RESTRICTED_REGIONS?: string };
   now?: () => Date;
 }
 
-/**
- * `token.launch.*`. The catalogue and one event read signed in or out; eligibility and basis read the signed account
- * only (its id comes from the principal, never the input). Operator doors are `admin:write` plus the founders'
- * approval bound to the exact fields, and the approver is a second person.
- */
 export function createLaunchRouter(launch: LaunchService, options: LaunchRouterOptions) {
   const now = options.now ?? (() => new Date());
   const signed = (userId: string | undefined): string => {
@@ -144,7 +138,6 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
           guard(async () => {
             const { approvalId, operationId, ...fields } = input;
             const event = toCreateInput(fields);
-            // A launch the door would refuse never spends the founders' approval.
             const payload = launchEventPayload(event);
             await launch.checkCreate(event);
             const consumed = await consumeTokenApproval(
@@ -166,7 +159,6 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
         ({ ctx, input }) =>
           guard(async () => {
             const expected = String(input.expectedRevision);
-            // A move the service would refuse never spends the founders' approval.
             await launch.checkMove({ id: input.id, to: input.to, expectedRevision: input.expectedRevision, now: now() });
             const consumed = await consumeTokenApproval(
               options.approvals,
@@ -197,7 +189,6 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
         ({ ctx, input }) =>
           guard(async () => {
             const expected = String(input.expectedRevision);
-            // An issuer change the service would refuse never spends the founders' approval.
             await launch.checkIssuerSet(input);
             const consumed = await consumeTokenApproval(
               options.approvals,
@@ -222,8 +213,6 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
       ),
     }),
 
-    // The operator lens (J-more-catalogue-14): every launch, drafts included, every issuer, and the audited moves of
-    // each. Reads only; every write above keeps the founders' approval.
     admin: router({
       events: mountRecord(
         TOKEN_LAUNCH_ADMIN_EVENTS,
@@ -249,8 +238,6 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
       ),
     }),
 
-    // No module guard here: an account short of the token module's tier must still read which requirements it misses
-    // (J-more-catalogue-11 #4). It reads only its own answer; basis and every write keep the guard.
     eligibility: mountRecord(
       TOKEN_LAUNCH_ELIGIBILITY,
       ({ ctx, input }) =>

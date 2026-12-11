@@ -13,11 +13,6 @@ import {
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-05 #2 #3 #4 at the venue: the TEST venue holds one net position per contract; it reports each position's maintenance margin; and a leverage change on an open position states the margin
- * difference before anything is signed, then posts or releases exactly that difference, once. Every figure is TEST.
- */
-
 const a = parseAmount;
 
 function testWallet(name: string) {
@@ -91,7 +86,6 @@ async function world(funds = '1000') {
   });
   accepted(await run(maker, makerAccount, leverage(100_000)));
   accepted(await run(maker, makerAccount, order('sell', 'order:jd05-maker:1', 'GTC')));
-  // The person's long: 0.01 BTC at 60000, margin 60 at 10x.
   accepted(await run(person, main, leverage(100_000)));
   accepted(await run(person, main, order('buy', 'order:jd05-person:1', 'IOC')));
   const usdc = async () => (await sim.balances(main)).value.find((b) => b.asset === 'USDC')!;
@@ -130,7 +124,6 @@ describe('TEST venue simulator: J-derivatives-05 positions', () => {
       marginAfter: a('120'),
       difference: a('60'),
     });
-    // Nothing changed by the read.
     expect(await w.usdc()).toEqual(before);
     accepted(await w.run(w.person, w.main, w.leverage(50_000)));
     const after = await w.usdc();
@@ -154,7 +147,6 @@ describe('TEST venue simulator: J-derivatives-05 positions', () => {
     await expect(w.sim.leverageChange(w.main, 'BTC-PERP', 210_000, 'isolated')).rejects.toBeInstanceOf(VenueRefusalError);
     await expect(w.sim.prepare(w.main, w.person.signer, w.leverage(210_000))).rejects.toBeInstanceOf(VenueRefusalError);
     const before = await w.usdc();
-    // 5x needs 60 more margin; free is under 40.
     const outcome = await w.run(w.person, w.main, w.leverage(50_000));
     expect(outcome.definite && !outcome.accepted && outcome.refusal.code).toBe('insufficient_balance');
     expect(await w.usdc()).toEqual(before);

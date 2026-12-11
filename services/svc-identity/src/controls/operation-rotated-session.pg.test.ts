@@ -11,12 +11,6 @@ import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { OperationIdentityDecisions } from './operation-identity-decisions.js';
 
-/**
- * A grant stored on a sign-in (a copy follow's place grant, a grid's or TWAP's start) names the session id it was
- * taken on. Every refresh rotates that sign-in to a new session row and marks the old one revoked, so the stored id
- * is stale once the person uses the app again. The sign-in is the credential: rotation keeps it, signing out ends it.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)

@@ -62,13 +62,6 @@ interface EsbuildPluginBuild {
   onResolve(options: { filter: RegExp }, callback: (args: EsbuildResolveArgs) => { path: string } | undefined): void;
 }
 
-/**
- * One bundle for the whole file. `tsx` on every test paid ~200–400ms of cold
- * start before any SQL (measured 2026-10-18, five samples: tsx cli 368–409ms,
- * `node --import tsx` 173–234ms, this bundle 102–146ms). CI's 5s test budget
- * is the same window a loaded runner spends booting tsx, so the compile happens
- * here, once, and the test spawns plain node.
- */
 async function bundleReopenProbe(outfile: string): Promise<void> {
   const tsxPackage = createRequire(join(SERVICE, 'package.json')).resolve('tsx/package.json');
   const esbuildPath = createRequire(tsxPackage).resolve('esbuild');
@@ -191,8 +184,6 @@ describe('paper strategies survive a new connection to the same database', () =>
       await reopened.end({ timeout: 0 });
     }
 
-    // A second OS process on the bundle from beforeAll. tsx in this budget is
-    // what timed the test out at 5000ms on a loaded CI runner.
     const probe = spawnSync(process.execPath, [probeProgram], {
       cwd: SERVICE,
       encoding: 'utf8',
@@ -291,7 +282,6 @@ describe('paper strategies survive a new connection to the same database', () =>
         draft: { ...draft('neither'), blocks: [] },
       }),
     ).rejects.toThrow(/strategy_versions_rules_ck/);
-    // The database refuses rules the service would refuse, even when a key is missing entirely.
     for (const modules of ['{}', JSON.stringify({ ...compiled.rules, sizing: { kind: 'quantity', value: '0' } })]) {
       await expect(
         sql.unsafe(
@@ -304,7 +294,6 @@ describe('paper strategies survive a new connection to the same database', () =>
         ),
       ).rejects.toThrow(/strategy_versions_rules_ck/);
     }
-    // The reversal refuses while a version holds signal rules, rather than drop them.
     const down = readFileSync(join(SERVICE, 'drizzle/0003_quant_signal_rules.down.sql'), 'utf8')
       .replaceAll('"quant"', `"${SCHEMA}"`)
       .replaceAll("'quant'", `'${SCHEMA}'`);
@@ -333,7 +322,6 @@ describe('paper strategies survive a new connection to the same database', () =>
       SELECT count(*)::int AS n FROM ${sql(SCHEMA)}.strategy_versions WHERE strategy_id = ${created.id}
     `;
     expect(counted[0]?.n).toBe(2);
-    // The database refuses a nested folder even when the service is bypassed.
     await expect(sql.unsafe(`UPDATE "${SCHEMA}".strategies SET folder = 'a/b' WHERE id = $1`, [created.id])).rejects.toThrow(
       /strategies_head_ck/,
     );
@@ -355,7 +343,6 @@ describe('paper strategies survive a new connection to the same database', () =>
     await expect(repo.restore({ accountId: ACCOUNT_B, id: created.id, idempotencyKey: 'idem-heads-restore-b' })).rejects.toThrow(
       /strategy not found/,
     );
-    // The reversal drops the head fields and keeps every version; applying it again restores the columns.
     const read = (file: string) => readFileSync(join(SERVICE, 'drizzle', file), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`);
     await sql.unsafe(read('20261030134631_quant_strategy_heads.down.sql'));
     const after = await sql<{ n: number }[]>`
@@ -374,7 +361,6 @@ describe('paper strategies survive a new connection to the same database', () =>
     await repo.revise({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-notes-v2', draft: draft('notes') });
     const read = await repo.get({ accountId: ACCOUNT_A, id: created.id });
     expect(read?.versions.map((row) => row.releaseNote)).toEqual(['First cut', '']);
-    // The column has its own ceiling under the owner's cap.
     await expect(
       sql.unsafe(
         `INSERT INTO "${SCHEMA}".strategy_versions (strategy_id, version, name, language, source, cash, blocks, risk,

@@ -10,13 +10,6 @@ import {
 import { ENFORCEABLE_MODULES } from './routes.js';
 import { KillSwitchState } from './kill-switch.js';
 
-/**
- * D26-P2-10 — every money public door refuses when its module kill is armed.
- *
- * Pure `decide()` matrix (no Fastify). HTTP arming of the same switches is in
- * `control-plane.e2e.test.ts` ("money modules — same kill surface").
- */
-
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const WHY = 'D26-P2-10 money-route kill completeness drill';
 

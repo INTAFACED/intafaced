@@ -14,50 +14,27 @@ type Eligible = Extract<CurrentAuthorityResult, { status: 'eligible' }>;
 export type EdgeAuthorityOptions = {
   identityUrl?: string;
   identityOwnershipSecret?: string;
-  /** The edge's own key. Absent leaves the identity reads on `identityOwnershipSecret` alone. */
   s2s?: EdgeS2s | undefined;
   fetch?: typeof fetch;
   clientIp?: string | null;
   origin?: string | null;
   accountId?: string | null;
   product?: string | null;
-  /** True when this request presented the raw API key and identity accepted it. */
   apiKeyBearerSatisfied?: boolean;
-  /**
-   * Cap on the identity read. Strict (default 3000) for money, security and every write;
-   * a higher cap may be passed for non-money reads. Configured in env.ts.
-   */
   timeoutMs?: number;
-  /**
-   * How long a positive answer may be reused for the same session, at most 1000 ms and never
-   * past the lease identity signed (5000 ms, `currentAuthorityResultSchema`). 0 = coalesce only.
-   */
   positiveCacheMs?: number;
 };
 
-/**
- * - `eligible`: identity answered and the credential may act.
- * - `refused`: identity answered "not eligible / revoked", or the credential cannot be asked about
- *   (unconfigured, invalid subject). The caller refuses (401 downstream) as before.
- * - `unavailable`: identity could not be asked (timeout, network error, 5xx, 408, 429, malformed
- *   answer). The caller must NOT forward anonymous and must NOT sign the user out: 503, retry.
- */
 export type AuthorityRead =
   | { readonly status: 'eligible'; readonly proof: Eligible }
   | { readonly status: 'refused'; readonly code?: AuthorityRefusalCode }
   | { readonly status: 'unavailable' };
 
-/**
- * Why identity refused, when identity said so: its `denied` code, or `auth.api_key_revoked` from the key
- * ownership read. Absent when the refusal is the edge's own (a key restriction, an unconfigured read).
- * It is identity's verdict, carried so a refused key can be named (`api-key-refusal.ts`); it never widens access.
- */
 export type AuthorityRefusalCode = Extract<CurrentAuthorityResult, { status: 'denied' }>['code'] | 'auth.api_key_revoked';
 
 const REFUSED = { status: 'refused' } as const;
 const UNAVAILABLE = { status: 'unavailable' } as const;
 
-/** Identity's published revocation lease; a positive answer is never reused past it. */
 export const AUTHORITY_POSITIVE_CACHE_MAX_MS = 1000;
 const STRICT_TIMEOUT_MS = 3000;
 
@@ -69,7 +46,6 @@ type Shared =
 const inFlight = new Map<string, Promise<Shared>>();
 const positive = new Map<string, { until: number; value: Extract<Shared, { status: 'eligible' }> }>();
 
-/** Test hook: forget coalesced and cached reads. */
 export function resetEdgeAuthorityState(): void {
   inFlight.clear();
   positive.clear();
@@ -80,7 +56,6 @@ function cacheKey(principal: Principal, base: string, timeoutMs: number): string
   return `${base}|${principal.userId.toLowerCase()}|${credential}|${principal.sub_account?.toLowerCase() ?? ''}|${timeoutMs}`;
 }
 
-/** One identity read per session per burst; per-request key checks run on the shared answer. */
 export async function readEdgeAuthority(principal: Principal, options: EdgeAuthorityOptions): Promise<AuthorityRead> {
   let base: string;
   try {
@@ -208,7 +183,6 @@ async function fetchShared(
         return UNAVAILABLE;
       }
       if (!response.ok) {
-        // 5xx, request timeout and throttling mean identity could not answer; any other refusal is an answer.
         return response.status >= 500 || response.status === 408 || response.status === 429 ? UNAVAILABLE : REFUSED;
       }
       let envelope: unknown;

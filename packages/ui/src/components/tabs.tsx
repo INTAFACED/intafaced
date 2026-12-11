@@ -19,17 +19,10 @@ export function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
 }
 
 export interface TabsListProps extends TabsPrimitive.List.Props {
-  /** `default`: 2 px `fg` underline (panels). `lime`: 2 px lime underline (top bar). */
   tone?: Tone;
-  /** Draw the 1 px `line` rule under the whole list (panel tab bars: 44 px). */
   divider?: boolean;
 }
 
-/**
- * Underline tabs. Each tab is `text-base` 500, inactive `fg-2`, active `fg`. One line at every width: a list longer than
- * its box scrolls sideways (scroll bar hidden) and a tab keeps its width, so at a phone's width labels never squeeze over
- * each other (issue 10303).
- */
 export function TabsList({ className, children, tone = 'default', divider = false, ...props }: TabsListProps) {
   return (
     <ToneContext.Provider value={tone}>
@@ -76,5 +69,4 @@ export function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props) {
   return <TabsPrimitive.Panel data-slot="tabs-panel" className={cn('flex-1', focusRing, className)} {...props} />;
 }
 
-/** shadcn-style aliases. */
 export { TabsTab as TabsTrigger, TabsPanel as TabsContent };

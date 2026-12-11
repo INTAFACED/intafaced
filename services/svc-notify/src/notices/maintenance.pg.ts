@@ -1,4 +1,3 @@
-/** Postgres store for the maintenance lifecycle, on the tables of 0032_notify_maintenance_lifecycle.sql. */
 import type { Sql } from 'postgres';
 import type { MaintenanceCode, MaintenanceMove, MaintenanceMoveState, MaintenanceStore, ReminderRow } from './maintenance.js';
 
@@ -57,7 +56,6 @@ export class SqlMaintenanceStore implements MaintenanceStore {
     allowed: (moves: readonly MaintenanceMove[]) => MaintenanceCode | 'replay' | null,
   ): Promise<readonly MaintenanceMove[] | MaintenanceCode> {
     return this.sql.begin(async (tx) => {
-      // The window's row is the lock every move takes, so two moves at once are decided one after the other.
       await tx`SELECT id FROM notify.notices WHERE id = ${move.noticeId} FOR UPDATE`;
       const current = (
         await tx<MovePg[]>`

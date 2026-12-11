@@ -1,9 +1,3 @@
-/**
- * OTC staked-tier gate (doctrine §5.2 / D-S-02).
- *
- * minStake comes only from published desk law — never invented here.
- */
-
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { OtcError } from './errors.js';
 

@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-03 durable desk: heartbeats, message templates and the quality policy.
- * A write stores the actor and the reason in the same transaction as the row. Templates are not sent.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { RuleFields } from './rules.js';
@@ -31,18 +27,14 @@ export interface QualityRequirement {
   readonly mode: 'detect' | 'enforce';
 }
 
-/** Fixed actor on a pipeline beat. Not an operator session, and not a test beat. */
 export const ALERT_EVALUATOR_ACTOR = 'system:alert-evaluator';
-/** Fixed reason stored with the pipeline beat. The operator does not supply it. */
 export const ALERT_EVALUATOR_REASON = 'evaluator cycle completed';
 
-/** Business key of one completed evaluator cycle. The cycle start is the clock reading when that tick began. */
 export function pipelineHeartbeatKey(cycleStart: string): string {
   return `heartbeat:${cycleStart}`;
 }
 
 export interface HeartbeatRow {
-  /** Pipeline beats use `heartbeat:<cycle start>`. A test beat uses the operator's idempotency key. */
   readonly key: string;
   readonly actor: string;
   readonly reason: string;
@@ -74,7 +66,6 @@ export interface QualityPolicy {
 }
 
 export interface AlertDeskStore extends AlertNotifyStore {
-  /** Pipeline beat only. `heartbeatStatus` reads these rows and nothing else. */
   recordHeartbeat(input: {
     readonly key: string;
     readonly fingerprint: string;
@@ -82,7 +73,6 @@ export interface AlertDeskStore extends AlertNotifyStore {
     readonly reason: string;
     readonly at: string;
   }): Promise<HeartbeatRow>;
-  /** Operator test beat. Stored apart so it cannot move the pipeline clock. */
   recordTestBeat(input: {
     readonly key: string;
     readonly fingerprint: string;
@@ -158,7 +148,6 @@ function parseRequirements(raw: readonly QualityRequirement[]): QualityRequireme
   });
 }
 
-/** Which required fields a rule does not carry. Empty or whitespace counts as missing. The check does not judge the contents. */
 export function missingRequirements(
   fields: Pick<RuleFields, 'labels' | 'annotations'>,
   requirements: readonly QualityRequirement[],
@@ -182,7 +171,6 @@ function placeholder(): RegExp {
   return /\{\{(label|query):([a-z][a-z0-9_]{0,62})\}\}/g;
 }
 
-/** No `enforce` requirement is on. An unset policy is not enforcement, so a missing variable may be saved. */
 function isDetectOnly(policy: { readonly requirements: readonly QualityRequirement[] } | null): boolean {
   if (!policy) return true;
   return policy.requirements.every((req) => req.mode === 'detect');
@@ -213,10 +201,6 @@ export interface TemplatePreviewData {
   readonly query?: Readonly<Record<string, string>>;
 }
 
-/**
- * Renders title and body. A referenced variable with no usable value is left in place and named in `missing`.
- * The built-in sample sets every declared variable to the literal TEST, so the preview cannot be read as a live alert.
- */
 export function previewTemplate(input: {
   readonly title: string;
   readonly body: string;
@@ -249,7 +233,6 @@ export function previewTemplate(input: {
   return { title: fill(input.title), body: fill(input.body), missing, sample: input.data.sample };
 }
 
-/** Save may keep a missing variable only while nothing is enforced. The TEST preview is the check. */
 function assertTemplateVariablesSavable(
   policy: { readonly requirements: readonly QualityRequirement[] } | null,
   title: string,

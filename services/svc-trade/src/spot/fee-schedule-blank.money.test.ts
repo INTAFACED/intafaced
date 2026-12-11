@@ -14,22 +14,6 @@ import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.j
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-/**
- * H8a money proof — unpublished TRADE_FEE_SCHEDULE refuses before hold/fill.
- *
- * PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- *
- * Place hitch (`assertOwnerFeeSchedulePublished` before `recipes.orderHold`) and
- * fill hitch (`this.ratesForFill` before fill recipes) stay on trade-service.ts.
- * This file does not recut that hitch.
- *
- * Listing-row makerBps/takerBps 10/20 are catalog columns, not the owner schedule.
- * Owner fixtures 3/7 are published test strings only — never invented product rates.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -40,7 +24,6 @@ const migrations = readdirSync(drizzle)
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 
-/** Owner-published B1 fixtures as decimal strings — never JSON numbers, never listing 10/20. */
 const OWNER_PUBLISHED_B1 = parseFeeScheduleJson(JSON.stringify({ published: true, version: 'b1', makerBps: '3', takerBps: '7' }));
 
 const H8A_IMAGE = 'postgres:16-alpine';
@@ -183,7 +166,6 @@ describe('svc-trade fee-schedule B1 money', () => {
     });
 
     it('unpublished settleFillEvent refuses trade.fee_schedule_blank before tradeFill', async () => {
-      // Rest both sides on a published service so orders exist; fill recipe is not posted yet.
       await fund(BOB, 'BTC', '5');
       await fund(ALICE, 'USDT', '1000');
       const maker = await rest(BOB, btcusdt, 'sell', '2', '100', 'bob-rest-b1');
@@ -246,8 +228,6 @@ describe('svc-trade fee-schedule B1 money', () => {
     });
 
     it('a market whose pair group has no row refuses trade.fee_schedule_blank before orderHold', async () => {
-      // BTC/USDT sits in a pair group the owner listed but gave no row: the regular row of the default group is no
-      // substitute, and the order is refused before anything is held (J-cex-spot-10 #3).
       const rows = parseFeeScheduleJson(
         JSON.stringify({
           published: true,
@@ -283,8 +263,6 @@ describe('svc-trade fee-schedule B1 money', () => {
     });
 
     it('a version that blanks the market between the check and the order row refuses before orderHold, and leaves no row', async () => {
-      // The service's clock reads a moment before the stored version takes effect; the order row's created_at (the
-      // database clock) is after it. Fills are charged at created_at, so that is the version placement must pass.
       await sql`TRUNCATE trade.fee_schedule_versions`;
       const effectiveAt = new Date(Date.now() - 60_000);
       await sql`INSERT INTO trade.fee_schedule_versions (id, version, schedule, effective_at, operator_id, approver_id, reason, approval_id)
@@ -340,9 +318,7 @@ describe('svc-trade fee-schedule B1 money', () => {
         clientOrderId: 'alice-sched-b1',
       });
 
-      // Taker 7 bps of 2 BTC = 0.0014 → Alice receives 1.9986 (listing 20 bps would be 1.996).
       expect(await avail(ALICE, 'BTC')).toBe('1.9986');
-      // Maker 3 bps of 200 USDT = 0.06 → Bob receives 199.94 (listing 10 bps would be 199.80).
       expect(await avail(BOB, 'USDT')).toBe('199.94');
       expect(await fees('BTC')).toBe('0.0014');
       expect(await fees('USDT')).toBe('0.06');

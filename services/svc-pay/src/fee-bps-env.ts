@@ -1,9 +1,3 @@
-/**
- * Our fee rate with each payment partner (`PAY_PARTNER_FEE_BPS`, launch money model): `<partner>=<bps>` pairs separated by
- * commas, a partner being the rail that takes the payment (`bank-transfer-sandbox=250`). The rate is the owner's number in
- * that partner's contract, so blank is no partner at all, never 0. A pair that does not read (a repeat, a non-integer, out
- * of 0..10000) refuses the whole value: a typo must not silently leave a partner unset or book a fee nobody agreed.
- */
 export function parsePartnerFeeBpsEnv(raw: string | null | undefined): Readonly<Record<string, number>> {
   const rates: Record<string, number> = {};
   const s = (raw ?? '').trim();
@@ -20,7 +14,6 @@ export function parsePartnerFeeBpsEnv(raw: string | null | undefined): Readonly<
   return Object.freeze(rates);
 }
 
-/** Owner integer env (bps). Blank / unset / non-integer → null. Never invent 0. */
 export function parseOwnerIntegerEnv(raw: string | number | null | undefined): number | null {
   if (raw == null) return null;
   const s = String(raw).trim();

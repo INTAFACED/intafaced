@@ -6,12 +6,6 @@ import { InvalidEntryError } from '../types.js';
 import { IDEMPOTENCY_CONFLICT_CODE } from '../client.js';
 import { recipes, type WithdrawInput } from './index.js';
 
-/**
- * The quoted network fee of a crypto withdrawal (J-wallet-05 #6, issue #6517). A person with 300 USDT sends 25 out on
- * `crypto-native` with a 1.5 fee on top: what leaves the balance is the quote's total debit, 26.5. Amounts are worked
- * examples, not recomputed inside the assertion.
- */
-
 const USER = '44444444-4444-4444-8444-444444444444';
 const RAIL = 'crypto-native';
 
@@ -45,7 +39,6 @@ describe('a withdrawal with its quoted fee', () => {
     expect(settle.entries).toHaveLength(3);
     expect(await bal(withdrawalHoldAccount(USER, 'USDT', 'w-1:0'))).toBe('0');
     expect(await bal(houseFees('pay', 'USDT'))).toBe('1.5');
-    // In 300, out 25 to the network: the boundary carries what is still inside.
     expect(await bal(railBoundary(RAIL, 'USDT'))).toBe('-275');
     expect(await bal(userAvailable(USER, 'USDT'))).toBe('273.5');
     expect(ledger.totalsByAsset().USDT).toBe('0');
@@ -104,7 +97,6 @@ describe('a withdrawal with its quoted fee', () => {
 
   it('a return carries no fee: only what went to the rail comes back', () => {
     expect(() => recipes.withdrawReturned(withFee('w-7:0'))).toThrow(InvalidEntryError);
-    // A zero fee is no fee here as everywhere else.
     expect(recipes.withdrawReturned(withFee('w-7:0', { fee: amt('0') })).entries).toHaveLength(2);
   });
 

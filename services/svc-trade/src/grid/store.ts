@@ -7,57 +7,28 @@ import type { GridBot, GridOrder, GridReserve, GridStatus, GridTopUp, GridWithdr
 export interface GridStore {
   findBot(botId: string): Promise<GridBot | null>;
   listBots(userId: string): Promise<GridBot[]>;
-  /** Bots the tick drives: running or paused on range. */
   listLiveBots(): Promise<GridBot[]>;
-  /** Stopped or failed bots whose reserve is not released yet: an order of theirs may still be open. */
   listWindingDown(): Promise<GridBot[]>;
-  /** Bots still initializing whose status was last written before `before`: a create that stopped part way. */
   listStaleInitializing(before: Date): Promise<GridBot[]>;
-  /**
-   * Write the bot and its reserve together. `check` runs first, under the owner's reserve lock for the asset and inside
-   * the same transaction, so two creates cannot both fit the same balance. A bot id already present writes nothing and
-   * answers `created: false` with the stored bot.
-   */
   createWithReserve(
     bot: GridBot,
     reserve: GridReserve,
     check: (unused: Amount) => Promise<void>,
   ): Promise<{ created: boolean; bot: GridBot }>;
-  /** Writes only while the bot's status is one of `from`, so a tick never undoes a stop. True when it wrote. */
   setStatus(botId: string, status: GridStatus, reason: string | null, at: Date, from: readonly GridStatus[]): Promise<boolean>;
-  /** Set both price exits (null clears one), only while the bot's status is one of `from`. True when it wrote. */
   setExits(write: GridExitsWrite): Promise<boolean>;
   getReserve(botId: string): Promise<GridReserve | null>;
   releaseReserve(botId: string, at: Date): Promise<void>;
-  /** Unreleased grid reserves of one owner and asset, less what each bot's open buys already hold. */
   sumUnusedReserves(userId: string, asset: string): Promise<Amount>;
-  /** Insert once by clientOrderId; a second save of the same key keeps the first row. */
   saveOrder(order: GridOrder): Promise<GridOrder>;
-  /**
-   * Close an open order once. A filled sell's positive pair profit raises the bot's unreleased reserve by that profit in
-   * the same write, so the profit stays guarded for the bot until it is withdrawn (CB-bots-05).
-   */
   closeOrder(clientOrderId: string, status: ClosedStatus, pairProfit: Amount | null, at: Date): Promise<void>;
   listOrders(botId: string): Promise<GridOrder[]>;
   findWithdrawal(withdrawalId: string): Promise<GridWithdrawal | null>;
-  /**
-   * Under the owner's reserve lock for the asset, in one transaction: a withdrawal already stored under the key is
-   * answered as it is (`created: false`); otherwise `decide` gets the bot's reserve and what the owner withdrew of the
-   * asset in `at`'s UTC day, and either throws (nothing is written) or returns the withdrawal, which is stored while the
-   * reserve row is lowered to its `reserveAfter`.
-   */
   withdraw(
     key: { withdrawalId: string; botId: string; userId: string; asset: string; at: Date },
     decide: (state: { reserve: GridReserve | null; usedToday: Amount }) => GridWithdrawal,
   ): Promise<{ created: boolean; withdrawal: GridWithdrawal }>;
   findTopUp(topUpId: string): Promise<GridTopUp | null>;
-  /**
-   * Under the owner's reserve lock for the asset, in one transaction: a top-up already stored under the key is answered
-   * as it is (`created: false`); otherwise `decide` gets the bot as stored and the unreleased grid reserves of the owner
-   * and asset less what their open buys hold, and either throws (nothing is written) or returns the top-up and the new
-   * level plan. The top-up row is stored while the bot's investment, levels and reinit count and its reserve row are
-   * raised together, only while the bot still has the investment `decide` saw.
-   */
   topUp(
     key: { topUpId: string; botId: string; userId: string; asset: string },
     decide: (state: {
@@ -77,17 +48,14 @@ export interface GridExitsWrite {
   readonly botId: string;
   readonly exits: GridExits;
   readonly at: Date;
-  /** The statuses the write holds in. */
   readonly from: readonly GridStatus[];
 }
 
 type ClosedStatus = Exclude<GridOrder['status'], 'open'>;
 const WINDING_DOWN: readonly GridStatus[] = ['stopped', 'initialization_failed'];
 
-/** Same advisory key copy follows lock (copy/follow-store.ts), so a grid create and a follow create serialise. */
 const reserveLockKey = (userId: string, asset: string): string => `copy.reserve:${userId}:${asset}`;
 
-/** The UTC day of `at`: [start, end). */
 function utcDay(at: Date): { start: Date; end: Date } {
   const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
   return { start, end: new Date(start.getTime() + 86_400_000) };
@@ -202,7 +170,6 @@ export class MemoryGridStore implements GridStore {
       gridUnused: Amount;
     }) => Promise<{ topUp: GridTopUp; levels: readonly GridLevelPlan[] }>,
   ) {
-    // One at a time, as the reserve lock serialises them on PostgreSQL.
     const run = this.topUpTail.then(async () => {
       const existing = this.topUps.get(key.topUpId);
       if (existing) return { created: false, topUp: existing };
@@ -538,8 +505,6 @@ export class SqlGridStore implements GridStore {
               ${formatAmount(order.price)}, ${formatAmount(order.qty)}, ${formatAmount(order.holdAmount)}, ${order.status},
               ${order.pairProfit === null ? null : formatAmount(order.pairProfit)}, ${order.placedAt}, ${order.closedAt})
       ON CONFLICT DO NOTHING`;
-    // No conflict target: client_order_id is gridClientOrderId(bot, level, side, cycle), the columns of
-    // grid_bot_orders_pair_uq, so a clash on either key means this order is already stored.
     const rows = await this.sql.unsafe<OrderRow[]>(`SELECT ${ORDER_COLUMNS} FROM grid_bot_orders WHERE client_order_id = $1`, [
       order.clientOrderId,
     ]);
@@ -547,7 +512,6 @@ export class SqlGridStore implements GridStore {
   }
 
   async closeOrder(clientOrderId: string, status: ClosedStatus, pairProfit: Amount | null, at: Date) {
-    // One statement: the reserve grows only when this call is the one that closed the order.
     await this.sql`
       WITH closed AS (
         UPDATE grid_bot_orders

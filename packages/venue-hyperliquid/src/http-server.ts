@@ -24,29 +24,10 @@ import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.
 import { HL_TESTNET_API_URL } from './signing.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
-/**
- * THE HYPERLIQUID TEST NETWORK AS A RUNNING VENUE: `HyperliquidTestnetUserVenue` served over our own HTTP venue protocol,
- * so svc-trade reaches it the way it reaches every venue (services/svc-trade/src/venue/http-user-venue.ts) and no
- * venue code runs inside svc-trade.
- *
- * The routes are the protocol's: `GET /health`, `GET /venue`, `POST /submit {prepared, signature}`, and one `POST` per
- * read in `USER_VENUE_READS` (venue-contracts user-venue-calls.ts), its body each argument under its name. JSON in and
- * out through `encodeVenueWire` (every Amount a decimal string). A `VenueRefusalError` answers 422 `{ refusal }`; a read
- * this adapter does not offer answers 422 `not_offered`; a body that does not parse answers 400; anything else 500.
- *
- * Where the venue's answers come from is the caller's `fetch`: the live test network, or a recording played back
- * (`hl-recorded`, recorded.ts). Proof level `partner-sandbox`: every figure is TEST, and the adapter refuses to run
- * outside APP_ENV dev or test and the beta posture.
- */
-
-/**
- * The chain id `GET /venue` names: the venue's signature chain for user-signed actions (`HL_SIGNATURE_CHAIN_ID` 0x66eee,
- * Arbitrum Sepolia), the network the customer's wallet signs a withdrawal, an agent or a builder-fee approval on.
- */
 export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
 
 /**
- * The test network's deposit route, as the venue publishes it (Hyperliquid docs, `for-developers/api/bridge2`, read
+ * External: The test network's deposit route, as the venue publishes it (Hyperliquid docs, `for-developers/api/bridge2`, read
  * 6 Dec 2026): native USDC sent to Bridge2 on Arbitrum Sepolia is credited to the sending address's perp account. The
  * bridge is `0x08cfc1B6b2dCF36A1480b99353A354AA8AC56f89` on testnet, the token the docs' testnet permit names
  * (`0x1baAbB04529D43a73232B713C0FE471f7c7334d5`, symbol USDC2, 6 decimals, and the bridge's own `usdcToken()`, read
@@ -69,29 +50,15 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
 export interface UserVenueServerInfo {
   readonly chainId: number;
   readonly deposit: UserVenueDepositRoute | null;
-  /** What the venue's answers come from, named on `/health`, and the replay's misses on `GET /replay/misses`. */
   readonly source?: ReplaySource;
-  /**
-   * Where a person's browser makes their own-wallet reads itself, named on `GET /venue`: the live test network
-   * only, never a recording played back. Absent: every read comes through this server.
-   */
   readonly walletReads?: VenueWalletReads;
 }
 
-/**
- * The venue's public read endpoint, by address with no key, and the perp DEXs it is read on: a desk's own-wallet reads
- * (fills, open orders, balances, positions) go there from the person's own browser, so they count against the person's
- * IP and not this server's one (`HyperliquidWalletReads`, wallet-reads.ts).
- */
 export interface VenueWalletReads {
   readonly baseUrl: string;
   readonly perpDexs: readonly string[];
 }
 
-/**
- * Where a running venue's answers come from: `hl-recorded` or `hl-testnet`, the recording it answers from
- * or writes (null: none), the trader it was made for (an address), and every request a replay had no answer for.
- */
 export interface ReplaySource {
   readonly kind: 'hl-recorded' | 'hl-testnet';
   readonly recording: string | null;
@@ -110,24 +77,18 @@ const READ_BY_PATH: ReadonlyMap<string, ReadRoute> = new Map(
   Object.entries(USER_VENUE_READS).map(([name, spec]): [string, ReadRoute] => [spec.path, { name, args: spec.args }]),
 );
 
-/** One request as the server reads it. */
 export interface UserVenueRequest {
   readonly method: string;
   readonly path: string;
   readonly rawBody: string;
 }
 
-/**
- * An answer as the bytes sent. The wallet's typed data passes the wire encoding untouched, and a user-signed action's
- * uint64 nonce in it is a bigint: it travels as its decimal string, which a wallet signs as the same number.
- */
 export function userVenueAnswerJson(payload: unknown): string {
   return JSON.stringify(payload, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** One request's answer, for any `UserVenue`. Exported so a test can drive it without a socket. */
 export async function answerUserVenue(
   venue: UserVenue,
   info: UserVenueServerInfo,
@@ -186,18 +147,11 @@ export async function answerUserVenue(
   }
 }
 
-/** How often an open `/book-stream` sends a comment line when quiet, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
-/** Every read a request makes runs in the lane its `VENUE_LANE_HEADER` names (`VenueLane`, budget.ts). */
 const lanes = new AsyncLocalStorage<VenueLane>();
-/** The lane of the request being answered now: background outside one, or where it named none. */
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
 
-/**
- * Opens a server-sent-events answer, hands `watch` its writer, and stops the watch (and the keepalive) when the reader
- * leaves.
- */
 function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch: (write: (frame: string) => void) => () => void): void {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   res.flushHeaders();
@@ -219,10 +173,6 @@ function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch:
   res.once('close', done);
 }
 
-/**
- * An HTTP handler that serves one `UserVenue` (`answerUserVenue`, plus `GET /book-stream` and `GET /trades-stream`
- * SSE: each `data:` of the trades stream is new prints, oldest first, the first the ones held now).
- */
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://venue');
@@ -316,30 +266,18 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
 export interface StartHyperliquidVenueOptions {
   readonly host: string;
   readonly port: number;
-  /** The RAW `process.env.APP_ENV`. */
   readonly appEnv: string | null | undefined;
-  /** The RAW `process.env.INTAFACED_BETA_POSTURE`. */
   readonly betaPosture?: string | null;
-  /** Where the venue's answers come from: a recording played back (`replayRecording`), or the live test network (omitted). */
   readonly fetch?: FetchLike;
-  /**
-   * The answers are the live test network's, also when `fetch` is given: a live run that records what the venue answers
-   * (`recordingFetch`). Live, reads are shared and the weight spent each minute is logged, as with no `fetch`, so a
-   * recording run stays inside the 1,200 weight a minute the venue allows one address. Defaults to no `fetch` given.
-   */
   readonly live?: boolean;
-  /** Named on `/health`, with the replay's misses on `GET /replay/misses`. */
   readonly source?: ReplaySource;
   readonly clock?: () => Date;
   readonly nonceSource?: HyperliquidNonceSource;
   readonly timeoutMs?: number;
-  /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`); none when omitted. */
   readonly perpDexs?: readonly string[];
-  /** Override the market WebSocket (`HyperliquidMarketStream`); tests pass a fake `connect` beside a fake `fetch`. */
   readonly marketStream?: HyperliquidTestnetOptions['marketStream'];
 }
 
-/** Start the Hyperliquid test network venue on loopback. Refuses outside APP_ENV dev/test and the beta posture, and on a non-loopback host. */
 export async function startHyperliquidVenueServer(
   opts: StartHyperliquidVenueOptions,
 ): Promise<{ server: http.Server; venue: HyperliquidTestnetUserVenue; url: string }> {
@@ -349,11 +287,7 @@ export async function startHyperliquidVenueServer(
   const venue = new HyperliquidTestnetUserVenue({
     appEnv: opts.appEnv,
     betaPosture: opts.betaPosture ?? null,
-    // The wallet signs a user-signed action on the chain `GET /venue` names, so the typed data's domain names that chain too.
     walletChainId: HL_TESTNET_WALLET_CHAIN_ID,
-    // Live, every tester's reads leave from this one address, which the venue limits by weight a minute: reads are shared.
-    // A recording played back answers every read as recorded, so its reads stay one call each.
-    // Live, the weight spent at the venue each minute is one log line, so the limit shows before it refuses.
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     ...((opts.live ?? !opts.fetch)
       ? {
@@ -361,8 +295,6 @@ export async function startHyperliquidVenueServer(
           budget: BOX_WEIGHT_BUDGET,
           lane: requestLane,
           keepMs: BOX_HISTORY_KEEP_MS,
-          // On the live network, each viewed market's book, trades and candles come from one WebSocket, which weighs
-          // nothing against the address's 1,200 a minute (by REST, five desks on five markets spent 1,330).
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
@@ -376,13 +308,11 @@ export async function startHyperliquidVenueServer(
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
     ownRead: isJourneyRead,
   });
-  // A deposit is the person's own USDC transfer to the venue's bridge on Arbitrum Sepolia (J-wallet-24 #1).
   const server = http.createServer(
     userVenueHandler(venue, {
       chainId: HL_TESTNET_WALLET_CHAIN_ID,
       deposit: HL_TESTNET_DEPOSIT_ROUTE,
       ...(opts.source ? { source: opts.source } : {}),
-      // Live, each person's own-wallet reads leave from their own browser; a replay answers every read itself.
       ...(opts.fetch ? {} : { walletReads: { baseUrl: HL_TESTNET_API_URL, perpDexs: [...(opts.perpDexs ?? [])] } }),
     }),
   );

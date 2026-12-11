@@ -1,12 +1,3 @@
-/**
- * Unit card — indexer.explorer.txs.list and blocks.list finalizedHeight (J-dex-protocol-09 #1, #2)
- *
- * 1. Promise: latest transactions are owner-bounded (unset refuses), newest first, orphans kept with
- *    their reason, value as a decimal wei string; unwired refuses; another network reads empty, never
- *    this network's rows. blocks.list states the finalized height from the head and the finality depth.
- * 2. Break: an invented page size, a float value, a hidden orphan, a finalized height with no head.
- * 3. Done bar: the tests below.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from '../chain/memory-source.js';
@@ -37,7 +28,6 @@ const tx = (height: number, index: number, over: Partial<ExplorerTxListFact> = {
 });
 const TXS = [tx(3, 1), tx(3, 0, { status: 'failed' }), tx(2, 0, { blockHash: hex(0xee, 32), orphaned: { reason: 'reorg' } }), tx(1, 0)];
 
-/** Memory twin of the store query: keyset on (height, index, hash) descending, limit + 1. */
 const memoryList =
   (rows: readonly ExplorerTxListFact[]): ExplorerTxList =>
   async ({ cursor, blockHash, limit }) =>

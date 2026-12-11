@@ -16,16 +16,6 @@ import type { FounderAuthority } from '../../founder-authority.js';
 import { parseAmount } from '@intafaced/ledger-client';
 import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
 
-/**
- * The owner's customer deposit settings (W-deposit-04): label, smallest credited deposit, the arrival time customers are told, the
- * cases custody will not credit on the network (W-deposit-03), the on/off switch with a halt note, all per asset and network. Founder-only, audited, and dual-controlled where the change loosens or
- * switches something (a second founder's identity-bound approval bound to the exact change).
- *
- * NOTHING HAS A DEFAULT. A pair with no row is not published; a new pair is created switched OFF, and switching it on is its own
- * dual-controlled change. Switching a pair off never cancels a deposit already seen: the deposit record keeps judging rows it holds
- * (a halted pair stops new addresses and new catalogue entries only).
- */
-
 const DEPOSIT_SETTING_ACTION = 'pay.deposit_setting_change';
 
 export type DepositSettingErrorCode =
@@ -56,7 +46,6 @@ class DepositSettingError extends Error {
 const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const labelSchema = z.string().trim().min(1).max(64);
 const haltNoteSchema = z.string().trim().min(1).max(280);
-/** One case custody will not credit on this network, as the owner writes it for customers. */
 const unsupportedCaseSchema = z.string().trim().min(1).max(PAY_CUSTODY_DEPOSIT_UNSUPPORTED_CASE_MAX);
 const versionSchema = z.number().int().min(1).max(2_147_483_647);
 
@@ -65,22 +54,15 @@ const depositSettingSaveInputSchema = z
     assetId: assetCodeSchema,
     networkId: networkIdSchema,
     label: labelSchema,
-    /** The smallest deposit that is credited. A decimal string above zero; never blank. */
     minimumDeposit: payAmountStringSchema,
     estimatedArrivalMinutes: z.number().int().min(1).max(100_000),
-    /**
-     * The cases custody will not credit on this network, shown to customers before any address. Absent keeps the list the pair
-     * has (none for a new pair); an empty list publishes none.
-     */
     unsupportedCases: z
       .array(unsupportedCaseSchema)
       .max(PAY_CUSTODY_DEPOSIT_UNSUPPORTED_MAX)
       .refine((cases) => new Set(cases).size === cases.length, 'each unsupported case once')
       .optional(),
     enabled: z.boolean(),
-    /** Shown to customers while the pair is off. Null means the standard "switched off" line only. */
     haltNote: haltNoteSchema.nullable(),
-    /** null creates the pair; otherwise the version this edit is based on. */
     expectedVersion: versionSchema.nullable(),
     reason: reasonSchema,
     approvalId: z.string().max(128).nullish(),
@@ -159,7 +141,6 @@ const viewOf = (row: Row): DepositSettingView => ({
   setAt: row.set_at.toISOString(),
 });
 
-/** Canonical decimal so "10" and "10.0" bind to the same approval. */
 function canonical(minimum: string): string {
   let parsed: bigint;
   try {
@@ -172,11 +153,6 @@ function canonical(minimum: string): string {
   return trimmed.replace(/^0+(?=\d)/, '');
 }
 
-/**
- * What needs a second founder: switching a pair on or off, or, on a pair that is on, lowering the minimum or taking any case's exact
- * words off the unsupported list (customers stop being warned in those words; a rewording counts too). Adding a case needs one
- * founder. A new pair is created off.
- */
 function depositSettingDualReasons(before: State | null, after: State): string[] {
   if (before === null) return [];
   const reasons: string[] = [];
@@ -319,7 +295,6 @@ class DepositSettingService {
       label: input.label,
       minimumDeposit,
       estimatedArrivalMinutes: input.estimatedArrivalMinutes,
-      // Absent keeps what the pair has, so an edit made without the list never drops a warning customers are shown.
       unsupportedCases: input.unsupportedCases ?? row?.unsupported_cases ?? [],
       enabled: input.enabled,
       haltNote: input.enabled ? null : input.haltNote,
@@ -385,7 +360,6 @@ export interface DepositSettingsMountDeps {
   readonly approvals: ActionApprovalConsumer;
 }
 
-/** `founderAdmin.depositSettings.*`: every procedure is founder-only. */
 export function createDepositSettingsRouter(deps: DepositSettingsMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new DepositSettingService({ sql: deps.sql, approvals: deps.approvals });

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bankScamTransferInputSchema, bankScamTransferSchema, createBankScamTransferClient, verifyServiceHeaders } from './index.js';
 
-// "Did this person send this transfer?" (BK-safe-02, J-bank-18 #3): one caller, one boolean, and every way of not getting
-// an answer reads `unavailable`, never `sent`.
-
 const SECRET = 'scam-transfer-secret-long-enough-000001';
 const input = { userId: '11111111-1111-4111-8111-111111111111', transferId: 'jb18-scam-0001' };
 const reply = (data: unknown, status = 200): Response =>

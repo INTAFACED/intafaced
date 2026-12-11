@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SupportService } from './support-service.js';
 
-/**
- * J-support-public-10 #4 and #8 (SP-tickets-09): an agent claims the queue's next request, and a reply written while
- * someone else moved the request on is refused as stale, writing nothing.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const OP = '33333333-3333-4333-8333-333333333333';
 const OTHER_OP = '44444444-4444-4444-8444-444444444444';

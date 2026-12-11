@@ -53,18 +53,11 @@ import { createTokensRouter } from './amm/tokens-router.js';
 import { createVenueFundsRouter } from './venue/router.js';
 import { createWalletTxRouters } from './wallet-tx/router.js';
 
-/**
- * The mounted side of each svc-protocol record's samples: sent through the production adapter by a caller the record
- * admits, a refused sample is answered 400 (the input is malformed), an accepted one never is. The record's zod schema and
- * its JSON export run the same samples in `@intafaced/contracts` (`procedure-registry.test.ts`).
- */
-
 const SECRET = 'a-protocol-samples-edge-secret-long-enough';
 const INTERNAL_SECRET = 'a-protocol-samples-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, internalSecret: INTERNAL_SECRET, serviceName: 'svc-protocol' });
 
-/** A signed-in person in a served region holding every scope the records ask for. */
 function signedIn(): Record<string, string> {
   const principal = {
     sub: USER,
@@ -79,7 +72,6 @@ function signedIn(): Record<string, string> {
   return { 'x-intafaced-principal': raw, 'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'), 'x-intafaced-region': 'DE' };
 }
 
-/** A store nobody wired: every call fails as an internal error (500), never as a malformed input (400). */
 const unwired = <T>(): T =>
   new Proxy(
     {},
@@ -134,7 +126,6 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
   });
 }
 
-// ── The wallet and trust calls (`protocol-wallet-procedures.ts`), every owner setting blank ───────────────────────────
 {
   const chainId = () => 31337;
   const addressBook = {
@@ -164,8 +155,6 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
   serve(root, PROTOCOL_WALLET_PROCEDURES, "svc-protocol's wallet and trust routes reach each record sample's verdict");
 }
 
-// ── The amm calls (`protocol-amm-procedures.ts`): no chain, database or peer, every owner setting blank, so an accepted
-// input reaches its handler and refuses there for the blank setting or the absent chain, which is not a 400 ─────────────
 {
   const ZERO = '0x0000000000000000000000000000000000000000';
   const deps = {
@@ -179,8 +168,6 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
   serve(createProtocolRouter(deps), PROTOCOL_AMM_PROCEDURES, "svc-protocol's amm routes reach each record sample's verdict");
 }
 
-// ── The chain reads (`protocol-chain-procedures.ts`): no chain and every owner setting blank, so an accepted input reaches
-// its handler and is refused by name, never as malformed ────────────────────────────────────────────────────────────
 {
   const noChain = (): never => {
     throw new Error('samples: no chain');
@@ -206,10 +193,8 @@ function serve(root: ReturnType<typeof router>, records: readonly ProcedureRecor
   serve(chainReads, PROTOCOL_CHAIN_PROCEDURES, "svc-protocol's chain-read routes reach each record sample's verdict");
 }
 
-// ── The root calls (`protocol-procedures.ts`): a refused sample is refused for its input (400 with no named code) ─────
 describe("svc-protocol's root calls", () => {
   const ROOT_ZERO = '0x0000000000000000000000000000000000000000';
-  /** Nothing wired: every dependency a handler reaches refuses, so only the input check can answer 400 without a code. */
   const rootDeps = {
     chain: {
       config: { chainId: 31337, factory: ROOT_ZERO, implementation: ROOT_ZERO, rpcUrl: 'http://127.0.0.1:1' },
@@ -232,7 +217,6 @@ describe("svc-protocol's root calls", () => {
   });
   afterAll(() => rootApp.close());
 
-  /** svc-protocol's root calls (`@intafaced/contracts/protocol-procedures`). */
   const ROOT_RECORDS: readonly ProcedureRecord[] = [
     PROTOCOL_HEALTH,
     PROTOCOL_AUDIT_STATUS,
@@ -268,7 +252,6 @@ describe("svc-protocol's root calls", () => {
         });
   }
 
-  /** A 400 that names no refusal code: the input did not pass the record's schema. */
   function refusedForInput(res: { statusCode: number; body: string }): boolean {
     if (res.statusCode !== 400) return false;
     const body = JSON.parse(res.body) as { error?: { data?: { cause?: { code?: unknown } } } };

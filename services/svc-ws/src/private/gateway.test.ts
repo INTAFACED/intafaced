@@ -42,10 +42,6 @@ const POSITION = {
   ts: '2026-07-31T00:00:00.000Z',
 };
 
-/**
- * The owner's own order, published last: the hub delivers to one socket in publish order, so once this arrives,
- * anything published before it that was going to arrive has arrived.
- */
 const LAST_OWN_ORDER = {
   orderId: '99999999-9999-4999-8999-999999999999',
   userId: USER,
@@ -181,10 +177,6 @@ describe('private WebSocket gateway', () => {
     return token;
   }
 
-  /**
-   * Raw HTTP upgrade probe — fail-closed must refuse BEFORE the WebSocket
-   * handshake completes, with an explicit status (not a silent drop).
-   */
   function upgradeStatus(path: string, headers: Record<string, string> = {}): Promise<number> {
     return new Promise((resolve, reject) => {
       const req = httpRequest(
@@ -215,8 +207,6 @@ describe('private WebSocket gateway', () => {
     });
   }
 
-  // ── Auth fail-closed (status codes proven on the upgrade path) ─────────────
-
   it('rejects upgrade without a token with HTTP 401', async () => {
     await boot();
     expect(await upgradeStatus(PRIVATE_STREAM_PATH)).toBe(401);
@@ -229,7 +219,6 @@ describe('private WebSocket gateway', () => {
 
   it('rejects expired token with HTTP 401', async () => {
     await boot();
-    // Minted a minute ago with a one-second life: expired now, with no wait.
     const shortLived: TokenConfig = { ...tokens, accessTtlSeconds: 1 };
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() - 60_000);
@@ -238,7 +227,6 @@ describe('private WebSocket gateway', () => {
   });
 
   it('closes /private/stream after access token expiry and never sends a position', async () => {
-    // Heartbeat is far longer than TTL so close cannot be the ping sweeper.
     const shortLived: TokenConfig = { ...tokens, accessTtlSeconds: 2 };
     await boot({ tokens: shortLived, heartbeatMs: 60_000 });
     const issued = await issueAccessToken({ userId: USER, sessionId: SESSION, scopes: ['trade:read'] }, shortLived);
@@ -253,7 +241,6 @@ describe('private WebSocket gateway', () => {
     const waitMs = Math.max(50, issued.expiresAt.getTime() - Date.now()) + 1_000;
     await vi.waitFor(() => expect(client.closed).not.toBeNull(), { timeout: waitMs });
     expect(client.closed!.code).toBe(CLOSE_UNAUTHORIZED);
-    // The seat is gone from the hub, so a later position has nowhere to go.
     await vi.waitFor(() => expect(hub.connections).toBe(0));
     hub.publishPosition({ ...POSITION, contracts: '9', ts: '2026-07-31T00:00:01.000Z' });
     const live = client.parsed().filter((f) => f.channel === 'positions' && f.type !== 'ready' && f.type !== 'snapshot');
@@ -321,8 +308,6 @@ describe('private WebSocket gateway', () => {
     await boot();
     expect(await upgradeStatus(`${PRIVATE_STREAM_PATH}?access_token=%20%20`)).toBe(401);
   });
-
-  // ── Happy path + channel catalog ───────────────────────────────────────────
 
   it('accepts trade:read and sends orders + fills + positions ready frames', async () => {
     await boot();
@@ -474,7 +459,6 @@ describe('private WebSocket gateway', () => {
     });
     await client.frameCount(2);
     expect(JSON.parse(client.frames[1]!).channel).toBe('fills');
-    // Ready, then the fill, and nothing between: no position and no invented snapshot.
     expect(client.frames).toHaveLength(2);
     expect(client.parsed().every((f) => f.channel === 'fills')).toBe(true);
     expect(client.parsed().some((f) => f.type === 'snapshot')).toBe(false);
@@ -571,7 +555,6 @@ describe('private WebSocket gateway', () => {
     const token = await accessToken(['trade:write']);
     const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
     await client.untilSnapshot('orders');
-    // Catalog hydrate (positions snapshot) can land after orders snapshot.
     await client.untilSnapshot('positions');
 
     hub.publish({
@@ -603,7 +586,6 @@ describe('private WebSocket gateway', () => {
       sequence: 42,
       ts: '2026-07-31T00:00:01.000Z',
     });
-    // Foreign owner — must never land on this socket.
     hub.publish({
       orderId: '11111111-1111-4111-8111-111111111111',
       userId: OTHER,
@@ -676,14 +658,10 @@ describe('private WebSocket gateway', () => {
     const token = await accessToken(['trade:read']);
     const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
     await client.untilSnapshot('orders');
-    // Catalog frames (fills/positions ready + snapshots) can land after the
-    // orders snapshot. Wait for the last of them so a late hydrate is not counted as an ack.
     await client.untilSnapshot('positions');
     const inboundBefore = client.frames.length;
     client.socket.send(JSON.stringify({ op: 'subscribe', channel: 'orders' }));
     client.socket.send('not-json');
-    // The seat handles inbound frames one at a time, in order: once this well-formed subscribe is answered, the two
-    // frames before it have been handled, and neither may have been answered.
     client.socket.send(JSON.stringify({ op: 'subscribe', id: 'last', channels: [{ ch: 'orders' }] }));
     await client.frameCount(inboundBefore + 1);
     expect(client.frames).toHaveLength(inboundBefore + 1);
@@ -716,8 +694,6 @@ describe('private WebSocket gateway', () => {
 
     const second = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
     await second.untilSnapshot('orders');
-    // Hub does not replay history. Empty snapshot is the reconnect book when
-    // the read port has no open rows (injected default).
     const live = second.parsed().filter((f) => f.type !== 'ready' && f.type !== 'snapshot');
     expect(live).toHaveLength(0);
     expect(second.parsed().find((f) => f.channel === 'orders' && f.type === 'snapshot')).toMatchObject({ orders: [] });
@@ -732,15 +708,12 @@ describe('private WebSocket gateway', () => {
 
     const blocked = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
     await blocked.openOrClose();
-    // Capacity close is a WS close (1013), not ready frames then drop.
     expect(blocked.frames.filter((f) => JSON.parse(f).type === 'ready')).toHaveLength(0);
     holder.socket.close();
     if (!blocked.closed) blocked.socket.close();
   });
 
   it('terminates a private socket that never answers pong and frees the hub seat', async () => {
-    // Real TCP + short heartbeat. autoPong:false is the ws@8 contract so a
-    // dead peer cannot keep a hub seat forever (same as public /stream).
     await boot({ tokens, heartbeatMs: 50 });
     const token = await accessToken(['trade:read']);
     const dead = new WebSocket(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`, {
@@ -756,8 +729,6 @@ describe('private WebSocket gateway', () => {
     await vi.waitFor(() => expect(frames, 'ready frames never arrived').toBeGreaterThanOrEqual(3), { timeout: 3_000 });
     expect(hub.connections).toBe(1);
 
-    // Two heartbeat windows: first marks not-alive + ping; second terminates.
-    // Give headroom for slow CI schedulers.
     await vi.waitFor(() => expect(dead.readyState).toBe(WebSocket.CLOSED), { timeout: 2_000 });
     await vi.waitFor(() => expect(hub.connections).toBe(0), { timeout: 2_000 });
   }, 15_000);
@@ -775,7 +746,6 @@ describe('private WebSocket gateway', () => {
 
     const a3 = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${tokenA}`);
     await a3.openOrClose();
-    // Hub closes then gateway terminates — code may be 1013 or abnormal 1006.
     await vi.waitFor(() => expect(a3.closed).not.toBeNull(), { timeout: 1_000 });
     expect(
       a3.frames.filter((f) => {

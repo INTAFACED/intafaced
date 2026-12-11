@@ -1,10 +1,3 @@
-/**
- * svc-trade's entry, booted: what the running service mounts, starts and hands its parts, asked of the service itself
- * (`__tests__/entry.ts` boots `index.ts` over a pool that answers no rows and an in-memory bus).
- *
- * Two boots, one with the switches each test names on and one with them off, so every wiring below is seen to follow
- * its env and not a literal. The doors are asked over HTTP; the parts the entry builds are read from the calls it made.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { productionPostureIssues } from '@intafaced/config';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
@@ -22,7 +15,6 @@ const BOOT_MS = 180_000;
 const SECRET = process.env.INTERNAL_SERVICE_SECRET!;
 const FEE_SCHEDULE = JSON.stringify({ published: true, version: 'boot-test', makerBps: '10', takerBps: '20' });
 
-/** The exports whose calls the boot records, by the module that defines them. */
 const SPY = {
   './spot/trade-service.js': ['TradeService'],
   './futures/position-service.js': ['PositionService'],
@@ -63,22 +55,16 @@ const OFF = {
   APP_ENV: 'test',
 };
 
-/**
- * Variables this runner's own environment carries that the dev-material guard refuses in production (CI points
- * PROTOCOL_RPC_URL at a local chain): unset for the production boots, so the guard sees only what the test sets.
- */
 const RUNNER_DEV_MATERIAL = Object.fromEntries(
   Object.entries(process.env)
     .filter(([key, value]) => typeof value === 'string' && productionPostureIssues({ APP_ENV: 'prod', [key]: value }).length > 0)
     .map(([key]) => [key, undefined]),
 );
 
-/** A production posture the dev-material guard accepts, so the only refusal left is the TEST flag's own. */
 const PRODUCTION = {
   ...RUNNER_DEV_MATERIAL,
   APP_ENV: 'prod',
   INTAFACED_SCREENING_FAIL_CLOSED: undefined,
-  // A client certificate instead of a password: the pool is a fake and nothing connects.
   DATABASE_URL: 'postgres://svc_trade@127.0.0.1:5432/intafaced_trade?sslcert=boot-refusal-client.crt',
   EDGE_PRINCIPAL_SECRET: 'boot-refusal-edge-value-not-a-real-key-0123456789',
   INTERNAL_SERVICE_SECRET: 'boot-refusal-service-value-not-a-real-key-0123456789',
@@ -87,7 +73,6 @@ const PRODUCTION = {
 let on: BootedTrade;
 let off: BootedTrade;
 
-/** A started job handle the entry made, stopped so its timers do not outlive the boot. */
 function stopJobs(boot: BootedTrade): void {
   for (const name of ['startAlgoJobs', 'startMmSeedJobs', 'startOptionsExerciseJobs']) {
     for (const handle of (boot.results[name] ?? []) as Array<{ stop(): void }>) handle.stop();
@@ -106,23 +91,19 @@ afterAll(async () => {
   await off?.close();
 });
 
-/** The one call of `name` the boot made, as its arguments. */
 function only(boot: BootedTrade, name: string): unknown[] {
   const calls = boot.calls[name] ?? [];
   expect(calls, name).toHaveLength(1);
   return calls[0]!;
 }
 
-/** The one value `name` returned in the boot. */
 function made(boot: BootedTrade, name: string): unknown {
   only(boot, name);
   return boot.results[name]![0];
 }
 
-/** TradeService's options as the entry built them. */
 const tradeOptions = (boot: BootedTrade) => only(boot, 'TradeService')[5] as Record<string, unknown>;
 
-/** POST `body` to `path` as a service: signed over the body, signed the legacy way (no body digest), or not at all. */
 function servicePost(boot: BootedTrade, path: string, body: unknown, sign: 'bound' | 'legacy' | 'none') {
   const payload = JSON.stringify(body);
   const auth =
@@ -148,7 +129,6 @@ describe('the booted entry mounts its service doors', () => {
   it('registers the copy leader fixtures S2S route at boot, behind the internal secret', async () => {
     for (const boot of [on, off]) {
       expect((await serviceGet(boot, COPY_LEADER_FIXTURES_PATH, 'none')).status).toBe(401);
-      // Signed with the env's secret: past the door (no leaders in an empty store), so the door holds that secret.
       const signed = await serviceGet(boot, COPY_LEADER_FIXTURES_PATH, 'bound');
       expect(signed.status).toBe(503);
       expect(await signed.json()).toEqual({ ok: false, reason: 'no_live_leaders' });
@@ -177,15 +157,12 @@ describe('the booted entry mounts its service doors', () => {
 describe('the S2S doors that move money bind the signature to the body, whatever INTERNAL_SERVICE_BODY_BIND says', () => {
   it('funding-rate and outcomes settle hardcode require; copy-leader GET stays env', async () => {
     for (const boot of [on, off]) {
-      // A legacy signature (no body digest) is refused even where the env accepts both.
       expect((await servicePost(boot, '/internal/futures/funding-rate', {}, 'legacy')).status).toBe(401);
       expect((await servicePost(boot, '/api/v1/outcomes/settle', {}, 'legacy')).status).toBe(401);
-      // Bound to the body, the same calls pass the door and reach the request's own checks.
       expect((await servicePost(boot, '/internal/futures/funding-rate', {}, 'bound')).status).toBe(400);
       const settle = await servicePost(boot, '/api/v1/outcomes/settle', { marketId: 'none' }, 'bound');
       expect(settle.status).toBe(404);
     }
-    // The copy-leader fixtures read follows the env: accept-both takes a legacy signature, require refuses it.
     expect((await serviceGet(on, COPY_LEADER_FIXTURES_PATH, 'legacy')).status).toBe(503);
     expect((await serviceGet(off, COPY_LEADER_FIXTURES_PATH, 'legacy')).status).toBe(401);
   });
@@ -268,7 +245,6 @@ describe('the TEST doors open only from the boot flag, read before the database'
       const closed = await servicePost(off, TEST_AGE_PATH, age, 'bound');
       expect(closed.status).toBe(403);
       expect(await closed.json()).toMatchObject({ error: 'test_age.door_closed' });
-      // Open: the door reads its subject (none in an empty store) instead of refusing as closed.
       const open = await servicePost(on, TEST_AGE_PATH, age, 'bound');
       expect(open.status).toBe(404);
       expect(await open.json()).toMatchObject({ error: 'test_age.not_found' });

@@ -1,11 +1,3 @@
-/**
- * A liquidation loss stays on the liquidated book.
- *
- * It may debit that position's collateral and the insurance fund. It may not
- * debit a sibling sub-account, and it may not draw the shortfall out of house
- * fees. House fees are the realised-loss sink (money arrives there), not a
- * second insurance fund. An uncovered shortfall is parked by the insurance bound.
- */
 import type { PostRequest } from '@intafaced/ledger-client';
 
 export const SIBLING_SUB_ACCOUNT_LOSS = 'trade.sub_account_loss_isolated' as const;

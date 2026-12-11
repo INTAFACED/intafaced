@@ -5,8 +5,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenueBalance } from '@intafaced/venue-contracts';
 import { readEquity, registerInternalEquity, type EquityDeps, type EquityVenue } from './internal-equity.js';
 
-// J-campaigns-13 #2 #4: an airdrop's snapshot and a pool's minimum balance read the person's venue equity in one asset,
-// from the venue's own balances of the accounts their wallet signed through our door; a failed read is never 0.
 const SECRET = 'test-internal-service-secret-at-least-32-characters';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const NOW = new Date('2026-11-16T10:30:00Z');

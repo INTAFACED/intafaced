@@ -16,7 +16,6 @@
 
 use svc_matching::errors::user_copy;
 
-/// Case-insensitive: none of `phrases` is in `text`.
 fn invents_none(text: &str, phrases: &[&str]) {
     let lower = text.to_lowercase();
     for p in phrases {

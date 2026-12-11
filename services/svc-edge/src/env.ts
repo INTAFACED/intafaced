@@ -3,25 +3,10 @@ import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, otelEnvSchema, s2
 import { sandboxHostsValid } from './gateway-plane.js';
 import { edgeTrustProxyValid } from './trust-proxy.js';
 
-/**
- * svc-edge environment.
- *
- * Composed from slices rather than `serviceEnvSchema`, and the omissions are
- * the point: **no `DATABASE_URL`, no `NATS_URL`, no `INTERNAL_SERVICE_SECRET`.**
- *
- * The edge owns no data and publishes no events — it verifies a token and
- * forwards a request. Giving it a database would eventually give it a table,
- * and giving it the service secret would let a compromised edge call
- * `ledger.post` directly rather than merely proxying to something that can.
- * The blast radius of the internet-facing component should be the smallest in
- * the fleet, and that is a property of what it is allowed to hold.
- */
 const schema = baseEnvSchema
   .merge(httpEnvSchema)
   .merge(otelEnvSchema)
-  // Signs the principal it forwards. Same value as every mounted service.
   .merge(edgeEnvSchema)
-  // The edge's own service key (S2S v3). Unset S2S_AUTH_MODE leaves every call on its dedicated shared secret.
   .merge(s2sEnvSchema)
   .merge(
     z.object({
@@ -36,8 +21,6 @@ const schema = baseEnvSchema
        */
       JWT_ACCESS_SECRET: z.string().min(32),
       JWT_ISSUER: z.string().default('intafaced'),
-      // Must match identity / platform default (`intafaced.api`) or all bearer
-      // auth (including operator kill) fails closed with opaque 401s.
       JWT_AUDIENCE: z.string().default('intafaced.api'),
       JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
 

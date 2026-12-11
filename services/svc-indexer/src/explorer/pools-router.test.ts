@@ -1,12 +1,3 @@
-/**
- * Unit card — indexer.explorer.pools.list, .get and .swaps (D-explorer-05, J-dex-protocol-09 #7)
- *
- * 1. Promise: pools come only from the owner's factory; a blank factory, a blank list limit and an unwired store each
- *    refuse by name; an address the factory did not create is `indexer.not_a_pool`; another network lists none;
- *    swaps say buy or sell from token0's side; candles need both tokens' decimals and are null without them.
- * 2. Break: a decoy factory's pool listed, a guessed price scale, a float amount, a pool on another network.
- * 3. Done bar: the tests below and the Postgres store test "D-explorer-05".
- */
 import { describe, expect, it } from 'vitest';
 import { keccak256, toBytes } from 'viem';
 import { createEdgeContext } from '@intafaced/contracts';
@@ -203,7 +194,6 @@ describe('D-explorer-05 indexer.explorer.pools', () => {
         createdHeight: 4,
         createdTx: `0x${'b1'.repeat(32)}`,
         reserves: { reserve0: (10n ** 30n).toString(), reserve1: '21000000', height: 7 },
-        // the last day's token1 volume and swap count, as a decimal string (J-dex-protocol-12 #1)
         volume1: '3000000',
         swaps: 3,
       },

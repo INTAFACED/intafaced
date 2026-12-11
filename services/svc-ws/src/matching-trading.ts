@@ -1,11 +1,3 @@
-/**
- * Matching trading status on public depth / private orders streams.
- *
- * A live ladder or blotter without this name looks tradable while matching is
- * refusing submits (halt / prelaunch / expire / delist). Status is a sidecar
- * `{ type: 'status', code }` — never an invented price or a seq-0 empty book.
- */
-
 export const DEPTH_MARKET_HALTED = 'depth.market_halted' as const;
 export const DEPTH_VENUE_HALTED = 'depth.venue_halted' as const;
 export const DEPTH_MARKET_PRELAUNCH = 'depth.market_prelaunch' as const;
@@ -17,7 +9,6 @@ export const ORDERS_VENUE_HALTED = 'orders.venue_halted' as const;
 export const ORDERS_MARKET_PRELAUNCH = 'orders.market_prelaunch' as const;
 export const ORDERS_MARKET_EXPIRED = 'orders.market_expired' as const;
 export const ORDERS_MARKET_DELISTED = 'orders.market_delisted' as const;
-/** A halt this seat already heard is gone. Not OPEN, not a price, not a depth code. */
 export const ORDERS_SUBMITS_RESUMED = 'orders.submits_resumed' as const;
 
 export type DepthMatchingTradingCode =
@@ -34,7 +25,6 @@ export type OrdersMatchingTradingCode =
   | typeof ORDERS_MARKET_EXPIRED
   | typeof ORDERS_MARKET_DELISTED;
 
-/** Strongest named refusal wins when matching reports more than one flag. */
 const DEPTH_RANK: readonly DepthMatchingTradingCode[] = [
   DEPTH_MARKET_DELISTED,
   DEPTH_MARKET_EXPIRED,
@@ -52,11 +42,6 @@ function strongerTradingCode(
   return DEPTH_RANK.indexOf(a) <= DEPTH_RANK.indexOf(b) ? a : b;
 }
 
-/**
- * Read matching's public flags. Missing flags are unknown, not invented OPEN.
- * Unknown stays tradable-looking only until matching publishes the flags —
- * this parser never guesses halt from an empty book.
- */
 export function parseMatchingTrading(raw: unknown): DepthMatchingTradingCode | null {
   if (raw === null || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
@@ -75,7 +60,6 @@ export interface MatchingTradingOpenEvidence {
 }
 export type MatchingTradingResumeEvidence = MatchingTradingOpenEvidence | boolean;
 
-/** Omitted flags cannot clear an observed halt. Evidence names the matching scope it confirms. */
 export function matchingTradingOpenEvidence(raw: unknown): MatchingTradingOpenEvidence {
   if (raw === null || typeof raw !== 'object' || parseMatchingTrading(raw) !== null) return { market: false, venue: false };
   const rec = raw as Record<string, unknown>;
@@ -102,7 +86,6 @@ function addBoardIds(byMarket: Map<string, DepthMatchingTradingCode>, ids: unkno
   }
 }
 
-/** Extra arrays on matching `GET /markets` — `{ markets: string[] }` still the id list. */
 export function parseMatchingBoard(raw: unknown): MatchingTradingBoard {
   const byMarket = new Map<string, DepthMatchingTradingCode>();
   if (raw === null || typeof raw !== 'object') return { venueHalted: false, venueConfirmedOpen: false, openMarkets: new Set(), byMarket };
@@ -180,7 +163,6 @@ export interface OrdersSubmitsResumedFrame {
   readonly marketId?: string;
 }
 
-/** Venue resume omits marketId, matching the venue halt frame this seat already has. */
 export function ordersSubmitsResumedFrame(userId: string, channel: 'orders' | 'fills', marketId?: string): string {
   const frame: OrdersSubmitsResumedFrame =
     marketId === undefined

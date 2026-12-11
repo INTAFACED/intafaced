@@ -107,7 +107,6 @@ describe('greeks adapter — missing / IEEE inputs refuse even if a native stub 
   it('refuses an IEEE number on the wire', () => {
     const result = adapter.vanillaEuropean({
       ...completeVanilla(),
-      // callers must not pass JS numbers; the cast is the attack we refuse
       strike: 100 as unknown as string,
     });
     expect(result.ok).toBe(false);

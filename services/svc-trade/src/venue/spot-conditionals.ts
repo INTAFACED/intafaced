@@ -29,29 +29,6 @@ import {
 import { agentSignerOf, orderSigner } from './request-signer.js';
 import { finalOrderRefusal } from './door-refusal.js';
 
-/**
- * CONDITIONAL SPOT ORDERS ON THE PERSON'S OWN VENUE ACCOUNT (J-cex-spot-08; SP-conditional-algo-01, -02).
- *
- * Money (J-cex-spot-08 "Money"): no value moves through INTAFACED and the ledger posts nothing. Whether the venue holds a
- * stop on a spot market is the market's own declaration (`triggerSources`, the adapter's reading of the venue's
- * documentation): a stop it holds rests there as its trigger order, signed by the person's own wallet, and the venue
- * locks the funds at placement. A kind it lacks is held by our engine, locks nothing at the venue until it fires, and
- * is then sent once, signed by an agent key INTAFACED derives for the person's spot orders and the person's wallet
- * approves on the venue (the agent permission). An OCO's take profit rests on the venue as an ordinary limit order, the
- * one venue lock both legs share; its stop loss is held by our engine, which cancels the take profit (releasing its
- * lock) before it sends the stop. A take-profit fill on the venue ends the stop loss once; a partial fill leaves the
- * stop loss on what is still resting. A bracket's entry is the person's own signed order; once it is final, the coins it
- * received are put behind one OCO exit pair; an entry that filled nothing places no exit. A linked close
- * (one-triggers-other) is placed on the venue when its entry fills, and is cancelled with the entry before that. A
- * good-till-date order (J-cex-spot-03 #7: the venue offers none, and the owner chose that we build it) is the person's own good-till-cancelled limit, signed in their wallet; at its expiry our engine cancels it on
- * the venue under the agent permission, which releases the venue's lock, and it ends `expired`.
- *
- * Crash points (whose funds are stranded?): none. Every venue order here is stored under a business key before it is
- * sent (`spot-cond:<owner>:<client>:tp|close|entry`, `spot-cond:fire:<owner>:<client>`), the venue's client order id
- * derives from that key, and a worker that crashes after a claim sends the same order again on its next pass, which the
- * venue takes once. The funds only ever sit on the person's own venue account.
- */
-
 export type SpotConditionalErrorCode =
   | 'trade.spot_conditional_invalid'
   | 'trade.spot_conditional_trigger_missing'
@@ -80,23 +57,17 @@ export class SpotConditionalError extends Error {
   }
 }
 
-/** How many times a cancel reads a row again that another pass moved on meanwhile. */
 const MOVED_ON_RETRIES = 3;
 
-/** The statuses of a conditional our engine still reads on its passes. */
 const LIVE: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'];
 
-/** The label every order our engine holds carries, wherever it is shown. */
 export const SPOT_ENGINE_LABEL = 'Run by INTAFACED on our engine under your agent permission';
-/** The agent name the person's wallet sees when it approves the spot-order key on the venue. */
 const SPOT_AGENT_NAME = 'spot-orders';
 
 const KINDS: readonly SpotConditionalKind[] = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'gtd'];
-/** The kinds whose first order is the person's own limit on the venue, signed in their wallet, that our engine watches. */
 const ENTRY_KINDS: ReadonlySet<SpotConditionalKind> = new Set(['bracket', 'oto', 'gtd']);
 type Field = 'triggerPrice' | 'limitPrice' | 'takeProfitPrice' | 'entryPrice' | 'closePrice';
 const FIELDS: readonly Field[] = ['triggerPrice', 'limitPrice', 'takeProfitPrice', 'entryPrice', 'closePrice'];
-/** The price fields each kind takes, and which of them it needs (`limitPrice` on an OCO or bracket is judged by side). */
 const TAKES: Readonly<Record<SpotConditionalKind, { readonly needs: readonly Field[]; readonly may: readonly Field[] }>> = {
   stop_limit: { needs: ['triggerPrice', 'limitPrice'], may: [] },
   stop_market: { needs: ['triggerPrice'], may: [] },
@@ -133,14 +104,8 @@ export interface SpotConditionalRequest {
   readonly entryPrice?: unknown;
   readonly entryTif?: unknown;
   readonly closePrice?: unknown;
-  /** A good-till-date order's expiry, an ISO time in the future. */
   readonly expireAt?: unknown;
   readonly clientOrderId?: unknown;
-  /**
-   * Who signs the person's own orders here (a stop the venue holds, an entry): the owner's wallet when absent, or the
-   * trading session's key on a venue whose trades only a session key signs (request-signer.ts). Our engine's own
-   * orders are always its spot-order key's.
-   */
   readonly signer?: unknown;
 }
 
@@ -155,7 +120,6 @@ export interface SpotLegView {
   readonly triggerPrice: string | null;
   readonly quantity: string;
   readonly restsOn: 'venue' | 'engine';
-  /** Who signs it: the person's own wallet, or the agent key under their permission. */
   readonly signedBy: 'wallet' | 'agent';
   readonly status: SpotLegStatus;
   readonly orderKey: string | null;
@@ -163,7 +127,6 @@ export interface SpotLegView {
   readonly filled: string | null;
   readonly locked: string | null;
   readonly lockedAsset: string | null;
-  /** The leg it waits on or is cancelled with. */
   readonly linkedTo: SpotLegRole | null;
 }
 
@@ -186,9 +149,7 @@ export interface SpotConditionalView {
   readonly entryTif: 'GTC' | 'IOC' | null;
   readonly closePrice: string | null;
   readonly exitQuantity: string | null;
-  /** A good-till-date order's expiry, when our engine cancels it on the venue; null for every other kind. */
   readonly expireAt: string | null;
-  /** The venue's last traded price now, the price a stop here is judged on; null where it has none. */
   readonly referencePrice: string | null;
   readonly failure: string | null;
   readonly cancelReason: string | null;
@@ -202,7 +163,6 @@ export type SpotConditionalCreated =
       readonly restsOn: 'engine';
       readonly conditional: SpotConditionalView;
       readonly reused: boolean;
-      /** A bracket's or linked close's entry, unsigned, for the person's own wallet. */
       readonly entry: PreparedAnswer | null;
     };
 
@@ -215,7 +175,6 @@ export interface SpotFeeLeg {
   readonly venueFeeBps: string | null;
   readonly builderFeeBps: string | null;
   readonly feeAsset: string;
-  /** The venue's fee plus our builder fee at that price and size; null where the venue publishes no rate. */
   readonly estimatedFee: string | null;
 }
 
@@ -223,25 +182,16 @@ export interface SpotConditionalsDeps {
   readonly door: UserVenueDoor;
   readonly store: SpotConditionalStore;
   readonly keys?: ServerAgentKeyStore;
-  /** Live venue TWAP count sharing the spot-orders key on `(userId, owner)`, for `agent().activeUses`. */
   readonly activeAlgoCount?: (userId: string, owner: string) => Promise<number>;
-  /** Cancels live venue TWAPs sharing the spot-orders key on `(userId, owner)` when the key is revoked. */
   readonly cancelAlgosForOwner?: (userId: string, owner: string, reason: string) => Promise<void>;
-  /** `TRADE_AGENT_KEY_SEED`: the owner's secret the spot-order key derives from. Blank refuses every engine order. */
   readonly keySeed: string;
-  /** The person's level from identity before each order our engine sends; null, or a read that fails, sends nothing. */
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
-  /** The person's own account freeze before each order our engine sends; null, or a read that fails, sends nothing. */
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
 }
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-/**
- * How long a new OCO's take profit belongs to the request that created it: the engine's pass leaves it alone that long,
- * so the two never send the same key at once, and finishes it after, when that request stopped short (a crash).
- */
 const PLACING_OWNED_BY_REQUEST_MS = 30_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 const TEN_THOUSAND = parseAmount('10000');
@@ -263,12 +213,10 @@ const other = (side: 'buy' | 'sell'): 'buy' | 'sell' => (side === 'buy' ? 'sell'
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
 const floorTo = (v: Amount, step: Amount) => (step === ZERO ? v : v - (v % step));
 
-/** Whether the venue holds a stop on this spot market itself: its own declaration, never our guess. */
 export function spotStopRestsOn(market: Pick<UserVenueMarket, 'kind' | 'triggerSources'>): 'venue' | 'engine' {
   return market.kind === 'spot' && (market.triggerSources ?? []).includes('last') ? 'venue' : 'engine';
 }
 
-/** The business keys of a conditional's venue orders. */
 export const spotKeys = {
   leg: (row: Pick<SpotConditional, 'owner' | 'clientKey'>, leg: 'tp' | 'close' | 'entry') =>
     `spot-cond:${row.owner}:${row.clientKey}:${leg}`,
@@ -286,7 +234,6 @@ interface Parsed {
   readonly expireAt: Date | null;
 }
 
-/** The request on its face: every refusal here is before anything is read, stored or signed. */
 function parse(req: SpotConditionalRequest): Parsed {
   if (typeof req.kind !== 'string' || !KINDS.includes(req.kind as SpotConditionalKind))
     bad('kind must be stop_limit, stop_market, oco, bracket, oto or gtd');
@@ -317,7 +264,6 @@ function parse(req: SpotConditionalRequest): Parsed {
       bad(`a ${KIND_WORDS[kind]} needs ${FIELD_WORDS[field]}`);
     }
   }
-  // The stop loss's limit, by the side the stop loss goes: a buy stop loss needs one, so it never buys at any price.
   const exitSide = kind === 'bracket' ? other(side) : side;
   if ((kind === 'oco' || kind === 'bracket') && exitSide === 'buy' && !given(req.limitPrice)) {
     throw new SpotConditionalError(
@@ -332,7 +278,6 @@ function parse(req: SpotConditionalRequest): Parsed {
   let entryTif: 'GTC' | 'IOC' | null = null;
   let expireAt: Date | null = null;
   if (kind === 'gtd') {
-    // The venue's own order is good till cancelled; our engine is what ends it at the expiry.
     if (given(req.entryTif) && req.entryTif !== 'GTC') bad('a good-till-date order rests on the venue good till cancelled');
     entryTif = 'GTC';
     if (!given(req.expireAt)) {
@@ -367,7 +312,6 @@ function parse(req: SpotConditionalRequest): Parsed {
   };
 }
 
-/** The legs' prices in order: refused in words when a leg sits on the wrong side of the other or of the last price. */
 function assertOrder(p: Parsed, last: Amount | null): void {
   const { kind, side } = p;
   const tp = p.prices.takeProfitPrice;
@@ -379,7 +323,6 @@ function assertOrder(p: Parsed, last: Amount | null): void {
   };
   if (kind === 'oco' || kind === 'bracket') {
     const exit = kind === 'bracket' ? other(side) : side;
-    // A sell exit takes profit above and stops out below; a buy exit the other way round.
     if (exit === 'sell' && compare(tp!, trigger!) <= 0)
       out(`The take-profit price must be above the stop-loss trigger: ${formatAmount(tp!)} is not above ${formatAmount(trigger!)}.`);
     if (exit === 'buy' && compare(tp!, trigger!) >= 0)
@@ -404,7 +347,6 @@ function assertOrder(p: Parsed, last: Amount | null): void {
   }
   if (kind === 'stop_limit' || kind === 'stop_market') {
     if (last === null) return;
-    // A stop that is already crossed would fire at once: a sell stop sits below the last trade, a buy stop above it.
     if (side === 'sell' ? compare(trigger!, last) >= 0 : compare(trigger!, last) <= 0) {
       throw new SpotConditionalError(
         'trade.spot_conditional_wrong_side',
@@ -454,13 +396,11 @@ export class VenueSpotConditionals {
     }
   }
 
-  /** The venue agent key INTAFACED holds for one person's spot orders on one venue account and generation. Derived, never stored. */
   spotKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
     return this.keys.derive({ kind: 'spot-orders', userId, owner, generation });
   }
 
-  /** Whether the person's venue account has approved the spot-order key, as the venue lists its agents now. */
   async agent(principal: Principal, owner: string) {
     this.requireSeed();
     const account = await this.deps.door.account(owner);
@@ -489,7 +429,6 @@ export class VenueSpotConditionals {
     };
   }
 
-  /** The person's wallet approves (or renews) the spot-order key on their venue account: the agent permission our engine needs. */
   async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
     this.requireSeed();
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
@@ -509,10 +448,6 @@ export class VenueSpotConditionals {
     return answer;
   }
 
-  /**
-   * Stops our server-side signing of the spot-orders key at once, cancels every live spot conditional and venue TWAP on
-   * `owner` (cancelling resting orders on the venue), and returns a prepared `revoke_agent` if still live on the venue.
-   */
   async revokeAgent(
     principal: Principal,
     owner: string,
@@ -547,7 +482,6 @@ export class VenueSpotConditionals {
     };
   }
 
-  /** Stops the spot-orders key for a user across `extraOwners` and prepares `revoke_agent` (also called by venue-algo on freeze). */
   async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
     if (this.deps.keySeed.trim() === '') return;
     await this.keys.freezeUser({
@@ -559,11 +493,6 @@ export class VenueSpotConditionals {
     });
   }
 
-  /**
-   * Account freeze (self, support or staff): stops our server-side signing of the spot-orders key immediately, cancels
-   * every live spot conditional and its resting venue orders (entry, take profit, close, or resting fired stop-limit),
-   * and prepares `revoke_agent` for the wallet. Throws if any cancel is still pending so event delivery retries.
-   */
   async applySelfFreeze(userId: string): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     if (this.deps.keySeed.trim() !== '') {
@@ -585,25 +514,21 @@ export class VenueSpotConditionals {
     }
   }
 
-  /** Cancels a set of spot conditionals and their resting venue orders; returns ids whose venue cancel is still pending. */
   private async cancelRowsForStop(rows: readonly SpotConditional[], reason: string): Promise<string[]> {
     const pending: string[] = [];
     for (const first of rows) {
-      // A row another pass moved on after it was read (its exit placed, say) is read again and stopped in its new state.
       let row: SpotConditional | null = first;
       for (let attempt = 0; row && attempt < MOVED_ON_RETRIES; attempt += 1) {
         const step = await this.stopOne(row, reason);
         if (step === 'pending') pending.push(row.id);
         if (step !== 'moved') break;
         row = await this.deps.store.get(row.userId, row.id);
-        // Still moving on after every read: left to the next delivery, which reads it again.
         if (attempt === MOVED_ON_RETRIES - 1 && row && LIVE.includes(row.status)) pending.push(row.id);
       }
     }
     return pending;
   }
 
-  /** One spot conditional stopped as it was read: `moved` when another pass moved it on first, so nothing was done. */
   private async stopOne(row: SpotConditional, reason: string): Promise<'done' | 'pending' | 'moved'> {
     const at = this.deps.now();
     const stillCancelling = async () => {
@@ -625,10 +550,6 @@ export class VenueSpotConditionals {
     return (await this.cancelFiredOrder(row)) === false ? 'pending' : 'done';
   }
 
-  /**
-   * The order a fired stop-limit or linked close left resting on the venue (its limit, or the close), cancelled there,
-   * which releases its lock. Null when the row has no such order resting; else true once the venue answered the cancel.
-   */
   private async cancelFiredOrder(row: SpotConditional): Promise<boolean | null> {
     if (row.status !== 'fired' || (row.kind !== 'stop_limit' && row.kind !== 'oto')) return null;
     const key = row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row);
@@ -645,7 +566,6 @@ export class VenueSpotConditionals {
     return { account, venue, market };
   }
 
-  /** The venue's last traded price on `symbol`: the price a stop here is judged on. Null where it publishes none. */
   private async lastPrice(symbol: string): Promise<Amount | null> {
     const venue = await this.deps.door.venue();
     if (!venue.trades) return null;
@@ -682,7 +602,6 @@ export class VenueSpotConditionals {
       );
     }
 
-    // A stop the venue holds on spot rests there as its own trigger order, for the person's wallet (or session key) to sign.
     if ((p.kind === 'stop_limit' || p.kind === 'stop_market') && spotStopRestsOn(market) === 'venue') {
       const trigger = p.prices.triggerPrice!;
       const answer = await this.deps.door.prepare(principal, {
@@ -705,7 +624,6 @@ export class VenueSpotConditionals {
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
-    // Everything else runs on our engine: the orders it sends later are new orders, judged here as the door judges them.
     assertTradingLevel(principal, 'place_order');
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new SpotConditionalError('trade.spot_agent_unapproved', 'your account is frozen, so no conditional order can be placed', 409);
@@ -757,7 +675,6 @@ export class VenueSpotConditionals {
     const reused = stored.createdAt.getTime() !== now.getTime() || existing !== undefined;
     let entry: PreparedAnswer | null = null;
     if (ENTRY_KINDS.has(stored.kind)) {
-      // The entry is the person's own order, signed in their own wallet (or session key); our engine watches it on the venue.
       entry = await this.deps.door.prepare(principal, {
         owner: account.owner,
         signer: orderSigner(agentSigner, account.owner),
@@ -775,15 +692,13 @@ export class VenueSpotConditionals {
         },
       });
     }
-    // An OCO's take profit goes to the venue now, under the agent permission: the one venue lock both legs share.
     if (stored.status === 'placing') await this.placeExit(stored);
     const now2 = (await this.deps.store.get(principal.userId, stored.id))!;
     return { restsOn: 'engine', conditional: await this.view(now2, new Map()), reused, entry };
   }
 
-  /** What the venue account holds free now covers what this order will need when it is sent; nothing is locked. */
   private async assertFree(account: UserVenueAccount, market: UserVenueMarket, p: Parsed): Promise<void> {
-    if (ENTRY_KINDS.has(p.kind)) return; // the entry is the person's own order: the venue judges it
+    if (ENTRY_KINDS.has(p.kind)) return;
     const venue = await this.deps.door.venue();
     const balances = (await venue.balances(account)).value;
     const free = (asset: string) => balances.find((b) => b.asset === asset)?.free ?? ZERO;
@@ -799,7 +714,6 @@ export class VenueSpotConditionals {
     }
   }
 
-  /** The fees each leg would pay, from the venue's published schedule and our builder fee on a spot sell. */
   async review(principal: Principal, req: SpotConditionalRequest): Promise<{ readonly legs: readonly SpotFeeLeg[] }> {
     void principal;
     const p = parse(req);
@@ -839,7 +753,6 @@ export class VenueSpotConditionals {
       const rate = leg.liquidity === 'maker' ? market.makerFeeBps : market.takerFeeBps;
       const builder = await this.deps.door.builderFeeFor(p.symbol, leg.side);
       const builderBps = builder === null ? null : builder.carries ? builder.feeBps : ZERO;
-      // A spot buy pays its fees in the base it receives; a sell in the quote.
       const notional = leg.side === 'buy' ? leg.quantity : mul(leg.quantity, leg.price, 'ceil');
       const bps = rate.known && builderBps !== null ? add(rate.value, builderBps) : null;
       out.push({
@@ -865,13 +778,7 @@ export class VenueSpotConditionals {
     return out;
   }
 
-  /**
-   * The person cancels: a stop not fired is dropped (nothing rests on the venue); what rests there for it (an OCO's
-   * take profit, a bracket's entry or exits, a linked close's entry) is cancelled on the venue, which releases its lock.
-   */
   async cancel(principal: Principal, id: string): Promise<SpotConditionalView> {
-    // A row another pass moves on after it is read (its exit placed, say) is read again and cancelled in its new state:
-    // never a refusal on a stale read while what it left rests on the venue.
     for (let attempt = 0; attempt < MOVED_ON_RETRIES; attempt += 1) {
       const row = await this.deps.store.get(principal.userId, id);
       if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
@@ -885,19 +792,16 @@ export class VenueSpotConditionals {
     throw new SpotConditionalError('trade.spot_conditional_final', `that order is already ${now?.status ?? 'gone'}`, 409);
   }
 
-  /** The person's cancel of one row as it was read: `moved` when another pass moved it on first, so nothing was done. */
   private async cancelOne(row: SpotConditional): Promise<'done' | 'moved' | 'final'> {
     const at = this.deps.now();
     if (row.status === 'armed')
       return (await this.deps.store.move(row.id, 'armed', 'cancelled', at, { cancelReason: 'cancelled' })) ? 'done' : 'moved';
-    // Its exits on their way to the venue: the pass placing them finishes the cancel once the venue has answered.
     if (row.status === 'placing') return (await this.askCancelWhilePlacing(row, 'cancelled')) ? 'done' : 'moved';
     if (row.status === 'open' || row.status === 'entry') {
       if (!(await this.deps.store.move(row.id, row.status, 'cancelling', at, { cancelReason: 'cancelled' }))) return 'moved';
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: 'cancelled' });
       return 'done';
     }
-    // A fired stop-limit's limit order, or a linked close's close, still resting on the venue: cancelled there.
     if (row.status === 'fired' && (row.kind === 'stop_limit' || row.kind === 'oto')) {
       await this.cancelFiredOrder(row);
       return 'done';
@@ -912,7 +816,6 @@ export class VenueSpotConditionals {
     return 'final';
   }
 
-  /** A live stop's trigger (and limit) changed by the person, judged as a new one would be. */
   async modify(principal: Principal, id: string, req: { triggerPrice?: unknown; limitPrice?: unknown }): Promise<SpotConditionalView> {
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
@@ -943,11 +846,6 @@ export class VenueSpotConditionals {
     return this.view((await this.deps.store.get(principal.userId, id))!, new Map());
   }
 
-  /**
-   * One pass of our engine over every live conditional: an entry that is final puts its exits up, a take profit's fill
-   * ends its stop loss, a crossed stop is claimed by this worker alone and its one order sent, and a claim a stopped
-   * worker left behind is finished under the same keys.
-   */
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const prices = new Map<string, Amount | null>();
@@ -986,7 +884,6 @@ export class VenueSpotConditionals {
     return prices.get(symbol) ?? null;
   }
 
-  /** The venue's record of one of this conditional's orders, by its key; null when no such order was ever prepared. */
   async orderOf(row: Pick<SpotConditional, 'userId'>, key: string): Promise<VenueOrderByKey | null> {
     try {
       return await this.deps.door.orderByKey(engineActor(row.userId, 'none'), key);
@@ -996,12 +893,10 @@ export class VenueSpotConditionals {
     }
   }
 
-  /** The take-profit (or close) key of an OCO-like conditional. */
   private exitKey(row: SpotConditional) {
     return spotKeys.leg(row, row.kind === 'oto' ? 'close' : 'tp');
   }
 
-  /** An OCO's take profit filled whole or ended on the venue: the stop loss ends with it, once. True when it ended. */
   private async takeProfitEnded(row: SpotConditional): Promise<boolean> {
     const tp = await this.orderOf(row, this.exitKey(row));
     const order = tp?.state === 'accepted' ? tp.order : null;
@@ -1012,11 +907,6 @@ export class VenueSpotConditionals {
     return true;
   }
 
-  /**
-   * A good-till-date order, as the venue reads it: one the venue ended first (filled, or cancelled there) ends with it;
-   * at the expiry one still resting is claimed by this worker alone and cancelled on the venue under the agent key,
-   * which releases its lock, and it ends `expired`.
-   */
   private async watchGoodTillDate(row: SpotConditional): Promise<void> {
     const entry = await this.orderOf(row, spotKeys.leg(row, 'entry'));
     const at = this.deps.now();
@@ -1037,7 +927,6 @@ export class VenueSpotConditionals {
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: 'expired' });
   }
 
-  /** A bracket's or linked close's entry, as the venue reads it: once final, its exits go up for what it received. */
   private async watchEntry(row: SpotConditional): Promise<void> {
     const entry = await this.orderOf(row, spotKeys.leg(row, 'entry'));
     if (!entry || entry.state === 'not_sent' || entry.state === 'unknown') return;
@@ -1049,7 +938,7 @@ export class VenueSpotConditionals {
       return;
     }
     const order = entry.order;
-    if (!order || !VENUE_ORDER_FINAL[order.status]) return; // a resting entry waits
+    if (!order || !VENUE_ORDER_FINAL[order.status]) return;
     const received = await this.received(row, order);
     if (received === ZERO) {
       await this.deps.store.move(row.id, 'entry', 'cancelled', at, { cancelReason: 'entry_filled_nothing' });
@@ -1059,7 +948,6 @@ export class VenueSpotConditionals {
       await this.placeExit({ ...row, status: 'placing', exitQuantity: received });
   }
 
-  /** What the entry received, net of fees paid in it, on the market's lot: the size its exits close. */
   private async received(row: SpotConditional, order: UserVenueOrder): Promise<Amount> {
     if (order.filled === ZERO) return ZERO;
     const venue = await this.deps.door.venue();
@@ -1076,7 +964,6 @@ export class VenueSpotConditionals {
     return compare(net, ZERO) > 0 ? floorTo(net, lot) : ZERO;
   }
 
-  /** Puts the exit up on the venue under the agent key: an OCO's take profit, or a linked close. */
   private async placeExit(row: SpotConditional): Promise<void> {
     const size = row.exitQuantity ?? row.quantity;
     const exitSide = row.kind === 'oco' ? row.side : other(row.side);
@@ -1096,8 +983,6 @@ export class VenueSpotConditionals {
         builderFee: null,
       },
       {
-        // A cancel recorded before this read finds the exit stored and withdraws it, or is seen here: either way it is
-        // never sent once a cancel was asked (a pass that crashed holding it included).
         beforeSign: async () => {
           const now = await this.deps.store.get(row.userId, row.id);
           return now?.status === 'placing' && now.cancelReason === null;
@@ -1105,88 +990,61 @@ export class VenueSpotConditionals {
       },
     );
     const at = this.deps.now();
-    if (result.kind === 'pending') return; // read back by its key on the next pass
+    if (result.kind === 'pending') return;
     if (result.kind === 'refused') {
       const failure = `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`;
       if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })) return;
-      // A cancel was asked (a person's, or a freeze's that stopped the key and so refused this send before the venue):
-      // an earlier pass's placement whose answer was lost may still rest there, so the cancel is finished on the venue.
       if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) await this.finishCancel({ ...row, status: 'cancelling' });
       return;
     }
-    // A linked close is sent once and is then an order of its own; an OCO's pair is open.
     const placed = row.kind === 'oto' ? { firedAt: at } : {};
     if (await this.deps.store.move(row.id, 'placing', row.kind === 'oto' ? 'fired' : 'open', at, { ...placed, unlessCancelAsked: true }))
       return;
-    // A cancel was asked while the exit was on its way: the exit is on the venue now, so the cancel is finished there.
-    // The row stays live (`cancelling`) until the venue has answered that cancel, whichever pass sends it.
     if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) {
       await this.finishCancel({ ...row, status: 'cancelling' });
       return;
     }
-    // Whatever moved the row on meanwhile, an exit that rests under a row being or already cancelled is cancelled here too.
     const now = await this.deps.store.get(row.userId, row.id);
     if ((now?.status === 'cancelling' || now?.status === 'cancelled') && (result.order === null || !VENUE_ORDER_FINAL[result.order.status]))
       await this.cancelOnVenue(row, this.exitKey(row));
   }
 
-  /**
-   * A cancel asked while the exits are being placed is recorded on the row, which stays `placing`: the pass placing them
-   * hears the venue's answer and then cancels what rests there. Ending the row before that answer could leave an exit
-   * resting on the venue with no pass left to read it (two engine passes at once). False when it is no longer `placing`.
-   */
   private async askCancelWhilePlacing(row: SpotConditional, reason: string): Promise<boolean> {
     if (!(await this.deps.store.move(row.id, 'placing', 'placing', this.deps.now(), { cancelReason: reason }))) return false;
-    // An exit already signed under its key is the only one that can land (the key sends once), so the cancel is
-    // finished now, while the agent key can still sign it (a revoke or freeze stops that key next). One only prepared
-    // (`not_sent`) may still be signed and sent by the pass holding it: that pass finishes the cancel after its answer.
     const held = await this.orderOf(row, this.exitKey(row));
     if (held !== null && held.state !== 'not_sent' && (await this.deps.store.move(row.id, 'placing', 'cancelling', this.deps.now())))
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: reason });
     return true;
   }
 
-  /** The cancel the person asked for, finished on the venue: whatever rests there for this order is cancelled. */
   private async finishCancel(row: SpotConditional): Promise<void> {
     const keys = [this.exitKey(row), spotKeys.leg(row, 'entry')];
     for (const key of keys) {
       const read = await this.orderOf(row, key);
-      // Prepared and never signed: withdrawn, so no pass still holding it can sign and send it after this row ends. A
-      // send of it under way (`busy`), or one signed since the read, is read again on the next pass.
       if (read?.state === 'not_sent') {
         const withdrawn = await this.deps.door.withdrawUnsent(engineActor(row.userId, 'none'), key);
         if (withdrawn === 'busy' || withdrawn === 'signed') return;
         continue;
       }
-      // Signed with no answer and not on the venue (a pass that crashed after signing it, say): never sent from here, a
-      // cancel must not put an order up. The row stays `cancelling`, visible, and each pass reads the key again.
       if (!read || read.state !== 'accepted' || !read.order || VENUE_ORDER_FINAL[read.order.status]) {
-        if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return; // not settled yet
+        if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return;
         continue;
       }
       const sent = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
       if (sent.kind === 'pending') return;
-      // A refused cancel (a stopped or revoked key, say) ends nothing while the order still rests on the venue: the row
-      // stays `cancelling`, visible, and the next pass reads it again.
       if (sent.kind === 'refused') {
         const again = await this.orderOf(row, key);
         if (!again || again.state !== 'accepted' || !again.order || !VENUE_ORDER_FINAL[again.order.status]) return;
       }
     }
-    // A good-till-date order our engine cancelled at its expiry ends expired; every other cancel ends cancelled.
     await this.deps.store.move(row.id, 'cancelling', row.cancelReason === 'expired' ? 'expired' : 'cancelled', this.deps.now());
   }
 
-  /** One cancel of the venue order under `key`, signed by the agent key: true once the venue has answered it. */
   private async cancelOnVenue(row: SpotConditional, key: string): Promise<boolean> {
     const result = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
     return result.kind !== 'pending';
   }
 
-  /**
-   * The one order of a claimed stop. For an OCO it first cancels the take profit (releasing its venue lock), then sends
-   * the stop loss for what the take profit did not fill. Stored under its key before it is sent.
-   */
   private async fire(row: SpotConditional): Promise<void> {
     const key = spotKeys.fire(row);
     const sent = await this.orderOf(row, key);
@@ -1218,7 +1076,6 @@ export class VenueSpotConditionals {
       side: exitSide,
       type: limit === null ? 'market' : 'limit',
       amount: size,
-      // A market order's worst price is the owner's protection, read when it is first prepared (sendAsAgent).
       price: limit ?? ZERO,
       timeInForce: limit === null ? 'IOC' : 'GTC',
       reduceOnly: false,
@@ -1231,10 +1088,6 @@ export class VenueSpotConditionals {
     return this.settle(row, result.order, null);
   }
 
-  /**
-   * Our own door's final refusal of the stop's order (door-refusal.ts), judged before anything is sent or cancelled, at the
-   * largest size the stop could send; null when it admits it. A passing error is thrown: the pass is tried again.
-   */
   private async ownFinalRefusal(row: SpotConditional, side: 'buy' | 'sell', amount: Amount): Promise<string | null> {
     try {
       const limit = row.limitPrice;
@@ -1260,7 +1113,6 @@ export class VenueSpotConditionals {
 
   private async settle(row: SpotConditional, order: UserVenueOrder | null, refusal: string | null): Promise<void> {
     const at = this.deps.now();
-    // A stop-limit's limit order that rests is sent; a market order that filled nothing failed.
     if (order && (order.filled !== ZERO || (order.type === 'limit' && !VENUE_ORDER_FINAL[order.status]) || order.status === 'filled')) {
       await this.deps.store.move(row.id, 'firing', 'fired', at, { firedAt: at });
       return;
@@ -1269,20 +1121,10 @@ export class VenueSpotConditionals {
     await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
   }
 
-  /**
-   * One action on the person's venue account signed by the spot-order key, after the person's level, freeze and region
-   * are read again. `pending` when the venue has not answered definitely: the same key is sent again on the next pass.
-   * The venue TWAP (venue-algo.ts) sends its slices through here too, under the same key the person approved.
-   */
   async sendAsAgent(
     row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent: PlaceUserOrderIntent | { kind: 'cancel_order'; symbol: string; clientOrderKey: string },
     opts: {
-      /**
-       * Asked once the action is stored under its key and before it is first signed: false withdraws nothing but sends
-       * nothing either (the caller's order was cancelled meanwhile), so a cancel that reads the stored action after this
-       * finds it unsigned and withdraws it.
-       */
       readonly beforeSign?: () => Promise<boolean>;
     } = {},
   ): Promise<{ kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' }> {
@@ -1323,8 +1165,6 @@ export class VenueSpotConditionals {
       };
     }
     const { signer, key: activeKey } = signing;
-    // An action already stored under its key is sent as it was stored (a stop-market's worst price is read once, when it
-    // was first prepared): never a second, different action under the same key.
     const key = intent.kind === 'cancel_order' ? `cancel:${intent.clientOrderKey}` : intent.clientOrderKey;
     const stored = await this.deps.door.stored(actor, key);
     let answer: Pick<PreparedAnswer, 'actionKey' | 'prepared' | 'signed' | 'lastOutcome'>;
@@ -1347,7 +1187,6 @@ export class VenueSpotConditionals {
       if (final !== null) return { kind: 'refused', detail: final };
       throw err;
     }
-    // A definite answer is the answer: one the venue gave, or a withdrawal before the action was ever signed.
     if (answer.lastOutcome?.definite) return outcomeOf(answer.lastOutcome);
     if (!answer.signed && opts.beforeSign && !(await opts.beforeSign()))
       return { kind: 'refused', detail: 'it was cancelled before it was sent, so our engine sent nothing' };
@@ -1370,7 +1209,6 @@ export class VenueSpotConditionals {
     return outcomeOf(outcome);
   }
 
-  /** One conditional as the person sees it: each leg with where it rests and what the venue reads for it now. */
   private async view(row: SpotConditional, prices: Map<string, Amount | null>): Promise<SpotConditionalView> {
     const live = LIVE.includes(row.status);
     const last = live ? await this.cachedLast(prices, row.symbol) : null;
@@ -1465,7 +1303,6 @@ export class VenueSpotConditionals {
         'agent',
         row.kind === 'bracket' ? 'entry' : null,
       );
-      // The stop loss covers what the take profit has not filled.
       await engineLeg('stop_loss', tp ? sub(size, tp.filled) : size);
     }
     if (row.kind === 'oto')
@@ -1477,7 +1314,6 @@ export class VenueSpotConditionals {
       symbol: row.symbol,
       side: row.side,
       quantity: formatAmount(row.quantity),
-      // A cancel asked while its exits are on their way reads as being cancelled.
       status: row.status === 'placing' && row.cancelReason !== null ? 'cancelling' : row.status,
       restsOn: 'engine',
       label: SPOT_ENGINE_LABEL,
@@ -1500,7 +1336,6 @@ export class VenueSpotConditionals {
   }
 }
 
-/** A venue order's state as a leg reads it: a final order that filled part of itself reads partly filled. */
 function legStatusOf(order: UserVenueOrder): SpotLegStatus {
   if (order.status === 'filled') return 'filled';
   if (VENUE_ORDER_FINAL[order.status]) return order.filled !== ZERO ? 'partially_filled' : 'cancelled';

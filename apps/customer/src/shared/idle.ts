@@ -1,8 +1,3 @@
-/**
- * The person's activity on the page, kept in step with a room so the room writes no effect of its own
- * (garden/no-effect-in-product): `onIdle` runs once `ms` pass with no pointer press or key press on the window; each press
- * starts the wait again. `null` stops it. The latest `onIdle` runs.
- */
 import { useEffect, useRef } from 'react';
 
 const ACTIVITY = ['pointerdown', 'keydown'] as const;

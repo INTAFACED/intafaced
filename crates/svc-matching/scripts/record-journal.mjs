@@ -1,16 +1,3 @@
-// Records, from the TypeScript svc-matching in this checkout, what the Rust journal (`src/journal/`) is held to:
-//
-// - `tests/fixtures/journal-codec.golden.ndjson`: `encode` (`journal-codec.ts`) on records of every kind, each optional
-//   field absent and set to each kind of JSON value, and records it refuses (each record held as the JSON value it is); and `decodeAll` (`journal-io.ts`) on
-//   bodies with torn, broken and blank lines. Every record goes in as the text `JSON.parse` reads off disk.
-//
-// Run from the repository root:
-//   TZ=UTC node --import tsx crates/svc-matching/scripts/record-journal.mjs          writes the file
-//   TZ=UTC node --import tsx crates/svc-matching/scripts/record-journal.mjs --check  fails when it is stale
-//
-// It reads the TypeScript service and never writes there. It stops being runnable when the TypeScript service is
-// deleted, and from then on what it wrote is the reference.
-
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -31,7 +18,6 @@ if (process.env.TZ !== 'UTC') {
 const { encode } = await import(`${SVC}engine/journal-codec.ts`);
 const { decodeAll } = await import(`${SVC}engine/journal-io.ts`);
 
-// Each kind of value an optional field can hold, as JSON.
 const VALUES = [null, true, false, '', 'x', 0, 1, { 2: 0, b: 1 }, ['L']];
 
 const AT = '2026-01-01T00:00Z';
@@ -122,7 +108,6 @@ const MODES = [
   'end_maintenance',
 ];
 
-/** Base records of every kind, and the optional fields each reads. */
 const BASES = [
   [{ kind: 'submit', marketId: 'BTC/USDT', at: AT, order }, []],
   [{ kind: 'cancel', marketId: 'BTC/USDT', at: AT, orderId: 'o-1' }, ['reason']],
@@ -177,7 +162,6 @@ for (const [base, optional] of BASES) {
   for (const key of optional) for (const v of VALUES) add(`${base.kind} ${key}=${JSON.stringify(v)}`, { ...rec, [key]: v });
 }
 const submit = (o, extra = {}) => ({ seq: 7, kind: 'submit', marketId: 'M', at: 'T', order: o, ...extra });
-// The order each field's variants are set on: the base order's fields, short, so the file stays small.
 const lean = { orderId: 'o', accountId: 'a', type: 'limit', side: 'buy', qty: '1', price: '1', stopPrice: null, tif: 'GTC' };
 for (const key of Object.keys(order)) add(`submit order without ${key}`, submit(without(order, key)));
 for (const key of ORDER_OPTIONAL) for (const v of VALUES) add(`submit order.${key}=${JSON.stringify(v)}`, submit({ ...lean, [key]: v }));
@@ -280,7 +264,6 @@ const decode = BODIES.map(([name, body]) => {
   }
 });
 
-// One case a line, as the journal itself is written: `codec` cases, then `decode` cases.
 const out = `${[...codec.map((c) => ({ case: 'codec', ...c })), ...decode.map((c) => ({ case: 'decode', ...c }))].map((c) => JSON.stringify(c)).join('\n')}\n`;
 const target = `${CRATE}tests/fixtures/journal-codec.golden.ndjson`;
 if (CHECK) {

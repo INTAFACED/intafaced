@@ -13,10 +13,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 
-// J-derivatives-04 #6 at the door (its words of 17 Nov 2026): one take profit and one stop loss for the whole position may
-// rest together; part ones don't count; another whole close is refused before anything is prepared. Against the TEST
-// venue simulator over loopback HTTP, on a TEST long of 1 ETH-PERP. Every figure is TEST.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f6';
 const principal = {
@@ -57,7 +53,6 @@ const sell = (k: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrd
   builderFee: null,
   ...over,
 });
-/** A trigger order closing the long: a take profit above the TEST mark (3000), a stop loss below it. */
 const trigger = (k: string, role: VenueTrigger['role'], amount = '1'): PlaceUserOrderIntent =>
   sell(k, {
     type: 'market',
@@ -110,7 +105,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     const prepared = await d.prepare(principal, { owner, signer, intent, ...(actionKey ? { actionKey } : {}) });
     return d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
   }
-  /** Our door's refusal, or null when the door let the order through to the venue (which may still refuse it itself). */
   async function refusal(intent: PlaceUserOrderIntent): Promise<UserVenueDoorError | null> {
     try {
       await d.prepare(principal, { owner, signer, intent });
@@ -130,7 +124,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     };
     const keyed = (k: string, intent: PlaceUserOrderIntent): PlaceUserOrderIntent => ({ ...intent, clientOrderKey: k });
     const taken = { code: 'trade.venue_whole_close_taken', status: 409 };
-    // Two whole take profits, or two whole stop losses, or a whole limit after both: refused, the sibling named.
     await expect(
       batch('two-tps', (k) => [keyed(`${k}:1`, trigger('x', 'take_profit')), keyed(`${k}:2`, trigger('x', 'take_profit'))]),
     ).rejects.toMatchObject({ ...taken, message: expect.stringContaining(`batch:${owner}:two-tps:1, earlier in this batch`) });
@@ -145,8 +138,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       ]),
     ).rejects.toMatchObject(taken);
     for (const name of ['two-tps', 'two-sls', 'tp-sl-limit']) expect(await store.find(USER, `batch:${owner}:${name}`), name).toBeNull();
-    // One whole take profit and one whole stop loss together, and part ones beside them, pass the door (this TEST venue
-    // then signs trigger orders only one by one: its own refusal, not ours).
     const passes = (p: Promise<unknown>) =>
       p.then(
         () => true,
@@ -164,7 +155,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
         ]),
       ),
     ).toBe(true);
-    // A whole limit close and a part one, with no whole take profit or stop loss beside them, pass the door.
     expect(
       await passes(batch('limits', (k) => [keyed(`${k}:limit`, sell('x')), keyed(`${k}:part`, sell('x', { amount: a('0.2') }))])),
     ).toBe(true);
@@ -176,7 +166,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     expect((await run(trigger('tp-whole', 'take_profit'))).outcome).toMatchObject({ accepted: true });
     expect((await run(trigger('sl-part', 'stop_loss', '0.5'))).outcome).toMatchObject({ accepted: true });
     expect((await run(trigger('sl-whole', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
-    // A second part one still rests: parts don't count.
     expect((await run(trigger('tp-part-2', 'take_profit', '0.3'))).outcome).toMatchObject({ accepted: true });
     expect(await resting()).toHaveLength(5);
   });
@@ -187,7 +176,6 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       ['tp-whole-2', trigger('tp-whole-2', 'take_profit')],
       ['sl-whole-2', trigger('sl-whole-2', 'stop_loss')],
       ['limit-whole', sell('limit-whole')],
-      // More than the position is a whole close too.
       ['limit-more', sell('limit-more', { amount: a('1.5') })],
     ] as const) {
       const refused = await refusal(intent);
@@ -212,13 +200,11 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     });
     expect((await resting()).some((o) => o.venueClientOrderId === sl.venueClientOrderId)).toBe(false);
     expect((await refusal(trigger('tp-whole-3', 'take_profit')))?.code).toBe('trade.venue_whole_close_taken');
-    // A whole limit close is refused only while both rest; a whole stop loss may rest again.
     expect(await refusal(sell('limit-whole-2'))).toBeNull();
     expect((await run(trigger('sl-whole-again', 'stop_loss'))).outcome).toMatchObject({ accepted: true });
   });
 
   it('a resting stop is never amended or replaced as a plain limit: refused by name, nothing prepared, the stop untouched (#12954)', async () => {
-    // A long's stop below the mark, rebuilt as a plain sell limit, would fill at once and close the position.
     const stop = (await resting()).find(
       (o) => o.venueClientOrderId?.length && o.trigger?.role === 'stop_loss' && o.remaining === a('0.5'),
     )!;
@@ -264,10 +250,8 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
         (p) => p,
         (e: unknown) => e,
       );
-    // Naming any other order than the resting whole stop changes nothing: still refused, nothing prepared.
     expect(((await prepareMove(tp.venueClientOrderId!)) as UserVenueDoorError).code).toBe('trade.venue_whole_close_taken');
     expect((await refusal(moved))?.code).toBe('trade.venue_whole_close_taken');
-    // Naming the stop it replaces, the new stop is prepared, signed and rests beside it; then the old one is cancelled.
     const prepared = await prepareMove(old!.venueClientOrderId!);
     expect(prepared).not.toBeInstanceOf(Error);
     const p = prepared as Awaited<ReturnType<UserVenueDoor['prepare']>>;

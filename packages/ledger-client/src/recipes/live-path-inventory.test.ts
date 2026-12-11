@@ -1,13 +1,3 @@
-/**
- * D26-P2-11 — Ledger recipe matrix closed for live paths.
- *
- * Done bar: every money path → named recipe or explicit §13.
- * Executed inventory tests (not a docs tip-bump): build the matrix, pin
- * live/socket partitions, prove socket recipes still conserve on MemoryLedger,
- * and scan services/ so a socket cannot silently gain a production caller,
- * and a recipe nothing posts cannot pass as live, without this suite turning red.
- */
-
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -30,12 +20,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(here, '..', '..');
 const repoRoot = join(packageRoot, '..', '..');
 
-/** Stable pin for socket reasons — same 12-hex shape as event-wiring. */
 function reasonFingerprint(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
 }
 
-/** Collect `recipes.<name>` references from production (non-test) TypeScript under services/. */
 function scanProductionRecipeCallers(): Map<string, string[]> {
   const servicesRoot = join(repoRoot, 'services');
   const found = new Map<string, string[]>();
@@ -58,14 +46,10 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
         continue;
       }
       if (!ent.endsWith('.ts') || ent.endsWith('.test.ts') || ent.endsWith('.d.ts')) continue;
-      // Comments are not callers. `length`/`has` are Array/Set methods on a local.
       const src = readFileSync(full, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
       const rel = relative(repoRoot, full).replace(/\\/g, '/');
-      // A recipe built in the caller (`recipes.<name>`), or named on svc-ledger's postRecipe door, which runs it: in a
-      // `postRecipe({ recipe: '<name>'` call, or in any `{ recipe: '<name>'` call a file importing or calling the door
-      // builds (the custody check's rule, `tooling/ci/custody-layer-check.mjs`).
       const door =
         src.includes("'@intafaced/ledger-client/post-recipe'") || src.includes('postRecipe(')
           ? /\brecipes\.([A-Za-z][A-Za-z0-9]*)\b|\{\s*recipe:\s*'([A-Za-z][A-Za-z0-9]*)'/g
@@ -80,8 +64,6 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
     }
   }
 
-  // A Rust service (`crates/svc-<x>`) sends a recipe through its client's `.post_recipe(`: in a file that calls it, each
-  // string literal naming a recipe, and each `Recipe::<Name>` variant it builds (crates/svc-agents), is a caller. Its tests (the `#[cfg(test)]` module, and `tests/`) are not production.
   const cratesRoot = join(repoRoot, 'crates');
   const rustSources = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -95,8 +77,6 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
     const live = rustSources(src).map(
       (full) => [full, (readFileSync(full, 'utf8').split('#[cfg(test)]')[0] ?? '').replace(/\/\/.*$/gm, '')] as const,
     );
-    // The crate's recipe wrappers: a `fn` with a `recipe: &str` parameter in a file that posts (crates/svc-bank's
-    // `loans::service::post`). A file that hands one a string literal naming a recipe is that recipe's caller too.
     const wrappers = [
       ...new Set(
         live
@@ -134,7 +114,6 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
   return found;
 }
 
-/** Frozen 12-hex digests. Editing a socket reason must change reasonFingerprint(row.reason) and fail the pin. */
 const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'marketMakerSeedFund', fingerprint: 'f0ed307f9c4c' },
   { name: 'tradeFillFeeCorrection', fingerprint: '1948c544d9f1' },
@@ -152,11 +131,6 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
 ];
 
-/**
- * svc-trade's buyback door places these, but svc-ledger has not granted svc-trade the three recipes yet. Until that
- * grant lands and the rows turn live, a key-signed (S2S v3 keypair) post is refused at the ledger; a shared-secret post
- * is only logged there as a binding violation.
- */
 const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
 const BUYBACK_ORDER = 'services/svc-trade/src/spot/buyback-order.ts';
 const BUYBACK_FILLS = 'services/svc-trade/src/spot/trade-service/fills.ts';
@@ -207,7 +181,6 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
         [...(SOCKET_CALLER_ALLOWLIST.get(name) ?? [])].sort(),
       );
     }
-    // No production caller outside the matrix (would mean a hand-named recipe).
     for (const name of callers.keys()) {
       expect(inventory.recipes, `unknown production recipes.${name}`).toContain(name);
     }
@@ -276,7 +249,6 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
         railRef: 'ch_d26',
       }),
     );
-    // Seed insurance so shortfall has a pot (same pattern as chargeback.test.ts).
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('40'), rail: 'test', railRef: 'd26-cb-ins' }));
     await ledger.post(
       recipes.feeCharge({

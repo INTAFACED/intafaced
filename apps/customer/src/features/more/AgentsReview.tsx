@@ -16,6 +16,7 @@ import { AGENTS_LOG_MINE, AGENTS_LOG_COUNT, AGENTS_LOG_EXPORT } from '@intafaced
 import { AGENTS_USAGE_SUMMARY } from '@intafaced/contracts/agents-usage-procedures';
 import { AGENTS_ANALYTICS_SUMMARY } from '@intafaced/contracts/agents-analytics-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { Stamp } from '../../shared/Stamp';
 
 const RANGE_REFUSALS = {
   'agents.refused.analytics_from_unset': 'fromUnset',
@@ -265,7 +266,9 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
       {rows.map((row) => (
         <tr key={row.id}>
           <td>
-            <time dateTime={row.occurredAt}>{row.occurredAt}</time>
+            <time dateTime={row.occurredAt}>
+              <Stamp at={row.occurredAt} />
+            </time>
           </td>
           <td lang="zxx">
             {row.agentId}
