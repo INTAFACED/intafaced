@@ -192,6 +192,14 @@ function tokens(path, text) {
   return out.split(/\s+/u).filter(Boolean).join(' ');
 }
 
+// tooling/scripts/owner-settings.mjs scanEnvFile: an owner setting is the doc block straight above its name. A cut that
+// changes what it reads (a block handed to the next setting) is refused.
+const SETTING_DOC = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/gu;
+function ownerSettings(path, text) {
+  if (!/(?:^|\/)src\/env\.ts$/u.test(path)) return '';
+  return [...text.matchAll(SETTING_DOC)].filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1])).map((m) => m[2] + m[1]).join('\n');
+}
+
 /** True when only comments and layout differ between the two texts. */
 export function same(path, before, after) {
   if (familyOf(path) === 'js') {
@@ -216,7 +224,7 @@ function cutText(path, text) {
   for (const [spans, gone] of [[[...boxes, ...loose], dead], [loose, loose]]) {
     if (!gone.length) continue;
     const out = removeSpans(text, spans);
-    if (same(path, text, out)) return { text: out, removed: lines(gone), gone };
+    if (same(path, text, out) && ownerSettings(path, text) === ownerSettings(path, out)) return { text: out, removed: lines(gone), gone };
     if (!boxes.length) break;
   }
   return null;
