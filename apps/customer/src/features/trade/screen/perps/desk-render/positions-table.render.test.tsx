@@ -40,6 +40,7 @@ describe('/trade/perps, the positions table', () => {
     expect(heads.join(' ')).not.toMatch(/today|1D/i);
   });
 
+  // Catches: the desk's Margin cell printed as the venue's raw figure, ungrouped beside a grouped Mkt val; the cell takes any string, so no type or schema holds its format and the other cases never read it.
   it('#15063 groups the Margin cell like Mkt val, not the venue’s raw figure', () => {
     mockState.positions = mockState.positions.map((p) => (p.symbol === 'BTC-PERP' ? { ...p, margin: '1738.92' } : p));
     render(perps());
