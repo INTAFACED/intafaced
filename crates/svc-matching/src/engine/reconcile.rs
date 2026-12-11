@@ -1,7 +1,3 @@
-//! Engine against counterpart (`reconcile.ts`): what the engine is working compared with what the caller believes,
-//! each disagreement named with both sides' state. It classifies and refuses: it writes nothing, cancels nothing and
-//! moves no value. Only an unfunded intent row the engine never accepted is safe to repair without a person.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 

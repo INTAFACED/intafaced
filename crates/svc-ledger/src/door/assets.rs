@@ -1,11 +1,3 @@
-//! The `assets` slice's doors: the service reads `assetsList` and `assetsGet` (`s2s-http.ts`), past `authenticate`,
-//! answered through `httpError`; and the operator doors `GET /operator/assets` and `POST /operator/assets/apply-edit`
-//! (`operator-http.ts`), past `guarded`'s token and `admin:treasury` check, whose catch answers:
-//! - a refused approval (`ActionApprovalConsumeError`): 400 with its message and code;
-//! - `ledger.asset_edit_stale` and `ledger.asset_operation_conflict`: 409, nothing changed;
-//! - the registry's refusals (`REGISTRY_REFUSALS`): 400 with the code;
-//! - anything else: 400 `ledger.operator_request_failed` with the thrown message.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -27,7 +19,6 @@ fn service_failed(e: Refusal) -> Response {
     reply(errors::http_error(&match e {
         Refusal::Coded { code, message } => Failure::Ledger { code, message },
         Refusal::Zod(message) => Failure::Zod(message),
-        // Only the operator write spends an approval; a database failure is the ledger's own fault.
         Refusal::Approval(_) | Refusal::Store(_) => Failure::Fault,
     }))
 }
@@ -78,7 +69,6 @@ impl LedgerDoor {
         out.map_or_else(service_failed, ok)
     }
 
-    /// A registry operator door past `guarded`'s check; `body` is the request's, as the handler receives it.
     pub(super) fn assets_operator(
         &self,
         path: &str,

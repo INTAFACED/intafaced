@@ -1,13 +1,3 @@
-//! Cash out that pays out, with the TEST payout stand-in as the partner, against the Rust door on a real Postgres: the
-//! checks of the TypeScript's `cash-out/payouts.db.test.ts`, each test named after its words. The partner's answers are
-//! its signed job doors; the re-drive's outcomes are read from the job's own function. Funds are TEST deposits on a
-//! ledger held in memory, or the TEST partner bank's for the partner-held cases. Without `TEST_DATABASE_URL` each test
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript swaps the service's own `quote` for one priced before a drain; these write the request as that quote
-//! left it (`processing`, priced, held at the partner, nothing taken) and drive it with the same request, which is the
-//! same drive. Not ported: the sweep's count of which keys the partner was asked about (each sweep test checks the same
-//! through what was given back and when each request was last checked).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -494,7 +484,6 @@ fn a_balance_that_moved_after_the_quote_keeps_the_request_refused_with_nothing_h
     let Some(s) = Suite::new() else { return };
     let d = s.sim();
     let id = s.usable(&d);
-    // The available read says 100, but the ledger holds only 50 and the ask is 60: the hold is what refuses.
     s.ledger.available_says(Some(amount("100")));
     let kept = start(&d, &id, "60", &uuid());
     s.ledger.available_says(None);

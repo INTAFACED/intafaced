@@ -624,7 +624,6 @@ impl Book {
         self.by_hash.contains_key(hash)
     }
 
-    /// `allows`: whether this principal may read the order.
     pub fn allows(&self, hash: &str, principal: &str) -> bool {
         self.live(hash)
             .is_some_and(|r| r.readers.iter().any(|x| x == principal))
@@ -645,7 +644,6 @@ impl Book {
         Ok(true)
     }
 
-    /// `grant`: a second principal who placed the same order may read it.
     pub fn grant(&mut self, hash: &str, principal: &str) -> Result<(), String> {
         self.change(hash, |r| {
             if r.readers.iter().any(|x| x == principal) {

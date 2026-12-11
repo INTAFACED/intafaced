@@ -35,7 +35,6 @@ pub struct AccountLine {
     pub debit: bool,
 }
 
-/// `InflowLine`: an arrival on available that was not a fill and not the customer's own coins coming back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InflowLine {
     pub tx_id: String,
@@ -55,7 +54,6 @@ pub struct WithdrawalHold {
 pub struct TradeFills {
     pub fills: Vec<Fill>,
     pub truncated: bool,
-    /// Assets that reached available other than by a fill or an own-coin return, sorted for a stable order.
     pub outside_inflows: Vec<String>,
     pub inflows: Option<Vec<InflowLine>>,
     pub outflows: Option<Vec<AccountLine>>,
@@ -74,9 +72,6 @@ pub struct SpaceHistory {
     pub truncated: bool,
 }
 
-/// `TaxLedgerReads`, the whole of it. The optional readers are `None` when not attached (`tradeFills` absent: the lot
-/// book refuses `tax.ledger_unwired`; `spaceHistory` absent: the spaces are unavailable; the sub-account pair absent:
-/// the year pack's sub-account books stay `unwired`).
 pub trait Ledger: Send + Sync {
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<TaxBalance>, Failure>;
     fn history(&self, account: &Account, range: Range) -> Result<Vec<HistoryEntry>, Failure>;
@@ -157,7 +152,6 @@ pub struct CloseSeries {
     pub candles: Vec<(i64, Amount)>,
 }
 
-/// `CloseSeriesSource`. `Ok(None)`: the coin has no such market. An error: market data could not be read.
 pub trait CloseSeriesSource: Send + Sync {
     fn closes(
         &self,
@@ -314,7 +308,6 @@ pub struct OwnSpace {
     pub archived: bool,
 }
 
-/// `BankOwnSpacesResult`: `None` is `{ state: 'unavailable' }`, never an empty list.
 pub trait OwnSpaces: Send + Sync {
     fn list(&self, user_id: &str) -> Option<Vec<OwnSpace>>;
 }
@@ -377,7 +370,6 @@ pub enum VenueActivity {
         test: bool,
         accounts: Vec<VenueAccountActivity>,
     },
-    /// `trade.venue_activity_unavailable`.
     Unavailable,
 }
 

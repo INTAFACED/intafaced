@@ -182,10 +182,8 @@ pub struct TrailingStop {
     pub version: u64,
 }
 
-/// One level of the queue: its price and each order's id, remaining and sequence, in queue order.
 pub type QueueLevel = (Amount, Vec<QueueOrder>);
 
-/// One order in a queue level: its id, remaining and sequence.
 pub type QueueOrder = (String, Amount, u64);
 
 pub type Ladder = Vec<(Amount, Amount)>;
@@ -569,8 +567,6 @@ impl OrderBook {
         (fold(&self.bids), fold(&self.asks), self.sequence)
     }
 
-    /// The resting orders by level, best first: each level's price and its orders' ids, visible remaining and
-    /// sequences, in queue order (`nativeL3FromEngine`'s source).
     pub fn queue(&self, side: Side) -> Vec<QueueLevel> {
         self.levels(side)
             .iter()
@@ -853,7 +849,6 @@ impl OrderBook {
         owned_order_ids(account_id, &live, side)
     }
 
-    /// A live order's account, side and remaining quantity (`restingIdentity`): rests first, then stops.
     pub fn live_identity(&self, order_id: &str) -> Option<(String, Side, Amount)> {
         if let Some(r) = self.resting(order_id) {
             return Some((r.account_id.clone(), r.side, r.remaining));

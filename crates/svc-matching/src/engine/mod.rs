@@ -110,8 +110,6 @@ pub struct EngineParts {
     pub bus: Box<dyn EventBus + Send>,
     pub clock: fn() -> i64,
     pub expiry_clock: bool,
-    /// `MATCHING_SNAPSHOT_EVERY`: snapshot every this many records; 0 never. The owner sets it; there is no default. A
-    /// journal that keeps a durable snapshot (the file journal) is cut there (#11465).
     pub snapshot_every: u64,
     pub sink: Box<dyn SnapshotSink<Json> + Send>,
     pub enabled: bool,
@@ -200,7 +198,6 @@ pub struct Depth {
     pub sequence: u64,
 }
 
-/// The native L3 queue (`L3Queue`): each level's price and its orders' ids, remaining and sequences, in queue order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct L3Queue {
     pub market_id: String,
@@ -463,14 +460,10 @@ pub struct MatchingEngine {
     auction: HashSet<String>,
     rulebook: Vec<Version>,
     admission_closed: Option<String>,
-    /// One market, when a bad hold could not be cancelled (`holdHalted`). Not an operator halt.
     hold_halted: BTreeMap<String, String>,
     announcing: bool,
     startup_sleep: Box<dyn FnMut(u64) + Send>,
     carry: durable::Carry,
-    /// Set when an event a journalled input owed was not announced, or a book broke an invariant, since the last cold
-    /// start. A durable snapshot would drop the records whose replay announces it again, so none is cut until a cold
-    /// start has replayed them.
     unannounced: bool,
     failed_cuts: u64,
     last_cut_error: Option<String>,
@@ -530,8 +523,6 @@ impl MatchingEngine {
         self.spreads.get(spread_id)
     }
 
-    /// The spread book to `limit` levels, or none when the spread is not listed. A listed spread with no orders is an
-    /// empty book, not a refusal.
     pub fn spread_book(&self, spread_id: &str, limit: usize) -> Option<SpreadBookView> {
         let instrument = self.spreads.get(spread_id)?.clone();
         let book = self.books.get(spread_id);

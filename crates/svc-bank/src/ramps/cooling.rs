@@ -1,6 +1,3 @@
-//! The owner's cooling-off window on a new withdrawal address (`offramp-cooling.ts`): `BANK_OFFRAMP_COOLING_HOURS`,
-//! never defaulted. Zero is no wait.
-
 use service_kit::time::Instant;
 
 use crate::errors::Refusal;
