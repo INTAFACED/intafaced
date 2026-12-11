@@ -44,10 +44,10 @@ describe('the desk chart feed as the data status reads it (J-charts-desk-02 #4)'
   });
 });
 
-describe('the chart head counts the last trade from the tape, not the bar (#14975)', () => {
+describe('the chart head counts the last trade from the tape, not the bar', () => {
   const venue = { kind: 'venue', venueId: '', venueName: '', test: false, intervals: [], asOf: 0, markets: [] } as const;
 
-  // Catches: the chart head counting the last trade from the newest bar's open again (#14975); the bar's open and a print's time are both numbers, so types and existing tests pass it.
+  // Catches: the chart head counting the last trade from the newest bar's open again; the bar's open and a print's time are both numbers, so types and existing tests pass it.
   it('reads 1 s ago for a 5m bar opened 4 min ago and a trade 1 s ago', () => {
     const feed = deskFeed([{ ...BAR, t: NOW - 240_000 }], false, true, NOW, NOW, retry);
     const tape = [{ tradedAt: new Date(NOW - 3_000).toISOString() }, { tradedAt: new Date(NOW - 1_000).toISOString() }];
