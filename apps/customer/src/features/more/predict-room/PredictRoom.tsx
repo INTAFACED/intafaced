@@ -1,4 +1,5 @@
 // volt-room: /predict
+import { Stamp } from '../../../shared/Stamp';
 import { useId } from 'react';
 import { Button, Field, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -211,10 +212,7 @@ function Questions({
                     {m.question}
                   </KitText>
                   <p className="lt-hint">
-                    <Copy k="closes" />{' '}
-                    <time lang="und" dir="ltr" dateTime={m.closeAt}>
-                      {m.closeAt}
-                    </time>
+                    <Copy k="closes" /> <Stamp at={m.closeAt} />
                   </p>
                   <p className="lt-hint">
                     <Copy k="source" />{' '}

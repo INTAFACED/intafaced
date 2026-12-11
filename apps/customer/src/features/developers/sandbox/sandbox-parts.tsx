@@ -1,4 +1,5 @@
 /** The sandbox rooms' shared parts, drawn only from the Volt kit: a typed refusal and the sandbox address. */
+import { RefusalCode } from '../../../shared/RefusalCode';
 import type { ApiResult } from '../../../shared/api';
 import { sandboxCopy, sandboxRefusalKey } from './sandbox-copy';
 import { Failure } from './kit-parts';
@@ -14,9 +15,7 @@ export function Refused({ failure, t }: { failure: Refusal; t: T }) {
     <div role="alert" className="lt-refusal" data-code={failure.code}>
       <strong className="lt-refusal-title">{t('refusedHeading')}</strong>
       <p className="lt-refusal-body">{key ? t(key) : t('otherRefusal')}</p>
-      <p className="lt-ref">
-        {t('codeLabel')}: <code lang="und">{failure.code}</code>
-      </p>
+      <RefusalCode className="lt-ref" code={failure.code} />
     </div>
   );
 }

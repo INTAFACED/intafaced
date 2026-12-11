@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useState } from 'react';
 import { useResource } from '../../shared/resource';
 import { useMounted } from '../../shared/outside';
@@ -81,16 +82,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
             <Copy k="confirmed" />
           </h3>
           {identity(proof.certId, proof.idempotencyKey)}
-          <Details
-            items={[
-              [
-                t('recordedAt'),
-                <time lang="zxx" dateTime={proof.grantedAt}>
-                  {proof.grantedAt}
-                </time>,
-              ],
-            ]}
-          />
+          <Details items={[[t('recordedAt'), <Stamp at={proof.grantedAt} />]]} />
           <p>
             <Copy k="confirmedBody" />
           </p>
@@ -131,9 +123,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
             {shown.rows.map((row) => (
               <article key={row.idempotencyKey}>
                 <h4 lang={titles.has(row.certId) ? 'und' : 'zxx'}>{titles.get(row.certId) ?? row.certId}</h4>
-                <time lang="zxx" dateTime={row.grantedAt}>
-                  {row.grantedAt}
-                </time>
+                <Stamp at={row.grantedAt} />
                 <code lang="zxx">{row.idempotencyKey}</code>
               </article>
             ))}

@@ -1,3 +1,4 @@
+import { Stamp } from '../../../../shared/Stamp';
 import { displayAmount } from '../../../../shared/money';
 import { leverageTimes, type MaybeKnown, type VenueMarket, type VenueMarketEvent, type VenueSession } from '../../venue-api';
 import { Known, TestMark, word } from '../../venue/VenueKit';
@@ -179,9 +180,9 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
             {feed ? (
               <>
                 {t(feed.state === 'stale' ? 'feed_stale' : 'feed_live')}{' '}
-                <time dateTime={feed.lastOracleUpdateAt} data-testid="venue-feed-updated">
-                  {feed.lastOracleUpdateAt}
-                </time>
+                <span data-testid="venue-feed-updated">
+                  <Stamp at={feed.lastOracleUpdateAt} />
+                </span>
               </>
             ) : (
               t('Not published')

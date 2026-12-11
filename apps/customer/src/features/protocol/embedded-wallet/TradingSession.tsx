@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
@@ -671,7 +672,12 @@ export function TradingSession(props: {
         <h2>{t('sessionTitle')}</h2>
         <p role="alert">
           {t('sessionReadFailed', { reason: failure.message || t('otherBody') })}
-          {failure.code ? <> ({failure.code})</> : null}
+          {failure.code ? (
+            <>
+              {' '}
+              <RefusalCode code={failure.code} />
+            </>
+          ) : null}
         </p>
       </section>
     );
@@ -834,7 +840,12 @@ export function TradingSession(props: {
       {said ? (
         <p role={said.tone === 'alert' ? 'alert' : 'status'} data-session-said>
           {said.text}
-          {said.code ? <> ({said.code})</> : null}
+          {said.code ? (
+            <>
+              {' '}
+              <RefusalCode code={said.code} />
+            </>
+          ) : null}
         </p>
       ) : null}
     </section>

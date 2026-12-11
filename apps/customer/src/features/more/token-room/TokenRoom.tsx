@@ -1,4 +1,5 @@
 // volt-room: /token
+import { Stamp } from '../../../shared/Stamp';
 import { useState } from 'react';
 import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -119,7 +120,7 @@ export function TokenRoom({ paper }: { paper: boolean }) {
                           </td>
                           <td>{copyText(`token.tier.${row.tier}`)}</td>
                           <td>{copyText(`token.status.${row.status}`)}</td>
-                          <td>{row.unlocksAt ?? copyText('token.flexible')}</td>
+                          <td>{row.unlocksAt ? <Stamp at={row.unlocksAt} /> : copyText('token.flexible')}</td>
                           <td>
                             <span className="lt-hint">
                               <Text k="token.unstake.unavailable.asset.identity.missing" />

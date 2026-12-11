@@ -1,4 +1,5 @@
 // volt-room: /academy/certificates
+import { Stamp } from '../../../shared/Stamp';
 import { copy as moreCopy, t as copyText, Text } from '../copy';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
@@ -320,12 +321,7 @@ function Certificates({
               <KitDetails
                 items={[
                   [copyText('academy.certification'), <code lang="zxx">{receipt.data.grant.certId}</code>],
-                  [
-                    copyText('academy.granted'),
-                    <time lang="zxx" dateTime={receipt.data.grant.grantedAt}>
-                      {receipt.data.grant.grantedAt}
-                    </time>,
-                  ],
+                  [copyText('academy.granted'), <Stamp at={receipt.data.grant.grantedAt} />],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],
                   [
                     copyText('academy.xp.delivery'),

@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { t as copyText, Text } from './copy';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -114,7 +115,8 @@ export function AcademyProgrammes({ action }: { action: ProgrammeAction }) {
                     <h3>{s.title}</h3>
                     <p>{s.rulesSummary}</p>
                     <small>
-                      {s.status} · {s.startsAt} → {s.endsAt ?? copyText('academyprogrammes.end.not.supplied')}
+                      {s.status} · <Stamp at={s.startsAt} /> →{' '}
+                      {s.endsAt ? <Stamp at={s.endsAt} /> : copyText('academyprogrammes.end.not.supplied')}
                     </small>
                     <Button tone="secondary" onClick={() => setSelected(s.id)}>
                       <Text k="academyprogrammes.read.standings" />

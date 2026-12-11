@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
@@ -386,8 +387,7 @@ export function MoveOut({
       ) : null}
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-out-refusal">
-          <strong>{t('refusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
-          {refusal.code ? <code>{refusal.code}</code> : null}
+          <strong>{t('refusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span> <RefusalCode code={refusal.code} />
         </div>
       ) : null}
     </section>

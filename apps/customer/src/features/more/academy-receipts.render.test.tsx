@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 // Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
@@ -63,11 +63,17 @@ const loading = { resource: { status: 'loading' as const }, reload: () => undefi
 
 // intafaced issue 13460: both receipts named the account by its raw internal id.
 describe('academy receipts', () => {
+  // The receipt's time reads against today (a past year is named), so today is pinned.
+  beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-12-11T00:00:00Z'), toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
   it('a certification receipt names the certificate and when it was granted, never the account id', () => {
     window.history.replaceState(null, '', `/academy/certificates?cert=${certId}`);
     const out = html(<AcademyCertificatesRoom signedIn />);
     const receipt = out.slice(out.indexOf('aria-label="Certification receipt"'));
-    expect(receipt).toContain('2026-12-01T10:00:00.000Z');
+    expect(receipt).toContain('dateTime="2026-12-01T10:00:00.000Z"');
+    expect(receipt).not.toContain('>2026-12-01T10:00:00.000Z<');
+    expect(receipt).toMatch(/>1 Dec, \d\d:\d\d</);
     expect(receipt).toContain(certId);
     expect(receipt).not.toContain(account);
     expect(receipt).not.toContain('Acting as account');
@@ -100,7 +106,9 @@ describe('academy receipts', () => {
       review: () => undefined,
     });
     const out = html(<LessonArticle state={state} certId="" action={{ disabled: false } as never} />);
-    expect(out).toContain('2026-12-01T11:00:00.000Z');
+    expect(out).toContain('dateTime="2026-12-01T11:00:00.000Z"');
+    expect(out).not.toContain('>2026-12-01T11:00:00.000Z<');
+    expect(out).toMatch(/>1 Dec, \d\d:\d\d</);
     expect(out).not.toContain(account);
     expect(out).not.toContain('Acting as account');
   });

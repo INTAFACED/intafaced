@@ -1,4 +1,5 @@
 // volt-room: /bank/business/cards
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Select } from '@intafaced/ui/lit';
@@ -658,7 +659,12 @@ function ClaimRow({
     >
       <span>{t('claim', { amount: c.amount, asset: c.assetId, description: c.description })}</span>{' '}
       <span data-testid="claim-state">{c.status === 'paid' ? t('c_paid', { label }) : t(`c_${c.status}`)}</span>
-      {c.refusalCode ? <span data-testid="claim-refusal"> ({c.refusalCode})</span> : null}
+      {c.refusalCode ? (
+        <span data-testid="claim-refusal">
+          {' '}
+          <RefusalCode code={c.refusalCode} />
+        </span>
+      ) : null}
       {c.partnerMoveId ? (
         <p>
           {t('partnerRef')}: <code data-testid="claim-partner-ref">{c.partnerMoveId}</code>

@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 // volt-room: /recover-account
 import { useState } from 'react';
 import { useMounted } from '../../shared/outside';
@@ -68,11 +69,11 @@ export function RecoverAccount() {
             </div>
             {refusal?.code === 'identity.security_locked' ? (
               <p className="lt-refusal" role="alert">
-                {t('locked')} <small lang="zxx">{refusal.code}</small>
+                {t('locked')} <RefusalCode code={refusal.code} />
               </p>
             ) : refusal?.code === 'auth.codes_unwired' ? (
               <p className="lt-refusal" role="alert">
-                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+                {t('unwired')} <RefusalCode code={refusal.code} />
               </p>
             ) : (
               refusal && <FailureNote result={refusal} />

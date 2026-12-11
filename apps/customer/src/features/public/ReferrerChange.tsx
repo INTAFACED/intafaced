@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useState } from 'react';
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
@@ -136,9 +137,7 @@ export function ReferrerChange({ offerToken }: { offerToken: string | null }) {
         (refused.code ? (
           <div role="alert">
             <p>{t(REFUSAL_COPY[refused.code] ?? 'refused')}</p>
-            <p lang="zxx">
-              HTTP {refused.status} · {refused.code}
-            </p>
+            <RefusalCode code={refused.code} />
           </div>
         ) : (
           <div lang="und">

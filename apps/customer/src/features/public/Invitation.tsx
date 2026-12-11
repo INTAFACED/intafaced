@@ -1,3 +1,5 @@
+import { Stamp } from '../../shared/Stamp';
+import { RefusalCode } from '../../shared/RefusalCode';
 // volt-room: /invite
 import { useRef, useState } from 'react';
 import { useEventListener, useMounted } from '../../shared/outside';
@@ -344,8 +346,8 @@ export function Invitation() {
         <dl className="lt-kv">
           <div>
             <dt>{t('started')}</dt>
-            <dd lang="zxx">
-              <time dateTime={record.createdAt}>{record.createdAt}</time>
+            <dd>
+              <Stamp at={record.createdAt} />
             </dd>
           </div>
           <div>
@@ -395,7 +397,7 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack" role="alert">
           <h2>{t(SHARE_REFUSAL_TITLE[visit.failure.code ?? ''] ?? 'tagRefused')}</h2>
           <p className="lt-hint">{t('tagRefusedBody')}</p>
-          {visit.failure.code && <p lang="zxx">{visit.failure.code}</p>}
+          <RefusalCode code={visit.failure.code} />
         </section>
       )}
       {tag && visit.status === 'ready' && (
@@ -507,11 +509,7 @@ export function Invitation() {
       {privateVisible && unknownFailure && unknowns.length > 0 && !busy && (
         <div lang="und">
           <FailureNote result={unknownFailure} />
-          {unknownFailure.code && (
-            <p lang="zxx">
-              HTTP {unknownFailure.status} · {unknownFailure.code}
-            </p>
-          )}
+          <RefusalCode code={unknownFailure.code} />
         </div>
       )}
       {visibleReceipts.map((receipt) => (
@@ -524,9 +522,7 @@ export function Invitation() {
           {!receipt.answer.ok && (
             <div>
               <p lang="und">{receipt.answer.message}</p>
-              <p lang="zxx">
-                HTTP {receipt.answer.status} · {receipt.answer.code}
-              </p>
+              <RefusalCode code={receipt.answer.code} />
             </div>
           )}
           {receipt.retained && (
@@ -589,8 +585,8 @@ export function Invitation() {
                   </div>
                   <div>
                     <dt>{t('attributedAt')}</dt>
-                    <dd lang="zxx">
-                      <time dateTime={visibleRead.data.attributedAt}>{visibleRead.data.attributedAt}</time>
+                    <dd>
+                      <Stamp at={visibleRead.data.attributedAt} />
                     </dd>
                   </div>
                 </dl>

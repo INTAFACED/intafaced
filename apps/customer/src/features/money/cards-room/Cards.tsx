@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -466,9 +467,7 @@ function CardRead({
               <p lang="und" dir="auto">
                 {failure.message}
               </p>
-              <code lang="zxx" dir="ltr">
-                {failure.code}
-              </code>
+              <RefusalCode code={failure.code} />
             </details>
           </div>
         ) : (

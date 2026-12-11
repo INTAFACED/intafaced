@@ -1,5 +1,6 @@
 // volt-room: /trade/news
 // volt-room: /trade/calendar
+import { Stamp } from '../../../shared/Stamp';
 import { TradeSubNav } from '../screen/TradeSubNav';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
@@ -158,7 +159,7 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
                   <strong>{item.title}</strong>
                   <span className="lt-hint">
                     {' '}
-                    · {t('source')}: {item.source} · {t('published')}: {item.publishedAt}
+                    · {t('source')}: {item.source} · {t('published')}: <Stamp at={item.publishedAt} />
                   </span>
                 </li>
               ))}
@@ -246,7 +247,7 @@ export function CalendarRoom({ events = STORED_EVENTS }: { events?: readonly Cal
               <tbody>
                 {timeline.map((event) => (
                   <tr key={event.id}>
-                    <td data-label={t('time')}>{event.releaseAt}</td>
+                    <td data-label={t('time')}>{event.releaseAt ? <Stamp at={event.releaseAt} /> : null}</td>
                     <td data-label={t('event')}>{event.title}</td>
                     <td data-label={t('priority')}>{t(event.priority)}</td>
                     <td

@@ -1,4 +1,5 @@
 // volt-room: /uc/order
+import { Stamp } from '../../../shared/Stamp';
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import { useState, type ReactNode } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';
@@ -313,7 +314,7 @@ function OrderDispute({ trade, pay, reloadOrder }: { trade: Trade; pay: Personal
               />
               {data.evidence.map((item) => (
                 <div className="lt-stack lt-stack-tight" key={item.seq}>
-                  <small className="lt-muted">{item.submittedAt ?? payCopy.t('timeNotRecorded')}</small>
+                  <small className="lt-muted">{item.submittedAt ? <Stamp at={item.submittedAt} /> : payCopy.t('timeNotRecorded')}</small>
                   <p>{typeof item.item === 'string' ? item.item : JSON.stringify(item.item)}</p>
                 </div>
               ))}

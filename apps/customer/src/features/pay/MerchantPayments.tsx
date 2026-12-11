@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { paymentLabel, portalAmount } from './portal/presentation';
 import { payCopy, PayCopy, payRefusal } from './copy';
 import { useState } from 'react';
@@ -132,7 +133,9 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
                   <tr key={payment.id}>
                     <td>
                       {paymentLabel(payment)}
-                      <small className="lt-hint">{payment.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={payment.createdAt} />
+                      </small>
                     </td>
                     <td className="lt-num">
                       {portalAmount(payment.amount, payment.assetId)} {payment.assetId}

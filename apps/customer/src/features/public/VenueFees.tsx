@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useMemo } from 'react';
 import { useDataEnv, useSource } from '../../data/hooks';
 import type { Loadable } from '../../data/types';
@@ -369,7 +370,7 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
         </div>
         <div>
           <dt>{t('updatedAt')}</dt>
-          <dd data-cell="updated">{a?.tierUpdatedAt ? <time dateTime={a.tierUpdatedAt}>{a.tierUpdatedAt}</time> : t('notReported')}</dd>
+          <dd data-cell="updated">{a?.tierUpdatedAt ? <Stamp at={a.tierUpdatedAt} /> : t('notReported')}</dd>
         </div>
         <div>
           <dt>{t('yourSpotRates')}</dt>

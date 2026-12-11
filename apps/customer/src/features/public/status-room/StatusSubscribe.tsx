@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState, type FormEvent } from 'react';
 import { useLeave } from '../../../shared/leave';
 import { useKept } from '../../../shared/kept';
@@ -168,7 +169,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       ) : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-testid="status-subscribe-refused">
-          {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <small lang="zxx">{outcome.refusal.code}</small> : null}
+          {refusalText(outcome.refusal.code, t)} <RefusalCode code={outcome.refusal.code} />
         </p>
       ) : null}
     </section>

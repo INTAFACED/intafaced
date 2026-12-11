@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { z } from 'zod';
 import { Button } from '../../shared/ui';
 import { funds, ResourceView, Section, usePageLimit, useBankRecord } from './components';
@@ -130,9 +131,7 @@ function ExecutionRead({ id, asset, refreshInstructions }: { id: string; asset: 
             <p lang="und" dir="auto">
               {failure.message}
             </p>
-            <code lang="zxx" dir="ltr">
-              {failure.code}
-            </code>
+            <RefusalCode code={failure.code} />
           </details>
           {refreshInstructions && (
             <Button

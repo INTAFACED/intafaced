@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { Fragment, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
@@ -278,11 +279,7 @@ function DeliveryDetails({ item }: { item: Notification }) {
                         <Copy k="acceptedAt" />: {localeDateTime(new Date(row.acceptedAt), undefined, requestedLocale)}
                       </time>
                     )}
-                    {row.refusalCode && (
-                      <span className="notifications-reason">
-                        <Copy k="reason" />: <span lang="zxx">{row.refusalCode}</span>
-                      </span>
-                    )}
+                    <RefusalCode className="notifications-reason" code={row.refusalCode} />
                   </div>
                 </li>
               ))}

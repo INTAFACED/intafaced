@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 // volt-room: /status/confirm
 // volt-room: /status/unsubscribe
 import { useState } from 'react';
@@ -75,11 +76,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
           {dead ? (
             <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
               <p className="lt-refusal-body">{t('deadBody')}</p>
-              {refusal?.code ? (
-                <small className="lt-ref" lang="zxx">
-                  {refusal.code}
-                </small>
-              ) : null}
+              <RefusalCode className="lt-ref" code={refusal?.code} />
             </div>
           ) : mode === 'unsubscribe' && view ? (
             <p role="status" data-testid="status-subscription-left">
@@ -95,7 +92,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
               </div>
               {refusal ? (
                 <p role="alert">
-                  {t('failed')} <small lang="zxx">{refusal.code}</small>
+                  {t('failed')} <RefusalCode code={refusal.code} />
                 </p>
               ) : null}
             </>

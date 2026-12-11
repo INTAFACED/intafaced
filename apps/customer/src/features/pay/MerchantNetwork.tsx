@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useUnsavedForm } from './portal/useUnsavedForm';
 import { extensionCopy } from './portal/extension-copy';
 import { payCopy, PayCopy } from './copy';
@@ -248,7 +249,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{grant.reason}</td>
                     <td>
                       {grant.actorId}
-                      <small className="lt-hint">{grant.grantedAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={grant.grantedAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -341,7 +344,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{event.reason}</td>
                     <td>
                       {event.actorId}
-                      <small className="lt-hint">{event.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={event.createdAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -454,7 +459,7 @@ function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?
                             <PayCopy k="sandbox2" />
                             <small className="lt-hint">{key.scopes.join(', ')}</small>
                           </td>
-                          <td>{key.lastUsedAt ?? payCopy.t('notUsed')}</td>
+                          <td>{key.lastUsedAt ? <Stamp at={key.lastUsedAt} /> : payCopy.t('notUsed')}</td>
                           <td>{key.revoked ? payCopy.t('revoked') : payCopy.t('active')}</td>
                           <td>
                             {!key.revoked && (
@@ -509,7 +514,9 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       <small className="lt-hint">{endpoint.disabledReason ?? ''}</small>
                     </td>
                     <td>{endpoint.consecutiveFailures}</td>
-                    <td>{endpoint.updatedAt}</td>
+                    <td>
+                      <Stamp at={endpoint.updatedAt} />
+                    </td>
                     <td>
                       <WebhookToggle key={endpoint.id} endpoint={endpoint} pay={pay} reload={endpoints.reload} />
                     </td>
@@ -547,7 +554,7 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       {delivery.lastStatusCode ?? payCopy.t('noResponse')}
                       <small className="lt-hint">{delivery.lastError ?? ''}</small>
                     </td>
-                    <td>{delivery.nextAttemptAt}</td>
+                    <td>{delivery.nextAttemptAt ? <Stamp at={delivery.nextAttemptAt} /> : null}</td>
                   </tr>
                 ))}
               </Grid>

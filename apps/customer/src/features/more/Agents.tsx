@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
 import { isHiddenPath } from '../../app/feature-registry';
@@ -1108,7 +1109,9 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
-          <td>{r.occurredAt}</td>
+          <td>
+            <Stamp at={r.occurredAt} />
+          </td>
           <td>
             {r.agentId}
             <small className="lt-mono lt-muted">{r.sessionId}</small>

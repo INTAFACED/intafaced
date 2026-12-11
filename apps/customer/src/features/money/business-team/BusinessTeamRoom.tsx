@@ -2,6 +2,7 @@
 // volt-room: /bank/business/spend
 // volt-room: /bank/business/payment
 // volt-room: /bank/business/join
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
@@ -1031,7 +1032,12 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
             <Section id="result" title={t('result')}>
               <p data-testid="team-payment-result" data-status={p.status} data-move={p.partnerMoveId ?? ''}>
                 {paymentStatus(p, label, t)}
-                {p.refusalCode ? ` (${p.refusalCode})` : ''}
+                {p.refusalCode ? (
+                  <>
+                    {' '}
+                    <RefusalCode code={p.refusalCode} />
+                  </>
+                ) : null}
               </p>
               {p.partnerMoveId ? (
                 <p>

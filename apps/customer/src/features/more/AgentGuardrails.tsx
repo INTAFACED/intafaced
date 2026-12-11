@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -77,7 +78,7 @@ export function Answer({ failed }: { failed: Failed }) {
   if (!refusal) return <Failure result={failed} />;
   return (
     <p role="alert">
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalCode code={refusal.code} />
     </p>
   );
 }

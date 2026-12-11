@@ -1,4 +1,5 @@
 // volt-room: /market/:listingId
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useState } from 'react';
 import {
   MARKET_LISTING,
@@ -328,7 +329,7 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
       {outcome?.kind === 'posted' ? <p role="status">{t('reviewPosted')}</p> : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-code={outcome.code}>
-          {outcome.text} <code lang="zxx">{outcome.code}</code>
+          {outcome.text} <RefusalCode code={outcome.code} />
         </p>
       ) : null}
       {outcome?.kind === 'unseen' ? <p role="status">{t('reviewUnseen', { count: PURCHASES_READ })}</p> : null}

@@ -1,4 +1,5 @@
 // volt-room: /uc/withdraw/approvals
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../shared/outside';
 import { ArrowUpRight } from 'lucide-react';
@@ -249,7 +250,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],
       [t('created'), <time dateTime={request.createdAt}>{date(request.createdAt)}</time>],
       [t('decided'), request.decidedAt === null ? t('none') : <time dateTime={request.decidedAt}>{date(request.decidedAt)}</time>],
-      [t('failureCode'), request.failureCode === null ? t('none') : <span lang="und">{request.failureCode}</span>],
+      [t('failureCode'), request.failureCode === null ? t('none') : <RefusalCode code={request.failureCode} />],
     ];
   }
   return (

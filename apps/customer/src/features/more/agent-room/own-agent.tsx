@@ -1,3 +1,4 @@
+import { Stamp } from '../../../shared/Stamp';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi } from '../../session';
@@ -1437,8 +1438,7 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
           <ul aria-label={t('versionsTitle')}>
             {publication.versions.map((version) => (
               <li key={version.version}>
-                <strong>{t('surfaceCarries', { version: String(version.version) })}</strong> ·{' '}
-                <time dateTime={version.publishedAt}>{version.publishedAt}</time> ·{' '}
+                <strong>{t('surfaceCarries', { version: String(version.version) })}</strong> · <Stamp at={version.publishedAt} /> ·{' '}
                 <q data-testid="version-instructions">{version.instructions}</q>
               </li>
             ))}

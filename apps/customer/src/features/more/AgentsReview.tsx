@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
@@ -275,7 +276,7 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
       {rows.map((row) => (
         <tr key={row.id}>
           <td>
-            <time dateTime={row.occurredAt}>{row.occurredAt}</time>
+            <Stamp at={row.occurredAt} />
           </td>
           <td lang="zxx">
             {row.agentId}

@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { WORK_LIST_CAP_UNSET, type WorkItem, type WorkItemKind, type WorkItemSource } from '@intafaced/contracts/home-work-items';
@@ -195,11 +196,7 @@ function Row({ item, hidden }: { item: WorkItem; hidden: boolean }) {
               </span>
             ) : null}
             {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
-            {item.reasonCode ? (
-              <span className="lt-mono" dir="ltr">
-                {item.reasonCode}
-              </span>
-            ) : null}
+            <RefusalCode code={item.reasonCode} />
           </span>
         </span>
         <StatusTag status={severity.status} label={t(severity.label)} />

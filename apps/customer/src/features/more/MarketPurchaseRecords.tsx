@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useCallback, useState, type ReactNode } from 'react';
 import { MARKET_SUBSCRIPTION_ACCESS, type MarketPurchase } from '@intafaced/contracts/market-procedures';
 import { Button, Text } from '@intafaced/ui/lit';
@@ -355,7 +356,7 @@ function CurrentAccess({ row }: { row: MarketPurchaseRecord }) {
           )}
           {failure.code && (
             <p>
-              <Copy k="serviceCode" />: <span lang="zxx">{failure.code}</span>
+              <RefusalCode code={failure.code} />
             </p>
           )}
         </div>

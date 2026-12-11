@@ -1,3 +1,5 @@
+import { RefusalCode } from '../../shared/RefusalCode';
+import { Stamp } from '../../shared/Stamp';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { accountRegisteredHolds, accountTargetsHold, accountVerifiedHolds } from '@intafaced/contracts/notify-account-room';
@@ -183,10 +185,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
           )}
           {note.expiresAt && (
             <p>
-              <Copy k="expiry" />:{' '}
-              <time lang="" dateTime={note.expiresAt}>
-                {note.expiresAt}
-              </time>
+              <Copy k="expiry" />: <Stamp at={note.expiresAt} />
             </p>
           )}
         </div>
@@ -199,11 +198,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
             </p>
           )}
           <ServiceFailure result={failure} />
-          {failure.code && (
-            <p>
-              <Copy k="serviceCode" />: <span lang="">{failure.code}</span>
-            </p>
-          )}
+          <RefusalCode code={failure.code} />
         </>
       )}
       {readFailure ? (

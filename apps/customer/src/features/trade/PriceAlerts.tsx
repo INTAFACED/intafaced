@@ -1,3 +1,5 @@
+import { Stamp } from '../../shared/Stamp';
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
@@ -460,7 +462,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <Copy k="unit" params={{ quote: market.quote, base: market.base }} />
               </p>
             )}
-            {result.code && <code lang="">{result.code}</code>}
+            <RefusalCode code={result.code} />
           </section>
         )}
         {review && !stored.marker ? (
@@ -634,17 +636,11 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                   {condition(selected)} <Copy k="unit" params={{ quote: market.quote, base: market.base }} /> · <Copy k={selected.status} />
                 </p>
                 <p>
-                  <Copy k="created" />:{' '}
-                  <time lang="" dateTime={selected.createdAt}>
-                    {selected.createdAt}
-                  </time>
+                  <Copy k="created" />: <Stamp at={selected.createdAt} />
                 </p>
                 {selected.firedAt && (
                   <p>
-                    <Copy k="firedAt" />:{' '}
-                    <time lang="" dateTime={selected.firedAt}>
-                      {selected.firedAt}
-                    </time>
+                    <Copy k="firedAt" />: <Stamp at={selected.firedAt} />
                   </p>
                 )}
                 {selected.status === 'active' && currentEvaluation && (

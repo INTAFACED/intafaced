@@ -68,7 +68,6 @@ const en = {
   cancelled: 'The service reports that this subscription was cancelled and its paid window has ended.',
   noAccess: 'No paid subscription access is recorded for this listing.',
   notSubscription: 'The service did not find a subscription listing with this identifier.',
-  serviceCode: 'Service refusal code',
 } as const;
 const es: Record<keyof typeof en, string> = {
   listingColumn: 'Listado',
@@ -140,7 +139,6 @@ const es: Record<keyof typeof en, string> = {
   cancelled: 'El servicio informa de que esta suscripción se canceló y su periodo pagado ha terminado.',
   noAccess: 'No hay acceso de suscripción de pago registrado para este anuncio.',
   notSubscription: 'El servicio no ha encontrado un anuncio de suscripción con este identificador.',
-  serviceCode: 'Código de rechazo del servicio',
 };
 const fr: Record<keyof typeof en, string> = {
   listingColumn: 'Annonce',
@@ -212,6 +210,5 @@ const fr: Record<keyof typeof en, string> = {
   cancelled: 'Le service indique que cet abonnement a été annulé et que sa période payée est terminée.',
   noAccess: 'Aucun accès d’abonnement payant n’est enregistré pour cette annonce.',
   notSubscription: 'Le service n’a trouvé aucune annonce d’abonnement avec cet identifiant.',
-  serviceCode: 'Code de refus du service',
 };
 export const marketPurchasesCopy = defineCopy('more.market-purchases', en, { es, fr });

@@ -310,7 +310,7 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     expect(refusal?.textContent).toBe(
       'TEST partner bank reports 1000 USDC free in your account, so 5000 USDC cannot move. Nothing was sent.',
     );
-    expect(tab.querySelector('[data-testid="move-refusal"] code')?.textContent).toBe('bank.own_move_above_free');
+    expect(tab.querySelector('[data-testid="move-refusal"] [data-code]')?.getAttribute('data-code')).toBe('bank.own_move_above_free');
     expect(tab.querySelector('[data-testid="move-review"]'), 'no review, so no second factor is asked').toBeNull();
     expect(world.sends).toBe(0);
   });

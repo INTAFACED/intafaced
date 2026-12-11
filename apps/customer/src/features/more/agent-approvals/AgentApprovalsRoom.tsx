@@ -1,4 +1,5 @@
 // volt-room: /agents/approvals
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useState } from 'react';
 import { Button, Field, Text } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet } from '@intafaced/ui/lit/templates';
@@ -74,11 +75,11 @@ export function AgentApprovalsRoom() {
                             {row.refusalCode ? (
                               <>
                                 {' '}
-                                <code lang="zxx">{row.refusalCode}</code>
+                                <RefusalCode code={row.refusalCode} />
                                 {row.failureCode ? (
                                   <>
                                     {' '}
-                                    <code lang="zxx">{row.failureCode}</code>
+                                    <RefusalCode code={row.failureCode} />
                                   </>
                                 ) : null}
                               </>
@@ -130,7 +131,7 @@ function AnswerLine({ failed }: { failed: Failed }) {
   if (!refusal) return <FailureBox result={failed} />;
   return (
     <p role="alert">
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalCode code={refusal.code} />
     </p>
   );
 }

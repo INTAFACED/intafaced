@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
@@ -55,7 +56,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalCode code={refusal.code} />
     </p>
   );
 }

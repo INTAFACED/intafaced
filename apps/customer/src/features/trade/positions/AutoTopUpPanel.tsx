@@ -1,3 +1,4 @@
+import { Stamp } from '../../../shared/Stamp';
 import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';
@@ -254,7 +255,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
                       {u.amount}
                     </td>
                     <td className="lt-mono" data-cell="margin-at">
-                      {u.marginAt}
+                      <Stamp at={u.marginAt} />
                     </td>
                     <td data-cell="state">
                       {u.state === 'added'

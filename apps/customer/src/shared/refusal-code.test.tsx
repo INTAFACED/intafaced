@@ -25,3 +25,11 @@ describe('a refusal code in the page', () => {
     expect(shownCode('bank.account_terms_unset')).toBe('bank.account_terms_unset');
   });
 });
+
+describe('a code with no line of its own', () => {
+  it('reads "Reference · <code>", never the bare code', () => {
+    const html = renderToStaticMarkup(<RefusalCode code="agents.allowance_exceeded" />);
+    expect(html).toContain('Reference');
+    expect(html).toContain(' · <span lang="zxx">agents.allowance_exceeded</span>');
+  });
+});

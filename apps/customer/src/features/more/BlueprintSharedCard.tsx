@@ -1,4 +1,5 @@
 // volt-room: /blueprint/shared/:cardId
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useRef, useState } from 'react';
 import { Button, Field, Text } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, Sheet } from '@intafaced/ui/lit/templates';
@@ -334,7 +335,7 @@ export function BlueprintSharedCard({ path }: { path: string }) {
                               : 'failedDetail',
                 )}
               </p>
-              {failure.code && failure.failure !== 'unavailable' && <code>{failure.code}</code>}
+              {failure.failure !== 'unavailable' && <RefusalCode code={failure.code} />}
               {failure.failure === 'unauthorized' ? (
                 <a
                   className="lt-button lt-button-secondary"

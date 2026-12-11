@@ -706,7 +706,7 @@ for (const [status, message, code] of refusals)
     expect(await journal(page)).toBe(null);
     expect(s.posts.length).toBe(1);
     await expect(original(page)).toHaveCount(0);
-    await expect(page.getByTestId('invitation')).toContainText('HTTP ' + status + ' · ' + code);
+    await expect(page.getByTestId('invitation')).toContainText('Reference · ' + code);
   });
 for (const [status, message, code] of [
   [404, 'Different service message', 'share.unknown'],

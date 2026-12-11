@@ -524,7 +524,7 @@ test(`${J} #5 asks for more than the venue reports withdrawable: refused naming 
     timeout: 15_000,
   });
   await expect(refusal).toContainText('Nothing was signed.');
-  await expect(refusal.locator('code')).toHaveText('bank.above_withdrawable');
+  await expect(refusal.locator('[data-code]')).toHaveAttribute('data-code', 'bank.above_withdrawable');
   await expect(page.getByTestId('pay-review')).toHaveCount(0);
   // oxlint-disable-next-line garden/no-wait-for-timeout -- proving nothing is signed after a refusal
   await page.waitForTimeout(1_500);

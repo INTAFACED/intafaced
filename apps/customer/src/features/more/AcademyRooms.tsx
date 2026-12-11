@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { t as copyText, Text } from './copy';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -131,7 +132,7 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                       <p>
                         {s.status}
                         <Text k="academyrooms.starts" />
-                        {s.startsAt}
+                        <Stamp at={s.startsAt} />
                       </p>
                       <div className="lt-actions">
                         <Button

@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { sleep as pause } from '@intafaced/contracts/sleep';
@@ -381,7 +382,7 @@ export function MoveIn({
           {stage.failed ? (
             <>
               <p className="lt-refusal" role="alert" data-testid="move-record-refusal">
-                {stage.failed.message} {stage.failed.code ? <code>{stage.failed.code}</code> : null}
+                {stage.failed.message} <RefusalCode code={stage.failed.code} />
               </p>
               <Button onClick={() => void once(() => record(stage.move, stage.tx))}>{t('moveRecordIt')}</Button>
             </>
@@ -412,8 +413,7 @@ export function MoveIn({
       ) : null}
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
-          <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
-          {refusal.code ? <code>{refusal.code}</code> : null}
+          <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span> <RefusalCode code={refusal.code} />
         </div>
       ) : null}
       {unfinished.length > 0 && !busy && stage.at !== 'review'

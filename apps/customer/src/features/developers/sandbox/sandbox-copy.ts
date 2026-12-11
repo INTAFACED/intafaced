@@ -31,7 +31,6 @@ const en = {
   replayed: 'The sandbox {name} was already made by this request.',
 
   refusedHeading: 'The service refused this',
-  codeLabel: 'Code',
   otherRefusal: 'The service refused this request.',
   'identity.sandbox_name_invalid': 'Use a sandbox name of 1 to 40 characters.',
   'identity.sandbox_name_taken': 'You already have a sandbox with this name.',

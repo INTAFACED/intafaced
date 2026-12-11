@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useMemo, useState } from 'react';
 import { canAddToWallet, NETWORK_PARAMS_UNSET, routerIsSunset, type NetworkEntry } from '@intafaced/contracts/protocol-networks';
 import { useApi } from '../session';
@@ -328,7 +329,7 @@ export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Tran
                   <td>{label}</td>
                   <td className="lt-mono">{router.address}</td>
                   <td>{router.version}</td>
-                  <td>{routerIsSunset(router, now) ? t('sunsetNow') : (router.sunsetAt ?? t('noSunset'))}</td>
+                  <td>{routerIsSunset(router, now) ? t('sunsetNow') : router.sunsetAt ? <Stamp at={router.sunsetAt} /> : t('noSunset')}</td>
                   <td>{router.verified ? t('yes') : t('no')}</td>
                   {fast}
                 </tr>

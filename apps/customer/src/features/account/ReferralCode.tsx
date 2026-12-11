@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -93,11 +94,7 @@ function OwnerCode() {
           <p>
             <Copy k={refused.code === 'referral.code_length_unset' ? 'lengthUnset' : 'refused'} />
           </p>
-          {refused.code && (
-            <p lang="zxx">
-              HTTP {refused.status} · {refused.code}
-            </p>
-          )}
+          <RefusalCode code={refused.code} />
         </div>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 /**
  * Pay yourself from your trading, on Home (J-bank-31). "Spendable now" is the partner balance, the venue's withdrawable
  * figure and the wallet's stablecoins, each with its own source and time, with "Locked in trades" apart, from the venue.
@@ -370,7 +371,7 @@ export default function PayYourself({
           <div role="alert" data-testid="pay-refusal">
             <strong>{refusal.title}</strong>
             <p>{refusal.body}</p>
-            {refusal.code ? <code>{refusal.code}</code> : null}
+            <RefusalCode code={refusal.code} />
           </div>
         ) : null}
         {ask && payIn ? (

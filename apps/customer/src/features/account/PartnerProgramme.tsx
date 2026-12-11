@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -48,11 +49,7 @@ function RefusalNote({ refusal }: { refusal: Refusal }) {
       <p>
         <Copy k={k} />
       </p>
-      {refusal.code && (
-        <p lang="zxx">
-          HTTP {refusal.status} · {refusal.code}
-        </p>
-      )}
+      <RefusalCode code={refusal.code} />
     </div>
   );
 }

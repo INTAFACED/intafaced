@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -94,11 +95,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           <p>
             <Copy k={refused.code === 'share.key_unset' ? 'keyUnset' : refused.code === 'share.not_found' ? 'noLink' : 'refused'} />
           </p>
-          {refused.code && (
-            <p lang="zxx">
-              HTTP {refused.status} · {refused.code}
-            </p>
-          )}
+          <RefusalCode code={refused.code} />
         </div>
       )}
       <h3>
@@ -123,7 +120,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
         </p>
       ) : (
         <p role="alert">
-          <Copy k="statsFailed" /> {resource.failure.code && <span lang="zxx">{resource.failure.code}</span>}
+          <Copy k="statsFailed" /> <RefusalCode code={resource.failure.code} />
         </p>
       )}
       <Button tone="secondary" onClick={reload}>

@@ -1,4 +1,5 @@
 // volt-room: /uc/withdraw/allowlist
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../../shared/outside';
 import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
@@ -531,7 +532,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             [t('hash'), <span lang="und">{change.requestHash}</span>],
             [t('submitted'), <time dateTime={change.createdAt}>{date(change.createdAt)}</time>],
             [t('decided'), change.decidedAt === null ? t('none') : <time dateTime={change.decidedAt}>{date(change.decidedAt)}</time>],
-            [t('failureCode'), change.failureCode === null ? t('none') : <span lang="und">{change.failureCode}</span>],
+            [t('failureCode'), change.failureCode === null ? t('none') : <RefusalCode code={change.failureCode} />],
           ];
           return (
             <div>

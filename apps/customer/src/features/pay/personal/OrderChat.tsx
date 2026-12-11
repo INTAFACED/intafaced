@@ -1,6 +1,8 @@
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { Button, StateBlock, TextArea } from '@intafaced/ui/lit';
 import { uiCopy } from '../../../shared/ui-copy';
+import { stamp } from '../../../shared/time';
+import { currentPreferences } from '../../../shared/preferences';
 import { useInView } from '../../../shared/in-view';
 import { useEventListener, useNow } from '../../../shared/outside';
 import { PaySection } from '../volt/parts';
@@ -209,7 +211,12 @@ function ChatView({
                                   ? t('roleSeller')
                                   : t('roleModerator')}
                           </strong>
-                          <time className="lt-muted" dateTime={message.createdAt} title={message.createdAt} lang={requestedLocale}>
+                          <time
+                            className="lt-muted"
+                            dateTime={message.createdAt}
+                            title={stamp(message.createdAt, currentPreferences().timeZone)}
+                            lang={requestedLocale}
+                          >
                             {chatTime(message.createdAt, requestedLocale, now)}
                           </time>
                         </div>

@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import type { Resource } from '../../shared/resource';
 import { Button } from '../../shared/ui';
 import { ServiceOffNotice } from '../../shared/service-off';
@@ -46,10 +47,7 @@ export function PredictionCatalogue({
                     {m.question}
                   </h3>
                   <p className="lt-muted">
-                    <Copy k="closes" />{' '}
-                    <time lang="und" dir="ltr" dateTime={m.closeAt}>
-                      {m.closeAt}
-                    </time>
+                    <Copy k="closes" /> <Stamp at={m.closeAt} />
                   </p>
                   <p className="lt-muted">
                     <Copy k="source" />{' '}

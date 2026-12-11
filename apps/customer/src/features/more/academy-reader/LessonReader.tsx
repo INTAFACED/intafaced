@@ -4,6 +4,7 @@
  * and the original completion left behind. The reads are the hub's (../academy-learning-state.ts); only the drawing is
  * the kit's.
  */
+import { Stamp } from '../../../shared/Stamp';
 import type { ReactNode } from 'react';
 import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField } from '@intafaced/ui/lit/templates';
@@ -163,12 +164,7 @@ export function LessonArticle({
                     </p>
                     <KitDetails
                       items={[
-                        [
-                          t('recordedAt'),
-                          <time dateTime={receipt.data.completedAt} lang="zxx">
-                            {receipt.data.completedAt}
-                          </time>,
-                        ],
+                        [t('recordedAt'), <Stamp at={receipt.data.completedAt} />],
                         [t('originalLesson'), <span lang="und">{lesson.title}</span>],
                       ]}
                     />

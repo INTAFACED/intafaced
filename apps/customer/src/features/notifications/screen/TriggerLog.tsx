@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../../shared/RefusalCode';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { useTimeout } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -58,9 +59,7 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
                   className="lt-hint"
                 />
               ) : (
-                <span className="lt-hint" lang="zxx">
-                  {d.refusalCode ?? ''}
-                </span>
+                <RefusalCode className="lt-hint" code={d.refusalCode} />
               )}
             </>
           ) : d.status === 'pending' ? (

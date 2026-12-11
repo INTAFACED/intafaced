@@ -1,3 +1,4 @@
+import { RefusalCode } from '../../shared/RefusalCode';
 // volt-room: /status/manage
 import { useState, type FormEvent } from 'react';
 import { held, useResource } from '../../shared/resource';
@@ -49,11 +50,7 @@ export function StatusManageRoom() {
     sections = (
       <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
         <p className="lt-refusal-body">{t('deadBody')}</p>
-        {refusal?.code ? (
-          <small className="lt-ref" lang="zxx">
-            {refusal.code}
-          </small>
-        ) : null}
+        <RefusalCode className="lt-ref" code={refusal?.code} />
       </div>
     );
   else if (view && manageToken) sections = <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />;
@@ -185,7 +182,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
                 : refusal.code === 'status.component_unknown'
                   ? t('componentUnknown')
                   : t('failed')}{' '}
-              <small lang="zxx">{refusal.code}</small>
+              <RefusalCode code={refusal.code} />
             </p>
           ) : null}
         </form>

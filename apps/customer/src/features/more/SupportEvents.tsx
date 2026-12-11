@@ -1,3 +1,4 @@
+import { Stamp } from '../../shared/Stamp';
 import { useId, useState } from 'react';
 import { SUPPORT_EVENTS } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportTicketEvent } from '@intafaced/contracts/support';
@@ -123,7 +124,9 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                             <dt>
                               <Copy k="recordedAt" />
                             </dt>
-                            <dd lang="zxx">{event.occurredAt}</dd>
+                            <dd>
+                              <Stamp at={event.occurredAt} />
+                            </dd>
                           </div>
                         </dl>
                       </details>
