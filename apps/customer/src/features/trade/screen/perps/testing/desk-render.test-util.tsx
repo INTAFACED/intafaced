@@ -400,7 +400,7 @@ export function render(node: React.ReactElement) {
 export const unframed = () => (
   <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
 );
-export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
+export const perps = () => <PerpsScreen path="/trade/futures" search="?symbol=BTC-PERP" params={{}} />;
 
 export type Entry = { kind: string; name?: string; role?: string };
 
