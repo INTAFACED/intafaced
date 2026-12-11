@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, Key, Note, Seg, Switch, type IconName } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
+import { useReveal } from '../../../shared/reveal';
 
 const InApp = createContext(false);
 
@@ -83,8 +84,11 @@ export function ChipTabs<Id extends string>({
   onChange: (next: Id) => void;
   label: string;
 }) {
+  const reveal = useReveal<HTMLElement>(value, { onMount: true });
   return (
-    <Seg inPage options={items.map((item) => ({ id: item.value, label: item.label }))} chosen={value} onChoose={onChange} label={label} />
+    <div ref={(strip) => reveal(strip?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null)}>
+      <Seg inPage options={items.map((item) => ({ id: item.value, label: item.label }))} chosen={value} onChoose={onChange} label={label} />
+    </div>
   );
 }
 
