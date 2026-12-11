@@ -117,7 +117,7 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(line('target')).toContain('+10.00 USDC');
   });
 
-  // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC (#14972); the other line tests use whole-cent results, so they cannot tell.
+  // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC; the other line tests use whole-cent results, so they cannot tell.
   it('a stop whose loss is no whole cent labels it to the cent, never the raw fraction (#14972)', () => {
     draw(false, ['2850.123', '3200']);
     expect(line('stop')).toContain('-7.49 USDC');
