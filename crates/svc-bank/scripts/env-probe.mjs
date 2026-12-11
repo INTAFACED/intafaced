@@ -1,6 +1,3 @@
-// One environment through the TypeScript svc-bank' `env.ts`, in a fresh process (it reads `process.env` once, on
-// import): prints the parsed environment as JSON, or the refusal's message. Run by `record-door.mjs`.
-
 import { existsSync } from 'node:fs';
 
 if (!existsSync(new URL('../../../services/svc-bank/src/env.ts', import.meta.url))) {
@@ -13,8 +10,6 @@ for (const k of Object.keys(process.env)) if (k !== 'PATH' && k !== 'TZ') delete
 Object.assign(process.env, vars);
 try {
   const { env } = await import('../../../services/svc-bank/src/env.ts');
-  // `/ready` as `index.ts` builds it from this environment (`bankHttpReady`, the card issuer's and the ramp's
-  // programmes, the convert port's URL check), recorded beside the environment for `src/ready.rs`.
   const { bankHttpReady } = await import('../../../services/svc-bank/src/ready.ts');
   const { cardIssuerFor, cardProgrammeOutput } = await import('../../../services/svc-bank/src/cards/issuer.ts');
   const { rampProgrammeFor } = await import('../../../services/svc-bank/src/ramps/rails.ts');

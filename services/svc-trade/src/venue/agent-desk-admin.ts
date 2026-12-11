@@ -19,7 +19,6 @@ import { tradeRefusal } from '../record-refusal.js';
 
 const TRPC_CODE: Record<number, TRPCError['code']> = { 400: 'BAD_REQUEST', 404: 'NOT_FOUND', 409: 'CONFLICT' };
 
-/** A desk refusal keeps its typed code in the message's last bracket, where the console reads it. */
 function fail(error: unknown): never {
   if (error instanceof AgentAccountError) {
     throw new TRPCError({ code: TRPC_CODE[error.status] ?? 'BAD_REQUEST', message: `${error.message} [${error.code}]`, cause: error });
@@ -35,11 +34,6 @@ answerKeys<Awaited<ReturnType<AgentDesk['connection']>>>()(deskConnectionAnswer)
 
 answerKeys<Awaited<ReturnType<AgentDesk['quarantine']>>>()(deskQuarantineAnswer);
 
-/**
- * `admin.agentDesk.*` (J-agents-21 #15; agent-desk.ts): the founder's desk over every person's outside assistant
- * connections. Reads are `admin:read`; the quarantine is `admin:write` and writes its own audit row naming the operator.
- * With the user-venue door off, every procedure refuses `agents.desk_unavailable`.
- */
 export function agentDeskAdminRouter(desk?: AgentDesk | null) {
   const ready = (): AgentDesk => {
     if (!desk)

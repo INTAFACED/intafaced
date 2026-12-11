@@ -2,7 +2,7 @@
   "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
   "numbers": {
     "comment lines": {
-      "max": 152221,
+      "max": 62699,
       "room": 1500
     },
     "suppressions": {
@@ -10,7 +10,7 @@
       "room": 5
     },
     "product lines": {
-      "max": 1888559,
+      "max": 1798364,
       "room": 60000
     },
     "markdown lines": {

@@ -14,30 +14,22 @@ use super::codec::encode;
 use super::lock::{self, WriterLock};
 use super::record::{JournalCommand, JournalRecord};
 
-/// The engine's journal: it keeps an input durable before the book moves, and gives every input back in order.
 pub trait EngineJournal {
-    /// Append and make durable. Returns the record with its position.
     fn append(&mut self, command: &JournalCommand) -> Result<JournalRecord, JournalError>;
-    /// Every durable record, in order. The file journal reads them from disk each time: only a cold start needs them.
     fn read(&self) -> Result<Vec<JournalRecord>, JournalError>;
     fn len(&self) -> usize;
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
     fn close(&mut self) -> Result<(), JournalError>;
-    /// The durable snapshot the journal starts after, if it keeps one: [`read`](Self::read) gives only the records
-    /// after it. Only a cold start reads it.
     fn snapshot(&self) -> Result<Option<Json>, JournalError> {
         Ok(None)
     }
-    /// Make `snapshot`, the engine's whole state at `through` records, durable, then cut every record it covers. Returns
-    /// whether it did: a journal that keeps no durable snapshot keeps every record and does nothing.
     fn compact(&mut self, _snapshot: &Json, _through: usize) -> Result<bool, JournalError> {
         Ok(false)
     }
 }
 
-/// For tests and one-process development: durable only for the life of the process.
 #[derive(Debug, Default)]
 pub struct MemoryJournal {
     records: Vec<JournalRecord>,
@@ -69,18 +61,12 @@ impl EngineJournal for MemoryJournal {
     }
 }
 
-/// Append-only NDJSON on disk, fsynced per record. The fsync is the whole point: an input only in the page cache is
-/// one the recovery guarantee does not cover.
 #[derive(Debug)]
 pub struct FileJournal {
     path: PathBuf,
     file: Option<File>,
     lock: WriterLock,
-    /// How many records are durable: the next one's `seq` is one more. The records themselves stay on disk, those a
-    /// durable snapshot covers cut from it.
     len: usize,
-    /// The snapshot beside the journal (`<journal>.snapshot`), and the records it covers: the file holds only the
-    /// records after `base`.
     snapshot_path: PathBuf,
     base: usize,
     io_unknown: bool,
@@ -88,11 +74,6 @@ pub struct FileJournal {
 }
 
 impl FileJournal {
-    /// Take the one writer lock, count what the file holds, and make sure it is exactly its durable records before any
-    /// append. The lock comes first so a second process cannot rewrite under this one. A file already exactly its
-    /// records, each line as [`encode`] writes it, is read a line at a time and left in place, fsynced; any other is
-    /// rewritten. A crash mid-write can leave a torn last line; [`decode_all`] skips it, and the rewrite drops it from
-    /// disk, so the next append is not glued to the tear.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, JournalError> {
         let path = path.as_ref().to_path_buf();
         let lock = lock::acquire(&path)?;
@@ -111,15 +92,12 @@ impl FileJournal {
                     } else {
                         Vec::new()
                     };
-                    // A crash between the snapshot's rename and the cut leaves records the snapshot already holds.
                     let records = after_snapshot(records, base)?;
                     rewrite_clean(&path, &records)?;
                     records.len()
                 }
             };
             let file = OpenOptions::new().append(true).create(true).open(&path)?;
-            // A record written but not yet fsynced when the last writer died is read back by the cold start: make it
-            // durable before the book moves on it, as the rewrite did.
             file.sync_all()?;
             Ok((base, base + len, file))
         })();
@@ -160,15 +138,11 @@ impl EngineJournal for FileJournal {
         let written = match file.write(line.as_bytes()) {
             Ok(n) => n,
             Err(e) => {
-                // A failed write can have made partial progress: refuse every input until recovery reads the
-                // durable prefix again.
                 self.io_unknown = true;
                 return Err(e.into());
             }
         };
         if written != expected {
-            // A short write leaves its bytes on the appending descriptor, and a retry would land after the tear. Cut the
-            // file back to where this record began, and do not admit it.
             if let Err(e) = file.set_len(offset).and_then(|()| file.sync_all()) {
                 self.io_unknown = true;
                 return Err(e.into());
@@ -180,7 +154,6 @@ impl EngineJournal for FileJournal {
             });
         }
         if let Err(e) = file.sync_all() {
-            // The whole record may already be durable: reusing its position would put two inputs at one seq.
             self.io_unknown = true;
             return Err(e.into());
         }
@@ -255,9 +228,6 @@ fn parent_dir(path: &Path) -> PathBuf {
     }
 }
 
-/// How many records the file holds, when it is already exactly them: every line ends in a newline and is one record as
-/// [`encode`] writes it. `None` when it is anything else (no file, a torn or blank line, a line written another way),
-/// for the open to rewrite. Reads one line at a time, so a long journal is never in memory whole.
 fn clean_len(path: &Path, base: usize) -> Result<Option<usize>, JournalError> {
     let file = match File::open(path) {
         Ok(file) => file,
@@ -285,7 +255,6 @@ fn clean_len(path: &Path, base: usize) -> Result<Option<usize>, JournalError> {
             return Ok(None);
         };
         let record = JournalRecord(value);
-        // After a snapshot every line must be the next record: one the snapshot holds is rewritten away.
         if base > 0 && record.seq() != i64::try_from(base + len + 1).ok() {
             return Ok(None);
         }
@@ -330,7 +299,6 @@ fn publish(path: &Path, body: &str) -> Result<(), JournalError> {
     })();
     drop(file);
     if let Err(e) = written {
-        // The rewrite's error is the one that surfaces.
         let _ = discard(&tmp);
         return Err(e);
     }
@@ -342,14 +310,12 @@ fn publish(path: &Path, body: &str) -> Result<(), JournalError> {
     Ok(())
 }
 
-/// `<journal>.snapshot`, beside the journal.
 fn snapshot_path_of(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".snapshot");
     path.with_file_name(name)
 }
 
-/// The snapshot file, if there is one. One that does not read refuses: the records it covers are gone from the journal.
 fn read_snapshot(path: &Path) -> Result<Option<Json>, JournalError> {
     let body = match fs::read(path) {
         Ok(body) => body,
@@ -363,7 +329,6 @@ fn read_snapshot(path: &Path) -> Result<Option<Json>, JournalError> {
         .map_err(|e| JournalError::Snapshot(format!("{}: {}", path.display(), e.message)))
 }
 
-/// The records a snapshot covers (`journalSeq`), a whole number of at least one.
 fn snapshot_seq(snapshot: &Json) -> Result<usize, JournalError> {
     snapshot
         .get("journalSeq")
@@ -373,7 +338,6 @@ fn snapshot_seq(snapshot: &Json) -> Result<usize, JournalError> {
         .ok_or_else(|| JournalError::Snapshot("the snapshot names no journalSeq".to_owned()))
 }
 
-/// The records after a snapshot at `base`, which must run on from it without a hole.
 fn after_snapshot(
     records: Vec<JournalRecord>,
     base: usize,
@@ -407,7 +371,6 @@ fn discard(tmp: &Path) -> io::Result<()> {
     }
 }
 
-/// `String.prototype.trim()` leaves nothing: every character is JavaScript white space or a line terminator.
 fn js_blank(line: &str) -> bool {
     line.chars().all(|c| {
         matches!(
@@ -432,8 +395,6 @@ fn js_blank(line: &str) -> bool {
     })
 }
 
-/// Decode a journal's body. A torn last line is an input that never became durable: it is skipped so recovery can
-/// boot. A broken line anywhere else is real corruption, and refuses.
 pub fn decode_all(contents: &str) -> Result<Vec<JournalRecord>, JournalError> {
     let lines: Vec<&str> = contents.split('\n').collect();
     let last = lines.iter().rposition(|line| !js_blank(line));

@@ -541,6 +541,7 @@ export function RoutedReview({
             <p data-line="approval-words">
               {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
             </p>
+            <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
             <Button tone="primary" disabled={busy} onClick={() => void approve()}>
               {t('Approve in wallet')}
             </Button>{' '}

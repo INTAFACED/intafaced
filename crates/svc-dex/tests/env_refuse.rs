@@ -18,7 +18,6 @@ use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use svc_dex::env::{self, DexEnv};
 use svc_dex::quote::set::{INTERNAL_BOOK_FEE_UNSET, venues_for};
 
-/// svc-dex's environment as the TypeScript tests stubbed it (`NODE_ENV=test`, an edge secret), plus `overrides`.
 fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
     let mut source: BTreeMap<String, String> = [
         ("NODE_ENV", "test"),
@@ -33,7 +32,6 @@ fn load_with(overrides: &[(&str, &str)]) -> Result<DexEnv, String> {
     env::load(&source).map_err(|e| e.message)
 }
 
-/// No venue is read here: building the set never fetches.
 struct NoWire;
 
 impl Fetch for NoWire {
@@ -42,7 +40,6 @@ impl Fetch for NoWire {
     }
 }
 
-/// `venueEnv(fee, enabled)`: the loaded fee and switch, with freshness 2000 and depth 50 published and no other venue.
 fn venue_env(loaded: &DexEnv) -> DexEnv {
     let mut e = loaded.clone();
     e.quote_max_age_ms = Some(2_000);
@@ -54,8 +51,6 @@ fn venue_env(loaded: &DexEnv) -> DexEnv {
 fn fetch() -> Arc<dyn Fetch> {
     Arc::new(NoWire)
 }
-
-// ── env-internal-book-fee-blank.test.ts (#4877) ─────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_blank_internal_book_fee_stays_unset_so_the_quote_refuses() {
@@ -131,14 +126,12 @@ fn a_blank_quote_depth_is_unpublished_and_a_bad_one_refuses_to_boot() {
             .unwrap_or_else(|| panic!("DEX_QUOTE_DEPTH={raw:?} loaded"));
         assert!(err.contains("DEX_QUOTE_DEPTH"), "{err}");
     }
-    // The owner's explicit 50 is his.
     assert_eq!(
         load_with(&[("DEX_QUOTE_DEPTH", "50")])
             .unwrap()
             .dex_quote_depth,
         Some(50)
     );
-    // env.ts: `.min(1)`, inclusive.
     assert_eq!(
         load_with(&[("DEX_QUOTE_DEPTH", "1")])
             .unwrap()
@@ -170,7 +163,6 @@ fn a_blank_quote_max_age_is_unpublished_and_a_bad_one_refuses_to_boot() {
             .quote_max_age_ms,
         Some(2_000)
     );
-    // env.ts: `.min(100)`, inclusive: the published floor itself loads.
     assert_eq!(
         load_with(&[("QUOTE_MAX_AGE_MS", "100")])
             .unwrap()

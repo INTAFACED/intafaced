@@ -126,7 +126,7 @@ describe('a tab left open while a new build goes out', () => {
   });
 });
 
-// Safari keeps a room broken once a file it imports failed: every later request for the room fails without asking.
+// External: Safari keeps a room broken once a file it imports failed: every later request for the room fails without asking.
 describe('Try again on a file the browser will not ask for again', () => {
   const failure = () => host.querySelector('[role="alert"]');
   async function openThenTryAgain(servedEntry: () => Promise<string | null>) {
@@ -157,7 +157,7 @@ describe('Try again on a file the browser will not ask for again', () => {
   }
 
   it('loads the page again when the file still fails and the app can be reached', async () => {
-    sessionStorage.setItem(BUILD_RELOAD_KEY, RUNNING); // the build this tab already reloaded into
+    sessionStorage.setItem(BUILD_RELOAD_KEY, RUNNING);
     const reload = await openThenTryAgain(async () => RUNNING);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(failure()).toBeNull();
@@ -185,7 +185,6 @@ describe('lazyPart', () => {
     expect(host.querySelector('[data-testid="later"]')).not.toBeNull();
     await act(async () => arrive());
     expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('first');
-    // A new one, drawn after the file is in, draws at once: no pass behind the fallback.
     draw('second');
     expect(host.querySelector('[data-testid="later"]')).toBeNull();
     expect(host.querySelector('[data-testid="room"]')?.textContent).toBe('second');

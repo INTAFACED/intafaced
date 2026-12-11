@@ -17,11 +17,6 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 
-// J-derivatives-06 #4 in svc-trade: auto top-up of an isolated position's margin on the person's own venue account,
-// against the TEST venue simulator over HTTP. The venue holds the position and its margin; nothing here is posted. Every
-// figure is TEST. Money line: the set amount through the agent permission once each time margin falls to the set level,
-// stops at its cap and the permission's own cap, and replays after a crash without a second send.
-
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 const BUILDER = '0x00000000000000000000000000000000000000b3';
@@ -52,7 +47,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
 
-  /** A fresh TEST person and wallet for each test, so each test's position is its own. */
   let wallet: PrivateKeyAccount;
   let owner: string;
   let person: Principal;
@@ -94,7 +88,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       mfa: false,
       expiresAt: new Date(Date.now() + 600_000),
     } as Principal;
-    // The person's wallet is connected to the account; a test lets it expire.
     connection.connect(userId, owner);
   });
 
@@ -111,7 +104,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(answer.outcome).toMatchObject({ definite: true, accepted: true });
   }
 
-  /** The Starts line: a TEST isolated long of 1 ETH-PERP at 5x on the person's own venue account. */
   async function isolatedLong() {
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:auto-top-up:${id('d')}`);
@@ -136,14 +128,12 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     return { ...p, withResult: add(p.margin, p.unrealisedPnl) };
   }
 
-  /** Moves the TEST mark so the position's margin with its result is `target` (a 1 ETH long: one USDC per dollar). */
   async function marginTo(target: Amount) {
     const p = await position();
     sim.setMark(ETH, sub(p.markPrice, sub(p.withResult, target)));
     expect((await position()).withResult).toBe(target);
   }
 
-  /** Turns auto top-up on and signs the agent permission in the wallet, as the margin panel does. */
   async function turnOn(terms: { level: Amount; each: string; cap: string; permissionCap: string }) {
     const view = await engine.set(person, {
       owner,
@@ -168,13 +158,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
 
   const view = () => engine.get(person, owner, ETH);
 
-  /**
-   * The venue as Hyperliquid answers a lost reply to the top-up under `changeKey`. `applied`: the first send lands and
-   * its answer is lost, and every re-send is answered only "duplicate nonce" (`already_submitted`, never definite).
-   * `silent`: no send reaches the venue and none is answered. `answers`: sends reach the venue and are answered.
-   * `ctl.record` makes the venue's record of the change refuse to be read: `venue_down` (down now) or `not_offered` (a
-   * venue that keeps none, as Hyperliquid's server answers a read its adapter leaves out).
-   */
   function venueLosing(changeKey: string, mode: 'applied' | 'silent') {
     const real = door.venue.bind(door);
     const ctl: { mode: 'applied' | 'silent' | 'answers'; record: 'read' | 'venue_down' | 'not_offered'; sends: number } = {
@@ -219,10 +202,8 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     const on = await engine.set(person, terms);
     expect(on.next).not.toBeNull();
     connection.expired.add(`${person.userId}:${owner}`);
-    // The read answers the setting and the unsigned permission, with nothing to sign until the wallet connects again.
     const read = await view();
     expect([read.setting?.on, read.permission?.approved, read.next]).toEqual([true, false, null]);
-    // Changing it prepares the permission, refused as before.
     const refusal = await engine.set(person, terms).then(
       () => null,
       (err: unknown) => err,
@@ -239,26 +220,21 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     const level = sub(start.withResult, a('20'));
     await turnOn({ level, each: '10', cap: '25', permissionCap: '100' });
 
-    // Above the level: nothing is sent.
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect((await position()).margin).toBe(start.margin);
 
-    // Crossing 1: margin falls to one below the level; one top-up of exactly 10, under sequence 1.
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 1 });
     expect((await position()).margin).toBe(add(start.margin, a('10')));
-    // Still the same crossing on every later pass (the margin rose above the level, which re-arms it): nothing more.
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect((await position()).margin).toBe(add(start.margin, a('10')));
 
-    // Crossing 2: one more.
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 1 });
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect((await position()).margin).toBe(add(start.margin, a('20')));
 
-    // Crossing 3: 20 added and 10 more would pass the cap of 25: nothing is sent, and the cap is named.
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect(await engine.tick()).toEqual({ sent: 0 });
@@ -271,7 +247,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       [1, `margin:${owner}:eth-perp:auto:1`, '10', 'added'],
       [2, `margin:${owner}:eth-perp:auto:2`, '10', 'added'],
     ]);
-    // Each top-up was signed by the auto top-up agent key, never the person's wallet, and stored under its business key.
     const agent = engine.agentKey(person.userId, owner).address.toLowerCase();
     for (const sequence of [1, 2]) {
       const stored = await actions.find(person.userId, autoTopUpChangeKey(owner, ETH, sequence));
@@ -290,7 +265,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 1 });
     expect(await engine.tick()).toEqual({ sent: 0 });
-    // Crossing 2: 10 more would pass the permission's 15, though the position's cap of 100 has room.
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect((await position()).margin).toBe(add(start.margin, a('10')));
@@ -298,7 +272,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(v.setting).toMatchObject({ added: '10', room: '90', stopped: 'permission_cap' });
     expect(v.permission).toMatchObject({ cap: '15', used: '10', room: '5' });
 
-    // The permission's cap is set once, with the wallet's approval: a different one is refused in words.
     await expect(
       engine.set(person, { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '100', permissionCap: '50' }),
     ).rejects.toMatchObject({ code: 'trade.auto_top_up_field_invalid', field: 'Agent permission cap' });
@@ -311,14 +284,12 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
     await marginTo(sub(level, a('1')));
 
-    // The worker stops after the crossing is claimed and before anything is prepared: the top-up row is left sending.
     const prepare = vi.spyOn(door, 'prepare').mockRejectedValueOnce(new Error('TEST: the worker stopped here'));
     expect(await engine.tick()).toEqual({ sent: 0 });
     prepare.mockRestore();
     expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'sending']]);
     expect((await position()).margin).toBe(start.margin);
 
-    // A new worker sends the same key once.
     engine = newEngine();
     expect(await engine.tick()).toEqual({ sent: 0 });
     expect(store.rows.map((r) => [r.sequence, r.changeKey, r.state])).toEqual([[1, `margin:${owner}:eth-perp:auto:1`, 'added']]);
@@ -335,7 +306,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
     await marginTo(sub(level, a('1')));
 
-    // The venue applies the signed change, and the worker stops before it records the answer.
     const submit = door.submit.bind(door);
     const lost = vi.spyOn(door, 'submit').mockImplementationOnce(async (...args) => {
       await submit(...args);
@@ -346,7 +316,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.rows.map((r) => r.state)).toEqual(['sending']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
 
-    // Replayed under the same key: the stored answer settles it, and the venue's margin rose by 10 once, not 20.
     engine = newEngine();
     await engine.tick();
     await engine.tick();
@@ -361,14 +330,11 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
     const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
 
-    // Crossing 1: the venue applies the top-up and its answer is lost; every re-send is answered only "duplicate nonce".
     await marginTo(sub(level, a('1')));
     await engine.tick();
     expect((await position()).margin).toBe(add(start.margin, a('10')));
-    // Settled from the venue's record of the change by its nonce, not left sending.
     expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'added']]);
 
-    // The margin rises above the level and falls below it again: crossing 2 adds once.
     await marginTo(add(level, a('5')));
     await engine.tick();
     await engine.tick();
@@ -393,7 +359,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     const first = await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
     const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
 
-    // Crossing 1: the venue applies it, its answer is lost, and its record cannot be read yet: the top-up stays sending.
     lost.ctl.record = 'venue_down';
     await marginTo(sub(level, a('1')));
     await engine.tick();
@@ -401,7 +366,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.rows.map((r) => r.state)).toEqual(['sending']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
 
-    // 77 days on, inside the renewal window, the wallet renews the permission onto a new agent key.
     skew = 77 * 24 * 60 * 60 * 1000;
     const due = await view();
     expect(due.permission?.needsRenewal).toBe(true);
@@ -415,7 +379,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(renewed.permission).toMatchObject({ approved: true });
     expect(renewed.permission!.agentAddress).not.toBe(first.permission!.agentAddress);
 
-    // The first top-up, signed by the old key, is settled from the venue's record; then crossing 2 adds once.
     await marginTo(add(level, a('5')));
     await engine.tick();
     await engine.tick();
@@ -445,7 +408,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect((await position()).margin).toBe(start.margin);
     expect((await view()).setting).toMatchObject({ on: true, stopped: 'unsettled' });
 
-    // The venue answers again: the same signed bytes land once, and the top-up settles.
     silent.restore();
     await engine.tick();
     expect(store.rows.map((r) => r.state)).toEqual(['added']);
@@ -466,7 +428,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.rows.map((r) => r.state)).toEqual(['sending']);
     expect((await view()).setting).toMatchObject({ stopped: 'unsettled' });
 
-    // The venue answers sends again but still keeps no record: the same signed bytes are sent once more and settle.
     venue.ctl.mode = 'answers';
     await engine.tick();
     venue.restore();
@@ -490,7 +451,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     await isolatedLong();
     const start = await position();
     const level = sub(start.withResult, a('20'));
-    // Turned on, but the wallet has not signed the permission: the engine signs nothing.
     const v = await engine.set(person, {
       owner,
       symbol: ETH,
@@ -546,7 +506,6 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(on.permission!.agentAddress).not.toBe(firstAgent);
     expect(on.permission!.approved).toBe(false);
     expect(on.next?.step).toBe('approve_agent');
-    // Nothing is sent until the new key is signed by the wallet.
     expect(await engine.tick()).toEqual({ sent: 0 });
     await engine.submitPermission(person, { owner, symbol: ETH, actionKey: on.next!.actionKey, signature: await signed(on.next!) });
     expect(await engine.tick()).toEqual({ sent: 1 });

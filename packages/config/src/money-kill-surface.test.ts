@@ -12,7 +12,6 @@ import {
   moneyRouteKillModules,
 } from './index.js';
 
-/** Live money prefixes as of this catalogue — fixtures, not a second route table. */
 const LIVE_MONEY_UPSTREAMS = [
   { prefix: '/api/trade', module: 'trade' },
   { prefix: '/api/v1', module: 'trade' },

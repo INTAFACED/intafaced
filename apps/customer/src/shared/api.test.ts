@@ -133,7 +133,6 @@ describe('customer transport boundary', () => {
     expect(other).not.toHaveProperty('accountState');
   });
   it('reads the specific reason from a market route refusal instead of its broad class', async () => {
-    // Observed from the public ticker of a listed market that has no live book: the class sits in `code`, the reason beside it.
     const api = createApiClient({
       fetch: async () =>
         new Response(
@@ -256,7 +255,6 @@ describe('a call with its own bearer', () => {
     const own = { keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] };
     await api.call(wireRecord('identity', 'auth.stepUpPay', 'mutation', z.unknown()), {}, own);
     expect(ended).toEqual([]);
-    // the session really ended: a 401 with another code, or none, signs out as usual
     next = withCode('auth.session_invalid');
     await api.call(wireRecord('identity', 'auth.stepUpPay', 'mutation', z.unknown()), {}, own);
     next = withCode();

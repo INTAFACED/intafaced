@@ -1,11 +1,3 @@
-/**
- * R-E5 money proof — options exercise / assignment / expiry mill.
- *
- * Blank TRADE_OPTIONS_SETTLEMENT_FIXING / settlement asset refuses by name
- * with zero posts. Owner decimal classifies; last trade / mark ignored.
- * No ledger-client options recipe exists (PX-S08-O02) — mill never posts.
- * Listing still refuses blank law/fixing (R-E8 SOCKET). router.ts not recut.
- */
 import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { tradeRouterPaths } from '../__tests__/entry.js';
@@ -36,10 +28,7 @@ function shortCall() {
 
 describe('options exercise hitch (source)', () => {
   it('router.ts not recut; mill never last-trade; listing refuse kept; no invented recipe', () => {
-    // No tRPC procedure runs the mill: the only exercise path there is the person's read of their own exercises.
     expect(tradeRouterPaths().filter((path) => /exercis/i.test(path))).toEqual(['options.exercises']);
-    // Outcomes are keyed by the position, one id per kind, so a replayed scan settles each once (the mill posts
-    // nothing today: see the zero-post tests below).
     expect(optionsExerciseIdFor(POS_LONG)).toBe(`option-exercise:${POS_LONG}`);
     expect(optionsAssignmentIdFor(POS_LONG)).toBe(`option-assign:${POS_LONG}`);
     expect(optionsExpiryIdFor(POS_LONG)).toBe(`option-expire:${POS_LONG}`);

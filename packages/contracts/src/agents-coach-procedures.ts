@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { COACH_REFUSAL_CODES } from './agents-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-agents `coach.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
 export const AGENTS_COACH_SESSION = defineProcedure({
@@ -51,11 +48,6 @@ export const AGENTS_COACH_SESSION = defineProcedure({
   ],
 });
 
-/**
- * One Coach answer inside a lesson (RC-agents-02): a metered run whose citations are only lessons the curriculum
- * returned. Refusals are typed results, not errors, so the panel shows each by its code. `requestId` is the
- * person's business key: a retry with it returns the stored answer and never calls the engine twice.
- */
 export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   ...base,
   name: 'agents.coach.runSession',
@@ -93,8 +85,6 @@ export const AGENTS_COACH_RUN_SESSION = defineProcedure({
       code: z.enum(COACH_REFUSAL_CODES),
     }),
   ]),
-  // By hand: the wire replay's recorded request ({ requestId: 'x' }) fails the request id's own pattern, so the door never
-  // let it through; this is the ask svc-agents' own Coach test runs (crates/svc-agents/tests/advisors_pg.rs).
   samples: [
     {
       verdict: 'accept',

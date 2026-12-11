@@ -19,7 +19,6 @@ use crate::errors;
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED, FreezeRelay, MISSING_OPERATOR};
 use crate::status::{FreezeState, read_freeze};
 
-/// What `guarded` answers for a failure past the door.
 fn failed(e: Failure) -> Response {
     let (status, body) = match e {
         Failure::Store(e) => match e.code.as_deref() {
@@ -55,7 +54,6 @@ impl From<Refused> for Failure {
     }
 }
 
-/// `shape(state)`: the switch as the console reads it; `version` is the row's own timestamp text the approvals bind to.
 fn shape(s: &FreezeState) -> Vec<(String, Json)> {
     let mut o = vec![
         ("frozen".to_owned(), Json::Bool(s.frozen)),
@@ -85,7 +83,6 @@ fn ok(status: u16, body: Json) -> Response {
     }
 }
 
-/// A string field of the parsed input (the schema has already required it).
 fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     match input.get(key) {
         Value::String(s) => s,
@@ -106,7 +103,6 @@ impl LedgerDoor {
         with_client(self.cfg.store.pool()?, read_freeze)
     }
 
-    /// One freeze door, past its guard and its first input check (`input` is what that check returned).
     pub(super) fn freeze_door(
         &self,
         method: &str,

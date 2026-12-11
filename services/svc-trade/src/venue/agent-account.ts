@@ -38,42 +38,11 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
 
 /**
- * The name the assistant's key is approved under on its own sub-account. The sub-account keeps `assistant-<tail>`
+ * External: The name the assistant's key is approved under on its own sub-account. The sub-account keeps `assistant-<tail>`
  * (unique per owner); the key needs no tail, being the sub-account's only agent, and Hyperliquid takes an agent name of
  * at most 16 characters, which `assistant-<12 hex>` is not.
  */
 const ASSISTANT_AGENT_NAME = 'assistant';
-
-/**
- * THE AGENT ACCOUNT (J-agents-21 #1 #3 #4 #5 #13 #14; spec AG-outside-01, the venue form of OWNER 183 (1)).
- *
- * The person's own outside assistant trades on an agent account: a venue sub-account under the person's own wallet,
- * opened and funded only by the person's own signed actions. INTAFACED holds and moves nothing: every action here is
- * prepared by the venue through the user-venue door, signed by the person's wallet, and sent once under its business
- * key; the ledger posts nothing (the venue is the record of the sub-account's balances).
- *
- * Why here, beside the door, and not in svc-agents: the door holds the one-prepared-action-per-key store, the venue
- * connection and identity's step-up, and the agent key's capped signer must sit where agent orders are signed. The cap
- * is held here before the wallet is ever asked to sign a move in, and the plain door refuses to open or move into a
- * sub-account at all (`AGENT_ACCOUNT_INTENTS`), so no move reaches the venue around it.
- *
- * Creating one (#3), in order, each the person's own signature on their main venue account:
- *   1. `create_sub_account` under `agent:account:<accountId>:create`: the venue opens the sub-account;
- *   2. `approve_agent` on the sub-account under `agent:account:<accountId>:approve`: the agent permission, for the key
- *      INTAFACED holds for this account (agent-key.ts), which can trade the sub-account and nothing else;
- *   3. `sub_account_transfer` into it under `agent:move:<accountId>`: the first funding the person confirmed.
- * The agent account is open only when the venue's record shows that first move. A signature the person rejects is
- * never submitted, so it moves nothing, and the account is not open; `abandon` ends it before the first move is signed.
- *
- * The cap (agent-cap.ts): the person's moves in, less their moves out, never pass it. A move is stored under the
- * account's row lock before it is prepared, and a move in counts until the venue refuses it, so a retry or two moves at
- * once can't slip past. Gains inside the account don't count; the most the person can lose is what they put in.
- *
- * Crash points (whose funds are stranded?): none of ours, ever. Before a move is signed nothing has moved; once signed,
- * its bytes are stored before they are sent, and `advance` reads the venue's own transfer record by the signed nonce,
- * so a lost answer is read back, never re-asked. Funds only ever sit in the person's own main account or their own
- * sub-account under the same wallet, which they can always move back.
- */
 
 export type AgentAccountCode =
   | 'agents.account_ceiling_unset'
@@ -95,14 +64,12 @@ export type AgentAccountCode =
   | 'agents.account_close_move_pending'
   | 'agents.account_request_invalid'
   | 'agents.account_venue_no_sub_accounts'
-  // The person's own per-order, leverage and daily-loss caps (#16 #17 #18).
   | 'agents.limit_ceiling_unset'
   | 'agents.limit_above_ceiling'
   | 'agents.order_size_cap_exceeded'
   | 'agents.leverage_cap_exceeded'
   | 'agents.daily_loss_cap_reached'
   | 'agents.daily_loss_uncounted'
-  // The assistant's connection and orders (agent-orders.ts, J-agents-21 #6 #7 #10).
   | 'agents.key_unknown'
   | 'agents.key_revoked'
   | 'agents.key_not_agent'
@@ -112,11 +79,8 @@ export type AgentAccountCode =
   | 'agents.key_expiry_above_venue_max'
   | 'agents.venue_agent_expiry_max_unknown'
   | 'agents.key_not_connected'
-  // The connection's Activity (agent-order-calls.ts, #11): identity's call log of the key could not be read just now.
   | 'agents.activity_read_unavailable'
-  // The person revoked the assistant (#12): our copy of the account's venue agent key signs nothing more.
   | 'agents.agent_revoked'
-  // The founder's desk over every outside connection (agent-desk.ts, #15).
   | 'agents.desk_reason_required'
   | 'agents.desk_request_invalid'
   | 'agents.order_needs_agent_key'
@@ -130,7 +94,6 @@ export type AgentAccountCode =
   | 'agents.order_above_bound'
   | 'agents.price_past_bound'
   | 'agents.market_not_allowed'
-  // The owner's own freeze (self-freeze.ts, J-wallet-13 #2): no agent permission is made or changed while it is on.
   | 'trade.account_frozen_self'
   | 'trade.freeze_unavailable';
 
@@ -139,7 +102,6 @@ export class AgentAccountError extends Error {
     readonly code: AgentAccountCode,
     message: string,
     readonly status: number,
-    /** What the refusal names: the room left, the ceiling, the open position. */
     readonly detail: Record<string, unknown> = {},
   ) {
     super(message);
@@ -147,26 +109,15 @@ export class AgentAccountError extends Error {
   }
 }
 
-/** The owner values the agent account reads. `null` is blank; each blank one refuses with its own code. */
 export interface AgentAccountValues {
-  /** The most any person's cap may be (`TRADE_AGENT_ACCOUNT_CEILING`). Blank refuses every create. */
   readonly ceiling: Amount | null;
-  /** The one asset an agent account is funded in and its cap counted in (`TRADE_AGENT_ACCOUNT_ASSET`). */
   readonly asset: string | null;
-  /** The secret the agent keys derive from (`TRADE_AGENT_KEY_SEED`). Blank refuses every create. */
   readonly keySeed: string | null;
-  /** The drain bounds every agent order is held to before the agent key signs (agent-cap.ts). */
   readonly bounds: AgentDrainBounds;
-  /**
-   * The ceilings of the person's own caps (#16): the per-order cap's is the owner's largest agent order
-   * (`bounds.maxOrderNotional`); these are the leverage cap's (`TRADE_AGENT_MAX_LEVERAGE`, whole times) and the daily-loss
-   * cap's (`TRADE_AGENT_MAX_DAILY_LOSS`). Blank refuses setting that cap.
-   */
   readonly limitCeilings: { readonly maxLeverage: number | null; readonly maxDailyLoss: Amount | null };
 }
 
 const AGENT_ACCOUNT_STEP_UP_SCOPE = 'trade.step_up.venue.agentAccount' as const;
-/** The step-up that connects one of the person's agent keys to one of their agent accounts (J-agents-21 #6). */
 export const AGENT_CONNECT_STEP_UP_SCOPE = 'trade.step_up.venue.agentConnect' as const;
 
 export interface AgentAccountsDeps {
@@ -174,17 +125,14 @@ export interface AgentAccountsDeps {
   readonly store: AgentAccountStore;
   readonly stepUp: StepUpCheck;
   readonly values: AgentAccountValues;
-  /** The owner's own freeze, read from identity on each call that makes or changes an agent permission (null refuses). */
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
 }
 
-/** What the wallet is asked to sign next, if anything. */
 export interface NextSignature {
   readonly actionKey: string;
   readonly step: 'open_sub_account' | 'approve_agent' | 'move_in' | 'move_out' | 'revoke_agent';
   readonly prepared: PreparedVenueAction;
-  /** True when this action was signed and sent and its answer is not yet known: re-send it, never sign a new one. */
   readonly signed: boolean;
 }
 
@@ -204,29 +152,18 @@ export interface AgentAccountView {
   readonly name: string;
   readonly asset: string;
   readonly cap: Amount;
-  /** The person's own per-order, leverage and daily-loss caps (#16); `null` is not set. */
   readonly limits: { readonly maxOrderNotional: Amount | null; readonly maxLeverage: string | null; readonly maxDailyLoss: Amount | null };
   readonly agentAddress: string;
-  /** The person's moves in less moves out, as the cap counts them. */
   readonly netFunding: Amount;
-  /** What the person may still move in. */
   readonly room: Amount;
   readonly moves: readonly AgentMoveView[];
-  /** The sub-account's balances as the venue reports them; `null` before the sub-account exists. */
   readonly balances: AsOf<readonly UserVenueBalance[]> | null;
   readonly next: NextSignature | null;
-  /** Why the account could not open (the venue's own refusal), when it was abandoned for one. */
   readonly refusal: VenueRefusal | null;
   readonly test: boolean;
-  /** How far the agent permission the wallet signs reaches, as the venue declares it (#3); shown before any signature. */
   readonly agentPermission: AgentPermissionView;
 }
 
-/**
- * The agent permission's reach on this venue (#3, the journey's money line): `own_account_only`, the venue lets the
- * agent trade the agent account and nothing else, so the venue holds the cap; `owner_accounts`, it can act for the
- * person's other accounts too, so our policy check is the only limit, and the app says so before the wallet signs.
- */
 export interface AgentPermissionView {
   readonly venue: string;
   readonly reach: AgentPermissionReach;
@@ -256,7 +193,6 @@ export function capErrorAs(error: unknown): never {
   throw error;
 }
 
-/** The agent account is the person's own, from an interactive session: never an API key (the assistant's) or a sub-account. */
 export function assertPerson(principal: Principal): void {
   if (isApiKeyPrincipal(principal) || principal.sub_account) {
     throw new AuthError(
@@ -289,10 +225,6 @@ function positive(value: unknown, label: string): Amount {
 export class AgentAccounts {
   constructor(private readonly deps: AgentAccountsDeps) {}
 
-  /**
-   * The owner's terms every agent account is held to, and whether they are set, with the agent permission's reach on
-   * the venue (#3), read before anything is created or signed; `null` when the venue can't be reached to read it.
-   */
   async terms() {
     const v = this.deps.values;
     const agentPermission = await this.deps.door.venue().then(permissionOf, () => null);
@@ -305,7 +237,6 @@ export class AgentAccounts {
         worstPriceBps: v.bounds.worstPriceBps === null ? null : formatAmount(v.bounds.worstPriceBps),
         markets: v.bounds.markets,
       },
-      // The ceilings of the person's own caps (#16); `null` is blank and refuses setting that cap.
       limitCeilings: {
         maxOrderNotional: v.bounds.maxOrderNotional === null ? null : formatAmount(v.bounds.maxOrderNotional),
         maxLeverage: v.limitCeilings.maxLeverage === null ? null : String(v.limitCeilings.maxLeverage),
@@ -344,12 +275,6 @@ export class AgentAccounts {
     return a;
   }
 
-  /**
-   * #1 #3 #5: create an agent account with a cap and its first funding. Every refusal of the owner's terms (a blank
-   * ceiling, a cap above it, the wrong asset, a first funding past the cap) comes before step-up, before anything is
-   * stored and before the venue or the wallet is asked. Then identity's step-up, then the account and its first move are
-   * stored, and the first signature is prepared. A second create with the same id and terms is the same account.
-   */
   async create(
     principal: Principal,
     req: { accountId?: unknown; owner?: unknown; asset?: unknown; cap?: unknown; fund?: unknown; stepUpApprovalId?: string | null },
@@ -393,7 +318,6 @@ export class AgentAccounts {
       venueId: venue.venue.id,
       owner,
       subAccount: null,
-      // Unique per owner on the venue (an open whose answer was lost is read back by it): the id's random tail.
       name: `assistant-${accountId.replace(/-/g, '').slice(-12)}`,
       asset: v.asset,
       cap,
@@ -422,8 +346,6 @@ export class AgentAccounts {
       }
       return this.advance(principal, accountId);
     }
-    // The first move's id is the account's: an id the person already used for a move is a reused key, refused before
-    // step-up is spent.
     if (await this.deps.store.findMove(principal.userId, accountId)) {
       throw new AgentAccountError(
         'agents.account_key_reused',
@@ -451,17 +373,13 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  /** The person's agent accounts, each with what the venue reports and what is next to sign. */
   async list(principal: Principal): Promise<readonly AgentAccountView[]> {
     assertPerson(principal);
     const rows = await this.deps.store.list(principal.userId);
     const views = await Promise.all(rows.map((a) => this.advance(principal, a.accountId)));
-    // An ask that ended before the venue opened anything is no account (#3: "a rejected signature ... makes no
-    // account"): it is not listed. One the venue opened a sub-account for stays listed, so the person sees it.
     return views.filter((v) => !(v.status === 'abandoned' && v.subAccount === null));
   }
 
-  /** Prepare (or re-use) one of this account's actions through the door. */
   private async prepare(principal: Principal, a: AgentAccountRecord, account: UserVenueAccount, intent: VenueIntent, actionKey: string) {
     const answer = await this.deps.door.prepare(
       principal,
@@ -471,7 +389,6 @@ export class AgentAccounts {
     return answer;
   }
 
-  /** Read one move's state from the venue's record, by its signed nonce; settle it once the record is definite. */
   private async settleMove(principal: Principal, a: AgentAccountRecord, m: AgentMoveRecord): Promise<AgentMoveRecord> {
     if (m.state !== 'pending') return m;
     const stored = await this.deps.door.stored(principal, moveKey(m.moveId));
@@ -481,7 +398,7 @@ export class AgentAccounts {
       await this.deps.store.settleMove(principal.userId, m.moveId, 'refused');
       return { ...m, state: 'refused' };
     }
-    if (!stored.lastOutcome) return m; // signed, never sent: nothing can have moved
+    if (!stored.lastOutcome) return m;
     const venue = await this.venue();
     const record = await venue.transfer(this.main(a), stored.prepared.nonce);
     if (record.value) {
@@ -503,10 +420,6 @@ export class AgentAccounts {
     return { actionKey: answer.actionKey, step, prepared: answer.prepared, signed: answer.signed };
   }
 
-  /**
-   * Bring the account's record up to the venue's: read back each signed action, settle moves, and say what the wallet is
-   * asked to sign next. Reads only, and prepares at most one action, which is stored before it is returned.
-   */
   async advance(principal: Principal, accountId: string): Promise<AgentAccountView> {
     assertPerson(principal);
     let a = await this.account(principal, accountId);
@@ -516,14 +429,11 @@ export class AgentAccounts {
     const main = this.main(a);
 
     if (a.status === 'opening') {
-      // 1. The sub-account.
       if (a.subAccount === null) {
         const stored = await this.deps.door.stored(principal, createKey(a.accountId));
         const o = stored?.lastOutcome ?? null;
         if (o?.definite && o.accepted && o.venueRef) a = await this.deps.store.update(a.userId, a.accountId, { subAccount: o.venueRef });
         else if (o) {
-          // Any other answer to a sent open (accepted without the venue's id, lost, or refused after an earlier send may
-          // have landed): the venue's own list says whether it opened, by the name, which is unique per owner.
           const found = (await venue.subAccounts(main)).value.find((s) => s.name === a.name);
           if (found) a = await this.deps.store.update(a.userId, a.accountId, { subAccount: found.subAccount });
           else if (o.definite && !o.accepted) {
@@ -542,7 +452,6 @@ export class AgentAccounts {
           );
         }
       }
-      // 2. The agent permission on the sub-account.
       if (a.status === 'opening' && a.subAccount !== null && next === null) {
         const agents = (await venue.agents(this.subOf(a))).value;
         if (!agents.some((x) => x.address.toLowerCase() === a.agentAddress)) {
@@ -567,7 +476,6 @@ export class AgentAccounts {
           }
         }
       }
-      // 3. The first funding move. The account opens when the venue's record shows it.
       if (a.status === 'opening' && a.subAccount !== null && next === null) {
         const first = (await this.deps.store.moves(a.userId, a.accountId)).find((m) => m.moveId === a.accountId);
         if (!first) throw new Error(`agent account ${a.accountId} has no first move`);
@@ -583,7 +491,6 @@ export class AgentAccounts {
       }
     }
 
-    // Moves after opening: settle each pending one from the venue's record; the oldest pending is next to sign.
     let moves = await this.deps.store.moves(a.userId, a.accountId);
     if (a.status === 'open' || a.status === 'closed') {
       moves = await Promise.all(moves.map((m) => this.settleMove(principal, a, m)));
@@ -619,10 +526,6 @@ export class AgentAccounts {
     return this.deps.store.update(a.userId, a.accountId, { status: 'abandoned' });
   }
 
-  /**
-   * The move's intent, in the venue's own name for the account's asset: Hyperliquid moves only its perpetual
-   * account's USDC, `USDC-PERP`, between a main account and a sub-account; the cap stays counted in `a.asset`.
-   */
   private transfer(venue: UserVenue, a: AgentAccountRecord, m: AgentMoveRecord): VenueIntent {
     if (a.subAccount === null) throw new Error(`agent account ${a.accountId} has no sub-account yet`);
     return {
@@ -676,10 +579,6 @@ export class AgentAccounts {
     };
   }
 
-  /**
-   * Send one of this account's actions with the wallet's signature (through the door, which checks the bytes recover to
-   * the wallet and stores the first signature before anything is sent), then advance.
-   */
   async submit(principal: Principal, accountId: string, actionKey: unknown, signature: VenueSignature): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
@@ -703,18 +602,12 @@ export class AgentAccounts {
     if (move && move.state !== 'pending') {
       throw new AgentAccountError('agents.account_not_open', `move ${move.moveId} is already ${move.state}`, 409);
     }
-    // J-wallet-13 #2: opening the account, approving its agent and moving money in give an agent more to act with: none
-    // is sent while the owner's own freeze is on. A move back out is the person's own and still passes.
     if (!move || move.direction === 'into_sub_account')
       await assertNotSelfFrozen(this.deps.freeze, a.userId, "signing an agent account's permission or funding");
     await this.deps.door.submit(principal, key, signature, { agentAccount: true });
     return this.advance(principal, accountId);
   }
 
-  /**
-   * The person rejected a signature while opening: end the account. Only before the first move is signed, so its bytes
-   * can never be sent afterwards; a sub-account the venue already opened stays empty under the person's wallet.
-   */
   async abandon(principal: Principal, accountId: string): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
@@ -731,16 +624,10 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  /**
-   * #4: move more in. The cap is checked under the account's row lock, against every move in that is not refused, BEFORE
-   * the move is stored or prepared, so a move past the cap refuses `agents.account_cap_exceeded` naming the room left and
-   * the wallet is never asked. Within the cap, the move is stored, then prepared for the wallet.
-   */
   async fund(principal: Principal, accountId: string, req: { moveId?: unknown; amount?: unknown }): Promise<AgentAccountView> {
     return this.move(principal, accountId, req, 'into_sub_account');
   }
 
-  /** #14: move back to the main account. Never past what the venue holds free there; the venue refuses more. */
   async withdraw(principal: Principal, accountId: string, req: { moveId?: unknown; amount?: unknown }): Promise<AgentAccountView> {
     return this.move(principal, accountId, req, 'out_of_sub_account');
   }
@@ -793,11 +680,6 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  /**
-   * #5: change the cap. Above the owner's ceiling refuses `agents.account_cap_above_ceiling` naming the ceiling, and the
-   * cap stays. Within it the cap is written under the account's row lock; lowering it below what is funded moves nothing,
-   * and funding stays refused until the net funding is under it (agent-cap.ts).
-   */
   async setCap(principal: Principal, accountId: string, req: { cap?: unknown }): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
@@ -820,12 +702,6 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  /**
-   * #16: set the person's own per-order size cap, leverage cap and daily-loss cap, each given as a string. Each must be
-   * above zero and at most the owner's ceiling for it (the per-order cap's is the owner's largest agent order): one past
-   * it refuses `agents.limit_above_ceiling` naming the cap and the ceiling, and a blank ceiling `agents.limit_ceiling_unset`;
-   * either way nothing is written. A cap left out stays as it was. Written under the account's row lock; moves nothing.
-   */
   async setLimits(
     principal: Principal,
     accountId: string,
@@ -882,16 +758,10 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  /**
-   * #13 #14: close. Refused, naming it, while the venue's record shows an open position, a resting order, a balance, or
-   * a move still waiting. Closing moves nothing; the empty sub-account stays under the person's wallet.
-   */
   async close(principal: Principal, accountId: string): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
     if (a.status !== 'open') throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is ${a.status}`, 409);
-    // Settle every move from the venue's record first, then judge and write under the account's row lock, which
-    // `reserveMove` also takes: no move can be asked for between the check and the close.
     await this.advance(principal, accountId);
     const venue = await this.venue();
     const sub = this.subOf(a);
@@ -946,10 +816,6 @@ export class AgentAccounts {
   }
 }
 
-/**
- * Read the agent account's owner values. Blank is `null` (and refuses where it is used); a set value that is malformed
- * stops the boot, never a guess.
- */
 export function parseAgentAccountValues(env: {
   TRADE_AGENT_ACCOUNT_CEILING?: string;
   TRADE_AGENT_ACCOUNT_ASSET?: string;
@@ -976,7 +842,6 @@ export function parseAgentAccountValues(env: {
   if (list?.some((m) => !/^[A-Z0-9]+-[A-Z0-9]+$/.test(m)))
     throw new Error(`TRADE_AGENT_MARKETS must be comma-separated venue symbols, got ${JSON.stringify(markets)}`);
   const seed = env.TRADE_AGENT_KEY_SEED ?? '';
-  // 10000 bps or more would let a sell name a price of zero: the bound would bound nothing.
   const belowWholeMark = (bps: Amount | null) => {
     if (bps !== null && compare(bps, parseAmount('10000')) >= 0) throw new Error('TRADE_AGENT_WORST_PRICE_BPS must be below 10000');
     return bps;

@@ -3,14 +3,8 @@ import { outreachPublicSettingsSchema } from './outreach-public.js';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { everyPriceAboveZero, onePricePerAsset, valuationPricesReplySchema } from './valuation-prices.js';
 
-/**
- * svc-ops' public reads, one record per call: what a signed-out visitor or any customer screen reads from the ops desk.
- * svc-ops mounts each from here (`mountRecord`), and the customer app calls each through `api.call(RECORD, …)`.
- */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc', kind: 'query', access: { caller: 'public' } } as const;
 
-/** Home's owner values (work-list cap and order, search cap, notice strip and recent-activity counts); blank is null. */
 export const OPS_HOME_CONFIG = defineProcedure({
   ...base,
   name: 'ops.home.config',
@@ -22,7 +16,6 @@ export const OPS_HOME_CONFIG = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The prices Home and Assets value holdings with: `published: false` with `valuation.prices_unset` until a source is named. */
 export const OPS_VALUATION_PRICES = defineProcedure({
   ...base,
   name: 'ops.valuation.prices',
@@ -37,7 +30,6 @@ export const OPS_VALUATION_PRICES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The partner page's join address and terms and /app's store link, set by the founders; a blank value is null. */
 export const OPS_OUTREACH_PUBLIC_SETTINGS = defineProcedure({
   ...base,
   name: 'ops.outreach.publicSettings',

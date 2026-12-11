@@ -37,7 +37,6 @@ export class MarginUseLevelsUnsetError extends Error {
 const LEVEL_RE = /^[0-9]+(\.[0-9]+)?$/;
 const HUNDRED = parseAmount('100');
 
-/** The owner's levels in percent, lowest first: `80,90`. Blank throws `MarginUseLevelsUnsetError`; a malformed one throws. */
 export function marginUseLevels(raw: string): Amount[] {
   if (raw.trim() === '') throw new MarginUseLevelsUnsetError();
   const levels = raw.split(',').map((part) => {
@@ -51,7 +50,6 @@ export function marginUseLevels(raw: string): Amount[] {
   return [...new Map(levels.map((l) => [formatAmount(l), l])).values()].sort(compare);
 }
 
-/** One crossing as it is published (`venueMarginUseWarned`). */
 export interface MarginUseWarning {
   readonly alertKey: string;
   readonly userId: string;
@@ -66,28 +64,21 @@ export interface MarginUseWarning {
   readonly raisedAt: string;
 }
 
-/** The business key of one crossing: the person, the account, the level and its crossing number, never a random id. */
 const marginUseKey = (a: MarginUseAccount, level: Amount, crossing: number) =>
   `margin-use:${a.userId}:${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}:${formatAmount(level)}:${crossing}`;
 
-/** How long the full list of linked accounts is kept before it is read again. */
 const LIST_EVERY_MS = 30_000;
 
 type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
 
 export interface MarginUseWatchDeps {
-  /** The connected venue; null when the door is off (Home's read still answers from the marks). */
   readonly venue: (() => Promise<UserVenue>) | null;
-  /** Every person's accounts on this venue their own wallet signed for. */
   readonly accounts: (venueId: string) => Promise<readonly WatchedAccount[]>;
   readonly store: MarginUseStore;
   readonly keepForMarginHistory: (account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>) => Promise<void>;
-  /** Publish one crossing; throws when the bus did not take it (its mark stays armed, and it is sent again). */
   readonly publish: (warning: MarginUseWarning) => Promise<void>;
-  /** The owner's levels, lowest first; null when blank. */
   readonly levels: readonly Amount[] | null;
   readonly now: () => Date;
-  /** How many accounts a tick may read, a minute's worth at a time. Omitted: every account on every tick. */
   readonly pace?: AccountPace;
 }
 
@@ -108,7 +99,6 @@ export class MarginUseWatch {
     return accounts;
   }
 
-  /** One reading of every linked account (or, with a pace, of those due); an account whose reading fails is read again later. */
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0 || this.deps.venue === null) return { accounts: 0, read: 0, published: 0, failed: 0 };
@@ -187,10 +177,6 @@ export class MarginUseWatch {
     return published;
   }
 
-  /**
-   * Home's `margin_use` items for the person: one per linked account last read at or past a level, with the venue's
-   * margin use as its ratio (1 is 100%). Blank levels refuse `trade.margin_use_levels_unset`.
-   */
   async workItems(userId: string): Promise<WorkItem[]> {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0) throw new MarginUseLevelsUnsetError();

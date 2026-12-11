@@ -63,8 +63,6 @@ use svc_matching::journal::{EngineJournal, JournalCommand, JournalRecord, Memory
 
 const MARKET: &str = "BTC/USDT";
 
-// ── harness ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
@@ -77,7 +75,6 @@ fn ms(iso: &str) -> i64 {
     zod_datetime(iso, false).unwrap().0
 }
 
-/// One side of `depth(50)` as the TypeScript's decimal-string tuples.
 fn bids(book: &OrderBook) -> Vec<(String, String)> {
     book.depth(50)
         .0
@@ -105,19 +102,16 @@ fn arr(j: Option<&Json>) -> &[Json] {
     }
 }
 
-/// `book.toState().stops`.
 fn stops(book: &OrderBook) -> Vec<Json> {
     arr(book.to_state().get("stops")).to_vec()
 }
 
-/// `book.toState()[side][0].orders[0]`.
 fn first_order(book: &OrderBook, side: &str) -> Json {
     let state = book.to_state();
     let level = arr(state.get(side))[0].clone();
     arr(level.get("orders"))[0].clone()
 }
 
-/// `toMatchObject`: every field named holds the text given.
 fn assert_matches(j: &Json, expected: &[(&str, &str)]) {
     for (key, value) in expected {
         assert_eq!(
@@ -142,8 +136,6 @@ fn assert_resting(r: &SubmitResult, kind: RestKind, order_id: &str) {
     assert_eq!(resting.kind, kind);
     assert_eq!(resting.order_id, order_id);
 }
-
-// ── replay over plain books (`replay`) ──────────────────────────────────────────────────────────────────────────
 
 #[derive(Default)]
 struct Books(HashMap<String, OrderBook>);
@@ -203,7 +195,6 @@ impl ReplayBooks for Books {
         self.drop_if_never_traded(market_id);
     }
 
-    /// `applyMark(existing, parseAmount(record.mark))`.
     fn mark(&mut self, market_id: &str, record: &JournalRecord) {
         let mark = a(&text(&record.0, "mark"));
         if let Some(book) = self.0.get_mut(market_id) {
@@ -247,14 +238,12 @@ impl ReplayBooks for Books {
     }
 }
 
-/// `replay(records)`.
 fn replay(records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     replay_journal(records, &mut books).unwrap();
     books
 }
 
-/// `journal.append({ kind: 'submit', marketId, at, order: toWire(order) })`.
 fn journal_submit(journal: &mut MemoryJournal, market_id: &str, at: &str, o: &EngineOrder) {
     journal
         .append(&JournalCommand(Json::obj([
@@ -266,10 +255,6 @@ fn journal_submit(journal: &mut MemoryJournal, market_id: &str, at: &str, o: &En
         .unwrap();
 }
 
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// stop-limit.test.ts — off-book until the stop prints
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-
 mod stop_limit {
     use super::*;
 
@@ -279,7 +264,6 @@ mod stop_limit {
     const MISS: &str = "44444444-4444-4444-8444-444444444444";
     const WARM: &str = "55555555-5555-4555-8555-555555555555";
 
-    /// `order(spec)`: account `desk` and GTC unless named.
     fn order(
         id: &str,
         account: &str,
@@ -306,7 +290,6 @@ mod stop_limit {
         )
     }
 
-    /// MM sells 2 at 100, WARM takes them (a print at 100), TAKE offers 10 at 106.
     fn warmed() -> OrderBook {
         let mut book = OrderBook::new(MARKET);
         book.submit(
@@ -433,7 +416,6 @@ mod stop_limit {
         assert_eq!(stops(restored)[0].get("stopPrice"), Some(&Json::str("105")));
     }
 
-    /// A book whose last print is `last` (none when `None`).
     fn printed_at(last: Option<&str>) -> OrderBook {
         let mut book = OrderBook::new(MARKET);
         if let Some(px) = last {
@@ -460,14 +442,12 @@ mod stop_limit {
         book
     }
 
-    /// `waitsOffBook(side, stopPx, lastTrade)`: a stop waits off the book exactly while it would not trigger.
     fn waits_off_book(side: Side, stop_px: &str, last: Option<&str>) -> bool {
         !printed_at(last).stop_would_trigger(side, a(stop_px))
     }
 
     #[test]
     fn helpers_refuse_a_missing_stop_px_and_wait_off_book_until_the_print() {
-        // `stopPxRefuse`, `wantsStopLimit` and `readStopPx` have no Rust counterpart: see the top of this file.
         assert!(waits_off_book(Side::Buy, "105", None));
         assert!(waits_off_book(Side::Buy, "105", Some("100")));
         assert!(!waits_off_book(Side::Buy, "105", Some("105")));
@@ -475,10 +455,6 @@ mod stop_limit {
         assert!(!waits_off_book(Side::Sell, "95", Some("90")));
     }
 }
-
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// trailing-stop.test.ts — walks with the mark
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 mod trailing_stop {
     use super::*;
@@ -489,7 +465,6 @@ mod trailing_stop {
     const MISS: &str = "44444444-4444-4444-8444-444444444444";
     const PLAIN: &str = "55555555-5555-4555-8555-555555555555";
 
-    /// What a spec names of `trail` and `mark`: absent, `null`, or a value.
     fn opt(v: Option<Option<&str>>) -> Opt<Amount> {
         match v {
             None => Opt::Absent,
@@ -498,7 +473,6 @@ mod trailing_stop {
         }
     }
 
-    /// `order({ type: 'stop', trail, mark })`: a trailing stop from `desk`.
     fn trailing(
         id: &str,
         side: Side,
@@ -647,7 +621,6 @@ mod trailing_stop {
         assert!(stop.accepted);
         assert_resting(&stop, RestKind::Stop, TS);
         assert_eq!(stop0(&book).get("stopPrice"), Some(&Json::str("90")));
-        // `wantsTrailing({ type: 'stop' })` has no Rust function: see the top of this file.
     }
 
     fn tighten(book: &mut OrderBook, stop_price: &str) -> bool {
@@ -805,7 +778,6 @@ mod trailing_stop {
 
     #[test]
     fn helpers_refuse_a_missing_trail_or_mark_and_walk_only_with_the_extreme() {
-        // `trailRefuse`, `wantsTrailing`, `readTrail` and `readMark` have no Rust function: see the top of this file.
         assert_eq!(
             mark_refuse(None).map(|r| r.code).as_deref(),
             Some("missing_mark")
@@ -831,10 +803,6 @@ mod trailing_stop {
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// gtd.test.ts — rest until the engine clock
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-
 mod gtd {
     use super::*;
 
@@ -847,7 +815,6 @@ mod gtd {
     const BEFORE: &str = "2026-08-25T11:00:00.000Z";
     const AFTER: &str = "2026-08-25T12:00:00.000Z";
 
-    /// `order(spec)`: a limit when it has a price, a market order when not; account `desk`.
     fn order(
         id: &str,
         account: &str,
@@ -1039,9 +1006,6 @@ mod gtd {
     }
 }
 
-// ── the engine ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -1066,7 +1030,6 @@ impl Bus {
     }
 }
 
-/// `new MatchingEngine({ journal, bus, snapshotEvery: 0, clock })`: an injected clock, so GTD and GTT expire on it.
 fn engine_with(journal: MemoryJournal, clock: fn() -> i64) -> (MatchingEngine, Bus) {
     let bus = Bus::default();
     let engine = MatchingEngine::new(EngineParts {
@@ -1082,7 +1045,6 @@ fn engine_with(journal: MemoryJournal, clock: fn() -> i64) -> (MatchingEngine, B
     (engine, bus)
 }
 
-/// The same journal handed to a second engine: a memory journal holding exactly the records the first one holds.
 fn same_journal(engine: &MatchingEngine) -> MemoryJournal {
     let records = engine.journal().read().unwrap().to_vec();
     let mut journal = MemoryJournal::new();
@@ -1101,7 +1063,6 @@ fn payload_pairs(events: &[Published], a: &str, b: &str) -> Vec<(String, String)
 }
 
 thread_local! {
-    /// `let now`: the clock a test moves. Each test runs on its own thread, so each has its own.
     static NOW: Cell<i64> = const { Cell::new(0) };
 }
 
@@ -1109,14 +1070,9 @@ fn set_now(iso: &str) {
     NOW.with(|n| n.set(ms(iso)));
 }
 
-/// `() => now`.
 fn now_clock() -> i64 {
     NOW.with(Cell::get)
 }
-
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// gtd-amend-clock.test.ts — amend applies the expiry clock
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 mod gtd_amend_clock {
     use super::*;
@@ -1203,8 +1159,6 @@ mod gtd_amend_clock {
             .collect();
         assert_eq!(resting, vec![BID.to_owned()]);
         assert!(live_bus.emitted("orderFilled").is_empty());
-        // The event says why, so svc-trade ends the order expired whichever of the event and the inline outcome
-        // comes first.
         assert_eq!(
             payload_pairs(&live_bus.emitted("orderCancelled"), "orderId", "reason"),
             vec![(MAKER.to_owned(), "expired".to_owned())]
@@ -1216,10 +1170,6 @@ mod gtd_amend_clock {
         assert!(recovered_bus.emitted("orderFilled").is_empty());
     }
 
-    /// #11543: the cancel an amend causes (here the expired maker it cleared) is announced again on a cold start under
-    /// its original key, as fills, triggers and hold cancels are: a crash after the amend is journalled and before it is
-    /// emitted must not lose the `orderCancelled` for good. The second engine reads the same journal with a bus that
-    /// heard nothing, which is that crash.
     #[test]
     fn a_cold_start_announces_again_the_cancel_an_amend_caused_11543() {
         set_now(BEFORE);
@@ -1251,7 +1201,6 @@ mod gtd_amend_clock {
         assert_eq!(text(&cancels[0].payload, "reason"), "expired");
     }
 
-    /// #11543, the same class on a submit: the expired order a submit cleared is announced again on a cold start.
     #[test]
     fn a_cold_start_announces_again_the_cancel_a_submit_caused_11543() {
         set_now(BEFORE);
@@ -1340,10 +1289,6 @@ mod gtd_amend_clock {
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// expiry-sweep.test.ts — the engine's own `sweepExpiry` (the timer around it is the `serve` slice's)
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-
 mod expiry_sweep {
     use super::*;
 
@@ -1379,7 +1324,6 @@ mod expiry_sweep {
         let (mut engine, bus) = engine_with(MemoryJournal::new(), now_clock);
         rest_gtd(&mut engine);
 
-        // Not due yet: the sweep runs and the order stays.
         let quiet = engine.sweep_expiry().unwrap();
         assert!(quiet.accepted);
         assert_eq!(
@@ -1419,10 +1363,6 @@ mod expiry_sweep {
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// slice-s20.test.ts — the trigger rows: TRD-0329, TRD-0332, TRD-0333, TRD-0337
-// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-
 mod slice_s20 {
     use super::*;
     use svc_matching::book::types::{TriggerBy, TriggerRole};
@@ -1434,7 +1374,6 @@ mod slice_s20 {
     const TP: &str = "66666666-6666-4666-8666-666666666666";
     const SL: &str = "77777777-7777-4777-8777-777777777777";
 
-    /// `limit(spec)`: GTC.
     fn limit(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
         EngineOrder::new(
             id,
@@ -1447,7 +1386,6 @@ mod slice_s20 {
         )
     }
 
-    /// `{ type: 'stop', price: null, stopPrice, tif: 'GTC' }`, qty 1.
     fn stop(id: &str, account: &str, side: Side, stop_price: Option<&str>) -> EngineOrder {
         let mut o = EngineOrder::new(id, account, OrderType::Stop, side, a("1"), None, Tif::Gtc);
         o.stop_price = stop_price.map(a);
@@ -1468,13 +1406,11 @@ mod slice_s20 {
         stops(book).iter().map(|s| text(s, "orderId")).collect()
     }
 
-    /// OTHER sells 1 at 100 to `warm`: the last print is 100.
     fn printed_at_100(book: &mut OrderBook) {
         book.submit(&limit(OTHER, "mm", Side::Sell, "1", "100"), None);
         book.submit(&limit(TAKER, "warm", Side::Buy, "1", "100"), None);
     }
 
-    /// OTHER bids 1 at 90 and `warm` sells into it: a last print at 90.
     fn print_at_90(book: &mut OrderBook) -> SubmitResult {
         book.submit(&limit(OTHER, "mm", Side::Buy, "1", "90"), None);
         book.submit(&limit(TAKER, "warm", Side::Sell, "1", "90"), None)
@@ -1566,12 +1502,8 @@ mod slice_s20 {
         assert_eq!(stop_ids(&book), vec![SL.to_owned()]);
     }
 
-    // TRD-0333 option trigger types and a trigger without a price
-
     #[test]
     fn trd_0333_rejects_stop_market_on_an_option_and_does_not_change_a_position() {
-        // `stop_market` is no Rust `OrderType`: the type cannot hold it (see the top of this file). `stop` is in the same
-        // set of option trigger types (`OPTION_TRIGGER_TYPES` in `book.ts`), so the same refusal is asked with it.
         let mut book = OrderBook::new(MARKET);
         let mut o = stop(SL, "desk", Side::Sell, Some("90"));
         o.instrument = Some(svc_matching::book::types::Instrument::Option);
@@ -1592,8 +1524,6 @@ mod slice_s20 {
         assert_eq!(code(&result), Some("missing_stop_price"));
         assert_eq!(book.current_sequence(), 0);
     }
-
-    // TRD-0337 a mark stop does not fire on a last print
 
     #[test]
     fn trd_0337_leaves_the_stop_untriggered_when_last_prints_through_and_the_mark_is_away() {
@@ -1646,8 +1576,6 @@ mod slice_s20 {
         assert!(print.triggered.is_empty());
         assert_eq!(stop_ids(&book), vec![SL.to_owned()]);
     }
-
-    // TRD-0516 a scheduled expiry pass cancels a quiet GTD
 
     const GTD: &str = "88888888-8888-4888-8888-888888888888";
     const SLIM: &str = "99999999-9999-4999-8999-999999999999";
@@ -1723,9 +1651,6 @@ mod slice_s20 {
         assert_eq!(engine.journal().len(), before);
     }
 
-    // legacy stops fire the way main does
-
-    /// `orderId(n)`: `aaaaaaaa-aaaa-4aaa-8aaa-` and `n` in hex, twelve wide.
     fn order_id(n: u32) -> String {
         format!("aaaaaaaa-aaaa-4aaa-8aaa-{n:012x}")
     }
@@ -1824,8 +1749,6 @@ mod slice_s20 {
         assert_eq!(fired, vec![s1, s2, s3]);
     }
 
-    // a priceless reduce-only order does not cancel a protective stop
-
     fn displaced(cancellations: &[svc_matching::book::types::CancelledRef]) -> bool {
         cancellations
             .iter()
@@ -1883,8 +1806,6 @@ mod slice_s20 {
             vec![SL.to_owned()]
         );
     }
-
-    // a reduce-only stop-limit never displaces a resting reduce-only limit
 
     fn ask_ids(book: &OrderBook) -> Vec<String> {
         arr(book.to_state().get("asks"))
@@ -1959,8 +1880,6 @@ mod slice_s20 {
     }
 }
 
-/// #10360: a mark that tightens a trailing stop across the last trade fires it; the book moved, so the mark is
-/// journalled and reported applied, and a cold start replays the same book.
 #[test]
 fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
     use service_kit::money::parse_amount;
@@ -2065,8 +1984,6 @@ fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
     assert_eq!(recovered.serialize(), live.serialize());
 }
 
-/// #11518: a trailing-stop mark that fires the stop across the last trade announces the fill and the trigger, live and
-/// on a cold start, each under the same key, as an amend that fires a stop does.
 #[test]
 fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
     fn clock() -> i64 {
@@ -2084,7 +2001,6 @@ fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
             Tif::Gtc,
         )
     };
-    // A last trade at 100, then a 2 BTC bid at 100 for the stop to hit.
     live.submit(
         MARKET,
         &limit(
@@ -2126,7 +2042,6 @@ fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
     let fills_before = live_bus.emitted("orderFilled").len();
     let triggers_before = live_bus.emitted("orderTriggered").len();
 
-    // The mark walks the stop to 105, above the last trade at 100: it fires and sells 2 into the bid.
     let marked = live.mark_trailing_stops(MARKET, "110").unwrap();
     assert!(marked.applied);
     assert_eq!(live.net_position(MARKET, "desk"), -a("2"));
@@ -2164,7 +2079,6 @@ fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
         "the stop the mark fired is announced"
     );
 
-    // A cold start announces every fill and trigger again under its original key, the mark's included.
     let (mut recovered, recovered_bus) = engine_with(same_journal(&live), clock);
     recovered.recover().unwrap();
     assert_eq!(recovered.serialize(), live.serialize());

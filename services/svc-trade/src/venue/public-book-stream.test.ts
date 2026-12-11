@@ -12,13 +12,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 
-/**
- * the venue's book reaches a reader as a push. `GET /api/v1/venue/public-book/stream` answers the book now, then
- * the book after each move the TEST venue makes, with nobody polling: the TEST venue pushes its own `/book-stream` to
- * svc-trade, and svc-trade passes each event on. Every reader of one market shares one watch on the venue. A refusal
- * before the stream answers as public-book does. Every figure is TEST.
- */
-
 let venueServer: http.Server;
 let venueUrl: string;
 let sim: TestVenueSimulator;
@@ -41,7 +34,6 @@ beforeAll(async () => {
   await seedTestVenue(sim);
 });
 afterAll(async () => {
-  // Book streams stay open until closed: close them so the server can.
   venueServer.closeAllConnections();
   await new Promise<void>((r) => venueServer.close(() => r()));
 });
@@ -76,7 +68,6 @@ async function mount(on = true, connect = () => HttpUserVenue.connect({ baseUrl:
   tradeUrl = await app.listen({ host, port: 0 });
 }
 
-/** Opens the stream; `events` fills as they land, each with the time it landed. */
 async function open(symbol: string, baseUrl = tradeUrl) {
   const abort = new AbortController();
   const res = await fetch(`${baseUrl}/api/v1/venue/public-book/stream?symbol=${symbol}&depth=10`, { signal: abort.signal });
@@ -119,9 +110,6 @@ describe('the public book, pushed', () => {
     expect(Number.isInteger(first.value.sequence)).toBe(true);
     expect(first.test).toBe(true);
 
-    // Ten moves. Here the TEST venue, svc-trade and this reader share one process, so nothing is read until the move's
-    // call returns; each move's book still lands within a few milliseconds of that, never a timer's tick (the poll this
-    // replaces was 250 ms). Across processes (the desk bench) it lands as the venue makes it.
     const after: number[] = [];
     const base = Number(mid);
     for (let i = 1; i <= 10; i += 1) {
@@ -134,7 +122,6 @@ describe('the public book, pushed', () => {
       after.push(s.events[had]!.at - answered);
     }
     expect(Math.max(...after)).toBeLessThan(50);
-    // Each event is the book after the move: the sequence only goes up.
     const sequences = s.events.map((e) => (JSON.parse(e.data) as { value: { sequence: number } }).value.sequence);
     expect([...sequences].sort((a, b) => a - b)).toEqual(sequences);
     s.close();
@@ -142,7 +129,6 @@ describe('the public book, pushed', () => {
 
   it('shares one watch on the venue for every reader of one market, and stops it when the last leaves', async () => {
     await mount();
-    // The last test's reader is gone, and so is its watch on the venue.
     await expect.poll(() => books.open, { timeout: 2000 }).toBe(0);
     const before = 0;
     const a = await open('BTC-USDC');
@@ -150,7 +136,6 @@ describe('the public book, pushed', () => {
     await a.next(1);
     await b.next(1);
     expect(books.open).toBe(before + 1);
-    // The later reader hears the book now as its first event, as the first one did.
     expect(b.events[0]!.data).toBe(a.events[0]!.data);
     a.close();
     b.close();
@@ -173,7 +158,6 @@ describe('the public book, pushed', () => {
     abort.abort();
     await asked.catch(() => {});
     opened();
-    // A later reader of the same market shares whatever watch is left; once it goes, none may stay open.
     const later = await open('BTC-PERP');
     await later.next(1);
     later.close();
@@ -247,13 +231,11 @@ describe('the public book, pushed', () => {
         retryAfter: 1,
       });
 
-      // Another client IP is unaffected while clientA is at its cap.
       const other = await open('BTC-PERP', clientB);
       opened.push(other);
       expect(other.res.status).toBe(200);
       await other.next(1);
 
-      // Closing one of clientA's open streams frees a slot for clientA.
       opened.shift()!.close();
       await expect
         .poll(async () => {
@@ -280,7 +262,6 @@ describe('the public book, pushed', () => {
         expect(s.res.status).toBe(200);
         opened.push(s);
       }
-      // 2 slots left: 5 concurrent opens with forged forwarding headers must admit only 2 and refuse 3.
       const burst = Array.from({ length: 5 }, (_, i) => {
         const abort = new AbortController();
         aborts.push(abort);
@@ -330,7 +311,6 @@ describe('the public book, pushed', () => {
 
     const opened: Array<Awaited<ReturnType<typeof open>>> = [];
     try {
-      // 1. Client disconnects while watch is still opening: slot must be released.
       const earlyAbort = new AbortController();
       const pending = fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`, { signal: earlyAbort.signal });
       await expect.poll(() => asking).toBe(true);
@@ -338,18 +318,15 @@ describe('the public book, pushed', () => {
       await pending.catch(() => {});
       releaseConnect();
 
-      // 2. Fill all but one slot.
       for (let i = 0; i < STREAM_CAP - 1; i += 1) {
         const s = await open('BTC-PERP');
         expect(s.res.status).toBe(200);
         opened.push(s);
       }
 
-      // 3. Pre-stream refusal (unlisted market) must not leak the remaining slot.
       const unknown = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=NOPE-PERP`);
       expect(unknown.status).toBe(422);
 
-      // 4. The final slot is still available, and the one after it refuses 429.
       const last = await open('BTC-PERP');
       opened.push(last);
       expect(last.res.status).toBe(200);

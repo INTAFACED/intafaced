@@ -1,10 +1,6 @@
 import type { Amount } from '@intafaced/ledger-client';
 import type { OrderSide, PublicTapePrint } from './types.js';
 
-/**
- * One public print. The id is the match sequence, not `trade.fills.id`, so a
- * public tape row cannot be joined to a private fill. Order ids are dropped.
- */
 export function publicTapePrint(row: {
   id: string;
   side: OrderSide;

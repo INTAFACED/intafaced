@@ -2,10 +2,6 @@ import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../protocol';
 import { venueCopy } from './venue-copy';
 
-/**
- * Connect, the connected address and network, and the switch when the wallet is on another network: one panel every
- * venue room and Home's launch total share, drawn from the Volt kit.
- */
 export function WalletBar() {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
@@ -43,7 +39,6 @@ export function WalletBar() {
       ) : wallet.wallets.length === 0 ? (
         <>
           <p className="lt-hint">{t('No wallet')}</p>
-          {/* With no browser wallet, the person makes the app's own here; it then shows above as a wallet to connect. */}
           <a className="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">
             {t('Make wallet')}
           </a>

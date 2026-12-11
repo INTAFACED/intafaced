@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { fund, ledgerAvailable, newCustomer, until } from './stack';
 
-/**
- * A partial fill: a resting sell is only partly taken. The maker's order stays open for the rest, both customers' balances
- * agree with the ledger's own books, and cancelling the rest releases exactly what is still held.
- */
 describe('pro trader: partial fill', () => {
   it('leaves the resting remainder open, settles the filled part, and releases the rest on cancel', async () => {
     const maker = await newCustomer();
@@ -26,7 +22,6 @@ describe('pro trader: partial fill', () => {
     });
     expect(partly).toMatchObject({ status: 'open', remaining: '0.06' });
 
-    // The ledger's books: the taker paid 3.8 for 0.04, the maker is paid it and still has 0.06 held for the rest.
     await until('taker base credited', async () => ((await ledgerAvailable(taker.userId, BASE)) === '0.04' ? true : undefined));
     expect(await ledgerAvailable(taker.userId, QUOTE)).toBe('996.2');
     await until('maker quote credited', async () => ((await ledgerAvailable(maker.userId, QUOTE)) === '3.8' ? true : undefined));

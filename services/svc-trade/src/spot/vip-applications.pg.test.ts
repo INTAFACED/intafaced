@@ -1,8 +1,3 @@
-/**
- * VIP applications on Postgres, through the REST routes (SP-fees-vip-04, J-cex-spot-10 #7): what is kept and how, the
- * same request again, a request id reused for another file, one pending application per person, two at once, and
- * every refusal leaving nothing behind. TEST rules and a TEST key only.
- */
 import Fastify from 'fastify';
 import { createDecipheriv } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -224,7 +219,6 @@ describe('sending a VIP application', () => {
     expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
     expect(both.find((r) => r.statusCode === 409)!.json().code).toBe('vip.application_open');
     expect(await rows()).toHaveLength(1);
-    // Another person is not held up by it.
     expect(
       (await server.inject({ method: 'POST', url: VIP_APPLICATIONS_PATH, headers: signed(BOB), payload: body('vip-req-0005') })).statusCode,
     ).toBe(201);

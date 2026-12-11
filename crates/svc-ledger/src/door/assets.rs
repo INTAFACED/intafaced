@@ -23,7 +23,6 @@ fn reply((status, body): (u16, Json)) -> Response {
     }
 }
 
-/// `httpError(err)` for a registry read.
 fn service_failed(e: Refusal) -> Response {
     reply(errors::http_error(&match e {
         Refusal::Coded { code, message } => Failure::Ledger { code, message },
@@ -33,7 +32,6 @@ fn service_failed(e: Refusal) -> Response {
     }))
 }
 
-/// `guarded`'s catch for a registry door.
 fn operator_failed(e: Refusal) -> Response {
     reply(match e {
         Refusal::Approval(Refused::Coded { message, code }) => {
@@ -65,7 +63,6 @@ fn ok(body: Json) -> Response {
 }
 
 impl LedgerDoor {
-    /// A registry read past `authenticate`. `assetsList` reads `body ?? {}`; `assetsGet` reads the body as sent.
     pub(super) fn assets_service(&self, door: &str, body: Value) -> Response {
         let out = match door {
             "assetsList" => {

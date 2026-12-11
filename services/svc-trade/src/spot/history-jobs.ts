@@ -1,14 +1,3 @@
-/**
- * Historical market data jobs (RC-cex-spot-05; J-cex-spot-15 #10):
- *   1. Book snapshot capture — captures order book depth into `trade.history_book_snapshots` every
- *      `TRADE_HISTORY_BOOK_INTERVAL_MS`. Blank interval = never scheduled, no book dataset built.
- *   2. Dataset materializer — builds gzipped NDJSON datasets (trades, candles, and book_snapshots when configured) for
- *      UTC days with real prints or snapshots, idempotently under `history:<symbol>:<kind>:<day>`.
- *   3. With the user-venue door on, the same for each spot market we list on the outside venue (`venue-history.ts`): each
- *      materializer tick reads the venue's public prints, each book tick its public book, and the files are built from
- *      what was kept, under `history:venue:<venueId>:<symbol>:<kind>:<day>`. This is how the launch desk, our own book
- *      off, publishes files.
- */
 import { createJobHost, type JobHost } from '../futures/job-host.js';
 import type { EngineDepth } from './matching-client.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './matching-client.js';
@@ -16,13 +5,9 @@ import type { SqlHistoryDatasets } from './history-datasets.js';
 import type { Market } from './types.js';
 import type { SqlVenueHistory, VenueTapeLevel, VenueTapePrint } from './venue-history.js';
 
-/** The outside venue's public reads on the markets we list, through the user-venue door. */
 export interface VenueHistorySource {
-  /** The venue and the symbols of the spot markets we list on it now. */
   listed(): Promise<{ readonly venueId: string; readonly symbols: readonly string[] }>;
-  /** The venue's newest public prints on `symbol`, newest first. */
   trades(symbol: string, limit: number): Promise<readonly VenueTapePrint[]>;
-  /** The venue's public book on `symbol`. */
   book(symbol: string, depth: number): Promise<{ readonly bids: readonly VenueTapeLevel[]; readonly asks: readonly VenueTapeLevel[] }>;
 }
 
@@ -30,16 +15,12 @@ export interface HistoryJobsDeps {
   readonly history: SqlHistoryDatasets;
   readonly markets: () => Promise<readonly Market[]>;
   readonly depth: (marketId: string, limit: number) => Promise<EngineDepth>;
-  /** Owner-set book snapshot interval (ms). Null = disabled (refuses book_snapshots). */
   readonly bookIntervalMs: number | null;
-  /** How often to materialize datasets (ms). Null = disabled. */
   readonly buildIntervalMs: number | null;
   readonly depthLevels?: number;
   readonly now?: () => Date;
   readonly onError?: (name: string, err: unknown) => void;
-  /** The venue's tape and its kept copy; absent or null with the door off. */
   readonly venue?: { readonly source: VenueHistorySource; readonly store: SqlVenueHistory } | null;
-  /** How many prints one read asks the venue for (it may answer fewer). */
   readonly venuePrintsPerRead?: number;
 }
 
@@ -95,11 +76,6 @@ async function runHistoryBuildOnce(deps: Pick<HistoryJobsDeps, 'history' | 'mark
   return built;
 }
 
-/**
- * One read of each listed venue market: its newest prints kept, and (when `book`) its book captured; then each market's
- * files built for the days whose file is missing or whose closed window has newer rows. One market's failed read is
- * reported and skips that market only.
- */
 export async function runVenueHistoryOnce(
   deps: Pick<HistoryJobsDeps, 'venue' | 'history' | 'depthLevels' | 'now' | 'onError' | 'venuePrintsPerRead'>,
   opts: { readonly prints: boolean; readonly book: boolean; readonly build: boolean },
@@ -148,7 +124,6 @@ export function startHistoryJobs(deps: HistoryJobsDeps): HistoryJobsHandle {
   }
   if (deps.buildIntervalMs !== null) {
     host.every('spot.history.datasets', deps.buildIntervalMs, async () => {
-      // Ensure at least one snapshot exists before building book datasets on a fresh stack.
       if (deps.bookIntervalMs !== null) {
         await runHistoryBookCaptureOnce(deps);
       }

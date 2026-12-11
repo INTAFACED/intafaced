@@ -13,11 +13,22 @@ import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = /^[ \t]*$/u;
 
+// A Rust test that reads a source file and asserts `.contains("…")` on it reads its comments too: those words stay.
+let asserted = null;
+function assertedWords() {
+  if (asserted) return asserted;
+  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
+  asserted = [...new Set(out.split('\n').filter(Boolean).map((l) => l.slice(11, -2)))];
+  return asserted;
+}
+
 /** The comments a file loses: outside the keep-list, not a surprise, not a suppression's reason. */
 function doomed(path, text) {
   const cs = classify(path, text);
+  const words = path.endsWith('.rs') ? assertedWords() : [];
   return cs.filter((c, i) => {
     if (c.keep) return false;
+    if (words.length && words.some((w) => text.slice(c.start, c.end).includes(w))) return false;
     if (SURPRISE.test(text.slice(c.start, c.end))) return false;
     const next = cs[i + 1];
     if (next && next.keep === 'suppression' && /^\s*$/u.test(text.slice(c.end, next.start))) return false;
@@ -181,6 +192,14 @@ function tokens(path, text) {
   return out.split(/\s+/u).filter(Boolean).join(' ');
 }
 
+// tooling/scripts/owner-settings.mjs scanEnvFile: an owner setting is the doc block straight above its name. A cut that
+// changes what it reads (a block handed to the next setting) is refused.
+const SETTING_DOC = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/gu;
+function ownerSettings(path, text) {
+  if (!/(?:^|\/)src\/env\.ts$/u.test(path)) return '';
+  return [...text.matchAll(SETTING_DOC)].filter((m) => /NO DEFAULT|Never invent|_unset/u.test(m[1])).map((m) => m[2] + m[1]).join('\n');
+}
+
 /** True when only comments and layout differ between the two texts. */
 export function same(path, before, after) {
   if (familyOf(path) === 'js') {
@@ -205,7 +224,7 @@ function cutText(path, text) {
   for (const [spans, gone] of [[[...boxes, ...loose], dead], [loose, loose]]) {
     if (!gone.length) continue;
     const out = removeSpans(text, spans);
-    if (same(path, text, out)) return { text: out, removed: lines(gone), gone };
+    if (same(path, text, out) && ownerSettings(path, text) === ownerSettings(path, out)) return { text: out, removed: lines(gone), gone };
     if (!boxes.length) break;
   }
   return null;

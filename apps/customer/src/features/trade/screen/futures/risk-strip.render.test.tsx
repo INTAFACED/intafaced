@@ -61,6 +61,22 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-targets')).toBe('None set');
   });
 
+  // Catches: the risk strip and account Open P&L printing the raw after-fee sum instead of cents; the existing cases use whole-cent inputs, so they never saw it.
+  it('#14972: open P&L and the stop total read in cents, never the raw decimals of the sum', () => {
+    act(() =>
+      root.render(
+        <RiskStrip
+          positions={[position]}
+          orders={[stop]}
+          quote="USDC"
+          netAt={(_, price) => (price === '95000' ? '-193.04160512' : '19.70981234')}
+        />,
+      ),
+    );
+    expect(text('venue-risk-open')).toBe('+19.71 USDC');
+    expect(text('venue-risk-stops')).toBe('-193.04 USDC');
+  });
+
   it('a second position with no stop is named in place of the stop total (J-derivatives-32 #1)', () => {
     const short = { ...position, symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', size: '1' } as VenuePosition;
     act(() => root.render(<RiskStrip positions={[position, short]} orders={[stop]} quote="USDC" netAt={net} />));

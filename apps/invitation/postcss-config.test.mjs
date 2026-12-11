@@ -1,5 +1,3 @@
-// The PostCSS plugins load from postcss.config.mjs, never inline in vite.config.ts, whose types a PostCSS version apart
-// between vite and @tailwindcss/postcss breaks (INTAFACED/intafaced#11939).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';

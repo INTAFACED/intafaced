@@ -31,7 +31,6 @@ use super::TestDb;
 pub const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
 pub const TOKEN_SECRET: &str = "placeholder-ledger-freeze-test-token-secret";
 
-/// The door as `index.ts` mounts it on this database, with these approvals; a suite sets the rest it needs.
 pub fn door_config(db: &TestDb, bus: Arc<MemoryBus>, approvals: Box<dyn Approvals>) -> DoorConfig {
     DoorConfig {
         internal_secret: "placeholder-operator-test-internal-secret".to_owned(),
@@ -61,10 +60,8 @@ pub fn door_config(db: &TestDb, bus: Arc<MemoryBus>, approvals: Box<dyn Approval
     }
 }
 
-/// What a consume asked for: approval, operation, payload hash, target and version.
 pub type Asked = (String, String, String, String, String);
 
-/// `stubApprovalConsumer`: consumes whatever it is asked, as `approver`, recording each request.
 pub struct Stub {
     pub approver: Option<&'static str>,
     pub requester: &'static str,
@@ -148,7 +145,6 @@ pub fn treasury() -> Option<String> {
     Some(bearer(&["admin:treasury"], true))
 }
 
-/// One request to the door: its status and parsed body.
 pub fn call(
     door: &LedgerDoor,
     method: &str,

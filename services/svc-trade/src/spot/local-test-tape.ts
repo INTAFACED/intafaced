@@ -1,25 +1,10 @@
-/**
- * LOCAL TEST tape history: re-stamp the timestamps of TEST trades so a fresh local stack has past candles.
- *
- * A wiped stack has no market history, so a chart asking for 200 fifteen-minute bars has nothing to show. The local
- * tooling places real TEST trades through the normal order path (ledger holds, engine match, fills, fees), each order
- * carrying a `LTEST-TAPE-` client id, and then asks this module to spread those fills back over past buckets. Only
- * `trade.fills.ts` changes. Price, quantity, fees, ledger postings and order rows stay exactly as the trade wrote them.
- *
- * It is refused everywhere except an explicit dev/test process with `TRADE_LOCAL_TEST_TAPE_RETIME=on`, and svc-trade
- * refuses to start when that flag is on anywhere else. It only touches a market whose every fill belongs to tape
- * orders, so a live print is never moved and the public tape's sequence order matches its time order.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { isExplicitDevOrTest } from '@intafaced/config';
 
 const LOCAL_TEST_TAPE_RETIME_ENV = 'TRADE_LOCAL_TEST_TAPE_RETIME' as const;
-/** Every order of a tape trade, maker and taker, carries this client order id prefix. */
 const LOCAL_TEST_TAPE_CLIENT_ORDER_PREFIX = 'LTEST-TAPE-' as const;
-/** History is spread over at most this far back. */
 const LOCAL_TEST_TAPE_MAX_AGE_MS = 31 * 24 * 60 * 60 * 1000;
-/** Most trades one retime moves. */
 const LOCAL_TEST_TAPE_MAX_TRADES = 5000;
 
 export type LocalTestTapeRefusal =
@@ -41,10 +26,6 @@ export class LocalTestTapeError extends Error {
   }
 }
 
-/**
- * Reads the flag from the RAW env (unset APP_ENV is NOT dev). Unset, blank or `off` is off. `on` is on, and throws
- * outside explicit dev/test. Any other value throws: a typo must not leave an operator guessing which way it went.
- */
 export function localTestTapeRetimeEnabled(env: Record<string, string | undefined> = process.env): boolean {
   const raw = env[LOCAL_TEST_TAPE_RETIME_ENV]?.trim().toLowerCase() ?? '';
   if (raw === '' || raw === 'off') return false;
@@ -63,9 +44,7 @@ export function localTestTapeRetimeEnabled(env: Record<string, string | undefine
 export const localTestTapeRetimeSchema = z
   .object({
     marketId: z.string().guid(),
-    /** The first trade's new time, epoch ms. */
     startMs: z.number().int().positive(),
-    /** Gap between consecutive trades, ms. One second to one day. */
     stepMs: z
       .number()
       .int()
@@ -77,25 +56,17 @@ export type LocalTestTapeRetime = z.infer<typeof localTestTapeRetimeSchema>;
 
 export type LocalTestTapeRetimeResult = {
   readonly marketId: string;
-  /** Matches moved, one per engine sequence. */
   readonly trades: number;
-  /** Fill rows moved (maker and taker legs). */
   readonly fills: number;
   readonly firstTs: string;
   readonly lastTs: string;
 };
 
-/**
- * Gives the market's tape trades, in engine sequence order, the times `startMs + i * stepMs`. Both legs of a match
- * share its sequence, so they move together. Running it again with the same input writes the same times.
- */
 export async function retimeLocalTestTape(
   sql: Sql,
   input: LocalTestTapeRetime,
   now: Date = new Date(),
 ): Promise<LocalTestTapeRetimeResult> {
-  // Two markets retimed at once can trip Postgres's serializable check on the shared fills table (40001). Each try is
-  // one whole transaction that wrote nothing if it failed, so trying again is safe.
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await retimeOnce(sql, input, now);

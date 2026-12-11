@@ -31,22 +31,13 @@ use crate::errors::Refusal;
 
 pub use super::Deps;
 
-/// What the door holds for the on-ramp, built once at start-up. Every port unset is the production default: a quote, a
-/// fee and a hosted payment come from a port or they are refused.
 pub struct Wiring {
-    /// `BANK_RAMP_MODE`'s programme.
     pub programme: rails::Programme,
-    /// svc-pay's fiat rails (`PayFiatRampPort`); empty at boot.
     pub pay_fiat: Box<dyn rails::PayFiat>,
-    /// The rate source for quotes (`onrampQuotes`).
     pub quotes: Option<Box<dyn ports::QuoteSource>>,
-    /// The TEST rate stand-in (`BANK_ONRAMP_RATES=ramp-sim`), for the asks it lists.
     pub stand_in: Option<sim::OnrampSim>,
-    /// A payment port other than the pay-in partner (`onrampPayments`); the partner's own when unset.
     pub payments: Option<Box<dyn ports::PaymentPort>>,
-    /// The off-ramp fee source (`offrampFees`).
     pub fees: Option<Box<dyn ports::FeeSource>>,
-    /// The TEST pay-in partner (`BANK_ONRAMP_PARTNER=payin-sim`).
     pub partner: Option<payin::PayinSim>,
 }
 
@@ -64,7 +55,6 @@ impl Wiring {
     }
 }
 
-/// The on-ramp's own wiring, as each part reads it.
 pub struct Onramp<'a> {
     pub w: &'a Wiring,
 }
@@ -74,7 +64,6 @@ impl Onramp<'_> {
         self.w.programme
     }
 
-    /// `onrampPayments ?? onrampPartner.payments`.
     pub fn payments(&self) -> Option<&dyn ports::PaymentPort> {
         self.w.payments.as_deref().or_else(|| {
             self.w
@@ -93,7 +82,6 @@ fn opt<'v>(v: &'v Value, key: &str) -> Option<&'v str> {
     v.get(key).as_str()
 }
 
-/// The customer's on-ramp calls.
 fn customer(
     d: &Deps<'_>,
     o: &Onramp<'_>,
@@ -181,7 +169,6 @@ fn customer(
     })
 }
 
-/// The on-ramp's calls; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let o = Onramp { w: &d.w.onramp };
     let user = ctx
@@ -205,7 +192,6 @@ fn reply(status: u16, error: &str, code: &str) -> Response {
     }
 }
 
-/// A thrown error that is no `BankError`, as Fastify answers it.
 fn thrown(message: &str) -> Response {
     Response {
         status: 500,
@@ -218,7 +204,6 @@ fn thrown(message: &str) -> Response {
     }
 }
 
-/// `sendBankJobRefuse`: a `BankError` is 400 with its own message and code; anything else Fastify's 500.
 fn job_failed(r: Refusal) -> Response {
     match r {
         Refusal::Bank(e) => reply(400, &e.message, e.row.code),
@@ -231,7 +216,6 @@ fn not_in_shape() -> Response {
     reply(400, "body not in shape", "bank.validation_failed")
 }
 
-/// A strict object's fields: `None` when `v` is no object or names a key outside `allowed`.
 fn strict<'v>(v: &'v Value, allowed: &[&str]) -> Option<&'v [(String, Value)]> {
     match v {
         Value::Object(fields) if fields.iter().all(|(k, _)| allowed.contains(&k.as_str())) => {
@@ -241,7 +225,6 @@ fn strict<'v>(v: &'v Value, allowed: &[&str]) -> Option<&'v [(String, Value)]> {
     }
 }
 
-/// A string field, `None` when absent, `Err` when present and not a string.
 fn string_field<'v>(fields: &'v [(String, Value)], key: &str) -> Result<Option<&'v str>, ()> {
     match fields.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v) {
         None | Some(Value::Undefined) => Ok(None),
@@ -250,7 +233,6 @@ fn string_field<'v>(fields: &'v [(String, Value)], key: &str) -> Result<Option<&
     }
 }
 
-/// `payinPaidBody`.
 fn paid_body(body: &Value) -> Option<(String, String, String, Option<String>)> {
     let f = strict(
         body,
@@ -274,15 +256,12 @@ fn paid_body(body: &Value) -> Option<(String, String, String, Option<String>)> {
     })
 }
 
-/// `payinReturnedBody`.
 fn returned_body(body: &Value) -> Option<String> {
     let f = strict(body, &["requestId"])?;
     let id = string_field(f, "requestId").ok()??;
     shape::uuid(id).then(|| id.to_owned())
 }
 
-/// `POST /internal/jobs/payin-sim/{paid,returned}`, past the job door's signature: the pay-in partner's word. Its book
-/// notes each, and the answer is the whole view.
 pub fn job(door: &BankDoor, path: &str, body: &Value) -> Response {
     let body = match body {
         Value::Undefined | Value::Null => &Value::Object(Vec::new()),
@@ -336,7 +315,6 @@ pub fn job(door: &BankDoor, path: &str, body: &Value) -> Response {
     }
 }
 
-/// `escape`: the page's five characters.
 fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -352,7 +330,6 @@ fn escape(s: &str) -> String {
     out
 }
 
-/// The stand-in's page (`payin-sim-page.ts`'s `page`).
 fn page(label: &str, v: &add_money::Viewed, return_url: &str) -> String {
     let r = &v.request;
     let pay = v.onramp.as_ref().map_or_else(String::new, |o| {
@@ -397,7 +374,6 @@ fn page(label: &str, v: &add_money::Viewed, return_url: &str) -> String {
     )
 }
 
-/// The page's refusal: a `BankError` is 404 for a missing request, else 409; anything else Fastify's 500.
 fn page_refuse(r: Refusal) -> Response {
     match r {
         Refusal::Bank(e) => {
@@ -413,7 +389,6 @@ fn page_refuse(r: Refusal) -> Response {
     }
 }
 
-/// A path parameter as Fastify decodes it.
 fn decoded(raw: &str) -> String {
     url::form_urlencoded::parse(format!("x={}", raw.replace('+', "%2B")).as_bytes())
         .next()
@@ -491,7 +466,6 @@ fn page_door(
     }
     partner.book().approved(&id, now);
     if answer.approved_now && answer.viewed.request.wallet_address.is_some() {
-        // The TS delivers after the reply; here it delivers before it. A failure leaves the request pending.
         deliver(door, partner, &answer.viewed);
     }
     Some(Reply {
@@ -504,7 +478,6 @@ fn page_door(
     })
 }
 
-/// The TEST partner delivers an approved wallet purchase, then says it was paid with that transfer.
 fn deliver(door: &BankDoor, partner: &payin::PayinSim, v: &add_money::Viewed) {
     let (Some(sender), Some(to), Some(onramp)) = (
         partner.deliver.as_ref(),
@@ -535,7 +508,6 @@ fn deliver(door: &BankDoor, partner: &payin::PayinSim, v: &add_money::Viewed) {
     });
 }
 
-/// The loopback record doors (`/test-ramp-partner/{venue,report,age}`), as `partner/record.rs` serves its own.
 fn record_door(
     partner: &payin::PayinSim,
     req: &Request<'_>,
@@ -568,9 +540,6 @@ fn record_door(
     })
 }
 
-/// The pay-in stand-in's TEST page (`/test/payin-sim/pay/:onrampId`, `.../approve`) and the loopback TEST ramp
-/// partner's record doors (`/test-ramp-partner/{venue,report,age}`); `None` for any other request, and for all of them
-/// with no pay-in partner.
 pub fn doors(door: &BankDoor, req: &Request<'_>, peer: &str) -> Option<Response> {
     let partner = door.ramps().onramp.partner.as_ref()?;
     let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
@@ -579,8 +548,6 @@ pub fn doors(door: &BankDoor, req: &Request<'_>, peer: &str) -> Option<Response>
         .or_else(|| record_door(partner, req, path, peer, door.now()))
 }
 
-/// The TEST page and its approve, with the content type and headers they send beside the body; `None` for every
-/// other request.
 pub fn page_reply(door: &BankDoor, req: &Request<'_>) -> Option<Reply> {
     let partner = door.ramps().onramp.partner.as_ref()?;
     let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);

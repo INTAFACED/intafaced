@@ -1,21 +1,3 @@
-// Records, from the TypeScript svc-ledger in this checkout, what the Rust `GET /metrics` is held to:
-// `tests/fixtures/metrics-route.golden.json`.
-//
-// - `scrapes`: `registerMetrics(app, { service, gauges })` (services/svc-ledger/src/metrics.ts) on a fresh Fastify app,
-//   with `reconcileGauges` over recorded `lastVerified` answers, a gauge read that throws, and no gauges at all: each
-//   first scrape's status, content type and body, byte for byte.
-// - `requests`: the requests `metrics.test.ts`' app answers (`/health`, a handler that throws, and paths it does not
-//   serve), then two scrapes; the second one's lines that do not depend on time (the counter, `_count` and the
-//   `+Inf` bucket).
-//
-// Run from the repository root:
-//   node --import tsx crates/svc-ledger/scripts/record-metrics.mjs          writes the file
-//   node --import tsx crates/svc-ledger/scripts/record-metrics.mjs --check  fails when it is stale
-//
-// It reads the TypeScript service and never writes there. It stops being runnable when the TypeScript service is
-// deleted, and from then on what it wrote is the reference (the kit's exposition is held to `@intafaced/telemetry` by
-// `crates/service-kit/scripts/record-metrics.mjs`, which stays runnable).
-
 import { readFileSync, writeFileSync } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { createRequire as requireFrom } from 'node:module';
@@ -107,7 +89,6 @@ async function requests() {
 const golden = { scrapes: [], requests: await requests() };
 for (const c of scrapeCases) golden.scrapes.push(await scrape(c));
 
-// Written as the repository's formatter writes JSON, so the commit hook's format check and `--check` agree.
 const text = await prettier.format(JSON.stringify(golden), { ...(await prettier.resolveConfig(OUT)), filepath: OUT });
 if (process.argv.includes('--check')) {
   let current = '';

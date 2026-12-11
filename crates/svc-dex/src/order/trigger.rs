@@ -1,7 +1,3 @@
-//! Price-trigger orders (`order/trigger-order.ts`, `trigger-error.ts`, `trigger-ports.ts`). Edge forwards the wallet
-//! session; this process does not issue one, call another service, or hold a key. A signature is stored only after it
-//! recovers to the maker for the published order domain. Blank owner bounds refuse.
-
 use std::sync::Mutex;
 
 use service_kit::json::Json;
@@ -20,7 +16,6 @@ pub const FEED_UNWIRED_MESSAGE: &str =
 pub const RAIL_UNWIRED_MESSAGE: &str =
     "Filling through the pool needs a chain node. It is switched off in this build.";
 
-/// `PriceRead`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PriceRead {
     Unwired,
@@ -29,7 +24,6 @@ pub enum PriceRead {
     Ok { price: i128, observed_at: String },
 }
 
-/// `FillQuote`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FillQuote {
     Unwired,
@@ -38,7 +32,6 @@ pub enum FillQuote {
     Ok { take: i128, out: i128 },
 }
 
-/// `FillSend`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FillSend {
     Unwired,
@@ -47,7 +40,6 @@ pub enum FillSend {
     Sent { tx_hash: String },
 }
 
-/// `FillReceipt`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Receipt {
     Pending,
@@ -56,12 +48,10 @@ pub enum Receipt {
     Unwired,
 }
 
-/// `PricePort`.
 pub trait PricePort: Send + Sync {
     fn read(&self, token_in: &str, token_out: &str, at: Instant) -> PriceRead;
 }
 
-/// What a fill send is told (`FillSendInput`). `note` is `noteTx`: the port stores a hash through it before it answers.
 pub struct SendInput<'a> {
     pub key: &'a str,
     pub order_hash: &'a str,
@@ -72,7 +62,6 @@ pub struct SendInput<'a> {
     pub min_out: i128,
 }
 
-/// `FillQuoteInput`.
 pub struct QuoteInput<'a> {
     pub order_hash: &'a str,
     pub maker: &'a str,
@@ -82,10 +71,8 @@ pub struct QuoteInput<'a> {
     pub reserved: i128,
 }
 
-/// `FillPort`.
 pub trait FillPort: Send + Sync {
     fn quote(&self, input: &QuoteInput<'_>) -> FillQuote;
-    /// `Err` is a thrown send; `note` may have run before it.
     fn send(
         &self,
         input: &SendInput<'_>,
@@ -94,7 +81,6 @@ pub trait FillPort: Send + Sync {
     fn read(&self, tx_hash: &str) -> Receipt;
 }
 
-/// The shipped ports: no feed, no chain call.
 pub struct Unwired;
 
 impl PricePort for Unwired {
@@ -119,7 +105,6 @@ impl FillPort for Unwired {
     }
 }
 
-/// `TriggerDeps`.
 pub struct Deps {
     pub settings: Settings,
     pub price: Box<dyn PricePort>,
@@ -127,7 +112,6 @@ pub struct Deps {
     pub book: Mutex<Book>,
 }
 
-/// `triggerOrderTrpcError`'s status for each code.
 fn status(code: &str) -> &'static str {
     match code {
         "dex.order.principal_required" => "UNAUTHORIZED",
@@ -143,7 +127,6 @@ fn status(code: &str) -> &'static str {
     }
 }
 
-/// `refuseTrigger(code, message)`.
 pub fn refuse<T>(code: &str, message: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal::new(status(code), code, message))
 }
@@ -212,7 +195,6 @@ fn slippage_of(raw: Option<&str>, owner: Option<i64>) -> Result<i64, Refusal> {
     Ok(n as i64)
 }
 
-/// `expiryOf`: the instant as `toISOString` writes it.
 fn expiry_of(raw: Option<&str>, now: Instant) -> Result<(String, i64), Refusal> {
     if blank(raw) {
         return refuse(
@@ -266,7 +248,6 @@ fn signature_of(raw: Option<&str>) -> Result<String, Refusal> {
     Ok(t.to_owned())
 }
 
-/// `requirePrincipal`.
 pub fn require_principal(principal: Option<&str>) -> Result<String, Refusal> {
     if blank(principal) {
         return refuse(
@@ -277,7 +258,6 @@ pub fn require_principal(principal: Option<&str>) -> Result<String, Refusal> {
     Ok(js_trim(principal.unwrap_or_default()).to_owned())
 }
 
-/// A checked order (`Draft`) with its warnings and the parts that are not connected.
 pub struct Assessed {
     pub variant: String,
     pub maker: String,
@@ -309,7 +289,6 @@ fn not_connected(code: &str, message: &str) -> Json {
     Json::obj([("code", Json::str(code)), ("message", Json::str(message))])
 }
 
-/// `assess(input, deps, now)`.
 pub fn assess(input: &TriggerOrder, deps: &Deps, now: Instant) -> Result<Assessed, Refusal> {
     let t = &input.typed_order;
     let variant = variant_of(&t.variant)?;
@@ -499,7 +478,6 @@ fn internal_refusal(message: String) -> Refusal {
     Refusal::internal(message)
 }
 
-/// `order.validate`.
 pub fn validate(
     deps: &Deps,
     principal: Option<&str>,
@@ -538,7 +516,6 @@ fn store_failed(message: String) -> Refusal {
     internal_refusal(message)
 }
 
-/// `order.createTrigger`.
 pub fn create(
     deps: &Deps,
     principal: Option<&str>,
@@ -589,7 +566,6 @@ fn owned(book: &Book, hash: &str, principal: &str) -> Result<Vec<(String, Json)>
     }
 }
 
-/// `hashShape`.
 fn hash_shape(raw: &str) -> Option<String> {
     let t = js_trim(raw).to_lowercase();
     let ok = t.len() == 66
@@ -600,7 +576,6 @@ fn hash_shape(raw: &str) -> Option<String> {
     ok.then_some(t)
 }
 
-/// `order.get`.
 pub fn get(deps: &Deps, principal: Option<&str>, order_hash: &str) -> Result<Json, Refusal> {
     let principal = require_principal(principal)?;
     let Some(hash) = hash_shape(order_hash) else {
@@ -610,7 +585,6 @@ pub fn get(deps: &Deps, principal: Option<&str>, order_hash: &str) -> Result<Jso
     Ok(Json::Object(owned(&book, &hash, &principal)?))
 }
 
-/// `order.attempts`.
 pub fn attempts(deps: &Deps, principal: Option<&str>, order_hash: &str) -> Result<Json, Refusal> {
     let principal = require_principal(principal)?;
     let Some(hash) = hash_shape(order_hash) else {

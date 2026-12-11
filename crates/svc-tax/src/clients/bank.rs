@@ -10,8 +10,6 @@ use crate::json::Json;
 use crate::ports::{OwnSpace, OwnSpaces};
 use crate::s2s::{js_length, legacy_headers, system_seconds};
 
-/// What a door client sends: the endpoint (`None` when the URL is missing or not a plain http(s) URL), the secret, the
-/// timeout, and where the request goes.
 pub struct DoorClient {
     pub endpoint: Option<String>,
     pub secret: Option<String>,
@@ -20,7 +18,6 @@ pub struct DoorClient {
     pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 
-/// `new URL(raw)` checked as the clients check it, then `${url.href without its trailing slash}/trpc/<procedure>`.
 pub fn door_endpoint(raw: Option<&str>, procedure: &str) -> Option<String> {
     let url = url::Url::parse(raw?).ok()?;
     if !matches!(url.scheme(), "http" | "https")
@@ -39,7 +36,6 @@ pub fn door_endpoint(raw: Option<&str>, procedure: &str) -> Option<String> {
 }
 
 impl DoorClient {
-    /// POSTs `{"userId":...}` (checked: 1 to 128 characters) and returns `result.data` of the reply, or `None`.
     pub fn post_user(&self, user_id: &str) -> Option<Json> {
         let endpoint = self.endpoint.as_ref()?;
         let secret = self.secret.as_ref().filter(|s| js_length(s) >= 32)?;
@@ -71,17 +67,14 @@ impl DoorClient {
             return None;
         };
         let result = fields.iter().find(|(k, _)| k == "result").map(|(_, v)| v)?;
-        // `envelope.result?.data`: absent unless `result` is an object holding `data`; undefined fails every schema.
         result.get("data").cloned()
     }
 }
 
-/// The default clock: `new Date()` in seconds.
 pub fn default_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
     Arc::new(system_seconds)
 }
 
-/// `z.string().guid()`.
 fn is_guid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -94,7 +87,6 @@ fn is_guid(s: &str) -> bool {
         })
 }
 
-/// Only these keys, as `.strict()` allows.
 pub fn only_keys(v: &Json, keys: &[&str]) -> bool {
     match v {
         Json::Object(fields) => fields.iter().all(|(k, _)| keys.contains(&k.as_str())),
@@ -102,7 +94,6 @@ pub fn only_keys(v: &Json, keys: &[&str]) -> bool {
     }
 }
 
-/// `bankOwnSpacesSchema.safeParse(data)`.
 fn parse_spaces(data: &Json) -> Option<Vec<OwnSpace>> {
     if !only_keys(data, &["spaces"]) {
         return None;
@@ -135,7 +126,6 @@ fn parse_spaces(data: &Json) -> Option<Vec<OwnSpace>> {
         .collect()
 }
 
-/// `createBankOwnSpacesClient({ bankUrl, secret })`.
 pub struct BankOwnSpaces {
     door: DoorClient,
 }

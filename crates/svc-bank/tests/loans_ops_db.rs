@@ -75,12 +75,10 @@ fn st(v: &str) -> Json {
     Json::str(v)
 }
 
-/// The Rust error's whole text, for a message the TypeScript matches by pattern.
 fn text_of(r: &Refusal) -> String {
     format!("{} {r:?}", service::message_of(r))
 }
 
-/// The loans' read settings: `payoffFee: '0'`, `payoffWindowMinutes: '15'`, a statement secret.
 fn reads_kit() -> Option<Kit> {
     let mut k = Kit::new()?;
     k.settings.payoff_fee = Some("0".to_owned());
@@ -89,7 +87,6 @@ fn reads_kit() -> Option<Kit> {
     Some(k)
 }
 
-/// The read suites' seed: a 100000 USDT reserve, 1 BTC, a 5% product with a floor of 1, a 100 USDT loan at NOW.
 fn seed(k: &Kit) -> service::Opened {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -100,7 +97,6 @@ fn seed(k: &Kit) -> service::Opened {
     k.open(&p.id, "1", "100").unwrap()
 }
 
-/// The corrections suite's seed: the read seed, accrued ten days.
 fn seed_accrued(k: &Kit) -> String {
     let id = seed(k).loan.id;
     k.d(|d| service::accrue(d, &id, later())).unwrap();
@@ -137,9 +133,6 @@ fn without(input: &Json, key: &str) -> Json {
 fn query(door: &svc_bank::door::BankDoor, user: &str, scopes: &[&str], path: &str) -> Answer {
     send(door, path, "", crate::loans_kit::person(user, scopes))
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The statement file
 
 fn body(statement: &Json) -> Vec<u8> {
     base64::engine::general_purpose::STANDARD
@@ -200,7 +193,6 @@ fn csv_cells(line: &str) -> Vec<String> {
     cells
 }
 
-/// `statementDebt`: opening plus draws and interest, minus repayments, sales and insured shortfall.
 fn statement_debt(
     text: &str,
     opening_principal: &str,
@@ -253,15 +245,11 @@ fn statement_debt(
     (fmt(principal), fmt(interest), rows)
 }
 
-/// `signStatement(SECRET, bytes)` equals the file's own.
 fn assert_signed(statement: &Json) {
     let (sha, sig) = reads::sign_statement(STATEMENT_SECRET, &body(statement));
     assert_eq!(sha, s(statement, "sha256"));
     assert_eq!(sig, s(statement, "signature"));
 }
-
-// ===============================================================================================================
-// loan-interest-corrections.db.test.ts: interest corrections and the per-loan ledger check (LOAN-05)
 
 fn correction(loan_id: &str, adjustment_id: &str, amount: &str, reason: &str) -> Terms {
     Terms {
@@ -272,7 +260,6 @@ fn correction(loan_id: &str, adjustment_id: &str, amount: &str, reason: &str) ->
     }
 }
 
-/// `correctionApprovalFields(terms)`.
 fn correction_fields(t: &Terms) -> Vec<(String, String)> {
     vec![
         f("loanId", &t.loan_id),
@@ -291,7 +278,6 @@ fn correction_input(t: &Terms) -> Json {
     ])
 }
 
-/// `ids.approve(fields)` spread into the door's input.
 fn approved_correction(k: &Kit, t: &Terms) -> Json {
     let id = k
         .desk
@@ -329,8 +315,6 @@ fn a_proposes_a_correction_and_b_approves_a_new_row_with_its_reason_the_interest
         "-0.05",
         "TEST: one day was charged on the wrong basis",
     );
-    // The door's clock is held on the kit's calendar, the day the accrual ran: on the wall clock the loan opened on
-    // 2026-06-01 outgrows the accrual's 400-day bound and the read refuses (from July 2027).
     let door = k.door_at(later);
     let written = adjust(&door, &approved_correction(&k, &terms)).ok();
     assert_eq!(s(&written, "adjustmentId"), terms.adjustment_id);
@@ -363,8 +347,6 @@ fn a_proposes_a_correction_and_b_approves_a_new_row_with_its_reason_the_interest
     assert_eq!(k.debt(&loan_id).interest, accrued - amt("0.05"));
     assert_eq!(k.ledger.journal().len(), posted);
 
-    // The statement carries the correction as its own line, and its lines still add up to the closing debt. The
-    // correction is written at the door's clock, so the statement runs from the loan's first day to the day after it.
     let wall = later();
     let tomorrow = plus(wall, DAY).iso();
     let statement = k
@@ -438,7 +420,6 @@ fn refuses_taking_off_more_interest_than_is_owed_before_the_approval_is_spent() 
     assert_eq!(a.trpc(), "CONFLICT", "{a:?}");
     assert_eq!(a.cause(), "bank.correction_exceeds_interest");
     assert_eq!(k.desk.consumed(), 0);
-    // Exactly what is owed is allowed, and leaves no interest.
     let all = correction(&loan_id, &uuid(), &fmt(-owed), "TEST: all of it");
     adjust(&door, &approved_correction(&k, &all)).ok();
     assert_eq!(k.debt(&loan_id).interest, Amount::ZERO);
@@ -635,9 +616,6 @@ fn another_person_cannot_read_the_interest_rows_or_the_ledger_check() {
     }
 }
 
-// ===============================================================================================================
-// loan-reads.db.test.ts: loans.projection, payoffQuote, statement (BK-loan-06)
-
 fn loan_input(loan_id: &str, extra: &[(&str, Json)]) -> Json {
     let mut fields = vec![("loanId".to_owned(), st(loan_id))];
     fields.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), v.clone())));
@@ -650,8 +628,6 @@ fn projects_30_days_with_the_accrual_rule_quotes_a_published_fee_and_posts_nothi
     let opened = seed(&k);
     let id = opened.loan.id.clone();
     let posted = k.ledger.journal().len();
-    // The door reads at the loan's opening instant, as `priced` below does: on the wall clock the loan opened on
-    // 2026-06-01 outgrows the accrual's 400-day bound and the read refuses (from July 2027).
     let door = k.door_at(now_at);
     let input = loan_input(&id, &[("days", Json::int(30))]);
     let (first, second) = std::thread::scope(|sc| {
@@ -699,8 +675,6 @@ fn a_fee_repay_cannot_collect_a_blank_fee_or_a_blank_window_refuses_without_a_po
     let opened = seed(&k);
     let input = loan_input(&opened.loan.id, &[]);
     let posted = k.ledger.journal().len();
-    // At the loan's opening instant: on the wall clock the loan opened on 2026-06-01 outgrows the accrual's 400-day
-    // bound and the quote refuses for that, not for its fee (from July 2027).
     let a = call(
         &k.door_at(now_at),
         BORROWER,
@@ -848,8 +822,6 @@ fn refuses_another_user_and_signs_a_statement_whose_empty_month_opens_and_closes
     assert_eq!(s(&empty, "openingInterest"), s(&empty, "closingInterest"));
     assert_eq!(s(&empty, "openingPrincipal"), "0");
     assert_eq!(s(&empty, "provisional"), "false");
-    // The router dates the statement by the clock, and the pledge is dated by the test's NOW: both take NOW, so the
-    // month is in progress and holds the pledge on any date (#7080).
     k.sql(&format!(
         "UPDATE bank.loan_collateral_events SET settled_at = '{}'::timestamptz WHERE loan_id = '{id}' AND direction = 'lock'",
         now_at().iso()
@@ -1039,10 +1011,6 @@ fn writes_off_an_insured_liquidation_shortfall_so_closing_debt_is_zero_and_the_l
     assert_signed(&file);
 }
 
-// ===============================================================================================================
-// loan-apply.db.test.ts: the loan application on a real database
-
-/// The suite's `product(bank)`: a 100000 USDT reserve, 2 BTC on the borrower, a 5% product with a floor of 1.
 fn apply_product(k: &Kit) -> model::Product {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "2");
@@ -1083,7 +1051,6 @@ fn replays_a_loan_opened_under_a_zero_fee_and_refuses_only_a_new_one_once_the_fe
     let first = open_with(&k, &loan_id, &made.id, "1", None).unwrap();
     let posted = k.ledger.journal().len();
 
-    // The owner publishes a fee svc-bank can't collect yet.
     k.settings.origination_fee_bps = Some("50".to_owned());
     let replay = open_with(&k, &loan_id, &made.id, "1", None).unwrap();
     assert_eq!(replay.loan.id, loan_id);
@@ -1098,7 +1065,6 @@ fn replays_a_loan_opened_under_a_zero_fee_and_refuses_only_a_new_one_once_the_fe
         assert_eq!(code(&e), "bank.loan_fee_unwired");
     }
 
-    // The fee left blank: a retry still replays, and a new loan refuses as not set.
     k.settings.origination_fee_bps = None;
     assert_eq!(
         open_with(&k, &loan_id, &made.id, "1", None)
@@ -1144,7 +1110,6 @@ fn records_each_rate_change_with_its_reason_approval_and_approver_bound_to_the_r
  {
     let Some(k) = Kit::new() else { return };
     let made = apply_product(&k);
-    // Two changes both read 500: the row lock lets one replace it, and the other finds the rate moved.
     let first = rate(&made.id, 500, 600, "first change");
     let second = rate(&made.id, 500, 700, "second change");
     let raced = std::thread::scope(|sc| {
@@ -1172,7 +1137,6 @@ fn records_each_rate_change_with_its_reason_approval_and_approver_bound_to_the_r
         .apr_bps;
     assert_eq!(current, row_apr);
 
-    // A retry with the approval that made it reads the same change back; the same approval for other terms refuses.
     let (reason, approval_id, approved_by) = (
         rows[0][2].clone().unwrap(),
         rows[0][3].clone().unwrap(),
@@ -1195,7 +1159,6 @@ fn records_each_rate_change_with_its_reason_approval_and_approver_bound_to_the_r
     assert_eq!(code(&e), "bank.loan_rate_approval_reused");
     assert_eq!(by("appr-unused", &terms).unwrap(), None);
 
-    // Checked before the approval is spent: a stale "from", no real change, a blank reason.
     let check = |ch: &RateChange| space::with(&k.store, |c| model::check_rate_change(c, ch));
     assert_eq!(
         code(&check(&rate(&made.id, 500, 800, &reason)).unwrap_err()),
@@ -1240,11 +1203,9 @@ fn opens_a_new_loan_only_at_the_rate_the_borrower_was_shown_a_retry_of_an_opened
     )
     .unwrap();
     let posted = k.ledger.journal().len();
-    // The retry carries the rate it was shown; the loan it opened keeps 500 and replays.
     let replay = open_with(&k, &loan_id, &made.id, "1", Some(500)).unwrap();
     assert_eq!(replay.draw_ledger_tx_id, first.draw_ledger_tx_id);
     assert_eq!(replay.loan.apr_bps, 500);
-    // A new loan shown 500 while the product now charges 900 refuses, with nothing written or moved.
     let e = open_with(&k, &uuid(), &made.id, "0.5", Some(500))
         .err()
         .unwrap();
@@ -1253,10 +1214,6 @@ fn opens_a_new_loan_only_at_the_rate_the_borrower_was_shown_a_retry_of_an_opened
     assert_eq!(k.ledger.journal().len(), posted);
 }
 
-// ===============================================================================================================
-// loan-urgent.test.ts: loan engine urgent fixes (N4, N5, N18)
-
-/// The suite's `seedOpenLoan`: a 100000 USDT reserve, `collateral` BTC, the default product, 5000 USDT at NOW.
 fn seed_open_loan(k: &Kit, collateral: &str) -> service::Opened {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", collateral);
@@ -1264,7 +1221,6 @@ fn seed_open_loan(k: &Kit, collateral: &str) -> service::Opened {
     k.open(&p.id, collateral, "5000").unwrap()
 }
 
-/// A margin-call sink that records every attempt, failed ones too (the suite's `sent`), and fails while `failing`.
 #[derive(Default)]
 struct Attempts(Mutex<(Vec<i64>, bool)>);
 
@@ -1288,7 +1244,6 @@ impl MarginCalls for Attempts {
     }
 }
 
-/// The sweeper: BTC at 6500 stamped LATER, the sweep at LATER with a limit of 100, margin calls to `sink`.
 fn sweep_with(k: &Kit, sink: &Attempts, now: Instant) {
     k.prices.btc("6500");
     k.prices.stamp(now);
@@ -1355,7 +1310,6 @@ fn sets_margin_called_at_from_the_open_call_row_without_re_sending_a_delivered_n
     let Some(k) = Kit::new() else { return };
     let opened = seed_open_loan(&k, "1");
     let id = &opened.loan.id;
-    // The state after a crash: the call row is written (and delivered), the loan row is not updated.
     k.sql(&format!(
         "INSERT INTO bank.loan_margin_calls (loan_id, sequence, ltv_bps, cure_collateral_amount, called_at, grace_expires_at, notified_at)
          VALUES ('{id}', 0, 7700, 0.1, '{now}'::timestamptz, '{grace}'::timestamptz, '{now}'::timestamptz)",
@@ -1377,7 +1331,6 @@ fn sets_margin_called_at_from_the_open_call_row_without_re_sending_a_delivered_n
     );
 }
 
-/// A ticker that answers one body to every request.
 struct Ticker(String);
 
 impl Fetch for Ticker {
@@ -1419,7 +1372,6 @@ fn releases(k: &Kit) -> usize {
     k.ledger.posts("loanCollateralRelease").len()
 }
 
-/// The release post dropped once before the ledger commits: the call fails naming the dropped connection.
 fn drop_first_release(k: &Kit, loan_id: &str, event_id: &str) {
     k.ledger.drop_next(
         "bank.loan.collateral.release:",
@@ -1434,13 +1386,11 @@ fn drop_first_release(k: &Kit, loan_id: &str, event_id: &str) {
 #[test]
 fn refuses_the_re_drive_after_the_price_fell_and_posts_nothing() {
     let Some(k) = Kit::new() else { return };
-    // 3 BTC at 10000, debt 5000, cap 50%: releasing 2 BTC leaves exactly the cap.
     let opened = seed_open_loan(&k, "3");
     let event_id = uuid();
     drop_first_release(&k, &opened.loan.id, &event_id);
     assert_eq!(releases(&k), 0);
 
-    // The price falls. Releasing 2 BTC now would leave 1 BTC at 6000 against 5000 of debt.
     k.prices.btc("6000");
     k.prices.stamp(urgent_later());
     let e = k
@@ -1465,13 +1415,9 @@ fn still_re_drives_the_same_release_when_the_cap_still_holds() {
     assert_eq!(releases(&k), 1);
 }
 
-// ===============================================================================================================
-// ops/loan-products.db.test.ts: ops.createLoanProduct (BK-loan-02)
-
 const CREATE_PRODUCT: &str = "bank.ops.createLoanProduct";
 const OWNER: &str = BORROWER;
 
-/// `terms(over)`: TEST terms only, not an owner value.
 fn product_terms(over: &[(&str, Json)]) -> Json {
     let mut t = obj(&[
         ("productId", Json::str(uuid())),
@@ -1496,7 +1442,6 @@ fn product_terms(over: &[(&str, Json)]) -> Json {
     t
 }
 
-/// `createLoanProductFields(input)`.
 fn product_fields(t: &Json) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for k in [
@@ -1525,7 +1470,6 @@ fn product_fields(t: &Json) -> Vec<(String, String)> {
     out
 }
 
-/// `{ ...input, ...approvals.issue(bound) }`.
 fn issued(k: &Kit, input: &Json, bound: &Json) -> Json {
     with_approval(input, &k.desk.issue(CREATE_PRODUCT, &product_fields(bound)))
 }
@@ -1680,7 +1624,6 @@ fn a_read_only_operator_and_a_customer_cannot_create_a_product() {
 fn ops_reconcile_loan_reserve_answers_a_reserve_that_holds_more_than_was_recorded_as_funded_drift_is_signed_never_a_500()
  {
     let Some(k) = Kit::new() else { return };
-    // Value reaches the reserve without the bank's funding row (as a ledger-only post does): funded 0, reserve 5.
     k.fund(OWNER, "USDC", "5");
     k.ledger
         .post(
@@ -1714,9 +1657,6 @@ fn ops_reconcile_loan_reserve_answers_a_reserve_that_holds_more_than_was_recorde
     assert_eq!(s(&read, "outstandingPrincipal"), "0");
     assert_eq!(s(&read, "drift"), "-5");
 }
-
-// ===============================================================================================================
-// ops/bank-ops.db.test.ts: the loan test
 
 #[test]
 fn bands_the_loan_book_at_the_opening_thresholds_and_refuses_a_customer() {
@@ -1766,7 +1706,6 @@ fn bands_the_loan_book_at_the_opening_thresholds_and_refuses_a_customer() {
         "UPDATE bank.loan_products SET margin_call_ltv_bps = 8000, liquidation_ltv_bps = 9000 WHERE id = '{}'",
         product.id
     ));
-    // `fixedPriceSource({ BTC: { price: '1' } })` stamps its marks with the wall clock.
     k.prices.stamp(system_now());
 
     let door = k.door();

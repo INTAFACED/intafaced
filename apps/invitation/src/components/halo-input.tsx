@@ -1,19 +1,12 @@
 'use client';
 
-/**
- * Single-line and multiline text controls with the same frosted + gradient-rim polish as
- * {@link HaloSegmented} / {@link HaloSwitch} — for generic forms (not search- or
- * composer-specific shaders, staggered placeholders, or trailing send/clear chrome).
- */
 import { forwardRef, useId, type ComponentProps, type ReactNode } from 'react';
 import { Input as InputPrimitive } from '@base-ui/react/input';
 import { motion, useReducedMotion } from 'motion/react';
 
 import { cn } from '../lib/utils';
 
-/** Inset 1px inside `rounded-xl` shell → inner radius 12px − 1px = 11px (concentric with `SelectGradientUnderlay`). */
 const RIM_RADIUS = 'rounded-[11px]';
-/** Inner padding box inside the 1px border: 11px − 1px = 10px. */
 const CONTENT_RADIUS = 'rounded-[10px]';
 
 interface ShellProps {
@@ -21,7 +14,6 @@ interface ShellProps {
   className?: string;
   translucent?: boolean;
   invalid?: boolean;
-  /** Extra classes on the frosted inner (border + focus ring target). */
   innerClassName?: string;
 }
 
@@ -30,12 +22,6 @@ function AnimatedControlShell({ children, className, innerClassName, translucent
 
   return (
     <div className={cn('group/halo relative isolate w-full max-w-full rounded-xl p-px', className)} data-slot="halo-input-shell">
-      {/*
-        Clip to the same 11px round as the shell (not `rounded-xl`) so the rim and gradient share one curve —
-        matches `SelectGradientUnderlay` / `HaloSwitch` underglow.
-      */}
-      {/* Local change: the Halo glow appears only while the visitor is typing in this field (focus), never at rest or on hover,
-          so an untouched field never reads as a lime stain and the field in use is the one lit thing on the step. */}
       <div
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[11px] opacity-0 transition-opacity duration-300 ease-out group-focus-within/halo:opacity-100"
         data-slot="halo-glow"
@@ -102,27 +88,21 @@ function AnimatedControlShell({ children, className, innerClassName, translucent
         </motion.div>
       </div>
 
-      {/*
-        Shell stack (aligned with `HaloSelectTrigger`): border + lift on the surface; inset rim on `::before`
-        so backdrop-filter does not composite the top highlight against the outer glow at corners.
-      */}
       <div
         className={cn(
           'relative z-1 border border-[color-mix(in_oklch,var(--border)_72%,oklch(0.88_0.06_300))] outline-none',
           'shadow-[0_1px_2px_rgba(0,0,0,0.03),0_6px_18px_rgba(0,0,0,0.04)]',
           'dark:border-border dark:shadow-[0_1px_2px_rgba(0,0,0,0.28),0_6px_22px_rgba(0,0,0,0.32)]',
-          /* Inset rim only — concentric with 11px border − 1px (see `CONTENT_RADIUS`). */
           "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:rounded-[10px] before:shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] before:content-['']",
           'dark:before:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
           'transition-[border-color,box-shadow] duration-200 ease-out',
-          /* One focus ring for the whole page: the 2px outline on the shell (outreach.css). No second, inner ring here. */
           invalid && 'border-destructive/90 dark:border-destructive/70',
           RIM_RADIUS,
           innerClassName,
         )}
         style={{
           background: translucent
-            ? /* Local change: the same literal gradient as the picker and the answer cards (outreach.css), so every control is one surface. */
+            ?
               'linear-gradient(to bottom, rgb(23 27 29 / 82%) 0%, rgb(23 27 29 / 70%) 100%)'
             : 'linear-gradient(to bottom, var(--card) 0%, color-mix(in oklch, var(--card) 94%, var(--muted)) 100%)',
         }}
@@ -143,19 +123,14 @@ const inputInnerClassName = cn(
 );
 
 export type HaloInputProps = Omit<ComponentProps<typeof InputPrimitive>, 'size'> & {
-  /** Frosted fill + gradient rim (matches segmented / switch). */
   translucent?: boolean;
   invalid?: boolean;
   leadingSlot?: ReactNode;
   trailingSlot?: ReactNode;
   shellClassName?: string;
-  /** Classes on the inner flex row (not the outer rim). */
   innerRowClassName?: string;
 };
 
-/**
- * Single-line text input with cult-pro chrome. Use with {@link HaloField} + label `htmlFor`.
- */
 export const HaloInput = forwardRef<HTMLInputElement, HaloInputProps>(function HaloInput(
   {
     className,
@@ -194,9 +169,6 @@ export type HaloTextareaProps = Omit<ComponentProps<'textarea'>, 'size'> & {
   innerClassName?: string;
 };
 
-/**
- * Multiline control with the same shell as {@link HaloInput} (no Paper shader / stagger).
- */
 export const HaloTextarea = forwardRef<HTMLTextAreaElement, HaloTextareaProps>(function HaloTextarea(
   {
     className,

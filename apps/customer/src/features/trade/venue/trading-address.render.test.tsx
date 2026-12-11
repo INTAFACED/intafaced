@@ -4,13 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../venue-api';
 import type { RunAction } from './VenueKit';
 
-// Read-only venue screens take the trading wallet from `useTradingAddress()` (connected wallet, else the signed-in
-// person's made INTAFACED wallet), so a made wallet is read without asking to connect a browser wallet first. The journal
-// and the daily loss limit are parts of the desk, which connects the made wallet itself (own-wallet.render.test.tsx).
 const MADE = '0x00000000000000000000000000000000000000aa';
 const walletState = vi.hoisted(() => ({
   connected: null as string | null,
-  /** The connected wallet is on another network than the venue signs on (the WalletBar offers Switch network). */
   wrongNetwork: false,
   made: null as string | null,
   polledKeys: [] as string[],
@@ -95,7 +91,6 @@ vi.mock('../../../data/hooks', async (original) => ({
 }));
 
 const { AllVenuesPositions } = await import('../positions/AllVenuesPositions');
-// The venue status the desk hands its Positions panel (the same venue as the mocked venue door's).
 const STATUS: VenueUp = {
   enabled: true,
   available: true,
@@ -108,8 +103,6 @@ const run: RunAction = () => new Promise(() => undefined);
 const positionsPanel = () => <AllVenuesPositions status={STATUS} run={run} />;
 
 describe('read-only venue rooms: one trading wallet hook (connected, else made INTAFACED wallet)', () => {
-  // A made wallet connected on another network than the venue signs on: reading signs nothing, so the desk's Positions
-  // panel still draws the positions table (a panic flatten starts there), and only its actions wait for Switch network.
   it('the Positions panel (All venues) reads positions for a made wallet connected on another network', () => {
     walletState.connected = MADE;
     walletState.wrongNetwork = true;
