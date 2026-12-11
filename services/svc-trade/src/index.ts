@@ -119,6 +119,8 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
+import type { TradeJournalDeps } from './venue/trade-journal.js';
+import { createCoachJournalClient, JournalCoach } from './venue/journal-coach.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
@@ -715,6 +717,18 @@ const marginUseWatch = new MarginUseWatch({
 });
 const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
+const journalDeps: TradeJournalDeps | null = userVenue
+  ? {
+      venue: () => userVenue.venue(),
+      account: (owner, subAccount) => userVenue.readableAccount(owner, subAccount),
+      ownWallets: (userId, venueId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+      store: new SqlTradeJournalStore(sql),
+      now: () => new Date(),
+      warned: (key) => dailyLossStore.warned(key),
+      cooledDown: (key) => coolDownStore.warned(key),
+      doorActions: userVenueStore,
+    }
+  : null;
 const venueRiskAlerts = userVenue
   ? new VenueRiskAlerts({ door: userVenue, store: new SqlRiskAlertStore(sql), notices: busRiskAlertNotices(bus), now: () => new Date() })
   : null;
@@ -1147,18 +1161,7 @@ export const appRouter = createTradeRouter(
     now: () => new Date(),
   },
   venueRiskAlerts,
-  userVenue
-    ? {
-        venue: () => userVenue.venue(),
-        account: (owner: string, subAccount: string | null) => userVenue.readableAccount(owner, subAccount),
-        ownWallets: (userId: string, venueId: string) => userVenueStore.ownerSignedAccounts(userId, venueId),
-        store: new SqlTradeJournalStore(sql),
-        now: () => new Date(),
-        warned: (key) => dailyLossStore.warned(key),
-        cooledDown: (key) => coolDownStore.warned(key),
-        doorActions: userVenueStore,
-      }
-    : null,
+  journalDeps,
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
@@ -1170,6 +1173,16 @@ export const appRouter = createTradeRouter(
     optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
   },
   venueCoolDowns,
+  journalDeps && venueCoolDowns && venueDailyLoss
+    ? new JournalCoach({
+        journal: journalDeps,
+        coolDown: (principal, owner) => venueCoolDowns.get(principal, owner),
+        dailyLoss: (principal, owner) => venueDailyLoss.get(principal, owner),
+        agents: env.AGENTS_URL.trim()
+          ? createCoachJournalClient({ baseUrl: env.AGENTS_URL.trim(), internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: outS2s })
+          : null,
+      })
+    : null,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

@@ -1,6 +1,7 @@
 pub mod coach_run;
 pub mod drafts;
 pub mod grounding;
+pub mod journal_coach;
 pub mod portfolio;
 pub mod slice;
 pub mod text;

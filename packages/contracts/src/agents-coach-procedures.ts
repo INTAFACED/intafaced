@@ -48,6 +48,72 @@ export const AGENTS_COACH_SESSION = defineProcedure({
   ],
 });
 
+export const COACH_JOURNAL_MAX_TRADES = 100;
+
+export const coachJournalPatternSchema = z.object({
+  windowMinutes: z.number().int().min(1).max(1440),
+  trades: z
+    .array(
+      z.object({
+        tradeId: z.string().min(1).max(128),
+        symbol: z.string().min(1).max(64),
+        openedAt: z.string().max(40),
+        lossClosedAt: z.string().max(40),
+        rMultiple: z.string().max(40).nullable(),
+      }),
+    )
+    .max(COACH_JOURNAL_MAX_TRADES),
+  totalR: z.string().max(40).nullable(),
+  coolDownMinutes: z.number().int().min(1).max(1440).nullable(),
+});
+export type CoachJournalPattern = z.infer<typeof coachJournalPatternSchema>;
+
+export const AGENTS_COACH_JOURNAL_FOR_SERVICE = defineProcedure({
+  ...base,
+  name: 'agents.coach.journalForService',
+  kind: 'mutation',
+  path: 'coach.journalForService',
+  access: { caller: 'service', callers: ['svc-trade'] },
+  refusals: {},
+  input: z.object({
+    userId: z.string().min(1).max(64),
+    requestId: z.string().regex(/^[A-Za-z0-9:_-]{8,200}$/),
+    question: z.string().trim().min(1).max(2000),
+    pattern: coachJournalPatternSchema,
+  }),
+  output: z.discriminatedUnion('status', [
+    z.object({
+      status: z.literal('answered'),
+      answer: z.string(),
+      engine: z.enum(['sandbox', 'live', 'unknown']),
+      sessionId: z.string().guid(),
+      runKey: z.string(),
+      assetId: assetIdSchema,
+      charge: z.discriminatedUnion('state', [
+        z.object({ state: z.literal('settled'), billedAmount: z.string() }),
+        z.object({ state: z.literal('unpaid'), code: z.string() }),
+      ]),
+      replayed: z.boolean(),
+    }),
+    z.object({
+      status: z.literal('refused'),
+      code: z.enum(COACH_REFUSAL_CODES),
+    }),
+  ]),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        userId: 'user-1',
+        requestId: 'journal-coach:0001',
+        question: 'Why do I keep losing after a loss?',
+        pattern: { windowMinutes: 20, trades: [], totalR: null, coolDownMinutes: null },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 export const AGENTS_COACH_RUN_SESSION = defineProcedure({
   ...base,
   name: 'agents.coach.runSession',

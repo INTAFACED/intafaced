@@ -171,6 +171,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-26.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-19.pw.mjs",
         "project-state:tooling/beta/ready.mjs"
       ]
     },
@@ -297,6 +298,7 @@
         "project-state:tooling/beta/tester.mjs"
       ]
     },
+    { "kind": "role", "role": "button", "name": "Ask", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -1263,6 +1265,7 @@
         "project-state:tooling/beta/ready.mjs"
       ]
     },
+    { "kind": "role", "role": "heading", "name": "/Coach answer/", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "/^PURR-USDC spot/", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "heading", "name": "/^Trading\\b/", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Can’t read the venue", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
@@ -1323,7 +1326,11 @@
     {
       "kind": "role",
       "role": "link",
-      "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs", "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-charts-desk-20.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-19.pw.mjs"
+      ]
     },
     { "kind": "role", "role": "link", "name": "Details", "from": ["apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"] },
     {
@@ -1576,6 +1583,7 @@
     },
     { "kind": "role", "role": "tab", "name": "${tab}", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Calculator", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
+    { "kind": "role", "role": "tab", "name": "Coach", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Equity", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "History", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Last trades", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
@@ -1887,6 +1895,7 @@
         "project-state:tooling/beta/ready.mjs"
       ]
     },
+    { "kind": "role", "role": "textbox", "name": "Your question", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     {
       "kind": "testid",
       "name": "account-mode",
@@ -2005,6 +2014,14 @@
     { "kind": "testid", "name": "if-desk", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "if-futures", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     { "kind": "testid", "name": "journal-as-of", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-answer", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-billed", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-checklist", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-cool-down", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-pattern", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-refused", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "journal-coach-text", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "journal-equity", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "journal-excursion", "from": ["apps/customer/tests/real-app/J-portfolio-18.pw.mjs"] },
     { "kind": "testid", "name": "journal-fill", "from": ["apps/customer/tests/real-app/J-portfolio-18.pw.mjs"] },
@@ -2021,7 +2038,11 @@
     {
       "kind": "testid",
       "name": "journal-trade",
-      "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs", "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-charts-desk-20.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",
+        "apps/customer/tests/real-app/J-portfolio-19.pw.mjs"
+      ]
     },
     { "kind": "testid", "name": "journal-trades", "from": ["apps/customer/tests/real-app/J-portfolio-18.pw.mjs"] },
     { "kind": "testid", "name": "liquidation-alerts", "from": ["apps/customer/tests/real-app/J-derivatives-07.pw.mjs"] },

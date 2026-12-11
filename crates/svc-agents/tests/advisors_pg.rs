@@ -21,6 +21,9 @@ use svc_agents::advisors::coach_run::{
     coach_guardrail, run_coach_answer,
 };
 use svc_agents::advisors::grounding::{Grounding, Lesson};
+use svc_agents::advisors::journal_coach::{
+    AfterLossPattern, AfterLossTrade, JournalAsk, run_journal_coach,
+};
 use svc_agents::boot::{BootAgent, register_agents};
 use svc_agents::db::{Store, StoreError};
 use svc_agents::door::system_now;
@@ -387,4 +390,95 @@ fn during_a_posting_freeze_the_charge_keeps_its_row_and_settles_once_after() {
     w.ask();
     assert_eq!(w.ledger.house(), charged);
     assert!(w.windows()[0].2.is_some());
+}
+
+fn after_loss(trades: &[&str]) -> AfterLossPattern {
+    AfterLossPattern {
+        window_minutes: 20,
+        trades: trades
+            .iter()
+            .map(|id| AfterLossTrade {
+                trade_id: (*id).to_owned(),
+                symbol: "XJRN-PERP".to_owned(),
+                opened_at: "2026-12-11T10:00:00.000Z".to_owned(),
+                loss_closed_at: "2026-12-11T09:55:00.000Z".to_owned(),
+                r_multiple: Some("-1.9".to_owned()),
+            })
+            .collect(),
+        total_r: Some("-1.9".to_owned()),
+        cool_down_minutes: None,
+    }
+}
+
+fn ask_journal(w: &World, question: &str, pattern: &AfterLossPattern) -> CoachResult {
+    let x = Rt {
+        rt: &w.rt,
+        pool: w.pool(),
+        gateway: &w.gateway,
+        m: &w.m,
+        now: system_now(),
+    };
+    run_journal_coach(
+        &x,
+        &PgRunStore(w.pool()),
+        &JournalAsk {
+            user_id: USER,
+            request_id: "journal-coach:db:0001",
+            question,
+            pattern,
+        },
+        system_now(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_journal_coach_answers_from_the_trades_it_read_charges_once_and_refuses_a_trade_call() {
+    let Some(w) = World::new() else { return };
+    let trades = after_loss(&["fill-a", "fill-b"]);
+    assert_eq!(
+        ask_journal(&w, "Should I buy BTC now?", &trades),
+        CoachResult::Refused("agents.advice_forbidden")
+    );
+    assert!(w.row().is_empty());
+
+    let first = ask_journal(&w, "Why do I keep losing after a loss?", &trades);
+    let paid = billed(&first);
+    let CoachResult::Answered {
+        citations,
+        next_lesson,
+        engine,
+        ..
+    } = &first
+    else {
+        panic!("answered");
+    };
+    assert_eq!(
+        citations
+            .iter()
+            .map(|c| c.slug.as_str())
+            .collect::<Vec<_>>(),
+        ["fill-a", "fill-b"]
+    );
+    assert_eq!(next_lesson, &None);
+    assert_eq!(engine, "sandbox");
+    assert_eq!(w.ledger.house(), paid);
+
+    let again = ask_journal(&w, "Why do I keep losing after a loss?", &trades);
+    assert!(matches!(
+        again,
+        CoachResult::Answered { replayed: true, .. }
+    ));
+    assert_eq!(w.ledger.house(), paid);
+    assert_eq!(w.windows().len(), 1);
+
+    assert_eq!(
+        ask_journal(
+            &w,
+            "Why do I keep losing after a loss?",
+            &after_loss(&["fill-a"])
+        ),
+        CoachResult::Refused("agents.request_id_replay")
+    );
+    assert_eq!(w.ledger.house(), paid);
 }

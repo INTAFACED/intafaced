@@ -10,6 +10,7 @@ use super::drafts::{
     marketplace_install, refuse_kyc_review,
 };
 use super::grounding::{SessionAsk, policy, rule, session_output};
+use super::journal_coach::{AfterLossPattern, JournalAsk, journal_json, run_journal_coach};
 use super::portfolio::{Plan, Target, plan_rebalance, read_own_holdings, result_json};
 use crate::db::Store;
 use crate::door::Ctx;
@@ -64,6 +65,7 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
             ))
         }
         "coach.runSession" => coach_run(ctx, d, user).map_err(to_trpc)?,
+        "coach.journalForService" => journal_coach(ctx, d).map_err(to_trpc)?,
         "launch.assess" => launch_assess(&LaunchAsk {
             deployer: text(input, "deployer"),
             as_badge: flag(input, "asBadge"),
@@ -133,6 +135,31 @@ fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> 
         ctx.now,
     )?;
     Ok(result.to_json())
+}
+
+fn journal_coach(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, RunError> {
+    let pool = d.store.pool()?;
+    let x = Rt {
+        rt: d.rt,
+        pool,
+        gateway: &d.gateway.gateway,
+        m: d.m,
+        now: ctx.now,
+    };
+    let input = &ctx.input;
+    let pattern = AfterLossPattern::from_input(input.get("pattern"));
+    let result = run_journal_coach(
+        &x,
+        &PgRunStore(pool),
+        &JournalAsk {
+            user_id: text(input, "userId").unwrap_or_default(),
+            request_id: text(input, "requestId").unwrap_or_default(),
+            question: text(input, "question").unwrap_or_default(),
+            pattern: &pattern,
+        },
+        ctx.now,
+    )?;
+    Ok(journal_json(&result))
 }
 
 fn portfolio_plan(input: &Value, a: &Advisors, user: &str) -> Result<Json, RunError> {

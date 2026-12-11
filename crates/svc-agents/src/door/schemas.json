@@ -3437,7 +3437,68 @@
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 2048 }
       ]
-    }
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 943],
+        ["requestId", 944],
+        ["question", 945],
+        ["pattern", 946]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9:_-]{8,200}$/" }] },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 2000 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["windowMinutes", 947],
+        ["trades", 948],
+        ["totalR", 956],
+        ["coolDownMinutes", 958]
+      ]
+    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1440, "incl": true }] },
+    { "t": "array", "el": 949, "checks": [{ "k": "max_length", "n": 100 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["tradeId", 950],
+        ["symbol", 951],
+        ["openedAt", 952],
+        ["lossClosedAt", 953],
+        ["rMultiple", 954]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
+    { "t": "nullable", "in": 955 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
+    { "t": "nullable", "in": 957 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
+    { "t": "nullable", "in": 959 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1440, "incl": true }] }
   ],
   "inputs": {
     "agent.get": 0,
@@ -3611,6 +3672,7 @@
     "usage.summary": 929,
     "webhook.deliveries": 931,
     "webhook.list": 937,
-    "webhook.register": 939
+    "webhook.register": 939,
+    "coach.journalForService": 942
   }
 }

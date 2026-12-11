@@ -485,19 +485,65 @@ pub fn run_coach_answer(
             _ => {}
         }
     }
-    let fee = x.m.fee_asset_id.as_str();
     let digest = digest_of_text(&format!(
         "{}\n{question}",
         ask.lesson_slug.unwrap_or_default()
     ));
+    let citations = cite_lessons(question, &grounding.items);
+    let next_lesson = next_lesson_of(&grounding.items, ask.lesson_slug, &citations);
+    run_cited(
+        x,
+        store,
+        Cited {
+            user_id: ask.user_id,
+            request_id: ask.request_id,
+            question,
+            digest,
+            system: coach_system_prompt(&citations),
+            citations,
+            next_lesson,
+            not_covered_when_empty: true,
+        },
+        lease_now,
+    )
+}
 
-    if let Some(stored) = store.find(ask.user_id, ask.request_id)? {
+pub struct Cited<'a> {
+    pub user_id: &'a str,
+    pub request_id: &'a str,
+    pub question: &'a str,
+    pub digest: String,
+    pub system: String,
+    pub citations: Vec<Lesson>,
+    pub next_lesson: Option<Lesson>,
+    pub not_covered_when_empty: bool,
+}
+
+pub fn run_cited(
+    x: &Rt<'_>,
+    store: &dyn RunStore,
+    c: Cited<'_>,
+    lease_now: Instant,
+) -> Result<CoachResult, RunError> {
+    let Cited {
+        user_id,
+        request_id,
+        question,
+        digest,
+        system,
+        citations,
+        next_lesson,
+        not_covered_when_empty,
+    } = c;
+    let fee = x.m.fee_asset_id.as_str();
+
+    if let Some(stored) = store.find(user_id, request_id)? {
         if stored.question_digest != digest {
             return Ok(CoachResult::Refused("agents.request_id_replay"));
         }
         if stored.status == "answered" {
             let charge = match &stored.billed_amount {
-                None => settle_run(x, store, ask.user_id, ask.request_id, &stored.session_id)?,
+                None => settle_run(x, store, user_id, request_id, &stored.session_id)?,
                 Some(b) => Charge::Settled(b.clone()),
             };
             return Ok(answered_from(&stored, fee, charge, true));
@@ -505,32 +551,28 @@ pub fn run_coach_answer(
         if stored.status == "running" && lease_now.0 - stored.created_at.0 < COACH_RUN_LEASE_MS {
             return Ok(CoachResult::Refused("agents.run_in_progress"));
         }
-        settle_run(x, store, ask.user_id, ask.request_id, &stored.session_id)?;
-        if stored.status == "lost"
-            || meter::has_request(x.pool, &stored.session_id, ask.request_id)?
-        {
-            store.lost(ask.user_id, ask.request_id)?;
+        settle_run(x, store, user_id, request_id, &stored.session_id)?;
+        if stored.status == "lost" || meter::has_request(x.pool, &stored.session_id, request_id)? {
+            store.lost(user_id, request_id)?;
             return Ok(CoachResult::Refused("agents.request_id_replay"));
         }
-        store.drop_running(ask.user_id, ask.request_id)?;
+        store.drop_running(user_id, request_id)?;
     }
 
     let Some(engine) = engine_for(x) else {
         return Ok(CoachResult::Refused("agents.coach_engine_unavailable"));
     };
-    let citations = cite_lessons(question, &grounding.items);
-    if citations.is_empty() {
+    if not_covered_when_empty && citations.is_empty() {
         return Ok(CoachResult::NotCovered);
     }
 
-    let session = runtime::open_session(x, ask.user_id, COACH_AGENT_ID)?;
-    let run_key = coach_run_key(&session.id, ask.request_id);
-    if !store.claim(ask.user_id, ask.request_id, &session.id, &run_key, &digest)? {
+    let session = runtime::open_session(x, user_id, COACH_AGENT_ID)?;
+    let run_key = coach_run_key(&session.id, request_id);
+    if !store.claim(user_id, request_id, &session.id, &run_key, &digest)? {
         runtime::close_session(x, &session.id)?;
         return Ok(CoachResult::Refused("agents.request_id_replay"));
     }
 
-    let system = coach_system_prompt(&citations);
     let messages = [ChatMessage {
         role: Role::User,
         content: question.to_owned(),
@@ -539,7 +581,7 @@ pub fn run_coach_answer(
         x,
         &ThinkInput {
             session_id: &session.id,
-            request_id: ask.request_id,
+            request_id,
             task: COACH_TASK,
             system: Some(&system),
             messages: &messages,
@@ -551,13 +593,13 @@ pub fn run_coach_answer(
         Ok(t) => t.text,
         Err(e) => {
             let code = refusal_of(&e);
-            let metered = meter::has_request(x.pool, &session.id, ask.request_id).unwrap_or(true);
+            let metered = meter::has_request(x.pool, &session.id, request_id).unwrap_or(true);
             if metered {
-                store.lost(ask.user_id, ask.request_id)?;
+                store.lost(user_id, request_id)?;
             } else {
-                store.drop_running(ask.user_id, ask.request_id)?;
+                store.drop_running(user_id, request_id)?;
             }
-            let _ = settle_run(x, store, ask.user_id, ask.request_id, &session.id);
+            let _ = settle_run(x, store, user_id, request_id, &session.id);
             return match code {
                 Some(c) => Ok(CoachResult::Refused(c)),
                 None => Err(e),
@@ -565,10 +607,9 @@ pub fn run_coach_answer(
         }
     };
 
-    let next_lesson = next_lesson_of(&grounding.items, ask.lesson_slug, &citations);
     let kept = store.answer(
-        ask.user_id,
-        ask.request_id,
+        user_id,
+        request_id,
         &Answered {
             answer: &text,
             citations: &citations,
@@ -576,7 +617,7 @@ pub fn run_coach_answer(
             engine: &engine,
         },
     )?;
-    let charge = settle_run(x, store, ask.user_id, ask.request_id, &session.id)?;
+    let charge = settle_run(x, store, user_id, request_id, &session.id)?;
     if !kept {
         return Ok(CoachResult::Refused("agents.request_id_replay"));
     }

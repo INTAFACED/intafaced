@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
+import { COACH_REFUSAL_CODES } from './agents-call-schemas.js';
+import { assetIdSchema } from './asset-id.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
@@ -142,6 +144,107 @@ export const TRADE_JOURNAL_CLOSED_TRADES = defineProcedure({
     { verdict: 'accept', input: { owner: OWNER, since: '2026-11-01T00:00:00.000Z', limit: 50 } },
     { verdict: 'refuse', input: { owner: OWNER, since: 'yesterday', limit: 50 } },
     { verdict: 'refuse', input: { owner: OWNER, since: '2026-11-01T00:00:00.000Z', limit: 0 } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+export const JOURNAL_COACH_WINDOW_MINUTES = 20;
+
+export const journalCoachPatternSchema = z.object({
+  windowMinutes: z.number().int().min(1),
+  trades: z.array(
+    z.object({
+      tradeId: z.string().min(1),
+      symbol: z.string().min(1),
+      openedAt: z.string(),
+      lossTradeId: z.string().min(1),
+      lossClosedAt: z.string(),
+      rMultiple: decimal.nullable(),
+      netPnl: decimal.nullable(),
+    }),
+  ),
+  totalR: decimal.nullable(),
+  rCounted: z.number().int().min(0),
+  feeAsset: z.string().nullable(),
+  coolDown: z.object({ minutes: z.number().int().min(1), mode: z.enum(['advisory', 'blocking']) }).nullable(),
+});
+export type JournalCoachPattern = z.infer<typeof journalCoachPatternSchema>;
+
+/** In place of a trade call (J-portfolio-19 #8): the person's own stop, size and daily loss figures, as read now. */
+export const journalCoachChecklistSchema = z.object({
+  lastTrade: z
+    .object({
+      tradeId: z.string().min(1),
+      symbol: z.string().min(1),
+      side: z.enum(['long', 'short']),
+      size: decimal,
+      plannedStop: decimal.nullable(),
+      oneR: decimal.nullable(),
+      closedAt: z.string(),
+    })
+    .nullable(),
+  feeAsset: z.string().nullable(),
+  dailyLoss: z
+    .object({
+      mode: z.enum(['advisory', 'blocking']),
+      limit: decimal,
+      asset: z.string().nullable(),
+      loss: decimal.nullable(),
+      reached: z.boolean(),
+    })
+    .nullable(),
+  coolDown: z.object({ minutes: z.number().int().min(1), mode: z.enum(['advisory', 'blocking']) }).nullable(),
+});
+export type JournalCoachChecklist = z.infer<typeof journalCoachChecklistSchema>;
+
+export const TRADE_JOURNAL_COACH = defineProcedure({
+  ...base,
+  name: 'trade.journal.coach',
+  kind: 'mutation',
+  path: 'journal.coach',
+  access: { caller: 'scope', scope: 'trade:read', person: true, check: 'journalCoachClear' },
+  refusals: refuse({
+    'trade.journal_unavailable': 'SERVICE_UNAVAILABLE',
+    'trade.journal_request_invalid': 'BAD_REQUEST',
+    'trade.journal_coach_unavailable': 'SERVICE_UNAVAILABLE',
+    'trade.venue_sub_account_not_own': 'FORBIDDEN',
+    'trade.journal_wallet_not_own': 'FORBIDDEN',
+    'agents.execute_scope_unset': 'FORBIDDEN',
+  }),
+  input: z.object({
+    owner: z.string().max(64),
+    subAccount: z.string().max(128).nullable().optional(),
+    since: z.string().datetime(),
+    question: z.string().trim().min(1).max(2000),
+    requestId: z.string().regex(/^[A-Za-z0-9:_-]{8,160}$/),
+  }),
+  output: z.discriminatedUnion('status', [
+    z.object({
+      status: z.literal('answered'),
+      pattern: journalCoachPatternSchema,
+      answer: z.string(),
+      engine: z.enum(['sandbox', 'live', 'unknown']),
+      sessionId: z.string(),
+      assetId: assetIdSchema,
+      charge: z.discriminatedUnion('state', [
+        z.object({ state: z.literal('settled'), billedAmount: z.string() }),
+        z.object({ state: z.literal('unpaid'), code: z.string() }),
+      ]),
+      replayed: z.boolean(),
+    }),
+    z.object({ status: z.literal('refused'), code: z.enum(COACH_REFUSAL_CODES), checklist: journalCoachChecklistSchema.nullable() }),
+  ]),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        owner: OWNER,
+        since: '2026-11-01T00:00:00.000Z',
+        question: 'Why do I keep losing after a loss?',
+        requestId: 'journal-coach:0001',
+      },
+    },
+    { verdict: 'refuse', input: { owner: OWNER, since: '2026-11-01T00:00:00.000Z', question: ' ', requestId: 'journal-coach:0001' } },
     { verdict: 'refuse', input: {} },
   ],
 });

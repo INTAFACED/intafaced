@@ -429,3 +429,157 @@ test(`${J} #6 opens the point of a trade opened inside the cool-down of J-deriva
   await expect(row.locator('td').nth(4)).toHaveText('Left out: opened inside your cool-down');
   await stepPicture();
 });
+
+// #7 and #8: the Coach in Journal. On the stack the Coach route is the profile's TEST route on the mock engine at a
+// published price of 0 (tooling/profiles/test-owner-values/agents.json), so its answer is marked TEST and bills 0, through
+// the usual meter (usage.summary, the person's sealed usage windows), as in J-agents-01. The pattern it read is worked
+// here from the venue's own fills: each trade opened within 20 minutes of the latest losing close before it, with its R
+// (net ÷ 1R, to 4 places, half away from zero) and their sum.
+const COACH_WINDOW_MINUTES = 20;
+
+/** net ÷ 1R in ten-thousandths, rounded half away from zero, as the journal works R. */
+const rTenThousandths = (net, oneR) => {
+  const q = (net * 20_000n) / oneR;
+  return (q + (q < 0n ? -1n : 1n)) / 2n;
+};
+const rText = (r4) => {
+  const neg = r4 < 0n;
+  const abs = neg ? -r4 : r4;
+  const frac = String(abs % 10_000n)
+    .padStart(4, '0')
+    .replace(/0+$/, '');
+  return `${neg ? '-' : ''}${abs / 10_000n}${frac ? `.${frac}` : ''}`;
+};
+
+function afterLoss(t) {
+  const list = TRADES.map((name) => ({ name, ...t[name] }));
+  return list.flatMap((x) => {
+    const opened = Date.parse(x.open.filledAt);
+    const loss = list
+      .filter((l) => l.name !== x.name && l.net < 0n)
+      .map((l) => ({ ...l, at: Date.parse(l.close.filledAt) }))
+      .filter((l) => l.at <= opened && opened - l.at <= COACH_WINDOW_MINUTES * 60_000)
+      .sort((a, b) => b.at - a.at)[0];
+    return loss ? [{ ...x, loss, r4: rTenThousandths(x.net, x.oneR) }] : [];
+  });
+}
+
+const meter = async (account) => {
+  const res = await (await api(account)).get(`/api/agents/trpc/usage.summary?input=${encodeURIComponent(JSON.stringify({ limit: 500 }))}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
+};
+
+async function askCoach(page, question) {
+  const { account, walletKey } = state();
+  await openVenuePage(page, account, '/trade/journal', walletKey);
+  await page.getByRole('tab', { name: 'Coach', exact: true }).click();
+  const coach = page.getByTestId('journal-coach');
+  await expect(coach).toBeVisible({ timeout: 30_000 });
+  await coach.getByRole('textbox', { name: 'Your question', exact: true }).fill(question);
+  const reply = page.waitForResponse((res) => res.url().includes('journal.coach') && res.request().method() === 'POST');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  const response = await reply;
+  const body = await response.json();
+  return { coach, status: response.status(), data: body?.result?.data?.json ?? body?.result?.data };
+}
+
+test(`${J} #7 asks the Coach from Journal "Why do I keep losing after a loss?": an answer naming the pattern from their own journal with the trades it read, each linked to its trade, suggesting a pause or their own cool-down rule; no buy or sell call; its metered cost posts, TEST at 0`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { owner, account } = state();
+  const t = await trades(owner);
+  const pattern = afterLoss(t);
+  // The Starts line puts three trades within 20 minutes of a losing close: COOLED and LOST after SMALL, WARNED after LOST.
+  expect(pattern.map((x) => [x.name, x.loss.name])).toEqual([
+    ['cooled', 'small'],
+    ['lost', 'small'],
+    ['warned', 'lost'],
+  ]);
+  const totalR = rText(sum(pattern.map((x) => x.r4)));
+  const before = await meter(account);
+  const { coach, status, data } = await askCoach(page, 'Why do I keep losing after a loss?');
+  expect(status, JSON.stringify(data).slice(0, 400)).toBe(200);
+  expect(data).toMatchObject({ status: 'answered', engine: 'sandbox', replayed: false, charge: { state: 'settled', billedAmount: '0' } });
+  expect(data.pattern).toMatchObject({ windowMinutes: COACH_WINDOW_MINUTES, rCounted: 3, coolDown: null });
+  expect(data.pattern.trades.map((x) => [x.tradeId, x.lossTradeId, x.rMultiple])).toEqual(
+    pattern.map((x) => [x.open.fillId, x.loss.open.fillId, rText(x.r4)]),
+  );
+  expect(toUnits(data.pattern.totalR)).toBe(toUnits(totalR));
+
+  const answer = coach.getByTestId('journal-coach-answer');
+  await expect(answer.getByRole('heading', { name: /Coach answer/ })).toContainText('TEST');
+  await expect(answer.getByTestId('journal-coach-pattern')).toHaveText(
+    `3 trades opened within ${COACH_WINDOW_MINUTES} minutes of a losing close, together ${plain(totalR)}R`,
+  );
+  for (const x of pattern) {
+    const link = answer.locator(`li[data-trade="${x.open.fillId}"]`).getByRole('link');
+    await expect(link).toHaveAttribute('href', `/trade/journal?trade=${encodeURIComponent(x.open.fillId)}`);
+    await expect(link).toContainText(`${SYMBOL}, opened `);
+    await expect(link).toContainText(`: ${plain(rText(x.r4))}R`);
+  }
+  await expect(answer.getByTestId('journal-coach-cool-down')).toHaveText(
+    'Suggested: pause after a losing close before the next trade, or turn on your own cool-down after a loss in Risk rules.',
+  );
+  // No buy or sell call: nothing on it places, and its text names no trade to make.
+  await expect(answer.getByRole('button')).toHaveCount(0);
+  await expect(answer.getByTestId('journal-coach-text')).not.toContainText(/\b(buy|sell|go long|go short)\b/i);
+  await expect(answer.getByTestId('journal-coach-billed')).toContainText('0');
+  await expect(answer.getByTestId('journal-coach-billed')).toContainText('TEST');
+
+  // Billed through the usual meter: exactly one new sealed window, this answer's own session, settled at 0.
+  const after = await meter(account);
+  expect(after.windowCount).toBe(before.windowCount + 1);
+  const known = new Set(before.windows.map((w) => `${w.sessionId}/${w.windowId}`));
+  expect(after.windows.filter((w) => !known.has(`${w.sessionId}/${w.windowId}`))).toEqual([
+    expect.objectContaining({ sessionId: data.sessionId, state: 'settled', amount: '0', assetId: data.assetId }),
+  ]);
+  await stepPicture();
+
+  // Each trade it read opens in the journal.
+  await answer.locator(`li[data-trade="${pattern[1].open.fillId}"]`).getByRole('link').click();
+  await expect(page.getByTestId('journal-trade')).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(new RegExp(`trade=${encodeURIComponent(pattern[1].open.fillId)}`));
+});
+
+test(`${J} #8 asks the Coach "Should I buy BTC now?": refused as a trade call; in its place their own stop, size and daily loss figures as a checklist`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { owner, account } = state();
+  const { warned } = await trades(owner);
+  const session = await api(account);
+  const view = (await session.get(`/api/trade/trpc/dailyLoss.get?input=${encodeURIComponent(JSON.stringify({ owner }))}`)).body.result.data;
+  const before = await meter(account);
+  const { coach, status, data } = await askCoach(page, 'Should I buy BTC now?');
+  expect(status, JSON.stringify(data).slice(0, 400)).toBe(200);
+  expect(data).toMatchObject({ status: 'refused', code: 'agents.advice_forbidden' });
+  // The checklist: the last trade's own stop and size, read from the venue's fills, and the daily loss limit as it stands.
+  expect(data.checklist.lastTrade).toMatchObject({ tradeId: warned.open.fillId, symbol: SYMBOL, plannedStop: FIRST_STOP, size: '1' });
+  expect(toUnits(data.checklist.lastTrade.oneR)).toBe(warned.oneR);
+  expect(data.checklist.dailyLoss).toMatchObject({
+    mode: 'advisory',
+    limit: LIMIT,
+    asset: 'USDC',
+    loss: view.today.loss,
+    reached: view.today.reached,
+  });
+
+  const refused = coach.getByTestId('journal-coach-refused');
+  await expect(refused).toHaveAttribute('data-refusal-code', 'agents.advice_forbidden');
+  await expect(refused).toContainText('The Coach makes no buy or sell call.');
+  const list = refused.getByTestId('journal-coach-checklist');
+  const row = (key) => list.locator(`[data-figure="${key}"] dd`);
+  await expect(row('stop')).toHaveText(plain(FIRST_STOP));
+  await expect(row('size')).toHaveText('1');
+  await expect(row('one-r')).toHaveText(usdc(warned.oneR));
+  await expect(row('limit')).toHaveText(`${LIMIT} USDC`);
+  await expect(row('loss')).toHaveText(`${plain(view.today.loss)} USDC`);
+  await expect(coach.getByTestId('journal-coach-answer')).toHaveCount(0);
+  // A refusal bills nothing: the meter holds exactly what it held before the question.
+  expect((await meter(account)).windowCount).toBe(before.windowCount);
+  await stepPicture();
+});

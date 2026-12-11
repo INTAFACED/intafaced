@@ -511,6 +511,225 @@
         }
       ]
     },
+    "agents.coach.journalForService": {
+      "service": "svc-agents",
+      "module": "agents",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "coach.journalForService",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-trade"]
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9:_-]{8,200}$"
+          },
+          "question": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
+          },
+          "pattern": {
+            "type": "object",
+            "properties": {
+              "windowMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440
+              },
+              "trades": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tradeId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "symbol": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "openedAt": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "lossClosedAt": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "rMultiple": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["tradeId", "symbol", "openedAt", "lossClosedAt", "rMultiple"]
+                }
+              },
+              "totalR": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "coolDownMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["windowMinutes", "trades", "totalR", "coolDownMinutes"]
+          }
+        },
+        "required": ["userId", "requestId", "question", "pattern"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "answered"
+              },
+              "answer": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string",
+                "enum": ["sandbox", "live", "unknown"]
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "runKey": {
+                "type": "string"
+              },
+              "assetId": {
+                "type": "string"
+              },
+              "charge": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "const": "settled"
+                      },
+                      "billedAmount": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["state", "billedAmount"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "const": "unpaid"
+                      },
+                      "code": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["state", "code"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "replayed": {
+                "type": "boolean"
+              }
+            },
+            "required": ["status", "answer", "engine", "sessionId", "runKey", "assetId", "charge", "replayed"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "refused"
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "agents.advice_forbidden",
+                  "agents.positions_not_decided",
+                  "agents.coach_curriculum_empty",
+                  "agents.coach_engine_unavailable",
+                  "agents.price_unset",
+                  "agents.spend_limit",
+                  "agents.funds_insufficient",
+                  "agents.request_id_replay",
+                  "agents.run_in_progress"
+                ]
+              }
+            },
+            "required": ["status", "code"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "user-1",
+            "requestId": "journal-coach:0001",
+            "question": "Why do I keep losing after a loss?",
+            "pattern": {
+              "windowMinutes": 20,
+              "trades": [],
+              "totalR": null,
+              "coolDownMinutes": null
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "agents.coach.runSession": {
       "service": "svc-agents",
       "module": "agents",

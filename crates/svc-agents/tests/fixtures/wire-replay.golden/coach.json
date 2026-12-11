@@ -1,6 +1,11 @@
 {
   "callers": [
     {
+      "path": "coach.journalForService",
+      "type": "mutation",
+      "caller": "service"
+    },
+    {
       "path": "coach.policy",
       "type": "query",
       "caller": "public"
@@ -22,7 +27,18 @@
       "question": "x",
       "requestId": "x"
     },
-    "coach.session": {}
+    "coach.session": {},
+    "coach.journalForService": {
+      "userId": "x",
+      "requestId": "placeholder",
+      "question": "a",
+      "pattern": {
+        "windowMinutes": 20,
+        "trades": [],
+        "totalR": null,
+        "coolDownMinutes": null
+      }
+    }
   },
   "answers": {
     "coach.policy valid anon": {
@@ -324,6 +340,106 @@
     "coach.session extra-key key": {
       "status": 500,
       "body": "{\"error\":{\"message\":\"coach grounding is unset in the wire replay\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"coach.session\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService valid anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService valid read": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService valid execute": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService valid admin": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService valid key": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService absent anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService absent read": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService absent execute": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService absent admin": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService absent key": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService wrong-type anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService wrong-type read": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService wrong-type execute": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService wrong-type admin": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService wrong-type key": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService empty anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService empty read": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService empty execute": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService empty admin": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService empty key": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService extra-key anon": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService extra-key read": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService extra-key execute": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService extra-key admin": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
+    },
+    "coach.journalForService extra-key key": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"This procedure is callable only by another INTAFACED service with valid service credentials (§2)\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"coach.journalForService\",\"requestId\":\"<request>\"}}}"
     }
   }
 }

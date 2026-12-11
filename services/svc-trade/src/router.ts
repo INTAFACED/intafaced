@@ -17,6 +17,7 @@ import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
 import type { VenueProfitLocks } from './venue/profit-lock.js';
 import { profitLockRouter } from './venue/profit-lock-router.js';
 import { tradeJournalRouter } from './venue/trade-journal-router.js';
+import type { JournalCoach } from './venue/journal-coach.js';
 import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
@@ -764,6 +765,7 @@ export function createTradeRouter(
   entryExits?: VenueEntryExits | null,
   facts?: DeskFacts | null,
   coolDowns?: VenueCoolDowns | null,
+  journalCoach?: JournalCoach | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
@@ -838,7 +840,7 @@ export function createTradeRouter(
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),
     ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
-    journal: tradeJournalRouter(journal),
+    journal: tradeJournalRouter(journal, journalCoach),
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),

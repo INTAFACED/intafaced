@@ -3,8 +3,8 @@
 
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
-/// The 197 calls.
-pub const CALLS: [Call; 197] = [
+/// The 198 calls.
+pub const CALLS: [Call; 198] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
@@ -54,6 +54,19 @@ pub const CALLS: [Call; 197] = [
             lacks_identity_write: false,
         },
         slice: Slice::Metering,
+        has_input: true,
+    },
+    Call {
+        path: "coach.journalForService",
+        kind: Kind::Mutation,
+        access: Access::Service(&["svc-trade"]),
+        pre: Pre::None,
+        post: Post {
+            key: false,
+            sub_account: false,
+            lacks_identity_write: false,
+        },
+        slice: Slice::Advisors,
         has_input: true,
     },
     Call {
