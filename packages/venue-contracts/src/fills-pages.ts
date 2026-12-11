@@ -32,8 +32,8 @@ export async function readFillPages(
       seen.set(f.fillId, f);
       added += 1;
     }
-    if (answer.more !== true || added === 0) break;
-    if (last === from.getTime())
+    if (answer.more !== true) break;
+    if (added === 0 || last === from.getTime())
       throw new VenueRefusalError({
         venueId,
         code: 'venue_rejected',
