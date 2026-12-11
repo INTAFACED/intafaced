@@ -139,6 +139,8 @@ describe('J-portfolio-18 #8 every closed trade once across the venue pages of fi
     return { fills, trips };
   }
 
+  // Catches: a journal that misses or doubles trades once the venue answers fills in more than one page (journey step
+  // J-portfolio-18 #8); the stack's TEST venue answers in one page and types cannot see a page edge, so nothing else does.
   it('lists more closed fills than one venue page as each round trip once, none missing or doubled, and the single-fill close as one trade', async () => {
     const { fills, trips } = venueFills();
     expect(fills.length).toBeGreaterThan(2 * FILLS_PAGE_CAP);
