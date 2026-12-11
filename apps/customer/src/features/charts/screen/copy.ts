@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
 const messages = {
   Charts: 'Charts',
   'Charts lead': 'One market and one interval, read by every chart on this page.',

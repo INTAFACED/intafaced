@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly quotes on purpose.
 const messages = {
   Templates: 'Templates',
   'Chart templates': 'Chart templates',

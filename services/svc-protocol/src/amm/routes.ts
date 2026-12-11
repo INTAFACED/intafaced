@@ -2,32 +2,19 @@ import type { Address } from 'viem';
 import type { ProtocolPoolQuote, ProtocolRouteLeg, ProtocolRouteOptions, ProtocolSwapPairs } from '@intafaced/contracts';
 import { quoteExactIn } from './build.js';
 
-/** The read `routeOptions` needs beyond the pairs; `ProtocolChain` provides it, tests stand it in. */
 export interface RoutesChain {
-  /** `holder`'s balance of `token` at `blockNumber`. */
   tokenBalanceAt(token: Address, holder: Address, blockNumber: bigint): Promise<bigint>;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/**
- * How far a pool's holdings may run past its recorded reserves before its price is stale, in basis points of the
- * reserve. A surplus is credited to the next swapper and never hurts them, so a small one (anyone can send a pool one
- * unit) leaves the pool usable; a shortfall of any size is stale, since the pool cannot pay out what it prices from.
- * This is how the reading is judged, not a market magnitude: no price, fee or limit comes from it.
- */
 const STALE_SURPLUS_BPS = 100n;
 
-/** Whether `held` no longer matches `reserve` closely enough to price from the reserve. */
 function isStale(held: bigint, reserve: bigint): boolean {
   if (held < reserve) return true;
   return (held - reserve) * 10_000n > reserve * STALE_SURPLUS_BPS;
 }
 
-/**
- * Holdings reads shared within one block: every call for the pairs' block reuses what an earlier call read, and a new
- * block starts afresh. The pairs are already shared the same way, so repeat route reads in one block cost nothing.
- */
 export function blockBalances(chain: RoutesChain, maxEntries = 4_096): RoutesChain {
   let block = -1n;
   const seen = new Map<string, Promise<bigint>>();
@@ -42,7 +29,6 @@ export function blockBalances(chain: RoutesChain, maxEntries = 4_096): RoutesCha
       const hit = seen.get(key);
       if (hit) return hit;
       const read = chain.tokenBalanceAt(token, holder, blockNumber);
-      // A failed read is not kept: the next call asks the chain again.
       read.catch(() => seen.delete(key));
       if (seen.size < maxEntries) seen.set(key, read);
       return read;
@@ -52,14 +38,6 @@ export function blockBalances(chain: RoutesChain, maxEntries = 4_096): RoutesCha
 
 type Leg = Omit<ProtocolRouteLeg, 'status' | 'shortfall'> & { usable: boolean };
 
-/**
- * Route options for one pair and amount (J-dex-protocol-02 #4): every factory pool trading the pair, read at the pairs'
- * block, ranked by the output its own reserves and fee give. A pool whose holdings fall short of its reserves, or run
- * well past them, is listed `unavailable: stale`; an empty side, or an amount that would get nothing out, is
- * `no_liquidity`; a pool the chain did not answer for is `unreadable`. None is dropped, and one bad pool never refuses
- * the others. An excluded pool keeps its place and is marked; the best usable leg leads, every other usable leg says how
- * much less it gives. This is the pool venue only: the books, hops, splits and preferences of D-swap-05 are svc-dex's.
- */
 export async function routeOptions(
   chain: RoutesChain,
   pairs: ProtocolSwapPairs,

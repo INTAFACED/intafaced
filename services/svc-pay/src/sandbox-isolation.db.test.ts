@@ -34,11 +34,6 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 
-/**
- * A sandbox key, a test card, and the card-sandbox dispute simulator must not
- * post a live settlement, a live payout, chargebackOpen, or any other recipe
- * against the live book.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -56,9 +51,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres is named "test"; intafaced_test
-    // is already on that server.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }

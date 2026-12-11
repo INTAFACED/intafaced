@@ -709,10 +709,6 @@ export function createMarketRouter(
         }
       }),
 
-    /**
-     * Product category enum for one-time listings. Not an owner env list.
-     * Strategy listings stay uncategorised for now.
-     */
     listingCategories: mountRecord(
       MARKET_LISTING_CATEGORIES_READ,
       () => {

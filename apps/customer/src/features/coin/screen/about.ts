@@ -1,8 +1,3 @@
-/**
- * "About {Name}" (UI-SPEC 5.5): static, plain-language copy for the four assets the app can name. Two or three
- * sentences each, no prices, no rankings, no claims that need a source. IFC has no entry on purpose: its section is
- * left out until Nitro approves the wording. Any other asset has none either.
- */
 const ABOUT: Readonly<Record<string, readonly string[]>> = {
   BTC: [
     'Bitcoin is a digital currency that runs on its own network of computers instead of being issued by a bank or a company.',

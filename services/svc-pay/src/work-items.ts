@@ -35,21 +35,16 @@ import { payRefusal } from './record-refusal.js';
  * an error, never an empty list.
  */
 
-/** The copy key the customer app words. */
 const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
-/** At most this many rows per answer; the contract caps an answer at 100. */
 const PAYOUT_WAITING_LIMIT = 100;
 
 interface WaitingPayout {
   settlementId: string;
-  /** Decimal string as the database holds it. */
   net: string;
   assetId: string;
-  /** The failed payout's catalog code, when the payout failed; null while it has not been tried. */
   failureCode: string | null;
 }
 
-/** The read behind the item, by the owner's user id. */
 export interface PayoutWaitingSource {
   waiting(userId: string): Promise<WaitingPayout[]>;
 }
@@ -88,7 +83,6 @@ export function payoutWaitingFromSql(sql: Sql): PayoutWaitingSource {
 
 const CODE = /^[a-z][a-z0-9]*([._][a-z0-9]+)*$/;
 
-/** One item per waiting payout, linked to that payout's own page. `canSend`: the session holds `pay:payout`. */
 function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): WorkItem[] {
   return rows.map((row) => ({
     id: `payout_waiting:${row.settlementId}`,
@@ -97,20 +91,13 @@ function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): W
     severity: canSend ? 'action' : 'info',
     titleKey: PAYOUT_WAITING_TITLE,
     link: `/pay/payouts/${encodeURIComponent(row.settlementId)}`,
-    // Through the scaled bigint, so the wire never carries a float or the column's trailing zeros.
     amount: { value: formatAmount(parseAmount(row.net)), asset: row.assetId },
-    // A failed payout says why, when its code is a catalog code; anything else is not sent.
     ...(row.failureCode && CODE.test(row.failureCode) ? { reasonCode: row.failureCode } : {}),
   }));
 }
 
 const PAY_SCOPES = ['pay:onboard', 'pay:read'] as const;
 
-/**
- * Whether the session may see its own business's payouts: it holds a pay scope it can use and the live owner grant
- * still allows, and the jurisdiction matrix lets its tier and region into `pay`. Mirrors `anyScopeProcedure` with
- * `{ module: 'pay' }`, but answers false where that guard throws.
- */
 async function mayReadOwnPayouts(ctx: Context & { principal: NonNullable<Context['principal']> }): Promise<boolean> {
   let held = false;
   for (const scope of PAY_SCOPES) {
@@ -124,7 +111,6 @@ async function mayReadOwnPayouts(ctx: Context & { principal: NonNullable<Context
       try {
         await ctx.ownerPayGrant.assertStillGranted(ctx.principal, scope);
       } catch (err) {
-        // A withdrawn grant: try the next scope, as anyScopeProcedure does. Anything else (the lookup failed) is an error.
         if (!(err instanceof TRPCError && err.message === 'pay.owner_grant_withdrawn')) throw err;
         continue;
       }
@@ -136,7 +122,6 @@ async function mayReadOwnPayouts(ctx: Context & { principal: NonNullable<Context
   return checkAccess({ module: 'pay', plane: 'fiat', region: ctx.region, kycTier: ctx.principal.tier }).allowed;
 }
 
-/** `workItems.list` (`PAY_WORK_ITEMS`), answered for the signed principal only. */
 export function createWorkItemsRouter(source: PayoutWaitingSource) {
   return router({
     workItems: router({

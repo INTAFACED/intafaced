@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The orders room's futures half: open orders, history and executions. English source; curly apostrophes on purpose.
 const messages = {
   productLabel: 'Which orders',
   productSpot: 'Spot',

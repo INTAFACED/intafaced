@@ -10,10 +10,6 @@ import {
   type PaidSignaturesLine,
 } from './paid-signatures.js';
 
-/**
- * One person's monthly share of paid signatures is capped below the shared ceiling, so one person can never
- * spend the rest of the month's budget for everyone else.
- */
 const ALICE = '44444444-4444-4444-8444-444444444444';
 const BOB = '55555555-5555-4555-8555-555555555555';
 const ALICE_ADDRESS = getAddress('0x4444444444444444444444444444444444444444');
@@ -65,18 +61,15 @@ describe('per-person monthly share of paid signatures (#12384)', () => {
     expect(await paid.count(monthOf(NOV))).toBe(aliceSpent);
     expect(lines.at(-1)).toMatchObject({ msg: 'protocol.paid_signatures', month: '2026-11', count: aliceSpent, ceiling: 400 });
 
-    // An already-counted action key for Alice still replays idempotently after she reaches her own monthly cap.
     expect(await spendPaidSignature(deps, { userId: ALICE, address: ALICE_ADDRESS, key: 'order:1', now: NOV })).toEqual({
       counted: false,
     });
 
-    // Bob is unaffected and can still spend from the remaining shared ceiling.
     expect(await spendPaidSignature(deps, { userId: BOB, address: BOB_ADDRESS, key: 'order:1', now: NOV })).toEqual({
       counted: true,
     });
     expect(await paid.count(monthOf(NOV))).toBe(aliceSpent + 1);
 
-    // On the 1st of the next month (UTC), Alice can sign again.
     expect(await spendPaidSignature(deps, { userId: ALICE, address: ALICE_ADDRESS, key: 'order:next', now: DEC_1 })).toEqual({
       counted: true,
     });

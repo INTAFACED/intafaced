@@ -241,11 +241,6 @@ export const tradePaymentInstruments = p2p.table(
   ],
 );
 
-/**
- * Firm block/RFQ quotes (PTX-M12). Not the offer board and not a matching fill.
- * Size, price, expiry, capacity and firmness are required; there is no mid column on purpose.
- * Capacity is never defaulted. Firmness is only `firm` — last look cannot be stored.
- */
 export const blockQuoteLifecycleEnum = p2p.enum('block_quote_lifecycle', ['open', 'bound', 'expired']);
 export const blockQuoteCapacityEnum = p2p.enum('block_quote_capacity', ['principal', 'matched_principal', 'agency']);
 export const blockQuoteFirmnessEnum = p2p.enum('block_quote_firmness', ['firm']);

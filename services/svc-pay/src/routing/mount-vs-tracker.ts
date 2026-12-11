@@ -1,10 +1,3 @@
-/**
- * D26-P1-P3 — pay.routing mount vs tracker honest gaps.
- *
- * Backend product-complete: geo/method/risk smart rail selection on hosted checkout.
- * Live acquiring / PSP connectors and approval-rate invent remain Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

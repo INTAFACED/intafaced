@@ -9,11 +9,6 @@ import {
   SANDBOX_UNLISTED_DECLINE_TOKEN,
 } from './card-sandbox.js';
 
-/**
- * The developer portal's test values page (`/developers/sandbox/test-values`, J-developer-02 #8) lists the contract's
- * card test values. They must be the tokens this rail steers by, ending the way the page says, or a developer is told a
- * token does something it does not.
- */
 describe('sandbox card test values match the card-sandbox rail', () => {
   it('the unlisted reason is a code the rail sends that no catalogue lists', async () => {
     const rail = new CardSandboxAdapter({ secret: 'sandbox-test-values-rail-secret-32-chars', toleranceSeconds: 300 });
@@ -50,15 +45,12 @@ describe('sandbox card test values match the card-sandbox rail', () => {
         method: 'card',
         instrument: { kind: 'card', token },
       });
-      // The rail's own code, compared as before: a listed code passes through unchanged, the unlisted one is the
-      // rail's TEST code that no catalogue lists.
       const railCode: Record<string, string> = {
         decline: 'card.declined',
         acquirer_outage: 'acquirer.unavailable',
         unlisted_reason: 'card.test_unlisted_reason',
       };
       expect(result).toMatchObject({ ok: false, status: 'failed', failureCode: railCode[id] });
-      // The code the page names is the one the payment then carries on every read: the catalogue's (merchant-failure.ts).
       expect(safeFailure(result.ok ? null : result.failureCode)?.code).toBe(failureCode);
     },
   );

@@ -414,7 +414,7 @@ export async function capture(
 
           if (BEYOND_CAPTURE.has(observed.status)) return svc.view(tx, observed);
 
-          // Merchant → payment is the single svc-pay money lock order. The shared
+          // MUST KILL: Merchant → payment is the single svc-pay money lock order. The shared
           // merchant lock (taken in admitPaymentOperation, before the guard)
           // intentionally spans the rail + ledger calls below: if released
           // earlier, a cutoff could commit after this check but before the

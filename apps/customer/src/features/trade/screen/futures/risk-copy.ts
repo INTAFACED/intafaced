@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Curly apostrophes on purpose. Money words: no service names, no internal terms.
 const messages = {
   'Tiers heading': 'Margin tiers',
   'Tiers table': 'Maintenance margin tiers',

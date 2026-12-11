@@ -15,14 +15,6 @@ import { RailRegistry } from './rails/registry.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES, selectSmartCheckoutRail, toRoutingDecisionRecord } from './routing/decide.js';
 import { FORBIDDEN_ROUTING_SCORE_FIELDS } from './routing-inputs.js';
 
-/**
- * Routing residual — no invent costs / approval rates (Nitro §8 blanks).
- *
- * Every routing answer this service produces (the smart route, its payment_events record, the public checkout's posture
- * walk and the record a checkout open writes) carries no cost or approval-rate field it made up, at any depth.
- * Behaviour of sandbox-key routing is covered in sandbox-key-routing.test.ts.
- */
-
 function registry(): RailRegistry {
   return new RailRegistry([
     new CryptoNativeAdapter({
@@ -35,7 +27,6 @@ function registry(): RailRegistry {
   ]);
 }
 
-/** Every key at every depth of a value, so a score field nested in a considered entry is found too. */
 function keysOf(value: unknown, out: string[] = []): string[] {
   if (Array.isArray(value)) for (const item of value) keysOf(item, out);
   else if (value !== null && typeof value === 'object') {
@@ -133,7 +124,6 @@ describe('routing — no invent costs or approval rates', () => {
     const refused = await caller.routing.assertInputs({ required: ['geo'] }).catch((err: unknown) => err);
     expect(invented(refused)).toEqual([]);
 
-    // The sandbox-key resolver answers with a rail id or a mode, never a scored choice.
     const answers = [
       resolveMerchantRail({ keyEnv: 'sandbox', requestedRail: 'crypto-native' }),
       resolveMerchantRail({ keyEnv: 'live', requestedRail: 'crypto-native' }),
