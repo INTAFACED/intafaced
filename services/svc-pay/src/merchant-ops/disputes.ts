@@ -532,4 +532,4 @@ const evidenceView = (r: EvidenceRow) => ({
 });
 
 /** Stable digest helper for tests and callers that hash evidence client-side the same way. */
-export const sha256Hex = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
+const sha256Hex = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');

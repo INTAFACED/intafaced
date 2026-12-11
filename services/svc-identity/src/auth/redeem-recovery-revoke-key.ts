@@ -16,7 +16,7 @@ import {
   type RecoveryRedeemCode,
 } from './recovery-redeem.js';
 
-export class RedeemRecoveryRevokeKeyError extends Error {
+class RedeemRecoveryRevokeKeyError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -28,7 +28,7 @@ export class RedeemRecoveryRevokeKeyError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryRevokeKeyError(message, code);
 
-export function recoveryCodeRevokesApiKey(code: unknown): void {
+function recoveryCodeRevokesApiKey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

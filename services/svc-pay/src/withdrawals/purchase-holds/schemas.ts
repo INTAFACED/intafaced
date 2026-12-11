@@ -12,7 +12,7 @@ const assetId = z.string().regex(/^[A-Za-z0-9._-]{1,32}$/);
 const userId = z.string().guid();
 const limit = z.number().int().min(1).max(200);
 
-export const PURCHASE_RAILS = ['card', 'ach', 'paypal'] as const;
+const PURCHASE_RAILS = ['card', 'ach', 'paypal'] as const;
 
 export const recordInputSchema = z
   .object({ holdRef, userId, assetId, amount, rail: z.enum(PURCHASE_RAILS), purchasedAt: z.string().datetime({ offset: true }) })
@@ -58,7 +58,7 @@ export type PolicyView = z.infer<typeof policyViewSchema>;
 export const releaseResultSchema = z.object({ released: z.array(z.string().guid()) });
 export type ReleaseResult = z.infer<typeof releaseResultSchema>;
 
-export const heldViewSchema = z.object({
+const heldViewSchema = z.object({
   /** Sum of unreleased holds, as a decimal string. "0" when nothing is held. */
   heldAmount: z.string(),
   holds: z.number().int(),

@@ -11,7 +11,7 @@ import { QUANT_MONTECARLO_TRADES_INSUFFICIENT, QuantError } from '../errors.js';
  * nothing; money stays scaled bigint and leaves as decimal strings.
  */
 
-export const MONTE_CARLO_PERCENTILES = [5, 25, 50, 75, 95] as const;
+const MONTE_CARLO_PERCENTILES = [5, 25, 50, 75, 95] as const;
 
 export interface MonteCarloInput {
   readonly trades: readonly QuantBacktestTrade[];

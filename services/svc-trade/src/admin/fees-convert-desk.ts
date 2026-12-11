@@ -21,7 +21,7 @@ import { presentVenueSellQuote, SqlVenueSellQuoteStore } from '../venue/venue-se
 import { requireOperator, TradeOpsError } from './common.js';
 
 /** At most this many rows in one read: the room shows recent history, not an export. */
-export const FEES_DESK_LIST_MAX = 100;
+const FEES_DESK_LIST_MAX = 100;
 
 export interface SnapshotRunRow {
   readonly instant: string;

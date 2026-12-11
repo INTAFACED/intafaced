@@ -243,7 +243,7 @@ export function conversionClientOrderId(settlementId: string, attempt: number): 
 }
 
 /** Sell-side floor. The haircut rounds up so the quote never promises a better price than configured. */
-export function conversionWorstRate(rate: Amount, slippageBps: number): Amount {
+function conversionWorstRate(rate: Amount, slippageBps: number): Amount {
   const worst = rate - mulBps(rate, slippageBps, 'ceil');
   if (worst <= 0n) throw new ConversionError('pay.conversion_quote_unconfigured', 'PRECONDITION_FAILED');
   return worst;

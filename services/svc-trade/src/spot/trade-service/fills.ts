@@ -1003,7 +1003,7 @@ export async function notifyAffiliatePayout(
  *
  * Same ordering as the classic path: both fill rows, then `buybackTakerFill`, keyed on the engine's (market, sequence).
  */
-export async function settleBuybackFill(
+async function settleBuybackFill(
   svc: PublishingService,
   market: Market,
   fill: EngineFill,

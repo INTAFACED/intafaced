@@ -9,7 +9,7 @@ export const MARKET_CATEGORY_INVALID = 'market.category_invalid' as const;
  * A door that must name one category was given nothing.
  * Not "every listing". Omitted on create is uncategorised, not this code.
  */
-export const MARKET_LISTING_CATEGORY_UNSET = 'market.listing_category_unset' as const;
+const MARKET_LISTING_CATEGORY_UNSET = 'market.listing_category_unset' as const;
 
 /** Operator reason missing or shorter than an audit sentence. */
 export const MARKET_CATEGORY_REASON_SHORT = 'market.category_reason_short' as const;

@@ -96,7 +96,7 @@ export type TeamResult = {
   payroll: { forbidden: true; code: typeof OPS_PAYROLL_INVENT_FORBIDDEN };
 };
 
-export const CUSTODY_TIERS = ['cold', 'warm', 'hot'] as const;
+const CUSTODY_TIERS = ['cold', 'warm', 'hot'] as const;
 export type CustodyTierId = (typeof CUSTODY_TIERS)[number];
 
 export type CustodyKey = {

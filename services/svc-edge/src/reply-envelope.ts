@@ -47,8 +47,8 @@ import { API_VERSION_REPLY_HEADERS } from './api-version.js';
  */
 
 export const REQUEST_ID_HEADER = 'x-request-id' as const;
-export const SERVER_RECEIVED_HEADER = 'x-server-received' as const;
-export const SERVER_SENT_HEADER = 'x-server-sent' as const;
+const SERVER_RECEIVED_HEADER = 'x-server-received' as const;
+const SERVER_SENT_HEADER = 'x-server-sent' as const;
 
 /**
  * The response headers a browser on an allowed origin may read (`cors.ts`). Nothing else is exposed. The last five are the
@@ -62,7 +62,7 @@ export const EXPOSED_RESPONSE_HEADERS = [
 ] as const;
 
 /** The published error pages. Fixed paths plus the code: a link names no account and no key. */
-export const ERRORS_DOCS = '/developers/errors' as const;
+const ERRORS_DOCS = '/developers/errors' as const;
 export const AUTH_ERRORS_DOCS = AUTH_ERRORS_PATH;
 
 /** Fastify constructor options for the request id. Spread into `Fastify({...})` in `index.ts`. */

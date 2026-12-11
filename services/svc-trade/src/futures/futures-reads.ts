@@ -12,12 +12,12 @@ import type { MarketRow } from '../spot/rows.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const MARK_HISTORY_UNAVAILABLE = 'mark_history_unavailable' as const;
-export const FUNDING_RATE_NOT_RECORDED = 'funding_rate_not_recorded' as const;
-export const FUNDING_CURSOR_INVALID = 'trade.funding_cursor_invalid' as const;
-export const ADL_RANK_NOT_PUBLISHED = 'adl_rank_not_published' as const;
+const FUNDING_RATE_NOT_RECORDED = 'funding_rate_not_recorded' as const;
+const FUNDING_CURSOR_INVALID = 'trade.funding_cursor_invalid' as const;
+const ADL_RANK_NOT_PUBLISHED = 'adl_rank_not_published' as const;
 export const LIQUIDATION_PRICE_NOT_RECORDED = 'liquidation_price_not_recorded' as const;
-export const LIQUIDATION_FEE_NOT_RECORDED = 'liquidation_fee_not_recorded' as const;
-export const LIQUIDATION_SIZE_NOT_RECORDED = 'liquidation_size_not_recorded' as const;
+const LIQUIDATION_FEE_NOT_RECORDED = 'liquidation_fee_not_recorded' as const;
+const LIQUIDATION_SIZE_NOT_RECORDED = 'liquidation_size_not_recorded' as const;
 
 const MARKET_COLUMNS = `
   id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
@@ -84,7 +84,7 @@ interface AppliedRow {
   rate: string | null;
 }
 
-export function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
+function decodeFundingCursor(cursor: string): { appliedAt: Date; periodId: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
@@ -248,7 +248,7 @@ function recordedFeeDecision(plan: unknown, recordedFee: string | null): Partial
 }
 
 /** No module computes an ADL queue rank. The field stays null with its reason. */
-export function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_RANK_NOT_PUBLISHED } {
+function publishedAdlRank(): { adlRank: null; adlRankReason: typeof ADL_RANK_NOT_PUBLISHED } {
   return { adlRank: null, adlRankReason: ADL_RANK_NOT_PUBLISHED };
 }
 

@@ -80,7 +80,7 @@ export interface PayoutReconcileCursor {
 }
 
 /** Settlements whose current admission wrote `dispatched` and has neither `settled` nor `reversed`, oldest first, after `after`. */
-export async function listDispatchedPayouts(
+async function listDispatchedPayouts(
   sql: Sql,
   limit: number,
   after: PayoutReconcileCursor | null = null,

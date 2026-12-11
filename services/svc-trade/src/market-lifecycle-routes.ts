@@ -12,8 +12,8 @@ import {
   marketLifecyclePublicationSchema,
 } from './market-lifecycle.js';
 
-export const MARKET_LIFECYCLE_PATH = '/internal/market-lifecycle' as const;
-export const MARKET_LIFECYCLE_CORRECTION_PATH = '/internal/market-lifecycle/corrections' as const;
+const MARKET_LIFECYCLE_PATH = '/internal/market-lifecycle' as const;
+const MARKET_LIFECYCLE_CORRECTION_PATH = '/internal/market-lifecycle/corrections' as const;
 
 export function registerMarketLifecycleRoutes(
   app: FastifyInstance,

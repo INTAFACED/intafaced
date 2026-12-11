@@ -10,8 +10,6 @@
 import { createHash } from 'node:crypto';
 
 export const BUST_ACTION_TYPE = 'trade.bust' as const;
-export const BUST_TARGET_SERVICE = 'svc-trade' as const;
-export const BUST_POLICY_VERSION = 'trade-bust-v1' as const;
 export const TRADE_BUST_RECIPE_MISSING = 'trade_bust_recipe_missing' as const;
 
 /** The approved body: the action, the order, its fill count when read, and the reason the proposer wrote. */

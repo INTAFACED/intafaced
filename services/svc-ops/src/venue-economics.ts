@@ -83,7 +83,7 @@ export function periodWindow(period: string): { from: Date; to: Date } {
 }
 
 /** Whole part `0` or no leading zero and up to 20 digits; up to 18 decimals. */
-export const COST_AMOUNT_STORABLE = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
+const COST_AMOUNT_STORABLE = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 
 export function parseCostPeriod(period: string): string {
   if (!opsCostPeriodSchema.safeParse(period).success) {

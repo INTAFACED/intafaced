@@ -45,7 +45,7 @@ export const TRADING_CHECKS_REVIEWER = 'trading-checks';
 export const TRADING_CAPABILITIES: readonly KycCapability[] = ['trade_crypto'];
 
 /** The owner's map cut to the trading capabilities at `basic`: what a clear grants, and what a hold marks requested. */
-export function tradingCapabilityMap(map: KycCapabilityMap): KycCapabilityMap {
+function tradingCapabilityMap(map: KycCapabilityMap): KycCapabilityMap {
   return new Map([['basic', capabilitiesOfLevel(map, 'basic').filter((cap) => TRADING_CAPABILITIES.includes(cap))]]);
 }
 

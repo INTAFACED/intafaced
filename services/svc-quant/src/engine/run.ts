@@ -42,7 +42,8 @@ import { missingMarginRules, type FeePort, type HistoryPort, type MarginRulesPor
 import { simulateSignalRules, type EquityStop, type MarginAccount, type SimulationInput, type SimulationResult } from './simulate.js';
 import { chanceOf, sectionsOf, verdictOf } from './verdict.js';
 import { checksOf, returnOf } from './checks.js';
-import { controlSeed, median, randomSignal, seeded } from './chance.js';
+import { controlSeed, median, randomSignal } from './chance.js';
+import { seeded } from '../backtest/montecarlo.js';
 import { z } from 'zod';
 
 type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
@@ -51,7 +52,7 @@ type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
  * Part of every run key. Raise it whenever a change to the engine can change a result, so a stored run from the older
  * engine is never answered for a request the newer engine would compute differently.
  */
-export const ENGINE_VERSION = 3;
+const ENGINE_VERSION = 3;
 
 /** Fields only the service may set (ENGINE MT-6, MT-7). A request that sends them is run, and they are ignored. */
 const SERVICE_ONLY_INPUTS = ['outOfSampleStatus', 'strategyVariantCount'] as const;
@@ -87,7 +88,7 @@ export async function accountRulesFor(account: AccountJudgement, symbol: string)
 }
 
 /** A delay longer than this many bars is refused as out of range: it would outlast most windows the history holds. */
-export const MAX_DELAY_BARS = 100;
+const MAX_DELAY_BARS = 100;
 
 /** The most runs one history page lists, published with `backtest.history`'s record. */
 export const BACKTEST_HISTORY_PAGE_MAX = QUANT_BACKTEST_HISTORY_PAGE_MAX;

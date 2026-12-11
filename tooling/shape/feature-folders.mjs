@@ -75,17 +75,15 @@ export function rewriteRelative(text, file, moves, known) {
     if (spec.endsWith('/') && !rel.endsWith('/')) rel += '/';
     return rel;
   };
-  return (
-    text
-      .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
-        const rel = respec(spec);
-        return rel === undefined ? whole : `${q}${rel}${query}${q}`;
-      })
-      .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
-        const rel = respec(spec);
-        return rel === undefined ? whole : `\`${rel}\${`;
-      })
-  );
+  return text
+    .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `${q}${rel}${query}${q}`;
+    })
+    .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `\`${rel}\${`;
+    });
 }
 
 export function rewriteRepoPaths(text, moves) {

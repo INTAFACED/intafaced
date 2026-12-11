@@ -21,7 +21,7 @@ const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const KEY_MIN_LENGTH = 32;
 const RATE_MAX = 100_000;
 
-export function isShareSurface(value: string): value is ShareSurface {
+function isShareSurface(value: string): value is ShareSurface {
   return (SHARE_SURFACES as readonly string[]).includes(value);
 }
 

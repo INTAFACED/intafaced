@@ -2,7 +2,7 @@ import type { QuantBacktestResult, QuantMetric, QuantPublicResult, QuantReport, 
 import { parseAmount } from '@intafaced/ledger-client/money';
 
 /** One equity series reduced to the figures a chart and a public page need. */
-export function seriesSummary(equity: QuantBacktestResult['equity']): QuantSeriesSummary {
+function seriesSummary(equity: QuantBacktestResult['equity']): QuantSeriesSummary {
   if (equity.length === 0) return { points: 0, first: null, last: null, low: null, high: null };
   let low = equity[0]!;
   let high = equity[0]!;

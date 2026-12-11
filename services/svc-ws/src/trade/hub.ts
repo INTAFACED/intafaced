@@ -6,7 +6,7 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { isPublishedTradeRecentLimit } from '../trade-recent-limit.js';
 
-export function takerSideOf(fill: { readonly takerSide?: unknown }): 'buy' | 'sell' | undefined {
+function takerSideOf(fill: { readonly takerSide?: unknown }): 'buy' | 'sell' | undefined {
   return fill.takerSide === 'buy' || fill.takerSide === 'sell' ? fill.takerSide : undefined;
 }
 
@@ -80,7 +80,7 @@ export interface TradeHubOptions {
  * `{ trades: [] }` / JSON `[]` on the wire is a priced empty market. Empty
  * tape is absent: no frame, not a live zero print.
  */
-export function isLiveZeroTapePayload(value: unknown): boolean {
+function isLiveZeroTapePayload(value: unknown): boolean {
   if (Array.isArray(value) && value.length === 0) return true;
   if (value !== null && typeof value === 'object' && 'trades' in value) {
     const trades = (value as { trades: unknown }).trades;

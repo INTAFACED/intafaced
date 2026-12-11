@@ -10,12 +10,7 @@ import { accountAdapterBalances, type OmsBalancesFn } from './oms-account-balanc
 import { accountAdapterPositions, type OmsPositionsFn } from './oms-account-positions.js';
 import { accountAdapterRails, type OmsRailsFn } from './oms-account-rails.js';
 import type { ExecutionBalancesMap, ExecutionPositionsMap, ExecutionRailsMap } from './router.js';
-import {
-  ExecutionVenueCredentialsUnsetError,
-  ExecutionVenueUnknownError,
-  loadExecutionVenueCredentials,
-  parseExecutionVenueIds,
-} from './venue-adapters.js';
+import { ExecutionVenueCredentialsUnsetError, ExecutionVenueUnknownError, loadExecutionVenueCredentials } from './venue-adapters.js';
 
 type ExecutionVenueAccountWire = {
   readonly balances: OmsBalancesFn;
@@ -134,5 +129,3 @@ export function buildExecutionVenueAccountMapsWithOperatorSupplement(
 
   return { balancesByVenue, positionsByVenue, railsByVenue, wiredVenueIds, operatorSupplementVenueIds };
 }
-
-export { parseExecutionVenueIds };

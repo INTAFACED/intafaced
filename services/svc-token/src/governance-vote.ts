@@ -12,7 +12,7 @@ import { TokenError } from './token-service.js';
  * creation transaction. Nothing here moves value or holds a balance.
  */
 
-export const VOTE_RULE_UNSET = 'token.vote_rule_unset' as const;
+const VOTE_RULE_UNSET = 'token.vote_rule_unset' as const;
 export const SIGNED_VOTE_UNAVAILABLE = 'token.signed_vote_unavailable' as const;
 
 export interface VoteRule {
@@ -52,7 +52,7 @@ function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): s
 }
 
 /** Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's limit of 65535 per statement. */
-export const SNAPSHOT_INSERT_CHUNK = 5000;
+const SNAPSHOT_INSERT_CHUNK = 5000;
 
 /**
  * Writes one row per account with active stake and seals the proposal.

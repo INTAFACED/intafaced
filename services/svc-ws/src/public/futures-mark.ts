@@ -12,7 +12,7 @@
 export const MARK_UNAVAILABLE = 'ws.mark_unavailable' as const;
 export const FRESHNESS_LIMIT_UNSET = 'ws.freshness_limit_unset' as const;
 export const FRESHNESS_LIMIT_KEY = 'WS_MARK_FRESHNESS_SECONDS' as const;
-export const FUTURES_MARK_PREFIX = 'futures.mark.';
+const FUTURES_MARK_PREFIX = 'futures.mark.';
 
 const UNSIGNED = /^\d+(\.\d{1,18})?$/;
 

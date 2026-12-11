@@ -3,7 +3,7 @@ import { writeAudit } from '../control/audit.js';
 import type { DisputeCaseStatus, RailResolutionOutcome } from './dispute-case.js';
 
 /** Founder audit kind for a rail delivery that disagrees with a closed dispute. */
-export const DISPUTE_OUTCOME_CONFLICT_KIND = 'pay.dispute_outcome_conflict';
+const DISPUTE_OUTCOME_CONFLICT_KIND = 'pay.dispute_outcome_conflict';
 
 /**
  * One append-only row per rail event. A retry of the same delivery does not

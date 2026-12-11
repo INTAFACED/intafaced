@@ -282,7 +282,7 @@ function trpcOf(err: QuantError): TRPCError {
   return new TRPCError({ code, message: err.message, cause: err });
 }
 
-export const costBreakdown = z
+const costBreakdown = z
   .object({
     fees: costEvidence.nullable(),
     slippage: costEvidence.nullable(),

@@ -213,10 +213,10 @@ const refusal = (err: SignalError): AlertReply => ({
 });
 
 /** The webhook's admitted strategy, checked on the person's own session when they make it. */
-export const signalBusinessId = (webhookId: string) => `signal:${webhookId}`;
+const signalBusinessId = (webhookId: string) => `signal:${webhookId}`;
 
 /** One alert's order, as the user-venue door keeps it: the business key its prepared action is stored under. */
-export const signalOrderKey = (webhookId: string, alertId: string) => `signal-order:${webhookId}:${alertId}`;
+const signalOrderKey = (webhookId: string, alertId: string) => `signal-order:${webhookId}:${alertId}`;
 
 export class SignalDesk {
   constructor(private readonly ports: SignalPorts) {}

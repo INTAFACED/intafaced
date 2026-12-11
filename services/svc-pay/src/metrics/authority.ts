@@ -15,7 +15,7 @@ export type TeamRoleLookup = (userId: string, merchantId: string) => Promise<Mer
  * the named `pay.submerchant_permission_denied` (it is already inside the tree, so
  * that reveals nothing). The merchant itself holds every area over its own node.
  */
-export const METRICS_AREAS: readonly PermissionArea[] = ['payment', 'settlement'];
+const METRICS_AREAS: readonly PermissionArea[] = ['payment', 'settlement'];
 
 export interface MerchantMetricsAuthority {
   /** Resolves, or throws `MetricsError('pay.merchant_not_found')` / `PayError('pay.submerchant_permission_denied')`. */

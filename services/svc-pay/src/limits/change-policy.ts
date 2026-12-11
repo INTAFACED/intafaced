@@ -1,17 +1,9 @@
-import { compare, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { compare, type Amount } from '@intafaced/ledger-client';
 
 /** A set limit. "Not set" is the absence of one (`null`), never zero. */
 export interface LimitFigures {
   readonly perTx: Amount;
   readonly rolling24h: Amount;
-}
-
-/** Canonical decimal text, so `10`, `10.0` and `010` bind to the same approval. */
-export function canonicalFigures(f: { perTx: string; rolling24h: string }): { perTx: string; rolling24h: string } | null {
-  const perTx = parseAmount(f.perTx);
-  const rolling24h = parseAmount(f.rolling24h);
-  if (perTx <= 0n || rolling24h <= 0n) return null;
-  return { perTx: formatAmount(perTx), rolling24h: formatAmount(rolling24h) };
 }
 
 export const sameFigures = (a: LimitFigures | null, b: LimitFigures | null): boolean =>

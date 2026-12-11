@@ -136,8 +136,7 @@ function parse(file, text) {
       try {
         parser = createRequire(from)('oxc-parser');
         break;
-      } catch {
-      }
+      } catch {}
     }
   }
   return parser ? parser.parseSync(file, text).program : undefined;
@@ -151,8 +150,7 @@ function exportedSenders(file) {
       const h = helpersOf(program);
       out = new Map([...h.exported].filter(([, local]) => h.senders.has(local)).map(([name, local]) => [name, h.senders.get(local)]));
     }
-  } catch {
-  }
+  } catch {}
   parsed.set(file, out);
   return out;
 }

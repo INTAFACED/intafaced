@@ -14,13 +14,13 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { isExplicitDevOrTest } from '@intafaced/config';
 
-export const LOCAL_TEST_TAPE_RETIME_ENV = 'TRADE_LOCAL_TEST_TAPE_RETIME' as const;
+const LOCAL_TEST_TAPE_RETIME_ENV = 'TRADE_LOCAL_TEST_TAPE_RETIME' as const;
 /** Every order of a tape trade, maker and taker, carries this client order id prefix. */
-export const LOCAL_TEST_TAPE_CLIENT_ORDER_PREFIX = 'LTEST-TAPE-' as const;
+const LOCAL_TEST_TAPE_CLIENT_ORDER_PREFIX = 'LTEST-TAPE-' as const;
 /** History is spread over at most this far back. */
-export const LOCAL_TEST_TAPE_MAX_AGE_MS = 31 * 24 * 60 * 60 * 1000;
+const LOCAL_TEST_TAPE_MAX_AGE_MS = 31 * 24 * 60 * 60 * 1000;
 /** Most trades one retime moves. */
-export const LOCAL_TEST_TAPE_MAX_TRADES = 5000;
+const LOCAL_TEST_TAPE_MAX_TRADES = 5000;
 
 export type LocalTestTapeRefusal =
   | 'trade.local_test_tape_flag_invalid'

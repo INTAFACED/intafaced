@@ -14,8 +14,6 @@ type PlaceWithMinQty = PlaceOrderInput & {
   minQty?: Amount | null;
 };
 
-export const MIN_QTY_EXCEEDS = 'min_qty_exceeds_qty' as const;
-
 function wantsMinQty(rec: Record<string, unknown>): boolean {
   return rec.minQty !== undefined;
 }

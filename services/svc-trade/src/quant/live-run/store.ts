@@ -31,8 +31,6 @@ export type LiveRunState =
   /** The wallet rejected the agent permission: nothing ever ran. */
   | 'abandoned';
 
-export const LIVE_RUN_STATES: readonly LiveRunState[] = ['signing', 'running', 'unknown', 'stopped', 'flat', 'ended', 'abandoned'];
-
 /** Why a run stopped, typed (AL-live-03 termination reasons, AL-live-04 stop levels). */
 export type LiveRunEndReason = 'user_stop' | 'liquidated' | 'attempts_exhausted' | 'account_frozen';
 

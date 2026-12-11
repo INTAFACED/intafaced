@@ -23,7 +23,7 @@ import { attachWindowStart } from './referral-lapse.js';
 import { REFERRAL_GRAPH_LOCK_CLASS, REFERRAL_GRAPH_LOCK_OBJ } from './referral-service.js';
 import { DEFAULT_MAX_REFERRAL_DEPTH, ReferralError, chainDepth, chainHasCycle, wouldCreateCycle } from './referral-tree.js';
 
-export const REFERRAL_REBIND_ACTION_TYPE = 'referral.rebind';
+const REFERRAL_REBIND_ACTION_TYPE = 'referral.rebind';
 const TARGET_SERVICE = 'svc-identity';
 const POLICY_VERSION = 'CM-referral-01';
 

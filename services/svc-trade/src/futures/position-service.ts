@@ -150,7 +150,7 @@ function publishedFlagOn(raw: string | undefined): boolean {
  * Exported because a test that asserts "paid once" should be able to name the
  * key it means, rather than re-deriving the format and drifting from it.
  */
-export function closeIdFor(positionId: string): string {
+function closeIdFor(positionId: string): string {
   return `close:${positionId}`;
 }
 
@@ -235,19 +235,19 @@ export interface AddIsolatedMarginInput {
 export type ReduceIsolatedMarginInput = AddIsolatedMarginInput;
 
 /** New isolated IM would leave equity ≤ 0 at the current mark. */
-export const LEVERAGE_WOULD_LIQUIDATE = 'trade.leverage_would_liquidate';
+const LEVERAGE_WOULD_LIQUIDATE = 'trade.leverage_would_liquidate';
 /** Decreasing leverage needs a lock the available balance cannot fund. */
-export const LEVERAGE_INSUFFICIENT_MARGIN = 'trade.insufficient_margin';
+const LEVERAGE_INSUFFICIENT_MARGIN = 'trade.insufficient_margin';
 /** Isolated reduce would pull collateral below initial margin. */
-export const MARGIN_BELOW_INITIAL = 'trade.margin_below_initial';
+const MARGIN_BELOW_INITIAL = 'trade.margin_below_initial';
 /** Isolated reduce would leave equity ≤ 0 at the current mark. */
-export const MARGIN_WOULD_LIQUIDATE = 'trade.margin_would_liquidate';
+const MARGIN_WOULD_LIQUIDATE = 'trade.margin_would_liquidate';
 /** An open whose row failed was rolled back and its margin released; the same clientOpenId cannot be replayed. */
-export const OPEN_ROLLED_BACK = 'trade.open_rolled_back';
+const OPEN_ROLLED_BACK = 'trade.open_rolled_back';
 /** A previous ledger-backed adjustment must finish before a different one starts. */
-export const MARGIN_ADJUSTMENT_IN_PROGRESS = 'trade.margin_adjustment_in_progress';
+const MARGIN_ADJUSTMENT_IN_PROGRESS = 'trade.margin_adjustment_in_progress';
 /** A margin outflow or leverage change refused while reduce-only orders on the position may still fill. */
-export const FUTURES_REDUCE_ORDERS_RESTING = 'trade.futures_reduce_orders_resting';
+const FUTURES_REDUCE_ORDERS_RESTING = 'trade.futures_reduce_orders_resting';
 /**
  * A liquidation rung is live (planned or posted) on this position: its loss is booked or
  * about to be, and the row has not caught up. Refused with 409, retryable once the rung
@@ -644,7 +644,7 @@ interface PresentExtras {
  * itself is `unrealizedPnl` from `liquidation-planner`, the same truncation
  * toward zero that `planClose` posts. `'20'` means +20%.
  */
-export const POSITION_PERCENTAGE_ROUNDING = 'half-up' as const;
+const POSITION_PERCENTAGE_ROUNDING = 'half-up' as const;
 
 export function positionPercentage(unrealized: Amount, initialMarginAmount: Amount): Amount {
   return div(unrealized * 100n, initialMarginAmount, POSITION_PERCENTAGE_ROUNDING);

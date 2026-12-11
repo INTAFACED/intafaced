@@ -115,7 +115,7 @@ type Row = {
 };
 
 /** An owner number, or null. Blank, zero and fractions stay unpublished; env.ts holds the ceilings and refuses past them at start. */
-export function published(value: number | undefined | null): number | null {
+function published(value: number | undefined | null): number | null {
   if (value === undefined || value === null) return null;
   return Number.isInteger(value) && value >= 1 ? value : null;
 }

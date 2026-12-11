@@ -6,7 +6,7 @@ import { QUANT_BACKTEST_RULES_REQUIRED, QUANT_COST_UNSET, QUANT_PAPER_CASH_UNSET
 import type { StoredPaperRun } from '../runs/types.js';
 import { compileSignalRules } from '../studio/modules.js';
 
-export const PAPER_KEY_PREFIX = 'algo:paper:';
+const PAPER_KEY_PREFIX = 'algo:paper:';
 
 /** The derived key of a paper start (AL-live-01): the version's run count the start dialog read is the ordinal. */
 export function paperKey(strategyId: string, version: number, ordinal: number): string {

@@ -22,11 +22,11 @@ const ref = z.string().regex(/^[A-Za-z0-9:_.-]{1,128}$/, "a reference is the cal
 /** What the cap and the estimate are measured in, as the estimator names it (for example a gas price unit). */
 const feeUnit = z.string().trim().min(1).max(32);
 
-export const FEE_LEVELS = ['low', 'medium', 'high'] as const;
-export const feeLevelSchema = z.enum(FEE_LEVELS);
+const FEE_LEVELS = ['low', 'medium', 'high'] as const;
+const feeLevelSchema = z.enum(FEE_LEVELS);
 export type FeeLevel = (typeof FEE_LEVELS)[number];
 
-export const GAS_FEE_PAYERS = ['self', 'station', 'relay'] as const;
+const GAS_FEE_PAYERS = ['self', 'station', 'relay'] as const;
 
 export const feeSetInputSchema = z
   .object({ networkId, feeLevel: feeLevelSchema, feeCap: decimal, feeUnit, managedNonce: z.boolean(), reason })

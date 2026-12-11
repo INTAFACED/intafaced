@@ -13,7 +13,7 @@ import { MarketError } from './vendor-service.js';
 export const MARKET_L3_UNAVAILABLE = 'market.l3_unavailable' as const;
 export const MARKET_NOT_NATIVE_EXECUTABLE = 'market.not_native_executable' as const;
 export const MARKET_REFERENCE_NOT_BOOK = 'market.reference_not_book' as const;
-export const MARKET_QUOTE_PRICE_INVALID = 'market.quote_price_invalid' as const;
+const MARKET_QUOTE_PRICE_INVALID = 'market.quote_price_invalid' as const;
 
 export const MARKET_DATA_CEILING = ['L1', 'L2', 'index'] as const;
 

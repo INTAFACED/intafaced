@@ -38,7 +38,7 @@ import { CONFIRM_TIER_INVALID, readConfirmTier } from './risk-tier-confirm.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
 /** The largest page one read may ask for; a blank or larger limit refuses rather than picking one. */
-export const FUTURES_ORDERS_LIMIT_MAX = 500;
+const FUTURES_ORDERS_LIMIT_MAX = 500;
 
 export type FuturesOrderWire = MatchedOrderView & { readonly symbol?: string; readonly createdAt?: string };
 

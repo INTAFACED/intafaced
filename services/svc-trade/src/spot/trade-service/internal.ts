@@ -17,7 +17,7 @@ export function fillsProveNoFill(filledQty: Amount, fills: { count: number; qty:
   return fills.count === 0 && fills.qty === 0n && filledQty === 0n;
 }
 
-export const REPLACEMENT_CLIENT_PREFIX = 'replace:';
+const REPLACEMENT_CLIENT_PREFIX = 'replace:';
 
 export function replacementClientOrderId(clientOrderId: string): string {
   return `${REPLACEMENT_CLIENT_PREFIX}${clientOrderId}`;

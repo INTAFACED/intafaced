@@ -79,7 +79,7 @@ async function tokenFacts(chain: ClaimChain, token: Address, blockNumber: bigint
 }
 
 /** The state a person sees: an open link whose expiry the chain's clock has reached is `expired`. */
-export function linkState(onChain: number, expiresAt: number, chainTime: number): ProtocolClaimLink['state'] | null {
+function linkState(onChain: number, expiresAt: number, chainTime: number): ProtocolClaimLink['state'] | null {
   const state = STATES[onChain as keyof typeof STATES];
   if (!state) return null;
   return state === 'open' && chainTime >= expiresAt ? 'expired' : state;

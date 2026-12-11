@@ -100,7 +100,7 @@ function isWireDecimal(value: unknown): value is string {
   return typeof value === 'string' && WIRE_DECIMAL.test(value);
 }
 
-export function encodeDropCopyExecutionFrame(execution: DropCopyExecution): string {
+function encodeDropCopyExecutionFrame(execution: DropCopyExecution): string {
   return JSON.stringify({
     channel: DROP_COPY_CHANNEL,
     type: 'execution',

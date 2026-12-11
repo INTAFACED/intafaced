@@ -23,7 +23,7 @@ function optionalAccountId(value: unknown): string | undefined {
 }
 
 /** Identity / exchange body only. Never invent a bind. */
-export function optionalAccountIdFromBody(body: unknown): string | undefined {
+function optionalAccountIdFromBody(body: unknown): string | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   return optionalAccountId(rec.accountId ?? rec.account_id);

@@ -143,9 +143,9 @@ const placeKey = (holdNo: string) => `ops:hold:${holdNo}`;
  * `attempts`-th send before it is sent again: 5 s after the first, twice as long after each further one, up to a minute,
  * so a ledger that is down or misaddressed is not asked every tick. The SQL store applies the same rule in `unsettled`.
  */
-export const RETRY_FIRST_WAIT_MS = 5_000;
-export const RETRY_LONGEST_WAIT_MS = 60_000;
-export const retryWaitMs = (attempts: number) => Math.min(RETRY_FIRST_WAIT_MS * 2 ** Math.max(0, attempts - 1), RETRY_LONGEST_WAIT_MS);
+const RETRY_FIRST_WAIT_MS = 5_000;
+const RETRY_LONGEST_WAIT_MS = 60_000;
+const retryWaitMs = (attempts: number) => Math.min(RETRY_FIRST_WAIT_MS * 2 ** Math.max(0, attempts - 1), RETRY_LONGEST_WAIT_MS);
 /** Whether a `pending_retry` movement has waited `retryWaitMs` since its last send (anything else is always due). */
 export const retryDue = (m: MovementRow, nowMs: number) =>
   m.status !== 'pending_retry' || m.lastAttemptAt === null || Date.parse(m.lastAttemptAt) + retryWaitMs(m.attempts) <= nowMs;

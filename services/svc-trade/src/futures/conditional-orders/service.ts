@@ -91,7 +91,7 @@ export interface ReduceOnInstruction {
 export type ConditionalOrigin = 'stop' | 'take_profit' | 'stop_loss' | 'trailing_stop';
 
 /** A position's take profit or stop loss leg is named by its attachment; a free-standing order by its kind. */
-export function conditionalOriginOf(row: { readonly kind: ConditionalKind; readonly attachment: AttachmentLeg | null }): ConditionalOrigin {
+function conditionalOriginOf(row: { readonly kind: ConditionalKind; readonly attachment: AttachmentLeg | null }): ConditionalOrigin {
   if (row.attachment) return row.attachment;
   if (row.kind === 'take_profit') return 'take_profit';
   if (row.kind === 'trailing_stop') return 'trailing_stop';

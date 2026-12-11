@@ -16,7 +16,7 @@ export const PAY_WITHDRAWAL_LIMITS_ENV = 'PAY_WITHDRAWAL_LIMITS_BY_TIER';
  * Any other value, including a blank one, FAILS BOOT: a typo must never silently
  * turn enforcement off.
  */
-export const PAY_WITHDRAWAL_LIMITS_MODE_ENV = 'PAY_WITHDRAWAL_LIMITS';
+const PAY_WITHDRAWAL_LIMITS_MODE_ENV = 'PAY_WITHDRAWAL_LIMITS';
 export type WithdrawalLimitMode = 'off' | 'required';
 
 export function loadWithdrawalLimitMode(env: Record<string, string | undefined>): WithdrawalLimitMode {

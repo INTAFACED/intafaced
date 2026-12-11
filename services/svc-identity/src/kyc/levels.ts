@@ -118,7 +118,7 @@ function featureAt(feature: KycLadderFeature, level: KycTier, region: string): K
   return { feature, state: 'blocked', code: decision.code, perOffer };
 }
 
-export function requirementsFor(settings: KycLadderSettings, level: KycTier): KycLevelRequirements {
+function requirementsFor(settings: KycLadderSettings, level: KycTier): KycLevelRequirements {
   const keys = settings.requirements.get(level);
   return keys ? { published: true, keys: [...keys] } : { published: false };
 }

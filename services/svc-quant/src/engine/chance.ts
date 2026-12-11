@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { div, formatAmount, parseAmount, sub } from '@intafaced/ledger-client/money';
-import { seeded } from '../backtest/montecarlo.js';
 
 /**
  * Whether a result is distinguishable from chance (J-algo-dev-02 #8). Every figure here is a ratio of the run's own
@@ -165,5 +164,3 @@ export function controlSeed(decided: string): number {
 export function randomSignal(rate: number, draw: () => number): (i: number, holding: boolean) => 1 | -1 | 0 {
   return (_i, holding) => (draw() < rate ? (holding ? -1 : 1) : 0);
 }
-
-export { seeded };

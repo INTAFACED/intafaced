@@ -509,5 +509,3 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     },
   };
 }
-
-export { CLOSE_POLICY };

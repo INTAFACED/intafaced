@@ -107,7 +107,7 @@ function sameTerms(a: DrawRecord, b: DrawRecord): boolean {
 }
 
 /** The decision `admit` makes, on what it read under the lock. Pure, so the in-memory and SQL stores decide alike. */
-export function decideAdmit(a: AllowanceRecord, draws: readonly DrawRecord[], draw: DrawRecord, now: Date): AdmitOutcome {
+function decideAdmit(a: AllowanceRecord, draws: readonly DrawRecord[], draw: DrawRecord, now: Date): AdmitOutcome {
   const left = allowanceLeft(a.amount, draws);
   const existing = draws.find((d) => d.orderId === draw.orderId);
   if (existing) {

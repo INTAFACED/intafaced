@@ -18,11 +18,11 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
-export const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
-export const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
-export const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
-export const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
-export const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
+const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
+const CLOSE_QUANTITY_EXCEEDS_SIZE = 'trade.close_quantity_exceeds_size' as const;
+const CLOSE_QUANTITY_LOT_STEP = 'trade.close_quantity_lot_step' as const;
+const LOT_SIZE_UNSET = 'trade.lot_size_unset' as const;
+const CLOSE_QUANTITY_MARGIN_DUST = 'trade.close_quantity_margin_dust' as const;
 
 export type CloseQuantityCode =
   | typeof CLOSE_QUANTITY_INVALID

@@ -18,7 +18,7 @@ export interface FeeSaverSource {
   ask(userId: string, orderKey: string, mode: 'quote' | 'take' | 'read'): Promise<FeeSaverCoupon | null | undefined>;
 }
 
-export const FEE_SAVER_PATH = '/trpc/service.feeSaver';
+const FEE_SAVER_PATH = '/trpc/service.feeSaver';
 const FETCH_MS = 3_000;
 
 export function createFeeSaverClient(

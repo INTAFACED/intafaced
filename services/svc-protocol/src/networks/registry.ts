@@ -16,10 +16,10 @@ import { parseDeploymentRegistry } from '../deployments/registry.js';
  */
 const deploymentsDir = join(dirname(fileURLToPath(import.meta.url)), '../../deployments');
 const networksRegistryPath = join(deploymentsDir, 'networks.json');
-export const routerVersionsPath = join(deploymentsDir, 'router-versions.json');
-export const baseSepoliaDeploymentPath = join(deploymentsDir, 'base-sepolia.json');
+const routerVersionsPath = join(deploymentsDir, 'router-versions.json');
+const baseSepoliaDeploymentPath = join(deploymentsDir, 'base-sepolia.json');
 
-export class NetworkRegistryError extends Error {
+class NetworkRegistryError extends Error {
   constructor(
     readonly code: string,
     message: string,
@@ -33,7 +33,7 @@ export class NetworkRegistryError extends Error {
  * An RPC URL is served to every visitor, so one that carries a credential is refused at load: userinfo, a query string, a
  * fragment, or a path segment that looks like an API key (20+ characters of letters, digits, `_` or `-`).
  */
-export function rpcUrlCarriesCredential(raw: string): boolean {
+function rpcUrlCarriesCredential(raw: string): boolean {
   let url: URL;
   try {
     url = new URL(raw);
@@ -79,7 +79,7 @@ const routerVersionFileSchema = z.array(
 );
 export type RouterVersionRow = z.infer<typeof routerVersionFileSchema>[number];
 
-export function parseRouterVersions(json: unknown): RouterVersionRow[] {
+function parseRouterVersions(json: unknown): RouterVersionRow[] {
   return routerVersionFileSchema.parse(json);
 }
 

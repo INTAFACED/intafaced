@@ -167,7 +167,7 @@ function founderActorRefusal(
 }
 
 /** Services that gate an operator action on this read. A new reader is a reviewed change here, not a setting. */
-export const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-pay', 'svc-ops'];
+const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-pay', 'svc-ops'];
 
 /** The checks `founderActorRefusal` makes, minus the ones that need a forwarded principal (the caller made those). */
 function serviceOperatorLive(

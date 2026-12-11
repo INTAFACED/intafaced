@@ -37,7 +37,7 @@ export class PayHaltError extends Error {
 }
 
 /** A proposed clear that nobody confirmed within this long is dead; a fresh proposal is needed. */
-export const CLEAR_PROPOSAL_TTL_MS = 60 * 60 * 1000;
+const CLEAR_PROPOSAL_TTL_MS = 60 * 60 * 1000;
 
 /** One user's withdrawal exit. Not one row per merchant that user owns. */
 export const userHaltKey = (userId: string): string => `user:${userId.toLowerCase()}`;
@@ -94,7 +94,7 @@ const neverHalted = (scope: PayHaltScope, target: PayHaltTarget): PayHaltState =
 });
 
 /** What a merchant may see: on/off and since when. No reason, no actor, no source. */
-export const merchantSafe = (state: PayHaltState): PayHaltMerchantState => ({
+const merchantSafe = (state: PayHaltState): PayHaltMerchantState => ({
   scope: state.scope,
   target: state.target,
   halted: state.halted,

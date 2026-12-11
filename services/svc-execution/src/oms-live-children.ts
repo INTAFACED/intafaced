@@ -76,7 +76,7 @@ function alreadyStopped(row: EmsOrderEvidence): boolean {
 }
 
 /** Same live set undeploy refuses — filled/rejected/canceled stay off the list. */
-export function asLiveEmsChild(row: EmsOrderEvidence): OmsLiveChild | null {
+function asLiveEmsChild(row: EmsOrderEvidence): OmsLiveChild | null {
   if (alreadyStopped(row)) return null;
   if (row.state === 'SUBMIT_UNKNOWN' || row.state === 'OUTCOME_UNKNOWN' || row.execution === null) {
     return {

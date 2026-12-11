@@ -65,7 +65,7 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const INSERT_CHUNK = 1000;
 
 /** A code of 16 random characters in four groups (80 bits): `XXXX-XXXX-XXXX-XXXX`. */
-export function newCode(): string {
+function newCode(): string {
   const bytes = randomBytes(16);
   let out = '';
   for (let i = 0; i < 16; i++) {
@@ -84,7 +84,7 @@ function csvCell(value: string | number | null): string {
 }
 
 /** The selected fields in the dataset's own order: the same selection in another order is the same export. */
-export function canonicalFields(dataset: ExportDataset, fields: readonly string[]): string[] {
+function canonicalFields(dataset: ExportDataset, fields: readonly string[]): string[] {
   return (EXPORT_FIELDS[dataset] as readonly string[]).filter((f) => fields.includes(f));
 }
 
@@ -181,7 +181,7 @@ const toWatchVoucher = (v: VoucherRow): WatchVoucher => ({
 });
 
 /** The split of one budget: `left` is the limit less what is reserved and spent, so the three add up to the limit. */
-export function splitOf(asset: string, limit: string, reserved: string, spent: string): BudgetSplit {
+function splitOf(asset: string, limit: string, reserved: string, spent: string): BudgetSplit {
   const l = parseAmount(limit);
   const r = parseAmount(reserved);
   const s = parseAmount(spent);

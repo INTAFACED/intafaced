@@ -13,7 +13,7 @@ import { EMPTY_BOOK_REFUSE } from '@intafaced/execution-arb';
 import type { SorCostTerms } from '@intafaced/venue-adapter';
 import { scanOmsExternalArb, type OmsArbOpportunityWire, type OmsArbQuoteInput, type OmsArbScanResultWire } from './oms-arbitrage.js';
 
-export const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
+const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
 export type ArbOpportunityClass = (typeof ARB_OPPORTUNITY_CLASSES)[number];
 
 /** Local for now; move to packages/contracts with the screen half (Contracts bot). */
@@ -55,7 +55,7 @@ export class ArbOpportunityError extends Error {
  * What a customer may see of a row refusal: a code and a plain label. The scanner's free-text detail, venue ids,
  * cost terms and all-in prices are staff data and never leave this module.
  */
-export const CUSTOMER_REFUSAL_LABELS = {
+const CUSTOMER_REFUSAL_LABELS = {
   funding_rate_unset: 'Funding rate not set',
   freshness_window_unset: 'Price freshness window not set',
   empty_book: 'No order book to compare',

@@ -49,7 +49,7 @@ export class RecoveryKeyError extends Error {
 }
 
 /** The sentence a person reads for each refusal. Kept beside the codes until a catalog PR moves them. */
-export const RECOVERY_COPY: Readonly<Record<RecoveryKeyCode, string>> = {
+const RECOVERY_COPY: Readonly<Record<RecoveryKeyCode, string>> = {
   'identity.recovery_staff_forbidden':
     'Staff can never set, use or vote with recovery keys. Sign in to your own account without staff access.',
   'identity.recovery_key_invalid': 'That is not a recovery key we can use. Make a new one on this page.',

@@ -7,7 +7,7 @@
  * silently dropping. Session-scoped fire never calls account-wide cancel-all.
  */
 
-export const COD_CHANNEL = 'cod' as const;
+const COD_CHANNEL = 'cod' as const;
 
 export type CodScope = 'session' | 'account' | 'market';
 export type CodOutcome = 'APPLIED' | 'REFUSED' | 'OUTCOME_UNKNOWN';
@@ -22,17 +22,6 @@ export type CodRefuseCode =
   | 'cod.ttl_out_of_range'
   | 'cod.stream_token_unsupported'
   | 'cod.unarmed';
-
-export const COD_REFUSE_CODES = [
-  'cod.malformed',
-  'cod.lease_range_unconfigured',
-  'cod.write_required',
-  'cod.excluded_classes_unconfigured',
-  'cod.scope_unsupported',
-  'cod.ttl_out_of_range',
-  'cod.stream_token_unsupported',
-  'cod.unarmed',
-] as const satisfies readonly CodRefuseCode[];
 
 export interface CodLeaseRange {
   readonly minTtlMs: number;
@@ -199,7 +188,7 @@ export function parseCodCommand(raw: unknown): ParsedCodCommand {
   };
 }
 
-export function parseCodCommandText(text: string): ParsedCodCommand {
+function parseCodCommandText(text: string): ParsedCodCommand {
   let raw: unknown;
   try {
     raw = JSON.parse(text) as unknown;
@@ -247,16 +236,12 @@ export function decideArm(input: {
   };
 }
 
-export function refusedFrame(commandId: string | null, code: CodRefuseCode): string {
+function refusedFrame(commandId: string | null, code: CodRefuseCode): string {
   const body: CodRefusedView = { channel: COD_CHANNEL, type: 'cod.refused', commandId, code };
   return JSON.stringify(body);
 }
 
-export function armedFrame(input: {
-  readonly type: 'cod.armed' | 'cod.renewed';
-  readonly commandId: string;
-  readonly lease: CodLease;
-}): string {
+function armedFrame(input: { readonly type: 'cod.armed' | 'cod.renewed'; readonly commandId: string; readonly lease: CodLease }): string {
   const { type, commandId, lease } = input;
   const body: CodArmedView = {
     channel: COD_CHANNEL,
@@ -276,12 +261,12 @@ export function armedFrame(input: {
   return JSON.stringify(body);
 }
 
-export function disarmedFrame(commandId: string, leaseCommandId: string): string {
+function disarmedFrame(commandId: string, leaseCommandId: string): string {
   const body: CodDisarmedView = { channel: COD_CHANNEL, type: 'cod.disarmed', commandId, leaseCommandId };
   return JSON.stringify(body);
 }
 
-export function selectorFor(scope: CodScope, marketId?: string): string {
+function selectorFor(scope: CodScope, marketId?: string): string {
   if (scope === 'market') return `market:${marketId ?? ''}`;
   return scope;
 }

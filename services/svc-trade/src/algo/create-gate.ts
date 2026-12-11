@@ -59,7 +59,7 @@ export interface SliceCover {
  * `DEFAULT_ALGO_MARK_POLICY`. This function does not substitute that constant.
  * A blank or non-integer value refuses and names the key.
  */
-export function requireAlgoMarkPolicy(policy: AlgoMarkPolicy | null | undefined): asserts policy is AlgoMarkPolicy {
+function requireAlgoMarkPolicy(policy: AlgoMarkPolicy | null | undefined): asserts policy is AlgoMarkPolicy {
   const age = policy?.maxAgeSeconds;
   if (policy == null || typeof age !== 'number' || !Number.isInteger(age) || age < 0) {
     throw new TradeError(
@@ -76,7 +76,7 @@ function assertReferenceUsable(market: Market, price: Amount, now: Date, policy:
 }
 
 /** Opposing touch, the same side `bestOpposingPrice` hands to `withinPriceBand`. */
-export function bandReference(side: OrderSide, bid: Amount, ask: Amount): Amount {
+function bandReference(side: OrderSide, bid: Amount, ask: Amount): Amount {
   return side === 'buy' ? ask : bid;
 }
 

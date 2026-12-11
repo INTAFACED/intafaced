@@ -64,7 +64,7 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
 };
 
 /** Whether this code has a catalogue sentence of its own (through the alias table or directly). */
-export function hasCopy(key: string): boolean {
+function hasCopy(key: string): boolean {
   return translator.tUnsafe(CATALOG_ALIAS[key] ?? key, {}) !== (CATALOG_ALIAS[key] ?? key);
 }
 
