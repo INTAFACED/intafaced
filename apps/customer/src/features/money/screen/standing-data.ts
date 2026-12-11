@@ -1,9 +1,3 @@
-/**
- * The reads behind `standing.ts`, shared by Assets and Home so both rooms read the same sources the same way: the
- * wallet from the chain at one block, the venue account from the venue, the partner account from the partner (through
- * svc-bank's `spaces.list`, which carries the partner's own figure and time), and the published prices (svc-ops
- * `valuation.prices`). Each is read again every few seconds while the room is open.
- */
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import { useMemo } from 'react';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
@@ -22,12 +16,9 @@ import { partnerReadOf, type PartnerRead } from './partner-read';
 import { readWallet, venueRows, walletTokens, type NodeRead, type VenueRow, type WalletRead } from './where-it-sits';
 import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarketQuotes, type VenueQuote } from './standing';
 
-/** How often each source is read again while a room is open. */
 export const READ_EVERY_MS = 3_000;
-/** How often valuation prices and venue market quotes are read again (30 seconds, named in ValuationNote). */
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
 
-/** The connected wallet, read from the chain at the newest block, for the network's own currency and its listed tokens. */
 function useWalletRead(owner: string, chainId: number) {
   const wallet = useWallet();
   const transport = useApi();
@@ -36,7 +27,6 @@ function useWalletRead(owner: string, chainId: number) {
   const tokens = useMemo(() => walletTokens(nativeCurrency(chainId), pairs.resource), [pairs.resource, chainId]);
   const node: NodeRead = (method, params) => wallet.read(method, params);
   const key = `${owner}:${chainId}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.symbol).join(',')}`;
-  // Not read until the token list has answered: the wallet part stays "reading" rather than read without its tokens.
   return usePolled<WalletRead>(
     async () => (tokens === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
@@ -44,18 +34,8 @@ function useWalletRead(owner: string, chainId: number) {
   );
 }
 
-/**
- * The venue's vault read (J-derivatives-31 #3): its positions and its account value as the venue counts it, with its own
- * time, or why it was not read (a venue that reads no vaults, or one that did not answer): then the venue part is its
- * balances alone, and the room says vault positions were not read.
- */
 export type VenueVaults = { read: true; asOf: string; holdings: VenueVaultHoldings } | { read: false; detail: string };
 
-/**
- * The venue's staking read (J-cex-spot-21 #8): its rewards and its queue, with its own time, or why it was not read (a
- * venue that reports no staking, or one that did not answer). The staked, delegated and unstaking coins themselves are in
- * the balances' own lock split.
- */
 export type VenueStakingRead = { read: true; asOf: string; account: VenueStakingAccount } | { read: false; detail: string };
 
 export interface VenueRead {
@@ -65,7 +45,6 @@ export interface VenueRead {
   staking: VenueStakingRead;
 }
 
-/** The venue account: the venue's balances with the open orders that lock them, its vault positions, and its times. */
 function useVenueRead(owner: string) {
   const venue = useVenueApi();
   return usePolled<VenueRead>(
@@ -105,17 +84,12 @@ export function usePartnerRead(): PartnerRead {
   return partnerReadOf(read.data, read.failure);
 }
 
-/** The published prices, or `failed` when svc-ops did not answer (then nothing is valued, and the room says so). */
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled((signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }), 'standing:prices', VALUATION_REFRESH_MS);
   return { prices: read.data, failed: !read.data && Boolean(read.failure) };
 }
 
-/**
- * The venue's own spot market quotes (last trade price and 24-hour open) for every non-par held asset that has a listed
- * USDT or USDC spot market on the venue (J-portfolio-01 #2 #7). Never read while valuation prices are unpublished.
- */
 function useVenueMarketQuotes(
   enabled: boolean,
   venueName: string,
@@ -158,10 +132,6 @@ function useVenueMarketQuotes(
   return enabled ? read.data : null;
 }
 
-/**
- * A venue read as a standing part: reading, unread, or its rows: each asset's total, free and locked together, and each
- * vault position the venue reports (J-derivatives-31 #3), counted as the venue counts it in the account's value.
- */
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
   const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];
@@ -175,10 +145,6 @@ function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead
   };
 }
 
-/**
- * The venue's account value beside what its parts add to (J-derivatives-31 #3): the balances and vault positions held in
- * the account value's asset, summed exactly. `null` where the venue publishes no account value or vaults were not read.
- */
 export function venueTotals(data: VenueRead): { asset: string; venue: string; parts: string } | null {
   if (!data.vaults.read || !data.vaults.holdings.accountValue) return null;
   const { asset, amount } = data.vaults.holdings.accountValue;
@@ -188,18 +154,12 @@ export function venueTotals(data: VenueRead): { asset: string; venue: string; pa
   return { asset, venue: amount, parts: formatAmount(parts) };
 }
 
-/** A wallet read as a standing part. A token the chain did not answer for is in `unread` and is not a part's row. */
 function walletPart(read: { data: WalletRead | null }): PartRead {
   if (!read.data) return { state: 'reading' };
   if (!read.data.ok) return { state: 'unread' };
   return { state: 'read', asOf: read.data.asOf, rows: read.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) };
 }
 
-/**
- * The partner account alone, valued at the published prices: what Assets and Home show of the money the partner bank
- * holds when no wallet or venue is read (the venue door off, or no wallet connected yet: the partner is read with no
- * wallet). `none` when the partner holds nothing of this person's.
- */
 export function usePartnerStanding(unit: 'USD' | 'BTC') {
   const partner = usePartnerRead();
   const { prices, failed } = useValuationPrices();
@@ -220,10 +180,6 @@ export function usePartnerStanding(unit: 'USD' | 'BTC') {
   return { partner, standing: result, pricesFailed: failed, valued: result.parts.find((part) => part.id === 'partner') };
 }
 
-/**
- * Every source for one connected wallet, and where the person stands: the one call Assets and Home both make. `unit`
- * is the display unit (BTC, or dollars for anything else); `network` and `venue` name the wallet's network and the venue.
- */
 export function useStanding(
   owner: string,
   chainId: number,
@@ -257,8 +213,6 @@ export function useStanding(
   const venueQuotes = useVenueMarketQuotes(Boolean(published), names.venue, names.venueTest, venueAssets);
   const result = standing(
     [
-      // On a test build the wallet's chain and the partner are the stack's TEST adapters (J-home-ia-11 #3): their figures are
-      // TEST figures, as every amount on a test build is. The venue says so itself.
       { id: 'wallet', label: names.network, read: walletRead, test: isTestBuild() },
       { id: 'venue', label: names.venue, read: venueRead, test: names.venueTest },
       ...(partner.state === 'none' || !partnerRead

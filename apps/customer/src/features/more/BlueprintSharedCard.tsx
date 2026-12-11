@@ -52,7 +52,6 @@ function useViewerLease(invalidate: () => void) {
     current.current = { api, actor: userId, session, route };
   }
   const lease = current.current;
-  // canWrite is the synchronous client/session identity lease, not a service permission.
   const admits = () =>
     mounted.current && current.current === lease && !!lease.actor && lease.api.canWrite() && currentRoute() === lease.route;
   return { lease, admits };
@@ -66,10 +65,6 @@ type View =
   | { status: 'failed'; intent: Intent; failure: ReturnType<typeof sharedCardFailure> | 'unsafe'; code?: string };
 type Draft = { userId: string; size: string };
 
-/**
- * /blueprint/shared/:cardId on the reading template: a Blueprint card someone shared, read by its account and size. The
- * person's own Blueprint, its crew and its erasure stay in the Blueprint room, linked here.
- */
 export function BlueprintSharedRoom({ path, paper }: { path: string; paper: boolean }) {
   const routes = moreRoomRoutesCopy.useCopy();
   return (
@@ -170,7 +165,6 @@ export function BlueprintSharedCard({ path }: { path: string }) {
     setFull(null);
     setView({ status: 'idle' });
     setInvalid(route.invalid);
-    // An observed URL A→B→A retires its old intent without replaying it.
     if (departed && route.selection) setArrival({ selection: route.selection, lease });
   }
   useWhenSet(arrival, (asked) => {
@@ -213,7 +207,6 @@ export function BlueprintSharedCard({ path }: { path: string }) {
           const href = sharedCardHref(selection.data);
           const current = new URL(lease.route.href);
           if (current.pathname + current.search + current.hash !== href) {
-            // Navigation retires this lease; the new route dispatches exactly once.
             navigate(href, true);
             return;
           }

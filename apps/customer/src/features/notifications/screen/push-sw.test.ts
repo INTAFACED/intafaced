@@ -2,11 +2,9 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-// The push worker (public/push-sw.js) is plain script, so it runs here in a context of its own with a stand-in `self`.
 const source = readFileSync(new URL('../../../../public/push-sw.js', import.meta.url), 'utf8');
 const ORIGIN = 'https://app.test';
 
-/** Pushes a notice whose link is `href`, presses the notification it shows, and returns the URL the worker opened. */
 function press(href: unknown): string {
   const handlers: Record<string, (event: unknown) => void> = {};
   const shown: { data: unknown }[] = [];

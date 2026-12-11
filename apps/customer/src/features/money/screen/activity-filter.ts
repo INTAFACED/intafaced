@@ -5,25 +5,18 @@ import type { ActivityGroup } from './activity-view';
 type Zone = Preferences['timeZone'];
 
 export type DirectionFilter = 'all' | 'in' | 'out';
-/** The type a line of the launch model's sources' list is filed under (J-portfolio-03 #1). */
 export const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
 export type LineType = (typeof LINE_TYPES)[number];
 export interface ActivityFilters {
-  /** Free text: what is on the row, a handle, an account name, an asset, an amount or a reference. */
   q: string;
   dir: DirectionFilter;
-  /** `YYYY-MM-DD`, first day included. */
   from: string;
-  /** `YYYY-MM-DD`, last day included. */
   to: string;
-  /** Only lines the customer wrote a note or a report description on. */
   hasNote: boolean;
-  /** Asked of the bank, not worked out here: oldest first, one account (`main` or a named account id), one UTC year, part of an address. */
   sort: 'desc' | 'asc';
   accountId: string;
   year: string;
   address: string;
-  /** One of the six types the launch model's sources' list files a line under (`activity-sources` typeOf), or '' for all. */
   type: '' | LineType;
 }
 export const NO_FILTERS: ActivityFilters = {
@@ -38,9 +31,7 @@ export const NO_FILTERS: ActivityFilters = {
   address: '',
   type: '',
 };
-/** The shortest address the bank will search for. */
 export const ADDRESS_MIN = 4;
-/** The longest the bank accepts. */
 export const ADDRESS_MAX = 128;
 export const hasFilters = (f: ActivityFilters): boolean =>
   f.q.trim() !== '' ||
@@ -54,7 +45,6 @@ export const hasFilters = (f: ActivityFilters): boolean =>
   f.address.trim() !== '' ||
   f.type !== '';
 
-/** The filters the bank applies itself. An address under the bank's minimum, or a year that is not a number, is not sent. */
 export function serverOptions(f: ActivityFilters): { sort?: 'asc'; accountId?: string; year?: number; address?: string } {
   const year = /^\d{4}$/.test(f.year) ? Number(f.year) : undefined;
   const address = f.address.trim();
@@ -65,7 +55,6 @@ export function serverOptions(f: ActivityFilters): { sort?: 'asc'; accountId?: s
     ...(address.length >= ADDRESS_MIN ? { address } : {}),
   };
 }
-/** True when the bank was asked to narrow the list. Reordering alone does not narrow it. */
 export const askedOfTheBank = (f: ActivityFilters): boolean => {
   const { sort: _order, ...narrowing } = serverOptions(f);
   return Object.keys(narrowing).length > 0;
@@ -76,7 +65,6 @@ const hasWords = (item: ActivityItem): boolean => item.privateNote !== undefined
 const DAY = 24 * 60 * 60 * 1000;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** The first millisecond of a calendar day in the viewer's chosen clock; null when the text is not a real date. */
 export function dayStart(date: string, zone: Zone): number | null {
   const match = DATE.exec(date);
   if (!match) return null;
@@ -89,7 +77,6 @@ export function dayStart(date: string, zone: Zone): number | null {
   return new Date(year, month - 1, day).getTime();
 }
 
-/** Why a date range cannot be used, or null. An empty end means "up to now". */
 export function rangeProblem(f: ActivityFilters, zone: Zone): 'from' | 'to' | 'order' | null {
   const from = f.from ? dayStart(f.from, zone) : null;
   const to = f.to ? dayStart(f.to, zone) : null;
@@ -116,7 +103,6 @@ function haystack(item: ActivityItem, title: string): string {
     .toLowerCase();
 }
 
-/** True when the row passes every active filter. `title` is the row's own words, so what is searched is what is read. */
 export function groupMatches(group: ActivityGroup, f: ActivityFilters, zone: Zone, title: string): boolean {
   if (f.dir !== 'all' && group.main.direction !== f.dir) return false;
   if (!inRange(group.main.postedAt, f, zone)) return false;

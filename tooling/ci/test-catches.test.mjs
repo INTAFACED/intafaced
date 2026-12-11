@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { failedInAnnotations, failedInLog, forward, freed, newest, renamesOf, testsAdded } from './test-catches.mjs';
+import {
+  casesAdded,
+  casesInAnnotations,
+  casesOf,
+  failedInAnnotations,
+  failedInLog,
+  forward,
+  freed,
+  newest,
+  renamesOf,
+  testsAdded,
+} from './test-catches.mjs';
 
 // A held failure is this change's catch; one main already fails ("Excused") is not (run 47871 on #14581, 7 Dec).
 test('annotations: a held vitest failure counts, an excused one does not', () => {
@@ -86,6 +97,66 @@ test('free: never a listed test, a journey file, a journey-step test or a skippe
   );
 });
 
+// Annotations as GitHub keeps them (check run 147480864174, #14722, 8 Dec): vitest's title names the case.
+// Catches: a caught case read from the wrong part of vitest's annotation title, or a load failure read as naming a case, so the list names a case that never caught and the cut deletes the one that did; no type or lint reads annotation text
+test("cases from annotations: the case after the file in vitest's title; a file failed with no case is whole", () => {
+  const ann = [
+    {
+      path: 'packages/venue-adapter/src/latency-mount-vs-tracker.test.ts',
+      title: 'src/latency-mount-vs-tracker.test.ts > connect.latency-grading mount vs tracker (D26-P1-X1) > backend done bar met on tip',
+      message: 'AssertionError',
+    },
+    { path: 'packages/x/src/load.test.ts', title: '', message: 'Failed to load' },
+    {
+      path: '.github',
+      title: 'Held',
+      message: '@intafaced/venue-adapter › packages/venue-adapter/src/latency-mount-vs-tracker.test.ts › c: why',
+    },
+    { path: 'services/svc-pay/src/a.test.ts', title: 'src/a.test.ts > b', message: 'x' },
+    { path: '.github', title: 'Excused: main fails it too', message: '@intafaced/svc-pay › services/svc-pay/src/a.test.ts › b: reason' },
+  ];
+  const c = casesInAnnotations(ann);
+  assert.deepEqual([...c.keys()].sort(), ['packages/venue-adapter/src/latency-mount-vs-tracker.test.ts', 'packages/x/src/load.test.ts']);
+  assert.deepEqual(
+    [...c.get('packages/venue-adapter/src/latency-mount-vs-tracker.test.ts')],
+    ['connect.latency-grading mount vs tracker (D26-P1-X1) > backend done bar met on tip'],
+  );
+  assert.equal(c.get('packages/x/src/load.test.ts'), null);
+});
+
+// Catches: a regression case lost because a fix's added title is misread from its patch (quotes, .each, template titles), so check 8 would pass a cut that deleted it
+test('cases a fix adds: each plain title; a created file, or a title built at run time, is whole', () => {
+  const patch = [
+    'diff --git a/a/y.test.ts b/a/y.test.ts',
+    '+++ b/a/y.test.ts',
+    "+  it('refuses a doubled post', () => {",
+    '+  test("keeps the \\"first\\" one", async () => {',
+    "+  it.each([1, 2])('pays %s', (n) => {",
+    'diff --git a/a/z.test.ts b/a/z.test.ts',
+    'new file mode 100644',
+    "+  it('anything', () => {",
+    'diff --git a/a/t.test.ts b/a/t.test.ts',
+    '+  it(`pays ${n}`, () => {',
+  ].join('\n');
+  const c = casesAdded(patch);
+  assert.deepEqual([...c.get('a/y.test.ts')], ['refuses a doubled post', 'keeps the "first" one', 'pays %s']);
+  assert.equal(c.get('a/z.test.ts'), null);
+  assert.equal(c.get('a/t.test.ts'), null);
+});
+
+// Catches: a file with one catch naming no case listed with only another catch's cases, so its unnamed catching cases could be cut
+test("cases per file: the union of the window's catches; any catch naming none keeps the file whole", () => {
+  assert.deepEqual(
+    casesOf([
+      { file: 'a.test.ts', cases: new Set(['x']) },
+      { file: 'a.test.ts', cases: new Set(['y']) },
+      { file: 'b.test.ts', cases: new Set(['x']) },
+      { file: 'b.test.ts', cases: null },
+      { file: 'c.test.ts', cases: null },
+    ]),
+    { 'a.test.ts': ['x', 'y'] },
+  );
+});
 // A caught test that moved after its catch is still caught (customer's screens/ to features/ move, 9 Dec: 126 caught
 // files read as freed under their new names).
 test('a catch follows its file through each rename since, and an uncaught file stays freed', () => {
@@ -128,4 +199,17 @@ test('free follows a rename from a name git would quote', async () => {
   const script = new URL('./test-catches.mjs', import.meta.url).pathname;
   const out = execFileSync(process.execPath, [script, 'free', '--list', list], { cwd: dir, encoding: 'utf8' });
   assert.equal(out.trim(), '');
+});
+
+// Catches: a run whose failures GitHub cut at its annotation cap read as naming all its catching cases, so a file's
+// unlisted catching case would be cut (the CI review of 4531cbd9a0).
+test('cases from annotations: a run at the annotation cap keeps every file whole', () => {
+  const ann = Array.from({ length: 10 }, (_, i) => ({
+    path: 'services/svc-pay/src/a.test.ts',
+    title: `src/a.test.ts > pays > case ${i}`,
+    message: 'AssertionError',
+  }));
+  const c = casesInAnnotations(ann);
+  assert.equal(c.get('services/svc-pay/src/a.test.ts'), null);
+  assert.deepEqual([...casesInAnnotations(ann.slice(0, 9)).get('services/svc-pay/src/a.test.ts')].length, 9);
 });

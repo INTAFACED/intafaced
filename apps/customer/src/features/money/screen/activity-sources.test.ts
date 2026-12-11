@@ -115,7 +115,6 @@ describe('venueLines', () => {
       convert: null,
       quote: { asset: 'USDC', amount: '60' },
       fee: { asset: 'USDC', amount: '0.042', rebate: false },
-      // The fill itself, kept whole for the export; a venue that sent no realised result reads null, never 0.
       records: [
         {
           fillId: 'f1',
@@ -331,11 +330,9 @@ describe('oneList and filters', () => {
     expect(sent!.counterparty).toBe(OTHER);
     expect(keepLine(sent!, { ...NO_FILTERS, address: OTHER.slice(30).toUpperCase() }, 'UTC', null, '')).toBe(true);
     expect(keepLine(sent!, { ...NO_FILTERS, address: '0xdead' }, 'UTC', null, '')).toBe(false);
-    // What came in from that address went to no withdrawal address; a line with no address never matches one.
     expect(wallet[0]!.counterparty).toBe(OTHER);
     expect(keepLine(wallet[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
     expect(keepLine(venue[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
-    // Under the minimum, the address is not applied, as the bank does not search it.
     expect(keepLine(venue[0]!, { ...NO_FILTERS, address: '0xd' }, 'UTC', null, '')).toBe(true);
   });
   it('multiplies decimals exactly', () => {
@@ -511,7 +508,6 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
       ['order_hold', 'set_aside', '0xopen', '59', 'USDC', 'trade'],
       ['order_cancelled', 'cancelled', '0xcancel', '116', 'USDC', 'trade'],
     ]);
-    // Grouped trade row carries both fills' legs, summed quote cost and summed fee, and fillParts expands both fills.
     const multi = lines[0]!;
     expect(multi.detail).toMatchObject({
       kind: 'trade',

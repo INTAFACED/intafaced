@@ -7,9 +7,6 @@ vi.mock('../../shared/preferences', async (original) => {
 import { draftProblems, ibanOk, LinkedAccountTable } from './linked-accounts/LinkedAccountsRoom';
 import { type LinkedAccount } from './contracts';
 
-/** BK-acct-02 screen half (J-bank-02 #6): linked bank accounts with their state, and the link form's checks. */
-
-// TEST fixture: a well-known example IBAN, not a customer's account.
 const row = (patch: Partial<LinkedAccount> = {}): LinkedAccount => ({
   accountId: '0f4a2b8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b',
   label: 'TEST salary account',

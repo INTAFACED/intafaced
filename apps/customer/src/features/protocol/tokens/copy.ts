@@ -77,7 +77,6 @@ const en = {
   notRealised: 'Not realised',
   stocksEmpty: 'No stock is registered.',
   stocksBlocked: 'Blocked: a tokenized stock is listed only once the asset registry records it with a licence, and none is recorded.',
-  // Token page
   pageTitle: 'Token {address}',
   pageBanner: 'Chain data · a quick trade is signed in your wallet',
   notFoundTitle: 'Not a token address',
@@ -172,7 +171,6 @@ const en = {
   importFailed: 'The watchlist was not imported. Nothing was changed on your account.',
   importFull: 'Importing these would put more tokens on your account’s watchlist than it can hold. Remove some first.',
   importUnknown: 'The import could not be confirmed. Open your watchlist to see what your account holds now.',
-  // Quick ticket
   quickTitle: 'Quick trade',
   quickNote:
     'Trades this token in one of its pools with the safe minimum the swap form uses in Simple mode. Your wallet signs every step; nothing is sent until you approve it there.',

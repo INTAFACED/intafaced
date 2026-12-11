@@ -147,11 +147,9 @@ describe('Home work list (HM-dashboard-03)', () => {
     const verifyFirst: SourceRead = { state: 'failed', code: 'denied.kyc_required', status: 403 };
     expect(workList(config(), all(ready(verify), verifyFirst, verifyFirst))).toMatchObject({ items: [verify], missing: [] });
     expect(workList(config(), all(ready(), verifyFirst, ready()))).toMatchObject({ items: [], missing: [] });
-    // A KYC-sounding code on an outage is not a verify-first answer.
     expect(
       workList(config(), all(ready(verify), { state: 'failed', code: 'kyc.provider_unavailable', status: 503 }, ready())),
     ).toMatchObject({ missing: [{ source: 'bank', state: 'failed', code: 'kyc.provider_unavailable' }] });
-    // Any other refusal stays named, verification item or not.
     expect(workList(config(), all(ready(verify), { state: 'failed', code: 'bank.unavailable' }, ready()))).toMatchObject({
       missing: [{ source: 'bank', state: 'failed', code: 'bank.unavailable' }],
     });
@@ -183,11 +181,9 @@ describe('what "Needs you" shows, as the inbox on Home reads it', () => {
     const shown = needsYouShown(workList(config(), all(ready(verify, device), ready(), ready())));
     expect(shown).toEqual({ settled: true, noticeKeys: new Set([NOTICE_KEY]) });
     expect(shownInNeedsYou(notice('identity.security.new_device', NOTICE_KEY), shown)).toBe(true);
-    // Another sign-in's notice, a different kind with the same key, or a notice with no key is not carried.
     expect(shownInNeedsYou(notice('identity.security.new_device', 'factor-changed:u1:9'), shown)).toBe(false);
     expect(shownInNeedsYou(notice('identity.security.password_changed', NOTICE_KEY), shown)).toBe(false);
     expect(shownInNeedsYou(notice('identity.security.new_device', undefined), shown)).toBe(false);
-    // Off the page, the list carries nothing.
     expect(shownInNeedsYou(notice('identity.security.new_device', NOTICE_KEY), null)).toBe(false);
   });
 

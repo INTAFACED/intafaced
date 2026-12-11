@@ -21,7 +21,6 @@ import { KitRead, Section } from '../volt-parts';
 import { cancelMarketSubscription, recoverMarketAction, requestMarketRefund } from '../market-room/market-calls';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
     <div className="lt-stack">
@@ -35,11 +34,6 @@ function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   );
 }
 
-/**
- * `/market/purchases` on the record-list template: the buyer's own Market purchases, their refund windows, receipts,
- * refund requests and subscription cancellations. Uses the same reads, calls and words as `../Market.tsx` and
- * `../market-room/MarketRoom.tsx`.
- */
 export function MarketPurchasesRoom() {
   const api = useApi(),
     { userId } = useSession(),
@@ -82,7 +76,6 @@ export function MarketPurchasesRoom() {
     });
   }
 
-  // Read from the service: null means the owner has not decided it, so the room names that blocker beside the refund controls.
   const policyUnset = programme.resource.status === 'ready' && programme.resource.data.refundPolicy === null;
   const policyNote = (
     <p className="lt-hint" role="note" data-code="owner.decision">

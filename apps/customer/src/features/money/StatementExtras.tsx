@@ -13,10 +13,6 @@ const outside = (code: string | null | undefined): NotConnectedCode | null =>
 
 type Said = { kind: 'off'; code: NotConnectedCode } | { kind: 'refused'; words: string; code: string | null } | null;
 
-/**
- * J-bank-16 #2 (BK-acct-07): an ownership letter or a balance certificate. The bank answers; while no banking partner is
- * connected it refuses `rail.bank`, shown as the one service-off notice, and nothing is made.
- */
 export function StatementLetters() {
   const { t } = statementExtrasCopy.useCopy();
   const { api } = useSession();
@@ -61,17 +57,11 @@ export function StatementLetters() {
 
 type Tax = { kind: 'loading' } | { kind: 'list'; count: number } | Exclude<Said, null>;
 
-/**
- * J-bank-16 #3 (BK-acct-07): tax statements for a year. They come from a tax calculation provider; while none is
- * connected the bank refuses `vendor.tax`, shown as the one service-off notice. No tax figure is worked out here.
- */
 export function TaxStatements() {
   const { t } = statementExtrasCopy.useCopy();
   const { api } = useSession();
   const thisYear = new Date().getUTCFullYear();
   const [year, setYear] = useState(thisYear);
-  // The read restarts only for another year: the copy function, new on every render, is read when drawing, so the panel
-  // never stays on "Opening tax statements…" (J-bank-16 #3).
   const read = useResource(() => api.call(BANK_STATEMENTS_TAX_LIST, { year }), `tax-statements:${year}`);
   const off = read.resource.status === 'failed' ? outside(read.resource.failure.code) : null;
   const tax: Tax =

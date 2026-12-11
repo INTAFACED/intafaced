@@ -11,7 +11,6 @@ const LINKS: readonly { id: NotifyView; href: string; label: 'navInbox' | 'navAl
   { id: 'delivery', href: '/notifications?view=delivery', label: 'navDelivery' },
 ];
 
-/** The four parts of the Notifications centre. The current one is marked for screen readers as well as by look. */
 export function NotifyNav({ current }: { current: NotifyView }) {
   const copy = centreCopy.useCopy();
   const alerts = alertsCopy.useCopy();

@@ -25,7 +25,6 @@ import { KitRead, Section } from '../volt-parts';
 import { cancelMarketSubscription, purchaseListing, recoverMarketAction, requestMarketRefund, REVIEW_COPY } from './market-calls';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   return (
     <div className="lt-stack">
@@ -39,12 +38,6 @@ function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
   );
 }
 
-/**
- * /market on the kit: the published catalogue with its filters, categories and listing detail, the doors to the copy
- * room, the seller directory and the buyer's own purchases with their refund and cancel controls. The same reads, words
- * and actions as the catalogue of the old view (`../Market.tsx`), which /market/mine, /market/strategy and
- * /market/purchases still draw; its money calls are one logic with that view's (`./market-calls.ts`).
- */
 export function MarketRoom() {
   const api = useApi(),
     { userId } = useSession(),
@@ -54,7 +47,6 @@ export function MarketRoom() {
     });
   const [limit, setLimit] = useState(50),
     [filter, setFilter] = useState<ListingFilter>(NO_FILTER),
-    // The catalogue's category ('' = every listing).
     [category, setCategory] = useState(''),
     [detailId, setDetailId] = useState<string | null>(null);
   const listings = useResource(
@@ -71,7 +63,6 @@ export function MarketRoom() {
   );
   const preferences = usePreferences();
   const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
-  // The stored outcome of the last purchase, so its success line says held when the service held it.
   const bought = useRef<'held' | 'paid'>('paid');
   const ownRows = purchases.resource.status === 'ready' ? purchases.resource.data : [];
   const heldPurchaseOf = (listingId: string) => ownRows.find((p) => p.listingId === listingId && p.status === 'held');
@@ -137,7 +128,6 @@ export function MarketRoom() {
       done: purchases.reload,
     });
   }
-  // Read from the service: null means the owner has not decided it, so the room names that blocker beside the refund controls.
   const policyUnset = programme.resource.status === 'ready' && programme.resource.data.refundPolicy === null;
   const policyNote = (
     <p className="lt-hint" role="note" data-code="owner.decision">

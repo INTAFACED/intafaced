@@ -11,7 +11,6 @@ import { analyticsMessages } from './analytics/copy';
 import { developersMessages } from './developers/copy';
 import { reportsMessages } from './reports/copy';
 
-/** The same word rules as `portal/copy-lint.test.ts`, applied to the three catalogs that file does not list. */
 const catalogs = { developers: developersMessages, reports: reportsMessages, analytics: analyticsMessages };
 const banned: Array<[string, RegExp]> = [
   ['a work-package code', /\bW\d+[a-z]?\d?\b/],
@@ -52,7 +51,6 @@ describe('copy for the developers, reports and analytics pages', () => {
   });
 });
 
-/** Every call the three clients make, as the wire carries it: the service, the procedure and what it sends. */
 async function everyCall() {
   const calls: { module: string; procedure: string; body: string }[] = [];
   const api = createApiClient({
@@ -70,7 +68,6 @@ async function everyCall() {
   const client = settingsBApi(api, '11111111-1111-4111-8111-111111111111');
   const parts = [developersApi, reportsApi, analyticsApi].map((part) => Object.keys(part(settingsBTools(api, null))));
   expect(Object.keys(client).sort(), 'the client is the three parts and nothing else').toEqual(parts.flat().sort());
-  // Each call once, with TEST arguments; a key request even asks for a live key, which the portal must never send.
   const signal = new AbortController().signal;
   const asks: Record<string, unknown[]> = {
     keyCreate: [{ name: 'TEST key', scopes: [], mode: 'live' }],
@@ -99,7 +96,6 @@ describe('what these pages may call', () => {
       expect(call.procedure).toMatch(
         /^(merchantOps\.(webhooks\.|exports\.|team\.list)|merchantAnalytics\.(volume|fees|declines)|merchantMetrics\.series|apiKeys\.(list|create|revoke)|setApiKeyRequestSigning|rotateSigningSecret|bindApiKeyIpAllowlist|unbindApiKeyIpAllowlist)/,
       );
-      // The key and signing calls go to the sign-in service, the merchant calls to pay: no other service.
       expect(call.module, call.procedure).toBe(
         /^(apiKeys\.|setApiKey|rotateSigning|bindApiKey|unbindApiKey)/.test(call.procedure) ? 'identity' : 'pay',
       );

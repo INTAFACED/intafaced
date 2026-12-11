@@ -1,12 +1,3 @@
-/**
- * Allocation on the launch model (J-portfolio-06 #1, PF-balances-02): groups the priced holdings of `standing.ts` by
- * coin, by class (`fiat`, `stablecoin`, `crypto`, `commodity`, `earn`, `unclassified`) and by place (`available`,
- * `locked`). Uses only the sources already read (wallet, venue, partner) and the published valuation prices; nothing
- * comes from our own ledger's balances.
- *
- * Money: decimal strings in, scaled bigints (18 places) inside, decimal strings out. Every grouping adds up to the
- * exact `totalValueUsd` of the priced rows, and each share is `value / total` at 18 places, half-up.
- */
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { Standing } from './standing';
 import type { VenueRow } from './where-it-sits';
@@ -45,7 +36,6 @@ export interface WhereAllocation {
 
 const SCALE: Amount = 10n ** 18n;
 
-/** The class of an asset outside its earn part, matching svc-bank's `allocation.rs` rule. */
 export function classOf(asset: string, kinds: ReadonlyMap<string, string>): WhereAllocationClass {
   const code = asset.toUpperCase();
   if (code === 'USDT' || code === 'USDC') return 'stablecoin';
@@ -66,11 +56,6 @@ function byValueDesc<T extends { value: Amount; key: string }>(a: T, b: T): numb
   return a.value === b.value ? a.key.localeCompare(b.key) : a.value > b.value ? -1 : 1;
 }
 
-/**
- * Groups `standing`'s priced holdings by coin, class and place using the venue's free/locked/stake split and vault
- * positions. `kinds` is the upper-case asset id → kind map from `assets.list`; `null` leaves `classes` empty with
- * `classesRefused` set so the room never guesses classes when the registry could not be read.
- */
 export function allocateStanding(
   standing: Standing,
   venueRows: readonly VenueRow[],

@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The round trip to the signing page for one address: what was asked, and the visit it belongs to. Only public values:
- * kept in this tab's sessionStorage until the page that comes back has used it, whatever the answer.
- */
 const TRIP_KEY = 'intafaced.pq-address-trip';
 const tripSchema = z.object({
   visit: z.string().regex(/^[0-9a-f]{32}$/),

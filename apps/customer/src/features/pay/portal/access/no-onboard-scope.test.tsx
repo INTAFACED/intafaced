@@ -6,8 +6,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// TEST data only. A personal account with no business and no two-step sign-in: its session carries neither pay:read
-// nor pay:onboard, so the service answers 403 to every business read, merchant.me included.
 const ME = '33333333-3333-4333-8333-333333333333';
 const forbidden = {
   status: 'failed' as const,

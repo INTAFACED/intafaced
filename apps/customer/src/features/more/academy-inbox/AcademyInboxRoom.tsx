@@ -12,10 +12,6 @@ import { useCourseInbox } from '../AcademyCourseMessages';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
-/**
- * `/academy/rooms/messages` on the record-list template, signed in: the reader's conversations with course teams, newest
- * first, each with its unread marker (AC-rooms-04). The read is `useCourseInbox` (AcademyCourseMessages.tsx).
- */
 export function AcademyInboxRoom() {
   const { t } = copy.useCopy();
   const more = moreCopy.useCopy();
@@ -69,7 +65,6 @@ export function AcademyInboxRoom() {
   );
 }
 
-/** A failed read in Academy's own words where it has them, else in the app's words (as `AcademyRefusal` says it). */
 function InboxFailure({ failure, retry }: { failure: Failure; retry: () => void }) {
   const { t } = copy.useCopy();
   const words = academyRefusalText(failure, t);

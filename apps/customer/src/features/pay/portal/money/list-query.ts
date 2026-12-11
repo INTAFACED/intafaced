@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { dateRange, type ListFilters } from '../ui/FilterRow';
 import type { ListQuery } from './api';
 
-/** The service's view of the filter row: blank is left out, and the date choice becomes real bounds. */
 export function useListQuery(filters: ListFilters, extra: ListQuery = {}): ListQuery & Record<string, string> {
   const { date, from, to, status, asset, search } = filters;
   return useMemo(() => {
