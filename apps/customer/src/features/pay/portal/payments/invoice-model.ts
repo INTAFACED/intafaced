@@ -191,8 +191,7 @@ export function useRequestId(scope: string): { id: string; renew: () => void } {
     const made = newRequestId();
     try {
       sessionStorage.setItem(`portal:request:${scope}`, made);
-    } catch {
-    }
+    } catch {}
     setId(made);
   }, [scope]);
   return { id, renew };
@@ -246,8 +245,7 @@ export function storedBodyRequestId(store: KeyStore, scope: string, digest: stri
   try {
     const saved = JSON.parse(store.getItem(key) ?? 'null') as { digest?: unknown; id?: unknown } | null;
     if (saved && saved.digest === digest && typeof saved.id === 'string' && saved.id) return saved.id;
-  } catch {
-  }
+  } catch {}
   return null;
 }
 
@@ -261,8 +259,7 @@ export function useBodyRequestId(scope: string, body: unknown): { id: string; se
   let stored: string | null = null;
   try {
     stored = storedBodyRequestId(sessionStorage, scope, digest);
-  } catch {
-  }
+  } catch {}
   let id = stored ?? minted.current.get(digest);
   if (!id) {
     id = newRequestId();
@@ -271,14 +268,12 @@ export function useBodyRequestId(scope: string, body: unknown): { id: string; se
   const sent = useCallback(() => {
     try {
       rememberBodyRequestId(sessionStorage, scope, digest, id);
-    } catch {
-    }
+    } catch {}
   }, [scope, digest, id]);
   const renew = useCallback(() => {
     try {
       sessionStorage.removeItem(`portal:request:${scope}`);
-    } catch {
-    }
+    } catch {}
     minted.current.clear();
   }, [scope]);
   return { id, sent, renew };

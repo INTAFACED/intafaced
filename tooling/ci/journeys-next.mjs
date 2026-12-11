@@ -44,8 +44,7 @@ async function gh(method, path, body) {
   let json = null;
   try {
     json = text ? JSON.parse(text) : null;
-  } catch {
-  }
+  } catch {}
   return { status: res.status, json, text };
 }
 

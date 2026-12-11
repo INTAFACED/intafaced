@@ -50,16 +50,14 @@ export function rememberPayee(ownerId: string, payee: Payee, storage: PayeeStora
   const next = [{ userId: id, handle: payee.handle }, ...readPayees(ownerId, storage).filter((row) => row.userId !== id)].slice(0, LIMIT);
   try {
     storage?.setItem(keyFor(ownerId), JSON.stringify(next));
-  } catch {
-  }
+  } catch {}
   return next;
 }
 export function forgetPayee(ownerId: string, userId: string, storage: PayeeStorage | null = browserStorage()): Payee[] {
   const next = readPayees(ownerId, storage).filter((row) => row.userId !== userId.toLowerCase());
   try {
     storage?.setItem(keyFor(ownerId), JSON.stringify(next));
-  } catch {
-  }
+  } catch {}
   return next;
 }
 export function recentHandles(

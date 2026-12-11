@@ -22,8 +22,7 @@ export function stampPostAttempts(err: unknown, attempts: number): void {
   if (err === null || typeof err !== 'object' || attempts < 1) return;
   try {
     Object.defineProperty(err, POST_ATTEMPTS_FIELD, { value: attempts, enumerable: false, configurable: true });
-  } catch {
-  }
+  } catch {}
 }
 
 function attemptsOf(err: unknown): number | null {

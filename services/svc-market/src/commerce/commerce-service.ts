@@ -461,8 +461,7 @@ export class CommerceService {
     if (!row) throw new MarketError('No listing with that id', 'market.listing_not_found');
     try {
       await this.vendors.releaseSlot({ userId: input.userId, ref: input.listingId });
-    } catch {
-    }
+    } catch {}
     return toListing(row);
   }
 

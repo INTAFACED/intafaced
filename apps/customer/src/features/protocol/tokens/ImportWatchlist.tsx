@@ -18,8 +18,7 @@ function dismissedFor(): string | null {
 function dismiss(signature: string): void {
   try {
     window.sessionStorage.setItem(DISMISSED_KEY, signature);
-  } catch {
-  }
+  } catch {}
 }
 
 export function ImportWatchlist({ t }: { t: TokensTranslate }) {

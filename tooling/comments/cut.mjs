@@ -261,13 +261,24 @@ function cutText(path, text) {
   return null;
 }
 
+/** The paths on a command line: every word but a flag and the value after --family or --list. */
+export function pathsOf(argv) {
+  const values = new Set(
+    ['--family', '--list']
+      .map((f) => argv.indexOf(f))
+      .filter((i) => i >= 0)
+      .map((i) => i + 1),
+  );
+  return argv.filter((a, i) => !a.startsWith('--') && !values.has(i));
+}
+
 function main(argv) {
   const write = argv.includes('--write');
   const li = argv.indexOf('--list');
   const listed = [];
   const fi = argv.indexOf('--family');
   const fams = new Set((fi >= 0 ? argv[fi + 1] : 'js').split(','));
-  const paths = argv.filter((a, i) => !a.startsWith('--') && i !== fi + 1 && i !== li + 1);
+  const paths = pathsOf(argv);
   const files = execFileSync('git', ['ls-files', '-z', '--', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     .filter((f) => f && fams.has(familyOf(f)));

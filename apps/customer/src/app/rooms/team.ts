@@ -23,5 +23,5 @@ export const teamCopy = areaCopy({
 
 export const teamRooms = areaRooms('team', teamCopy, [
   { path: '/ops', title: 'Team desk', description: 'Separate operator console', area: 'team', hidden: true },
-  { path: '/platform', title: 'Team inspection', description: 'Operator module inspection', area: 'team', hidden: true },
+  { path: '/platform', title: 'Team inspection', description: 'Operator module inspection', area: 'team', alias: '/home', inPlace: true },
 ]);

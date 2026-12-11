@@ -63,8 +63,7 @@ async function mount(opts: { venue: string | null; claimLiveClob: boolean; seedB
     ingestEnabled: () => true,
     venue: opts.venue,
     claimLiveClob: opts.claimLiveClob,
-    dbPing: async () => {
-    },
+    dbPing: async () => {},
     createContext: ({ req }) => edgeContext(req),
   });
   await app.ready();

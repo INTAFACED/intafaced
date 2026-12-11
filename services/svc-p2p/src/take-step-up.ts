@@ -7,11 +7,7 @@ import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './actio
 export const TAKE_STEP_UP_SCOPE = 'p2p.step_up.trades.take' as const;
 export const TAKE_STEP_UP_WINDOW_SECONDS = 600;
 
-export type TakeStepUpCode =
-  | 'auth.step_up_required'
-  | 'auth.step_up_expired'
-  | 'auth.step_up_failed'
-  | 'p2p.step_up_unverifiable';
+export type TakeStepUpCode = 'auth.step_up_required' | 'auth.step_up_expired' | 'auth.step_up_failed' | 'p2p.step_up_unverifiable';
 
 export class TakeStepUpError extends Error {
   constructor(

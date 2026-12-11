@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const read = (name: string) =>
-  readFileSync(new URL(name, import.meta.url), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
+const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const SHEETS = { 'shell.css': read('./shell.css'), 'volt.css': read('./volt.css') };
 
 const namesIn = (css: string) => [...css.matchAll(/--[a-z0-9-]+/g)].map(([name]) => name);

@@ -614,8 +614,7 @@ async function rearm(env, gh, repo, { now, fresh }) {
   let baseline = '';
   try {
     baseline = readFileSync(BASELINE_PATH, 'utf8');
-  } catch {
-  }
+  } catch {}
   const steps = rearmSteps({ now, fresh, regression, live, stopped, unbuilt: baselineUnbuilt(baseline) });
   if (!steps.length)
     return summary([

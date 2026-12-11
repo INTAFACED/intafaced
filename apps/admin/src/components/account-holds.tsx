@@ -48,15 +48,7 @@ function HoldRow({ hold }: { hold: StaffHold }) {
   );
 }
 
-export function AccountHolds({
-  userId,
-  founderId,
-  readOnly = null,
-}: {
-  userId: string;
-  founderId: string;
-  readOnly?: string | null;
-}) {
+export function AccountHolds({ userId, founderId, readOnly = null }: { userId: string; founderId: string; readOnly?: string | null }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<RefusalView | string | null>(null);
   const [assetId, setAssetId] = useState('');

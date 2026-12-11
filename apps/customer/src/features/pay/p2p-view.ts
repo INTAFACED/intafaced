@@ -28,8 +28,7 @@ export function useP2PView() {
     if (event.key !== null && !event.key.startsWith(`pay.unresolved:${version.current.userId}:`)) return;
     try {
       if (event.storageArea !== localStorage) return;
-    } catch {
-    }
+    } catch {}
     version.current = { ...version.current, epoch: version.current.epoch + 1 };
     flushSync(invalidate);
   };

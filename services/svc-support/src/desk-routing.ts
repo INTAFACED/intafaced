@@ -505,8 +505,7 @@ export class DeskRouting {
       try {
         await this.desk.assertDeskVisible(actorId, s.ticketId);
         out.push({ ticketId: s.ticketId, code: SUPPORT_NO_AGENT_AVAILABLE, since: s.stateAt });
-      } catch {
-      }
+      } catch {}
     }
     return out;
   }

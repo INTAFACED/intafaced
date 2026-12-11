@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classify } from './comments.mjs';
-import { same } from './cut.mjs';
+import { pathsOf, same } from './cut.mjs';
 
 const kinds = (path, text) => classify(path, text).map((c) => c.keep);
 
@@ -81,4 +81,12 @@ test('the guard refuses any change beyond comments: a dropped shebang, token or 
   assert.equal(same('a.ts', 'f(1); // x\n', 'f(1);\n'), true);
   assert.equal(same('a.rs', 'let a = 1; // x\n', 'let a = 1;\n'), true);
   assert.equal(same('a.rs', 'let a = 1;\n', 'let a = 2;\n'), false);
+});
+
+// Catches: a cut that silently skips a file the caller named, as `--write a.ts b.ts` once skipped a.ts; the run
+// reports success and the counts look plausible, so nothing but this test shows the file was never cut.
+test('every path on the command line is cut, the first one too, with or without --family and --list', () => {
+  assert.deepEqual(pathsOf(['a.mjs', 'b.mjs']), ['a.mjs', 'b.mjs']);
+  assert.deepEqual(pathsOf(['a.mjs', '--write', '--family', 'js,rust', 'b.rs']), ['a.mjs', 'b.rs']);
+  assert.deepEqual(pathsOf(['--list', 'out.jsonl', 'a.mjs', '--family', 'js']), ['a.mjs']);
 });

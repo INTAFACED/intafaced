@@ -259,7 +259,6 @@ export async function sendPluginRequest(opts: PayPluginClientOptions, req: Plugi
   let body: unknown = text;
   try {
     body = text ? JSON.parse(text) : null;
-  } catch {
-  }
+  } catch {}
   return { status: res.status, body };
 }

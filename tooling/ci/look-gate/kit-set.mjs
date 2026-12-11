@@ -56,8 +56,7 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
     if (sheet.disabled) continue;
     try {
       walk(sheet.cssRules);
-    } catch {
-    }
+    } catch {}
   }
   const inRoom = (sel) => {
     try {
