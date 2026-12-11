@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The trading account room (J-derivatives-25). English source; curly apostrophes on purpose. No venue or partner brand is
 export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
   close: 'Close the trading account',

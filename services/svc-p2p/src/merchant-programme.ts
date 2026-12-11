@@ -20,12 +20,6 @@ const TRANSITIONS: Readonly<Record<MerchantStatus, readonly MerchantTransition[]
     { to: 'suspended', by: 'operator', description: 'Standing revoked pending review.' },
     { to: 'withdrawn', by: 'self', description: 'Merchant left the programme.' },
   ],
-  /**
-   * Suspended is reversible ON PURPOSE. A suspension that could only end in
-   * expulsion would make operators reluctant to use it, and the alternative to
-   * a reversible suspension is not a careful decision — it is no suspension at
-   * all while somebody investigates.
-   */
   suspended: [
     { to: 'approved', by: 'operator', description: 'Reinstated after review.' },
     { to: 'rejected', by: 'operator', description: 'Removed from the programme.' },

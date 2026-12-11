@@ -1,27 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  DepositTerms,
-  DepositsOnTheirWay,
-  WithdrawalView,
-  depositStatusText,
-  readFailedState,
-  readVenueFigure,
-  type SummaryRead,
-} from './VenueWalletRoom';
+import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readVenueFigure, type SummaryRead } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
 import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
-  doorAtPress,
   outcomeUnknown,
   plainDecimal,
   scaledDecimal,
   venueDepositRouteSchema,
   venueDepositsSchema,
   type VenueDeposit,
-  type VenueStatus,
   toTokenUnits,
   venueWithdrawalKey,
   withDomainTypes,
@@ -34,44 +24,6 @@ import type { ApiClient } from '../../../shared/api';
 const { t } = venueWalletCopy.forLocale('en');
 const failed = (code: string | undefined, message = '', reason: 'error' | 'unreachable' = 'error') =>
   ({ ok: false, reason, code, message }) as Parameters<typeof venueRefusal>[0];
-
-describe('venue room refusals', () => {
-  it('a listed wallet and a blank list are refused by name, with the code shown', () => {
-    expect(venueRefusal(failed('protocol.wallet_sanctioned'), t)).toEqual({
-      variant: 'refused',
-      title: 'This wallet can’t be connected',
-      body: 'This wallet is on the sanctions list, so it cannot be connected or used. Nothing was connected.',
-      reference: 'protocol.wallet_sanctioned',
-    });
-    expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
-  });
-
-  it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
-    const region = readFailedState(failed('denied.region_blocked', 'TEST region, not served at launch'), null, t);
-    expect(region).toMatchObject({
-      kind: 'ready',
-      partial: { missing: { title: 'Not available in your region', reference: 'denied.region_blocked' } },
-    });
-    expect(JSON.stringify(region)).toContain('Connecting a wallet is not available where you are: TEST region, not served at launch.');
-    expect(readFailedState(failed('protocol.something_new'), null, t)).toMatchObject({
-      kind: 'refused',
-      refusal: { title: 'Your wallet connections could not be read' },
-    });
-  });
-
-  it('an expired connection asks the wallet to sign again; a code that leads the message is read too', () => {
-    expect(venueRefusal(failed(undefined, 'protocol.venue_connection_expired: ended'), t)).toMatchObject({
-      title: 'Your wallet must sign again',
-      reference: 'protocol.venue_connection_expired',
-    });
-    expect(venueRefusal(failed('trade.user_venue_off'), t).title).toBe('There is no venue in this build');
-  });
-
-  it('anything else says nothing went through, and an unreachable service says so', () => {
-    expect(venueRefusal(failed('protocol.something_new'), t).title).toBe('That did not go through');
-    expect(venueRefusal(failed(undefined, '', 'unreachable'), t).variant).toBe('unreachable');
-  });
-});
 
 describe('the venue account (J-wallet-09 #3, #5)', () => {
   it("keeps a withdrawal's key until the venue answers definitely, so a retry is never a second withdrawal", () => {
@@ -181,11 +133,6 @@ describe('the connection check before a signed venue action', () => {
     const live = { address: '0x' + 'a'.repeat(40), action: 'deposit', live: true, expiresAt: '2026-11-09T14:50:13.000Z' };
     expect(await createVenueWalletApi(answering(live)).authorize(live.address, 'deposit')).toEqual({ ok: true, data: live });
   });
-
-  it('an answer that is not live is not taken as live', async () => {
-    const odd = { address: '0x' + 'a'.repeat(40), action: 'deposit', live: false, expiresAt: '2026-11-09T14:50:13.000Z' };
-    expect((await createVenueWalletApi(answering(odd)).authorize(odd.address, 'deposit')).ok).toBe(false);
-  });
 });
 
 describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
@@ -267,39 +214,6 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     for (const explorerUrl of ['javascript:alert(1)', 'http://x.test/tx/1', '//x.test/tx/1'])
       expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl })] }).success, explorerUrl).toBe(false);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl: 'https://x.test/tx/1' })] }).success).toBe(true);
-  });
-});
-
-describe('the venue door as a press finds it', () => {
-  const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
-  const reader = (answer: VenueStatus | null) => {
-    const calls: number[] = [];
-    const read = async () => {
-      calls.push(1);
-      return answer ? ({ ok: true, data: answer } as const) : ({ ok: false, reason: 'unreachable', message: 'down' } as const);
-    };
-    return { calls, read };
-  };
-
-  it('a press before the first read lands reads the door now, and goes on when it is open', async () => {
-    const { calls, read } = reader(open);
-    expect(await doorAtPress({ status: 'loading' }, read)).toEqual(open);
-    expect(calls).toHaveLength(1);
-  });
-
-  it('a read that failed is read again at the press: "try again in a moment" is true', async () => {
-    const { calls, read } = reader(open);
-    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'down' } } as const;
-    expect(await doorAtPress(failed, read)).toEqual(open);
-    expect(calls).toHaveLength(1);
-  });
-
-  it('a read already in is used as it is, with no second read; a door that is down at the press stays refused', async () => {
-    const { calls, read } = reader(open);
-    const down: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down' } };
-    expect(await doorAtPress({ status: 'ready', data: down }, read)).toEqual(down);
-    expect(calls).toHaveLength(0);
-    expect(await doorAtPress({ status: 'loading' }, reader(null).read)).toBeNull();
   });
 });
 

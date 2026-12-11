@@ -2,19 +2,6 @@ import type { Sql } from 'postgres';
 import type { UserMoneyService, WithdrawalRecord } from '../user-money-service.js';
 import { WITHDRAWAL_CANCELED_CODE } from './status.js';
 
-/**
- * The advance worker for sends out of the platform (W-withdraw-06).
- *
- * A create books the hold and answers `held`. This pass takes each held send on: it sends it on the chain if nothing is
- * journalled for its attempt, asks the chain how deep an accepted send is, settles it at the owner's minimum depth, and puts
- * a refused send back. It never posts to the ledger itself: `advanceWithdrawal` is `withdraw` on the row's own terms, under
- * the same payout lock and business keys as the create, so a crash anywhere is finished by the next pass, never repeated.
- *
- * No invented magnitude: the tick interval and the batch size are owner-published. Blank means the job is off and says which
- * setting blocks it (`pay.withdraw_advance_interval_unset`, `pay.withdraw_advance_batch_limit_unset`); a create then
- * dispatches in the request as before.
- */
-
 type WithdrawAdvanceErrorCode = 'pay.withdraw_advance_interval_unset' | 'pay.withdraw_advance_batch_limit_unset';
 
 export type WithdrawAdvanceConfig =
@@ -25,7 +12,6 @@ function published(value: number | null | undefined): value is number {
   return value !== null && value !== undefined && Number.isSafeInteger(value) && value >= 1;
 }
 
-/** Off with a named blocker when either setting is blank; never a default. */
 export function resolveWithdrawAdvanceConfig(input: { intervalMs?: number | null; batchLimit?: number | null }): WithdrawAdvanceConfig {
   if (!published(input.intervalMs)) {
     return {
@@ -44,18 +30,11 @@ export function resolveWithdrawAdvanceConfig(input: { intervalMs?: number | null
   return { mode: 'on', intervalMs: input.intervalMs, batchLimit: input.batchLimit };
 }
 
-/** Resume after this row (creation time as text keeps microseconds). */
 export interface WithdrawAdvanceCursor {
   readonly createdAt: string;
   readonly id: string;
 }
 
-/**
- * Held sends out of the platform, oldest first, after `after`: on a network, moved into `held` under the journalling code
- * (so every send of the attempt is journalled before the rail is asked), and not a cancel in flight (the cancel finishes it).
- * `heldForMs`: a row is taken on only once it has stood that long since it last changed, so a fresh hold is the create's
- * answer for at least one tick (the person can read it, and cancel it, before anything is asked of the chain).
- */
 export async function listHeldSends(
   sql: Sql,
   limit: number,
@@ -82,19 +61,12 @@ export async function listHeldSends(
 export interface WithdrawAdvanceReport {
   readonly examined: number;
   readonly settled: number;
-  /** The rail refused the send; its hold went back. */
   readonly reversed: number;
-  /** Sent and not yet deep enough, or the chain could not say: the hold stays and the next pass asks again. */
   readonly waiting: number;
-  /** Any other failure; counted, and the pass moves on to the next withdrawal. */
   readonly failed: ReadonlyArray<{ withdrawalId: string; code: string }>;
   readonly nextCursor: WithdrawAdvanceCursor | null;
 }
 
-/**
- * One bounded pass. One withdrawal's failure is counted; the rest still run. A full page hands back a cursor so a send the
- * chain cannot resolve does not starve newer ones behind it; a short page returns null and the next pass starts again.
- */
 export async function runWithdrawAdvancePass(
   sql: Sql,
   money: Pick<UserMoneyService, 'advanceWithdrawal'>,
@@ -133,10 +105,6 @@ export interface WithdrawAdvanceLog {
   warn(obj: object, msg: string): void;
 }
 
-/**
- * The scheduled job. Returns null (and logs the named blocker) when a setting is blank. A tick that finds the last one still
- * running skips; the payout lock already makes a second replica safe.
- */
 export function startWithdrawAdvanceWorker(
   sql: Sql,
   money: Pick<UserMoneyService, 'advanceWithdrawal'>,

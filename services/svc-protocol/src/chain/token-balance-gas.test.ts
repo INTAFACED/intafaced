@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { encodeAbiParameters, type Address } from 'viem';
 import { ProtocolChain, TOKEN_READ_GAS } from './client.js';
 
-/**
- * Every view on a token contract serves a public request on a contract anyone can write, so each call to the node
- * carries `TOKEN_READ_GAS` as its cap. The errors keep their meaning: an empty answer is an absent contract, and a
- * revert is a revert.
- */
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
 const TOKEN = '0x00000000000000000000000000000000000000a1' as Address;
 const POOL = '0x00000000000000000000000000000000000000b2' as Address;
@@ -23,7 +18,6 @@ afterEach(async () => {
 
 type Answer = { result: string } | { error: { code: number; message: string; data?: string } };
 
-/** A node that answers every `eth_call` with `answer(call)` and keeps each call's parameters. */
 async function node(answer: (call: { data: string }) => Answer) {
   const calls: Array<{ call: Record<string, unknown>; block: unknown }> = [];
   server = createServer((req, res) => {
@@ -91,10 +85,8 @@ describe('token views carry a gas cap', () => {
       () => null,
       (e: unknown) => e,
     );
-    // The node answered, so this is not an absent contract; "no usable answer" is the existing classification.
     expect(err).toMatchObject({ code: 'protocol.chain_unreachable' });
     expect(String((err as { cause?: { name?: string } }).cause?.name)).toBe('ContractFunctionExecutionError');
-    // A malformed allowance is unread (rejects), not a revert read as null.
     await expect(chain.allowanceAt(TOKEN, POOL, ZERO, 7n)).rejects.toMatchObject({ code: 'protocol.chain_unreachable' });
   });
 

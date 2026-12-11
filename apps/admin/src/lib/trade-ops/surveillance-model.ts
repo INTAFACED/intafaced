@@ -1,13 +1,6 @@
 import { BLOCKERS } from './blockers';
 import { blocked, refused, type Outcome } from './outcome';
 
-/**
- * Pure rules for the Surveillance room. Reading cases is live: svc-matching's open cases come through svc-edge
- * (`GET /admin/trade-ops/surveillance/cases`). Recording a decision is the typed blocker surveillance_adjudicate_not_exposed:
- * svc-edge registers no adjudicate or fine route, on purpose. The law is built anyway: no automatic adjudication, no
- * invented sanction or fine.
- */
-
 export interface SurveillanceCase {
   readonly accountId: string;
   readonly marketId: string;

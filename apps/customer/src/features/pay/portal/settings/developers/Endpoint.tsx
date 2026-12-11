@@ -216,7 +216,6 @@ function ChangeAddress({
   onDone: () => void;
 }) {
   const { t } = c.useCopy();
-  // Starts empty on purpose: the saved address may hold a private token in its query string, which is never printed.
   const [url, setUrl] = useState('');
   const problem = url.trim() ? webhookUrlProblem(url) : null;
   const same = url.trim() === endpoint.url;

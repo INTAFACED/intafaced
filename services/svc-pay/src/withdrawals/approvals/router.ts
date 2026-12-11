@@ -30,16 +30,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `withdrawalApproval.*`: the customer and approver side of multi-approval withdrawals (W-withdraw-11).
- *
- * - `propose`, `approve` and `reject` move or decide money, so they take `trade:withdraw` (interactive, step-up) like
- *   `pay.withdrawal.create`. The caller is always the token's user: there is no user id input.
- * - `cancel` only withdraws the caller's own waiting request and gives its hold back, so it takes `trade:write` like the
- *   withdrawal cancel.
- * - `get`, `list` and `listForTeam` take `trade:read`. A request is readable by its initiator and by an eligible approver
- *   of its team; anyone else reads the same as no request.
- */
 export function createWithdrawalApprovalRouter(service: WithdrawalApprovalService) {
   return router({
     withdrawalApproval: router({
@@ -78,7 +68,6 @@ export function createWithdrawalApprovalRouter(service: WithdrawalApprovalServic
   });
 }
 
-/** What a mount supplies besides the founder authority. */
 export type WithdrawalApprovalMountDeps = { readonly service: WithdrawalApprovalService };
 
 function actorOf(ctx: unknown): string {
@@ -87,12 +76,6 @@ function actorOf(ctx: unknown): string {
   return id;
 }
 
-/**
- * `founderAdmin.withdrawalApprovals.*` (W-withdraw-11). Founder-only. `setPolicy` is where the owner sets who approves, how
- * many, the threshold, the window, the expiry and whether the amount is held at submission: nothing has a default, so a
- * blank field is a parse error. `settleDue` expires waiting requests, finishes any release a crash left and runs any request
- * that reached its approvals; it is safe to call repeatedly.
- */
 export function createWithdrawalApprovalFounderRouter(deps: WithdrawalApprovalMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   return router({

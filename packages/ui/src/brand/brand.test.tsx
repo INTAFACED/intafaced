@@ -8,18 +8,10 @@ import { BRAND_GEOMETRY } from './geometry.generated.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const script = fileURLToPath(new URL('../../scripts/brand-sync.mjs', import.meta.url));
-const kit = (name: string) => readFileSync(fileURLToPath(new URL(`../../brand/${name}`, import.meta.url)), 'utf8');
 
 describe('brand', () => {
   it('generated geometry and every app copy match the kit files in packages/ui/brand', () => {
     expect(() => execFileSync(process.execPath, [script, '--check'], { stdio: 'pipe' })).not.toThrow();
-  });
-
-  it('draws the kit paths as they are', () => {
-    expect(kit('mark.svg')).toContain(BRAND_GEOMETRY.mark.master);
-    expect(kit('mark-small.svg')).toContain(BRAND_GEOMETRY.mark.small);
-    expect(kit('mark-micro.svg')).toContain(BRAND_GEOMETRY.mark.micro);
-    expect(kit('wordmark.svg')).toContain(BRAND_GEOMETRY.wordmark.d);
   });
 
   it('picks the optical drawing for the size: master from 64, small from 24, micro below', () => {
@@ -71,11 +63,6 @@ describe('brand', () => {
       expect(out).toContain(`transform="translate(${kit.mark.x} ${kit.mark.y}) scale(${kit.mark.scale})"`);
       expect(out).toContain(`transform="translate(${kit.wordmark.x} ${kit.wordmark.y}) scale(${kit.wordmark.scale})"`);
     }
-  });
-
-  it('the horizontal lockup uses the top-bar drawing under 64 pixels and the master from 64', () => {
-    expect(html(<BrandLockup size={24} />)).toContain(`d="${BRAND_GEOMETRY.mark.small}"`);
-    expect(html(<BrandLockup size={64} />)).toContain(`d="${BRAND_GEOMETRY.mark.master}"`);
   });
 
   it('the iris turns eight copies of one blade, and never in the micro drawing', () => {

@@ -159,7 +159,7 @@ export function WithdrawalView({ amount, record, t }: { amount: string; record: 
   );
 }
 
-export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
+function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
   if (codeOf(failure) === 'denied.region_blocked') return { kind: 'ready', partial: { missing: refusal ?? venueRefusal(failure, t) } };
   return {
     kind: 'refused',

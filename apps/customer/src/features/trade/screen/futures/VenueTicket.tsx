@@ -60,8 +60,19 @@ import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist }
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
 import { VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
-import { advisoryReached, coolDownRefusal, coolDownWarns, counted, useCoolDown, useDailyLoss } from '../../risk/daily-loss-source';
+import {
+  advisoryReached,
+  coolDownRefusal,
+  coolDownWarns,
+  counted,
+  tradeLimitRefusal,
+  tradeLimitWarns,
+  useCoolDown,
+  useDailyLoss,
+  useTradeLimit,
+} from '../../risk/daily-loss-source';
 import { CooldownConfirm, CooldownRefused } from '../../risk/CooldownParts';
+import { TradeLimitConfirm, TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { venueRiskCopy } from './venue-risk-copy';
 import {
   bpsToPercent,
@@ -200,8 +211,11 @@ export function Ticket({
   const dailyLoss = dailyLossRead.status === 'ready' ? counted(dailyLossRead.data) : null;
   const coolDownRead = useCoolDown(owner);
   const coolDown = coolDownRead.status === 'ready' ? coolDownRead.data : null;
+  const tradeLimitRead = useTradeLimit(owner);
+  const tradeLimit = tradeLimitRead.status === 'ready' ? tradeLimitRead.data : null;
   const [lossAccepted, setLossAccepted] = useState(false);
   const [coolAccepted, setCoolAccepted] = useState(false);
+  const [tradesAccepted, setTradesAccepted] = useState(false);
   const [checklist, setChecklist] = useState<Checklist>(() => readChecklist(deviceStore(), owner));
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [checklistWait, setChecklistWait] = useState<string | null>(null);
@@ -523,7 +537,9 @@ export function Ticket({
         return setProblem(riskRefusal(sized, side));
       }
     }
+    if (value === null && notAboveZero(size)) return setProblem(v('Amount not above zero'));
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
+    if (notAboveZero(typed)) return setProblem(v('Price not above zero'));
     if (!onStep(typed, priceStepOf(market, typed)))
       return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
 
@@ -885,6 +901,7 @@ export function Ticket({
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const coolWarn = review !== null && !review.intent.reduceOnly ? coolDownWarns(coolDown) : null;
+  const tradesWarn = review !== null && !review.intent.reduceOnly ? tradeLimitWarns(tradeLimit) : null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
@@ -1346,6 +1363,7 @@ export function Ticket({
           checklist={checklist}
           dailyLoss={dailyLoss}
           coolDown={coolDown}
+          tradeLimit={tradeLimit}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
             setSplitReview(null);
@@ -1368,6 +1386,7 @@ export function Ticket({
           checklist={checklist}
           dailyLoss={dailyLoss}
           coolDown={coolDown}
+          tradeLimit={tradeLimit}
           tier={routedTier}
           onSent={(answer) => {
             hold(answer, routed.intent);
@@ -1397,7 +1416,10 @@ export function Ticket({
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
           confirmDisabled={
-            (needsTierConfirm && !tierAccepted) || (needsLossConfirm && !lossAccepted) || (coolWarn !== null && !coolAccepted)
+            (needsTierConfirm && !tierAccepted) ||
+            (needsLossConfirm && !lossAccepted) ||
+            (coolWarn !== null && !coolAccepted) ||
+            (tradesWarn !== null && !tradesAccepted)
           }
           beforeConfirm={
             <>
@@ -1414,6 +1436,7 @@ export function Ticket({
                 <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} />
               ) : null}
               {coolWarn ? <CooldownConfirm view={coolWarn} accepted={coolAccepted} onAccept={setCoolAccepted} /> : null}
+              {tradesWarn ? <TradeLimitConfirm view={tradesWarn} accepted={tradesAccepted} onAccept={setTradesAccepted} /> : null}
               {showsChecklist ? (
                 <ChecklistTicks
                   checklist={checklist}
@@ -1442,6 +1465,7 @@ export function Ticket({
             setTierAccepted(false);
             setLossAccepted(false);
             setCoolAccepted(false);
+            setTradesAccepted(false);
             setTicked(new Set());
             setChecklistWait(null);
           }}
@@ -1450,6 +1474,9 @@ export function Ticket({
               {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
               {result?.kind === 'refused' && coolDownRefusal(result.code) ? (
                 <CooldownRefused view={coolDown} code={result.code ?? ''} />
+              ) : null}
+              {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
+                <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
               ) : null}
               {attached ? <AttachedLine attached={attached} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
@@ -1868,4 +1895,13 @@ function TicketFields({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
+}
+
+/** A well-formed number at or below zero; a malformed one is left to the step check that names it. */
+function notAboveZero(value: string): boolean {
+  try {
+    return parseAmount(value) <= 0n;
+  } catch {
+    return false;
+  }
 }
