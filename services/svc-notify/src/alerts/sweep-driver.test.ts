@@ -1,14 +1,3 @@
-/**
- * Unit card — boot + interval share one sweep driver
- * 1. Promise: mounted sweep evaluates on boot, not only after ALERT_SWEEP_INTERVAL_MS
- * 2. Break: interval-only driver leaves /ready.lastAt null and watches blind at boot
- * 3. Done bar: runAlertSweepPass records complete/error; evaluateDueAlerts is the job
- * 4. Class N
- * 5. Paths: services/svc-notify/src/alerts/**
- * 6. RED: delete runAlertSweepPass or stop calling evaluateDueAlerts inside it
- * 7. Collision: none
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -73,7 +62,7 @@ describe('serialSweep — one pass at a time', () => {
       await new Promise<void>((resolve) => (release = resolve));
     });
     const first = once();
-    await once(); // the first is still running: skipped
+    await once();
     expect(runs).toBe(1);
     release();
     await first;

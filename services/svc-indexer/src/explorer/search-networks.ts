@@ -1,26 +1,14 @@
 import { createPublicClient, http, type Hex, type PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from '../chain/evm/availability.js';
 
-/**
- * D-explorer-02. The other networks a transaction hash is looked up on, beside the one this indexer follows. They are
- * not indexed: each search asks that network's node for the hash, live. Blank means none: the search answers for the
- * followed network alone and names no other network as checked. Never a public endpoint chosen here.
- */
 const INDEXER_SEARCH_NETWORKS_INVALID = 'indexer.search_networks_invalid' as const;
 
-/** Each call to a node waits this long; a node slower than that did not answer. */
 const SEARCH_TIMEOUT_MS = 5_000;
 
-/**
- * One network's whole answer (its chain id check and up to two reads) waits no longer than this, well inside the edge's
- * and the browser's 15 s, so one slow node reads "not checked" and never fails the other networks' answers with it.
- */
 const SEARCH_DEADLINE_MS = 6_000;
 
-/** A node that said which chain it is is believed this long, so a search costs one or two reads, not three. */
 const CHAIN_ID_TTL_MS = 60_000;
 
-/** A search fans out to every listed node per request, so the list stays short. */
 const SEARCH_NETWORKS_MAX = 8;
 
 export interface SearchNetwork {
@@ -36,10 +24,6 @@ class SearchNetworksInvalidError extends Error {
   }
 }
 
-/**
- * Parsed at boot: a malformed list refuses to start rather than searching a network nobody named. The followed network
- * may not be listed again, and a network is listed once.
- */
 export function parseSearchNetworks(raw: string | undefined, followedChainId: number): SearchNetwork[] {
   const text = raw?.trim() ?? '';
   if (text === '') return [];
@@ -81,14 +65,8 @@ function errorName(err: unknown): string {
   return err instanceof Error ? err.name : '';
 }
 
-/** The chain id the node says it is; a finder remembers a matching answer for a while, never a mismatch. */
 export type ChainIdCheck = (client: PublicClient) => Promise<number>;
 
-/**
- * Asks one network's node for a hash. The node must first say it is that network: a node on another chain could hold
- * the same hash, and its answer is not this network's. Any failure is "not checked" with its typed code, never "not found".
- * A mined transaction whose receipt the node does not serve yet is found with its block and no outcome, never "not checked".
- */
 async function findTxOn(
   client: PublicClient,
   network: SearchNetwork,
@@ -129,7 +107,6 @@ async function findTxOn(
   }
 }
 
-/** The answer, or "not checked: the node didn't answer" once the deadline passes; the timer never holds the process. */
 function withDeadline(chainId: number, answer: Promise<NetworkAnswer>, ms: number): Promise<NetworkAnswer> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<NetworkAnswer>((resolve) => {
@@ -145,11 +122,6 @@ export interface FinderOptions {
   readonly now?: () => number;
 }
 
-/**
- * One lookup per listed network, each with its own short-timeout client and its own deadline, so one slow node cannot
- * hold the others. The same hash searched again while a lookup of it is still running shares that lookup rather than
- * asking the node again; nothing is kept once it answers, so a later search always reads the node afresh.
- */
 export function searchNetworkFinders(
   networks: readonly SearchNetwork[],
   { deadlineMs = SEARCH_DEADLINE_MS, chainIdTtlMs = CHAIN_ID_TTL_MS, now = Date.now }: FinderOptions = {},

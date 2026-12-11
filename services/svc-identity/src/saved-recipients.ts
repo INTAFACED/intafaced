@@ -1,7 +1,3 @@
-/**
- * Saved pay recipients. The name a screen shows is the handle. `label` is the
- * owner's private nickname for that handle, not a legal name.
- */
 import type { Sql } from 'postgres';
 import { HANDLE_PATTERN } from './handle-lookup.js';
 
@@ -175,7 +171,6 @@ export class SavedRecipientService {
     return rows[0] ?? null;
   }
 
-  /** An undiscoverable handle (PP-send-request-03) is the same miss as an unknown one, except to its owner. */
   private async activeByHandle(handle: string, ownerId: string): Promise<{ id: string; handle: string } | null> {
     const rows = await this.sql<Array<{ id: string; handle: string }>>`
       SELECT id, handle::text AS handle FROM users
@@ -185,7 +180,6 @@ export class SavedRecipientService {
     return rows[0] ?? null;
   }
 
-  /** Remove finds any status, but an undiscoverable handle the owner never saved is the same miss as an unknown one. */
   private async removableByHandle(handle: string, ownerId: string): Promise<{ id: string; handle: string } | null> {
     const rows = await this.sql<Array<{ id: string; handle: string }>>`
       SELECT u.id, u.handle::text AS handle FROM users u

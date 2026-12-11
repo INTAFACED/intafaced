@@ -1,13 +1,3 @@
-/**
- * Support's read of one customer's API keys and calls (J-developer-17, DV-errors-02, DV-keys-06), mounted from its records
- * (`@intafaced/contracts/identity-developer-support-procedures`).
- *
- * A support agent reads, for one account only, its keys as the owner's own list shows them (`KEY_COLUMNS`: never the hash
- * or a secret), and its keys' call log: metadata and the typed error code the reply carried, never a body. A request id
- * narrows the log to that one call; a request id no key of this account made, another account's included, is refused not
- * found, exactly as one that never existed. Each read first writes one operator read audit row (the reader and a hash of
- * what was asked), so nothing is read unaudited, and a refused read stays audited.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -36,7 +26,6 @@ class DeveloperSupportError extends Error {
   }
 }
 
-/** The columns `KEY_COLUMNS` reads, checked as they arrive. */
 const KeyRow = z.object({
   id: z.string(),
   name: z.string(),
@@ -123,7 +112,6 @@ async function supportCalls(
   { actorId, input, now = new Date() }: SupportRead<DeveloperSupportCallsInput>,
 ): Promise<DeveloperSupportCalls> {
   const requestId = input.requestId?.trim();
-  // Written first, so a read that is then refused not found is audited too.
   await audit(sql, { actorId, kind: 'developer_calls', queryHash: hash(input.userId, requestId ?? '', input.keyId ?? '') });
   if (input.keyId !== undefined) {
     const owned = OwnedRow.array().parse(await sql`SELECT id FROM api_keys WHERE id = ${input.keyId} AND user_id = ${input.userId}`);
@@ -165,7 +153,6 @@ const refusal: RefusalOf = (err) =>
     ? { code: err.code, error: new TRPCError({ code: 'NOT_FOUND', message: `${err.message} [${err.code}]`, cause: err }) }
     : undefined;
 
-/** `developerSupport.keys` and `developerSupport.calls`, from their records. */
 export function createDeveloperSupportRouter(sql: Sql) {
   return mountRecords(
     IDENTITY_DEVELOPER_SUPPORT_PROCEDURES,

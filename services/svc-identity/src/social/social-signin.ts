@@ -3,16 +3,6 @@ import type { Sql } from 'postgres';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { assertLeavesAWayIn, lockedSigninMethods, SigninMethodError } from '../auth/signin-methods.js';
 
-/**
- * Social and wallet-linked sign-in, account side (I-signin-sessions-21).
- *
- * The outside call is a port. With no provider registered every start answers the allowlisted
- * `idp.social`; a provider with part of its settings answers a config refusal, never a half-working
- * sign-in. A provider's email never links, creates or signs in an account: the only way in is an
- * identity already linked from a signed-in session. No provider token is stored. A flow state is
- * single-use and bound to the provider and the purpose it was started for.
- */
-
 const IDP_SOCIAL = 'idp.social' as const;
 
 export type SocialErrorCode =
@@ -37,11 +27,9 @@ export class SocialError extends Error {
 }
 
 export type SocialProfile = {
-  /** The provider's stable id for the person. */
   readonly subject: string;
   readonly email?: string | undefined;
   readonly emailVerified?: boolean | undefined;
-  /** A hide-my-email relay address, stored as given. */
   readonly relayEmail?: string | undefined;
 };
 
@@ -55,7 +43,6 @@ export type SocialProviderEntry =
 
 export interface SocialSigninDeps {
   readonly providers: ReadonlyMap<string, SocialProviderEntry>;
-  /** Owner-published lifetime of a flow. Unset refuses a start. */
   readonly flowTtlSeconds: number | undefined;
   readonly now?: () => Date;
 }
@@ -92,10 +79,6 @@ export class SocialSignin {
     return { provider: input.provider, authorizationUrl: port.authorizationUrl({ state }), expiresAt };
   }
 
-  /**
-   * Spend the state, then ask the provider who this is. A spent, expired, unknown,
-   * other-provider or other-purpose state is the same refusal. The state is spent even if the exchange fails.
-   */
   async complete(input: { provider: string; purpose: 'signin' | 'link'; state: string; code: string; now?: Date }) {
     const { port } = this.entry(input.provider);
     const now = input.now ?? this.deps.now?.() ?? new Date();
@@ -117,7 +100,6 @@ export class SocialSignin {
     return { userId: flow.user_id, profile };
   }
 
-  /** The account already linked to this provider identity, or null. Never matches by email. */
   async findLinked(provider: string, subject: string): Promise<string | null> {
     const [row] = await this.sql<Array<{ user_id: string }>>`
       SELECT user_id FROM social_identities WHERE provider = ${provider} AND subject = ${subject}
@@ -125,7 +107,6 @@ export class SocialSignin {
     return row?.user_id ?? null;
   }
 
-  /** Link from a signed-in session. The step-up and the route belong to account-lifecycle slice 07. */
   async link(userId: string, provider: string, profile: SocialProfile): Promise<void> {
     const inserted = await this.sql`
       INSERT INTO social_identities (provider, subject, user_id, relay_email)
@@ -138,11 +119,9 @@ export class SocialSignin {
         SELECT 1 FROM social_identities WHERE provider = ${provider} AND subject = ${profile.subject} AND user_id = ${userId}
       `;
       if (!mine) throw new SocialError('That provider account is already linked', 'identity.provider_taken');
-      // Replay of the same link by the same account: nothing changes.
     }
   }
 
-  /** Refused unless another way in remains: a password, a mailed code, a passkey, a wallet or another provider. */
   async unlink(userId: string, provider: string): Promise<void> {
     await transaction(this.sql, async (tx) => {
       const [user] = await tx<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;

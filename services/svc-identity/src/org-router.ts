@@ -74,13 +74,6 @@ function toOrgTrpc(err: unknown): never {
   throw err;
 }
 
-/**
- * Top-level org doors so mergeRouters cannot replace auth/subAccounts.
- * identity:write. Missing org/member/role refuses. Membership in A cannot act as B.
- * Auditor and risk-manager cannot place. Trader and risk-manager cannot add members.
- * Admin grant refuses without a second distinct admin approver.
- * DMA broker / desk / shift create refuses until owner hierarchy law exists.
- */
 export function createOrgRouter(sql: Sql, dmaHierarchyLaw: DmaHierarchyLaw = UNPUBLISHED_DMA_HIERARCHY_LAW) {
   return router({
     createOrg: scopedProcedure('identity:write')
@@ -221,10 +214,6 @@ export function createOrgRouter(sql: Sql, dmaHierarchyLaw: DmaHierarchyLaw = UNP
           toOrgTrpc(err);
         }
       }),
-    /**
-     * Named DMA product on an existing org. Unpublished owner law refuses.
-     * Never persists a broker tree.
-     */
     createDmaHierarchyProduct: scopedProcedure('identity:write')
       .input(z.object({ orgId: z.string().guid(), kind: dmaProductSchema }))
       .output(z.object({ orgId: z.string().guid(), kind: dmaProductSchema }))
@@ -241,7 +230,6 @@ export function createOrgRouter(sql: Sql, dmaHierarchyLaw: DmaHierarchyLaw = UNP
           toOrgTrpc(err);
         }
       }),
-    /** I-account-lifecycle-05: the caller's organisations. */
     listOrgs: mountRecord(
       IDENTITY_LIST_ORGS,
       async ({ ctx }) => {
@@ -253,7 +241,6 @@ export function createOrgRouter(sql: Sql, dmaHierarchyLaw: DmaHierarchyLaw = UNP
       },
       codedRefusal,
     ),
-    /** One organisation and its members, to a member only; anyone else gets not found. */
     getOrg: scopedProcedure('identity:read')
       .input(z.object({ orgId: z.string().guid() }))
       .output(
@@ -272,7 +259,6 @@ export function createOrgRouter(sql: Sql, dmaHierarchyLaw: DmaHierarchyLaw = UNP
           toOrgTrpc(err);
         }
       }),
-    /** Admin removes a member, or a member leaves; the last admin cannot be removed. */
     removeOrgMember: scopedProcedure('identity:write')
       .input(z.object({ orgId: z.string().guid(), memberId: z.string().guid() }))
       .output(z.object({ orgId: z.string().guid(), userId: z.string().guid(), removed: z.literal(true) }))

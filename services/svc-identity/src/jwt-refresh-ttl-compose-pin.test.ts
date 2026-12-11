@@ -1,21 +1,3 @@
-/**
- * Unit card — compose stack passes JWT_REFRESH_TTL_SECONDS into svc-identity
- *
- * 1. Promise: host `.env` can pin refresh-token life
- *    (authEnvSchema already defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30).
- * 2. Break: compose booted identity with ACCESS TTL / SECRET / ISSUER /
- *    AUDIENCE but no refresh TTL → operator pin is a no-op and the container
- *    keeps the schema-only 30-day default forever.
- * 3. Done bar: docker-compose.apps.yml svc-identity has
- *    JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-identity block only)
- * 6. RED: pin fails if the line drops, is duplicated, or the compose default
- *    is not 2592000
- * 7. Collision: access TTL / secret / issuer / audience / WEBAUTHN / KYC /
- *    TOTP / waitlist / max-sub-accounts / affiliate-tier / registration pins —
- *    this pin does not restamp those keys
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';

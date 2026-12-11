@@ -1,8 +1,3 @@
-/**
- * The edge principal is verified with the shared secret AND, when configured, the edge's public key.
- * The trust settings come from the service's edge env settings through `edgeTrustFromEnv`; the last case boots
- * the real entrypoint (`testing/boot.ts`) and asks the context it hands its /trpc mount.
- */
 import { describe, expect, it } from 'vitest';
 import { edgeEnvSchema, edgeTrustFromEnv, loadEnv } from '@intafaced/config';
 import {
@@ -74,11 +69,9 @@ describe('edge principal receiver', () => {
   });
 
   it('index.ts hands the edge trust settings to the edge context', async () => {
-    // The context the booted service hands its /trpc mount, given a principal the edge key signed.
     const principalSeenBy = async (vars: Record<string, string | undefined>) => {
       const booted = await bootIndexer(vars);
       try {
-        // Only the request is read; the rest of Fastify's context options are not.
         const context = await booted.publicHttp.createContext({ req: edgeSigned() } as never);
         return context.principal?.userId ?? null;
       } finally {
@@ -90,7 +83,6 @@ describe('edge principal receiver', () => {
   });
 
   it('index.ts verifies the shared-secret principal with its own EDGE_PRINCIPAL_SECRET', async () => {
-    // The same booted context, given a principal signed with the secret the service started with, and another one.
     const booted = await bootIndexer();
     try {
       const raw = encodePrincipal(principal());

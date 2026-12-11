@@ -1,18 +1,3 @@
-/**
- * Unit card — VERIFY_TTL is owner-published; GATEWAY_TIMEOUT default is product law
- * 1. Promise: README Environment — NOTIFY_VERIFY_TTL_MINUTES blank is unpublished
- *    (never 15); NOTIFY_GATEWAY_TIMEOUT_MS default 5000
- * 2. Break: invented 15 multiplies a brute-force window nobody published;
- *    longer gateway budget collides with bus ack_wait / claim lease
- * 3. Done bar: TTL unset/blank → undefined; explicit 15 allowed; 1–120;
- *    timeout schema defaults 5000; timeout 250–25000
- *    (max = claim-lease ceiling so lease always covers one attempt)
- * 4. Class N
- * 5. Paths: services/svc-notify/**
- * 6. RED pin
- * 7. Collision: none (open PRs: none on wall)
- */
-
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MAX_GATEWAY_TIMEOUT_MS } from './channel-store.js';
 
@@ -53,7 +38,6 @@ describe('NOTIFY_VERIFY_TTL_MINUTES unpublished pin', () => {
 describe('NOTIFY_GATEWAY_TIMEOUT_MS default pin', () => {
   it('refuses outside 250–MAX_GATEWAY_TIMEOUT_MS (not bus ack_wait)', () => {
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: '100' }).success).toBe(false);
-    // 30s used to be legal and produced lease 25s < timeout — multi-replica double-send.
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: '30000' }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: String(MAX_GATEWAY_TIMEOUT_MS + 1) }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: String(MAX_GATEWAY_TIMEOUT_MS) }).success).toBe(true);

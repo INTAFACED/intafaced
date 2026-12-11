@@ -3,30 +3,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-/**
- * Migration runner.
- *
- * Applies every `NNNN_*.sql` in order, tracked in `market.__migrations` so a
- * re-run is a no-op. Pass `--down` to apply reversals in reverse order — which
- * exists so CI can prove the migrations are reversible (§14), not because
- * anyone should run it against a database holding live vendor applications.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const down = process.argv.includes('--down');
 
-/**
- * Migrations run as the schema's OWNER, not as an admin role. The dev database
- * grants each service its own schema and nothing else, so a migration that
- * strays outside `market` fails here rather than in production.
- */
 const url = process.env.DATABASE_URL ?? 'postgres://svc_market:svc_market@localhost:5433/intafaced';
 const sql = postgres(url, { max: 1, onnotice: () => undefined });
 
 async function main() {
-  // The schema comes from the database bootstrap, not from here — this role has
-  // no database-level CREATE, by design.
   await sql`
     CREATE TABLE IF NOT EXISTS market.__migrations (
       name       text PRIMARY KEY,
@@ -42,8 +26,6 @@ async function main() {
     for (const { name } of applied) {
       const downFile = name.replace(/\.sql$/, '.down.sql');
       console.log(`↓ ${downFile}`);
-      // Keep reversal locks through metadata commit. A refusal or failed
-      // tracking delete rolls back the complete file, including its DDL.
       await sql.begin(async (tx) => {
         await tx.unsafe(readFileSync(join(migrationsDir, downFile), 'utf8'));
         await tx`DELETE FROM market.__migrations WHERE name = ${name}`;
