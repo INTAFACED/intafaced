@@ -1,11 +1,10 @@
 import { useId } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
-import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { Badge } from './kit';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
-import type { Live } from './live';
 import { isDevBuild } from '../../../../app/feature-registry';
 import { isTestBuild } from '../../../../shared/test-build';
 import { TradeSubNav } from '../TradeSubNav';
@@ -15,30 +14,13 @@ export function ModeNav() {
   return <TradeSubNav />;
 }
 
-export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
-  const { t } = roomCopy.useCopy();
-  if (live.status === 'loading')
-    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Waiting for the first read')} />;
-  if (live.asOf === null) {
-    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Could not be read')} />;
-  }
-  return (
-    <FreshnessChip
-      asOf={live.asOf}
-      staleAfterMs={staleAfterMs}
-      showAsOf
-      reason={live.failure ? t('The last refresh failed; showing the previous read') : undefined}
-    />
-  );
-}
-
 export function AccountBadge({ paper }: { paper: boolean }) {
   const { t } = roomCopy.useCopy();
   if (isDevBuild() || isTestBuild(globalThis.document)) return <Badge tone="warn">{t('TEST account: no real money')}</Badge>;
   return paper ? <Badge tone="warn">{t('Paper: no money moves')}</Badge> : <Badge tone="neutral">{t('Live account: real orders')}</Badge>;
 }
 
-export { InfoNote, RefusalNote } from './notes';
+export { Freshness, InfoNote, RefusalNote } from './notes';
 
 export function PendingBanner({
   guard,

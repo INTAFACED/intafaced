@@ -118,7 +118,7 @@ export type VenueFeeShareRun =
       readonly budgetShort: number;
     };
 
-function debitOf(tx: LedgerTx, assetId: string): Amount | null {
+export function debitOf(tx: LedgerTx, assetId: string): Amount | null {
   const [only, ...more] = tx.entries.filter((e) => e.direction === 'debit' && e.assetId === assetId);
   return only && more.length === 0 ? only.amount : null;
 }
