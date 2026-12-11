@@ -92,6 +92,7 @@ describe('a merchant write whose answer never came is never reported as not save
       if (method === 'POST') {
         expect(`${refusal.title} ${refusal.body} ${refusal.next}`).not.toMatch(NOTHING_HAPPENED);
         expect(refusal.body).toBe('This may or may not have been saved.');
+        expect(refusal.next).toBe('Check before sending it again.');
         expect(result).toMatchObject({ uncertain: true });
       } else {
         expect(refusal.body).toBe('Nothing was saved.');

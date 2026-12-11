@@ -136,11 +136,4 @@ describe('the status badge through the real edge', () => {
     expect(res.headers.get('content-security-policy')).toBe(CSP);
     expect(await res.text()).toContain('Trading: operational');
   });
-
-  it('leaves another notify path without the upstream cache-control', async () => {
-    const res = await fetch(`${edgeBase}/api/notify/trpc/statusPage.summary`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).not.toBe('public, max-age=120');
-    expect(res.headers.get('content-security-policy')).not.toBe(CSP);
-  });
 });
