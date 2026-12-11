@@ -1,7 +1,3 @@
-/**
- * `trade.workItems.list` (`TRADE_WORK_ITEMS`): Home's `margin_use` items for the signed principal (
- * margin-use-watch.ts). Blank owner levels refuse 503 `trade.margin_use_levels_unset`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { TRADE_WORK_ITEMS } from '@intafaced/contracts/home-work-items-procedures';

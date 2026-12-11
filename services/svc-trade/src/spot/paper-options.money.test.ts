@@ -1,12 +1,3 @@
-/**
- * The paper options book, against a real Postgres (PG-hard, never skipped).
- *
- * Before this, a paper option order was recorded with no hold and never filled: no buying power, no position. Now a
- * marketable paper buy fills at the contract's ask and opens a position, a resting one holds its cost from the paper
- * balance until it is cancelled, a buy above the paper buying power and a blank starting amount are refused by name, and
- * expiry settles a position at intrinsic value. On every one of these paths nothing is posted to the ledger and no real
- * balance moves. Every figure is a TEST fixture, never product law.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -194,20 +185,18 @@ describe('the paper options book (PG-hard)', () => {
       },
     };
     const trade = service('100000', outside);
-    // The TEST ask is 1,890: priced at or above the outside ask, the buy fills at that ask, not at the TEST figure.
     const bought = await place(trade, CALL, 'buy', '216.5', '1', 'outside-1');
     expect(bought.status).toBe('filled');
     expect(asked[0]).toMatchObject({ underlying: 'BTC', strike: '65000', type: 'call' });
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '99783.59', held: '0' });
     expect((await trade.paperOptionsPositions(alice))[0]).toMatchObject({ qty: '1', cost: '216.41', mark: '181.79' });
-    // A contract the outside market doesn't list keeps its TEST figure, as the chain shows it.
     const put = await place(trade, PUT, 'buy', '1730', '1', 'outside-2');
     expect(put.status).toBe('filled');
   });
 
   it('a paper buy above the paper buying power is refused by name, and nothing is written', async () => {
     const trade = service('3000');
-    await place(trade, CALL, 'buy', '1200', '2', 'hold-1'); // holds 2,400
+    await place(trade, CALL, 'buy', '1200', '2', 'hold-1');
     const caught = await place(trade, CALL, 'buy', '1890', '1', 'over-1').catch((e: unknown) => e);
     expect(caught).toMatchObject({ name: 'TradeError', code: 'trade.paper_options_buying_power' });
     expect(String((caught as Error).message)).toContain('not enough buying power');
@@ -238,12 +227,11 @@ describe('the paper options book (PG-hard)', () => {
 
   it('expiry expires open paper orders and settles a position at intrinsic value against the underlying mark', async () => {
     const trade = service('100000');
-    await place(trade, CALL, 'buy', '1890', '1', 'call-1'); // cash 98,110
-    await place(trade, PUT, 'buy', '1730', '1', 'put-1'); // cash 96,380
+    await place(trade, CALL, 'buy', '1890', '1', 'call-1');
+    await place(trade, PUT, 'buy', '1730', '1', 'put-1');
     const resting = await place(trade, CALL, 'buy', '1000', '1', 'rest-exp');
     await db.sql`UPDATE trade.markets SET option_expiry_at = now() - interval '1 minute' WHERE kind = 'options'`;
 
-    // No mark for the underlying: the open order expires, the positions wait, nothing is invented.
     const waiting = await trade.settlePaperOptions(new Date());
     expect(waiting).toMatchObject({ expiredOrders: 1, settled: 0 });
     expect(waiting.waiting.sort()).toEqual([ids[CALL], ids[PUT]].sort());
@@ -252,13 +240,11 @@ describe('the paper options book (PG-hard)', () => {
 
     marks.set('BTC', '67500');
     expect(await trade.settlePaperOptions(new Date())).toMatchObject({ settled: 2, waiting: [] });
-    // The call pays 67,500 − 65,000 = 2,500; the put is out of the money and pays 0.
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: String(96380 + 2500), buyingPower: '98880' });
     const settled = Object.fromEntries((await trade.paperOptionsPositions(alice)).map((p) => [p.symbol, p]));
     expect(settled[CALL]).toMatchObject({ qty: '0', realized: '610', settleMark: '67500' });
     expect(settled[PUT]).toMatchObject({ qty: '0', realized: '-1730', settleMark: '67500' });
 
-    // Never settled twice.
     expect(await trade.settlePaperOptions(new Date())).toMatchObject({ settled: 0 });
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '98880' });
   });
@@ -270,7 +256,6 @@ describe('the paper options book (PG-hard)', () => {
     marks.set('BTC', '67500');
     expect(await trade.settlePaperOptions(new Date())).toMatchObject({ settled: 1 });
     await expect(place(trade, CALL, 'buy', '1890', '1', 'post-exp')).rejects.toMatchObject({ code: 'trade.paper_option_expired' });
-    // A retry of the order placed before expiry is still that order.
     expect((await place(trade, CALL, 'buy', '1890', '1', 'pre-exp')).status).toBe('filled');
     expect(await db.sql`SELECT order_id FROM trade.paper_option_orders`).toHaveLength(1);
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: String(100000 - 1890 + 2500), held: '0' });
@@ -297,7 +282,6 @@ describe('the paper options book (PG-hard)', () => {
   it('a contract in another quote asset than the paper balance is refused, never mixed', async () => {
     const trade = service('100000');
     await db.sql`UPDATE trade.markets SET quote_asset = 'USDT' WHERE id = ${ids[CALL]!}`;
-    // Refused before the balance exists, so it never opens in USDT and the next USDC order still places.
     await expect(place(trade, CALL, 'buy', '1890', '1', 'usdt')).rejects.toMatchObject({ code: 'trade.paper_option_asset_mismatch' });
     expect(await db.sql`SELECT user_id FROM trade.paper_option_accounts`).toHaveLength(0);
     expect((await place(trade, PUT, 'buy', '1730', '1', 'usdc')).status).toBe('filled');

@@ -20,10 +20,8 @@ pub mod route;
 
 pub use service_kit::{access, edge, http, json, money, server, telemetry, time, trpc, zod};
 
-/// The service this crate mirrors.
 pub const SERVICE: &str = "svc-dex";
 
-/// The system clock (`new Date()`).
 pub fn now() -> time::Instant {
     time::Instant(quote::venue::now_ms())
 }

@@ -5,8 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { SqlAgentOrderCallStore } from './agent-order-calls.js';
 
-// trade.user_venue_agent_order_calls (J-agents-21 #11): one row per request id, never changed or deleted.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

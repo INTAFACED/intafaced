@@ -1,9 +1,3 @@
-/**
- * VIP trial passes on Postgres (CM-vip-tiers-01, J-campaigns-14 #2 to #4): a pass granted by svc-campaigns is the tier
- * an order is charged at while it lasts, a later pass replaces the one in force, a pass ends once (at its end time, or
- * at the grant that replaced it) and the tier goes back, a retry of the same key writes nothing, and the grant door
- * refuses any caller but svc-campaigns and any tier the programme in force does not name. TEST tiers and people only.
- */
 import Fastify from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { retainRawBody, serviceAuthHeadersForBody } from '@intafaced/contracts';
@@ -91,7 +85,6 @@ describe('a trial pass', () => {
     expect(await feeTierAt(sql(), TIERED, ALICE, at(1))).toBe('test-vip-1');
     expect(await feeTierAt(sql(), TIERED, BOB, at(1))).toBe('regular');
     expect(await feeTierAt(sql(), TIERED, ALICE, at(120))).toBe('regular');
-    // A schedule with no programme charges regular whatever pass is held.
     expect(await feeTierAt(sql(), FLAT, ALICE, at(1))).toBe('regular');
   });
 
@@ -111,10 +104,8 @@ describe('a trial pass', () => {
       endReason: 'replaced',
       replacedBy: `trial-pass:test-pass-b:${ALICE}`,
     });
-    // The later replaces the earlier even when the earlier named a higher tier.
     expect((await passInForce(sql(), ALICE, at(31)))?.passKey).toBe(`trial-pass:test-pass-b:${ALICE}`);
     expect(await feeTierAt(sql(), TIERED, ALICE, at(31))).toBe('test-vip-1');
-    // The replaced pass is never ended again: not by the sweep after its own end time, nor by a write.
     expect(await endExpiredPasses(sql(), at(700))).toHaveLength(1);
     const [b, a] = await passesOf(sql(), ALICE, 10);
     expect([a?.endReason, a?.endedAt, b?.endReason, b?.endedAt]).toEqual([

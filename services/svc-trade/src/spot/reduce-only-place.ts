@@ -2,22 +2,8 @@ import type { Principal } from '@intafaced/auth';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place a reduce-only through the matching door that landed in #3237.
- *
- * Matching owns position (net fills on that book). Trade does not invent a mark.
- * Forward reduceOnly to matching. Matching refuse would_increase_position
- * rejects the place; the hold already taken is released on that reject
- * (existing finalize path).
- *
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- * private-rest mapCreateOrderBody still throws on body.reduceOnly === true;
- * the stash deletes that field before the mapper runs.
- */
-
 type PlaceWithRo = PlaceOrderInput & { reduceOnly?: boolean };
 
-/** True when this request's own body asks for it. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): boolean {
   return body !== null && body.reduceOnly === true;
 }

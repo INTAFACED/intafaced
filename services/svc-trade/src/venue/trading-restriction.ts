@@ -1,32 +1,17 @@
-/**
- * Identity's trading restriction at the user-venue door (J-support-public-20 #7: "the app refuses the customer's new
- * orders"). The door relays the person's own signed venue order and asks no operation decision of identity, so it reads
- * the restriction itself, per order, through identity's record `IDENTITY_TRADING_RESTRICTION`, and keeps no copy. The
- * same answer says whether the person's email is proved (J-identity-01 #8), so the door makes both per-order checks with
- * one read of identity. A read that can't be made refuses the order too (fail closed). Cancels, withdrawals, grants and an amend (which
- * never raises an order, `assertNoRaise`) stay open, and so does an order that only reduces a position: they take risk
- * off, and a restricted person's own funds are never stranded on the venue by it.
- */
 import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trading-restriction-procedures';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 
-/** Identity's per-order facts about one person, from one read. */
 export interface IdentityOrderGates {
-  /** True while identity refuses a new order for this person (`trade.account_restricted`). */
   readonly restricted: boolean;
-  /** True while the person has an open self-freeze (`trade.account_frozen_self`), kept separate from `restricted`. */
   readonly selfFrozen: boolean;
-  /** Whether the account's current email is proved; `missing` refuses a new order. */
   readonly emailProof: 'accepted' | 'missing';
-  /** The person's live rank fee discount in bps from the same read, when identity answered it. */
   readonly rankFeeDiscountBps?: number;
 }
 
 export interface TradingRestrictionRead {
-  /** The person's restriction and email proof now. Throws `TradingRestrictionUnavailable` when identity can't say. */
   read(userId: string): Promise<IdentityOrderGates>;
 }
 
@@ -81,7 +66,6 @@ export function createIdentityTradingRestrictionRead(options: {
   };
 }
 
-/** For tests: fixed sets of restricted, self-frozen and email-unproved people (everyone else is clear). */
 export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   readonly restrictedUsers = new Set<string>();
   readonly selfFrozenUsers = new Set<string>();
@@ -100,10 +84,6 @@ export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   }
 }
 
-/**
- * Whether an intent is a new order that adds exposure: a place, a batch or a replace, unless every order in it only
- * reduces a position. Everything else (a cancel, an amend that never raises, a withdrawal, a grant) takes risk off.
- */
 export function addsExposure(intent: VenueIntent): boolean {
   if (intent.kind === 'place_order') return !intent.reduceOnly;
   if (intent.kind === 'replace_order') return !intent.order.reduceOnly;

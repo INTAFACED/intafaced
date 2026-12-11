@@ -22,10 +22,8 @@ pub const RULEBOOK_SECTION_UNSET: &str = "matching.rulebook_section_unset";
 pub const RULEBOOK_IMMUTABLE: &str = "matching.rulebook_immutable";
 pub const RULEBOOK_VERSION_UNSET: &str = "matching.rulebook_version_unset";
 pub const RULEBOOK_EFFECTIVE_INVALID: &str = "matching.rulebook_effective_invalid";
-/// The action a publish's approval is for.
 pub const RULEBOOK_PUBLISH_ACTION: &str = "matching.rulebook_publish";
 
-/// `RULEBOOK_SECTIONS`: each section's id and title, in reading order. A version missing any one refuses.
 pub const RULEBOOK_SECTIONS: [(&str, &str); 7] = [
     ("participation", "participation"),
     ("matching", "matching"),
@@ -36,30 +34,23 @@ pub const RULEBOOK_SECTIONS: [(&str, &str); 7] = [
     ("market_data", "market data"),
 ];
 
-/// `RULEBOOK_SECTION_MAX`: the longest section body accepted, in UTF-16 units.
 pub const RULEBOOK_SECTION_MAX: usize = 20_000;
 
-/// The seven bodies, in [`RULEBOOK_SECTIONS`]' order.
 pub type Sections = Vec<String>;
 
-/// An owner draft, read (`RulebookDraft`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Draft {
     pub version: String,
-    /// As requested, as `toISOString` writes it; `None` is "when published".
     pub effective_at: Option<String>,
     pub sections: Sections,
-    /// sha256 over the version, the requested effective time and every section, in fixed order.
     pub digest: String,
 }
 
-/// One published version, as journalled (`RulebookVersion`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     pub version: String,
     pub effective_at: String,
     pub published_at: String,
-    /// The version published just before this one, which it replaces; `None` for the first.
     pub supersedes: Option<String>,
     pub digest: String,
     pub sections: Sections,
@@ -73,7 +64,6 @@ pub fn unpublished_refuse() -> Reject {
     Reject::new(RULEBOOK_UNPUBLISHED, user_copy(RULEBOOK_UNPUBLISHED))
 }
 
-/// `rulebookImmutableRefuse(version)`.
 pub fn immutable_refuse(version: &str) -> Reject {
     Reject::new(
         RULEBOOK_IMMUTABLE,
@@ -81,7 +71,6 @@ pub fn immutable_refuse(version: &str) -> Reject {
     )
 }
 
-/// `rulebookDigest(version, effectiveAt, sections)`: the approval binds this exact draft.
 pub fn digest(version: &str, effective_at: Option<&str>, sections: &[String]) -> String {
     let canonical = Json::obj([
         ("version", Json::str(version)),
@@ -106,17 +95,14 @@ pub fn digest(version: &str, effective_at: Option<&str>, sections: &[String]) ->
     format!("sha256:{hex}")
 }
 
-/// `rulebookApprovalFields(draft)`: what the two-person approval is bound to.
 pub fn approval_fields(draft: &Draft) -> [(&'static str, &str); 2] {
     [("version", &draft.version), ("digest", &draft.digest)]
 }
 
-/// `rulebookApprovalTarget(version)`: `rulebook_publish:<version>`.
 pub fn approval_target(version: &str) -> String {
     format!("rulebook_publish:{version}")
 }
 
-/// `VERSION_RE`: a letter or digit, then up to 63 letters, digits, dots, dashes or underscores.
 fn version_ok(v: &str) -> bool {
     let b = v.as_bytes();
     (1..=64).contains(&b.len())
@@ -125,7 +111,6 @@ fn version_ok(v: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
-/// `/(?:Z|[+-]\d{2}:?\d{2})$/i`: the time states its zone.
 fn has_zone(t: &str) -> bool {
     let b = t.as_bytes();
     if matches!(b.last(), Some(b'Z' | b'z')) {
@@ -134,7 +119,6 @@ fn has_zone(t: &str) -> bool {
     let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
     let signed = |i: usize| matches!(b.get(i), Some(b'+' | b'-'));
     let n = b.len();
-    // `±HHMM` or `±HH:MM` at the end.
     (n >= 5 && signed(n - 5) && (n - 4..n).all(digit))
         || (n >= 6
             && signed(n - 6)
@@ -149,8 +133,6 @@ fn rejected(code: &str, message: impl Into<String>) -> Reject {
     Reject::new(code, message)
 }
 
-/// `readRulebookDraft(input)`: a blank version, any blank section, or an unreadable time refuses by name; nothing is
-/// filled in.
 pub fn read_draft(input: &Value) -> Result<Draft, Reject> {
     let version = input
         .get("version")
@@ -195,7 +177,6 @@ pub fn read_draft(input: &Value) -> Result<Draft, Reject> {
     let effective_at = if raw_at.is_empty() {
         None
     } else {
-        // A time with no zone would be read in this host's zone: the owner states UTC (Z) or an explicit offset.
         match v8_date_parse(raw_at) {
             Some(ms) if has_zone(raw_at) => Some(Instant(ms).iso()),
             _ => {
@@ -215,12 +196,10 @@ pub fn read_draft(input: &Value) -> Result<Draft, Reject> {
     })
 }
 
-/// `Date.parse(text)`: `None` is `NaN`, which no comparison holds for.
 fn at(text: &str) -> Option<i64> {
     v8_date_parse(text)
 }
 
-/// `rulebookEffectivePast(draft, now)`: a version may not take effect before it is published.
 pub fn effective_past(draft: &Draft, now: i64) -> Option<Reject> {
     match draft.effective_at.as_deref() {
         None => None,
@@ -232,15 +211,12 @@ pub fn effective_past(draft: &Draft, now: i64) -> Option<Reject> {
     }
 }
 
-/// `currentRulebook(versions, now)`: the latest published version whose effective time has come. A later publish
-/// replaces every earlier one, a scheduled one included.
 pub fn current(versions: &[Version], now: i64) -> Option<usize> {
     versions
         .iter()
         .rposition(|v| at(&v.effective_at).is_some_and(|ms| ms <= now))
 }
 
-/// `upcomingRulebooks`: versions published after the one in force, waiting for their effective time, soonest first.
 fn upcoming(versions: &[Version], now: i64) -> Vec<&Version> {
     let after = current(versions, now).map_or(0, |i| i + 1);
     let mut out: Vec<&Version> = versions
@@ -282,8 +258,6 @@ fn upcoming_view(versions: &[Version], now: i64) -> Json {
     )
 }
 
-/// `presentPublishedRulebook`, the public `GET /rulebook`: the version in force with its sections, and any published
-/// future version.
 pub fn published_view(versions: &[Version], now: i64) -> Json {
     let upcoming = upcoming_view(versions, now);
     match current(versions, now).and_then(|i| versions.get(i)) {
@@ -304,7 +278,6 @@ pub fn published_view(versions: &[Version], now: i64) -> Json {
     }
 }
 
-/// One version as `presentRulebookHistory` writes it.
 fn history_entry(versions: &[Version], v: &Version, now: i64) -> Json {
     let current = current(versions, now).and_then(|i| versions.get(i));
     let upcoming = upcoming(versions, now);
@@ -339,8 +312,6 @@ fn history_entry(versions: &[Version], v: &Version, now: i64) -> Json {
     ])
 }
 
-/// `presentRulebookHistory`, the public `GET /rulebook/versions`: every version, newest publish first, with the
-/// sections each changed from the one it superseded.
 pub fn history_view(versions: &[Version], now: i64) -> Json {
     let current = current(versions, now)
         .and_then(|i| versions.get(i))
@@ -360,7 +331,6 @@ pub fn history_view(versions: &[Version], now: i64) -> Json {
     ])
 }
 
-/// `rulebookHistory().versions.find((v) => v.version === version) ?? null`.
 pub fn history_of(versions: &[Version], version: &str, now: i64) -> Json {
     versions
         .iter()
@@ -370,7 +340,6 @@ pub fn history_of(versions: &[Version], version: &str, now: i64) -> Json {
 }
 
 impl Version {
-    /// The `rulebook_version` journal record, as `publishRulebook` appends it.
     pub fn record(&self) -> Json {
         Json::obj([
             ("kind", Json::str("rulebook_version")),
@@ -401,7 +370,6 @@ impl Version {
         ])
     }
 
-    /// A `rulebook_version` record read back on a cold start.
     pub fn from_record(r: &crate::journal::record::JournalRecord) -> Version {
         let text = |k: &str| crate::journal::record::js_string(r.field(k));
         let sections = r.field("sections");

@@ -1,15 +1,3 @@
-// Records, from the TypeScript svc-academy in this checkout, what the Rust lobbies slice is held to:
-//
-// - `tests/fixtures/lobbies-parity.golden.json`: zod's own verdicts, through the TypeScript functions themselves, on
-//   a corpus of scenes (`parseScene`, `sceneFingerprint`, `decideHostSceneWrite`) and rank-perk payloads
-//   (`rankPerksSchema`).
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-academy^..." build`):
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-lobbies.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-lobbies.mjs --check  fails when a written file is stale
-//
-// It stops being runnable when the TypeScript service is deleted, and from then on what it wrote is the reference.
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +6,6 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const CRATE = fileURLToPath(new URL('../', import.meta.url));
 const SVC = `${ROOT}services/svc-academy/src/`;
 const NAME = 'record-lobbies';
-// The TypeScript service was deleted when svc-academy switched to this crate (weed project-state#3343): what this script
-// wrote is now the reference, and a change to it is made in the recorded file itself. Read the TypeScript in git history.
 if (!existsSync(SVC)) {
   console.error(
     `${NAME}: services/svc-academy no longer exists (the Rust crate replaced it); nothing to record from. The files it wrote are the reference now.`,
@@ -31,8 +17,6 @@ const CHECK = process.argv.includes('--check');
 const { parseScene, emptyScene } = await import(`${SVC}spatial/scene.ts`);
 const { decideHostSceneWrite, sceneFingerprint } = await import(`${SVC}spatial/edit-policy.ts`);
 const { rankPerksSchema, BASE_PERKS } = await import(`${SVC}../node_modules/@intafaced/contracts/dist/index.js`);
-
-// ── The scene corpus ───────────────────────────────────────────────────────────────────────────────────────────────
 
 const avatar = (id, participantId, x = 1, y = 2, extra = {}) => ({ id, participantId, position: { x, y }, ...extra });
 const big = { version: 1, props: [] };
@@ -123,8 +107,6 @@ for (const current of [empty, populated, { version: 1, props: [{ id: 'p1', kind:
   }
 }
 
-// ── The rank-perk corpus ───────────────────────────────────────────────────────────────────────────────────────────
-
 const perks = [
   BASE_PERKS,
   { ...BASE_PERKS, lobbyHostRights: true },
@@ -146,15 +128,12 @@ const perks = [
   return { input, ok: r.success, ...(r.success ? { output: r.data } : {}) };
 });
 
-// ── Write or check ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 const files = [
   [
     `${CRATE}tests/fixtures/lobbies-parity.golden.json`,
     `${JSON.stringify({ big, parsed: parsed.map((p) => (p.input === big ? { ...p, input: 'BIG' } : p)), writes, perks })}\n`,
   ],
 ];
-/** Each file leaves in the shape `format:check` holds it to, as `record-door.mjs` writes its own. */
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const formatted = (path, text) => execFileSync(PRETTIER, ['--stdin-filepath', path], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });
 

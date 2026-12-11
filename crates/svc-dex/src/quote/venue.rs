@@ -1,6 +1,3 @@
-//! A quote venue (`quote/venue.ts`, `market-data-source.ts`, `wire.ts`, `matching-venue.ts`, `indexer-venue.ts`,
-//! `external-venue.ts`): something that really fetched a book and says when this process finished reading it.
-
 use std::sync::Arc;
 use std::time::Instant as Clock;
 
@@ -9,7 +6,6 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
 use service_kit::time::Instant;
 
-/// `VenueKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Internal,
@@ -41,7 +37,6 @@ impl Kind {
         })
     }
 
-    /// `planeOf`.
     pub fn plane(self) -> &'static str {
         match self {
             Kind::ExternalDex | Kind::Amm => "protocol",
@@ -50,28 +45,23 @@ impl Kind {
         }
     }
 
-    /// `isCustodial`.
     pub fn custodial(self) -> bool {
         self.plane() != "protocol"
     }
 
-    /// `routerKindOf`.
     pub fn router_kind(self) -> &'static str {
         if self == Kind::Amm { "pool" } else { "book" }
     }
 }
 
-/// One `[price, quantity]` level.
 pub type Level = (Amount, Amount);
 
-/// `TimestampedBook`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Book {
     pub bids: Vec<Level>,
     pub asks: Vec<Level>,
     pub sequence: i64,
     pub observed_at: Instant,
-    /// `finalized`, `unconfirmed` or `unknown`; `None` when the venue does not say.
     pub chain_finality: Option<&'static str>,
 }
 
@@ -89,14 +79,12 @@ fn fail<T>(reason: &'static str, message: impl Into<String>) -> Result<T, Unavai
     })
 }
 
-/// The pool a venue quotes, for the hide list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pool {
     pub chain_id: i64,
     pub address: String,
 }
 
-/// `QuoteVenue`: its fixed facts, and a fresh read of its book.
 pub trait Venue: Send + Sync {
     fn id(&self) -> &str;
     fn kind(&self) -> Kind;
@@ -105,19 +93,15 @@ pub trait Venue: Send + Sync {
     fn pool(&self) -> Option<&Pool> {
         None
     }
-    /// The book, read now. `limit` is the depth to ask for.
     fn fetch_depth(&self, symbol: &str, limit: i64) -> Result<Book, Unavailable>;
 }
 
-/// `depth()` with its timing (`MarketDataSource.depth`, `health().latencyMs`): whole milliseconds, as two `Date.now()`
-/// readings subtract.
 pub fn depth_timed(v: &dyn Venue, symbol: &str, limit: i64) -> (Result<Book, Unavailable>, i64) {
     let started = now_ms();
     let book = v.fetch_depth(symbol, limit);
     (book, now_ms() - started)
 }
 
-/// `Date.now()`.
 pub fn now_ms() -> i64 {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -125,7 +109,6 @@ pub fn now_ms() -> i64 {
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
 }
 
-/// A monotonic reading, for the bench's own timings only.
 pub fn clock() -> Clock {
     Clock::now()
 }
@@ -138,7 +121,6 @@ fn decimal(s: &str) -> bool {
             .is_none_or(|(_, f)| f.len() <= DECIMAL_MAX)
 }
 
-/// `parseLevels`: `[price, quantity]` decimal-string pairs, zero quantities dropped, best first.
 pub fn parse_levels(
     raw: Option<&Json>,
     side: &str,
@@ -241,7 +223,6 @@ fn trim_base(url: &str) -> &str {
     url.trim_end_matches('/')
 }
 
-/// `encodeURIComponent`.
 pub fn encode_uri_component(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -254,7 +235,6 @@ pub fn encode_uri_component(s: &str) -> String {
     out
 }
 
-/// `internal-book`: svc-matching's depth (`MatchingQuoteVenue`). Custodial, and disclosed as such.
 pub struct Matching {
     pub fetch: Arc<dyn Fetch>,
     pub base_url: String,
@@ -310,7 +290,6 @@ impl Venue for Matching {
     }
 }
 
-/// `intachain-clob`: svc-indexer's read model of the on-chain book (`IndexerQuoteVenue`).
 pub struct Indexer {
     pub fetch: Arc<dyn Fetch>,
     pub base_url: String,
@@ -431,7 +410,6 @@ impl Venue for Indexer {
     }
 }
 
-/// One `DEX_EXTERNAL_VENUES` row (`externalVenueConfigSchema`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalConfig {
     pub id: String,
@@ -453,7 +431,6 @@ pub struct External {
     pub timeout_ms: i64,
 }
 
-/// `renderDepthUrl`.
 pub fn render_depth_url(template: &str, symbol: &str, limit: i64) -> String {
     let delimiters = |c: char| matches!(c, '-' | '/' | '_' | ':');
     let compact: String = symbol

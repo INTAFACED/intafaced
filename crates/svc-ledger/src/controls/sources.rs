@@ -14,55 +14,41 @@ use service_kit::time::v8_date_parse;
 
 use crate::door;
 
-/// `OUTSIDE_SNAPSHOT_TIMEOUT_MS`: how long one outside read may take.
 pub const OUTSIDE_SNAPSHOT_TIMEOUT_MS: u64 = 10_000;
-/// `PAY_CUSTODY_DEPOSIT_RECORDS_MAX_LIMIT`: svc-pay's page cap, so the fewest calls read the list.
 const OPEN_ITEMS_PAGE: i64 = 200;
-/// `RECONCILIATION_ITEMS_MAX`: a rail holding more open items answers ERROR, never a partial list.
 const RECONCILIATION_ITEMS_MAX: i64 = 2000;
 
-/// `SnapshotRead`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapshotRead {
     Unset,
     Unavailable,
-    /// The balances as given (signed decimal strings), and the source's own as-of if it named one.
     Snapshot {
         as_of: Option<String>,
         balances: Vec<(String, String)>,
     },
 }
 
-/// `ReportRead`: one reporter's report for an instant (`outsideReportSchema`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportRead {
-    /// The reporter's address is blank.
     Unset,
-    /// The read failed in any way: never a balance, never "not reported".
     Unavailable,
-    /// The reporter had published no report by the instant asked: never a match.
     NotReported,
-    /// The latest report published by the instant, with its own as-of, in the ledger's signed form.
     Reported {
         as_of: String,
         balances: Vec<(String, String)>,
     },
 }
 
-/// One open item as svc-pay names it (`reconciliationReconcilingItemSchema`'s output), with when svc-pay first saw it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenItem {
     pub item: Json,
     pub id: String,
     pub kind: String,
     pub asset_id: String,
-    /// Rail minus ledger, signed.
     pub amount: Amount,
-    /// `Date.parse(detectedAt)`; none where that is `NaN`, which no comparison holds for.
     pub seen_at: Option<i64>,
 }
 
-/// `OpenItemsRead`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OpenItemsRead {
     Unset,
@@ -70,28 +56,21 @@ pub enum OpenItemsRead {
     Items(Vec<OpenItem>),
 }
 
-/// `ReconciliationSources`.
 pub trait Sources: Send + Sync {
-    /// The whole outside book.
     fn outside_balance(&self, read_at_ms: i64) -> SnapshotRead;
-    /// One rail's own outside statement: a separate method, so no source can answer a rail control with the whole book.
     fn rail_statement(&self, read_at_ms: i64, rail: &str) -> SnapshotRead;
     fn parity(&self, read_at_ms: i64) -> SnapshotRead;
-    /// Whether a rail has an open-items source at all (`hasOpenItems`; a source without `openItems` has none).
     fn has_open_items(&self, _rail: &str) -> bool {
         false
     }
-    /// One rail's open items as they are now.
     fn open_items(&self, _rail: &str) -> OpenItemsRead {
         OpenItemsRead::Unset
     }
-    /// One reporter's report of our own records at one place, for the instant: a source without reports has none.
     fn report(&self, _read_at_ms: i64, _reporter: &str, _place: &str) -> ReportRead {
         ReportRead::Unset
     }
 }
 
-/// `unsetReconciliationSources()`.
 pub struct Unset;
 
 impl Sources for Unset {
@@ -106,23 +85,19 @@ impl Sources for Unset {
     }
 }
 
-/// `OpenItemsSigner`: the headers that sign one call to svc-pay as svc-ledger, for this payload and URL.
 pub type Signer = Arc<dyn Fn(&str, &str) -> Result<Vec<(String, String)>, String> + Send + Sync>;
 
-/// `OpenItemsSource`: per rail, the svc-pay door that lists its open items, and how each call is signed.
 pub struct OpenItemsSource {
     pub urls: Vec<(String, String)>,
     pub sign: Signer,
 }
 
-/// `reconciliationSourcesFrom(outsideSnapshotUrl, railStatementUrls, fetch, timeoutMs, openItems)`.
 pub struct Http {
     pub outside_snapshot_url: Option<String>,
     pub rail_statement_urls: Vec<(String, String)>,
     pub fetch: Arc<dyn Fetch>,
     pub timeout_ms: u64,
     pub open_items: Option<OpenItemsSource>,
-    /// Reporter (`venue`, `partner`) to its report address.
     pub report_urls: Vec<(String, String)>,
 }
 
@@ -133,7 +108,6 @@ fn url_of<'a>(urls: &'a [(String, String)], rail: &str) -> Option<&'a str> {
         .filter(|u| !u.is_empty())
 }
 
-/// A recorded schema on a body: its output, or none where zod refuses it.
 fn parsed(name: &str, body: &Json) -> Option<Json> {
     match door::parse(name, Value::from_json(body)) {
         Ok(Parsed::Ok(out)) => out.to_json(),
@@ -155,7 +129,6 @@ fn list<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     }
 }
 
-/// Extract `(assetId, amount)` rows from `balances`, failing closed (`None`) if any `assetId` repeats.
 fn unique_balances(j: &Json) -> Option<Vec<(String, String)>> {
     let rows = list(j, "balances");
     let mut seen = HashSet::with_capacity(rows.len());
@@ -181,7 +154,6 @@ fn whole(j: &Json, k: &str) -> i64 {
     }
 }
 
-/// `new URL(base)` with each query key set (`searchParams.set`), serialized as `URLSearchParams` does.
 fn with_query(base: &str, query: &[(&str, &str)]) -> Option<String> {
     let mut url = url::Url::parse(base).ok()?;
     let kept: Vec<(String, String)> = url
@@ -318,7 +290,6 @@ impl Http {
                 ("offset", Json::int(offset)),
                 ("limit", Json::int(OPEN_ITEMS_PAGE)),
             ]);
-            // The door's own schema: a body it would refuse is never sent.
             parsed("openItemsInput", &body)?;
             let payload = body.compact();
             let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -372,7 +343,6 @@ impl Http {
             }
             let page_items = list(&page, "items");
             for item in page_items {
-                // Each item carries its kind's sign: held is rail over ledger, an uncovered reversal ledger over rail.
                 let kind = text(item, "kind");
                 let amount = text(item, "amount");
                 let signed = if kind == "held" {
@@ -420,7 +390,6 @@ impl Http {
         let mut listed = Kinds::default();
         for i in &items {
             add(&mut added, &i.asset_id, i.amount)?;
-            // Kind by kind, in amount and in count, so two kinds can never swap behind a net that still adds up.
             listed.tally(
                 &format!("{}:{}", i.kind, i.asset_id),
                 i.amount.checked_abs()?,
@@ -434,8 +403,6 @@ impl Http {
     }
 }
 
-/// `add`: `value` onto `key`'s figure; `None` when the sum leaves `i128`, so two figures past its top never clamp
-/// to one value and read as equal.
 fn add<T: Copy + Plus>(into: &mut Vec<(String, T)>, key: &str, value: T) -> Option<()> {
     match into.iter_mut().find(|(k, _)| k == key) {
         Some((_, v)) => *v = v.plus(value)?,
@@ -444,7 +411,6 @@ fn add<T: Copy + Plus>(into: &mut Vec<(String, T)>, key: &str, value: T) -> Opti
     Some(())
 }
 
-/// A figure that adds without wrapping: an amount, or a count.
 trait Plus: Sized {
     fn plus(self, other: Self) -> Option<Self>;
 }
@@ -461,7 +427,6 @@ impl Plus for i128 {
     }
 }
 
-/// Each kind's amount and its count, kept apart: a count is not money.
 #[derive(Default)]
 struct Kinds {
     amounts: Vec<(String, Amount)>,
@@ -469,7 +434,6 @@ struct Kinds {
 }
 
 impl Kinds {
-    /// `tally`: one kind's amount and count under `key`, skipping a sum that is zero in both.
     fn tally(&mut self, key: &str, amount: Amount, count: i128) -> Option<()> {
         if amount == Amount::ZERO && count == 0 {
             return Some(());
@@ -483,7 +447,6 @@ impl Kinds {
     }
 }
 
-/// Every key of either side holds the same figure on both, a missing one read as zero.
 fn same<T: Copy + Default + PartialEq>(a: &[(String, T)], b: &[(String, T)]) -> bool {
     let of = |side: &[(String, T)], k: &str| {
         side.iter()

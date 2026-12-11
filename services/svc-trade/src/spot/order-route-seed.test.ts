@@ -13,10 +13,6 @@ import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHE
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
- * Seed / mm honesty (brand-clean finish) (Spec SD-2, SD-3, SD-4 · Plan P4-2/P4-3 · chaos F8).
- */
-
-/**
  * A PER-RUN DATABASE, created and dropped by this suite.
  *
  * trade's SQL is schema-qualified (`trade.…`) on purpose — §2 keeps a service
@@ -136,13 +132,6 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
     });
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
-
   describe('SD-2 seeded flag on order + API shape', () => {
     it('places a seeded order with seeded=true when seed path is enabled', async () => {
       await fund(SEED, 'BTC', '10');
@@ -214,7 +203,6 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
 
     it('forces seeded limits to post-only so engine refuses crosses', async () => {
       await fund(SEED, 'USDT', '1000');
-      // Rest a user sell at 100 so a seed buy at 100 would cross.
       await fund(ALICE, 'BTC', '5');
       await trade.placeOrder(principalFor(ALICE), {
         marketId: btcusdt.id,
@@ -233,10 +221,8 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
         price: amt('100'),
         clientOrderId: 'seed-would-cross',
         seeded: true,
-        // caller may pass GTC; service forces PO for seed
         tif: 'GTC',
       });
-      // Engine rejected post-only cross → order rejected, no unfair fill.
       expect(seed.status).toBe('rejected');
       expect(seed.rejectCode).toBe('post_only_would_cross');
       expect(seed.seeded).toBe(true);
@@ -251,7 +237,6 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
       await fund(ALICE, 'BTC', '20');
       await fund(ALICE, 'USDT', '5000');
 
-      // Seed maker rest
       const seedMaker = await trade.placeOrder(principalFor(SEED), {
         marketId: btcusdt.id,
         side: 'sell',
@@ -272,7 +257,6 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
         seeded: true,
       });
 
-      // User↔user real print
       const userMaker = await trade.placeOrder(principalFor(ALICE), {
         marketId: btcusdt.id,
         side: 'sell',
@@ -282,7 +266,6 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
         clientOrderId: 'user-maker',
       });
       matching.scriptFills([{ makerOrderId: userMaker.id, makerAccountId: ALICE, price: '101', qty: '1' }]);
-      // Need another user for taker - use SEED as non-seeded user for counterparty? Use BOB-like second user
       const BOB = '22222222-2222-4222-8222-222222222222';
       await fund(BOB, 'USDT', '5000');
       await trade.placeOrder(principalFor(BOB), {
@@ -295,12 +278,10 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
       });
 
       const tape = await trade.publicTape(btcusdt.id, 50);
-      // Only the user↔user print (qty 1 @ 101), not seed-involving fill.
       expect(tape).toHaveLength(1);
       expect(formatAmount(tape[0]!.qty)).toBe('1');
       expect(formatAmount(tape[0]!.price)).toBe('101');
 
-      // SD-3 on OHLCV: same exclusion — seed volume must not become a candle.
       const candles = await trade.candles(btcusdt.id, '1m', 50);
       expect(candles).toHaveLength(1);
       expect(formatAmount(candles[0]!.volume)).toBe('1');

@@ -1,11 +1,3 @@
-/**
- * Postgres persistence sink — connect.data-lake TSDB write path (D27-P4).
- *
- * Inserts measured capture rows into connect_lake.lake_ticks. Absent rows are
- * skipped — holes stay in the in-process log only. Injectable client keeps CI
- * off a live database.
- */
-
 import type { CaptureRecord } from './capture.js';
 
 const LAKE_TICKS_INSERT_SQL = `
@@ -21,7 +13,6 @@ export type LakeTickInsertRow = {
   readonly seq: number | null;
 };
 
-/** Minimal postgres client surface — satisfied by `postgres` Sql and test doubles. */
 export type PersistenceSqlClient = {
   unsafe(query: string, parameters?: readonly unknown[]): Promise<unknown>;
   end?(options?: { timeout?: number }): Promise<void>;

@@ -15,25 +15,17 @@ import { BlurFade } from './components/blur-fade';
 import { LivingBackdrop } from './components/living-backdrop';
 import { AMOUNT_ERROR, amountAmbiguity, groupAmount, parseAmount, storedAmount } from './lib/amount';
 import heroPhone from './vendored/assets/images/outreach/graphite-fins-phone.webp';
-// The owner's kit: this app's copy of packages/ui/brand (kept in step by packages/ui/scripts/brand-sync.mjs, checked by
-// its test), bundled into /assets/ like any image.
 import lockupStacked from '../public/brand/lockup-stacked.svg';
 import lockupBar from '../public/brand/lockup-topbar.svg';
 import './outreach.css';
 import { WaitlistPage } from './waitlist';
 
-/** Our own wording for what the browser would otherwise say in its own language. */
 const REQUIRED_ERROR = 'Please answer this to continue.';
 const FORMAT_ERROR = 'Check the format of this answer.';
 type TextControl = HTMLInputElement | HTMLTextAreaElement;
 const isTextControl = (element: Element): element is TextControl =>
   element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
 
-/**
- * Forms are `noValidate`, so the browser never opens its own bubble (in its own language). This is the one place a
- * submit looks at the controls: it marks ONLY the first invalid text field, with our own copy, and moves focus to it.
- * `checkValidity()` fires the field's `invalid` event; `reportValidity()` is never used because it opens the bubble.
- */
 function flagFirstInvalid(form: HTMLFormElement): boolean {
   const first = Array.from(form.elements).find((element) => isTextControl(element) && !element.disabled && !element.validity.valid);
   if (!first || !isTextControl(first)) return false;
@@ -42,10 +34,6 @@ function flagFirstInvalid(form: HTMLFormElement): boolean {
   return true;
 }
 
-/**
- * A text field. Errors are ours, not the browser's. Missing-value errors wait for the first submit; a format error on a
- * field that has something in it shows as soon as the field is left. `missing` and `mismatch` are the field's own copy.
- */
 function TextField({ id, label, help, below, describedBy, multiline, hideLabel, inputRef, missing, mismatch, ...props }: any) {
   const [validationMessage, setValidationMessage] = useState('');
   const invalid = validationMessage !== '';
@@ -77,7 +65,6 @@ function TextField({ id, label, help, below, describedBy, multiline, hideLabel, 
             props.onBlur?.(event);
           }}
           onChange={(event: React.ChangeEvent<TextControl>) => {
-            // The caller may set a custom validity message, so read validity afterwards.
             props.onChange?.(event);
             if (invalid && event.currentTarget.validity.valid) setValidationMessage('');
           }}
@@ -92,7 +79,6 @@ function TextField({ id, label, help, below, describedBy, multiline, hideLabel, 
 
 const POPULAR_CURRENCIES = ['USD', 'EUR', 'GBP', 'SGD', 'IDR', 'AUD', 'CHF', 'AED', 'JPY'];
 const NO_COUNTRY: PickerOption = { value: '', label: 'Prefer not to say' };
-// The contract's own email rule (outreach-intake buildContact): something@something.something
 const CONTACT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_ERROR = 'Enter a full email address, for example you@example.com.';
 const NAME_ERROR = 'Enter your name.';
@@ -100,12 +86,6 @@ const NAME_ERROR = 'Enter your name.';
 const AMOUNT_HELP = 'An estimate is fine. Use a comma or space for thousands.';
 const AMOUNT_MISSING = 'Enter an amount, or choose the undecided option.';
 
-/**
- * Accepts "150,000", "150 000" and "150000.50"; shows separators once the field is left; stores the plain string.
- * "150.000", "1.500.000" and "150.000,50" are ASKED about, never guessed: the prompt names both readings, Continue stays
- * blocked until one is chosen, and the choice is remembered by rewriting the field to the amount that was meant (so the
- * stored draft, Back and forward and a reload all carry the answer, and nothing ambiguous is ever sent).
- */
 function AmountField({
   value,
   onValue,
@@ -123,18 +103,14 @@ function AmountField({
   useEffect(() => {
     if (storedAmount(display) !== value) setDisplay(groupAmount(value));
   }, [value]);
-  // A remounted field (Back, forward, a returning visitor) must carry the message too, not only a field that was typed in.
   useEffect(() => {
     input.current?.setCustomValidity(parseAmount(display).kind === 'invalid' ? AMOUNT_ERROR : '');
   }, [display]);
-  // The question waits until typing has paused (or the field is left, or Continue is pressed), so "1.500" on its way to
-  // "1.500.000" is never asked about, or announced, half way.
   const [settled, setSettled] = useState(true);
   const pause = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(pause.current), []);
   const found = amountAmbiguity(display);
   const ambiguity = found && (settled || blocked) ? found : null;
-  // When the question first appears, bring it fully into view: the sticky action bar's fade must never cover its buttons.
   const asking = !!ambiguity;
   useEffect(() => {
     if (!asking) return;
@@ -162,7 +138,6 @@ function AmountField({
       help={ambiguity ? undefined : AMOUNT_HELP}
       describedBy={ambiguity ? 'amount-ask-text' : undefined}
       below={
-        // A standing live region: the prompt is announced when it appears, and again when it is answered by being replaced.
         <div role="status" className="amount-ask-region">
           {ambiguity && (
             <div ref={ask} className="amount-ask" data-blocked={blocked || undefined}>
@@ -215,17 +190,13 @@ function AmountField({
   );
 }
 
-// "You sent an enquiry from this browser": a display-only hint for the welcome screen, never sent anywhere. It holds only
-// a SHA-256 digest of the receipt's id (an equality check is all it needs, so the id itself is never kept in the clear),
-// lives exactly where the draft lives (this tab; this device too if the visitor chose to remember it), and is cleared
-// whenever the draft is forgotten or an enquiry is reopened for more answers.
 const SENT_MARKER = 'intafaced.outreach.sent.v1';
 async function sentDigest(id: string): Promise<string | null> {
   try {
     const bytes = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
     return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
   } catch {
-    return null; // no SubtleCrypto (an insecure page): no hint
+    return null;
   }
 }
 function readSentMarker(): string | null {
@@ -234,7 +205,6 @@ function readSentMarker(): string | null {
       const value = window[area].getItem(SENT_MARKER);
       if (value) return value;
     } catch {
-      /* storage unavailable: no hint */
     }
   }
   return null;
@@ -243,13 +213,11 @@ function writeSentMarker(digest: string, device: boolean) {
   try {
     window.sessionStorage.setItem(SENT_MARKER, digest);
   } catch {
-    /* storage unavailable: no hint */
   }
   try {
     if (device) window.localStorage.setItem(SENT_MARKER, digest);
     else window.localStorage.removeItem(SENT_MARKER);
   } catch {
-    /* storage unavailable: no hint */
   }
 }
 function clearSentMarker() {
@@ -257,7 +225,6 @@ function clearSentMarker() {
     try {
       window[area].removeItem(SENT_MARKER);
     } catch {
-      /* storage unavailable: nothing to clear */
     }
   }
 }
@@ -271,23 +238,16 @@ function App() {
   const freshCompletionIntent = useRef(false);
   useEffect(() => {
     if (!completionReveal) return;
-    // CSS finishes at 700ms. Leave room for animationend delivery before
-    // this defensive cleanup so a timer cannot cancel the final frame.
     const timer = window.setTimeout(() => setCompletionReveal(null), 1000);
     return () => window.clearTimeout(timer);
   }, [completionReveal]);
   const welcomePlayed = useRef(document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [entryReveal, setEntryReveal] = useState(!welcomePlayed.current);
-  // One start signal: every welcome delay in outreach.css is measured from `.entry-started`.
-  // It fires when the backdrop's first frame is drawn, or after 800ms at most, so a slow
-  // phone never sits on a black screen; a late backdrop then fades in late, never pops.
   const [entryStarted, setEntryStarted] = useState(false);
   useEffect(() => {
     const cap = window.setTimeout(() => setEntryStarted(true), 800);
     return () => window.clearTimeout(cap);
   }, []);
-  // Read once: the welcome entrance plays only on a first, motion-allowed visit, and ?bg=photo
-  // shows the photographic backdrop instead of the live light ribbons.
   const [backdrop] = useState(() => ({
     variant: new URLSearchParams(window.location.search).get('bg') === 'photo' ? ('photo' as const) : ('ribbons' as const),
     photo: window.matchMedia('(max-width: 699px)').matches ? heroPhone : vm.heroDesktop,
@@ -296,8 +256,6 @@ function App() {
   const [contactStep, setContactStep] = useState<1 | 2>(1);
   const [contactProblem, setContactProblem] = useState(0);
   const [privacyFocus, setPrivacyFocus] = useState(0);
-  // A question the visitor tried to leave unanswered. It belongs to one step, sits under the answers as an alert, and goes
-  // as soon as anything on the step is answered (so "Choose an option to continue." never outlives the choice).
   const [stepError, setStepError] = useState<{ step: string; message: string } | null>(null);
   const [amountBlocked, setAmountBlocked] = useState(false);
   const currencyGroups = useMemo<PickerGroup[]>(() => {
@@ -328,11 +286,6 @@ function App() {
   };
   useEffect(() => {
     let mounted = true;
-    // The entrance is never cancelled because the storage check is slow: decoration does not wait for storage, and
-    // storage does not interrupt decoration. Only two things end it early: reduced motion and a hidden tab (decided before
-    // the first frame, or settled here). Every other visitor, a returning one included, sees the whole entrance: the storage
-    // check is asynchronous, so a saved enquiry is never known at the first render. A saved enquiry found LATE changes the
-    // hero button's label with a crossfade (HeroMetal) and leaves the entrance running.
     void vm.ready.then(
       () => {
         if (!mounted) return;
@@ -362,20 +315,17 @@ function App() {
   }, [reduceMotion]);
   useEffect(() => {
     if (!entryReveal || !entryStarted) return;
-    // The final glow pulse's animationend settles a normal entry at ~2200ms.
-    // This later cleanup only handles an interrupted animation/event delivery.
     const timer = window.setTimeout(settleEntry, 3000);
     return () => window.clearTimeout(timer);
   }, [entryReveal, entryStarted]);
   useEffect(() => {
     if (!contactProblem) return;
-    // After the refreshed screen 1 has mounted (and after the error banner's own focus), land on the field at fault.
     const frame = requestAnimationFrame(() => {
       const nameMissing = !vm.contact.name.trim();
       const field = document.getElementById(nameMissing ? 'outreach-name' : 'outreach-email') as HTMLInputElement | null;
       if (!field) return;
       field.setCustomValidity(nameMissing ? NAME_ERROR : EMAIL_ERROR);
-      field.checkValidity(); // fires the field's own `invalid` event: our copy, shown on the field, never the browser's bubble
+      field.checkValidity();
       field.focus();
     });
     return () => cancelAnimationFrame(frame);
@@ -396,8 +346,6 @@ function App() {
     refresh();
   };
   const act = (key: string, ...args: unknown[]) => {
-    // A second native click can arrive before React paints the disabled state.
-    // Keep the first confirmed submission's presentation intent intact.
     if (key === 'saveAnswers' && vm.busy) return;
     settleEntry();
     const wasComplete = !!vm.complete;
@@ -406,7 +354,6 @@ function App() {
     void vm.act(key, ...args).then(() => {
       freshCompletionIntent.current = false;
       if (vm.error) setCompletionReveal(null);
-      // The details were refused as invalid: the problem is on screen 1 (name or email), so go back and point at it.
       if (key === 'saveContact' && vm.errorCode === 'invalid_input') {
         setContactStep(1);
         setContactProblem((value) => value + 1);
@@ -418,7 +365,6 @@ function App() {
     setContactStep(1);
     const returning = vm.resumeAvailable;
     act('begin');
-    // A returning visitor's first click reopens the saved enquiry directly (after the storage check, which it never races).
     if (returning)
       void vm.ready.then(() => {
         if (vm.resumeAvailable && !vm.draft && !vm.busy) act('reopen');
@@ -437,11 +383,9 @@ function App() {
   const answer = (key: string, value: unknown) => {
     setStepError(null);
     setAmountBlocked(false);
-    // A message the journey raised itself (not a failed save, which has an error code) is about the answers that just changed.
     if (vm.error && !vm.errorCode) vm.error = '';
     vm.setAnswer(key, value);
   };
-  // What is still missing on a question step, as copy and the control to land on. Nothing here is the browser's.
   const missingAnswer = (): { message: string; focus: string } | null => {
     const kind = vm.questionStep?.kind;
     const stated = vm.answers.amountStatus === 'stated';
@@ -460,16 +404,12 @@ function App() {
   const submit = (key: string) => (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (key === 'advance') {
-      // 1. A text field that is empty or malformed: the first one only, with our copy.
       if (flagFirstInvalid(event.currentTarget)) return;
-      // 2. An amount that could be read two ways: ask, never guess. Focus goes to the question, never to a button, so a
-      // second stray Enter cannot answer it.
       if (vm.questionStep?.kind === 'amount' && vm.amountUnresolved()) {
         setAmountBlocked(true);
         requestAnimationFrame(() => document.getElementById('amount-ask-text')?.focus());
         return;
       }
-      // 3. An answer that was not given.
       const missing = missingAnswer();
       if (missing) {
         setStepError({ step: stepKey, message: missing.message });
@@ -734,7 +674,6 @@ function App() {
       </form>
     );
   };
-  // The contact form is the two-screen details flow shown before a draft exists.
   const resumePanel = vm.resumeAvailable && (!vm.draft || vm.interestChangeRequested);
   const contactForm = !resumePanel && !vm.draft && !vm.interestsOpen;
   useEffect(() => {
@@ -743,7 +682,6 @@ function App() {
   const heading = contactForm && contactStep === 2 ? 'A little more, if you like.' : vm.stepTitle;
   const eyebrow = contactForm ? `YOUR DETAILS · ${contactStep} OF 2` : vm.progressLabel;
   const showDraftStatus = !!vm.draft && !!vm.currentAudience && !vm.interestsOpen && !vm.interestChangeRequested && !vm.complete;
-  // "Draft", never a bare "Saved": nothing here has been sent. A draft kept only for this tab is said to be.
   const draftStatus = !vm.state.storageAvailable
     ? 'Not saved in this browser'
     : !vm.state.draftStored
@@ -751,7 +689,6 @@ function App() {
       : vm.remember
         ? 'Draft saved'
         : 'Draft kept in this tab';
-  // The visible text follows every keystroke; the spoken one waits until typing settles and never says "Saving…".
   const [spokenStatus, setSpokenStatus] = useState('');
   useEffect(() => {
     if (!showDraftStatus || draftStatus === 'Saving…') return;
@@ -771,14 +708,11 @@ function App() {
     }
     const device = vm.remember;
     void sentDigest(savedReceiptId as string).then((digest) => {
-      // Skip it if the draft was forgotten or changed while the digest was being made.
       if (!digest || lastMarker.current !== next) return;
       writeSentMarker(digest, device);
       setReceiptDigest({ id: savedReceiptId as string, digest });
     });
   });
-  // The digest of the receipt on this page, to compare with the marker. Until it is known the welcome line and button keep
-  // what they showed, so a sent enquiry never flashes "Continue your enquiry" on its way to "View your enquiry".
   const [receiptDigest, setReceiptDigest] = useState<{ id: string; digest: string | null } | null>(null);
   useEffect(() => {
     if (!savedReceiptId) return;
@@ -805,12 +739,10 @@ function App() {
   useEffect(() => {
     if (noteKey === firstNoteKey.current) return;
     firstNoteKey.current = noteKey;
-    // Fade the new line in only once the entrance is over; during it the line is still arriving on its own.
     if (!entryReveal) setNoteFade(true);
   }, [noteKey]);
   const showDeviceDetails =
     !!vm.draft && !vm.interestChangeRequested && !vm.interestsOpen && (vm.complete || !vm.currentAudience || vm.isReview);
-  // The stacked lockup on the welcome hero (a full-screen brand moment), the horizontal top-bar lockup above a form.
   const logoLink = (layout: 'stacked' | 'horizontal', className: string) => (
     <a className={`brand-logo ${className}`} href="/join" aria-label="INTAFACED">
       {layout === 'stacked' ? (
@@ -820,15 +752,12 @@ function App() {
       )}
     </a>
   );
-  // The confirmation puts its check mark ABOVE the heading, so there the heading lives inside the receipt (one h1 either way).
   const completeView = !resumePanel && !!vm.draft && !vm.interestsOpen && !vm.currentAudience && !!vm.complete;
   const headingElement = (
     <h1
       id="intake-heading"
       tabIndex={-1}
       ref={(node) => {
-        // The confirmation moves this h1 into the receipt, so React unmounts the focused node and remounts a new one. Carry
-        // focus across that swap; otherwise a heading focus that ran just before the commit leaves focus on <body>.
         if (!node) vm.headingHadFocus = document.activeElement === vm.refs.stepHeading;
         else if (vm.headingHadFocus) {
           vm.headingHadFocus = false;
@@ -840,7 +769,6 @@ function App() {
       {heading}
     </h1>
   );
-  // Screen 1 sends nothing and promises nothing: only the way to the notice. The sentence belongs where data is sent.
   const privacyLine = (full: boolean) => (
     <p className="outreach-small">
       {full ? 'By continuing, you ask INTAFACED to review and reply to your enquiry.' : 'How we handle your details:'}{' '}
@@ -856,7 +784,6 @@ function App() {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          // type="email" lets "investor@gmail" through; the contract needs a dot in the domain. Say so, on the field, in our words.
           const form = event.currentTarget;
           const name = form.querySelector<HTMLInputElement>('#outreach-name');
           const email = form.querySelector<HTMLInputElement>('#outreach-email');
@@ -910,7 +837,6 @@ function App() {
             help="We’ll use this address to reply about your enquiry."
             value={vm.contact.email}
             onChange={(event: any) => {
-              // The contract wants a dot in the domain, which type="email" does not: the field is invalid until it has one.
               const typed = event.target.value.trim();
               event.target.setCustomValidity(!typed || CONTACT_EMAIL.test(typed) ? '' : EMAIL_ERROR);
               contactValue('email', event.target.value);
@@ -1095,7 +1021,6 @@ function App() {
               />
             </div>
             <p className="outreach-small">
-              {/* Each sentence wraps as a unit, so a phone never strands a lone "No" at a line end. */}
               <span className={noteFade ? 'note-fade' : undefined} key={noteKey}>
                 {(sentHere
                   ? ['You sent an enquiry from this browser.']

@@ -35,7 +35,6 @@ describe('useReveal', () => {
     act(() => root.render(<Line news="working" onMount />));
     expect(scrolled).toHaveBeenCalledTimes(1);
     expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest' });
-    // A poll's re-render with the same news leaves the person's scroll alone.
     act(() => root.render(<Line news="working" onMount other={1} />));
     expect(scrolled).toHaveBeenCalledTimes(1);
     act(() => root.render(<Line news="set" onMount other={2} />));

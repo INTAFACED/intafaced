@@ -7,8 +7,6 @@ import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private
 import { fakeMarket } from '../public-rest.js';
 import type { OrderHold } from './order-holds.js';
 
-/** The orders API says what each live order still holds, so the open-orders table can show it beside the order. */
-
 const SECRET = 'a-trade-order-hold-edge-secret-long-enough-xx';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });

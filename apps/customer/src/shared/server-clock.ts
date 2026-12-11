@@ -2,9 +2,7 @@ import type { ApiClient, ApiResult } from './api';
 import { serverTimeSchema } from '@intafaced/contracts/customer-shared-server-clock';
 
 export type ServerClockReading = {
-  /** Server clock minus client clock, in whole ms. */
   offsetMs: number;
-  /** How long the read took, in whole ms. */
   roundTripMs: number;
 };
 

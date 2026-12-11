@@ -12,7 +12,6 @@ use crate::error::Refusal;
 
 pub const INTERNAL_BOOK_FEE_UNSET: &str = "dex.internal_book_fee_unset";
 
-/// `InternalBookFeeUnconfiguredError`, as the router sends it: the code leads a message that already leads with it.
 fn fee_unset() -> Refusal {
     Refusal::new(
         "SERVICE_UNAVAILABLE",
@@ -21,7 +20,6 @@ fn fee_unset() -> Refusal {
     )
 }
 
-/// `venuesFor(env, region)`. The CLOB costs were checked at boot (`clob_costs`).
 pub fn venues_for(
     env: &DexEnv,
     clob: Option<(i64, service_kit::money::Amount)>,

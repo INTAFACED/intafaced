@@ -1,21 +1,3 @@
-// Records, from the TypeScript svc-academy in this checkout, what the Rust crate's curriculum slice is built from and
-// held to:
-//
-// - `src/curriculum/spine.json`: the curriculum spine as `curriculum/catalog.ts` serves it, in its seed order, with each
-//   item's body, objectives, key terms and self-check from `curriculum/content.ts`, byte for byte. `nameOrder` is the
-//   spine sorted as `searchPublicCurriculum` sorts by name (`title.localeCompare(.., 'en') || slug.localeCompare(..)`),
-//   so the Rust needs no collation tables.
-// - `tests/fixtures/curriculum.golden.json`: what the TypeScript router answered (status and body, as the wire replay
-//   masks them) to every curriculum call over a set of inputs, against a stand-in database whose rows each scenario
-//   names, and what `GET /internal/curriculum` answered.
-//
-// Run from the repository root, with the workspace packages built (`pnpm --filter "@intafaced/svc-academy^..." build`):
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-curriculum.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-academy/scripts/record-curriculum.mjs --check  fails when a written file is stale
-//
-// It stops being runnable when the TypeScript service is deleted; from then on what it wrote is the reference, and a
-// change to the spine is made in `spine.json` (with `nameOrder` kept in title order).
-
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,8 +8,6 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const CRATE = fileURLToPath(new URL('../', import.meta.url));
 const SVC = `${ROOT}services/svc-academy/src/`;
 const NAME = 'record-curriculum';
-// The TypeScript service was deleted when svc-academy switched to this crate (weed project-state#3343): what this script
-// wrote is now the reference, and a change to it is made in the recorded file itself. Read the TypeScript in git history.
 if (!existsSync(SVC)) {
   console.error(
     `${NAME}: services/svc-academy no longer exists (the Rust crate replaced it); nothing to record from. The files it wrote are the reference now.`,
@@ -40,13 +20,11 @@ if (process.env.TZ !== 'UTC') {
   console.error('record-curriculum: run with TZ=UTC');
   process.exit(2);
 }
-// The wire replay's process: vitest sets NODE_ENV to `test`; the jurisdiction guard's switches are off.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
 process.env.APP_ENV = 'test';
 process.env.NODE_ENV = 'test';
 
-/** A package as the service resolves it: this script sits outside the service's `node_modules`. */
 const fromService = createRequire(`${SVC}index.ts`);
 const dep = (name) => import(pathToFileURL(fromService.resolve(name)).href);
 const { default: Fastify } = await dep('fastify');
@@ -62,9 +40,6 @@ const { NullStreamProvider } = await import(`${SVC}stream/provider.ts`);
 const { listCurriculum, getCurriculumItem } = await import(`${SVC}curriculum/catalog.ts`);
 const { registerInternalCurriculumRoute } = await import(`${SVC}curriculum/internal-curriculum.ts`);
 
-// ── The spine ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The seed order is the order `SPINE` holds: `listCurriculum` sorts, so read it back through the module's own map. */
 const seedOrder = (() => {
   const src = readFileSync(`${SVC}curriculum/catalog.ts`, 'utf8');
   const seed = src.slice(src.indexOf('const SPINE_SEED'), src.indexOf('] as const;'));
@@ -93,9 +68,6 @@ const items = seedOrder.map((slug) => {
 const nameOrder = [...listed].sort((a, b) => a.title.localeCompare(b.title, 'en') || a.slug.localeCompare(b.slug)).map((r) => r.slug);
 const spine = { items, nameOrder };
 
-// ── The answers ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-// The edge and service secrets sign this run's requests only and appear in no answer: a fresh one each run.
 const SECRET = randomBytes(24).toString('hex');
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-academy' });
@@ -118,11 +90,6 @@ function headers(scoped) {
   };
 }
 
-/**
- * A stand-in database: each query, however it is built, resolves to the scenario's rows for the longest table name its
- * text holds, and to no rows otherwise; a transaction runs on the same stand-in. Every scenario is a state a real
- * `academy` schema can hold: `tests/curriculum_golden.rs` seeds a real Postgres with the same rows and asks the Rust.
- */
 const ITEM = 'markets-reading-the-book';
 const GRANT = { id: '33333333-3333-4333-8333-333333333333', user_id: USER, path_slug: 'markets', source: 'staff', reason: 'golden' };
 const at = (iso) => new Date(iso);
@@ -154,7 +121,6 @@ const SCENARIOS = {
   'grant-revoked': { access_grants: [{ ...GRANT, starts_at: at('2020-01-01T00:00:00Z'), expires_at: null, state: 'revoked' }] },
   'grant-ended': {
     access_grants: [{ ...GRANT, starts_at: at('2020-01-01T00:00:00Z'), expires_at: at('2021-03-04T05:06:07.089Z'), state: 'granted' }],
-    // The next event number of the grant, as `COALESCE(MAX(n), 0)::int + 1` answers with no events yet.
     access_grant_events: [{ n: 1 }],
   },
   'grant-open': {
@@ -164,7 +130,6 @@ const SCENARIOS = {
 
 function standIn(rows) {
   const answer = (text) => {
-    // The joined lesson query names featured_items too; it is told apart by its join.
     const key = Object.keys(rows)
       .sort((a, b) => b.length - a.length)
       .find((k) => text.includes(k) && (k !== 'featured_items' || !text.includes('academy.course_items i')));
@@ -214,7 +179,6 @@ const first = listed[0].slug;
 const PATHS = ['foundations', 'markets', 'builder', 'sovereign'];
 const KINDS = ['playbook', 'workbook', 'lesson'];
 
-/** [path, scoped, input] for the empty database. */
 const cases = [];
 const add = (path, scoped, ...inputs) => {
   for (const input of inputs) cases.push([path, scoped, input]);
@@ -287,7 +251,6 @@ add(
 );
 add('publicHub', false, undefined);
 
-/** The item calls asked in every scenario but the empty one, which asks every case. */
 const ITEM_CASES = [
   ['curriculumItem', true, { slug: ITEM }],
   ['curriculumItemLocalized', true, { slug: ITEM, locale: 'fr' }],
@@ -295,11 +258,6 @@ const ITEM_CASES = [
   ['publicHub', false, undefined],
 ];
 
-/**
- * An answer as the golden holds it: in full up to 2 KiB; a longer one (an item with its body) as its SHA-256, its UTF-8
- * byte count and its opening, so the file stays reviewable while equality stays exact. The full text is this script's
- * output for that case.
- */
 const LONG = 2048;
 const held = (answer) =>
   Buffer.byteLength(answer) <= LONG
@@ -341,8 +299,6 @@ const internal = await (async () => {
 })();
 
 const golden = { answers, internal };
-
-// ── Writing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PRETTIER = fileURLToPath(new URL('../../../node_modules/.bin/prettier', import.meta.url));
 const formatted = (file, text) => execFileSync(PRETTIER, ['--stdin-filepath', file], { input: text, encoding: 'utf8', maxBuffer: 1 << 28 });

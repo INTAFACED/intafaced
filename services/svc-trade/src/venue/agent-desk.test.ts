@@ -9,8 +9,6 @@ import { InMemoryAgentDeskAuditStore } from './agent-desk-store.js';
 import { AgentDesk } from './agent-desk.js';
 import type { AgentKeyCallReader, AgentKeyReader } from './agent-key-read-client.js';
 
-// J-agents-21 #15: the founder's desk over every outside connection, and its quarantine.
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const KEY = '33333333-3333-4333-8333-333333333333';

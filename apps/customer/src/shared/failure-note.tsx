@@ -5,7 +5,6 @@ import { useFailureWords } from './failure-words';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A failed read or write: what happened in plain words, the support reference, and Try again when it can help. */
 export function FailureNote({ result, retry }: { result: Failed; retry?: () => void }) {
   const words = useFailureWords()(result);
   if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;

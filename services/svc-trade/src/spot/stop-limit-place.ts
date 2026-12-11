@@ -4,12 +4,6 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place a stop-limit through the matching door that landed in #3288.
- * It does not live on the book until the stop prints.
- * Trade does not invent a trigger.
- */
-
 type PlaceWithStopLimit = PlaceOrderInput & {
   type?: PlaceOrderInput['type'] | 'stop_limit';
   stopPx?: Amount | null;
@@ -33,7 +27,6 @@ function stopPxRefuse(stopPx: Amount | null): TradeError | null {
   return null;
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): { stopPx: string | null } | null {
   if (!body || !wantsStopLimit(body)) return null;
   const raw = body.stopPx ?? body.stopPrice;

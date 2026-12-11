@@ -45,13 +45,8 @@ import {
   TRADE_COPY_RESUME,
 } from '@intafaced/contracts/trade-copy-records';
 
-/** The trading tools' reply schemas live once in contracts; this file keeps the calls. */
 export * from '@intafaced/contracts/trade-tools';
 
-/**
- * `convert.quote` takes exactly one size: a base amount (`qty`, buy or sell) or a spend in the quote asset
- * (`quoteQty`, buy only; the service never charges more than it). The union makes sending both, or neither, a type error.
- */
 export type ConvertQuoteInput =
   { symbol: string; side: 'buy' | 'sell'; qty: string; quoteQty?: never } | { symbol: string; side: 'buy'; quoteQty: string; qty?: never };
 
@@ -62,10 +57,8 @@ export function createToolApi(api: ApiClient) {
     convertLimitPlace: (input: { symbol: string; side: 'buy' | 'sell'; amount: string; targetRate: string; clientLimitId: string }) =>
       api.call(TRADE_CONVERT_LIMIT_PLACE, input),
     convertLimitCancel: (id: string) => api.call(TRADE_CONVERT_LIMIT_CANCEL, { id }),
-    /** How one asset converts to another; refuses by name where no route is built (a cash currency through a coin). */
     convertRoute: (input: { from: string; to: string }, signal?: AbortSignal) => api.call(TRADE_CONVERT_ROUTE, input, { signal }),
     convertQuote: (input: ConvertQuoteInput) => api.call(TRADE_CONVERT_QUOTE, input),
-    /** The service refuses without a window (92 days at most) and a limit, so the caller always names both. */
     convertList: (input: { from: string; to: string; limit: number; cursor?: string }, signal?: AbortSignal) =>
       api.call(TRADE_CONVERT_LIST, input, { signal }),
     convertAccept: (quoteId: string, clientConvertId: string) => api.call(TRADE_CONVERT_ACCEPT, { quoteId, clientConvertId }),

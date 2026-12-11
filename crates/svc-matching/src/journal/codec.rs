@@ -1,17 +1,9 @@
-//! How a record is written to disk (`encode` in `journal-codec.ts`): one line of JSON with a fixed key order, so two
-//! equal records are the same bytes, and only the fields the record's kind keeps. A boot rewrites every record it read
-//! through this, so it must give the TypeScript's bytes for any record a journal holds, old ones included:
-//! `tests/journal_codec.rs` holds it to the TypeScript's own output.
-//!
-//! Amounts stay the decimal strings they arrived as. Nothing here reads a number as money.
-
 use std::fmt;
 
 use service_kit::json::Json;
 
 use super::record::{JournalRecord, is_str, is_true, js_string, nullish, prop, truthy};
 
-/// The rulebook's sections, in the order `rulebook.ts` (`RULEBOOK_SECTIONS`) writes them.
 pub const RULEBOOK_SECTION_IDS: [&str; 7] = [
     "participation",
     "matching",
@@ -22,8 +14,6 @@ pub const RULEBOOK_SECTION_IDS: [&str; 7] = [
     "market_data",
 ];
 
-/// The record could not be written, where the TypeScript's `encode` throws: a kind it does not know, or a field it
-/// reads through that is missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncodeError {
     pub message: String,
@@ -37,8 +27,6 @@ impl fmt::Display for EncodeError {
 
 impl std::error::Error for EncodeError {}
 
-/// An object written in the order its fields are put; a field that is `undefined` is left out, as `JSON.stringify`
-/// leaves it out.
 struct Out(Vec<(String, Json)>);
 
 impl Out {
@@ -61,12 +49,10 @@ impl Out {
     }
 }
 
-/// `value == null ? null : value`, for a field that is kept: `null` when absent.
 fn or_null(value: Option<&Json>) -> Json {
     value.cloned().unwrap_or(Json::Null)
 }
 
-/// `holder.key` where `holder` is read through: `undefined` or `null` there throws in JavaScript.
 fn through<'a>(
     holder: Option<&'a Json>,
     key: &str,
@@ -89,7 +75,6 @@ fn need<'a>(holder: Option<&'a Json>, what: &str) -> Result<Option<&'a Json>, En
     Ok(holder)
 }
 
-/// `wireSpreadOrdered`: a spread listing's fields in their fixed order.
 fn spread_ordered(instrument: Option<&Json>) -> Result<Json, EncodeError> {
     let instrument = need(instrument, "spread instrument")?;
     let legs = match prop(instrument, "legs") {
@@ -118,7 +103,6 @@ fn spread_ordered(instrument: Option<&Json>) -> Result<Json, EncodeError> {
     Ok(out.done())
 }
 
-/// The fields every record starts with: `seq`, `kind`, and the market and time where its kind has them.
 fn head(r: &JournalRecord, market: bool) -> Out {
     let mut out = Out::new();
     out.put("seq", r.field("seq"));
@@ -175,7 +159,6 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
         }
     }
     out.put("positionQty", f("positionQty")?);
-    // journal-persist.ts: which optional parts a resting order keeps.
     if is_true(f("iceberg")?) || f("displayQty")?.is_some() {
         out.set("iceberg", Json::Bool(true));
         out.set("displayQty", or_null(f("displayQty")?));
@@ -217,7 +200,6 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
         out.set("combo", Json::Bool(is_true(f("combo")?)));
     }
     if f("legs")?.is_some() {
-        // `o.legs ?? null`
         out.set("legs", or_null(f("legs")?));
     }
     if let Some(spread) = f("spread")? {
@@ -247,7 +229,6 @@ fn amend_patch(p: Option<&Json>) -> Result<Json, EncodeError> {
     Ok(out.done())
 }
 
-/// Operator fields: who asked, and the second person when there was one.
 fn operator(out: &mut Out, r: &JournalRecord) {
     out.put("operatorId", r.field("operatorId"));
     if truthy(r.field("confirmOperatorId")) {
@@ -255,7 +236,6 @@ fn operator(out: &mut Out, r: &JournalRecord) {
     }
 }
 
-/// `encode(record)`: the record's one line, without its newline.
 pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
     if nullish(Some(&r.0)) {
         return Err(EncodeError {
@@ -324,7 +304,6 @@ pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
         let mut out = head(r, true);
         out.put("orderId", r.field("orderId"));
         out.put("mutation", r.field("mutation"));
-        // ifm.ts: `persistInFlight`, `persistIfmQty`.
         if is_true(r.field("inFlight")) {
             out.set("inFlight", Json::Bool(true));
         }

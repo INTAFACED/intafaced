@@ -5,7 +5,6 @@ import { languageOptions, writtenShare, type LanguageOption } from './language-o
 import { languageMenuCopy } from './language-menu-copy';
 import { usePreferences } from './preferences';
 
-/** One option line: the language's own name, how much of the app is written in it and, where it applies, the machine-translation tag. */
 function optionText(option: LanguageOption, t: typeof languageMenuCopy.t): string {
   if (option.code === 'en') return option.nativeName;
   const parts = [option.nativeName];
@@ -14,12 +13,6 @@ function optionText(option: LanguageOption, t: typeof languageMenuCopy.t): strin
   return parts.join(' · ');
 }
 
-/**
- * The interface-language picker. `onSelect` stores the choice; this component only reads the device copy. Every declared language is
- * listed: those with written copy first with their measured share, the rest under a group that says they show English and stay a
- * stored preference. `keptIn` says where the choice is kept: this browser only (signed out), the account, or this device because the
- * account could not be written.
- */
 export function LanguageMenu({
   onSelect,
   keptIn,

@@ -1,9 +1,3 @@
-/**
- * `trade.autoTopUp.*`: auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06
- * #4; auto-top-up.ts). Every door is a record (`@intafaced/contracts/trade-auto-top-up-procedures`). Refusals keep their
- * typed code on `data.cause.code`. With the user-venue door off there is no auto top-up, and every door answers 503
- * `trade.auto_top_up_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
@@ -25,7 +19,6 @@ const STATUS: Record<AutoTopUpError['code'], TRPCError['code']> = {
   'trade.auto_top_up_not_asked': 'CONFLICT',
 };
 
-/** The door's and the venue's own refusals (a malformed wallet, a venue that refused) leave as a request refusal, in their words. */
 function asAutoTopUpError(err: unknown): AutoTopUpError | undefined {
   if (err instanceof AutoTopUpError) return err;
   if (err instanceof UserVenueDoorError && err.status < 500) return new AutoTopUpError(err.message, 'trade.auto_top_up_request_invalid');

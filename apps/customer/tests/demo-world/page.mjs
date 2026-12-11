@@ -1,25 +1,11 @@
-/**
- * ONE PAGE ON THE DEMO WORLD, set up the same way for `pnpm shots` (tooling/shots/shots.mjs) and for the look gate's
- * venue-on rooms (tooling/ci/look-gate/look-gate.mjs): the clock at the recording's time, every /api call answered by
- * the demo world (index.mjs) or refused, no socket, and signed in, the seeded trader's TEST browser wallet reading its
- * network from the demo chain (chain.mjs) on a loopback node. So the pictures a person judges and the pictures the gate
- * judges are drawn on one world, with the venue on as the beta runs it.
- */
 import http from 'node:http';
 import { installTestWallet } from '../real-app/test-wallet.mjs';
 import { demoChain } from './chain.mjs';
 import { DEMO_NOW, demoAnswer, demoPreferences } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 
-/**
- * What a page still loading draws, which the look gate and `pnpm shots` wait out before they shoot: a lazy room's
- * loading line, a region marked busy, and the app's "Opening room…" panel (apps/customer/src/app/RoomLoading.tsx),
- * drawn under the app's bar while the session restores or a room's code loads, so a signed-out room such as /reg is
- * not shot as that panel under a signed-in bar.
- */
 export const LOADING = '.loading, [aria-busy="true"], .room-loading';
 
-/** The key rooms, each signed out or in: what `pnpm shots` draws and the look gate judges venue-on. */
 export const DEMO_ROOMS = [
   { path: '/', signedIn: false },
   { path: '/home', signedIn: true },
@@ -33,15 +19,10 @@ export const DEMO_ROOMS = [
   { path: '/trade/convert', signedIn: true },
 ];
 
-/** The venue's network, which the seeded trader's browser wallet is on (null when the recording names none). */
 const DEMO_CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true })?.json?.chainId ?? null;
 
 const NO_SESSION = { error: { message: 'No session.', code: -32001, data: { code: 'UNAUTHORIZED', httpStatus: 401 } } };
 
-/**
- * The demo chain's node on loopback (an ephemeral port), where the TEST wallet reads its network: the wallet reads from
- * outside the page, so a page route can't answer it. `{ url, close }`.
- */
 export function startDemoNode() {
   const server = http.createServer((req, res) => {
     let body = '';
@@ -65,15 +46,8 @@ export function startDemoNode() {
   });
 }
 
-/**
- * Sets `page` on the demo world before it opens a room: the frozen clock, the answers, and signed in, the TEST wallet on
- * `node` (startDemoNode's url). A call the world has no answer for is passed to `onUnanswered` and refused with
- * `refusal`; a record the room writes (`preferences.set`) is kept for this page and read back; signed out, the session check is refused as identity refuses it with no session (401), so the app draws its
- * signed-out page instead of waiting on an answer that never comes.
- */
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
   await page.clock.setFixedTime(new Date(DEMO_NOW));
-  // The page's own account records: a write the room makes is kept and read back, across reloads.
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
@@ -89,11 +63,6 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
     await installTestWallet(page, { chainId: DEMO_CHAIN_ID, privateKey: demoWalletKey(), rpcUrl: node });
 }
 
-/**
- * Signed in, once the room has loaded: connects the TEST wallet where the room asks, as the seeded trader would. On a
- * phone the perp desk shows one part at a time and its order ticket, which asks, is on the Order part: the connect opens
- * that part, connects, and shows again the part the desk landed on.
- */
 export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
@@ -120,7 +89,6 @@ export async function connectDemoWallet(page, { signedIn }) {
       () => false,
     );
     if (asked) await connectShown(page, connect);
-    // Connecting changes the parts (the account's first step leaves the Chart part), so the part is found again by name.
     const back = parts.getByRole('button', { name: landed?.trim() || 'Chart', exact: true });
     if (await back.isVisible()) await back.click();
     await page.mouse.move(-1, -1);
@@ -129,10 +97,7 @@ export async function connectDemoWallet(page, { signedIn }) {
   await connectShown(page, connect);
 }
 
-/** Connects with the Connect TEST Wallet key on screen. */
 async function connectShown(page, connect) {
-  // The click scrolls the button into view first, inside whatever panel holds it: a trader who connected earlier lands
-  // with every panel at its start, so each box the click scrolled is put back where it was.
   await connect.evaluate((button) => {
     const boxes = [];
     for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
@@ -141,8 +106,6 @@ async function connectShown(page, connect) {
   await connect.click();
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
-  // The pointer off the page before the room fills in: a chart drawn under where the click left it is hovered, and its
-  // axis plus stays at that price once the pointer leaves.
   await page.mouse.move(-1, -1);
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
   await page.evaluate(() => {

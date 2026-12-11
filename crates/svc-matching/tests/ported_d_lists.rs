@@ -1,16 +1,3 @@
-//! `blotter-limit-unset-refuse.test.ts` of the TypeScript service, ported test for test against the real door over a
-//! real engine (`MatchingDoor::decide`, as `tests/door_auth.rs` drives it): the signed list doors
-//! `GET /markets/:marketId/orders` and `GET /surveillance/cases` refuse their named code without a published window
-//! (1 to 500), and slice to the one published.
-//!
-//! Not ported, because the Rust has no such path:
-//!
-//! - "router.ts does not invent 50 or 100 on the blotter door": a text search of `router.ts`, which is deleted. Its
-//!   promise is the behaviour below: every unpublished window refuses its code.
-//! - The "does not call the engine" half of the omit tests counted a stub's reads; a real engine's read leaves no
-//!   record. What is ported is the answer: the refusal is the code and its copy alone, and lists no order or case.
-//! - The stub's rows: the TypeScript handed the door fixed rows; here they are real resting orders and journalled
-//!   surveillance cases, and the slice is checked against the same door's full list.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,17 +22,13 @@ use svc_matching::journal::JournalCommand;
 use svc_matching::journal::io::{EngineJournal, MemoryJournal};
 use svc_matching::journal::replay::MemorySnapshotSink;
 
-// ── the door, as door_auth.rs builds it ─────────────────────────────────
-
 const SECRET: &str = "matching-internal-service-secret-32c";
 const MARKET: &str = "BTC-USDT";
 
-/// The door's clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`'s `published`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -71,7 +54,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn door_over(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -92,7 +74,6 @@ fn door_over(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// A door over a fresh engine on a memory journal, and the bus it publishes on.
 fn mount() -> (MatchingDoor, Bus) {
     let bus = Bus::default();
     let door = door_over(engine_on(Box::new(MemoryJournal::new()), bus.clone()));
@@ -152,12 +133,10 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody('svc-trade', SECRET, body)`.
 fn signed(body: &str) -> Vec<(String, String)> {
     legacy_headers("svc-trade", SECRET, body, system_seconds()).unwrap()
 }
 
-/// A signed svc-trade read.
 fn signed_get(door: &MatchingDoor, url: &str) -> Answer {
     send(door, "GET", url, "", &signed(""))
 }
@@ -170,7 +149,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// The snapshot `createMarketLifecycleAdmissionProof` is handed: an OPEN market allowing these actions, observed at.
 fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     Json::obj([
         ("marketId", Json::str(market)),
@@ -189,7 +167,6 @@ fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     ])
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)`: the snapshot's hash is its id.
 fn proof_of(snapshot: Json, action: &str) -> Json {
     let checked_at = snapshot.get("observedAt").unwrap().clone();
     let hex: String = Sha256::digest(snapshot.compact().as_bytes())
@@ -210,12 +187,10 @@ fn proof_of(snapshot: Json, action: &str) -> Json {
     ])
 }
 
-/// `proofFor(marketId, action)` of the TypeScript tests.
 fn proof_for(market: &str, action: &str) -> Json {
     proof_of(snapshot(market, ALLOWED, OBSERVED_AT), action)
 }
 
-/// `submitBody(orderId, accountId, side, qty, price)`: a GTC limit order with its PLACE proof.
 fn limit_body(order_id: &str, account: &str, side: &str, qty: &str, price: &str) -> String {
     Json::obj([
         ("orderId", Json::str(order_id)),
@@ -266,7 +241,6 @@ fn arr(v: &Json) -> &[Json] {
     }
 }
 
-/// The journal's record kinds: what the engine was asked to do.
 fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
@@ -296,7 +270,6 @@ fn exact_refusal(res: &Answer, code: &str) {
     );
 }
 
-/// Three resting orders of one account (`RESTING`).
 fn resting_three() -> MatchingDoor {
     let (door, _) = mount();
     place_ok(&door, O1, "a", "sell", "1", "100");
@@ -305,7 +278,6 @@ fn resting_three() -> MatchingDoor {
     door
 }
 
-/// `recordOpenSurveillanceCase` for each case (`CASES`), then the door over an engine started cold on that journal.
 fn with_cases(reasons: &[&str]) -> MatchingDoor {
     let mut journal = MemoryJournal::new();
     for reason in reasons {
@@ -324,10 +296,6 @@ fn with_cases(reasons: &[&str]) -> MatchingDoor {
     door_over(engine)
 }
 
-// ── HMAC list query limit parse ─────────────────────────────────────────
-
-/// `parseMatchingListQueryLimit` is `parsePublicL2QueryLimit`; here both are `door::published_limit`. An absent
-/// `limit` (`undefined`) refuses at the door, below.
 #[test]
 fn list_limit_unset_blank_non_integer_0_and_501_refuse_never_invent_50_or_100() {
     assert_eq!(published_limit(""), None);
@@ -338,8 +306,6 @@ fn list_limit_unset_blank_non_integer_0_and_501_refuse_never_invent_50_or_100() 
     assert_eq!(published_limit("100"), Some(100));
     assert_eq!(published_limit("2"), Some(2));
 }
-
-// ── GET /markets/:marketId/orders ───────────────────────────────────────
 
 #[test]
 fn resting_orders_omitted_limit_refuses_the_named_code_and_lists_nothing() {
@@ -389,7 +355,6 @@ fn resting_orders_published_2_slices_the_resting_book() {
     }
 }
 
-/// The TypeScript's stub said the market exists with nothing resting; here the market traded and holds nothing.
 #[test]
 fn resting_orders_an_empty_book_with_a_published_limit_is_200_no_orders_not_404() {
     let (door, _) = mount();
@@ -406,8 +371,6 @@ fn resting_orders_an_empty_book_with_a_published_limit_is_200_no_orders_not_404(
         ])
     );
 }
-
-// ── GET /surveillance/cases ─────────────────────────────────────────────
 
 #[test]
 fn surveillance_cases_omitted_limit_refuses_the_named_code_and_lists_nothing() {
