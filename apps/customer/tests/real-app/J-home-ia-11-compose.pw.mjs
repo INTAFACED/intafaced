@@ -103,7 +103,6 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     // one, since nothing of ours can say when the registry answers again.
     const deps = await untilRegistryAnswers(
       () => compose(['up', '--build', '--detach', '--wait', ...needs], env, { timeout: 25 * 60_000 }),
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outside registry's recovery has no door to await
       { wait: sleep },
     );
     const depsWhy = deps.status === 0 ? '' : notHealthyLogs(env);
@@ -130,7 +129,6 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
         compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
           timeout: 25 * 60_000,
         }),
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outside registry's recovery has no door to await
       { wait: sleep },
     );
     // Compose names only the service that stopped the run; that service's own last lines say why, so the red carries them.
