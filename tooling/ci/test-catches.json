@@ -2,16 +2,16 @@
   "repo": "INTAFACED/intafaced",
   "workflow": "ci.yml",
   "days": 90,
-  "since": "2026-09-12T12:43:01.208Z",
-  "generatedAt": "2026-12-11T12:43:01.208Z",
+  "since": "2026-09-12T13:50:36.554Z",
+  "generatedAt": "2026-12-11T13:50:36.554Z",
   "read": {
-    "failedRuns": 5002,
-    "passedRuns": 13328,
-    "mergedPullRequests": 7423,
-    "fixedHeads": 3921,
+    "failedRuns": 5012,
+    "passedRuns": 13356,
+    "mergedPullRequests": 7437,
+    "fixedHeads": 3936,
     "flakes": 10,
-    "logsRead": 352,
-    "bugFixes": 1467,
+    "logsRead": 359,
+    "bugFixes": 1470,
     "bugFixesUnread": 0
   },
   "catches": {
@@ -286,6 +286,7 @@
     "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx": "2026-12-11T00:46:37Z regression #14860 bug #14857",
     "apps/customer/src/features/trade/screen/futures/venue-funding-history.render.test.tsx": "2026-12-11T00:46:37Z regression #14860 bug #14857",
     "apps/customer/src/features/trade/screen/futures/venue-funding-logic.test.ts": "2026-12-11T00:46:37Z regression #14860 bug #14857",
+    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": "2026-12-11T13:42:56Z regression #15066 bug #15063",
     "apps/customer/src/features/trade/use-venue-mode.render.test.tsx": "2026-12-05T09:49:47Z regression #13007 bug #13000",
     "apps/customer/src/features/trade/venue-api.test.ts": "2026-12-03T01:11:30Z regression #12606 bug #12595",
     "apps/customer/src/features/trade/venue-reconnecting.render.test.tsx": "2026-12-04T19:47:17Z regression #13155 bug #13031",
@@ -316,7 +317,7 @@
     "apps/customer/src/shared/chart-overlay.render.test.tsx": "2026-12-04T10:54:05Z regression #13141 bug #13076",
     "apps/customer/src/shared/chart-overlay.test.ts": "2026-12-01T09:58:52Z caught #12109 run 46621951639",
     "apps/customer/src/shared/chart-stage.render.test.tsx": "2026-11-25T10:05:28Z regression #10955 bug #10288",
-    "apps/customer/src/shared/count-words.test.ts": "2026-12-07T05:02:32Z caught #14372 run 47753389721",
+    "apps/customer/src/shared/count-words.test.ts": "2026-12-11T11:37:28Z caught #15050 run 48774797630",
     "apps/customer/src/shared/hybrid-key.test.ts": "2026-12-06T02:51:16Z regression #13215 bug #12959",
     "apps/customer/src/shared/i18n.test.ts": "2026-12-04T20:44:28Z regression #13152 bug #13137",
     "apps/customer/src/shared/kept.render.test.tsx": "2026-12-01T07:14:16Z caught #12043 run 46596719205",
@@ -404,6 +405,7 @@
     "packages/sdk-ts/src/drift.test.ts": "2026-12-05T05:04:48Z caught #13665 run 47481948795",
     "packages/service-kit/src/slice-new.test.ts": "2026-11-15T19:48:01Z caught #8539 run 43754429835",
     "packages/telemetry/src/start.test.ts": "2026-10-13T05:42:12Z caught #4584 run 38352752526",
+    "packages/ui/src/app/app.test.ts": "2026-12-11T13:05:57Z regression #15064 bug #15046",
     "packages/ui/src/components/__gallery__/sections/PageSection.test.tsx": "2026-12-04T02:43:16Z regression #12889 bug #12884",
     "packages/ui/src/components/amount-input-logic.test.ts": "2026-11-30T18:29:22Z regression #11907 bug #9955",
     "packages/ui/src/components/decimal-draft.property.test.ts": "2026-12-11T05:09:12Z regression #14932 bug #9955",
@@ -1002,7 +1004,7 @@
     "services/svc-trade/src/venue/builder-fee-versions.pg.test.ts": "2026-11-11T08:15:37Z caught #8059 run 42985620303",
     "services/svc-trade/src/venue/builder-fee-versions.test.ts": "2026-11-24T11:28:44Z regression #10691 bug #10657",
     "services/svc-trade/src/venue/chart-reads.test.ts": "2026-12-05T10:45:19Z regression #13465 bug #13382",
-    "services/svc-trade/src/venue/daily-loss-limit-store.sql.test.ts": "2026-11-27T22:36:57Z caught #11853 run 46077720557",
+    "services/svc-trade/src/venue/daily-loss-limit-store.sql.test.ts": "2026-11-27T22:36:57Z caught #15050 run 46077720557",
     "services/svc-trade/src/venue/daily-loss-limit.test.ts": "2026-12-05T09:46:14Z regression #13414 bug #13245",
     "services/svc-trade/src/venue/desk-snapshot.test.ts": "2026-11-27T12:08:20Z regression #11097 bug #11073",
     "services/svc-trade/src/venue/entry-exit-store.sql.test.ts": "2026-12-03T13:21:40Z regression #12716 bug #12709",
@@ -1027,6 +1029,7 @@
     "services/svc-trade/src/venue/spot-tickers.hyperliquid.test.ts": "2026-12-05T10:45:15Z regression #13457 bug #13386",
     "services/svc-trade/src/venue/trade-journal-store.sql.test.ts": "2026-12-05T07:49:40Z regression #13688 bug #13682",
     "services/svc-trade/src/venue/trade-journal.hyperliquid.test.ts": "2026-12-04T09:29:49Z caught #12920 run 47307042850",
+    "services/svc-trade/src/venue/trade-journal.property.test.ts": "2026-12-11T13:24:56Z regression #15082 bug #13682",
     "services/svc-trade/src/venue/trade-journal.sim.test.ts": "2026-11-27T11:04:12Z regression #11109 bug #11071",
     "services/svc-trade/src/venue/trade-journal.test.ts": "2026-12-11T05:04:30Z regression #14931 bug #14927",
     "services/svc-trade/src/venue/user-venue-door.fee-discount.test.ts": "2026-12-05T14:45:17Z regression #13757 bug #13295",
@@ -1058,7 +1061,7 @@
     "services/svc-trade/src/venue/venue-statements.test.ts": "2026-12-07T10:17:55Z regression #14495 bug #14479",
     "services/svc-trade/src/venue/venue-trade-clear.test.ts": "2026-12-07T02:46:31Z regression #14315 bug #14304",
     "services/svc-trade/src/venue/wallet-connection.test.ts": "2026-12-03T16:59:10Z regression #12789 bug #12774",
-    "services/svc-trade/src/wire-replay.test.ts": "2026-12-11T10:45:49Z caught #15035 run 48766741668",
+    "services/svc-trade/src/wire-replay.test.ts": "2026-12-11T10:45:49Z caught #15080 run 48766741668",
     "services/svc-ws/src/depth/venue-push.test.ts": "2026-12-02T03:56:31Z regression #12364 bug #12343",
     "services/svc-ws/src/drop-copy/key-ip-stream.test.ts": "2026-11-27T06:08:36Z regression #11040 bug #11038",
     "services/svc-ws/src/index-wiring.test.ts": "2026-11-29T08:24:13Z regression #11500 bug #7470",
@@ -1088,6 +1091,7 @@
     "tooling/beta/beta-testnet.test.mjs": "2026-12-06T07:15:03Z regression #13269 bug #13237",
     "tooling/beta/hl-drive.test.mjs": "2026-11-27T10:21:15Z regression #11091 bug #11060",
     "tooling/ci/api-budget.test.mjs": "2026-12-04T22:49:20Z regression #13504 bug #13395",
+    "tooling/ci/app-values.test.mjs": "2026-12-11T13:05:57Z regression #15064 bug #15046",
     "tooling/ci/bisect-main.test.mjs": "2026-12-05T22:21:30Z regression #13810 bug #13596",
     "tooling/ci/brief-cases.test.mjs": "2026-11-21T12:53:44Z regression #9419 bug #9183",
     "tooling/ci/bug-test-base-job.test.mjs": "2026-12-07T01:24:19Z regression #14296 bug #14294",
@@ -1315,7 +1319,6 @@
     "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx": "2026-12-04T09:28:47Z regression #13114 bug #13020",
     "apps/customer/src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
     "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
-    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": "2026-12-06T00:13:06Z caught #14884 run 47586567165",
     "apps/customer/src/features/trade/screen/perps/desk-render/settings.render.test.tsx": "2026-12-05T14:44:59Z regression #13624 bug #13448",
     "apps/customer/src/features/trade/screen/perps/desk-render/signed-out-desk.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
     "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx": "2026-12-08T14:33:12Z caught #14739 run 48082764519",
@@ -1817,6 +1820,9 @@
     "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx": [
       "says the rate is not published where the venue publishes none, never a zero",
       "shows the rate, the next payment and that a short receives it at a positive rate"
+    ],
+    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": [
+      "#15063 groups the Margin cell like Mkt val and keeps every place the venue sent"
     ],
     "apps/customer/src/features/trade/use-venue-mode.render.test.tsx": [
       "backs off (1s, 2s, 4s, 8s, 15s), then keeps reading every 15s, never off, and opens when the service answers (#13000)",
@@ -4226,10 +4232,6 @@
     ],
     "apps/customer/src/features/trade/screen/perps/desk-pnl.render.test.tsx": [
       "the day's P&L is since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)"
-    ],
-    "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx": [
-      "/trade/perps, the positions table > draws every order status as the redesign’s pill, a cancelled one in the down colour",
-      "shows each price at its market’s own digits, the venue’s exact figure on hover"
     ],
     "apps/customer/src/features/trade/screen/perps/desk-reset.test.ts": [
       "Reset desk names every field of the record > the chart: each field is reset or kept, none in neither"
