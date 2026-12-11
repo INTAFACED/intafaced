@@ -1,13 +1,3 @@
-//! Slice `loans` against Postgres: the DB half of `services/svc-bank/src/loans/loans.test.ts` ("svc-bank loans
-//! PG-hard › LoanService"), each test named after the TypeScript test's words. A call on `LoanService` is the Rust
-//! function it became, given the dependencies `loans_kit` builds (the TypeScript's `MemoryLedger`, `fixedPriceSource`,
-//! `marketMakerVenue` and recording sink). Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it
-//! fails.
-//!
-//! Every test of that block (`loans.test.ts`, from `describe('LoanService'` up to `describe('the risk sweep'`) is here;
-//! none is skipped. The suite's `ledger.post` overrides (`loseDrawReply`, the gate a resume's draw is parked behind)
-//! are `Hooked`, a wrapper over the kit's book; a second `LoanService` with other marks is the kit's marks reset;
-//! `recipes.withdrawHold` is a seed from the borrower's available into a hold account.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -145,8 +135,6 @@ fn refuses_a_loan_id_reused_by_the_same_borrower_for_a_different_product() {
     );
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
 }
-
-// ── The crash window between locking collateral and releasing principal ──────────────────────────────────────────
 
 #[test]
 fn leaves_the_collateral_in_the_borrowers_own_account_with_the_reserve_untouched() {
@@ -786,8 +774,6 @@ fn never_takes_more_than_is_owed() {
 fn a_repayment_the_borrower_cannot_fund_fails_without_corrupting_the_loan() {
     let Some(k) = kit() else { return };
     let l = open_accruing(&k);
-    // `recipes.withdrawHold({ userId: BORROWER, assetId: 'USDT', amount: 5000, withdrawalId: 'drain' })`: the
-    // borrower's available moves to a withdrawal hold.
     k.ledger.seed(
         BORROWER,
         &LedgerAccount {

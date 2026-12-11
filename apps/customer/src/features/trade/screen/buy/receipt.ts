@@ -14,7 +14,7 @@ export interface Receipt {
   orderId: string;
 }
 
-export function fillsOf(order: Pick<Order, 'id'>, fills: readonly Trade[] | null): Trade[] | null {
+function fillsOf(order: Pick<Order, 'id'>, fills: readonly Trade[] | null): Trade[] | null {
   const mine = (fills ?? []).filter((trade) => trade.order === order.id);
   return mine.length > 0 ? mine : null;
 }

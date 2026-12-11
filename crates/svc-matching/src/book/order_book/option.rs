@@ -1,15 +1,3 @@
-//! Options through matching (`option.ts`). An option rests as a limit on the public book and is taken only by an
-//! option with the same strike and expiry. A plain, stop or market order that would print a resting option refuses
-//! before the book moves; a stop that would do so when it fires refuses at activation. A long option exercises at its
-//! strike, assigning the earliest short fill first under that fill's order id; a short assigned that way covers. A
-//! resting option leaves the book at its expiry, and one already due on arrival expires before it prints.
-//!
-//! The engine never invents a strike, an expiry or a mark: each missing one refuses with its own code.
-//!
-//! What the TypeScript keeps in a `WeakMap` beside each book is the book's own [`OptionState`] here. Like the
-//! TypeScript's, it is not part of the book's `to_state`: a copy made from that state has none. The engine's durable
-//! snapshot holds it (`OptionState::to_durable`).
-
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::v8_date_parse;
 
@@ -266,12 +254,10 @@ fn apply_fills(contracts: &mut Contracts, fills: &[Fill], strike: Amount, expiry
     }
 }
 
-/// Caller strike: null or not positive is missing, never invented from last, mid, best or mark.
 fn read_strike(strike: &Opt<Amount>) -> Option<Amount> {
     strike.get().filter(|s| *s > Amount::ZERO)
 }
 
-/// Caller expiry: null or blank is missing, never invented.
 fn read_expiry(expiry: &Opt<String>) -> Option<String> {
     expiry
         .value()

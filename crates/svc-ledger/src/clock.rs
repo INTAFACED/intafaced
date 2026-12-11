@@ -1,10 +1,3 @@
-//! The clock integrity read (`services/svc-ledger/src/ledger/clock-skew.ts`, `LedgerService.clockSkew`): the app's
-//! clock against `clock_timestamp()`, held to the owner's `LEDGER_CLOCK_SKEW_BOUND_MS`.
-//!
-//! A blank bound is not a bound: the read answers `ledger.skew_bound_unset` and never invents 0 or unlimited. An
-//! explicit 0 is real: any difference exceeds it. The app clock is taken at the midpoint of the database read, so the
-//! round trip itself is not counted as skew.
-
 use service_kit::json::Json;
 use service_kit::time::Instant;
 

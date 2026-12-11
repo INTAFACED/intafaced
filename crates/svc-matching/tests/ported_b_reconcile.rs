@@ -91,7 +91,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// \`lifecycleProof()\`: \`createMarketLifecycleAdmissionProof(snapshot, 'PLACE')\`.
 fn lifecycle_proof() -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -161,7 +160,6 @@ fn cancel(door: &MatchingDoor, order_id: &str) -> Answer {
     )
 }
 
-/// One counterpart row: \`{ orderId, marketId, state: 'open', remaining, funded: true, detail? }\`.
 fn open_row(order_id: &str, market_id: &str, remaining: &str, detail: Option<&str>) -> Json {
     let mut row = vec![
         ("orderId".to_owned(), Json::str(order_id)),

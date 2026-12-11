@@ -766,7 +766,6 @@ fn the_signatures_are_the_typescripts_byte_for_byte() {
     );
 }
 
-/// edge-trust.test.ts: each forwarded principal the TypeScript edge context accepted or refused at the golden's clock.
 #[test]
 fn the_edge_principal_is_trusted_as_the_typescript_trusts_it() {
     let g = golden();

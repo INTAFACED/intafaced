@@ -1,11 +1,3 @@
-//! The rulebook's refusals in the engine (`engine/rulebook-refuse.ts`): an emergency action (halt, resume, the venue
-//! halt and its resume, expiry) needs an operator and evidence; a delisting needs an operator and an owner policy. The
-//! engine invents neither. The TypeScript wraps the engine's own methods with these gates on import; the `venue`
-//! slice's engine calls them before it moves a market, and passes as evidence the approval its door consumed.
-//!
-//! Not ported: `listMarket`'s permissionless-listing refusal and `cert-refuse.ts`'s certified and testnet-parity
-//! claims, which nothing calls.
-
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
@@ -55,14 +47,12 @@ pub fn delist_policy_refuse(cmd: &Cmd) -> Option<Reject> {
     })
 }
 
-/// A gate's refusal: the operator it read (none when that is what is missing), and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gated {
     pub operator_id: Option<String>,
     pub rejected: Reject,
 }
 
-/// `emergencyGate(cmd)`: the operator first, then the evidence. The operator when both hold.
 pub fn emergency_gate(cmd: &Cmd) -> Result<String, Gated> {
     let Some(operator_id) = read_operator_id(cmd.operator_id.as_deref()) else {
         return Err(Gated {
@@ -79,7 +69,6 @@ pub fn emergency_gate(cmd: &Cmd) -> Result<String, Gated> {
     }
 }
 
-/// The delisting's gate: the operator first, then the owner policy.
 pub fn delist_gate(cmd: &Cmd) -> Result<String, Gated> {
     let Some(operator_id) = read_operator_id(cmd.operator_id.as_deref()) else {
         return Err(Gated {

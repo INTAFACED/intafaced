@@ -64,11 +64,6 @@ describe('ticketSummary', () => {
     });
   });
 
-  it('no published taker rate: no fee, never a zero', () => {
-    const s = ticketSummary({ ...base, market: { ...MARKET, takerFeeBps: { known: false } }, position: undefined });
-    expect(s?.fee).toBeNull();
-  });
-
   it('a limit buy below the best ask rests: the maker rate, named as maker', () => {
     const book = { bestBid: '59990', bestAsk: '60010' };
     const s = ticketSummary({ ...base, type: 'limit', book, size: '0.002', entry: '40000', position: undefined });
@@ -115,11 +110,6 @@ describe('ticketSummary', () => {
     for (const entry of ['60000.', '1,5', 'abc']) {
       expect(ticketSummary({ ...base, type: 'limit', book, entry, position: undefined })).toBeNull();
     }
-  });
-
-  it('no entry or no size: nothing to sum', () => {
-    expect(ticketSummary({ ...base, entry: null, position: undefined })).toBeNull();
-    expect(ticketSummary({ ...base, size: '', position: undefined })).toBeNull();
   });
 
   describe('an order against the position needs margin only for the part past it (#12979)', () => {

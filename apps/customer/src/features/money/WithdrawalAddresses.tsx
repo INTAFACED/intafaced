@@ -30,7 +30,7 @@ const OWNERSHIP_KEYS = { pending: 'aOwnPending', expired: 'aOwnExpired' } as con
 
 const provable = (row: Destination) => row.kind === 'crypto' && row.origin === 'customer' && row.state !== 'archived';
 
-export function AddressTable({
+function AddressTable({
   rows,
   now = Date.now(),
   onRename,
@@ -175,7 +175,7 @@ export function AddressBook({
 const lockRefusal = (code: string | undefined) =>
   code === 'bank.security_locked' || code === 'bank.security_lock_unavailable' || code === 'bank.security_lock_unset';
 
-export function readinessWords(
+function readinessWords(
   answer: DestinationReadiness,
   label: string,
   t: ReturnType<typeof withdrawalCopy.useCopy>['t'],

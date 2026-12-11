@@ -1,8 +1,3 @@
-//! svc-dex's tRPC door (`router.ts`, served as `index.ts` mounts it): each call found by its path, its method checked,
-//! the jurisdiction matrix run for every call but `health` (a sanctioned region is a legal constraint, not a custody
-//! one), then its input read and checked, then the call. The edge principal is believed only when its signature checks
-//! out; a forged or unsigned one is no principal. Errors carry no stack (`packages/contracts/src/trpc.ts`).
-
 use std::sync::Arc;
 
 use service_kit::access::Jurisdiction;
@@ -140,7 +135,6 @@ impl DexDoor {
         }
     }
 
-    /// Also believes principals the edge signed with its key (`EDGE_PRINCIPAL_PUBLIC_KEY`).
     pub fn with_edge_key(mut self, key: EdgeKey) -> DexDoor {
         self.edge_key = Some(key);
         self

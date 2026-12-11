@@ -518,14 +518,13 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             ));
         }
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the product's own int4 columns"
-    )]
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
     let (apr, mc, liq) = (
-        p.apr_bps as i32,
-        p.policy.margin_call_ltv_bps as i32,
-        p.policy.liquidation_ltv_bps as i32,
+        int4(p.apr_bps)?,
+        int4(p.policy.margin_call_ltv_bps)?,
+        int4(p.policy.liquidation_ltv_bps)?,
     );
     let inserted = with(d.store, |c| {
         let rows = c
@@ -1046,8 +1045,10 @@ pub fn collateral_event(
     loan_id: &str,
     sequence: i64,
 ) -> Result<Option<CollateralEvent>, Refusal> {
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let seq = sequence as i32;
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let seq = int4(sequence)?;
     c.query(
         &format!(
             "SELECT {EVENT_COLS} FROM bank.loan_collateral_events WHERE loan_id = $1::text::uuid AND sequence = $2"
@@ -1203,8 +1204,11 @@ fn lock_collateral(
                     });
                 }
                 let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
-                #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-                let s = fixed_sequence.unwrap_or(next) as i32;
+                let int4 = |v: i64| {
+                    i32::try_from(v)
+                        .map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+                };
+                let s = int4(fixed_sequence.unwrap_or(next))?;
                 let rows = tx
                     .query(
                         &format!(
@@ -1278,8 +1282,11 @@ fn release_collateral(d: &Deps<'_>, l: &Loan, amount: Amount) -> Result<String, 
             }
             for _ in 0..5 {
                 let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
-                #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-                let s32 = next as i32;
+                let int4 = |v: i64| {
+                    i32::try_from(v)
+                        .map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+                };
+                let s32 = int4(next)?;
                 let rows = tx
                     .query(
                         "INSERT INTO bank.loan_collateral_events (loan_id, sequence, direction, amount)
@@ -1524,8 +1531,11 @@ fn release_named(
             check_cap(tx, None)?;
             let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
             seq.set(next);
-            #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-            let s = next as i32;
+            let int4 = |v: i64| {
+                i32::try_from(v)
+                    .map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+            };
+            let s = int4(next)?;
             let rows = tx
                 .query(
                     &format!(
@@ -1631,8 +1641,10 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
     let mut debt = with(d.store, |c| outstanding(c, &l.id))?.total;
     let mut charged: Amount = Amount::ZERO;
     let mut out = Vec::new();
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let rate = l.apr_bps as i32;
+    let int4 = |v: i64| {
+        i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")))
+    };
+    let rate = int4(l.apr_bps)?;
     for day in days {
         let interest =
             daily_loan_interest(debt, l.apr_bps, d.settings.days_per_year).map_err(backlog)?;
@@ -1985,8 +1997,8 @@ pub fn repay(
                 let principal_paid = pay - interest_paid;
                 let sequence = next_sequence(tx, "loan_repayments", &l.id, "sequence")?;
                 split.set((interest_paid, principal_paid, sequence));
-                #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-                let s = sequence as i32;
+                let int4 = |v: i64| i32::try_from(v).map_err(|_| Refusal::Other(format!("{v} does not fit an int4 column")));
+                let s = int4(sequence)?;
                 let rows = tx
                     .query(
                         "INSERT INTO bank.loan_repayments (id, loan_id, sequence, interest_amount, principal_amount)

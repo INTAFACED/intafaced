@@ -1,12 +1,3 @@
-//! The owner's personal transfer terms (`transfers/transfer-terms.ts`, PP-send-request-07) and what reads them: the
-//! published fee schedule (`PersonalPayService.feeSchedule`, the call `fees.schedule.get`), a send's quote and its check
-//! against the terms (`quote`, `assertWithinTerms`, `spentToday` in `transfers/personal-pay.ts`).
-//!
-//! A send with no terms row for its asset refuses `bank.personal_transfer_terms_unset`: blank is not unlimited. A
-//! published fee above zero refuses every send (`bank.personal_transfer_fee_unwired`): no send has a fee leg yet. The
-//! one writer of a row is compliance with a second person (`ops.publishTransferTerms`, slice `ops-desk`), which calls
-//! [`assert_transfer_terms`], [`publish_fields`] and [`publish`] here.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};

@@ -1,15 +1,3 @@
-//! Replay (`journal-replay.ts`): every book rebuilt from the journalled inputs alone, in order, so replaying the same
-//! records twice gives the same books. This holds the journal's own rules for that walk; the book applies each input.
-//!
-//! - Engine control records (halts, modes, listings, in-flight and surveillance evidence, rulebook versions) are not
-//!   book inputs: the engine rebuilds that state itself, so replay skips them and never reads one as a cancel.
-//! - A submit opens its market's book; a cancel, amend, mark or mass cancel never does. Journals written before the
-//!   live door stopped journalling unknown markets still hold cancels for markets that never had an order, and replay
-//!   must not invent an empty book for each.
-//! - A session reported dead cancels its resting orders, and every later submit tagged with it is skipped.
-//! - Replay from a snapshot takes only the records after its `journalSeq`, starting from the sessions dead by then.
-//!   The engine's durable snapshot replays its tail with the whole journal's rules ([`replay_after`]).
-
 use std::cmp::Ordering;
 use std::collections::HashSet;
 

@@ -1,11 +1,3 @@
-//! `halt-law.test.ts` (`services/svc-matching/src/engine/`), ported test for test onto the Rust engine. Each test is
-//! named after the TypeScript `it` it ports. The halt is [`MatchingEngine::switch`] as `index.ts` composes it, so each
-//! switch carries a confirming operator, an evidence ref and a delisting policy (as `tests/venue_engine.rs` does).
-//!
-//! `halt-law.ts` adds one call, `engine.restart(marketId)`, which no door, no other module and the binary never reach:
-//! the port has no such call. Its law, that a restart never reopens a halted market, is held here by the restart the
-//! Rust has, a cold start: a fresh engine on the same journal, recovered. So the two `restart` tests are ported with the
-//! cold start in place of `restart`; `halt_restart_open` itself, the refusal code of the missing call, is not ported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

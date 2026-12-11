@@ -88,7 +88,6 @@ fn test_label(s: &str) -> bool {
     })
 }
 
-/// `parsePayoutSim`: the typed catalogue, or none when blank, not JSON, not labelled TEST or not in shape.
 pub fn parse_catalogue(text: Option<&str>) -> Option<(String, Vec<Line>)> {
     let text = text.filter(|t| !service_kit::money::js_trim(t).is_empty())?;
     let doc = json::parse(text).ok()?;

@@ -1,24 +1,3 @@
-//! The `post-recipe` slice's door against what the TypeScript answered (`tests/fixtures/post-recipe.golden.jsonl`,
-//! written by `scripts/record-door.mjs` before the TypeScript service was deleted, and
-//! `tests/fixtures/post-recipe-bank.golden.jsonl` and `post-recipe-bank-2.golden.jsonl`, svc-bank's recipes (its
-//! transfer, holds on received funds and earn pools; then its loans, business approvals and payroll, ramps, card holds
-//! and cashback), `post-recipe-ops.golden.jsonl`, svc-ops' staff holds, and `post-recipe-token.golden.jsonl`, svc-token's staking, burn
-//! and emission, `post-recipe-campaigns.golden.jsonl`, svc-campaigns' locked rewards and launch path, and
-//! `post-recipe-p2p.golden.jsonl`, svc-p2p's escrow, `post-recipe-market.golden.jsonl`, svc-market's purchases, and
-//! `post-recipe-trade.golden.jsonl`, `post-recipe-trade-2.golden.jsonl`, `post-recipe-trade-3.golden.jsonl` and
-//! `post-recipe-trade-4.golden.jsonl`, svc-trade's recipes (its builder fees to its futures close legs; then its futures
-//! margin; then its spot holds and a call's attribution; then its spot fills and a fill's attribution), and
-//! `post-recipe-trade-5.golden.jsonl`, the fee charge in both modes (svc-agents' in the asset, svc-trade's in the
-//! token; the frozen file named it first, so it holds the frozen fee charge bodies), and `post-recipe-pay.golden.jsonl`,
-//! svc-pay's ramps (a deposit the chain took back, and its deposits and withdrawals with the quoted fee), written by `scripts/record-post-recipe.mjs` from
-//! the ledger client's record and recipes through a stand-in of the deleted door that replays the first file exactly):
-//! for each recorded body and each caller, `handleS2sPostRecipe`'s refusal on the
-//! wire, or the post it handed the ledger once `postChecked` had run the caller binding and the recipe gate. The Rust
-//! door must refuse the same bodies with the same status and body, and build the same post from the rest: the same key,
-//! module, reason, meta and legs, so a booking through either door is the same booking.
-//!
-//! The four binding checks that read the book come after the recipe gate; the recorder stops if one reads for a recipe
-//! on this door, so none applies here. `tests/conformance/` runs the slice's Postgres test against the binary.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
