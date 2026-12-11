@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * Codemod for garden/no-double-cast in test files: `fake as unknown as T` becomes `fake as T`, the shape the rule's own
- * message names for a partial test fake, wherever the compiler accepts the single cast.
- *
- *   node tooling/lint/garden-double-cast-codemod.mjs <package dir>...            dry run: what it would change
- *   node tooling/lint/garden-double-cast-codemod.mjs <package dir>... --write    rewrites, keeping only what tsc accepts
- *
- * Why it keeps behaviour: a type assertion is erased when TypeScript is compiled, so `x as unknown as T` and `x as T`
- * emit the same JavaScript. The only thing that can change is what the type checker says, so each package is checked
- * with the tsconfig its test typecheck uses (tsconfig.test.json, else tsconfig.json) before and after: a site whose
- * single cast tsc rejects (TS2352, the types do not overlap) is put back as it was and listed, since its fake is a wrong
- * type on purpose or has drifted from the real one, which is a judgement. A new error anywhere else in a rewritten file
- * puts the whole file back. The loop ends when the package has no type error it did not have before.
- *
- * Only test files (the rule plugin's TEST_FILE) the package's tsconfig includes are touched: a file tsc does not check
- * could not prove its cast. The dependencies' dist/ must be built first (pnpm turbo run build --filter='./packages/*'),
- * and a package whose baseline cannot resolve a module (TS2307) is refused, since unresolved types accept any cast.
- * Rewritten files are formatted with prettier. Deleted once garden/no-double-cast is at zero on main (#8649).
- */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';

@@ -1,11 +1,3 @@
-//! Prometheus metrics (`@intafaced/telemetry` `metrics.ts`): the request counter and latency histogram every service
-//! emits under the same names, labels and buckets, rendered as text exposition 0.0.4 byte for byte as `Metrics.render`
-//! writes it, and the plain gauges a service appends on each scrape (`registerMetrics`' `gauges`).
-//!
-//! A door turns it on through [`crate::server::Door::metrics`]: the server then serves `GET /metrics` and observes every
-//! reply it sends, 404s and `/metrics` itself included, under `module="_local"` and `outcome="none"` (Fastify's
-//! `onResponse` hook in a service's `metrics.ts`). Per process on purpose: Prometheus scrapes each replica.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 

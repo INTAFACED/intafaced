@@ -1,13 +1,3 @@
-/**
- * One-shot LaunchVesting on Base Sepolia. Own L1 stays parked.
- *
- *   PROTOCOL_CHAIN_ID=84532 PROTOCOL_RPC_URL=… PROTOCOL_DEPLOYER_KEY=… \
- *   PROTOCOL_ENTRYPOINT_ADDRESS=0x0000000071727De22E5E9d8BAf0edAc6f37da032 \
- *   PROTOCOL_USDC_ADDRESS=0x036CbD53842c5426634e7929541eC2318f3dCF7e \
- *   pnpm --filter @intafaced/svc-protocol exec tsx scripts/deploy-sepolia-vesting.ts
- *
- * Never logs the key. Skip-if-named.
- */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +56,6 @@ export async function deploySepoliaVesting(env: NodeJS.ProcessEnv = process.env)
   let vestingAddr: Address;
   let deployNonce: number;
   if (already >= TOTAL) {
-    // Prior approve landed; the CREATE tx itself reverted in simulation and never broadcast.
     vestingAddr = createHere;
     deployNonce = nonce;
     console.log('reuse allowance', vestingAddr, 'nonce', deployNonce);

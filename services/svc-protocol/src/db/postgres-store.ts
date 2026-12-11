@@ -5,13 +5,6 @@ import type { Address, Hex } from 'viem';
 import { smartAccounts, type SmartAccountRow } from './schema.js';
 import type { AccountRecord, AccountStore } from '../accounts/registry.js';
 
-/**
- * The read model, in Postgres.
- *
- * Thin on purpose: every decision this registry makes lives in
- * `accounts/registry.ts`, which is testable without a database. What is left
- * here is storage.
- */
 type Schema = { smartAccounts: typeof smartAccounts };
 
 function toRecord(row: SmartAccountRow): AccountRecord {

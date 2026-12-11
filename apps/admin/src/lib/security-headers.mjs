@@ -1,5 +1,5 @@
 /**
- * Browser security headers for the operator console.
+ * External: Browser security headers for the operator console.
  *
  * Plain `.mjs` on purpose: `next.config.mjs` loads it straight from Node for the static headers, and `middleware.ts` imports
  * the same file for the per-request Content-Security-Policy. One list, no copy to drift.

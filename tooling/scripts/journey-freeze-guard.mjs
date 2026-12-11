@@ -1,10 +1,3 @@
-/**
- * The verdict for one test from the ledger's posting switch before and after it (`true` = posting enabled):
- *   - `clean` when posting is on afterwards, or could not be read afterwards;
- *   - `inherited` when posting was already off before the test (an earlier leak, or a stack frozen on purpose);
- *   - `leaked` when posting is off afterwards and was not seen off before, including when the ledger did not answer
- *     before (restarting, still booting): a freeze nobody can place is still lifted, so the next journey starts open.
- */
 export function freezeVerdict(before, after) {
   if (after !== false) return 'clean';
   if (before === false) return 'inherited';

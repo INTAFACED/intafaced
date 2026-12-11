@@ -34,19 +34,6 @@ import { IDENTITY_LIMIT_CHANGE_ACTION_TYPE } from '../auth/action-approval-audie
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { FounderControlError, type FounderControls, type UserRow } from './founder-controls.js';
 
-/**
- * Account limit overrides (J-ops-console-04 #12, OPS-accounts-desk-03). A live founder sets a temporary override of one
- * rail's limit figures (per transaction, rolling 24 hours) for one customer and asset, with a reason and a stored expiry.
- * It applies until that time and then the base limit is back; the base limits stay with the service that enforces them
- * (svc-pay's withdrawal limits, D-148), which reads the override in force per request (`overrideInForce`). An override
- * above the owner ceiling for its rail and asset needs a founder-level `identity.change_limit` approval from the other
- * founder, spent here once. A founder may also end an override early. Nothing here moves money.
- *
- * The owner policy (`IDENTITY_LIMIT_OVERRIDE_POLICY`) ships blank: unset, every set refuses `identity.limit_ceiling_unset`
- * and the console says "not set". Every founder attempt, refused ones included, is kept in an append-only history; a
- * caller who is not a live founder is answered and leaves no row.
- */
-
 type LimitRefusal = Extract<AccountLimitResult, { outcome: 'refused' }>['code'];
 type OverrideRow = {
   user_id: string;

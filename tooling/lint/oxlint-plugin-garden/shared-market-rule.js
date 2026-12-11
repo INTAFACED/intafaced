@@ -1,4 +1,3 @@
-// - and its title does not name the market: a step whose words say "opens /trade/spot/BTC-USDC" trades it on purpose;
 const JOURNEY = /(?:^|\/)apps\/customer\/tests\/real-app\/[^/]+\.pw\.mjs$/u;
 const SHARED = /(?:^|\/)[A-Z][A-Z0-9]{1,9}-(?:USDC|USDT|USD)$/u;
 const NAMED = /\b[A-Z][A-Z0-9]{1,9}-(?:USDC|USDT|USD)\b/u;
@@ -80,7 +79,6 @@ const noSharedMarketOnBook = {
             c.object.name === 'test' &&
             ['only', 'skip', 'fixme', 'fail'].includes(c.property?.name));
         const fn = node.arguments.find(isFn);
-        // A step whose own words name the market ("opens /trade/spot/BTC-USDC", J-cex-spot-01 #5) trades it on purpose.
         const title = node.arguments[0] ? strings(node.arguments[0]).join('') : '';
         if (isTest && fn && !NAMED.test(title)) steps.push(fn);
       },

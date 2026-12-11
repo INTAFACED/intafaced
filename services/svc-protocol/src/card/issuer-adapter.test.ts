@@ -47,11 +47,8 @@ describe('S-E3 CardIssuer on-chain adapter — no keys', () => {
 
   it('reads no process env at import or in any export, and builds the same calldata whatever the env holds', async () => {
     const before = [buildPullExactCalldata(7n), buildKillCalldata()];
-    // Every read of process.env (a key, `in`, or a listing) while the module loads fresh and each export runs.
     const reads: string[] = [];
     const realEnv = process.env;
-    // Node's own module loader reads WATCH_REPORT_DEPENDENCIES on every import from Node 24: a read whose immediate
-    // caller is the loader is Node's, not the adapter's, and is not counted. Any other caller is.
     const read = (what: string) => {
       if (!/^\s*at .*\(?node:internal\/modules\//.test(new Error().stack?.split('\n')[3] ?? '')) reads.push(what);
     };
@@ -65,7 +62,6 @@ describe('S-E3 CardIssuer on-chain adapter — no keys', () => {
     try {
       vi.resetModules();
       const adapter = await import('./issuer-adapter.js');
-      // Each export, called: a new export has to be added here, so none goes unchecked.
       const calls: Record<string, () => unknown> = {
         ISSUER_SECRET_ENV: () => adapter.ISSUER_SECRET_ENV,
         refuseIssuerSecrets: () => adapter.refuseIssuerSecrets({}),

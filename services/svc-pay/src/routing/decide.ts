@@ -1,24 +1,3 @@
-/**
- * pay.routing — geo / method / risk smart rail selection (D26-P1-P3).
- *
- * SPEC-PAY-VERTICALS §5: optimise for success then cost, log why each rail was
- * chosen or skipped, never route on undisclosed rail-side incentives, skip a
- * rail that cannot honestly accept rather than try-and-fail, and refuse rather
- * than invent missing signals (DIRECTION §8 — no fabricated approval rates /
- * cost weights).
- *
- * This module is the product path that replaces preference-only
- * `selectPublicCheckoutRail` when smart dimensions are in play. It always
- * demands geo + method + risk. Blank dims → `pay.routing_input_missing`.
- * Rails without an explicit eligibility profile for a dim → skipped with a
- * named reason (never assumed worldwide / any-method / any-risk). A rail
- * without an operator-declared success fraction cannot win (never 100%,
- * never cheapest-success).
- *
- * Money does not move here. Callers that charge must still pass the chosen
- * rail through posture value-movement gates and ledger recipes.
- */
-
 import { isUsable, type RailAdapter } from '../rails/rail-adapter.js';
 import type { RailRegistry } from '../rails/registry.js';
 import {
@@ -35,7 +14,6 @@ import {
   type RoutingInputs,
 } from '../routing-inputs.js';
 
-/** Why a candidate was skipped during smart routing (extends posture taxonomy). */
 export type SmartRoutingSkipReason =
   | RailSkipReason
   | 'profile-missing'
@@ -48,7 +26,6 @@ export type SmartRoutingSkipReason =
   | 'approval-rate-unset'
   | 'outranked-success-rate'
   | 'tied-declared-rate-lost-preference-order'
-  /** RC-merchant-08: the business's category takes payments on other rails only. */
   | 'category-restricted';
 
 export interface SmartRailDecisionEntry {
@@ -57,47 +34,24 @@ export interface SmartRailDecisionEntry {
   readonly reason?: SmartRoutingSkipReason;
 }
 
-/**
- * Operator-declared eligibility for one rail. Every smart dimension that the
- * engine requires must be declared here — omission means "we do not honestly
- * know", which is a skip, not a free pass.
- *
- * `'*'` in countries / riskBands is an explicit operator declaration of
- * worldwide / any-band coverage — never inferred.
- */
 export interface RailRoutingProfile {
   readonly railId: string;
-  /** Methods this rail accepts (e.g. `card`, `crypto`). Empty/omit → method-unset. */
   readonly methods?: readonly string[];
-  /** ISO-3166-1 alpha-2 countries, or `'*'` for explicit worldwide. */
   readonly countries?: readonly string[];
-  /** Opaque risk-band labels the rail may accept, or `'*'` for any configured band. */
   readonly riskBands?: readonly string[];
-  /**
-   * Operator-declared success fraction as a decimal string in (0, 1].
-   * Omitted / blank / zero / guessed → skip `approval-rate-unset`.
-   * Never inferred; DIRECTION §8 rates are not invented here.
-   */
   readonly successRate?: string;
 }
 
 export interface SmartRoutingRequest {
   readonly inputs: RoutingInputs;
-  /** Ordered candidate rail ids (operator preference — never a payer-named rail). */
   readonly preference: readonly string[];
-  /** Eligibility profiles keyed by rail id (at most one profile per railId). */
   readonly profiles: readonly RailRoutingProfile[];
   readonly rails: RailRegistry;
   readonly policy: ValueMovementPolicy;
   readonly now?: Date;
-  /**
-   * RC-merchant-08: when set, only these rails may be chosen (a permissionless or restricted business category).
-   * Every other candidate is skipped `category-restricted`. Omitted: no category limit.
-   */
   readonly onlyRails?: readonly string[];
 }
 
-/** Present, trimmed inputs after the refuse-missing gate. */
 export interface PresentRoutingInputs {
   readonly geoCountry: string;
   readonly method: string;
@@ -113,10 +67,6 @@ export interface SmartRoutingDecision {
 
 export type SmartRoutingErrorCode = 'pay.routing_no_rail' | 'pay.routing_input_missing' | 'pay.routing_approval_rate_unset';
 
-/**
- * No candidate accepted after geo/method/risk + posture filters.
- * Distinct from input-missing — inputs were present; rails could not serve them.
- */
 export class SmartRoutingNoRailError extends Error {
   readonly code: SmartRoutingErrorCode = 'pay.routing_no_rail';
 
@@ -130,10 +80,6 @@ export class SmartRoutingNoRailError extends Error {
   }
 }
 
-/**
- * Matching rails existed, but none carried an honest operator-declared
- * success fraction — refuse rather than treat blank as 100% or cheapest-success.
- */
 export class SmartRoutingApprovalRateUnsetError extends Error {
   readonly code: SmartRoutingErrorCode = 'pay.routing_approval_rate_unset';
 
@@ -186,10 +132,6 @@ function riskMatches(profile: RailRoutingProfile, riskBand: string): SmartRoutin
   return 'risk-mismatch';
 }
 
-/**
- * Append-only decision record shape for `payment_events` (or operator logs).
- * Forbidden inventable score fields are stripped by assert before return.
- */
 export function toRoutingDecisionRecord(decision: SmartRoutingDecision): Record<string, unknown> {
   const record: Record<string, unknown> = {
     kind: 'pay.routing.decision',
@@ -214,20 +156,7 @@ type EligibleSlot = {
 
 type SkipSlot = { readonly tag: 'skip'; readonly entry: SmartRailDecisionEntry };
 
-/**
- * Smart checkout rail selection — geo + method + risk required, then
- * operator-declared success fraction. Blank/zero/guessed rates cannot win.
- *
- * Walks the preference list. For each entry: profile eligibility → posture
- * → declared success-rate. Eligible slots rank by the scaled fraction from
- * `readOperatorDeclaredSuccessRate`. A strictly higher scaled rate replaces
- * the winner. An equal scaled rate keeps the earlier preference entry. Any
- * other eligible slot at that same scaled rate is a preference tie, not a
- * higher success rate. Chosen is that winning slot object, once.
- * Full considered log always returned.
- */
 export function selectSmartCheckoutRail(request: SmartRoutingRequest): SmartRoutingDecision {
-  // Smart routing always requires all three dims — never preference-only invent.
   assertRoutingInputsPresent({ required: ['geo', 'method', 'risk'] }, request.inputs);
 
   const present: PresentRoutingInputs = {
@@ -267,7 +196,6 @@ export function selectSmartCheckoutRail(request: SmartRoutingRequest): SmartRout
       continue;
     }
 
-    // Posture walk — same honesty as selectPublicCheckoutRailDetailed.
     if (!request.rails.has(railId)) {
       slots.push({ tag: 'skip', entry: { railId, outcome: 'skipped', reason: 'not-registered' } });
       continue;
@@ -342,16 +270,6 @@ export function selectSmartCheckoutRail(request: SmartRoutingRequest): SmartRout
   return decision;
 }
 
-/**
- * Reference profiles for the v1 adapters and the TEST bank. Operators pass these (or a
- * tightened subset) into `selectSmartCheckoutRail` — they are never applied
- * silently when the caller omitted profiles.
- *
- * - crypto-native: crypto method; explicit worldwide geo (`*`); low/external bands.
- * - card-sandbox: card method; explicit worldwide; low/medium only (sandbox refuse on live-only still applies).
- * - bank-transfer-sandbox: pushed bank transfer (J-merchant-04 step 6); explicit worldwide; low/medium only; sandbox, so
- *   refused wherever only live rails may take a public payment.
- */
 export const REFERENCE_RAIL_ROUTING_PROFILES: readonly RailRoutingProfile[] = [
   {
     railId: 'crypto-native',

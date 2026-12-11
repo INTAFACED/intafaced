@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue order history and one venue order's page (J-cex-spot-06). English source; curly apostrophes on purpose. No
 export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   eyebrow: 'Trade',
   productVenue: 'Connected wallet',

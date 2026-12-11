@@ -1,32 +1,3 @@
-/**
- * Futures position open/close + positionUpdated fan-out (trade.futures F3–F4).
- *
- * STATE in trade.positions; MARGIN only via ledger recipes (Doctrine §0.6).
- * Publishes `positionUpdated` so svc-ws private positions channel is not silent
- * after real opens.
- *
- * NO PRICE IN THIS FILE COMES FROM THE CALLER
- *
- * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`: **a price that moves money
- * is never supplied by the party it pays.**
- *
- * `open()` used to take `entryPrice` and `close()` used to take `exitPrice`,
- * both straight off the request. Entry price sizes the margin lock; exit price
- * is the entire realised PnL. A caller who named their own exit price named
- * their own profit, and `futuresRealizeProfit` paid it out of a house pot. The
- * service was careful everywhere else — `funding-tick.ts` tells its own oracle
- * "implementations MUST NOT invent a placeholder rate" — but the guard was on
- * the source and not on the caller, and a rule that stops the engine inventing a
- * price while the API accepts one from whoever is being paid protects nothing.
- *
- * Both prices now come from the injected `MarkSource`, which reads the venue
- * fabric or the matching book. Neither is anything a request body can set, and
- * both arrive labelled so `mark-policy.ts` can refuse them.
- *
- * The refusal shape matters as much as the source: a request that carries a
- * price is REFUSED at the REST edge rather than silently re-priced, so a caller
- * learns instead of getting different behaviour than they asked for.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import { claimRow } from '@intafaced/db';
 import { z } from 'zod';

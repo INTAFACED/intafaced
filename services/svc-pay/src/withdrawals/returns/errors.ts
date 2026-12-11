@@ -27,7 +27,6 @@ const KIND: Record<WithdrawalReturnErrorCode, TRPCError['code']> = {
   'withdrawal_return.ledger_outcome_unknown': 'SERVICE_UNAVAILABLE',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class WithdrawalReturnError extends Error {
   constructor(
     readonly code: WithdrawalReturnErrorCode,

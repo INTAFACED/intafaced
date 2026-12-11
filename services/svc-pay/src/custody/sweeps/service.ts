@@ -259,15 +259,6 @@ export class CustodySweepService {
     };
   }
 
-  /**
-   * Write the intent row for one credited deposit. Idempotent on `sweep:<depositId>:treasury`.
-   *
-   * `custody_sweeps.deposit_id` has no foreign key (the deposit record tables are truncated as a group by their own
-   * tests), so this read is the existence check. It runs outside the insert's transaction on purpose: a credited
-   * deposit row is never deleted and a credit is never undone into another status by the deposit book except
-   * `reversed` (W-deposit-06), and a sweep row moves no customer balance, so a race here can at worst sweep coins that
-   * already arrived on chain, never change what a customer holds.
-   */
   async create(actor: string, depositId: string): Promise<SweepView> {
     const [dep] = await this.deps.sql<
       Array<{ id: string; network_id: string; asset_id: string; address: string; amount: string; status: string }>

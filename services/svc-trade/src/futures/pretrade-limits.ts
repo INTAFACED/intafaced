@@ -1,29 +1,3 @@
-/**
- * Owner pre-trade limits: TRADE_MAX_ORDER, TRADE_MAX_POSITION, TRADE_MAX_LOSS
- * (CARD F5 / PTX-M09-R10 / PX-S06, issue #4725).
- *
- * `pretrade-credit.ts` only proved the three numbers are published. This file
- * is what compares an order against them. It is deliberately free of imports of
- * `TradeService` / `PositionService`, so both services can call it without an
- * import cycle; `pretrade-credit.ts` re-exports the published-integer parts.
- *
- * UNITS (the owner publishes whole integers, no unit is written down anywhere
- * else): every limit is a number of WHOLE units of the market's QUOTE asset
- * (USDT for BTC/USDT). Compared exactly in scaled bigint, never as a float.
- *
- *   - TRADE_MAX_ORDER    notional (price x qty) of ONE order, or ONE convert.
- *   - TRADE_MAX_POSITION notional of the user's resulting futures position on
- *                        ONE market after an open, valued at the entry mark.
- *   - TRADE_MAX_LOSS     the user's current UNREALISED loss on open futures
- *                        positions in that quote asset (sum of the losing
- *                        rows, wins do not offset). Above it, no new risk.
- *
- * Boundary: EXACTLY at the limit is allowed; one unit (1e-18) over is refused.
- * A published 0 refuses every new order (0 is published, not a default).
- *
- * Exempt, on purpose: closes, liquidation, ADL, reconcile and seeded market
- * maker orders never call this file; reducing risk must never be blocked.
- */
 import { SCALE, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { parseOwnerIntegerEnv } from '../owner-int-env.js';

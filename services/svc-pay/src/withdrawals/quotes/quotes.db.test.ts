@@ -7,7 +7,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WithdrawalQuoteError, type WithdrawalQuoteErrorCode } from './errors.js';
 import { WithdrawalQuoteService } from './service.js';
 
-/** Withdrawal fee quotes against a real Postgres. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -64,7 +63,6 @@ describe('withdrawal quotes (real Postgres)', () => {
     return row?.n;
   };
 
-  /** A registered network. `fee` null is a blank fee; `source` is the registry's fee source. */
   async function network(
     id: string,
     o: { fee?: string | null; source?: string | null; enabled?: boolean; assets?: string[] } = {},
@@ -78,7 +76,6 @@ describe('withdrawal quotes (real Postgres)', () => {
         fee_estimate_source = EXCLUDED.fee_estimate_source, fee_estimate_amount = EXCLUDED.fee_estimate_amount`;
   }
 
-  /** The owner's rules for an asset on a network (W-withdraw-02). The default fits every amount these tests quote. */
   async function rules(
     o: { minimum?: string; maximum?: string; step?: string; assetId?: string; networkId?: string; tag?: 'none' | 'required' } = {},
   ) {
@@ -91,7 +88,6 @@ describe('withdrawal quotes (real Postgres)', () => {
   }
 
   beforeEach(async () => {
-    // Append-only tables refuse DELETE; TRUNCATE is the test reset.
     await db.sql`TRUNCATE pay.withdrawal_quotes, pay.withdrawal_quote_acceptances, pay.withdrawal_quote_policy_events RESTART IDENTITY CASCADE`;
     await db.sql`TRUNCATE pay.withdrawal_network_rules`;
     clock = T0;
@@ -107,7 +103,6 @@ describe('withdrawal quotes (real Postgres)', () => {
     expect(await code(quotes.quote(USER, ask('q2', '1000.5')))).toBe('withdrawal_quote.above_maximum');
     expect(await code(quotes.quote(USER, ask('q3', '10.25')))).toBe('withdrawal_quote.off_step');
     expect(await rows('pay.withdrawal_quotes')).toBe('0');
-    // The edges are inside: the minimum, the maximum and a whole number of steps.
     expect(await quotes.quote(USER, ask('q4', '10'))).toMatchObject({ amount: '10' });
     expect(await quotes.quote(USER, ask('q5', '1000'))).toMatchObject({ amount: '1000' });
     expect(await quotes.quote(USER, ask('q6', '10.5'))).toMatchObject({ amount: '10.5' });
@@ -124,7 +119,6 @@ describe('withdrawal quotes (real Postgres)', () => {
       message: expect.stringContaining('tron-test needs a tag or memo'),
     });
     expect(await rows('pay.withdrawal_quotes')).toBe('0');
-    // The same pair with no tag rule quotes as before.
     await rules({ tag: 'none' });
     expect(await quotes.quote(USER, ask('q1', '10'))).toMatchObject({ amount: '10' });
   });
@@ -219,7 +213,6 @@ describe('withdrawal quotes (real Postgres)', () => {
     const again = await quotes.quote(USER, ask('q1'));
     expect(again).toEqual(first);
     expect(await rows('pay.withdrawal_quotes')).toBe('1');
-    // A new reference reads the new terms.
     expect(await quotes.quote(USER, ask('q2'))).toMatchObject({ feeTotal: '9', feeMode: 'deducted', netAmount: '91' });
   });
 

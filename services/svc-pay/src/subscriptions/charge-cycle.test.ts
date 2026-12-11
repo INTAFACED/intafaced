@@ -20,16 +20,6 @@ import {
 } from './charge-cycle.js';
 import { planDue } from './schedule.js';
 
-/**
- * THE CHARGE CYCLE'S LAW, with no database in the way.
- *
- * Every test here corresponds to a ruling, and the header of `charge-cycle.ts`
- * argues each one. The DB-and-ledger half is `charge-cycle.db.test.ts`, which
- * asserts on BALANCES; this file asserts on the decisions that lead to them,
- * because a planner that can be made to return two charges is a double-charge
- * whatever the money path does afterwards.
- */
-
 const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const utc = (y: number, m: number, d: number, h = 0) => new Date(Date.UTC(y, m - 1, d, h, 0, 0, 0));
 
@@ -59,25 +49,16 @@ function rejected(occurrence: number, attemptCount = 1, exhausted = false, rejec
   };
 }
 
-// ── 1. IDEMPOTENCY PER BUSINESS EVENT, NEVER PER ATTEMPT ────────────────────
-
 describe('the business idempotency key is the PERIOD', () => {
   it('is (subscription, occurrence) and nothing else', () => {
     expect(chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 0 })).toBe(`pay.subscription:${SUB}:0`);
     expect(chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 7 })).toBe(`pay.subscription:${SUB}:7`);
   });
 
-  /**
-   * The whole point. Two calls at different instants, in different processes,
-   * on different days must produce the SAME string — otherwise a retry is a
-   * second charge. `close:${positionId}` survived here;
-   * `close:${id}:${randomUUID()}` drained a pot.
-   */
   it('is byte-identical across attempts — the clock cannot get into it', () => {
     const first = chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 3 });
     const later = chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 3 });
     expect(later).toBe(first);
-    // And nothing clock-shaped or random-shaped is in it.
     expect(() => assertKeyedByPeriod(first, SUB)).not.toThrow();
   });
 
@@ -88,7 +69,6 @@ describe('the business idempotency key is the PERIOD', () => {
   });
 
   it('REFUSES the shapes that made a retry charge twice', () => {
-    // The literal defect: an extra per-attempt token appended to a correct key.
     const perAttempt = `pay.subscription:${SUB}:3:0f5c9a1e-2b7d-4a3c-9e1f-8d6b4c2a0e77`;
     expect(() => assertKeyedByPeriod(perAttempt, SUB)).toThrow(PayError);
     expect(() => assertKeyedByPeriod(`pay.subscription:${SUB}:3:2026-08-09T12:30:00.000Z`, SUB)).toThrow(/clock reading|ISO/i);
@@ -96,8 +76,6 @@ describe('the business idempotency key is the PERIOD', () => {
   });
 
   it('does not mistake the subscription id itself for a per-attempt token', () => {
-    // A correct key CONTAINS a UUID — the subscription's. That must be fine, or
-    // the guard would refuse every legitimate key and get deleted.
     expect(() => assertKeyedByPeriod(chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 1 }), SUB)).not.toThrow();
   });
 
@@ -108,18 +86,7 @@ describe('the business idempotency key is the PERIOD', () => {
   });
 });
 
-// ── 2. THE INTERVAL IS THE PROMISE ──────────────────────────────────────────
-
 describe('a paused or stalled schedule does not compress (TWAP ADR)', () => {
-  /**
-   * THE MEASUREMENT, in the subscription's units.
-   *
-   * The TWAP ADR measured "9 slices in 8 seconds" on an engine whose due times
-   * were fixed at creation. `planDue` — the shape this engine used to run on —
-   * has exactly that behaviour, and this test pins the contrast rather than
-   * describing it: the old planner returns a wall of charges for a four-month
-   * gap; the new one returns one.
-   */
   it('planDue would fire FOUR months at once; planChargeCycle fires ONE', () => {
     const old = planDue({
       startsAt: utc(2026, 1, 1),
@@ -135,11 +102,9 @@ describe('a paused or stalled schedule does not compress (TWAP ADR)', () => {
     expect(plan.kind).toBe('charge');
     if (plan.kind !== 'charge') throw new Error('unreachable');
     expect(plan.occurrence).toBe(1);
-    // Being four months late is RECORDED, not silently absorbed.
     expect(plan.lateIntervals).toBeGreaterThanOrEqual(3);
   });
 
-  /** There is no input that produces two charges. That is the guarantee. */
   it('never returns more than one action, however long the gap', () => {
     for (const gapYears of [1, 2, 5, 20]) {
       const plan = planChargeCycle({ frame: frame(), last: settled(0), now: utc(2026 + gapYears, 5, 1) });
@@ -150,12 +115,6 @@ describe('a paused or stalled schedule does not compress (TWAP ADR)', () => {
     }
   });
 
-  /**
-   * The re-anchor is the mechanism, and this is the assertion that would go red
-   * if someone "simplified" it away: after a late charge, the NEXT period is a
-   * full interval from now — not a date already in the past, which the very next
-   * pass would fire and turn back into a burst.
-   */
   it('re-anchors so the next period is a full interval after the resume instant', () => {
     const resumeAt = utc(2026, 5, 1);
     const plan = planChargeCycle({ frame: frame(), last: settled(0), now: resumeAt });
@@ -168,15 +127,12 @@ describe('a paused or stalled schedule does not compress (TWAP ADR)', () => {
   it('a resumed frame then runs one period per interval, not back-to-back', () => {
     const resumed = frame({ anchorAt: utc(2026, 5, 1), anchorOccurrence: 1 });
 
-    // Immediately after the resume charge: period 2 is not due.
     const idle = planChargeCycle({ frame: resumed, last: settled(1), now: utc(2026, 5, 1) });
     expect(idle.kind).toBe('idle');
     expect(idle.nextRunAt.toISOString()).toBe(utc(2026, 6, 1).toISOString());
 
-    // Half a month later: still not due. The interval is the promise.
     expect(planChargeCycle({ frame: resumed, last: settled(1), now: utc(2026, 5, 15) }).kind).toBe('idle');
 
-    // A month later: due, and ON TIME — no second re-anchor.
     const due = planChargeCycle({ frame: resumed, last: settled(1), now: utc(2026, 6, 1) });
     if (due.kind !== 'charge') throw new Error('expected a charge');
     expect(due.occurrence).toBe(2);
@@ -199,23 +155,11 @@ describe('a paused or stalled schedule does not compress (TWAP ADR)', () => {
   });
 });
 
-// ── 3. A MISSED CYCLE IS NOT A SKIPPED CYCLE ────────────────────────────────
-
 describe('an unsettled period blocks the next one (funding ADR §Funding)', () => {
-  /**
-   * *"A period that cannot be settled blocks the next one rather than being
-   * silently skipped, because compounding a gap changes what every subsequent
-   * position paid."* The subscription reading: a failed charge does NOT let next
-   * month fall due, because then the customer owes two months and was told
-   * about neither.
-   */
   it('does not let the next period fall due while one is unsettled', () => {
-    // February is rejected. It is now June. The old rule would have fired
-    // March, April, May and June.
     const plan = planChargeCycle({ frame: frame(), last: rejected(1), now: utc(2026, 6, 1) });
     expect(plan.kind).toBe('retry');
     if (plan.kind !== 'retry') throw new Error('unreachable');
-    // The SAME period, not the next one.
     expect(plan.occurrence).toBe(1);
   });
 
@@ -238,7 +182,6 @@ describe('an unsettled period blocks the next one (funding ADR §Funding)', () =
   });
 
   it('an exhausted period stays blocked even below the attempt bound', () => {
-    // Terminal for a reason retrying cannot fix — an unauthorised amount.
     const plan = planChargeCycle({ frame: frame(), last: rejected(1, 1, true), now: utc(2026, 6, 1) });
     expect(plan).toMatchObject({ kind: 'blocked', reason: 'arrears' });
   });
@@ -286,7 +229,6 @@ describe('an unsettled period blocks the next one (funding ADR §Funding)', () =
   it('an invoice awaiting payment blocks the next period too', () => {
     const awaiting: LastCycle = { occurrence: 1, status: 'invoiced', attemptCount: 1, exhausted: false, lastAttemptAt: null };
     const plan = planChargeCycle({ frame: frame(), last: awaiting, now: utc(2026, 6, 1) });
-    // Not a charge of period 2 — an unpaid invoice is not a settled period.
     expect(plan.kind).not.toBe('charge');
     expect(plan.kind === 'retry' ? plan.occurrence : null).toBe(1);
   });
@@ -304,8 +246,6 @@ describe('an unsettled period blocks the next one (funding ADR §Funding)', () =
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_CYCLE; attempt++) {
       const slot = retryDueAt(f, 0, attempt);
       expect(slot.getTime()).toBeGreaterThan(period.getTime());
-      // A retry that landed in the next period would be indistinguishable from
-      // that period's own charge.
       expect(slot.getTime()).toBeLessThan(nextPeriod.getTime());
     }
   });
@@ -317,8 +257,6 @@ describe('an unsettled period blocks the next one (funding ADR §Funding)', () =
     expect(plan.nextRunAt.toISOString()).toBe(retryDueAt(f, 0, 1).toISOString());
   });
 });
-
-// ── 4. THE MANDATE IS THE CEILING ───────────────────────────────────────────
 
 describe('never charge more than the mandate authorises', () => {
   it('a null ceiling means the amount IS the bound — not unbounded', () => {
@@ -357,7 +295,6 @@ describe('never charge more than the mandate authorises', () => {
     expect(() => assertWithinMandateWindow(mandate, utc(2026, 1, 1))).not.toThrow();
     expect(() => assertWithinMandateWindow(mandate, utc(2026, 6, 30))).not.toThrow();
     expect(() => assertWithinMandateWindow(mandate, utc(2025, 12, 31))).toThrow(/pay\.subscription_exceeds_mandate|before/);
-    // endsAt is EXCLUSIVE — a charge at the instant authorisation ended is not authorised.
     expect(() => assertWithinMandateWindow(mandate, utc(2026, 7, 1))).toThrow(PayError);
   });
 
@@ -365,10 +302,6 @@ describe('never charge more than the mandate authorises', () => {
     expect(() => assertWithinMandateWindow({ startsAt: utc(2026, 1, 1), endsAt: null }, utc(2099, 1, 1))).not.toThrow();
   });
 
-  /**
-   * `Invalid Date#getTime()` is NaN, and every NaN comparison is false. A blank
-   * bound used to skip both guards and count as inside the consent window.
-   */
   it('refuses an Invalid Date bound — NaN is not inside the window', () => {
     const startsAt = utc(2026, 1, 1);
     const endsAt = utc(2026, 7, 1);
@@ -393,8 +326,6 @@ describe('never charge more than the mandate authorises', () => {
   });
 });
 
-// ── 5. EVERY RATE IS OWNER-ONLY ─────────────────────────────────────────────
-
 describe('an unset fee is refuse-closed, not a zero', () => {
   it('REFUSES when neither the merchant nor the platform published a rate', () => {
     try {
@@ -406,10 +337,6 @@ describe('an unset fee is refuse-closed, not a zero', () => {
     }
   });
 
-  /**
-   * The specific temptation. Zero is a REAL rate that means "this merchant pays
-   * nothing", and it is not the same statement as "nobody has said".
-   */
   it('does not treat an unset rate as zero', () => {
     expect(() => resolveSubscriptionFeeBps({})).toThrow(PayError);
     expect(() => resolveSubscriptionFeeBps({ defaultFeeBps: null })).toThrow(PayError);
@@ -429,13 +356,10 @@ describe('an unset fee is refuse-closed, not a zero', () => {
   });
 });
 
-// ── 6. WHERE THIS DIFFERS FROM THE TWAP RULING, AND WHY ─────────────────────
-
 describe('re-spacing stops at the mandate window', () => {
   const bounded = frame({ mandateStartsAt: utc(2026, 1, 1), mandateEndsAt: utc(2026, 7, 1) });
 
   it('counts the periods the window authorises', () => {
-    // Jan..Jun starts inside [Jan 1, Jul 1) → occurrences 0..5.
     expect(lastAuthorisedOccurrence(bounded)).toBe(5);
     expect(lastAuthorisedOccurrence(frame())).toBeNull();
   });
@@ -448,17 +372,11 @@ describe('re-spacing stops at the mandate window', () => {
   });
 
   it('does NOT fit when re-spacing would run past endsAt', () => {
-    // Two months lost: the four periods still owed cannot end by 1 July.
     const p = projectReAnchor(bounded, { at: utc(2026, 5, 1), nextOccurrence: 2 });
     expect(p.fits).toBe(false);
     expect(p.projectedEnd!.getTime()).toBeGreaterThan(utc(2026, 7, 1).getTime());
   });
 
-  /**
-   * NOT compressed (the TWAP defect) and NOT silently dropped (the "skip" the
-   * ADR rejects). Blocked, named, and visible — the merchant re-consents with a
-   * new mandate.
-   */
   it('blocks with window_exhausted instead of compressing or dropping', () => {
     const plan = planChargeCycle({ frame: bounded, last: settled(1), now: utc(2026, 5, 1) });
     expect(plan).toMatchObject({ kind: 'blocked', reason: 'window_exhausted' });
@@ -476,20 +394,16 @@ describe('re-spacing stops at the mandate window', () => {
   });
 });
 
-// ── 7. THE FRAME'S ARITHMETIC ───────────────────────────────────────────────
-
 describe('occurrence due times in a moved frame', () => {
   it('numbering continues across a re-anchor — which is what keeps keys stable', () => {
     const moved = frame({ anchorAt: utc(2026, 5, 10), anchorOccurrence: 3 });
     expect(occurrenceDueAt(moved, 3).toISOString()).toBe(utc(2026, 5, 10).toISOString());
     expect(occurrenceDueAt(moved, 4).toISOString()).toBe(utc(2026, 6, 10).toISOString());
-    // The key for period 3 is the key for period 3, before and after the move.
     expect(chargeIdempotencyKey({ subscriptionId: SUB, occurrence: 3 })).toBe(`pay.subscription:${SUB}:3`);
   });
 
   it('answers history from the mandate frame, not the moved one', () => {
     const moved = frame({ anchorAt: utc(2026, 5, 10), anchorOccurrence: 3 });
-    // Period 0 happened long before the anchor moved; its date is not re-written.
     expect(occurrenceDueAt(moved, 0).toISOString()).toBe(utc(2026, 1, 1).toISOString());
   });
 

@@ -217,8 +217,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => detailsDesk(details).history(ctx, input)),
         codedRefusal,
       ),
-      // Limit overrides (J-ops-console-04 #12): a temporary override of one rail's figures for one asset, ending at a stored
-      // time; above the owner ceiling it spends the other founder's approval.
       limits: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_LIMITS,
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).state(ctx, input)),

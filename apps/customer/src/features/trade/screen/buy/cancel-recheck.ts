@@ -1,12 +1,7 @@
 import type { TradeApi } from './deps';
 import { clearPending, type Pending } from './write-lock';
 
-export type CancelRecheck =
-  | { kind: 'done'; status: string }
-  /** The order is known and still open: the note is cleared; the customer may cancel again on purpose. */
-  | { kind: 'open' }
-  | { kind: 'checking' }
-  | { kind: 'unknown' };
+export type CancelRecheck = { kind: 'done'; status: string } | { kind: 'open' } | { kind: 'checking' } | { kind: 'unknown' };
 
 export async function recheckCancel(api: Pick<TradeApi, 'order'>, userId: string | null, pending: Pending): Promise<CancelRecheck> {
   if (pending.kind !== 'cancel' || !pending.orderId) return { kind: 'unknown' };
