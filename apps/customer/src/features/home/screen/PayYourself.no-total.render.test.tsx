@@ -68,6 +68,7 @@ describe('Spendable now with a source that could not be read', () => {
     expect(spendable!.querySelector('[data-spendable="wallet"]')?.textContent).toContain('Couldn’t be read right now, so not counted.');
   });
 
+  // Catches: the unnamed partner fallback carrying its own "At", so the part reads "At At your partner account".
   it('names an unread partner "At your partner account" once, never "At At" (#15132)', async () => {
     await render({ state: 'unread' }, { data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] }, failure: null });
     const spendable = host.querySelector('[data-testid="spendable-now"]');
