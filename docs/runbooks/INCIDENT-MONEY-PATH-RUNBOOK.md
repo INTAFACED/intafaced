@@ -36,7 +36,7 @@ Confirm cancels work. Reconcile with `POST /operator/reconcile`; freeze-on-misma
 - `mismatch` (drift, broken chain, unbalanced asset, corrupt amount or non-text `chain_tip`) freezes at once, reason `reconciliation mismatch`: a real incident. `incomplete` is any error that did not prove the book wrong (Postgres, TLS, snapshot write after a green proof); it freezes as `reconcile_unproven` only after `RECONCILE_MAX_CONSECUTIVE_INCOMPLETE` (default 3) in a row. Log FATAL `LEDGER RECONCILIATION INCOMPLETE`; facts in `ledger.reconcile_runs`.
 - `57014` is a statement timeout (`LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS`, default 10 min, max 1 h): inspect lock waits first, raise the bound only on that evidence. `POST /operator/reconcile` with `ok: true` resets the stale clock.
 - The streak clears when an `ok` or `mismatch` run is recorded; an operator thaw does not reset it: while the larger of the process count and the `reconcile_runs` rows is at the limit, the next incomplete run freezes again.
-- Stale means no `ok` run within `LEDGER_RECONCILE_MAX_STALE_HOURS` (default 24): FATAL `LEDGER RECONCILIATION STALE` every tick, posting unchanged, no pager wired; watch logs and `ledger_reconcile_last_verified_timestamp_seconds`. Posts continue during a proof (accepted: `../adr/2026-10-14-ledger-reconcile-snapshot-no-freeze-on-incomplete.md`).
+- Stale means no `ok` run within `LEDGER_RECONCILE_MAX_STALE_HOURS` (default 24): FATAL `LEDGER RECONCILIATION STALE` every tick, posting unchanged, no pager wired; watch logs and `ledger_reconcile_last_verified_timestamp_seconds`. Posts continue during a proof (accepted 2026-10-14).
 
 ## 6. Known residuals
 
