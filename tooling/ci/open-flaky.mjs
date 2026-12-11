@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * OPEN FLAKY — the one command an agent opens a flaky item with, so it never exists without its label (RULING 7,
- * project-state #2065: on 10 Nov 2026, 14 open "Flaky:" issues had no label and 12 carried `flaky-test` where a
- * builder's pick 1 reads `flaky`).
- *
- *   a journey step that failed, then passed, on the same commit   --step "J-x-01 #3"   -> labelled `flaky` (pick 1)
- *   a unit test that failed, then passed, on the same commit      --test <file>       -> labelled `flaky-test`, which is
- *                                                                                        no pick 1 label
- *
- * The label goes in `gh issue create --label`, the request that opens the issue, never a later edit. An open issue with
- * the same title is commented on instead of opening a second one. Main trust opens its own (main-trust.mjs for unit
- * tests, post-merge-trust.mjs for journey steps); this is for the ones an agent finds.
- *
- *   node tooling/ci/open-flaky.mjs --step "J-wallet-05 #2" [--step …] --sha <commit> --run <run url> \
- *     --title "<what fails, in plain words>" --body-file <file> [--dry-run]
- *   node tooling/ci/open-flaky.mjs --test services/svc-x/src/a.test.ts --sha <commit> --run <run url> \
- *     --title "<what fails>" --body-file <file> [--dry-run]
- */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { countCall } from './api-count.mjs';
@@ -28,7 +10,6 @@ const TEST = /^(apps|services|packages|tooling)\/[\w./@-]+\.(test|spec)\.[cm]?[j
 const SHA = /^[0-9a-f]{7,40}$/;
 const RUN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+/;
 
-/** Parse argv into the options; repeated --step and --test collect. Pure. */
 export function parseArgs(argv) {
   const o = { steps: [], tests: [], dryRun: false };
   for (let i = 0; i < argv.length; i++) {
@@ -43,9 +24,6 @@ export function parseArgs(argv) {
   return o;
 }
 
-/** The `<!-- money-flaky: J-x-01#3 -->` mark of each step the set-aside's money guard calls money (`guard`:
- *  journey-verdict.mjs moneyGuardAt, as post-merge-trust.mjs flakyIssueBody writes it, #8763). A step the guard does not
- *  know is money, as the verdict reads it. project-state's pull ranks a money flake's fix first. Pure. */
 export function moneyMarks(steps, guard = {}) {
   return steps
     .map((s) => s.replace(' #', '#'))
@@ -53,7 +31,6 @@ export function moneyMarks(steps, guard = {}) {
     .map((k) => `<!-- money-flaky: ${k} -->`);
 }
 
-/** The issue to open: title, label and body. Refuses anything that is not one kind of flaky item on one commit. Pure. */
 export function flakyIssue({ steps = [], tests = [], sha, run, title, body, guard }) {
   if (steps.length && tests.length) throw new Error('name journey steps or unit tests, not both: they take different labels');
   if (!steps.length && !tests.length) throw new Error('name the flaky journey step (--step "J-x-01 #3") or unit test (--test <file>)');
@@ -101,7 +78,6 @@ function main() {
   const same = open.find((i) => i.title === issue.title);
   if (same) {
     gh(['issue', 'comment', String(same.number), ...repo, '--body', issue.body]);
-    // The pull reads a money mark from the issue's body, not its comments.
     const missing = issue.marks.filter((m) => !String(same.body ?? '').includes(m));
     if (missing.length)
       gh(['issue', 'edit', String(same.number), ...repo, '--body', [String(same.body ?? '').trimEnd(), ...missing].join('\n')]);

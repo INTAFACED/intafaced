@@ -1,4 +1,3 @@
-// test-shards: the packing, the split into pieces, the coverage check on planted faults, and the real workspace's shards.
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,8 +108,8 @@ test('testPackages: weighed by measured seconds, an unmeasured package by its fi
     writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name, scripts: { test: 'vitest run' } }));
     for (let i = 0; i < files; i += 1) writeFileSync(join(root, dir, 'src', `t${i}.test.ts`), '');
   };
-  pkg('services/fast', 'fast', 9); // 10 with the package itself
-  pkg('services/new', 'new', 4); // 5
+  pkg('services/fast', 'fast', 9);
+  pkg('services/new', 'new', 4);
   assert.deepEqual(testPackages(root, { fast: 200 }), [
     { name: 'fast', weight: 200 },
     { name: 'new', weight: 100 },
@@ -132,11 +131,8 @@ test('the real measured seconds: every entry is a package with a test script, ev
 });
 
 test('shardCount: the whole packages get as many shards as keep each under the limit, beside one per piece', () => {
-  // 4 pieces of a, then 400 s of whole packages at 100 s a shard: 4 whole shards.
   const pkgs = [{ name: 'a', weight: 600 }, ...['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((name) => ({ name, weight: 50 }))];
   assert.equal(shardCount(pkgs, { a: 4 }, 100), 8);
-  // The sum alone is not enough when the packages don't pack: 3 x 60 s is 180 s, two shards by sum, but no two of them
-  // fit in one 100 s shard, so it takes three.
   assert.equal(
     shardCount(
       ['p', 'q', 'r'].map((name) => ({ name, weight: 60 })),
@@ -145,7 +141,6 @@ test('shardCount: the whole packages get as many shards as keep each under the l
     ),
     3,
   );
-  // A SPLIT name with no package adds no piece.
   assert.equal(shardCount([{ name: 'b', weight: 10 }], { gone: 3 }, 100), 1);
 });
 
@@ -159,7 +154,6 @@ test('the real shards: every whole-package shard is at or under WHOLE_SHARD_SECO
 test('the past mistake: 30 shards on the refreshed seconds leave whole shards far over the limit, which the count refuses', () => {
   const real = testPackages(ROOT);
   const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
-  // Only meaningful while the pieces alone leave 30 a short count (26 pieces on 8 Dec 2026).
   if (30 - pieces >= shardCount(real) - pieces) return;
   const heaviest = Math.max(
     ...shardList(real, 30)
