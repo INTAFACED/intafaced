@@ -85,6 +85,8 @@ function fakeTestNetwork(): FetchLike {
         return resting ? { status: 'order', order: { status: 'open', statusTimestamp: 1, order: open } } : { status: 'unknownOid' };
       case 'activeAssetData':
         return { leverage: { type: 'cross', value: 10 } };
+      case 'userAbstraction':
+        return 'default';
       case 'frontendOpenOrders':
         return resting ? [{ ...open, timestamp: 1 }] : [];
       default:

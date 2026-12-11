@@ -18,6 +18,13 @@ const desk = recording('frozen-2026-12-04-J-derivatives-01.json');
 // kept from the 27 Nov live recording, so the parity still covers that account's shape.
 const OTHER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
 const perpMargin = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/perp-margin-account.json', import.meta.url), 'utf8')));
+/** The recording's answers, and its account's mode, which it never recorded: standard, the non-unified account its note names. */
+const standardAccount =
+  (fetch: FetchLike): FetchLike =>
+  async (input, init) =>
+    (JSON.parse(String(init?.body)) as { type?: string }).type === 'userAbstraction'
+      ? { ok: true, status: 200, text: async () => JSON.stringify('default') }
+      : fetch(input, init);
 // J-derivatives-03's live run opens a position and closes it with its last order: every read answered before that
 // close holds it open, so the parity covers a live position.
 const run = recording('frozen-2026-12-04-J-derivatives-03.json').calls;
@@ -41,8 +48,8 @@ describe('HyperliquidWalletReads (the browser reader)', () => {
       [TRADER, desk],
       [OTHER, perpMargin],
     ] as const) {
-      const server = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(from, { trader: TRADER }) });
-      const reads = asked(replayRecording(from, { trader: TRADER }));
+      const server = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: standardAccount(replayRecording(from, { trader: TRADER })) });
+      const reads = asked(standardAccount(replayRecording(from, { trader: TRADER })));
       const browser = new HyperliquidWalletReads({ fetch: reads.fetch, warn: () => {} });
       const account = { venueId: 'hyperliquid-testnet', owner, subAccount: null };
       expect((await browser.balances(account)).value, owner).toEqual((await server.balances(account)).value);

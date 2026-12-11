@@ -228,6 +228,8 @@ class FakeVenue {
         return [...u!.agents].map(([address, name]) => ({ address, name, validUntil: this.now() + 86_400_000 }));
       case 'activeAssetData':
         return { leverage: this.levOf(u!, String(body.coin)) };
+      case 'userAbstraction':
+        return 'default';
       default:
         throw new Error(`fake venue: no info ${type}`);
     }
