@@ -1373,6 +1373,47 @@ export function readableDiff(text, { base, head }) {
 
 export const diffPaths = (diff) => [...String(diff).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1], m[2]]);
 
+const SOURCE_TEXT = /\.(?:[cm]?[jt]sx?|rs|sql|py|sh|go|json|ya?ml|toml|md|css|html)$/u;
+const BINARY_LINE = /^Binary files (?:a\/(\S+)|\/dev\/null) and (?:b\/(\S+)|\/dev\/null) differ$/gmu;
+
+export function binarySources(diff) {
+  return [...String(diff).matchAll(BINARY_LINE)].map((m) => m[2] ?? m[1]).filter((p) => SOURCE_TEXT.test(p));
+}
+
+export function withTextDiffs(diff, textOf) {
+  return String(diff)
+    .split(/^(?=diff --git )/mu)
+    .map((part) => {
+      const m = /^diff --git a\/\S+ b\/(\S+)\n/u.exec(part);
+      if (!m || !SOURCE_TEXT.test(m[1]) || !/^Binary files .* differ$/mu.test(part)) return part;
+      const text = String(textOf(m[1]) ?? '');
+      return text.startsWith('diff --git ') ? text.replaceAll('\0', '\u2400').replace(/\n?$/u, '\n') : part;
+    })
+    .join('');
+}
+
+async function sourcesAsText(diff, pull, repo) {
+  if (binarySources(diff).length === 0) return diff;
+  const ws = process.env.GITHUB_WORKSPACE ?? '.';
+  try {
+    const c = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}?per_page=1`, 'application/vnd.github+json');
+    const mergeBase = c.status === 200 ? String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '') : '';
+    if (!SHA40.test(mergeBase)) throw new Error(`no merge base (HTTP ${c.status})`);
+    execFileSync('git', ['-C', ws, 'fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head], { stdio: 'ignore' });
+    const text = withTextDiffs(diff, (p) =>
+      execFileSync('git', ['-C', ws, 'diff', '--text', '--no-color', '--no-ext-diff', mergeBase, pull.head, '--', p], {
+        encoding: 'utf8',
+        maxBuffer: 64 << 20,
+      }),
+    );
+    console.log(`text diffs: ${binarySources(diff).length} source file(s) GitHub showed as binary, read as text`);
+    return text;
+  } catch (e) {
+    console.log(`text diffs: not read (${String(e.message).split('\n')[0]}); a source shown as binary stays so`);
+    return diff;
+  }
+}
+
 async function cmdDiff(dir) {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: path } = process.env;
   const pull = eventPull(JSON.parse(readFileSync(path, 'utf8')), repo);
@@ -1381,7 +1422,8 @@ async function cmdDiff(dir) {
   const r = await getText(`/repos/${repo}/compare/${pull.base}...${pull.head}`, 'application/vnd.github.v3.diff');
   if (r.status !== 200) throw new Error(`could not read the diff ${pull.base.slice(0, 7)}...${pull.head.slice(0, 7)}: HTTP ${r.status}`);
   readableDiff(r.text, pull);
-  const { carried, narrowed } = await readCarry({ repo, pull, diff: r.text }).catch((e) => {
+  const diff = await sourcesAsText(r.text, pull, repo);
+  const { carried, narrowed } = await readCarry({ repo, pull, diff }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
     return { carried: null, narrowed: null };
   });
@@ -1394,7 +1436,7 @@ async function cmdDiff(dir) {
     return c;
   };
   let readBlob = null;
-  if (exportBlobsNeeded(r.text)) {
+  if (exportBlobsNeeded(diff)) {
     const ws = process.env.GITHUB_WORKSPACE ?? '.';
     try {
       const c = await compare();
@@ -1407,9 +1449,9 @@ async function cmdDiff(dir) {
     }
   }
   let images = [];
-  if (Buffer.byteLength(r.text) <= MAX_DIFF_BYTES) {
+  if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
-    const look = reachesLook(diffPaths(r.text))
+    const look = reachesLook(diffPaths(diff))
       ? await waitForLook({
           repo,
           head: pull.head,
@@ -1440,23 +1482,23 @@ async function cmdDiff(dir) {
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? r.text, { readBlob }), (p) =>
+      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? diff, { readBlob }), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
       base: pull.base,
       head: pull.head,
       pr: pull.number,
-      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff: r.text, compare }),
+      src: ciSource(repo, process.env.GH_TOKEN, process.env.GITHUB_WORKSPACE, { base: pull.base, head: pull.head, diff, compare }),
       loadWords,
       reviewBrief: readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),
       images,
-      narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(r.text)) : '',
+      narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(diff)) : '',
       loadOwner: (rows) => readOwnerRecord(psToken("the owner's record"), getText, rows),
       revertOf: await automaticRevert({
         repo,
         pull,
-        diff: r.text,
+        diff,
         get: getText,
         git: (args) =>
           execFileSync('git', ['-C', process.env.GITHUB_WORKSPACE ?? '.', ...args], {

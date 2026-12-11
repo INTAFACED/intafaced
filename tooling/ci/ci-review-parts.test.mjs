@@ -9,6 +9,8 @@ import {
   writeReviewInputs,
   readVerdicts,
   readableDiff,
+  binarySources,
+  withTextDiffs,
   exactReverse,
   automaticRevert,
   MAX_DIFF_BYTES,
@@ -362,4 +364,33 @@ test('an automatic revert: both parts PASS without the call, and only with the f
   });
   assert.doesNotMatch(readFileSync(join(plain, 'prompt.txt'), 'utf8'), /automaticRevert/);
   assert.ok(read > 0 || existsSync(join(plain, 'tests', 'meta.json')), 'the test part judged it');
+});
+
+// Catches: a source file with a NUL byte that GitHub's compare diff shows as "Binary files … differ" reaching the reviewer unread, so it FAILs the PR as unreviewable
+test('a source GitHub shows as binary is replaced by its text diff; real binaries and text parts stay', () => {
+  const binPart = (p) => `diff --git a/${p} b/${p}\nindex 1..2 100644\nBinary files a/${p} and b/${p} differ\n`;
+  const textOne = file('services/svc-a/src/ok.ts', ['const a = 1;']);
+  const diff = binPart('services/svc-a/src/ids.ts') + textOne + binPart('apps/web/public/logo.png');
+  assert.deepEqual(binarySources(diff), ['services/svc-a/src/ids.ts']);
+  assert.deepEqual(binarySources(textOne), []);
+  const asked = [];
+  const out = withTextDiffs(diff, (p) => {
+    asked.push(p);
+    return file(p, ['export const SEP = "\\0";'], '+').trimEnd();
+  });
+  assert.deepEqual(asked, ['services/svc-a/src/ids.ts']);
+  assert.match(
+    withTextDiffs(binPart('a.ts'), () => 'diff --git a/a.ts b/a.ts\n-x = "\0"\n'),
+    /^-x = "\u2400"$/m,
+    'a raw NUL is shown, not sent',
+  );
+  assert.match(out, /^\+export const SEP = "\\0";$/m);
+  assert.doesNotMatch(out, /Binary files a\/services/);
+  assert.ok(out.includes(textOne), 'a text part stays as GitHub sent it');
+  assert.ok(out.endsWith(binPart('apps/web/public/logo.png')), 'a real binary stays binary');
+  assert.equal(
+    withTextDiffs(diff, () => ''),
+    diff,
+    'no text diff read keeps the binary line',
+  );
 });
