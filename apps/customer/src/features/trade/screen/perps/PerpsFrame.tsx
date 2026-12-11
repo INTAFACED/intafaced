@@ -9,6 +9,7 @@ import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sy
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../../shared/outside';
+import { usePriceShown } from '../../../../shared/first-price';
 import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
@@ -202,6 +203,12 @@ export function PerpsFrame(parts: DeskParts) {
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
   const tab = shownTab(pickedIn, layout.id, tabs, desk);
+  // A phone draws the tab on show first; its other tabs' parts draw once the chart shows a price, or when opened.
+  const priced = usePriceShown();
+  const [drawnTabs, setDrawnTabs] = useState<readonly PhoneTab[]>([]);
+  if (!wide && !priced && !drawnTabs.includes(tab)) setDrawnTabs([...drawnTabs, tab]);
+  const drawsNow = (panel: DeskPanel) =>
+    wide || priced || !tabs.some((one) => one.panels.some((held) => held.id === panel.id) && !drawnTabs.includes(one.tab));
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
@@ -452,7 +459,9 @@ export function PerpsFrame(parts: DeskParts) {
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? desk.panels
+                .filter(drawsNow)
+                .map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
