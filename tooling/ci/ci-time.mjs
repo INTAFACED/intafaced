@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// The CI time ceiling (project-state#4696): the Doctrine gates step, the fixed part of every CI run's critical path (on a
-// push to main that reuses no pull request's run, 188 to 261 s of a 266 s path; project-state#4566), keeps its time under
-// main's ceiling. CI's CI time job runs it after the Doctrine gates job, reading that job's step times from GitHub:
-// node tooling/ci/ci-time.mjs --ceilings <file>
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
