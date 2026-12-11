@@ -34,7 +34,7 @@ export interface RiskLimits {
 }
 
 /** The fields a write may leave out, keeping the current values. Added after the first five, so older callers omit them. */
-export const CARRIED_RISK_FIELDS = [
+const CARRIED_RISK_FIELDS = [
   'minNotional',
   'oiLimit',
   'oiShareBps',

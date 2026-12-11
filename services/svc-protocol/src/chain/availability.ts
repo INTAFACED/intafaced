@@ -160,7 +160,7 @@ function redactSecrets(text: string, rpcUrl?: string): string {
   return out;
 }
 
-export function formatChainRefusalLog(code: string, detail: string): string {
+function formatChainRefusalLog(code: string, detail: string): string {
   return `svc-protocol chain refusal code=${code} detail=${detail}`;
 }
 
@@ -188,7 +188,7 @@ export function chainRefusal(code: ChainRefusalCode, rpcUrl: string, cause: unkn
  * `CHAIN_PUBLIC_TEXT['protocol.chain_id_mismatch']` stays the fallback for a
  * message that ever grew a URL or a spec id.
  */
-export function chainIdMismatchText(expectedChainId: number, actualChainId: number): string {
+function chainIdMismatchText(expectedChainId: number, actualChainId: number): string {
   return (
     `The chain connection answered as chain ${actualChainId}, but this service derives addresses for chain ${expectedChainId}. ` +
     `Refusing: an address predicted for the wrong chain is an address a user could fund and never reach.`

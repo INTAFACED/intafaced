@@ -18,10 +18,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export type ClosureBlocker = { code: string; count: number };
 export type ClosureCheckBody = { userId: string };
 
-export const CLOSURE_BLOCKER_CODES = ['open_withdrawal_hold', 'open_screening_case', 'open_deposit_hold'] as const;
-
 /** Strict: a user id and nothing else. Anything more is not this contract. */
-export function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
+function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const row = body as { userId?: unknown };
   if (typeof row.userId !== 'string' || !UUID.test(row.userId)) return null;

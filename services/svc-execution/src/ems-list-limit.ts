@@ -12,7 +12,7 @@ const EXECUTION_UNATTENDED_LIST_LIMIT_UNSET = 'execution.unattended_list_limit_u
 const EXECUTION_ORPHANED_LIST_LIMIT_UNSET = 'execution.orphaned_list_limit_unset' as const;
 const EMS_LIST_LIMIT_CAP = 200;
 
-export class ExecutionListLimitUnsetError extends Error {
+class ExecutionListLimitUnsetError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
     super(message);

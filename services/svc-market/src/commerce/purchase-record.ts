@@ -13,8 +13,6 @@ export type PurchaseOutcome = 'release' | 'refund';
 
 /** Statuses whose charge stands: the buyer has paid and access holds. A refunded purchase is not one. */
 export const PAID_STATUSES = ['settled', 'held', 'released'] as const;
-/** Statuses whose money has reached the seller. A held purchase has not yet. */
-export const EARNED_STATUSES = ['settled', 'released'] as const;
 
 export interface PurchaseRecord {
   id: string;

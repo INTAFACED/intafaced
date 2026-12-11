@@ -30,7 +30,7 @@ export type MmProductExport = (typeof MM_PRODUCT_EXPORTS)[number];
 
 export const MM_HONEST_GAPS = ['gap.internal_venue_mm_blocked'] as const;
 
-export const MM_DONE_BAR_TEST_FILES = [
+const MM_DONE_BAR_TEST_FILES = [
   'market-making.test.ts',
   'mm-spread-skew-bands.test.ts',
   'mm-compose-wiring.test.ts',

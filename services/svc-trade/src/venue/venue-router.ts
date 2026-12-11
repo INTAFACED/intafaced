@@ -34,7 +34,7 @@ import { UserVenueDoor, UserVenueDoorError, type SubmitAnswer } from './user-ven
  */
 
 /** How many levels a side the venues strip shows. */
-export const STRIP_DEPTH = 5;
+const STRIP_DEPTH = 5;
 
 export interface VenueHealth {
   readonly state: 'up' | 'down';

@@ -40,7 +40,7 @@ export type WaitlistEnrollResult = {
  * row already is that code). A different code on a row that already has one
  * refuses. A code on a row that has none attaches once.
  */
-export function lateReferralDecision(
+function lateReferralDecision(
   existing: { readonly referralCode: string; readonly referredBy: string | null },
   referredBy: string | null,
 ):
@@ -88,12 +88,12 @@ export type WaveReleaseInput = {
 };
 
 /** Queue order: more referrals first, ties by join order. */
-export function byRank(a: Pick<WaitlistEntry, 'referredCount' | 'position'>, b: Pick<WaitlistEntry, 'referredCount' | 'position'>): number {
+function byRank(a: Pick<WaitlistEntry, 'referredCount' | 'position'>, b: Pick<WaitlistEntry, 'referredCount' | 'position'>): number {
   return b.referredCount - a.referredCount || a.position - b.position;
 }
 
 /** The business key of one entry's release. */
-export const releaseKey = (waveNumber: number, entryId: string) => `wave:${waveNumber}:${entryId}`;
+const releaseKey = (waveNumber: number, entryId: string) => `wave:${waveNumber}:${entryId}`;
 
 export interface WaitlistStore {
   enroll(input: { email: string; referredBy?: string | null }): Promise<WaitlistEnrollResult>;
@@ -131,7 +131,7 @@ export class WaitlistStoreError extends Error {
 
 const CODE_RE = /^[a-f0-9]{12}$/;
 
-export function normalizeWaitlistEmail(raw: string): string {
+function normalizeWaitlistEmail(raw: string): string {
   const email = raw.trim().toLowerCase();
   if (!email || !email.includes('@') || email.length > 320) {
     throw new WaitlistStoreError('Waitlist email is invalid', 'waitlist.invalid');
@@ -139,7 +139,7 @@ export function normalizeWaitlistEmail(raw: string): string {
   return email;
 }
 
-export function normalizeReferralCode(raw: string): string {
+function normalizeReferralCode(raw: string): string {
   const code = raw.trim().toLowerCase();
   if (!CODE_RE.test(code)) {
     throw new WaitlistStoreError('Referral code is invalid', 'waitlist.invalid');
@@ -147,7 +147,7 @@ export function normalizeReferralCode(raw: string): string {
   return code;
 }
 
-export function newReferralCode(): string {
+function newReferralCode(): string {
   return randomBytes(6).toString('hex');
 }
 

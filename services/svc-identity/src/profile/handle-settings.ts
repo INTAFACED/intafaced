@@ -48,8 +48,8 @@ export class HandleSettingsError extends Error {
   }
 }
 
-export const HANDLE_MIN = 3;
-export const HANDLE_MAX = 32;
+const HANDLE_MIN = 3;
+const HANDLE_MAX = 32;
 const HANDLE_CHARS = /^[a-zA-Z0-9_]+$/;
 
 /**
@@ -73,7 +73,7 @@ export async function handleRetiredByOther(tx: Queryable, handle: string, userId
  * The handle the owner asked for, or the rule it breaks. A single leading "@" is how the screen shows a handle, so it is
  * dropped; surrounding spaces are trimmed. Everything else counts: a space inside is a character the rule refuses.
  */
-export function checkHandleRules(raw: string): string {
+function checkHandleRules(raw: string): string {
   const trimmed = raw.trim();
   const bare = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
   if (!HANDLE_CHARS.test(bare) && bare.length > 0) {

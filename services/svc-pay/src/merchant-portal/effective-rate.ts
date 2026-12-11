@@ -10,7 +10,7 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
  */
 
 /** Decimal places of the published fraction. Not a fee and not a cap. */
-export const FEE_RATE_PLACES = 6;
+const FEE_RATE_PLACES = 6;
 const RATE_SCALE = 10n ** BigInt(FEE_RATE_PLACES);
 
 export type EffectiveRateStatus = 'exact' | 'rounded' | 'no_volume' | 'refused';

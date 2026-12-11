@@ -81,7 +81,7 @@ export function executionVenueCredentialEnvPrefix(venueId: string): string {
   return `EXECUTION_VENUE_${venueId.trim().toUpperCase().replace(/-/g, '_')}`;
 }
 
-export function loadExecutionVenueCredentialsFromEnv(venueId: string, env: NodeJS.ProcessEnv = process.env): VenueCredentials | null {
+function loadExecutionVenueCredentialsFromEnv(venueId: string, env: NodeJS.ProcessEnv = process.env): VenueCredentials | null {
   const prefix = executionVenueCredentialEnvPrefix(venueId);
   const apiKey = env[`${prefix}_API_KEY`]?.trim() ?? '';
   const apiSecret = env[`${prefix}_API_SECRET`]?.trim() ?? '';
@@ -180,7 +180,7 @@ function openOrdersBridge(adapter: TradeAdapter): OmsOpenOrdersFn {
   };
 }
 
-export function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire {
+function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire {
   return {
     submit: tradeAdapterSubmit(adapter),
     cancel: tradeAdapterCancel(adapter),
@@ -189,7 +189,7 @@ export function wireTradeAdapter(adapter: TradeAdapter): ExecutionVenueTradeWire
   };
 }
 
-export function wireExecutionVenueTradeAdapter(
+function wireExecutionVenueTradeAdapter(
   venueId: string,
   credentials: VenueCredentials | null,
   options: Pick<BuildExecutionVenueTradeMapsOptions, 'createAdapter'> = {},

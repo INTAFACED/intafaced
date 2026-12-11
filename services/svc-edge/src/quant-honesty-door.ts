@@ -71,7 +71,7 @@ function parseCostModel(value: unknown): BacktestCostModel | null | undefined {
 }
 
 /** Map untyped HTTP JSON onto the contract candidate. Never copies a returns field. */
-export function candidateFromBody(body: unknown): BacktestSurfaceCandidate {
+function candidateFromBody(body: unknown): BacktestSurfaceCandidate {
   const rec = asRecord(body) ?? {};
   const variant = rec.strategyVariantCount;
   return {
@@ -87,13 +87,9 @@ export function assessBacktestFromBody(body: unknown): BacktestSurfaceAssessment
   return assessBacktestSurface(candidateFromBody(body));
 }
 
-export function assessComparisonFromBody(body: unknown): StrategyComparisonOrderAssessment {
+function assessComparisonFromBody(body: unknown): StrategyComparisonOrderAssessment {
   const rec = asRecord(body);
   return assessStrategyComparisonOrder(asString(rec?.order) ?? '');
-}
-
-export function quantHonestyHttpStatus(ok: boolean): 200 | 409 {
-  return ok ? 200 : 409;
 }
 
 /**

@@ -96,7 +96,7 @@ function causes(err: unknown): unknown[] {
 }
 
 /** A rate limit or a busy node: the only failure a block waits out without a bound. */
-export function isRateLimited(err: unknown): boolean {
+function isRateLimited(err: unknown): boolean {
   return causes(err).some((link) => {
     const { code, status, message, details } = link as { code?: unknown; status?: unknown; message?: unknown; details?: unknown };
     if (code === -32005 || status === 429) return true;
@@ -265,7 +265,7 @@ function comparePath(a: string, b: string): number {
  * The node's own limit on tracing one block, kept under the trace client's timeout so a slow trace comes back as the
  * node's error answer (stored as not traced) rather than a dropped request.
  */
-export const TRACER_TIMEOUT = '20s';
+const TRACER_TIMEOUT = '20s';
 
 /** A null trace is a node that has not seen the block yet: the block is read again, within `TRACE_ATTEMPTS`. */
 function seen(answer: unknown, block: { hash: string }, rpcUrl: string): unknown {

@@ -82,7 +82,7 @@ export function assertMerchantStateHistoryLimit(limit: number | undefined): numb
 export type MerchantStatus = 'pending' | 'active' | 'suspended' | 'closed';
 
 /** Every status a merchant row may hold. The database enum is the authority. */
-export const MERCHANT_STATUSES: readonly MerchantStatus[] = ['pending', 'active', 'suspended', 'closed'];
+const MERCHANT_STATUSES: readonly MerchantStatus[] = ['pending', 'active', 'suspended', 'closed'];
 
 export interface MerchantStatusChange {
   merchantId: string;

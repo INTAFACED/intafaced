@@ -261,7 +261,7 @@ export interface IdentityOwnershipClientOptions {
 }
 
 /** Read an optional string[] off the raw body. Schema-unknown — not invented. */
-export function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean | undefined {
+function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   for (const key of keys) {

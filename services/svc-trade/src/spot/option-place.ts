@@ -41,37 +41,8 @@ type AmendWithOption = AmendOrderInput & {
   replace?: boolean;
 };
 
-export const STRIKE_MISSING = 'missing_strike' as const;
-export const EXPIRY_MISSING = 'missing_expiry' as const;
-export const QTY_MISSING = 'missing_qty' as const;
-export const PRICE_MISSING = 'missing_price' as const;
-
 function wantsOption(rec: Record<string, unknown>): boolean {
   return rec.type === 'option' || rec.strike !== undefined || rec.expiry !== undefined;
-}
-
-export function wantsExercise(rec: { readonly exercise?: boolean }): boolean {
-  return rec.exercise === true;
-}
-
-export function wantsAssign(rec: { readonly assign?: boolean }): boolean {
-  return rec.assign === true;
-}
-
-export function wantsCover(rec: { readonly cover?: boolean }): boolean {
-  return rec.cover === true;
-}
-
-export function wantsCancel(rec: { readonly cancel?: boolean }): boolean {
-  return rec.cancel === true;
-}
-
-export function wantsAmend(rec: { readonly amend?: boolean }): boolean {
-  return rec.amend === true;
-}
-
-export function wantsReplace(rec: { readonly replace?: boolean }): boolean {
-  return rec.replace === true;
 }
 
 function readStrike(rec: { readonly strike?: Amount | null }): Amount | null {
@@ -96,28 +67,28 @@ function readNow(rec: { readonly now?: string | Date | null }): string | null {
   return now.length === 0 ? null : now;
 }
 
-export function strikeRefuse(strike: Amount | null): TradeError | null {
+function strikeRefuse(strike: Amount | null): TradeError | null {
   if (strike === null || strike <= (0n as Amount)) {
     return new TradeError('an option requires a strike; trade does not invent a mark', 'trade.missing_strike');
   }
   return null;
 }
 
-export function expiryRefuse(expiry: string | null): TradeError | null {
+function expiryRefuse(expiry: string | null): TradeError | null {
   if (expiry === null || expiry.length === 0) {
     return new TradeError('an option requires an expiry; trade does not invent a mark', 'trade.missing_expiry');
   }
   return null;
 }
 
-export function qtyRefuse(qty: Amount | null | undefined): TradeError | null {
+function qtyRefuse(qty: Amount | null | undefined): TradeError | null {
   if (qty === undefined || qty === null || qty <= (0n as Amount)) {
     return new TradeError('an option amend requires a qty; trade does not invent a mark', 'trade.missing_qty');
   }
   return null;
 }
 
-export function priceRefuse(price: Amount | null | undefined): TradeError | null {
+function priceRefuse(price: Amount | null | undefined): TradeError | null {
   if (price === undefined || price === null || price <= (0n as Amount)) {
     return new TradeError('an option amend requires a price; trade does not invent a mark', 'trade.missing_price');
   }

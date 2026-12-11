@@ -17,7 +17,7 @@ export interface TrackRecord {
   readonly asOf: string;
 }
 
-export async function readTrackRecord(sql: Sql, userId: string, now: () => Date = () => new Date()): Promise<TrackRecord> {
+async function readTrackRecord(sql: Sql, userId: string, now: () => Date = () => new Date()): Promise<TrackRecord> {
   const [row] = await sql<Array<{ n: number; first: Date | null }>>`
     SELECT count(*)::int AS n, min(ts) AS first FROM trade.fills WHERE user_id = ${userId}`;
   return {

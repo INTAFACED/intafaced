@@ -94,12 +94,7 @@ const MANAGE_MESSAGE: Record<DeveloperTeamRefusal, string> = {
 };
 
 /** Throws the caller's refusal when they may not create or revoke the organisation's keys. */
-export async function assertMayManageOrgKeys(
-  sql: Sql,
-  orgId: string,
-  userId: string,
-  published: readonly DeveloperRole[] | null,
-): Promise<void> {
+async function assertMayManageOrgKeys(sql: Sql, orgId: string, userId: string, published: readonly DeveloperRole[] | null): Promise<void> {
   const refusal = manageRefusalOf(await seatOf(sql, orgId, userId), published);
   if (refusal !== null) throw new DeveloperTeamError(MANAGE_MESSAGE[refusal], refusal);
 }

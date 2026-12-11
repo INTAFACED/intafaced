@@ -54,7 +54,7 @@ export interface LastBuybackRow {
   readonly executedAt: Date | string | null;
 }
 
-export const TREASURY_FIGURE_UNREADABLE = 'token.treasury_figure_unreadable' as const;
+const TREASURY_FIGURE_UNREADABLE = 'token.treasury_figure_unreadable' as const;
 
 export type TreasuryReportResult = { ok: true; view: TreasurySumView } | { ok: false; code: typeof TREASURY_FIGURE_UNREADABLE };
 

@@ -24,13 +24,13 @@ import type { CopyFollow } from './follows.js';
 
 export const TRADE_MARK_UNAVAILABLE = 'trade.mark_unavailable' as const;
 export const FEE_LOOKUP_UNWIRED = 'fee_lookup_unwired' as const;
-export const PNL_NO_POSITION = 'pnl_no_position' as const;
-export const PNL_PER_QUOTE_ASSET = 'per_quote_asset' as const;
-export const LEADER_SHARE_UNSET = 'leader_share_unset' as const;
-export const FEE_ROW_MISSING = 'fee_row_missing' as const;
-export const FEE_ASSET_NOT_QUOTE = 'fee_asset_not_quote' as const;
-export const PNL_FEE_ASSET_UNCONVERTED = 'pnl_fee_asset_unconverted' as const;
-export const PNL_SHORT_UNSET = 'pnl_short_unset' as const;
+const PNL_NO_POSITION = 'pnl_no_position' as const;
+const PNL_PER_QUOTE_ASSET = 'per_quote_asset' as const;
+const LEADER_SHARE_UNSET = 'leader_share_unset' as const;
+const FEE_ROW_MISSING = 'fee_row_missing' as const;
+const FEE_ASSET_NOT_QUOTE = 'fee_asset_not_quote' as const;
+const PNL_FEE_ASSET_UNCONVERTED = 'pnl_fee_asset_unconverted' as const;
+const PNL_SHORT_UNSET = 'pnl_short_unset' as const;
 export const QUOTE_ASSET_UNSET = 'quote_asset_unset' as const;
 export const VENUE_RESULT_UNAVAILABLE = 'trade.venue_result_unavailable' as const;
 

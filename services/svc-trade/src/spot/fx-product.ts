@@ -11,7 +11,7 @@ import { TradeError, type Market } from './types.js';
  * Rail unset is already `socket.forex-settlement`. Named degrade; no second convert.
  */
 
-export const FX_PRODUCT = 'fx' as const;
+const FX_PRODUCT = 'fx' as const;
 
 const FX_NOT_SPOT_CODE = 'trade.fx_not_spot' as const;
 export const FX_HOLIDAY_CALENDAR_UNPUBLISHED_CODE = 'trade.fx_holiday_calendar_unpublished' as const;

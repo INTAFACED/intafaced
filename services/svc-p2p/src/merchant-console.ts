@@ -47,7 +47,7 @@ function scheduleInvalid(why: string): P2pError {
 }
 
 /** Checks a schedule: real days and times, each window ending after it starts, none overlapping on one day. */
-export function assertSchedule(windows: PresenceWindow[]): PresenceWindow[] {
+function assertSchedule(windows: PresenceWindow[]): PresenceWindow[] {
   if (windows.length === 0) throw scheduleInvalid('a schedule needs at least one window');
   if (windows.length > MAX_PRESENCE_WINDOWS) throw scheduleInvalid(`at most ${MAX_PRESENCE_WINDOWS} windows`);
   for (const w of windows) {

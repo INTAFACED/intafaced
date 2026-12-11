@@ -6,7 +6,7 @@ import { TRPCError } from '@intafaced/contracts/trpc';
  * never answer with data it made up. `code` reaches the client as
  * `error.data.cause.code` (see the contracts error formatter).
  */
-export class PayNotBuiltError extends Error {
+class PayNotBuiltError extends Error {
   readonly code = 'pay.not_built' as const;
   constructor(readonly procedure: string) {
     super(`${procedure} is not built yet`);

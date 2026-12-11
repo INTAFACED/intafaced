@@ -201,7 +201,7 @@ const MAX_BATCH = 500;
 const CURSOR_AT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})?$/;
 const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function captureIdempotencyKey(paymentId: string): string {
+function captureIdempotencyKey(paymentId: string): string {
   return `payment.capture:${paymentId.toLowerCase()}`;
 }
 
@@ -214,7 +214,7 @@ export function captureLedgerKey(payment: { id: string; custody?: PaymentCustody
   return captureIdempotencyKey(id);
 }
 
-export function captureAccountsVerifiable(accounts: CaptureAccountIds): boolean {
+function captureAccountsVerifiable(accounts: CaptureAccountIds): boolean {
   return accounts.railBoundaryAccountId !== '' && accounts.merchantClearingAccountId !== '';
 }
 

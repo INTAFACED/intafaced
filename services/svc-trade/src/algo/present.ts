@@ -138,7 +138,7 @@ export function presentAlgoDesk(
   };
 }
 
-export function assertProgressHasNoInventedFills(view: AlgoProgressView, filledFromChildren: Amount): void {
+function assertProgressHasNoInventedFills(view: AlgoProgressView, filledFromChildren: Amount): void {
   if (filledFromChildren === 0n && view.filledQty !== '0' && view.filledQty !== '0.0') {
     throw new Error(`algo progress invented filledQty=${view.filledQty} with zero child fills`);
   }

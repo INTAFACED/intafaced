@@ -16,7 +16,7 @@ export interface PlacementOptions {
 }
 
 /** The engine's one self-trade mode: the resting order is cancelled and the incoming order continues. */
-export const ENGINE_STP_MODE = 'cancel_maker';
+const ENGINE_STP_MODE = 'cancel_maker';
 
 /** True for the one self-trade mode the engine applies, whether or not the caller says it. */
 export function isEngineStpMode(value: unknown): boolean {
@@ -54,7 +54,7 @@ export function hasSpentExpiry(options: Pick<PlacementOptions, 'timeInForce' | '
 }
 
 /** A stop is released by the last trade only. The mark and index prices have no owner-published source yet. */
-export function refuseUnsetTriggerSource(options: Pick<PlacementOptions, 'triggerBy'>): void {
+function refuseUnsetTriggerSource(options: Pick<PlacementOptions, 'triggerBy'>): void {
   if (options.triggerBy !== undefined && options.triggerBy !== 'last') {
     throw new TradeError(
       `a stop is released by the last trade only; ${options.triggerBy} has no published source`,

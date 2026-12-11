@@ -2,7 +2,7 @@ import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@int
 import { QUANT_PAPER_FEE_UNSET, QUANT_VENUE_VAULT_UNSET, QuantError } from '../errors.js';
 
 /** Fixture marks for the internal paper book. Not a live feed. Not a network. */
-export const INTERNAL_MARKS: Readonly<Record<string, string>> = {
+const INTERNAL_MARKS: Readonly<Record<string, string>> = {
   'BTC-USD': '50000',
   'ETH-USD': '3000',
   'IFC-USD': '1',

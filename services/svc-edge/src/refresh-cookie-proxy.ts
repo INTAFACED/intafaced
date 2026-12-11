@@ -57,7 +57,7 @@ function readRefreshCookie(header: string | undefined): string | null {
   return null;
 }
 
-export function rewriteRefreshCookiePath(line: string): string {
+function rewriteRefreshCookiePath(line: string): string {
   let out = line;
   for (let i = 0; i < REFRESH_COOKIE_PATHS.length; i++) {
     out = out.replaceAll(`Path=${REFRESH_COOKIE_PATHS[i]}`, `Path=${PUBLIC_REFRESH_COOKIE_PATHS[i]}`);
@@ -65,7 +65,7 @@ export function rewriteRefreshCookiePath(line: string): string {
   return out;
 }
 
-export function setCookieLines(headers: { getSetCookie?: () => string[]; get(name: string): string | null }): string[] {
+function setCookieLines(headers: { getSetCookie?: () => string[]; get(name: string): string | null }): string[] {
   if (typeof headers.getSetCookie === 'function') {
     const lines = headers.getSetCookie().filter((line) => line.length > 0);
     if (lines.length > 0) return lines;

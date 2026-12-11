@@ -24,7 +24,7 @@ import {
 } from './waitlist-store.js';
 
 /** The flag a wave release is gated by, recorded on the wave row. */
-export const WAVE_FLAG_KEY = 'waitlist.enabled';
+const WAVE_FLAG_KEY = 'waitlist.enabled';
 
 /** Owner setting: how many waiting entries one wave releases. NO DEFAULT; blank stays undefined and refuses every release. */
 export function parseWaveSize(raw: string | undefined): number | undefined {

@@ -13,7 +13,7 @@ import { getAddress as toChecksum, hashMessage, recoverAddress, type Address, ty
  */
 
 export const REPRESENTATION_UNSET = 'compliance.representation_unset' as const;
-export const REPRESENTATION_VERSION_STALE = 'compliance.representation_version_stale' as const;
+const REPRESENTATION_VERSION_STALE = 'compliance.representation_version_stale' as const;
 export const REPRESENTATION_SIGNATURE_NOT_OWNER = 'compliance.representation_signature_not_owner' as const;
 
 export type RepresentationRefusalCode =

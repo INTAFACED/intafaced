@@ -15,7 +15,7 @@ import type { RestoreWatermarkRead } from '@intafaced/contracts';
  * its own stamp every time (J-ops-console-08 #7). A table added later counts unless it is named below. Sign-in also
  * never touches `users.updated_at` (the authenticator step, the passkey sign count and a password rehash leave it).
  */
-export const IDENTITY_SCHEMA = 'identity';
+const IDENTITY_SCHEMA = 'identity';
 
 export const WATERMARK_KIND = 'identity.business_rows';
 
@@ -42,7 +42,7 @@ export const OPERATOR_TRAFFIC_TABLES: Readonly<Record<string, string>> = {
  * two tables: the drill asks for one at each stamp and at the finalize. Every other approval counts, per status, with
  * its votes, since a restore that loses or brings one back changes what may happen next.
  */
-export const RESTORE_APPROVAL_PREFIX = 'ops.restore.';
+const RESTORE_APPROVAL_PREFIX = 'ops.restore.';
 export const APPROVAL_TABLES = ['action_approvals', 'action_approval_votes'] as const;
 
 export function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {

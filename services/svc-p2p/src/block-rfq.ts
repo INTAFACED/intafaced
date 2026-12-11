@@ -261,7 +261,7 @@ export function presentBlockQuote(q: BlockQuote): BlockQuoteWire {
   };
 }
 
-export function buildBlockQuote(input: {
+function buildBlockQuote(input: {
   quoteId: string;
   makerId: string;
   takerId: string;

@@ -13,11 +13,11 @@
  */
 export const BOOK_KEYS_MORE_THAN_ONE_PER_MARKET = true;
 
-export const POSITION_MODE_UNSET = 'trade.position_mode_unset' as const;
-export const POSITION_MODE_HEDGE_UNSUPPORTED = 'trade.position_mode_hedge_unsupported' as const;
-export const POSITION_MODE_MIGRATION_BLOCKED = 'trade.position_mode_migration_blocked' as const;
-export const POSITION_MODE_UNSUPPORTED = 'trade.position_mode_unsupported' as const;
-export const POSITION_MODE_CONFLICT = 'trade.position_mode_conflict' as const;
+const POSITION_MODE_UNSET = 'trade.position_mode_unset' as const;
+const POSITION_MODE_HEDGE_UNSUPPORTED = 'trade.position_mode_hedge_unsupported' as const;
+const POSITION_MODE_MIGRATION_BLOCKED = 'trade.position_mode_migration_blocked' as const;
+const POSITION_MODE_UNSUPPORTED = 'trade.position_mode_unsupported' as const;
+const POSITION_MODE_CONFLICT = 'trade.position_mode_conflict' as const;
 
 export type AccountModeName = 'one_way' | 'hedge';
 

@@ -40,7 +40,7 @@ export const KEY_NO_DEPLOY = {
   docs: '/developers/quant',
 } as const;
 
-export function liveRunReply(reply: FastifyReply, err: unknown) {
+function liveRunReply(reply: FastifyReply, err: unknown) {
   if (err instanceof LiveRunError) {
     return reply
       .code(err.status)

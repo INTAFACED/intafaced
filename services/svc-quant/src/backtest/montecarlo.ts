@@ -11,7 +11,7 @@ import { QUANT_MONTECARLO_TRADES_INSUFFICIENT, QuantError } from '../errors.js';
  * nothing; money stays scaled bigint and leaves as decimal strings.
  */
 
-export const MONTE_CARLO_PERCENTILES = [5, 25, 50, 75, 95] as const;
+const MONTE_CARLO_PERCENTILES = [5, 25, 50, 75, 95] as const;
 
 export interface MonteCarloInput {
   readonly trades: readonly QuantBacktestTrade[];
@@ -36,7 +36,7 @@ export interface MonteCarloResult {
 }
 
 /** A small, fast, seeded generator (mulberry32): the same seed always draws the same numbers. */
-export function seeded(seed: number): () => number {
+function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

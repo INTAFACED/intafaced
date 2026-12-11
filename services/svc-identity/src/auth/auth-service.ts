@@ -160,8 +160,6 @@ import {
   type PasswordResetMail,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
-
-export { isEmailConfirmed };
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret, parseTotpSecretKey } from './totp-crypto.js';
 import { apiKeyOriginAllowed } from './api-key-origin.js';
@@ -320,7 +318,7 @@ const accountStateOf = (status: string) => ({ accountState: status === 'closed' 
 export type SelfFreezeReason = (typeof SELF_FREEZE_REASONS)[number];
 export type SubAccountKind = (typeof SUB_ACCOUNT_KINDS)[number];
 /** 5 to 20 letters or digits. */
-export const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
+const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
 export const IDENTITY_KYC_PENDING_LIMIT_UNSET = 'identity.kyc_pending_limit_unset' as const;
 const KYC_PENDING_LIMIT_MAX = 200;
 
@@ -793,7 +791,7 @@ export function predecessorSealCleanup(userId: string, sessionId: string): { tex
   };
 }
 
-export async function clearPredecessorSeal(tx: Queryable, userId: string, sessionId: string): Promise<void> {
+async function clearPredecessorSeal(tx: Queryable, userId: string, sessionId: string): Promise<void> {
   const query = predecessorSealCleanup(userId, sessionId);
   await tx.unsafe(query.text, query.values);
 }
@@ -4677,7 +4675,7 @@ function mapWebAuthnError(err: unknown): AuthError {
  * A typed phone number in the form sign-in phones are stored in (`+` and digits), so "+49 151 2345-678" finds the number
  * linked as "+491512345678"; anything that is not a phone number gives a value no row holds.
  */
-export function signinPhone(identifier: string): string {
+function signinPhone(identifier: string): string {
   const trimmed = identifier.trim();
   if (!/^\+[0-9 ()-]+$/.test(trimmed)) return '';
   return `+${trimmed.replace(/\D/g, '')}`;

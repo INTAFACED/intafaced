@@ -305,7 +305,7 @@ function limitSentence(budget: Budget): string {
 }
 
 /** A window in words: "an hour", "2 hours", "15 minutes", "30 seconds". */
-export function windowWords(seconds: number): string {
+function windowWords(seconds: number): string {
   if (seconds === 3_600) return 'an hour';
   if (seconds % 3_600 === 0) return `${seconds / 3_600} hours`;
   if (seconds === 60) return 'a minute';

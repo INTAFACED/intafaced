@@ -25,7 +25,7 @@ export function identityAuthorityReadSecret(options: ReadSecretOptions, reader: 
     ? secret
     : null;
 }
-export function identityWsAuthoritySecret(options: ReadSecretOptions): string | null {
+function identityWsAuthoritySecret(options: ReadSecretOptions): string | null {
   return identityAuthorityReadSecret(options, 'svc-ws');
 }
 

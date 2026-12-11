@@ -130,8 +130,8 @@ export const ANY_COUNTRY = '*';
  */
 export const MAX_PATTERN_LENGTH = 200;
 export const MAX_VALUE_LENGTH = 512;
-export const MAX_FIELDS = 24;
-export const MAX_LABEL_LENGTH = 120;
+const MAX_FIELDS = 24;
+const MAX_LABEL_LENGTH = 120;
 
 export type InstrumentErrorCode =
   | 'p2p.instrument_schema_invalid'
@@ -370,7 +370,7 @@ export const METHOD_ID_PAD_SQL = `^[${METHOD_ID_PAD_CLASS}]+|[${METHOD_ID_PAD_CL
  * cannot tell whether they typed something wrong or we did.
  */
 /** The longest legal name identity holds (contracts `customerDetailsSchema.legalName`), so the longest holder field. */
-export const HOLDER_NAME_MAX = 200;
+const HOLDER_NAME_MAX = 200;
 
 export function parseFieldSpecs(raw: unknown): FieldSpec[] {
   if (!Array.isArray(raw) || raw.length === 0) {

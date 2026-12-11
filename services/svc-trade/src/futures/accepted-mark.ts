@@ -68,14 +68,14 @@ export type PreviousMark =
   | { readonly kind: 'first_valuation' };
 
 /** The one spelling of "this position has no previous mark". */
-export const FIRST_VALUATION: PreviousMark = { kind: 'first_valuation' };
+const FIRST_VALUATION: PreviousMark = { kind: 'first_valuation' };
 
 /**
  * A recorded basis. A non-positive stored value is a broken row, not a cheap
  * market, and it degrades to `first_valuation` rather than to a basis that
  * would make every mark an infinite deviation.
  */
-export function acceptedMark(price: Amount, at: Date): PreviousMark {
+function acceptedMark(price: Amount, at: Date): PreviousMark {
   return price > 0n ? { kind: 'accepted', price, at } : FIRST_VALUATION;
 }
 

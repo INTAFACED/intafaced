@@ -36,7 +36,7 @@ export const UNWIRED_CONVERSION_INVENTORY: ConversionInventorySource = Object.fr
   openInventory: async () => ZERO,
 });
 
-export async function pendingPayoutExposure(conn: Queryable, assetId: string): Promise<Amount> {
+async function pendingPayoutExposure(conn: Queryable, assetId: string): Promise<Amount> {
   const rows = await conn<Array<{ total: string }>>`
     SELECT COALESCE(SUM(a.net), 0)::text AS total
       FROM pay.payout_admissions a

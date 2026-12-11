@@ -12,7 +12,7 @@ export type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
 export type LaunchState = (typeof LAUNCH_STATES)[number];
 
 /** The catalogue's three states. A draft is in none of them: it is not published. */
-export function stateOf(status: LaunchStatus): LaunchState | null {
+function stateOf(status: LaunchStatus): LaunchState | null {
   switch (status) {
     case 'draft':
       return null;
@@ -213,7 +213,7 @@ export interface Basis {
 }
 
 /** Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's 65535 per statement. */
-export const LAUNCH_SNAPSHOT_CHUNK = 5000;
+const LAUNCH_SNAPSHOT_CHUNK = 5000;
 
 /** sha256 over `user:basis` lines in user order: the seal a stored snapshot is checked against. */
 export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: Amount }>): string {

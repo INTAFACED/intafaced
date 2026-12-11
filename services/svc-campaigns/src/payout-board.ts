@@ -60,7 +60,7 @@ const POT_SHORT_SQL = Object.entries(POSTING_READ_AS)
   .join(', ');
 
 /** Where one intent stands on the board, from its own state (as `standingOf` reads it) and its payment's. */
-export function boardStateOf(state: string, payment: Row['pay_state']): PayoutBoardState {
+function boardStateOf(state: string, payment: Row['pay_state']): PayoutBoardState {
   if (state === 'paid') return 'paid';
   if (state === 'failed' || payment === 'failed') return 'failed';
   if (state === 'pending_funding') return 'pending_funding';

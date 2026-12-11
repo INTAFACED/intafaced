@@ -14,7 +14,7 @@ const ADMIN_SCOPES: ReadonlySet<string> = new Set(['admin:read', 'admin:write', 
  * A sub-account session is that sub-account. Otherwise the user id.
  * Never read from the request body.
  */
-export function sessionAccountId(principal: NonNullable<Context['principal']>): string {
+function sessionAccountId(principal: NonNullable<Context['principal']>): string {
   return principal.sub_account ?? principal.userId;
 }
 

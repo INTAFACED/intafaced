@@ -116,13 +116,13 @@ interface OneTimeRow {
   set_at: Date;
 }
 
-export async function latestModeRow(q: Queryable, userId: string): Promise<ModeRow | null> {
+async function latestModeRow(q: Queryable, userId: string): Promise<ModeRow | null> {
   const [row] = await q<ModeRow[]>`
     SELECT enabled, set_at FROM pay.allowlist_mode_events WHERE user_id = ${userId} ORDER BY seq DESC LIMIT 1`;
   return row ?? null;
 }
 
-export async function latestOneTimeRow(q: Sql, userId: string): Promise<OneTimeRow | null> {
+async function latestOneTimeRow(q: Sql, userId: string): Promise<OneTimeRow | null> {
   const [row] = await q<OneTimeRow[]>`
     SELECT enabled, asset_id, max_amount::text AS max_amount, set_at
       FROM pay.allowlist_onetime_policy_events WHERE user_id = ${userId} ORDER BY seq DESC LIMIT 1`;

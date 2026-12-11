@@ -31,7 +31,7 @@ import type { IfcFeeTerms } from './fee-schedule.js';
 import { TradeError, type OrderRecord } from './types.js';
 
 /** The ledger reason of a fee paid in the token. */
-export const IFC_FEE_REASON = 'trade.fill.fee_ifc';
+const IFC_FEE_REASON = 'trade.fill.fee_ifc';
 
 /** Why a leg that chose the token paid in the received asset. Shown on the fill, never an error. */
 export type IfcFeeFallback =
@@ -265,7 +265,7 @@ function fallbackFor(err: unknown): IfcFeeFallback | null {
 }
 
 /** `feeCharge` keys on `fee:trade:<chargeId>`: one token charge per fill leg, ever. */
-export function ifcChargeId(legId: string): string {
+function ifcChargeId(legId: string): string {
   return `ifc:${legId}`;
 }
 

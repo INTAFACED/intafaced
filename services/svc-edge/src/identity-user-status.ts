@@ -8,8 +8,6 @@ import { accountStateSchema } from '@intafaced/contracts/identity';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 import { assertUserNotFrozen, KeyUserStatusError, optionalUserStatus } from './api-key-user-status.js';
 
-export { KeyUserStatusError };
-
 export type IdentityAccountStatus = 'active' | 'frozen' | 'closed';
 
 /** Identity account body only. Never invent a status. */

@@ -27,7 +27,7 @@ import { railRecorder, type RailRecorder } from './test-rail-records.js';
 const PAY_TEST_RAIL_RECORDS_DIR_ENV = 'PAY_TEST_RAIL_RECORDS_DIR';
 
 /** The rail the chain is the outside side of. */
-export const RECORDED_CHAIN_RAIL = 'crypto-native';
+const RECORDED_CHAIN_RAIL = 'crypto-native';
 
 class RecordingChain implements CryptoChainPort {
   readonly posture: CryptoChainPort['posture'];

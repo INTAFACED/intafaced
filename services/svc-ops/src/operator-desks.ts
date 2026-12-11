@@ -29,7 +29,7 @@ export interface ApprovalConsumer {
   consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
 }
 
-export function configuredUrl(value: string | null | undefined): string | null {
+function configuredUrl(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
@@ -139,7 +139,7 @@ export function createOpsApprovalClient(
   });
 }
 
-export function unwiredApprovalConsumer(): ApprovalConsumer {
+function unwiredApprovalConsumer(): ApprovalConsumer {
   return {
     async consume() {
       throw new OpsError(OPS_APPROVAL_UNWIRED, 'IDENTITY_URL is unpublished; this door does not invent a second person');

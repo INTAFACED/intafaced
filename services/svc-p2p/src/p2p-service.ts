@@ -456,7 +456,7 @@ export type P2pErrorCode =
  * 0005 STEP 1 gives: accepting both cases of one UUID is how a case bypass
  * re-enters through the identifier instead of through the namespace.
  */
-export const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export const isNaturalPersonId = (id: string | null | undefined): boolean => typeof id === 'string' && NATURAL_PERSON_ID.test(id);
 
@@ -530,7 +530,7 @@ export function unknownTrade(tradeId: string): P2pError {
 }
 
 /** reviews.list page size. Blank / non-finite / <1 refuses. Never invent 50. */
-export function assertReviewListLimit(limit: number | undefined): number {
+function assertReviewListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new P2pError(resolveP2pCopy(P2P_COPY.reviewListLimitUnset), 'p2p.review_list_limit_unset');
   }
@@ -979,8 +979,8 @@ export interface EvidenceEntry {
 }
 
 /** Caps, enforced here AND by the column's CHECK constraints. */
-export const MAX_EVIDENCE_ENTRIES = 200;
-export const MAX_EVIDENCE_ITEM_BYTES = 8_192;
+const MAX_EVIDENCE_ENTRIES = 200;
+const MAX_EVIDENCE_ITEM_BYTES = 8_192;
 
 export interface OfferRecord {
   id: string;
@@ -1109,7 +1109,7 @@ export interface RemarkCaseSweepFailure {
 }
 
 /** P-trade-orders-15: an ad's own release window is at least this long, the published release clock's own floor. */
-export const RELEASE_WINDOW_MIN_SECONDS = 60;
+const RELEASE_WINDOW_MIN_SECONDS = 60;
 
 /** P-ads-merchant-22: how many follower notices a post hands over itself; the sweep takes any more. */
 const FOLLOWER_FAST_PATH = 100;

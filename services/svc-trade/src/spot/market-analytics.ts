@@ -16,10 +16,10 @@ import { badRequest, badSymbol } from '../ccxt-errors.js';
 import { publicRead } from '../route-inventory.js';
 import type { Market, PublicTapePrint } from './types.js';
 
-export const ANALYTICS_WINDOWS = { '5m': 5 * 60_000, '1h': 60 * 60_000, '24h': 24 * 60 * 60_000 } as const;
+const ANALYTICS_WINDOWS = { '5m': 5 * 60_000, '1h': 60 * 60_000, '24h': 24 * 60 * 60_000 } as const;
 export type AnalyticsWindow = keyof typeof ANALYTICS_WINDOWS;
-export const TRADE_ANALYTICS_WINDOW_UNSET = 'trade.analytics_window_unset';
-export const TRADE_ANALYTICS_WINDOW_INVALID = 'trade.analytics_window_invalid';
+const TRADE_ANALYTICS_WINDOW_UNSET = 'trade.analytics_window_unset';
+const TRADE_ANALYTICS_WINDOW_INVALID = 'trade.analytics_window_invalid';
 /** The most prints one analytics read takes from the tape. */
 export const ANALYTICS_MAX_PRINTS = 500; // the public tape's own published cap (PUBLIC_TAPE_LIMIT_MAX)
 

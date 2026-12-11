@@ -73,11 +73,6 @@ function millManualFill(body: OmsCareDoorBody): OmsManualFillResult {
   });
 }
 
-/** Pure door — dedicated discretion check. Never invents a desk limit. */
-export function handleOmsCareDiscretionDoor(body: OmsCareDoorBody) {
-  return refuseUnsetDiscretionCap(body.discretionCap);
-}
-
 /** Pure door — tests call this. Discretion refuse first, then mill hitch. A missing or unknown action refuses. Stores stay unwired. */
 export function handleOmsCareDoor(body: OmsCareDoorBody): OmsCareDoorResult {
   const cap = refuseUnsetDiscretionCap(body.discretionCap);

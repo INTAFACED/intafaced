@@ -136,7 +136,7 @@ function trustedUntil(policy: NewDevicePolicy, now: Date): Date | null {
 }
 
 /** The live trusted row this key names for the account, touched as seen now; null when there is none. */
-export async function liveDevice(sql: Sql, userId: string, key: string | null | undefined, now: Date): Promise<string | null> {
+async function liveDevice(sql: Sql, userId: string, key: string | null | undefined, now: Date): Promise<string | null> {
   if (!key) return null;
   const rows = await sql<Array<{ id: string }>>`
     UPDATE trusted_devices SET last_seen_at = ${now}

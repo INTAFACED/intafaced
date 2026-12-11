@@ -228,15 +228,15 @@ export class BuilderFeeReconError extends Error {
 const LEDGER_READS_AT_ONCE = 8;
 
 /** The longest period one read covers, so a read stays bounded. */
-export const BUILDER_FEE_RECON_MAX_DAYS = 31;
+const BUILDER_FEE_RECON_MAX_DAYS = 31;
 
 /** The fee the ledger records as earned in a `builderFeeEarn` transaction: its one debit, to house builder-fee revenue. */
-export function earnedAmount(tx: LedgerTx): Amount {
+function earnedAmount(tx: LedgerTx): Amount {
   return tx.entries.filter((e) => e.direction === 'debit').reduce((sum, e) => sum + e.amount, 0n);
 }
 
 /** The asset of a `builderFeeEarn` transaction: its debit's. */
-export function earnedAsset(tx: LedgerTx): string | null {
+function earnedAsset(tx: LedgerTx): string | null {
   return tx.entries.find((e) => e.direction === 'debit')?.assetId ?? null;
 }
 
@@ -260,7 +260,7 @@ export function expectedBuilderFee(fill: UserVenueFill, market: FeeMarket, feeBp
 
 const notional = (fill: UserVenueFill) => mul(fill.price, fill.amount, 'ceil');
 
-export function assertReconPeriod(from: Date, to: Date): void {
+function assertReconPeriod(from: Date, to: Date): void {
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
     throw new BuilderFeeReconError('The period must start before it ends', 'trade.builder_fee_recon_period_invalid');
   }

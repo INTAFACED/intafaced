@@ -25,9 +25,9 @@ import { REFERRAL_GRAPH_LOCK_CLASS, REFERRAL_GRAPH_LOCK_OBJ } from './referral-s
 import { ReferralError } from './referral-tree.js';
 
 /** Upper bound a published period may take (ten years). A larger value is a typo, not a setting. */
-export const LAPSE_PERIOD_MAX_SECONDS = 315_360_000;
+const LAPSE_PERIOD_MAX_SECONDS = 315_360_000;
 /** Upper bound for the sweep cadence (one day). */
-export const LAPSE_SWEEP_MAX_SECONDS = 86_400;
+const LAPSE_SWEEP_MAX_SECONDS = 86_400;
 
 function parseSeconds(name: string, raw: string | undefined, max: number): number | undefined {
   const value = raw?.trim();

@@ -23,12 +23,12 @@ export type MiningHealthHonesty = {
   readonly jobs: readonly string[];
 };
 
-export function ledgerHonesty(configured: boolean): MiningDepHonesty {
+function ledgerHonesty(configured: boolean): MiningDepHonesty {
   if (!configured) return { status: 'absent', code: MINING_LEDGER_UNAVAILABLE };
   return { status: 'configured', code: MINING_LEDGER_UNPROBED };
 }
 
-export function pgHonesty(configured: boolean): MiningDepHonesty {
+function pgHonesty(configured: boolean): MiningDepHonesty {
   if (!configured) return { status: 'absent', code: MINING_PG_UNAVAILABLE };
   return { status: 'configured', code: MINING_PG_UNPROBED };
 }

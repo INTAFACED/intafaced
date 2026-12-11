@@ -88,9 +88,8 @@ const LIVE: readonly SpotConditionalStatus[] = ['entry', 'placing', 'open', 'arm
 
 /** The label every order our engine holds carries, wherever it is shown. */
 export const SPOT_ENGINE_LABEL = 'Run by INTAFACED on our engine under your agent permission';
-export const SPOT_VENUE_LABEL = 'Rests on the venue as its trigger order';
 /** The agent name the person's wallet sees when it approves the spot-order key on the venue. */
-export const SPOT_AGENT_NAME = 'spot-orders';
+const SPOT_AGENT_NAME = 'spot-orders';
 
 const KINDS: readonly SpotConditionalKind[] = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'gtd'];
 /** The kinds whose first order is the person's own limit on the venue, signed in their wallet, that our engine watches. */

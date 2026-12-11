@@ -10,8 +10,3 @@ export function logCopyResidual(code: string, residual: string): void {
   logged.add(code);
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.copy.residual', code, residual })}\n`);
 }
-
-/** Tests only. Production keeps the once-per-process guard. */
-export function resetCopyResidualLogForTests(): void {
-  logged.clear();
-}

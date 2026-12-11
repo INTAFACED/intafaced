@@ -57,7 +57,7 @@ interface RouterLike {
  * AHEAD of every input parser. Order matters: `.input(x).concat(founderProcedure(a))`
  * would contain the guard yet parse (and answer on) the input before it.
  */
-export function isFounderGuarded(procedure: unknown): boolean {
+function isFounderGuarded(procedure: unknown): boolean {
   const mws = (procedure as ProcedureLike)._def?.middlewares;
   if (!Array.isArray(mws)) return false;
   const guardAt = mws.findIndex((m) => typeof m === 'function' && FOUNDER_MIDDLEWARES.has(m));

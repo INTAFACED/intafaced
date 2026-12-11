@@ -16,7 +16,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * unit) leaves the pool usable; a shortfall of any size is stale, since the pool cannot pay out what it prices from.
  * This is how the reading is judged, not a market magnitude: no price, fee or limit comes from it.
  */
-export const STALE_SURPLUS_BPS = 100n;
+const STALE_SURPLUS_BPS = 100n;
 
 /** Whether `held` no longer matches `reserve` closely enough to price from the reserve. */
 function isStale(held: bigint, reserve: bigint): boolean {

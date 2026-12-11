@@ -160,7 +160,7 @@ function submitErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function executionRequestFingerprint(input: OmsExecuteInput): string {
+function executionRequestFingerprint(input: OmsExecuteInput): string {
   const stable = {
     symbol: input.symbol,
     side: input.side,

@@ -23,7 +23,7 @@ import type { AgentKeyCallReader, AgentKeyReader } from './agent-key-read-client
  */
 
 /** How many connections and audit rows one read shows; more is said, never cut silently. */
-export const AGENT_DESK_READ_LIMIT = 200;
+const AGENT_DESK_READ_LIMIT = 200;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REQUEST_ID_RE = /^[A-Za-z0-9:_-]{8,200}$/;

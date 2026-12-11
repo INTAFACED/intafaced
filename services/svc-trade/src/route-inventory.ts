@@ -42,7 +42,7 @@ export const TRADE_ROUTE_SCOPE_MISMATCH = 'trade.route_scope_mismatch';
 const isApiV1 = (url: string) => url === '/api/v1' || url.startsWith('/api/v1/');
 
 /** The scope the edge asks an API key for on `/api/v1` (`requiredScopeFor` in svc-edge): read on GET, write otherwise. */
-export const methodScope = (method: string): Scope => (method === 'GET' ? 'trade:read' : 'trade:write');
+const methodScope = (method: string): Scope => (method === 'GET' ? 'trade:read' : 'trade:write');
 
 export interface RouteInventoryDeps {
   edgeSecret: string;

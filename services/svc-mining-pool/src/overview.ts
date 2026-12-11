@@ -2,7 +2,7 @@ import { MiningError } from './errors.js';
 import { OVERVIEW_TEXT_MAX, OVERVIEW_VERSION_MAX, publishedText, type Published } from './env.js';
 
 /** Wholly unpublished overview. A single blank section is null, not this code. */
-export const OVERVIEW_UNSET = 'mining.overview_unset';
+const OVERVIEW_UNSET = 'mining.overview_unset';
 
 export type PoolOverview = {
   readonly version: string;

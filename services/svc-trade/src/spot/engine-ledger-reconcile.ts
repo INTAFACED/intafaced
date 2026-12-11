@@ -84,7 +84,7 @@ export function toCounterpartOrder(claim: TradeOrderClaim): CounterpartOrder {
 }
 
 /** Cap matches matching's body max (10k). Page later if needed. */
-export const RECONCILE_ORDER_PAGE_LIMIT = 10_000;
+const RECONCILE_ORDER_PAGE_LIMIT = 10_000;
 
 export interface LocalReconcilePlan {
   /**
@@ -214,7 +214,7 @@ type OpenPendingRow = {
 /**
  * Load open/pending orders and stamp each with its live hold balance.
  */
-export async function loadTradeOrderClaims(
+async function loadTradeOrderClaims(
   sql: Sql,
   ledger: Pick<LedgerClient, 'balance'>,
   limit = RECONCILE_ORDER_PAGE_LIMIT,
@@ -254,7 +254,7 @@ export async function loadTradeOrderClaims(
  * Load every listed trade market id for the drift compare.
  * No join to orders — an empty trade book can still diverge from the engine.
  */
-export async function loadTradeMarketIds(sql: Sql): Promise<string[]> {
+async function loadTradeMarketIds(sql: Sql): Promise<string[]> {
   const rows = await sql<{ id: string }[]>`
     SELECT id FROM trade.markets ORDER BY id ASC
   `;

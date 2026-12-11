@@ -9,10 +9,7 @@ import type { AuthService } from './auth-service.js';
 
 const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
 export const ATTRIBUTION_MISSING = 'attribution_missing' as const;
-
-export const DUAL_CONTROL_MISSING_MESSAGE =
-  'policy change, key change, and high-risk transfer require dual-control; identity does not invent a second approver';
-export const ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; identity does not invent attribution';
+const ATTRIBUTION_MISSING_MESSAGE = 'session or API-key id is required on order/fill/ledger; identity does not invent attribution';
 
 const ATTR_FLAG = Symbol.for('intafaced.identity.api-key-attribution');
 
@@ -56,24 +53,6 @@ function readRequired(raw: string | null | undefined): string | null {
   if (raw === undefined || raw === null) return null;
   const trimmed = raw.trim();
   return trimmed.length === 0 ? null : trimmed;
-}
-
-export function dualControlRefuse(cmd: DualControlCmd): {
-  readonly code: typeof DUAL_CONTROL_MISSING;
-  readonly message: string;
-} | null {
-  const actorId = readRequired(cmd.actorId ?? null);
-  const confirmActorId = readRequired(cmd.confirmActorId ?? null);
-  if (actorId === null) {
-    return { code: DUAL_CONTROL_MISSING, message: DUAL_CONTROL_MISSING_MESSAGE };
-  }
-  if (confirmActorId === null) {
-    return { code: DUAL_CONTROL_MISSING, message: DUAL_CONTROL_MISSING_MESSAGE };
-  }
-  if (confirmActorId === actorId) {
-    return { code: DUAL_CONTROL_MISSING, message: DUAL_CONTROL_MISSING_MESSAGE };
-  }
-  return null;
 }
 
 function stampAttribution(input: {
