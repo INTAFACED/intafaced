@@ -19,10 +19,10 @@ const ok = (data: unknown) => new Response(JSON.stringify({ result: { data } }),
 
 function build(lifetimeMs: number, firstAnswer: Promise<void>) {
   let refreshes = 0;
-  const fetcher = (async () => {
+  const fetcher: typeof fetch = async () => {
     refreshes += 1;
     return ok(session(`main${refreshes}`, lifetimeMs));
-  }) as unknown as typeof fetch;
+  };
   const tab: { value: { userId: string; subAccountId: string } | null } = { value: null };
   const ask = vi.fn(async (main: { accessToken: string }) => {
     if (main.accessToken === 'main1') await firstAnswer;
