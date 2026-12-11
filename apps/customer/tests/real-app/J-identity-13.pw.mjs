@@ -118,7 +118,8 @@ test(`${J} #1 the official channels page says whether a domain is on the publish
   await page.getByTestId('security__checklist').getByRole('link', { name: 'Official channels and scam guides' }).click();
   await expect(page).toHaveURL(/\/help\/official-channels$/);
   const room = page.getByTestId('official-channels');
-  await expect(room.getByRole('heading', { level: 1 })).toHaveText('Official channels');
+  await expect(page.getByRole('heading', { level: 1, name: 'Help centre', exact: true })).toBeVisible();
+  await expect(room.getByRole('heading', { level: 2, name: 'Official channels', exact: true })).toBeFocused();
   // The list is the owner's (on this stack a TEST list, labelled so).
   await expect(room.getByTestId('official-channels__list')).toContainText(domain);
   await expect(room.getByTestId('official-channels__list')).toContainText(sender);
