@@ -162,56 +162,6 @@ export class VenueLatencyGrader {
   }
 }
 
-/**
- * Turn a grade into the `VenueHealth` the router already consumes.
- *
- * This is the entire "feeding routing weights live" wiring, and it is one
- * function on purpose. An `F` becomes `healthy: false`, which the router turns
- * into a `RejectedVenue` with a reason — §27's "excluded and reported", using
- * machinery that already exists rather than a parallel path that could disagree
- * with it.
- *
- * `latencyMs` carries p95, not p50 or the mean. The router uses it to break ties
- * at equal price, and the venue you want at equal price is the one whose SLOW
- * requests are least slow.
- *
- * A `provisional` grade is never allowed to mark a venue unhealthy on its own:
- * excluding a venue on two samples would take real liquidity off the router for
- * no evidence. It can still be F for staleness, which needs no sample count.
- *
- * ── UNGRADED IS NOT PERMISSION TO ROUTE
- *
- * The asymmetry in `venue-contracts/latency.ts` is enforced here. An ungraded
- * venue is not given a bad grade, but it is NOT routable either — D-S-18's
- * second clause is "an unscored adapter must not receive routing weight". So
- * `grade: null` produces `healthy: false`, and the two statements coexist
- * without contradiction: we do not claim the venue is slow, we decline to route
- * to a venue we have not measured.
- *
- * ── `UNMEASURED_LATENCY_MS` IS A SENTINEL, AND IT ONLY SORTS ONE WAY
- *
- * `VenueHealth.latencyMs` is a required `number` (`source.ts`), shared with
- * every other rail in the repo, so "no measurement" has no `null` to use here
- * and something must be written. That is the one place this file cannot follow
- * the refuse-rather-than-fabricate rule to the letter, so the mitigation is
- * directional rather than representational:
- *
- * The sentinel is the MAXIMUM safe integer, and `router.ts` sorts `latencyMs`
- * ASCENDING at its tie-break. An unmeasured venue therefore always loses a tie
- * it participates in — it can never be preferred on a latency it does not have.
- * Being wrong in the conservative direction is the whole of the guarantee.
- *
- * It is emitted in two cases, and only one of them is also `healthy: false`:
- *
- *   · ungraded — no observations at all. Excluded, so it never reaches ranking.
- *   · graded, but with no SUCCESSFUL observation (every call errored). If that
- *     grade is `provisional`, the venue stays healthy on too-few-samples and
- *     does carry the sentinel into ranking — where, per the above, it loses.
- *
- * Both are pinned by tests. If a future change ever flips that sort to
- * descending, or gives the sentinel a small value, an unmeasured venue starts
- * winning tie-breaks on money — so those pins are load-bearing, not decorative.
- */
 export const UNMEASURED_LATENCY_MS = Number.MAX_SAFE_INTEGER;
 
 export function routingWeightFromGrade(grade: VenueLatencyGrade): 0 | 1 {

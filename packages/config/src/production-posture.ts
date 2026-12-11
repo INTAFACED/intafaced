@@ -1,46 +1,5 @@
 import { isExplicitDevOrTest } from './app-env.js';
 
-/**
- * PRODUCTION POSTURE — a real server refuses to start on development material.
- *
- * The repo ships dev keys on purpose (`.env.example`, compose defaults, the
- * Anvil test chain). Each is harmless on a laptop and a total loss on a server
- * real users can reach: anyone can read the Anvil keys on GitHub, and a
- * `dev-only-` signing secret is a published password. Nothing stopped a server
- * from booting on them, so this check does.
- *
- * It runs inside `loadEnv`, so every service that loads its environment gets it
- * with no per-service wiring to forget. It is automation, not an approval step:
- * there is no flag that turns it off, because a flag nobody sets is the failure
- * it exists to prevent.
- *
- * POSTURE. A process is in production posture when its raw `APP_ENV` is anything
- * other than exactly `dev` or `test`, with one exception: an UNSET `APP_ENV` on a
- * laptop or in a unit test (no `NODE_ENV=production`) is not production. The
- * Dockerfile sets `NODE_ENV=production`, so a container whose operator forgot
- * `APP_ENV` is still caught. Compose defaults `APP_ENV` to `dev` (`${APP_ENV:-dev}`) for local runs, so a host that forgets it
- * is unguarded; the staging file should require it (`${APP_ENV:?}`).
- *
- * Messages name the variable, never its value: a refusal must not leak the secret
- * it is refusing.
- *
- * TWO KINDS OF REFUSAL, one guard. Development material (above) and one setting: S2S body binding. In production
- * posture a process that holds `INTERNAL_SERVICE_SECRET` must also say `INTERNAL_SERVICE_BODY_BIND=require`, or it
- * refuses to start with its own code (`config.s2s_body_bind_not_required`). It used to be a boot warning. It is a refusal
- * now because the setting that was safe to leave soft has stopped being soft:
- *   - the tRPC door is already `require` in code (#4667) and ignores this variable, so the only thing the variable still
- *     decides is the raw `/internal` REST routes, where the migration default `accept-both` leaves a captured service
- *     signature replayable against any body for 300 seconds;
- *   - no in-repo caller signs v1 any more (every outbound client uses `serviceAuthHeadersForBody`), so `require` refuses
- *     no honest caller; every service that verifies on raw routes installs `retainRawBody` first, so it does not 401 them
- *     as `body-unavailable` either;
- *   - the launch services' own suites (svc-ledger, -identity, -ops, -notify, -trade, -edge) pass with `require` exported, and each
- *     raw route module answers an honest v2 call under it (survey and run in `docs/decisions/s2s-body-bind.md`).
- * A warning nobody reads leaves the hole open on the one host where it matters. There is no flag that turns this off,
- * for the same reason as the rest of the guard. `accept-both` stays the default for local runs and tests (APP_ENV dev/test
- * is not production posture), so nothing on a laptop changes.
- */
-
 type Env = Record<string, unknown>;
 
 export const PRODUCTION_POSTURE_REFUSE_CODE = 'config.dev_material_in_production_posture' as const;

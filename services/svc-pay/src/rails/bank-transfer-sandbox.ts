@@ -21,29 +21,9 @@ import {
 import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 import { PAYER_NAME_MAX } from '../payer-name/match.js';
 
-/**
- * bank-transfer-sandbox: a TEST bank that takes pushed bank transfers for the hosted checkout (J-merchant-04 step 6).
- *
- * The payer sends a transfer from their own bank quoting the payment's reference; the bank tells us, by a signed webhook,
- * what arrived and the name on the account it came from. Everything on this side of the interface is real (the
- * reference, the amounts, the signed deliveries, the core's name check before capture). Only the bank is simulated: its
- * books are the `accounts` map below, and an inbound transfer reaches them through `receive`, which the service calls
- * with a delivery `verifyWebhook` accepted, before the core applies it (as the in-memory chain is fed in
- * `sandbox-chain-feed.ts`). So a payment can be completed on a dev or test stack, and nowhere else.
- *
- * SANDBOX, permanently, and not configurable: a live bank rail is a different adapter that passes the same kit. It is
- * registered only where `shouldRegisterBankTransferSandbox` says so, and a public checkout takes it only where the
- * posture lets sandbox rails take strangers' money (dev and test).
- *
- * It declares no `refund` and no `payout`: sending money back to a payer's bank is not simulated, so the core refuses
- * both by name rather than reporting a return that never happened.
- */
-
 export interface BankTransferSandboxOptions {
-  /** Webhook signing secret. In dev this is config; in prod this adapter does not exist. */
   readonly secret: string;
   readonly now?: () => Date;
-  /** Deliveries older than this are treated as replays. Owner-published, never invented. */
   readonly toleranceSeconds: number;
 }
 
@@ -58,7 +38,6 @@ interface BankAccount {
   readonly ref: string;
   readonly paymentId: string;
   readonly assetId: string;
-  /** What `authorize` took: the whole of what had arrived once it covered the payment, and whose accounts it came from. */
   authorized: Amount | null;
   payerNames: readonly (string | null)[];
   captured: boolean;
@@ -67,10 +46,6 @@ interface BankAccount {
 
 const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
 
-/**
- * The TEST bank, when this deployment has one: only with its webhook secret set, and only under an explicit APP_ENV of
- * dev or test. Its secret set anywhere else refuses boot, so a TEST bank can never take a stranger's payment.
- */
 export function bankTransferSandboxFromEnv(
   env: Record<string, string | undefined>,
   toleranceSeconds: number,
@@ -84,7 +59,6 @@ export function bankTransferSandboxFromEnv(
   return new BankTransferSandboxAdapter({ secret, toleranceSeconds });
 }
 
-/** The reference a payer quotes: `BT` and 12 characters derived from our payment id, so re-asking gives the same one. */
 export function bankTransferReference(paymentId: string): string {
   const digest = createHash('sha256').update(`bank-transfer:${paymentId}`).digest('hex').slice(0, 12).toUpperCase();
   return `BT${digest}`;
@@ -96,7 +70,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
   readonly mode = 'sandbox' as const;
   readonly checksPayerName = true;
 
-  /** The TEST bank's books: one account per reference, and the transfers it received for each. */
   private readonly accounts = new Map<string, BankAccount>();
   private readonly transfers = new Map<string, InboundTransfer[]>();
   private readonly now: () => Date;
@@ -125,7 +98,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     return { ok: true };
   }
 
-  /** The next rail call fails, once. */
   failNext(code = 'bank.unavailable', reason = 'Simulated bank failure'): void {
     this.forcedFailure = { code, reason };
   }
@@ -142,10 +114,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     this.lastContact = this.now();
   }
 
-  /**
-   * The TEST bank books a transfer it reported. Only ever called with a delivery `verifyWebhook` accepted. The same
-   * transfer id twice is one transfer. Returns whether it was new.
-   */
   receive(event: RailEvent | null): boolean {
     if (!event || event.railId !== this.id || event.type !== 'captured') return false;
     if (event.amount === undefined || event.amount <= 0n || !event.assetId) return false;
@@ -156,11 +124,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     return true;
   }
 
-  /**
-   * Before anything has arrived: `pending`, with the reference the payer quotes. Once the transfers to that reference
-   * in the payment's currency cover it: `authorized` for all of what arrived (a payer who sent more has still sent it).
-   * Both name the sending account of every transfer counted, so the core checks the names of exactly that money.
-   */
   async authorize(p: PaymentIntent): Promise<RailResult> {
     const ref = bankTransferReference(p.paymentId);
     const blocked = railRefusalIfBlocking(this, { amount: p.amount, assetId: p.assetId, railRef: ref, at: this.now() });
@@ -232,7 +195,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     }
     const forced = this.takeForcedFailure(ref, account.authorized, account.assetId);
     if (forced) return forced;
-    // Idempotent: the transfer was taken once, and asking again answers the same.
     if (!account.captured) account.capturedAt = this.now();
     account.captured = true;
     return this.result(account, 'captured', account.authorized);
@@ -282,7 +244,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
       now: this.now(),
     });
     if (!ok) return null;
-    // Parsed only after the signature verifies.
     let body: unknown;
     try {
       body = JSON.parse(req.body);
@@ -292,7 +253,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     return toRailEvent(this.id, body);
   }
 
-  /** Sign a delivery the way the TEST bank does: tests and the local stack's `bank-transfer` command. */
   signWebhook(payload: Record<string, unknown>, at: Date = this.now()): RailWebhookRequest {
     const body = JSON.stringify(payload);
     const timestamp = Math.floor(at.getTime() / 1000).toString();
@@ -324,17 +284,11 @@ export class BankTransferSandboxAdapter implements RailAdapter {
   }
 }
 
-/**
- * Shape-check a verified body. Only `captured` (money arrived) and `failed` are delivered by this bank. A `captured`
- * one names the amount as a decimal string, its currency and, when the bank has it, the payer's name; one missing its
- * amount or currency is booked by nobody (`receive` skips it and the rail still answers pending).
- */
 function toRailEvent(railId: string, body: unknown): RailEvent | null {
   if (typeof body !== 'object' || body === null) return null;
   const b = body as Record<string, unknown>;
   const eventId = typeof b.id === 'string' && b.id.trim() ? b.id.trim() : null;
   const type = b.type === 'captured' || b.type === 'failed' ? b.type : null;
-  // Matched to a payment by the core; one that matches none is refused there by name.
   const railRef = typeof b.ref === 'string' && /^[\x21-\x7e]{1,200}$/.test(b.ref) ? b.ref : null;
   if (!eventId || !type || !railRef) return null;
 
@@ -346,7 +300,6 @@ function toRailEvent(railId: string, body: unknown): RailEvent | null {
       return null;
     }
   } else if (b.amount !== undefined) {
-    // Money never arrives as a JSON number.
     return null;
   }
   if (b.assetId !== undefined && (typeof b.assetId !== 'string' || !/^[A-Z0-9]{2,12}$/.test(b.assetId))) return null;
@@ -355,7 +308,7 @@ function toRailEvent(railId: string, body: unknown): RailEvent | null {
   let payerName: string | undefined;
   if (b.payerName !== undefined && b.payerName !== null) {
     if (typeof b.payerName !== 'string') return null;
-    // A control character is never part of a name, and Postgres text cannot hold NUL: read it as a space.
+    // External: A control character is never part of a name, and Postgres text cannot hold NUL: read it as a space.
     const name = b.payerName.replace(/\p{Cc}+/gu, ' ').trim();
     if (name.length > PAYER_NAME_MAX) return null;
     if (name) payerName = name;

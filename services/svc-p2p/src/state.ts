@@ -18,14 +18,6 @@ export function holdsEscrow(status: TradeStatus): boolean {
 
 const EDGES: Readonly<Record<TradeStatus, readonly TradeStatus[]>> = {
   created: ['escrowed', 'cancelled'],
-  // Buyer marks paid, either party walks away, or someone escalates.
-  //
-  // `escrowed → released` is included on purpose: a seller who watches the fiat
-  // land before the buyer remembers to press "I've paid" is entitled to release.
-  // It only ever gives away the actor's own escrowed asset, so there is no
-  // counterparty to protect from it — and forcing the seller to wait for a
-  // button the buyer may never press is how a trade ends up in the timeout path
-  // it did not need.
   escrowed: ['fiat_sent', 'released', 'cancelled', 'disputed'],
   fiat_sent: ['released', 'cancelled', 'disputed'],
   disputed: ['released', 'cancelled'],
@@ -53,9 +45,6 @@ export function assertTransition(from: TradeStatus, to: TradeStatus): void {
   if (canTransition(from, to)) return;
 
   if (isTerminal(from)) {
-    // The message names the terminal state on purpose: "already released" and
-    // "already refunded" are different incidents, and a caller retrying a
-    // release needs to know which one it hit.
     throw new TradeStateError(
       `Trade is already ${from} — its escrow reached a terminal state and cannot move again`,
       'p2p.trade_terminal',
@@ -106,15 +95,6 @@ export function deadlineFor(status: TradeStatus, from: Date, policy: DeadlinePol
   }
 }
 
-/**
- * The next time an escalated dispute is raised again.
- *
- * Separate from `deadlineFor` because it is not the SLA: the SLA was breached
- * once and stays breached (the dispute row's `deadline_at` is left in the past
- * on purpose, so the queue's "most overdue first" ordering keeps telling the
- * truth). This is only the trade's re-arm, which exists to satisfy
- * `p2p_trades_live_has_deadline_ck` without disposing of anything.
- */
 export function escalationDeadline(from: Date, policy: DeadlinePolicy): Date {
   return new Date(from.getTime() + policy.escalationRecheckSeconds * 1000);
 }

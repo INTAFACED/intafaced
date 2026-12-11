@@ -119,11 +119,6 @@ export const NOTIFY_TARGETS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/**
- * Registers an address and sends it a confirmation code. The outcome is reported as it is: `refused` with
- * `channel.not_configured` means the owner has no credentials for the channel and the address stays unconfirmed.
- * The address checks are shallow on purpose: the confirmation code proves the address, the schema stops nonsense.
- */
 export const NOTIFY_REGISTER_TARGET = defineProcedure({
   ...base,
   name: 'notify.registerTarget',

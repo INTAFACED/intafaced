@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue account's mode (J-derivatives-29). English source; curly apostrophes on purpose. The venue is named only as
 export const accountModeCopy = defineCopy('trade.account-mode', {
   title: 'Account mode',
   modeLine: 'Account mode: {mode}',

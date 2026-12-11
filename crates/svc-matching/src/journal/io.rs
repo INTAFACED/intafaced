@@ -171,9 +171,6 @@ impl EngineJournal for FileJournal {
         read_snapshot(&self.snapshot_path)
     }
 
-    /// The snapshot is published first (a temporary file fsynced, renamed over the last one, the directory fsynced),
-    /// then the journal is cut to nothing in place. A crash between the two leaves records the new snapshot covers;
-    /// the next open drops them. A cut that fails leaves its outcome unknown, and nothing more is admitted.
     fn compact(&mut self, snapshot: &Json, through: usize) -> Result<bool, JournalError> {
         if self.closed {
             return Err(JournalError::Closed);
@@ -260,9 +257,6 @@ fn clean_len(path: &Path, base: usize) -> Result<Option<usize>, JournalError> {
     }
 }
 
-/// Publish exactly the durable records: write the new body to a temporary file in the same directory, fsync it, rename
-/// it over the journal and fsync the directory. A crash before the rename leaves the old bytes; truncating the live
-/// file first would destroy an fsynced prefix if the process died before the replacement was durable.
 fn rewrite_clean(path: &Path, records: &[JournalRecord]) -> Result<(), JournalError> {
     let mut body = String::new();
     for record in records {
@@ -272,8 +266,6 @@ fn rewrite_clean(path: &Path, records: &[JournalRecord]) -> Result<(), JournalEr
     publish(path, &body)
 }
 
-/// Replace `path` with `body` atomically: a temporary file in the same directory, fsynced, renamed over it, and the
-/// directory fsynced.
 fn publish(path: &Path, body: &str) -> Result<(), JournalError> {
     let dir = parent_dir(path);
     let tmp = dir.join(format!(".{}.journal-rewrite", lock::random_hex()?));

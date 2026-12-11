@@ -21,10 +21,6 @@ import {
 } from './mandate-product.js';
 import { assertMandateTermsUnchanged } from './subscription-service.js';
 
-/**
- * D26-P1-P6 — mandate product paths + notify honesty (no invent).
- * Lifecycle pins that must stay true for the Done bar.
- */
 describe('mandate product paths (card + crypto honest)', () => {
   it('matrix names both paths and only crypto opens money', () => {
     expect(MANDATE_PATH_MATRIX.map((r) => r.path)).toEqual(['crypto_invoice', 'card']);

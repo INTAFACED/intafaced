@@ -167,7 +167,7 @@ interface ExactRender {
 }
 
 /**
- * Render a decimal string exactly: the integer part goes through `Intl` as a
+ * External: Render a decimal string exactly: the integer part goes through `Intl` as a
  * BigInt (the locale's grouping, sign and currency placement, none of it
  * invented here), and our own fraction digits are spliced in after the last
  * integer part.

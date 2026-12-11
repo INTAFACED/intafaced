@@ -6,7 +6,6 @@ export interface AlgoJobsConfig {
 }
 
 export interface AlgoJobsDeps {
-  /** Usually the TradeService. Narrow on purpose — this job drives, it does not decide. */
   trade: { tickAllAlgos(): Promise<unknown> };
   config: AlgoJobsConfig;
   recordHeartbeat?: () => Promise<void>;

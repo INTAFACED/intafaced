@@ -32,28 +32,6 @@ export function p2pLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'g
   };
 }
 
-/**
- * Budgets for svc-ledger calls.
- *
- * `postRecipe` of `escrowLock` runs while a p2p transaction is open (`ensureEscrowed`: the trade row is locked FOR UPDATE and
- * Postgres sees the connection as idle-in-transaction while p2p waits on HTTP; this service's own pool sets no idle
- * bound, so the 60s `createDb` default in packages/db is the budget to stay under). The release and refund posts in
- * `settle`, and the reads (`escrowIntegrity`), run outside a transaction.
- *
- *   - post: 15s per attempt and NO retry. This is not the svc-pay budget on purpose. p2p counts every remote
- *     invocation: `claimEscrowLockAttempt` commits an intent row BEFORE each dispatch, and a definitive funds refusal only
- *     voids a trade when that was the first and only attempt (a timed-out earlier attempt may still post). A retry inside
- *     the client would be a second invocation the service never claimed, so a timed-out first attempt that later lands
- *     could be followed by a retry's funds refusal and the trade voided with its escrow locked. The sweep re-drives with
- *     a claim instead, which is the existing retry.
- *   - the read (`balance`): 3s per attempt, 1 retry, 5s for the whole call. A read is
- *     idempotent, so it may retry.
- *
- * Worst case for the lock transaction: 15s for the post, plus, only when the ledger refused for funds, one identity
- * `balance` read of at most 5s = 20s. Under the 60s bound with 40s left for SQL.
- *
- * `options.timeoutMs` replaces the per-attempt budget of both clients (a read stays capped by its 5s deadline).
- */
 const POST_TIMEOUT_MS = 15_000;
 
 const REBUILT_FROM_WIRE: Readonly<Record<string, true>> = { 'ledger.insufficient_funds': true };

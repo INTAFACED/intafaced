@@ -7,8 +7,6 @@ import { createRelayShutdown } from './shutdown.js';
 
 let sql: ReturnType<typeof postgres> | undefined;
 let app: ReturnType<typeof buildMailboxRelay> | undefined;
-// This entrypoint skips loadEnv, so it asks the production-posture question itself. The message names
-// variables, never values, so it is safe to print (the catch below hides everything else on purpose).
 try {
   assertProductionPosture(process.env);
 } catch (error) {

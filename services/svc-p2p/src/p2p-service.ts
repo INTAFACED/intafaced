@@ -359,26 +359,6 @@ export type P2pErrorCode =
   | 'p2p.explanation_required'
   | 'p2p.review_list_limit_unset';
 
-/**
- * A lowercase canonical UUID — the natural-person identifier space, and the ONE
- * kind of principal that may rule on a dispute.
- *
- * The same rule as `p2p.is_natural_person_id` in
- * `drizzle/0003_p2p_dispute_ruling_invariant.sql`, and it lives in both places
- * on purpose: this one gives a caller a sentence they can act on, and the SQL
- * one is what makes it true against a migration, a psql session, or a writer
- * that never came through this service. Same arrangement as
- * `assertOwnerIdentifierSpace` and svc-ledger's §4.2 CHECK, which is where this
- * identifier space is defined.
- *
- * An ALLOWLIST, replacing a `LIKE 'system:%'` denylist that `System:p2p-backstop`
- * walked straight through — along with `automation:p2p` and `p2p-backstop`. A
- * denylist has to name every way a machine might describe itself and is wrong
- * as soon as someone invents another; the set of ways a PERSON is named here is
- * closed and has one member. Lowercase specifically, for the reason svc-ledger
- * 0005 STEP 1 gives: accepting both cases of one UUID is how a case bypass
- * re-enters through the identifier instead of through the namespace.
- */
 const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export const isNaturalPersonId = (id: string | null | undefined): boolean => typeof id === 'string' && NATURAL_PERSON_ID.test(id);
@@ -612,15 +592,6 @@ export function assertReleasePostable(amount: Amount, feeBps: number): void {
   }
 }
 
-/**
- * The half of `InstrumentService` this file is allowed to know about.
- *
- * Narrow on purpose. svc-p2p's escrow paths need exactly one thing from payment
- * instruments — "freeze the seller's destination onto this trade, or refuse the
- * take" — and nothing here should be able to reach a disclosure path by
- * accident. The reveal rules live in `instrument-service.ts`, behind an
- * interface this file cannot call.
- */
 export interface TradeInstrumentAttacher {
   duringTake<T>(run: (sink: DenialSink) => Promise<T>): Promise<T>;
 
@@ -4313,13 +4284,6 @@ export class P2pService {
     return { disputes, nextCursor };
   }
 
-  /**
-   * One dispute, served to a moderator and stamped like the queue is.
-   *
-   * Separate from `getDispute` on purpose: a party reading their own dispute is
-   * not evidence that moderation is reachable, and counting it as such would
-   * make the one honest signal in this file dishonest.
-   */
   async getDisputeAsModerator(tradeId: string, moderatorId: string): Promise<DisputeRecord> {
     void moderatorId;
     const rows = DisputeRow.array().parse(

@@ -1,19 +1,3 @@
-/**
- * The staff directory (OPS-admin-access-03, J-ops-console-09 #2).
- *
- * A founder invites one named person by email and name. The invite is a privileged staff change
- * (`identity.staff.invite`, a governed type): one founder asks, a different person in the policy's audience approves the
- * exact invite, and identity spends that approval once in the same transaction that writes the invite. While the type's
- * policy row is unset the propose, the approve and this apply all refuse `action_approval.policy_unset`.
- *
- * The invited person gets a one-time link by mail. Opening it they set their own password: that makes their identity
- * account with the invited email (already confirmed, since the token reached that mailbox), spends the token, and turns
- * the staff record active, all in one transaction. Only the token's SHA-256 is stored. The invite's life is an owner
- * value (`IDENTITY_STAFF_INVITE_TTL_SECONDS`); while blank, inviting refuses `identity.staff_invite_ttl_unset`.
- *
- * An email that already has an identity account is refused `auth.email_taken` for now: binding an existing account to
- * a staff record is a later change. Nothing here is money.
- */
 import type { Queryable } from '@intafaced/db';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';

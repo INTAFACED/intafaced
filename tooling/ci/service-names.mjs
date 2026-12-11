@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * SERVICE NAMES. Every `svc-*` named in code is a service that exists.
- *
- *   node tooling/ci/service-names.mjs   (from the repo root) list each gone name and where it is; exit 1 when there is one
- *
- * CI's check is service-names.test.mjs, which tooling-tests runs on every pull request.
- *
- * A name exists when it is a folder in `services/` or `crates/`, or the service a module in the module registry
- * (`packages/config/src/modules.ts`) is declared to have. A registered service with no folder yet (svc-chain, say)
- * stays a name on purpose: custody-scan reads the registry and arms itself on that folder the day it lands. A name
- * may carry a suffix after an existing one (`svc-pay-test-secret-…`, `svc-ledger-migrate`, `svc-ops-intake`): that
- * is a thing of that service. A one-letter name (`svc-x`) is a placeholder in an example, and `svc-unknown` is the caller
- * a check plants because it is no service.
- *
- * It reads tracked files outside tests, fixtures, recorded replies, docs and generated history: those record what
- * was, or plant a name on purpose. Names of 11 removed or never-built services stood in 95 files when it was written,
- * `svc-fix` in 24 though its folder left in #13694 (#14332).
- */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,10 +8,6 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const NAME = /(?<![A-Za-z0-9_])svc-[a-z0-9]+(?:-[a-z0-9]+)*/g;
 
-/**
- * Tracked paths this check does not read, each with why. A test, fixture or recorded reply plants a name on purpose
- * (a placeholder service, a gone service a check must refuse); docs and generated history record what was.
- */
 export const OUTSIDE = [
   [/(^|\/)(tests?|__tests__|fixtures?|e2e)\//, 'a test or its fixtures'],
   [/\.(test|spec|render\.test|pw|e2e)\.[cm]?[jt]sx?$/, 'a test'],

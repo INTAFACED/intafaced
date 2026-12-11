@@ -1,15 +1,3 @@
-/**
- * User-visible copy for svc-edge public / proxy refuse paths.
- *
- * Every string a client reads from a refuse on the public door or proxy goes
- * through @intafaced/i18n. Mode is prod on purpose: a missing key must not throw
- * on a live geo-block or origin refuse, and must not invent English — tUnsafe
- * renders the dotted key name, which is greppable and not blank.
- *
- * Catalog keys that already exist on tip are aliased from edge error codes.
- * Codes with no catalog row stay the code itself until a catalog PR adds copy.
- * Operator / admin diagnostic sentences stay on structured fields and ops doors.
- */
 import { createTranslator } from '@intafaced/i18n';
 
 const translator = createTranslator('en', undefined, { mode: 'prod', onMissing: () => undefined });
@@ -46,8 +34,6 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'edge.limits_unset': 'error.generic',
   'edge.cost_unset': 'error.generic',
   'edge.api_key_bearer_required': 'error.forbidden',
-  // Framework refusals renamed by the envelope (reply-envelope.ts). `edge.request_invalid` and
-  // `edge.internal_error` have no row on purpose: they take the sentence for their status (`refusalCopy`).
   'edge.body_too_large': 'error.generic',
   'edge.unsupported_media_type': 'error.generic',
 };

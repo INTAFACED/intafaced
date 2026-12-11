@@ -111,7 +111,5 @@ export function registerProcessHooks(handle: TelemetryHandle): void {
 
 export function isTelemetryActive(): boolean {
   const probe = trace.getTracer('intafaced.telemetry.probe').startSpan('probe');
-  // Never ended on purpose: a span is only queued for export on `end()`, so
-  // this costs one object and pollutes no trace.
   return probe.isRecording();
 }

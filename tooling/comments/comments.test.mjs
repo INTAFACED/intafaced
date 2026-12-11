@@ -66,6 +66,16 @@ test('the keep-list: directives, suppressions, licences, links and outside const
     classify('a.ts', reason).map((c) => c.keep),
     ['suppression'],
   );
+  const label = [
+    '// LOCAL TEST, not an owner decision: the cap the stack stands in for',
+    'const CAP = 5;',
+    '// Blank spreads: a LOCAL TEST spread',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    classify('a.mjs', label).map((c) => c.keep),
+    ['label', null],
+  );
   assert.deepEqual(
     classify('a.rs', doc).map((c) => [c.first, c.last, c.keep]),
     [[0, 4, 'doctest']],

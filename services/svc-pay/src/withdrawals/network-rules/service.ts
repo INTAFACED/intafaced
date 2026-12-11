@@ -16,18 +16,6 @@ import { founderProcedure, type FounderContext } from '../../namespaces/founder-
 import type { FounderAuthority } from '../../founder-authority.js';
 import { assetCodeSchema, reasonSchema } from '../../registries/schemas.js';
 
-/**
- * The owner's withdrawal rules per asset and network (W-withdraw-02, J-wallet-05 #1): the smallest and largest amount one
- * withdrawal may send, the step every amount is a whole multiple of, and whether the network takes a tag or memo. The customer
- * reads them on Withdraw before any fee (`withdrawal.networkRules`), and a quote outside them is refused
- * (`WithdrawalQuoteService`), so a send is never quoted on terms the network's rules refuse.
- *
- * NOTHING HAS A DEFAULT. A pair with no row has no rules: the read and every quote on it refuse `withdrawal_network_rules.unset`
- * (a blank minimum is not zero, a blank maximum is not unlimited). Founder-only, audited, and dual-controlled where a change
- * loosens: publishing a pair, lowering its minimum, raising its maximum, a step that is not a whole multiple of the one before,
- * or dropping a required tag (a second founder's identity-bound approval bound to the exact change).
- */
-
 const WITHDRAWAL_NETWORK_RULE_ACTION = 'pay.withdrawal_network_rule_change';
 
 export type WithdrawalNetworkRuleErrorCode =
@@ -76,12 +64,10 @@ const withdrawalNetworkRuleSaveInputSchema = z
   .object({
     assetId: assetCodeSchema,
     networkId: networkIdSchema,
-    /** Decimal strings above zero, never blank: step <= minimum <= maximum. */
     minimum: payAmountStringSchema,
     maximum: payAmountStringSchema,
     step: payAmountStringSchema,
     tag: tagRuleSchema,
-    /** null creates the pair's rules; otherwise the version this edit is based on. */
     expectedVersion: versionSchema.nullable(),
     reason: reasonSchema,
     approvalId: z.string().max(128).nullish(),
@@ -90,7 +76,6 @@ const withdrawalNetworkRuleSaveInputSchema = z
   .strict();
 export type WithdrawalNetworkRuleSaveInput = z.infer<typeof withdrawalNetworkRuleSaveInputSchema>;
 
-/** What a customer reads: the rules only, never who set them. */
 const withdrawalNetworkRulesSchema = z
   .object({ assetId: z.string(), networkId: z.string(), minimum: z.string(), maximum: z.string(), step: z.string(), tag: tagRuleSchema })
   .strict();
@@ -144,7 +129,6 @@ const viewOf = (row: Row): WithdrawalNetworkRuleView => ({
   setAt: row.set_at.toISOString(),
 });
 
-/** Canonical decimal above zero, so "10" and "10.0" bind to the same approval. */
 function canonical(field: string, value: string): string {
   let parsed: Amount;
   try {
@@ -156,12 +140,6 @@ function canonical(field: string, value: string): string {
   return formatAmount(parsed);
 }
 
-/**
- * What needs a second founder: publishing a pair (sends on it become possible), and on an edit lowering the minimum, raising the
- * maximum, a step that is not a whole multiple of the old one (amounts that were refused become sendable), or dropping a
- * required tag.
- * Tightening needs one founder.
- */
 export function withdrawalNetworkRuleDualReasons(before: State | null, after: State): string[] {
   if (before === null) return ['published'];
   const reasons: string[] = [];
@@ -172,7 +150,6 @@ export function withdrawalNetworkRuleDualReasons(before: State | null, after: St
   return reasons;
 }
 
-/** Why an amount is outside a pair's rules, or null when it is inside them. */
 export function amountOutsideRules(rules: State, amount: Amount): 'below_minimum' | 'above_maximum' | 'off_step' | null {
   if (amount < parseAmount(rules.minimum)) return 'below_minimum';
   if (amount > parseAmount(rules.maximum)) return 'above_maximum';
@@ -185,13 +162,6 @@ export interface WithdrawalNetworkRuleServiceDeps {
   readonly approvals: ActionApprovalConsumer;
 }
 
-/**
- * J-wallet-05 #1: a tag or memo named on a send is refused, never dropped. On a network whose rules take no tag it refuses
- * `pay.withdrawal_tag_not_taken`, and so does a send that names no network (a send inside the platform has no tag). On a
- * network that takes one it refuses `pay.withdrawal_tag_unsupported`: no withdrawal row keeps a tag, so sending without
- * it would lose the money at the receiving wallet. A pair with no rules refuses `withdrawal_network_rules.unset`. Runs before
- * the claim, so nothing is claimed or held.
- */
 export async function refuseWithdrawalTag(sql: Sql | null, assetId: string, networkId: string | undefined): Promise<never> {
   if (!networkId) throw new PayError('A send with no network takes no tag or memo; nothing was held', 'pay.withdrawal_tag_not_taken');
   if (!sql) throw new WithdrawalNetworkRuleError('withdrawal_network_rules.unwired', 'withdrawal rules need the pay database');
@@ -214,7 +184,6 @@ export async function refuseWithdrawalTag(sql: Sql | null, assetId: string, netw
   );
 }
 
-/** The customer's read of one pair's rules. A pair with no row refuses `withdrawal_network_rules.unset`. */
 export async function readWithdrawalNetworkRules(sql: Sql, assetId: string, networkId: string): Promise<WithdrawalNetworkRules> {
   const [row] = await sql<Row[]>`SELECT * FROM pay.withdrawal_network_rules WHERE asset_id = ${assetId} AND network_id = ${networkId}`;
   if (!row) {
@@ -342,7 +311,6 @@ class WithdrawalNetworkRuleService {
     if (minimum < step) throw new WithdrawalNetworkRuleError('withdrawal_network_rules.invalid', 'the minimum must be at least one step');
     if (maximum < minimum)
       throw new WithdrawalNetworkRuleError('withdrawal_network_rules.invalid', 'the maximum must be at least the minimum');
-    // Both ends must be sendable amounts themselves, or a customer is shown a minimum every quote refuses.
     if (minimum % step !== 0n || maximum % step !== 0n) {
       throw new WithdrawalNetworkRuleError(
         'withdrawal_network_rules.invalid',
@@ -400,7 +368,6 @@ function actorOf(ctx: unknown): string {
 
 export type WithdrawalNetworkRulesMountDeps = WithdrawalNetworkRuleServiceDeps;
 
-/** `founderAdmin.withdrawalNetworkRules.*`: every procedure is founder-only. */
 export function createWithdrawalNetworkRulesRouter(deps: WithdrawalNetworkRulesMountDeps & { founderAuthority: FounderAuthority }) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new WithdrawalNetworkRuleService({ sql: deps.sql, approvals: deps.approvals });

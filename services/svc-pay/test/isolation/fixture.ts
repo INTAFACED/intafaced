@@ -1,18 +1,3 @@
-/**
- * ISOLATION WORLD (W14). One fixture, many suites.
- *
- * Seeds, against a REAL Postgres (every forward pay migration) and a MemoryLedger:
- *   - two unrelated gateway merchants, A and B
- *   - a PayFac tree  P -> { C1 -> { G1 }, C2 }   (P is the root, C1 an intermediate node)
- *   - another PayFac tree  Q -> { D1 }
- *   - one entitled founder, and every principal shape the G suites need
- * and mounts the routers exactly as `src/index.ts` composes them (that file boots
- * a server on import, so it cannot be imported; `composition pin` in the founder
- * suite fails if index.ts stops composing the same routers).
- *
- * Later workstreams (W1 control room, W3/W4, W6) add their procedures
- * to the TABLES in `procedures.ts`. They never touch this file's seeding.
- */
 import { payLedgerOver } from '../../src/ledger-client.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -62,7 +47,6 @@ import { buildPayGuards } from '../../src/seams/registry.js';
 import { UserMoneyService } from '../../src/user-money-service.js';
 import { seedControl, type ControlSeed } from './control-seed.js';
 
-/** A TEST retry policy (the owner's value is PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS): seven retries, eight attempts. */
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,56 +56,35 @@ export const EDGE_SECRET = 'dev-only-w14-isolation-edge-secret-0123456789abcdef'
 const RAIL_SECRET = 'dev-only-w14-isolation-rail-secret-0123456789abcdef';
 export const EVM_DESTINATION = '0x000000000000000000000000000000000000dEaD';
 
-/** What a merchant account's interactive session carries after onboarding (pay:* is granted by onboarding). */
 export const MERCHANT_SESSION_SCOPES = [...SESSION_SCOPES, 'pay:read', 'pay:write', 'pay:refund', 'pay:payout', 'pay:onboard'];
-/**
- * What this isolation key carries. pay:refund is on it because the fixture is a
- * key created with that scope explicitly. pay:payout is not on this default key (D-145).
- */
 export const MERCHANT_KEY_SCOPES = ['pay:read', 'pay:write', 'pay:refund'];
 export const ADMIN_SCOPES = ['admin:read', 'admin:write', 'admin:compliance'];
 
-/** A venue key the registries recognise (KNOWN_VENUE_KEYS) and a network the fixture seeds, for the founder positive control's registry saves. */
 export const REGISTRY_VENUE_ID = 'binance-spot';
 export const REGISTRY_NETWORK_ID = 'isolation-network';
 
 export type Tag = 'A' | 'B' | 'P' | 'C1' | 'G1' | 'C2' | 'Q' | 'D1';
 
-/** Everything seeded for one merchant. */
 export interface Entity {
   readonly tag: Tag;
   readonly userId: string;
   readonly merchantId: string;
-  /** captured, settled-into `settlementId`. */
   readonly paymentId: string;
-  /** created only (nothing captured). */
   readonly paymentId2: string;
   readonly settlementId: string;
   readonly linkId: string;
   readonly endpointId: string;
-  /** A second endpoint the isolation sweep may disable without silencing the primary. */
   readonly spareEndpointId: string;
-  /** A failed delivery on `endpointId`, so a retry positive control has a row to requeue. */
   readonly deliveryId: string;
-  /** W15: a dispute case (process-wide store; the id is unique per entity) on `paymentId`. */
   readonly disputeId: string;
-  /** W15: the opaque customer reference the merchant put on `paymentId`. */
   readonly customerRef: string;
-  /** W15: a finished CSV export job requested by the owner. */
   readonly exportJobId: string;
-  /** W15: an in-app notification. */
   readonly notificationId: string;
-  /** W15: a team member row (status `invited`, a stranger's account) that the owner may change or remove. */
   readonly memberId: string;
-  /** W15: an invitation to the OWNER's own account onto the own team, so the owner can accept or decline it. */
   readonly inviteId: string;
-  /** W1: the pending payout approval this merchant's owner (the maker) requested on `settlementId`. */
   readonly approvalId: string;
-  /** Portal refund list: the `refund.posted` event id. No ledger movement. */
   readonly refundEventId: string;
-  /** Draft standalone invoice for what `paymentId` still holds (its amount less the refund in flight) and its asset. */
   readonly invoiceId: string;
-  /** Evidence bytes stored for `disputeId`. */
   readonly evidenceId: string;
 }
 
@@ -130,9 +93,7 @@ export type IdentityMode = 'normal' | 'unreachable' | 'http500' | 'garbage' | 'h
 
 export interface IdentityDouble {
   mode: IdentityMode;
-  /** userId (lower case) -> status. Anyone absent is `not_operator`. */
   readonly entitlements: Map<string, Entitlement>;
-  /** One entry per call the founder authority made to identity. */
   readonly calls: Array<{ userId: string }>;
   readonly fetcher: typeof fetch;
 }
@@ -157,18 +118,12 @@ export interface World {
   readonly outbound: Outbound[];
   readonly e: Record<Tag, Entity>;
   readonly founderUserId: string;
-  /** A live operator note on merchant A, for the founder positive control of `founderAdmin.ops.notes.retract`. */
   readonly operatorNoteId: string;
-  /** W1: one-shot targets for the founder positive controls (see control-seed.ts). */
   readonly control: ControlSeed;
-  /** An ACTIVE `finance` team member of merchant B (a real row in pay.merchant_team_members): the cross-merchant probe for teamAccessPorts. */
   readonly bFinanceUserId: string;
-  /** Every id of a merchant row seeded by `tag` (merchant, payments, settlement, link, endpoint, W15 rows). */
   idsOf(tag: Tag): string[];
   stop(): Promise<void>;
 }
-
-// ── principals and contexts ────────────────────────────────────────────────
 
 export function principal(userId: string, over: Partial<Principal> = {}): Principal {
   return {
@@ -183,10 +138,8 @@ export function principal(userId: string, over: Partial<Principal> = {}): Princi
   } as Principal;
 }
 
-/** The merchant owner's interactive session (MFA'd, full tier). */
 export const sessionOf = (userId: string, over: Partial<Principal> = {}): Principal => principal(userId, over);
 
-/** The same owner's `ifc_` API key: kid + key_env, no MFA, no interactive-only scopes. */
 export const keyOf = (userId: string, over: Partial<Principal> = {}): Principal =>
   principal(userId, { kid: randomUUID(), key_env: 'live', mfa: false, scopes: MERCHANT_KEY_SCOPES, ...over });
 
@@ -198,7 +151,6 @@ export const ctxOf = (p: Principal | null, service: string | null = null): Conte
   forwardedPrincipal: p ? { raw: 'test-principal', signature: 'test-signature', region: 'DE' } : undefined,
 });
 
-/** Signed edge headers, so REST sees exactly what svc-edge would forward. */
 export function signedHeaders(p: Principal): Record<string, string> {
   const raw = encodePrincipal(p);
   return {
@@ -207,8 +159,6 @@ export function signedHeaders(p: Principal): Record<string, string> {
     'x-intafaced-region': 'DE',
   };
 }
-
-// ── identity double (the founder authority's only dependency) ──────────────
 
 function createIdentityDouble(): IdentityDouble {
   const entitlements = new Map<string, Entitlement>();
@@ -241,8 +191,6 @@ function createIdentityDouble(): IdentityDouble {
   };
 }
 
-// ── composition (mirror of src/index.ts) ───────────────────────────────────
-
 function composeRouter(parts: {
   pay: PayService;
   rails: RailRegistry;
@@ -255,7 +203,6 @@ function composeRouter(parts: {
   conversion: ConversionService;
   ledger: MemoryLedger;
 }) {
-  // src/index.ts: `actionApprovals` is the identity client when IDENTITY_URL is set, else this refusing consumer.
   const actionApprovals = unwiredApprovalConsumer();
   const kybService = new KybService(parts.sql);
   const kybEntityTypes = new KybEntityTypeService(parts.sql);
@@ -281,34 +228,28 @@ function composeRouter(parts: {
       new KybApplicationService(parts.sql, kybService, kybEntityTypes),
     ),
     createSubMerchantRouter(parts.subMerchants, parts.pay, parts.sql),
-    // One mount list, as in src/index.ts. A workstream that adds a mount there adds ONE line here.
     createPayNamespaces({
       founderAuthority: parts.founderAuthority,
       metrics: parts.metrics,
       registries: { sql: parts.sql, approvals: actionApprovals },
-      sql: parts.sql, // W15: merchantOps.* and founderAdmin.ops.*
+      sql: parts.sql,
       partnerTerms: (merchantId) => readPartnerTerms(parts.rails.list(), merchantId),
       webhooksAllowLocalHttp: true,
       webhookRetry: { maxPerWindow: 100, windowMs: 60_000 },
       webhookSettings: { endpointCap: 50, overlapMaxSeconds: 3600, resendWindowSeconds: 86_400, retryScheduleSeconds: [60] },
       invoiceLinks: parts.pay,
-      // W5: the same Postgres halt store the guards read, and the treasury exposure read. Limits come from an
-      // EMPTY environment, as in an unconfigured deployment (no defaults). The conversion reader is the live inventory.
       payHalts: {
         store: new PayHaltStore(parts.sql, loadHaltAutoTripConfig({})),
         merchants: parts.pay,
         team: teamReadFromSql(parts.sql),
       },
       treasury: { sql: parts.sql, limits: loadTreasuryLimits({}), inventory: createConversionInventory(parts.sql, parts.ledger) },
-      // W1: as src/index.ts, the approver is whoever holds payout.approve on the merchant team (W15 roles).
       control: new ControlService(parts.sql, teamAccessPorts(parts.sql)),
       conversion: parts.conversion,
       pay: parts.pay,
     }),
   );
 }
-
-// ── the world ──────────────────────────────────────────────────────────────
 
 export async function createWorld(): Promise<World> {
   const url = process.env.TEST_DATABASE_URL?.trim();
@@ -384,7 +325,6 @@ export async function createWorld(): Promise<World> {
   });
   await rest.ready();
 
-  // ── seed ──
   const fee = { feeBps: 250 };
   const settleAt = { from: new Date(Date.now() - 24 * 3600_000), to: new Date(Date.now() + 24 * 3600_000) };
   const entities = {} as Record<Tag, Entity>;
@@ -420,8 +360,6 @@ export async function createWorld(): Promise<World> {
        WHERE id = ${deliveryRows[0]!.id}`;
     await sql`DELETE FROM pay.merchant_webhook_deliveries WHERE endpoint_id = ${spare.id}`;
 
-    // W15 merchant operations rows. Direct inserts for the ones the product creates asynchronously
-    // (export, invitations), so seeding starts no background work.
     const disputeId = `dp-${tag}-${randomUUID()}`;
     defaultDisputeCaseStore.open({ disputeId, paymentId: first.id, merchantId, amount: '100', assetId: 'USDT', reasonCode: '4853' });
     const evidenceBytes = Buffer.from('%PDF');
@@ -434,12 +372,10 @@ export async function createWorld(): Promise<World> {
     await sql`
       INSERT INTO pay.merchant_dispute_evidence_content (evidence_id, merchant_id, content)
       VALUES (${evidenceId}, ${merchantId}, ${evidenceBytes})`;
-    // 99, not 100: the refund in flight below holds 1 of the payment's 100, and only what it still holds covers an invoice.
     const invoiceRows = await sql<Array<{ id: string }>>`
       INSERT INTO pay.merchant_invoices (merchant_id, status, asset_id, amount, customer_ref, description, created_by)
       VALUES (${merchantId}, 'draft', 'USDT', 99, ${customerRef}, 'isolation invoice', ${userId})
       RETURNING id`;
-    // A ready job as the runner leaves it (exports.ts `process`): its file, size, row count and the file's sha256.
     const exportRows = await sql<Array<{ id: string }>>`
       INSERT INTO pay.merchant_export_jobs (merchant_id, request_id, requested_by, kind, status, file_name, content_type, content, size_bytes, row_count, sha256, as_of)
       VALUES (${merchantId}, ${randomUUID()}, ${userId}, 'payments', 'ready', ${`payments-${tag}.csv`}, 'text/csv; charset=utf-8', 'id\n', 3, 0, '984a644ec3b56d32b0404777e1eb73390c4b0742a6a0e183f07861056b6746de', now())
@@ -476,21 +412,19 @@ export async function createWorld(): Promise<World> {
       notificationId: notificationId!,
       memberId: memberRows[0]!.id,
       inviteId: inviteRows[0]!.id,
-      approvalId: '', // set by seedControl below, once every merchant has a tier
+      approvalId: '',
       refundEventId: refundRows[0]!.id,
       invoiceId: invoiceRows[0]!.id,
       evidenceId,
     };
   }
 
-  // Two unrelated gateway merchants.
   for (const tag of ['A', 'B'] as const) {
     const userId = randomUUID();
     const m = await pay.createMerchant({ userId, pricing: fee });
     await seed(tag, m.id, userId);
   }
 
-  // Tree 1: P -> { C1 -> { G1 }, C2 }.  Tree 2: Q -> { D1 }.
   const root = async (tag: 'P' | 'Q') => {
     const userId = randomUUID();
     const m = await pay.createMerchant({ userId, mode: 'payfac', pricing: fee });
@@ -507,7 +441,6 @@ export async function createWorld(): Promise<World> {
       actorId: actor.userId,
       actorScope: 'pay:write',
     });
-    // A sub-merchant is onboarded `pending`; the operator's activation is out of scope here.
     await sql`UPDATE pay.merchants SET status = 'active' WHERE id = ${m.id}`;
     await seed(tag, m.id, userId);
     return entities[tag];
@@ -519,7 +452,6 @@ export async function createWorld(): Promise<World> {
   const Q = await root('Q');
   await child('D1', Q, Q);
 
-  // W1: a tier, a destination and one pending payout approval per merchant (the owner is the maker).
   const all = Object.values(entities);
   const control = await seedControl(sql, all, (userId) => principal(userId), {
     railId: 'crypto-native',
@@ -528,7 +460,6 @@ export async function createWorld(): Promise<World> {
   });
   for (const x of all) (entities[x.tag] as { approvalId: string }).approvalId = control.approvalIds[x.tag]!;
 
-  // A real finance member of merchant B: holds payout.approve on B and nothing on anyone else.
   const bFinanceUserId = randomUUID();
   await sql`
     INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at)
@@ -544,7 +475,7 @@ export async function createWorld(): Promise<World> {
 
   const founderUserId = randomUUID();
   identity.entitlements.set(founderUserId, 'enabled');
-  outbound.length = 0; // seeding enqueues only; nothing has been processed yet
+  outbound.length = 0;
 
   return {
     db,
@@ -592,11 +523,8 @@ export async function createWorld(): Promise<World> {
   };
 }
 
-// ── calling procedures and normalising outcomes ────────────────────────────
-
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const HEX = /0x[0-9a-f]{8,}/gi;
-/** Ids differ between a real row and a ghost; nothing else about a message may. */
 export const normalise = (s: string): string => s.replace(UUID, '<id>').replace(HEX, '<hex>');
 
 export type Outcome =
@@ -623,7 +551,6 @@ export async function callTrpc(w: World, ctx: Context, path: string, input?: unk
   }
 }
 
-/** The part of an error a caller can observe. Equal shapes = no existence oracle. */
 export function shapeOf(o: Outcome): unknown {
   return o.kind === 'ok' ? { kind: 'ok' } : { code: o.code, message: o.message, causeCode: o.causeCode, httpStatus: o.httpStatus };
 }
@@ -660,7 +587,6 @@ export async function callRest(w: World, p: Principal | null, req: RestCall): Pr
 
 export const ghostId = (): string => randomUUID();
 
-/** Median wall time of `n` runs, for the coarse timing-class check. */
 export async function medianMs(n: number, run: () => Promise<unknown>): Promise<number> {
   const times: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -672,7 +598,6 @@ export async function medianMs(n: number, run: () => Promise<unknown>): Promise<
   return times[Math.floor(times.length / 2)]!;
 }
 
-/** Full row snapshot of everything a probe could mutate for one merchant. */
 export async function snapshotMerchant(w: World, merchantId: string): Promise<string> {
   const q = async (table: string, col: string) =>
     (await w.sql.unsafe(`SELECT to_jsonb(t) AS r FROM pay.${table} t WHERE ${col} = '${merchantId}' ORDER BY 1::text`)).map((x) => x.r);
@@ -685,7 +610,6 @@ export async function snapshotMerchant(w: World, merchantId: string): Promise<st
     endpoints: await q('merchant_webhook_endpoints', 'merchant_id'),
     deliveries: await q('merchant_webhook_deliveries', 'merchant_id'),
     permissions: await q('merchant_permission_events', 'subject_merchant_id'),
-    // W15
     team: await q('merchant_team_members', 'merchant_id'),
     teamEvents: await q('merchant_team_events', 'merchant_id'),
     notifications: await q('merchant_notifications', 'merchant_id'),
@@ -697,7 +621,6 @@ export async function snapshotMerchant(w: World, merchantId: string): Promise<st
     invoices: await q('merchant_invoices', 'merchant_id'),
     invoiceActions: await q('merchant_invoice_actions', 'merchant_id'),
     disputeCasesPg: await q('dispute_cases', 'merchant_id'),
-    // W1
     controlProfile: await q('control_merchant_profiles', 'merchant_id'),
     controlApprovals: await q('control_payout_approvals', 'merchant_id'),
     controlAudit: await q('control_audit', 'merchant_id'),
