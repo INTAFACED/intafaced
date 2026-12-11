@@ -28,7 +28,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
-/** The datetime-local box gives "2026-10-20T12:00" in the person's own zone; the service wants an instant. */
 function instantOf(local: string): string | null {
   if (!local) return null;
   const when = new Date(local);
@@ -40,16 +39,6 @@ const asOfText = (iso: string) => localeDateTime(new Date(iso));
 type Typed = PreparedAnswer['prepared']['typedData'];
 const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
 
-/**
- * Start copying on the person's own venue account (J-copy-bots-otc-01 #5 #7; svc-trade copy/venue-copy.ts). INTAFACED
- * holds and moves nothing. Start copying first has svc-trade check every gate and term with nothing written
- * (copy.checkVenueFollow). Then, after the person confirms it's them, their wallet opens the follow's own agent account
- * (J-agents-21: a venue sub-account under their wallet, its agent permission, which can place and cancel orders there
- * and never withdraw, and the move of the most in total into it from their main venue account) and approves our builder
- * fee on it. Only then is the follow made, bound to that account: every copy is a venue order there, placed by the agent
- * permission. A rejected signature while the account opens ends it: no account and no follow. The request key and the
- * account id are kept for the request, so a second press after a lost answer is the same account and the same follow.
- */
 export function VenueFollowWizard({
   open,
   onOpenChange,
@@ -67,9 +56,7 @@ export function VenueFollowWizard({
   desk: CopyDesk | null;
   initialLeader: string;
   listed?: LeaderRow | null;
-  /** The venue's own name, as its status names it. */
   venueName: string;
-  /** Our builder fee as the venue status names it; null when the owner set none. */
   builder: VenueUp['builder'];
   onFollowed: () => void;
 }) {
@@ -79,7 +66,6 @@ export function VenueFollowWizard({
   const { api: transport } = useSession();
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
   const [step, setStep] = useState<Step>(1);
-  // The draft this wizard's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const [leader, setLeader] = useState(initialLeader);
   const [region, setRegion] = useState('');
@@ -88,16 +74,12 @@ export function VenueFollowWizard({
   const [aggregate, setAggregate] = useState('');
   const [fixed, setFixed] = useState('');
   const [expiry, setExpiry] = useState('');
-  // Mounted when the wizard opens (CopyRoom), so each opening is a new request with its own key.
   const [requestKey, setRequestKey] = useState(() => `copy-start:${Date.now().toString(36)}`);
-  // The follow's own agent account: its id is made once per request, so a retry is the same account, never a second.
   const [accountId, setAccountId] = useState(() => crypto.randomUUID());
   const [made, setMade] = useState<AgentAccount | null>(null);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
-  // While the wallet asks, its own "Check before you sign" sheet is the only thing on screen: this modal would hide it from
-  // the accessibility tree and block pointer input to it. The wizard keeps its state and comes back once the wallet answers.
   const [signing, setSigning] = useState(false);
   const connected = useWhenConnected(owner ?? '', setSigning);
   const [touched, setTouched] = useState(false);
@@ -175,7 +157,6 @@ export function VenueFollowWizard({
     }
   };
 
-  /** A new Start copying request: its own key, its own agent account id, and nothing made for it yet. */
   function newRequest() {
     setRequestKey(`copy-start:${Date.now().toString(36)}`);
     setAccountId(crypto.randomUUID());
@@ -205,13 +186,11 @@ export function VenueFollowWizard({
     fund: canonical(aggregate) ?? aggregate,
   });
 
-  /** The wallet signs one prepared payload; while it asks, its own sheet is the only thing on screen. */
   async function walletSigns(typed: Typed) {
     setSigning(true);
     return wallet.sign({ kind: 'typedData', typedData: walletTypedData(typed) }).finally(() => setSigning(false));
   }
 
-  /** The wallet signs each step the agent account asks (open, agent permission, move in), each sent once. */
   async function openAccount(start: AgentAccount): Promise<AgentAccount | null> {
     let view = start;
     for (let i = 0; view.next && i < 6 && owner; i += 1) {
@@ -219,7 +198,6 @@ export function VenueFollowWizard({
       const signed = await walletSigns(next.prepared.typedData as Typed);
       if (signed.status !== 'signed') {
         if (view.status === 'opening') {
-          // Nothing signed, so nothing moved; the account is ended and this request with it. A new press is a new one.
           const ended = await abandonAgentAccount(transport, view.accountId);
           if (!ended.ok) return (setFailure(ended), null);
           newRequest();
@@ -237,7 +215,6 @@ export function VenueFollowWizard({
     return view;
   }
 
-  /** Our builder fee rides on every copy: the wallet approves it once on the follow's sub-account, sent once. */
   async function approveBuilder(account: AgentAccount): Promise<boolean> {
     if (!builder || !owner || !account.subAccount) return true;
     const prepared = await connected(() =>
@@ -262,7 +239,6 @@ export function VenueFollowWizard({
     return true;
   }
 
-  /** The follow onto the open account, then automatic copying on: Start copying is also the grant to place each copy. */
   async function follow(account: AgentAccount) {
     const body = request();
     if (!body) return;
@@ -276,14 +252,12 @@ export function VenueFollowWizard({
     reset();
   }
 
-  /** Start copying: svc-trade checks every gate and term with nothing written; then the person confirms it's them. */
   const confirm = async () => {
     const body = request();
     if (!body || busy || !owner) return;
     setBusy(true);
     setFailure(null);
     try {
-      // The account this request already opened: its answer was lost, so carry on from it, never open a second.
       if (made) return await follow(made);
       const checked = await api.checkVenueFollow(body);
       if (!checked.ok) return setFailure(checked);
@@ -300,7 +274,6 @@ export function VenueFollowWizard({
     }
   };
 
-  /** Confirmed: the wallet opens the follow's agent account, and the follow is made on it. */
   const approved = async (stepUpApprovalId: string | null) => {
     if (busy) return;
     setAsking(false);
@@ -310,7 +283,6 @@ export function VenueFollowWizard({
       if (!created.ok) {
         setFailure(created);
         if (created.reason === 'aborted') await abandonAgentAccount(transport, accountId);
-        // A definite refusal ends this request; one whose answer was lost keeps its id, so the retry is the same account.
         if (created.reason !== 'uncertain') newRequest();
         return;
       }

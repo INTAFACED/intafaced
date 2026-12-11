@@ -9,32 +9,22 @@ import { journalTradesCopy } from './journal-trades-copy';
 type T = ReturnType<typeof journalTradesCopy.useCopy>['t'];
 type Excursion = NonNullable<JournalTrade['excursion']['mae']>;
 
-/** `?trade=` on /trade/journal: the trade opened beside the list. */
 export function tradeFromPath(path: string): string | null {
   return new URL(path, 'http://journal.invalid').searchParams.get('trade');
 }
 
 const href = (tradeId: string) => `/trade/journal?trade=${encodeURIComponent(tradeId)}`;
 
-/** An amount in its asset, exactly as the venue reported it. */
 const inAsset = (value: string, asset: string) => `${value} ${asset}`;
 
-/** A time as the journal names it: UTC, to the second. */
 const when = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 
-/**
- * The Trades tab (J-portfolio-18): every closed perp trade, one row from open to flat with each part of its net result as
- * the venue reports it; the one picked (`?trade=`) opens above the list with its fills, how far the price went against
- * and for it, and its planned and actual R. Read from the journal's own record, which keeps a trade whole after the venue
- * stops returning its fills and candles.
- */
 export function JournalTrades({ journal, picked }: { journal: TradeJournal; picked: string | null }) {
   const { t } = journalTradesCopy.useCopy();
   const trade = picked ? (journal.trades.find((x) => x.tradeId === picked) ?? null) : null;
   return (
     <section className="lt-stack" aria-label={t('Journal caption')} data-testid="journal-trades">
       <Summary journal={journal} t={t} />
-      {/* The opened trade, full width above the list: the room's panel is too narrow to hold the list and it side by side. */}
       {trade ? <TradeDetail trade={trade} journal={journal} t={t} /> : null}
       <Trades journal={journal} picked={trade?.tradeId ?? null} t={t} />
     </section>
@@ -73,8 +63,6 @@ function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string 
     },
     { key: 'size', label: t('Journal size'), align: 'end', cell: (r) => r.size, cellMarks: () => ({ 'data-cell': 'size' }) },
     {
-      // The net result, and beneath it each part as the venue reports it: realised, the venue's fee, our builder fee,
-      // funding. One column, so every part fits beside the others in the room's width.
       key: 'net',
       label: t('Journal net'),
       align: 'end',
@@ -163,7 +151,6 @@ function TradeDetail({ trade, journal, t }: { trade: JournalTrade; journal: Trad
         })}{' '}
         <TestMark test={journal.venue.test} />
       </h3>
-      {/* J-charts-desk-20: the trade replayed in bar replay, its entry, stop and exit appearing as the bars reach them. */}
       <div className="lt-row">
         <ButtonLink size="sm" href={`/trade/journal?replay=${encodeURIComponent(trade.tradeId)}`} data-testid="journal-replay">
           {replay('replayThis')}

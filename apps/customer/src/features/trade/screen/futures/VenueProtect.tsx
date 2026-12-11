@@ -63,7 +63,7 @@ type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
 
 /**
- * Who signs a position's exit order that rests on the venue (a trigger order is an order): the desk's live trading
+ * External: Who signs a position's exit order that rests on the venue (a trigger order is an order): the desk's live trading
  * session key on a venue whose trades only a session key signs (Hyperliquid's orders name chain 1337, which a wallet
  * refuses), else the owner's wallet. With no session on such a venue it answers the desk's refusal, and nothing is
  * prepared.
@@ -77,18 +77,10 @@ export function useExitSigner(owner: string, given?: SessionSigning | null): () 
   }, [exitSigner, v]);
 }
 
-/**
- * One action the door already prepared (a protection's trigger order, the agent permission) is signed and sent to the
- * venue: the same submit as every other venue action. Prepared for the person's wallet, the wallet signs it; prepared
- * for the desk's trading session key, that key signs it here with no wallet prompt, and a key that is no longer the
- * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
- * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
- */
 export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
-  // Not given: the session of the desk this room sits in (DeskSigningContext), as `useExitSigner`.
   const fromDesk = useDeskSigning();
   const signing = given === undefined ? fromDesk : given;
   const { events } = useDeskView();
@@ -139,7 +131,6 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   );
 }
 
-/** The venue lists this trigger order, sent under `venueClientOrderId`, as resting or already fired. */
 function restsAsSent(p: ProtectionView, venueClientOrderId: string): boolean {
   return (
     p.restsOn === 'venue' &&
@@ -148,10 +139,8 @@ function restsAsSent(p: ProtectionView, venueClientOrderId: string): boolean {
   );
 }
 
-/** A refusal in words with its code, for the alert under a control. */
 export type Refusal = { message: string; code: string | null };
 
-/** The refusal an action's result carries, or null when the venue accepted it. */
 export function refusalOf(result: ActionResult, words: (r: ActionResult) => string): Refusal | null {
   if (result.kind === 'outcome')
     return result.outcome.accepted ? null : { message: result.outcome.refusal.detail, code: result.outcome.refusal.code };
@@ -174,12 +163,6 @@ const kindWords = (t: PT, kind: ProtectionKind) => t(`kind_${kind}`);
 const sourceWords = (t: PT, source: ProtectionSource) => t(`judged_${source}`);
 const sideWords = (t: PT, side: 'long' | 'short') => t(`side_${side}`);
 
-/**
- * Protect a position (J-derivatives-03): a take profit, a stop loss, a stop market, a stop limit or a trailing stop, each
- * judged on the price the person chooses. One the venue judges rests there as its own trigger order, signed in the
- * person's wallet; a trailing stop, or a stop on a price the venue does not judge triggers on, runs on our engine under
- * the agent permission the person approves once. Every protection on the symbol is listed as our record reads it now.
- */
 export function ProtectDialog({
   market,
   position,
@@ -191,15 +174,12 @@ export function ProtectDialog({
   fills = null,
 }: {
   market: VenueMarket;
-  /** The venue's position now; null once it is gone. */
   position: VenuePosition | null;
-  /** The side of the position the dialog was opened on. */
   side: 'long' | 'short';
   owner: string;
   venueName: string;
   run: RunAction;
   onClose: () => void;
-  /** The account's fills, to tell when the open position began (lost-stop.ts); null or absent: no lost stop is claimed. */
   fills?: readonly VenueFill[] | null;
 }) {
   const { t } = venueProtectCopy.useCopy();
@@ -211,12 +191,9 @@ export function ProtectDialog({
   const [kind, setKind] = useState<ProtectionKind>('take_profit');
   const [source, setSource] = useState<ProtectionSource>('mark');
   const [fields, setFields] = useState<Record<Field, string>>({ triggerPrice: '', limitPrice: '', trailingDistance: '' });
-  // The size to close starts as the whole position (J-derivatives-03 #1: an exit order "for the whole position"), and
-  // follows the venue's position until the person types their own.
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  // The venue's client id of a trigger order the venue gave no definite answer for: read back from the venue's own list.
   const [readBack, setReadBack] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [waiting, setWaiting] = useState<number | null>(null);
@@ -234,7 +211,6 @@ export function ProtectDialog({
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
   const lost = position ? lostStop(position, mine, fills) : null;
-  // A trigger order with no definite answer, once the venue lists it resting (or already fired), was armed: said so.
   const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
   const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
   const shownRefusal = readBackRests ? null : refusal;
@@ -258,7 +234,6 @@ export function ProtectDialog({
       clientOrderId: protectionClientId(Date.now(), counter.current++),
     };
     for (const f of takes) request[f] = canonical(fields[f]);
-    // A kind that rests on the venue is a trigger order: signed by the desk's session key where the venue needs one.
     if (where === 'venue') {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setRefusal(chosen.refusal);
@@ -300,14 +275,6 @@ export function ProtectDialog({
   }
   const left = () => waitStop.current?.signal.aborted === true;
 
-  /**
-   * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so the new
-   * one is placed first, on the same side and source and on no more than the position holds now (a part closed since
-   * leaves the old stop larger than the position), and the old one cancelled only once the venue took it, each
-   * signed once. A move never leaves the position less protected than before: a new stop not placed leaves the
-   * old one resting, and an old one not cancelled leaves both resting, each said in words. Both are reduce-only, so a
-   * daily loss limit never holds them.
-   */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
     if (p.triggerSource !== 'mark')
@@ -475,7 +442,6 @@ function NumberField({ label, value, onChange }: { label: string; value: string;
   return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
-/** One protection as our record reads it now, with its trigger, its source, how much it covers and what became of it. */
 function ProtectionItem({
   protection: p,
   position,
@@ -501,7 +467,6 @@ function ProtectionItem({
   const [moved, setMoved] = useState<{ moved: true } | { refusal: Refusal } | null>(null);
   const live = p.status === 'armed' || p.status === 'triggered';
   const movable = p.status === 'armed' && p.restsOn === 'venue' && Boolean(p.actionKey) && p.kind !== 'trailing_stop';
-  // A change of what became of it (armed, then failed or filled) is news: brought into view in the dialog's scroll box.
   const reveal = useReveal<HTMLLIElement>(p.status);
   const covers = live && position ? coverage(p.quantity, position.size) : null;
   const sourceText = sourceWords(t, p.triggerSource);
@@ -578,7 +543,6 @@ function ProtectionItem({
   );
 }
 
-/** The person's wallet approves the protection key our engine signs exit orders with; null once the venue took it. */
 export function useApproveProtectionAgent(owner: string): () => Promise<Refusal | null> {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
@@ -591,10 +555,6 @@ export function useApproveProtectionAgent(owner: string): () => Promise<Refusal 
   }, [venue, owner, connected, sign, v]);
 }
 
-/**
- * The agent permission an engine stop needs: the protection key the venue lists as approved on the person's account, or
- * the person's wallet approves it here, once. The key can trade only, never withdraw.
- */
 function AgentPermission({ owner }: { owner: string }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -686,17 +646,6 @@ function AgentPermission({ owner }: { owner: string }) {
   );
 }
 
-/**
- * One-tap reverse (J-derivatives-03 #9): close the whole position with one reduce-only market order, then open the same
- * size the other way, under one reverse key (`<key>:close`, `<key>:open`). Where the venue takes them together
- * (`together`), both go in one signed action the person signs once (`place_orders`), and the venue answers each; where it
- * takes one order per signature, the person signs the close, then the open, and the open follows only a close filled
- * whole. The key is held while the dialog is open: a second press is the same reverse.
- *
- * Before it can be signed it shows what it costs, each order from svc-trade's own preview of it. The venue previews an
- * order against the position held now, so the new position's margin and liquidation price are those of both orders as
- * one: the close and the open in a single order of twice the size, or not known when that size is past a limit.
- */
 export function ReverseDialog({
   snapshot,
   live,
@@ -708,14 +657,11 @@ export function ReverseDialog({
   onDone,
   onClose,
 }: {
-  /** The position as it was when Reverse was pressed. */
   snapshot: VenuePosition;
-  /** The venue's position now. */
   live: VenuePosition | null;
   market: VenueMarket;
   owner: string;
   run: RunAction;
-  /** The venue takes the close and the open in one signed action. */
   together: boolean;
   worstPrice: (position: VenuePosition) => string;
   onDone: () => void;
@@ -782,7 +728,6 @@ export function ReverseDialog({
       return setOpened(true);
     }
     const closed = await run(order('close', price));
-    // The open follows only a close the venue filled whole: a part close and a whole open would not be a reverse.
     const closedWhole = closed.kind === 'outcome' && closed.outcome.accepted && canonical(closed.outcome.order?.filled ?? '0') === size;
     if (!closedWhole) {
       pressed.current = closed.kind === 'outcome' || closed.kind === 'unknown';
@@ -875,7 +820,6 @@ export function ReverseDialog({
   );
 }
 
-/** A position that had a stop and has none now: said on its row and in its Exit orders. */
 export function LostStopWarning({ stop, testId }: { stop: ProtectionView; testId: string }) {
   const { t } = venueProtectCopy.useCopy();
   const price = stop.currentTrigger ?? stop.triggerPrice;

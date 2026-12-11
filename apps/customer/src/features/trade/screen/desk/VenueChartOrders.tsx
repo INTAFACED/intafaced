@@ -1,23 +1,3 @@
-/**
- * Placing and moving orders from the venue desk's chart (J-charts-desk-15, C-trade-dom-03, C-trade-dom-05, C-ops-02), on
- * the person's own venue account: an order from the chart is the same signed venue order as the desk's (J-cex-spot-05).
- * Nothing here posts to our ledger or holds a balance; every lock and answer is the venue's.
- *
- * - A ticket under the chart: side, limit price and amount. While it is open with a price on the tick, the order is
- *   projected on the chart as a dashed preview line. Place asks the venue for its preview (what it would lock and charge);
- *   nothing is prepared, signed or sent until Confirm.
- * - The price-axis plus button (at the pointer's price) and the chart's context menu open the ticket at that price.
- * - Confirm prepares the order, the wallet signs once, and the door submits it under the draft's client order key. When
- *   the answer is lost, "Send again" sends the same signed bytes under the same key, so the venue keeps one order.
- * - Each of the person's open limit orders on this market shows as a line with its side and size. Dragging a line asks the
- *   venue for its preview of the replacement; only Confirm sends the one signed cancel-and-replace, so the old order is
- *   cancelled (its lock released, as the venue reports) only when the new one is confirmed. The replacement's keys come
- *   from the drag's draft and stay the same on every retry of it.
- * - A drag further than the owner's protection distance from the venue's last trade asks first, naming the distance,
- *   before anything is previewed or sent. While the owner has not set the distance, a drag refuses and nothing is sent.
- * - While the venue reports the market halted, cancel only or delisted, or our listing stops routing new orders to it,
- *   every order control on the chart is disabled and names why.
- */
 import { useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { displayAmount } from '../../../../shared/money';
@@ -47,26 +27,19 @@ type Side = 'buy' | 'sell';
 type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
 
-/** A note's look by its tone. */
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 type Move =
   | { stage: 'protect'; order: VenueOrder; price: string; distance: string; limit: string }
   | { stage: 'review'; order: VenueOrder; price: string; intent: OrderIntent; actionKey: string; preview: VenuePreview };
 
-/** The code the chart's refusal carries, the same as the workbench chart's (C-ops-02). */
 const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
-/** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
 
 const LIVE = new Set(['open', 'partially_filled']);
 const isLineOrder = (order: VenueOrder, symbol: string) =>
   order.symbol === symbol && order.type === 'limit' && LIVE.has(order.status) && !!order.venueClientOrderId && !order.trigger;
 
-/**
- * Why order entry on this chart is off, in words, or null while the market takes new orders: the venue's own state for
- * it first, then our listing's routing. A venue that reports no state leaves the venue's preview to refuse.
- */
 export function chartOrderRefusal(market: VenueMarket, venueName: string, t: T): string | null {
   const at = { symbol: market.symbol, venue: venueName };
   if (market.status === 'halted') return t('Off halted', at);
@@ -81,7 +54,6 @@ export function chartOrderRefusal(market: VenueMarket, venueName: string, t: T):
 const known = (t: T, v: MaybeKnown<{ amount: string; asset: string }>) =>
   v.known ? `${displayAmount(v.value.amount)} ${v.value.asset}` : t('Not published');
 
-/** Words for an answer that is not the venue's definite yes: the wallet, a refusal before or by the venue, or none. */
 function notPlaced(t: T, answer: ActionResult): Note | null {
   switch (answer.kind) {
     case 'rejected':
@@ -105,15 +77,11 @@ export interface VenueChartOrdersProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
   venueName: string;
-  /** The connected wallet's address, the venue account's owner; null until a wallet is connected on the right network. */
   owner: string | null;
-  /** The person's open orders on the venue, as the desk last read them; null while unread. */
   openOrders: readonly VenueOrder[] | null;
   run: RunAction;
   resend: (intent: OrderIntent) => Promise<ActionResult>;
-  /** Every answer a placement from the chart got, for the desk's own records (its key for a later cancel) and a re-read. */
   onPlaced: (intent: OrderIntent, answer: ActionResult) => void;
-  /** After a move was sent: the desk reads the venue again. */
   onChanged: () => void;
 }
 
@@ -139,8 +107,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const priceField = useRef<HTMLInputElement>(null);
-  // One reviewed order keeps its draft (so its client order key) until the venue answers definitely: a second Confirm, a
-  // lost answer or Send again is the same order. The same holds for one drag's replacement.
   const placeDraft = useRef<{ fields: string; id: string } | null>(null);
   const moveDraft = useRef<{ key: string; id: string } | null>(null);
 
@@ -150,12 +116,9 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     [hideBalances, openOrders, market.symbol],
   );
 
-  // The overlay follows the chart: the pointer's price on the price pane, the context menu, and a redraw on a pan, a
-  // zoom, a resize and while the price scale moves with new bars.
   useChartOverlay(host, {
     onCrosshair: (param) => {
       if (!host || !param.point) return;
-      // Only the price pane names a price: over the volume pane the plus button goes away.
       const pane = pricePane(host);
       if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return setCursor(null);
       const at = host.main.coordinateToPrice(param.point.y);
@@ -167,7 +130,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       const box = host.element.getBoundingClientRect();
       const y = event.clientY - box.top;
       const pane = pricePane(host);
-      if (y < pane.top || y > pane.top + pane.height) return setMenu(null); // not on the price pane: no price to order at
+      if (y < pane.top || y > pane.top + pane.height) return setMenu(null);
       const at = host.main.coordinateToPrice(y - pane.top);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       if (snapped) setMenu({ x: event.clientX - box.left, y, price: snapped });
@@ -176,7 +139,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
 
   const projected = open && !locked && !hideBalances && onStep(price.trim(), market.tickSize) ? price.trim() : null;
 
-  // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size.
   const token = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
   useChartPriceLines(
     host,
@@ -226,7 +188,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     }
   };
 
-  /** Place: the venue previews the order (its lock and fees); nothing is prepared, signed or sent until Confirm. */
   const place = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked || !owner) return;
@@ -256,7 +217,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     });
   };
 
-  /** One answer to a placement or to Send again, in words; a definite one lets go of the draft. */
   const answered = (intent: OrderIntent, answer: ActionResult) => {
     onPlaced(intent, answer);
     if (answer.kind === 'unknown') {
@@ -298,7 +258,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       answered(lost, await resend(lost));
     });
 
-  /** A dropped line: the venue previews the replacement and it is shown; nothing is cancelled or placed yet. */
   const reviewMove = async (order: VenueOrder, to: string) => {
     if (!owner || !order.venueClientOrderId) return;
     const key = `${order.venueClientOrderId}:${canonicalDecimal(to)}`;
@@ -325,11 +284,9 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     void work(async () => {
       setNote(null);
       if (!host || locked) return;
-      // y is from the host's top, as the overlay draws it; the library reads it from the price pane's top.
       const at = host.main.coordinateToPrice(y - pricePane(host).top);
       const to = at === null ? null : snapToTick(at, market.tickSize);
       if (!to || samePrice(to, order.price)) return;
-      // The distance is judged against the venue's last trade, read now; the read is a GET and sends no order.
       const tape = await venue.trades(market.symbol, 1);
       const last = tape.ok ? (tape.data.value[0]?.price ?? null) : null;
       const check = protectionCheck(to, last, protectionBps);
@@ -389,7 +346,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     const y = event.clientY - host.element.getBoundingClientRect().top;
     const from = drag.from;
     setDrag(null);
-    if (Math.abs(y - from) < DRAG_MIN_PX) return; // a click on the line moves nothing
+    if (Math.abs(y - from) < DRAG_MIN_PX) return;
     dropped(order, y);
   };
 

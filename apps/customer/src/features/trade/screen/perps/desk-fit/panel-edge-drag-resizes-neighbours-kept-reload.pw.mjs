@@ -4,7 +4,6 @@ import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-/** Each panel's place and size, by its test id, rounded to the pixel. */
 const panelsOf = (frame) =>
   frame.locator('section.pd-panel').evaluateAll((els) =>
     Object.fromEntries(
@@ -17,11 +16,6 @@ const panelsOf = (frame) =>
     ),
   );
 
-/**
- * The panels tile the room their layout spans: no two share a pixel, and every point of the room is inside a panel or on
- * the 1px border between two (a step of 4px, 1.5px of give for the border and rounding). The room is the window's: a panel
- * below the window (Trade's order ticket, issue 13830) is the last column's own second window, outside it.
- */
 function tiled(panels, windowHeight) {
   const boxes = Object.entries(panels)
     .map(([id, [x, y, width, height]]) => ({ id, x, y, width, height }))
@@ -47,8 +41,6 @@ function tiled(panels, windowHeight) {
   return { overlaps, gaps };
 }
 
-// Issue 13832: a panel's edge dragged with the pointer resizes it and its neighbours, the desk still whole, and the sizes
-// are kept after a reload. Before, no browser test dragged an edge (the gallery test only adds and docks panels).
 test('desk at 1440x900: dragging the order column’s edge resizes the panels either side with no gap or overlap, and a reload keeps the sizes', async ({
   page,
 }) => {
@@ -61,7 +53,6 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   const before = await panels();
   expect(tiled(before, 900)).toEqual({ overlaps: [], gaps: [] });
 
-  // The order column's edge, dragged 120px towards the start with the pointer.
   const border = frame.getByRole('separator', { name: 'Resize the order column' });
   const edge = await border.boundingBox();
   expect(edge, 'the order column’s edge is drawn').toBeTruthy();
@@ -77,7 +68,6 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   const after = await panels();
   await shot('edge-dragged');
 
-  // The panels before the edge narrowed and those after it widened, by the same amount; none moved up or down.
   const side = (x) => (x < at.x ? 'before' : 'after');
   const changed = { before: [], after: [] };
   for (const [id, [x, y, width, height]] of Object.entries(before)) {
@@ -94,7 +84,6 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   expect(Math.abs(changed.after[0])).toBeGreaterThan(40);
   expect(tiled(after, 900)).toEqual({ overlaps: [], gaps: [] });
 
-  // Kept: after a reload every panel has the size the drag left.
   await page.reload();
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});

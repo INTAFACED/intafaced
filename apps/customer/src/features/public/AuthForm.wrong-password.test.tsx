@@ -69,6 +69,5 @@ it('a wrong password shows plain words, with the code only as a labelled referen
   const failure = host.querySelector('[data-testid="failure"]')!.parentElement!;
   expect(failure.textContent).toContain('Those details did not work');
   expect(host.querySelector('[data-testid="refusal-reference"]')!.textContent).toBe('Reference · auth.invalid_credentials');
-  // The code never stands alone: every place it appears is inside the labelled reference.
   for (const node of failure.querySelectorAll('[lang="zxx"]')) expect(node.closest('[data-testid="refusal-reference"]')).not.toBeNull();
 });

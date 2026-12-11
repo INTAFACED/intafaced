@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The venue's list of markets answers 503 from the first load: the desk stays, drawn from the venue's public market list,
-// with the open position's Close key, each open order's Cancel key, a plain line saying the list didn't load, and Try
-// again, which reads the list once more. At a phone and at a computer.
 for (const [name, size] of [
   ['390x844', { width: 390, height: 844 }],
   ['1440x900', { width: 1440, height: 900 }],

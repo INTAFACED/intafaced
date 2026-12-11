@@ -3,10 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A browser wallet whose connection to the account is missing or has run out starts a grid bot, a recurring buy or a copy
-// follow: svc-trade refuses the builder fee's approval, the room asks for the missing signature in place, and the
-// start goes on. Only the app's client and the wallet answer here.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -16,7 +12,6 @@ const world = vi.hoisted(() => ({
   refusal: '',
   connected: false,
   feeApproved: false,
-  /** The service checks the connection when the bot or account is made (the fee was approved before). */
   checksOnCreate: false,
   expiresBeforeSubmit: false,
   calls: [] as string[],
@@ -103,10 +98,8 @@ const api = {
     return no('test.not_answered');
   },
 };
-/** The agent permission a waiting bot asks the wallet to sign. */
 const NEXT = { step: 'approve_agent', actionKey: 'agent:1', digest: `0x${'ef'.repeat(32)}`, typedData };
 const VENUE = { id: 'test-hl', name: 'TEST venue', test: true, owner: OWNER, agentAddress: `0x${'a'.repeat(40)}`, agentName: 'TEST agent' };
-/** A recurring buy waiting for its permission, read while the wallet's connection had run out: no permission to sign yet. */
 const RULE = {
   ruleId: 'r-1',
   clientRequestId: 'recurring-1',
@@ -126,7 +119,6 @@ const RULE = {
   venue: VENUE,
   next: null,
 };
-/** A bot read with `prepare`, as svc-trade answers it: refused until the wallet is connected, then with the permission. */
 function prepare(input: { prepare?: boolean }, view: object) {
   if (!input.prepare) return ok(view);
   world.calls.push('prepare');
@@ -137,7 +129,6 @@ function permitted(view: object) {
   world.calls.push('submitPermission');
   return ok({ ...view, next: null });
 }
-/** A bot's create, as svc-trade answers it: the fee first, then the connection its agent permission is prepared under. */
 function create(input: { clientRequestId?: string }, unapproved: string, view: object) {
   world.calls.push('create');
   world.made.push(input);
@@ -169,7 +160,6 @@ beforeEach(() => {
     made: [],
   });
   sign.mockReset().mockImplementation(async (request: { kind: string }) => {
-    // Each form steps aside while the wallet asks, so the wallet's own sheet can be used.
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     return { status: 'signed', signature: `0x${request.kind}` };
   });

@@ -53,10 +53,6 @@ import './markets.css';
 type Lists = ReturnType<typeof useWatchlists>;
 
 const NO_TICKERS: Tickers = {};
-/**
- * The contract's quotes for `symbols` from the venue's two shared reads; none until the tickers answer. An answer the
- * contract refuses leaves every quote unknown (a dash), never a made-up figure.
- */
 function quotesOf(
   tickers: Parameters<typeof quotesFromVenue>[0] | null,
   states: Parameters<typeof quotesFromVenue>[1],
@@ -69,23 +65,9 @@ function quotesOf(
     return null;
   }
 }
-/** A signed move in the price's own digits ("+12.5"); null when unknown. */
 const signed = (change: string | null) =>
   change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
 
-/**
- * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
- * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted; its Customise view key in the panel's head), and "+" in the head,
- * before ⋮, and "+ Add" at the foot, each adding a market to the list. The switcher also holds the venue's Gainers and
- * Losers, and Favourites while the person has no list of their own: S01 draws the list's name alone, no tabs under it. A row shows its market's day: the change in
- * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
- * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. Either "+" opens the market search
- * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
- * the workspace so a column narrower than it never clips it; S01's head has no magnifier, so the desk's market is
- * searched from the chart's head and the top bar. A perpetual
- * opens on this desk; a spot pair opens its own desk; a saved symbol the venue doesn't list now says so.
- */
 export function DeskMarkets({
   status,
   listing,
@@ -99,15 +81,11 @@ export function DeskMarkets({
 }: {
   status: VenueUp;
   listing: VenueMarket[];
-  /** The markets of the desk's kind, in the venue's order: its own list. */
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
-  /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
   keys?: HTMLElement | null;
-  /** The desk's market kind: a row of it opens on this desk, a row of the other kind on its own desk. */
   kind?: DeskKind;
-  /** The list the panel shows, kept with the layout; the venue's markets of the desk's kind when none was picked. */
   list?: string;
   showList: (id: string) => void;
 }) {
@@ -152,8 +130,6 @@ export function DeskMarkets({
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  // The rows' quotes through the desk contract's one adapter: its `markets.quotes` answer from the venue's tickers and
-  // market states (the app's shared reads), moved between reads by the picked market's book and trades on svc-ws.
   const snapshot = useMemo(
     () => quotesOf(read.status === 'ready' ? read.data : null, states.status === 'ready' ? states.data : null, symbols),
     [read, states, symbols],
@@ -273,7 +249,6 @@ export function DeskMarkets({
 
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
 
-  // The redesign's "+" before ⋮ in the list's head (S01), its one key: it opens the search to add a market to the list.
   const headKeys = (
     <Button
       tone="bare"
@@ -447,7 +422,6 @@ export function DeskMarkets({
             <TestMark test={status.test} />
           </p>
         </div>
-        {/* The redesign's list keeps "+ Add" at its foot too, a 40px row under its rows, beside the head's "+". */}
         <Button
           tone="bare"
           className="pdm-foot-add"
@@ -484,7 +458,6 @@ export function DeskMarkets({
   );
 }
 
-/** What a person does to a row: on their own list, move it one place up or down or take it off; on any list, its menu. */
 function RowKeys({
   symbol,
   own,
@@ -523,10 +496,6 @@ function RowKeys({
   );
 }
 
-/**
- * The list switcher: the venue's list of the desk's kind, its Gainers and Losers, then each saved watchlist (Favourites,
- * empty, while there is none); signed out, a way to sign in.
- */
 function ListMenu({
   id,
   lists,
@@ -543,11 +512,8 @@ function ListMenu({
   lists: Lists;
   signedIn: boolean;
   current: string;
-  /** The venue's own lists of the desk's kind, first in the menu. */
   builtIn: readonly { id: string; name: string }[];
-  /** The person's empty Favourites, listed while they have no list of their own. */
   favourites: { id: string; name: string };
-  /** The person's own list on screen, which can be renamed; null on the venue's perpetuals. */
   currentName: string | null;
   onCreate: (name: string) => Promise<boolean>;
   onRename: (name: string) => Promise<boolean>;

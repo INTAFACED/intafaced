@@ -32,7 +32,6 @@ type View = 'open' | 'history' | 'executions';
 const VIEWS: readonly View[] = ['open', 'history', 'executions'];
 const PAGE = 50;
 
-/** The room's filters, as the address holds them (`/trade/orders?product=futures&view=history&origin=stop`). */
 export interface FuturesParams {
   readonly view: View;
   readonly symbol: string;
@@ -60,7 +59,6 @@ function writeFuturesParams(params: FuturesParams): string {
   return `?${out.toString()}`;
 }
 
-/** Spot or futures orders: the two halves of the orders room, each with its own address. */
 export function ProductSwitch({ product }: { product: 'spot' | 'futures' | 'venue' }) {
   const { t } = futuresOrdersCopy.useCopy();
   const venue = venueOrdersCopy.useCopy().t;
@@ -83,11 +81,9 @@ type State<T> =
   | { status: 'refused'; words: string }
   | { status: 'failed'; failure: Refusal }
   | { status: 'ready'; rows: T[]; next: string | null };
-/** One view's rows as read so far, and where the next older page starts. */
 type Page =
   { view: 'orders'; rows: FuturesOrder[]; next: string | null } | { view: 'executions'; rows: FuturesExecution[]; next: string | null };
 
-/** The service's typed refusals of a filter, said in the room's own words. */
 function refusedWords(code: string | undefined, t: FuturesOrdersT): string | null {
   if (code === 'trade.invalid_filter') return t('refusedFilter');
   if (code === 'trade.order_label_invalid') return t('refusedLabel');
@@ -95,11 +91,6 @@ function refusedWords(code: string | undefined, t: FuturesOrdersT): string | nul
   return null;
 }
 
-/**
- * The futures half of the orders room (J-derivatives-04 step 1): open orders with cancel, ended orders, and executions,
- * a page at a time, filtered by the service itself by contract, origin and label. An order's state and origin are the
- * desk's own words, so an order reads the same in both places.
- */
 export function FuturesOrdersRoom({ path }: { path: string }) {
   const { t } = futuresOrdersCopy.useCopy();
   const tabs = tabsCopy.useCopy().t;
@@ -112,7 +103,6 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
   const params = useMemo(() => readFuturesParams(search), [search]);
   const [labelDraft, setLabelDraft] = useState(params.label);
   const [symbolDraft, setSymbolDraft] = useState(params.symbol);
-  // A filter the address changed (a link, back, clear) is what the fields show next.
   const [shown, setShown] = useState({ label: params.label, symbol: params.symbol });
   if (shown.label !== params.label || shown.symbol !== params.symbol) {
     setShown({ label: params.label, symbol: params.symbol });
@@ -146,7 +136,6 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
       return { ok: true, data: { view: 'orders', rows: result.data, next: result.data.length === PAGE && last ? last.orderId : null } };
     });
   }, `futures-orders:${key}`);
-  // Older pages read onto this read's first page; a new read (filters, refresh, back to a view) starts from its own.
   const [paged, setPaged] = useState<{ key: string; page: Page } | null>(null);
   const [readKey, setReadKey] = useState(key);
   if (readKey !== key) {
@@ -209,7 +198,6 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
   async function cancel(order: FuturesOrder) {
     setCancelling(order.orderId);
     setCancelFailure(null);
-    // Safe to press twice: the id names the one order, and an order already off the book answers as it stands.
     const result = await api.cancelOrder(order.orderId);
     setCancelling(null);
     if (!result.ok) setCancelFailure(futuresRefusal(result).title);
@@ -352,8 +340,6 @@ export function FuturesOrdersRoom({ path }: { path: string }) {
             value={params.view}
             label={t('viewLabel')}
             onChange={(view) =>
-              // Executions filter by contract and kind; orders by contract, origin and label. A filter the next view can't
-              // use is dropped, so nothing hidden narrows the list.
               setParams(view === 'executions' ? { ...params, view, origin: '', label: '' } : { ...params, view, kind: '' })
             }
           />

@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { RulebookView } from './RulebookRoom';
 import { rulebookCurrentSchema, rulebookHistorySchema, type Rulebook } from './rulebook-data';
 
-// RC-cex-spot-08 / J-cex-spot-20 #6: the rulebook in force, section by section, with its version and effective time, a
-// published future version, and the history. TEST text only.
 const TITLES = ['participation', 'matching', 'cancellation', 'settlement', 'liquidation', 'fees', 'market data'];
 const sections = (tag: string) => TITLES.map((title) => ({ id: title.replace(' ', '_'), title, body: `TEST ${title} rules for ${tag}.` }));
 

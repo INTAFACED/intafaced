@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { equityOf, minusOneRLessFees, tradePrice } from './journal-model';
 
-// J-portfolio-19 #1: two running totals over the same trades, oldest closed first, and the gap at the end as the
-// service's own totals give it. Hand-worked: made −8.2, 7.8, 3 → −8.2, −0.4, 2.6; rules −5.2, −5.2, 0 → −5.2, −10.4, −10.4.
 const trade = (id: string, closedAt: string, net: string, rules: string, verdict: JournalTrade['rules']['verdict']): JournalTrade =>
   ({
     tradeId: id,
@@ -40,8 +38,6 @@ describe('the journal equity lines', () => {
   });
 });
 
-// The beta short's exit, a size-weighted average of fills priced to 0.1, read "1,407.208333333333333333";
-// the journal shows it to the fills' own step.
 describe('a trade price as the journal shows it', () => {
   const fills = (...prices: string[]) => ({ fills: prices.map((price) => ({ price })) }) as Pick<JournalTrade, 'fills'>;
 

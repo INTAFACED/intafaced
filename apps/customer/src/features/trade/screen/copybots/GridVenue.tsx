@@ -13,20 +13,11 @@ import type { Failure } from './guard';
 import { KeyValue } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 
-/**
- * The spot grid on the person's own venue account (J-copy-bots-otc-14; svc-trade src/grid/venue-grid.ts). INTAFACED holds
- * and moves nothing: every level is a venue order on the person's own account, placed by the grid agent permission their
- * wallet signs once (it can place and cancel orders there, never withdraw). Our builder fee rides on every sell, so the
- * wallet approves it once on the account if the service says it is not approved yet.
- */
-
 type RoomApi = ReturnType<typeof createRoomApi>;
 type Typed = PreparedAnswer['prepared']['typedData'];
 const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
-/** A signature the wallet did not give ends nothing on the service: the same request key is the same bot next time. */
 export const WALLET_CODES: ReadonlySet<string> = new Set(['trade.bots_grid_wallet_rejected', 'trade.bots_grid_wallet_failed']);
 
-/** The wallet's answer to one payload, as a refusal the room shows, or its signature. */
 type Signed = { ok: true; signature: string } | { ok: false; failure: Failure };
 
 function useSigner() {
@@ -41,7 +32,6 @@ function useSigner() {
   };
 }
 
-/** The grid agent permission a signing bot asks for: the wallet signs it, and the bot sends it once and starts. */
 async function signPermission(
   api: RoomApi,
   sign: (typed: Typed) => Promise<Signed>,
@@ -50,7 +40,6 @@ async function signPermission(
 ): Promise<ApiResult<GridBot>> {
   const next = bot.next;
   if (!next) return { ok: true, data: bot };
-  // The service's payload, read as the venue door's own typed-data shape: one that does not parse is not signed.
   const typed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
   if (!typed.success) return failed('trade.bots_grid_wallet_failed');
   const signed = await sign(typed.data);
@@ -63,16 +52,11 @@ async function signPermission(
   return sent.ok ? { ok: true, data: sent.data as GridBot } : sent;
 }
 
-/**
- * What the wizard needs on the venue: the venue's spot markets, its mid for the chosen one, and the create that asks the
- * wallet for what the service needs (our builder fee approved once, then the grid agent permission) before anything rests.
- */
 export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   const venue = useVenueApi();
   const owner = useOwner();
   const sign = useSigner();
   const connected = useWhenConnected(owner ?? '');
-  // The draft this wizard's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const markets = useResource((signal) => venue.markets(signal), 'grid-venue-markets');
   const spot = useMemo(
@@ -86,12 +70,10 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   );
   const prices = useResource((signal) => venue.bestPrices(symbol, signal), `grid-venue-best:${symbol}`);
   const best = prices.resource.status === 'ready' ? prices.resource.data.value : null;
-  // The mid of the venue's best bid and ask, in scaled decimals (never a float).
   const bid = dec(best?.bid);
   const ask = dec(best?.ask);
   const last = bid !== null && ask !== null ? str(add(bid, ask) / 2n) : null;
 
-  /** Our builder fee, approved once on the account by the wallet, under the venue desk's own key. */
   async function approveBuilder(): Promise<Failure | null> {
     const builder = status.builder;
     if (!builder || !owner) return failed('trade.bots_grid_builder_fee_unapproved');
@@ -127,7 +109,6 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   return { owner, markets: spot, last, create, sign };
 }
 
-/** The wallet bar the grid needs on the venue: the bot trades on the account of the wallet connected here. */
 export function GridWallet({ status }: { status: VenueUp }) {
   const { t } = roomCopy.useCopy();
   return (
@@ -146,7 +127,6 @@ export function GridWallet({ status }: { status: VenueUp }) {
   );
 }
 
-/** A venue grid's account and permission, and, while it is signing, the wallet's signature it waits for. */
 export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const owner = useOwner();
@@ -202,7 +182,6 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   );
 }
 
-/** The venue fees on the bot's fills, by asset: the venue's own and our builder fee, as the venue charged them. */
 export function venueFeeItems(bot: GridBot, t: ReturnType<typeof roomCopy.useCopy>['t']) {
   const fees = bot.fees ?? [];
   if (fees.length === 0) return [{ label: t('Fees'), value: t('None') }];
@@ -212,7 +191,6 @@ export function venueFeeItems(bot: GridBot, t: ReturnType<typeof roomCopy.useCop
   ]);
 }
 
-/** CB-bots-05 on the venue: a bot can't withdraw. The service's refusal is shown in its words, and nothing moves. */
 export function VenueGridWithdraw({ bot, api }: { bot: GridBot; api: RoomApi }) {
   const { t } = roomCopy.useCopy();
   const [failure, setFailure] = useState<Failure | null>(null);

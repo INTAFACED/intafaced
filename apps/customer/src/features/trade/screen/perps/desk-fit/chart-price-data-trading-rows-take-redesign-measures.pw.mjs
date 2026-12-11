@@ -3,22 +3,13 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12921: the settings' chart Price, Data and Trading pages lay their rows out as the redesign's pictures do (S07b-d;
-// px at its 1710x985, the same at 1440): the countdown is the fourth tick under the main market; ticks sit at their
-// switch's own edge, the first tick's middle 25 under the switch's and each next 26 on, a radio's 24; a switch's middle
-// 33 under the tick before it and 32 under a switch or radio; a section title's middle 24 above a radio's and 32 above a switch's.
-// A switch under a section title has regular words; one heading its own group stays bold.
-
-/** The middle of a row, from the top of the page. */
 const middle = async (locator) => {
   const { top, height } = await boxOf(locator);
   return top + height / 2;
 };
 const apart = async (a, b) => (await middle(b)) - (await middle(a));
-/** Within 1px of the picture's measure (the pictures read to ±0.5px). */
 const near = (value, measure) => expect(Math.abs(value - measure), `${value} against ${measure}`).toBeLessThanOrEqual(1);
 const control = (page, id) => page.getByTestId(`perps-settings-chart-${id}`);
-/** The row a tick box or radio sits in (its label), or the switch row itself. */
 const row = (page, id) => control(page, id).locator('xpath=ancestor-or-self::*[self::label or @role="switch"][1]');
 
 for (const [width, height] of [
@@ -37,7 +28,6 @@ for (const [width, height] of [
       return page.getByTestId(`perps-settings-${id}`);
     };
 
-    // ── Price (S07b) ──
     const price = await tab('chart-price');
     const titles = price.locator('.lo-section-title');
     await expect(titles.first()).toHaveText('High and low price');
@@ -47,7 +37,6 @@ for (const [width, height] of [
     near(await apart(row(page, 'highLow-off'), markers), 32);
     near(await apart(markers, row(page, 'mainMarkers')), 32);
 
-    // The main market's four ticks, the countdown last, at the switch's own edge.
     const mainTicks = ['mainPriceLine', 'mainPriceLabel', 'mainName', 'countdown'];
     await expect(control(page, 'countdown')).toHaveAttribute('type', 'checkbox');
     near(await apart(row(page, 'mainMarkers'), row(page, mainTicks[0])), 25);
@@ -61,13 +50,11 @@ for (const [width, height] of [
     for (const id of ['mainMarkers', 'compareMarkers', 'studyMarkers', 'priceScale'])
       expect(await sized(row(page, id).locator('.lo-row-label'), 'font-weight'), id).toEqual({ 'font-weight': '400' });
 
-    // ── Data (S07c): under a title, switches 32 apart with regular words ──
     const data = await tab('chart-data');
     near(await apart(data.locator('.lo-section-title').first(), row(page, 'showTime')), 32);
     near(await apart(row(page, 'showTime'), row(page, 'showChange')), 32);
     expect(await sized(row(page, 'showTime').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '400' });
 
-    // ── Trading (S07d): bold switches heading their groups, ticks and radios under them ──
     await tab('chart-trading');
     expect(await sized(row(page, 'openOrders').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '700' });
     const kinds = page.locator('[data-testid^="perps-settings-chart-orderKinds-"]');
@@ -78,7 +65,6 @@ for (const [width, height] of [
     near(await apart(kindRow(4), row(page, 'openPositions')), 33);
     near(await apart(row(page, 'openPositions'), row(page, 'pnlUnit-amount')), 24);
     near(await apart(row(page, 'pnlUnit-amount'), row(page, 'pnlUnit-percent')), 24);
-    // Include option positions on underlying: a tick at the radios' edge, 25 under Open P&L % and 33 over Stack labels.
     near(await apart(row(page, 'pnlUnit-percent'), row(page, 'optionPositions')), 25);
     expect((await boxOf(control(page, 'optionPositions'))).left).toBeCloseTo((await boxOf(control(page, 'pnlUnit-percent'))).left, 0);
     near(await apart(row(page, 'optionPositions'), row(page, 'stackLabels')), 33);

@@ -29,12 +29,10 @@ describe('trading mode', () => {
     expect(modeOf({ state: 'POST_ONLY' })).toEqual({ kind: 'named', mode: 'POST_ONLY', newOrders: true });
     expect(modeOf({ state: 'LIMIT_ONLY' })).toEqual({ kind: 'named', mode: 'LIMIT_ONLY', newOrders: true });
     expect(toDeskMarket(listing({ state: 'LIMIT_ONLY' })).open).toBe(true);
-    // Cancel-only: the form stays so the refusal is said in words before Confirm, and no new order is taken.
     expect(modeOf({ state: 'CANCEL_ONLY' })).toEqual({ kind: 'named', mode: 'CANCEL_ONLY', newOrders: false });
     expect(toDeskMarket(listing({ state: 'CANCEL_ONLY' })).open).toBe(true);
     expect(modeOf({ state: 'HALTED' })).toEqual({ kind: 'named', mode: 'HALTED', newOrders: false });
     expect(toDeskMarket(listing({ state: 'HALTED' })).open).toBe(false);
-    // A restricted mode on a shut session is still named, with no new orders.
     expect(modeOf({ state: 'LIMIT_ONLY' }, { sessionOpen: false })).toEqual({ kind: 'named', mode: 'LIMIT_ONLY', newOrders: false });
   });
 

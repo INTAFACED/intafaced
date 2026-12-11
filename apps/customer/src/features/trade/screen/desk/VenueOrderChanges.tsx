@@ -9,21 +9,10 @@ import { TriggerEdit } from '../futures/TriggerEdit';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
 
-// J-cex-spot-05 on the venue spot desk: a resting venue order lowered (in place where the venue amends in place, else a
-// cancel-and-replace signed once), refused a raise, replaced at a new price after a review, and cancelled by market, by
-// selection, across markets or spot only, in one signed action. Every answer is the venue's; nothing is posted on our
-// ledger, and a doubtful answer is never sent again as a new action.
-
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
-/** A note's look by its tone. */
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
-/**
- * The desk's modal hides the rest of the page from assistive tech and pointer input while it is open, and the wallet's own
- * "Check before you sign" sheet renders in the page: so while the wallet asks, the modal steps aside and comes back with
- * its state once the wallet answers (VenueFollowWizard does the same).
- */
 export function useAsk(run: RunAction): [RunAction, boolean] {
   const [signing, setSigning] = useState(false);
   const ask: RunAction = async (...args) => {
@@ -46,7 +35,6 @@ const cmp = (a: string, b: string) => {
   return x < y ? -1 : x > y ? 1 : 0;
 };
 
-/** Words for an answer that is not the venue's definite yes: the wallet, a refusal, or no definite answer. */
 function notDone(t: T, answer: ActionResult): Note {
   switch (answer.kind) {
     case 'rejected':
@@ -66,7 +54,6 @@ function notDone(t: T, answer: ActionResult): Note {
   }
 }
 
-/** The answer of a cancel-and-replace, in words that never call the original safe once its cancel may have gone. */
 function replaced(t: T, answer: ActionResult, newId: string): Note {
   const first = notDone(t, answer);
   if (first || answer.kind !== 'outcome' || !answer.outcome.accepted) return first;
@@ -84,7 +71,6 @@ function replaced(t: T, answer: ActionResult, newId: string): Note {
   };
 }
 
-/** The answer of a cancel and then a place (`cancelThenPlace`), in words that say what rests now. */
 function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: string; price: string; lock: string }): Note {
   switch (result.kind) {
     case 'not_cancelled': {
@@ -133,21 +119,11 @@ type EditProps = {
   onClose: () => void;
 };
 
-/**
- * Change one resting order. A trigger order (a stop or target resting on the venue) changes only its trigger, by the
- * venue's trigger move, so it stays a trigger order: never a cancel-and-replace with a plain order, which on a long's
- * stop below the mark would sell at once. Any other order is changed by `LimitEdit`.
- */
 export function VenueEditOrder(props: EditProps) {
   const { order } = props;
   return order.trigger ? <TriggerEdit {...props} order={{ ...order, trigger: order.trigger }} /> : <LimitEdit {...props} />;
 }
 
-/**
- * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
- * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
- * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
- */
 function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditProps) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
@@ -158,8 +134,6 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [review, setReview] = useState<{ intent: OrderIntent; key: string; preview: VenuePreview } | null>(null);
-  // One reviewed replacement keeps its draft (and so its keys) until the venue answers definitely: a second press, a
-  // lost answer or a press after the answer is the same action, answered with the first.
   const draft = useRef<string | null>(null);
   const cloid = order.venueClientOrderId ?? '';
   const inPlace = status.amendsInPlace === true;
@@ -193,7 +167,6 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
     builderFee: null,
   });
 
-  /** A new amount at the same price, where the venue amends in place: the same order, its place in the queue kept. */
   const changeAmount = () =>
     send(async () => {
       setNote(null);
@@ -213,10 +186,6 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
       });
     });
 
-  /**
-   * A new price, or a new amount where the venue has no amend in place: the venue's preview of the replacement first, then
-   * Confirm sends the one signed cancel-and-replace.
-   */
   const startReview = () =>
     send(async () => {
       setNote(null);
@@ -359,11 +328,6 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
 type Scope =
   { kind: 'market'; symbol: string } | { kind: 'selected' } | { kind: 'all' } | { kind: 'spot' } | { kind: 'label'; label: string };
 
-/**
- * Cancel several resting orders in one signed action, asked first: this market's, the ones selected, every market's, or
- * spot only, or (where the page keeps the person's own labels, J-derivatives-04 #4) the ones under one label. The venue
- * answers each id; an unknown or already final one is reported and the rest are cancelled.
- */
 export function VenueCancelMany({
   orders,
   market,
@@ -378,16 +342,13 @@ export function VenueCancelMany({
 }: {
   orders: readonly VenueOrder[];
   market: VenueMarket;
-  /** The listed markets, so "Spot only" knows each order's kind; an order on a market not listed here is not spot. */
   markets: readonly VenueMarket[];
   status: VenueUp;
   owner: string | null;
   run: RunAction;
   selected: readonly VenueOrder[];
   onDone: () => void;
-  /** Offer "Cancel all: spot only" (the spot desk). The futures desk lists only its own product's orders. */
   spotOnly?: boolean;
-  /** The person's own label on an order, by client id: given, orders can be cancelled by label. */
   labelOf?: (clientOrderId: string) => string | undefined;
 }) {
   const { t } = spotVenueCopy.useCopy();

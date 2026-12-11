@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A chart that reads a new range keeps its last candles drawn until the new read answers, so the plot never goes empty
-// in between; a refused read keeps nothing. The harness is perps-chart-controls.render.test.tsx's (the chart library is a
-// stand-in that draws `pc-host`), copied whole so this file loads on its own with only the chart's public props.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +13,6 @@ import type { VenueMarketsRead } from '../../../charts';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
-/** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
 const DAY_START = '2026-12-01T00:00:00.000Z';
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
@@ -51,7 +47,6 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue publishes no 24h move here: the head shows none.
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
@@ -75,8 +70,6 @@ vi.mock('../../venue/shared-read', async (original) => ({
 }));
 let chartMarketsRead: VenueMarketsRead;
 let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
-// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
-// menus mount with them unread, as on a slow network.
 vi.mock('../../../charts/screen/venue-charts', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useVenueChartMarkets: () => chartMarketsRead,
@@ -94,7 +87,6 @@ vi.mock('../../../charts/screen/owner-values', async (original) => ({
 }));
 vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-// The person's zone is pinned so the change's span reads the same on every machine.
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
@@ -102,7 +94,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 const sent = vi.fn();
 vi.mock('../../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../venue/VenueKit')>()),
-  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
   useVenueApi: () =>
     new Proxy(
       {},
@@ -165,10 +156,8 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   ...patch,
 });
 
-// The chart: a stand-in handing the panel a host whose price axis holds its own auto-scale state.
 let axisAutoScale = true;
 const element = document.createElement('div');
-// Any other call on the stand-in answers another stand-in, which reads as 0 where a number is wanted.
 const other = (key: string | symbol) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : anything);
 const anything: unknown = new Proxy(() => anything, { get: (_t, key) => other(key), apply: () => anything });
 const stand = (own: Record<string, unknown>) => new Proxy(own, { get: (t, key) => (key in t ? t[key as string] : other(key)) });
@@ -242,7 +231,6 @@ const plot = () => document.querySelector('[data-testid="perps-chart"] [data-tes
 
 describe('the perp chart while a new range is read', () => {
   it('keeps its last candles drawn while the new range has no answer yet', () => {
-    // The week's 1-hour candles are held back: their read has not answered.
     reads = { 'venue-candles:BTC-PERP:1h:168': undefined, ...reads };
     draw();
     expect(plot()).not.toBeNull();

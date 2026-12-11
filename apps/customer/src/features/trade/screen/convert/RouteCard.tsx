@@ -6,11 +6,6 @@ import { createToolApi } from '../../tool-api';
 import { convertCopy } from './copy';
 import { useConvertRoute } from './use-pairs';
 
-/**
- * The Convert card for a pair no market joins (J-cex-spot-11 #11), such as a cash currency to a coin. The service says
- * how the two convert (`convert.route`); where that needs two linked legs through a coin, which are not built, it refuses
- * by name and this card shows that refusal with its code. Nothing is priced and nothing can be sent from here.
- */
 export function RouteCard({ from, to }: { from: string; to: string }) {
   const { t } = convertCopy.useCopy();
   const { api } = useSession();

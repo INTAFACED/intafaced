@@ -4,7 +4,6 @@ import { connectDemoWallet, prepareDemoPage } from '../../../../../../tests/demo
 
 useDemoNode();
 
-// Issue 13389: the lines over the price were nearly all one colour and nothing named them.
 test('desk: four indicators over the price each have their own colour, name and value there, and the settings list shows colours', async ({
   page,
 }) => {
@@ -33,14 +32,12 @@ test('desk: four indicators over the price each have their own colour, name and 
   ]);
   const named = await labels.locator('.st-pane-label-name').evaluateAll((all) => all.map((el) => getComputedStyle(el).color));
   expect(new Set(named).size, named.join(' ')).toBe(4);
-  // Beside the Volume label, not over it, and inside the price scale.
   const boxes = await Promise.all([
     chart.getByTestId('perps-chart-volume').boundingBox(),
     chart.getByTestId('study-price-labels').boundingBox(),
   ]);
   expect(boxes[1].x).toBeGreaterThanOrEqual(boxes[0].x + boxes[0].width);
 
-  // The settings list: each colour by name, drawn in that colour.
   await page.getByRole('button', { name: /^Simple moving average/ }).click();
   const list = page.getByRole('combobox', { name: 'Colour' });
   const shot = process.env.PERPS_FIT_SHOTS;

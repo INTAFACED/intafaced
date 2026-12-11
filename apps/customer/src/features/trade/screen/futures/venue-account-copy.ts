@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The trader's account on each connected venue, on the venue futures desk (J-derivatives-12): fees, VIP levels and the
-// venue's other fees, the account summary and configuration, the bills log and the eligible instruments. English source.
 export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Account title': 'Your venue accounts',
   'Account note':
@@ -12,7 +10,6 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Tab bills': 'Bills',
   'Tab eligible': 'Eligible instruments',
   'Venue heading': 'On {venue}',
-  // My fees
   'Family perpetual': 'Perpetuals',
   'Family spot': 'Spot',
   'Your rates': 'Your rates on {family}:',
@@ -30,7 +27,6 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   Rebate: '{pct}% rebate',
   'Zero fee': 'Zero fee',
   'No markets': 'No market is listed here.',
-  // VIP and special fees
   'Other fees title': 'Settlement and other fees',
   'Other fees unpublished': 'Settlement and other fees: not published by the venue.',
   'Col fee': 'Fee',
@@ -41,7 +37,6 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   kind_settlement: 'Settlement',
   kind_liquidation: 'Liquidation',
   kind_other: 'Other',
-  // Account
   'Balances title': 'Balances',
   'Col asset': 'Asset',
   'Col free': 'Free',
@@ -65,7 +60,6 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Leverage value': '{times}x',
   'Collateral value': '{asset}, haircut {haircut}%',
   'Collateral haircut unpublished': '{asset}, haircut not published',
-  // Bills
   'Bills note':
     'Each line as the venue reports it, with the venue’s own id. Our builder fee on each fill is ours: it shows the ledger entry we booked it under.',
   'Bills none': 'The venue reports no bill on this account.',
@@ -87,7 +81,6 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Ledger refused': 'refused by our ledger',
   'Ledger not ours': 'not our order: not booked',
   'Not ours ledger': '—',
-  // Eligible
   'Eligible note': 'The perpetuals this account may open here, and the asset each settles in.',
   'Col settle': 'Settle currency',
   'Col max leverage': 'Most leverage',

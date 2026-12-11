@@ -11,7 +11,6 @@ const OPTIONS: { readonly key: Key; readonly values: readonly string[] }[] = [
   { key: 'status', values: ['all', 'closed', 'canceled', 'rejected', 'expired'] },
 ];
 
-/** Side, type and status picks over the loaded Order history rows. Every pick starts at All. */
 export function HistoryFilters({ filter, onFilter }: { filter: HistoryFilter; onFilter: (next: HistoryFilter) => void }) {
   const { t } = deskCopy.useCopy();
   const word = (key: Key, value: string): string => {

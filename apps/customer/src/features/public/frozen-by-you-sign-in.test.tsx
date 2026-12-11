@@ -6,8 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { AuthForm } from './AuthForm';
 
-// A sign-in to an account its owner froze (J-identity-11 #3): account status is read once the session is in place, and
-// the person lands on their own freeze, named with when it started and how they lift it, never on a generic error.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
@@ -23,7 +21,6 @@ function set(name: string, value: string) {
 
 const unavailable = () => new Response(JSON.stringify({ error: { message: 'Isolated unavailable' } }), { status: 503 });
 
-/** `auth.login` signs in, `accountStatus.mine` answers with `status`; the boot refresh answers "no session". */
 function answer(status: () => Response) {
   const expiresAt = new Date(Date.now() + 600_000).toISOString();
   fetcher.mockImplementation(async (url: string) =>
@@ -129,7 +126,6 @@ describe('signing in to an account its owner froze', () => {
     expect(page()!.querySelector('[data-testid="frozen-by-you__lift"]')!.getAttribute('data-lift')).toBe('liftAt');
     expect(page()!.textContent).toContain('You can reactivate it yourself from');
     expect(host.querySelector('.lt-refusal')).toBeNull();
-    // What the freeze stops comes from identity's answer, and the session landing is never read as an interruption.
     expect(
       Array.from(page()!.querySelectorAll('[data-testid="frozen-by-you__stops"] li')).map((li) => li.getAttribute('data-action')),
     ).toEqual(['create_api_key']);

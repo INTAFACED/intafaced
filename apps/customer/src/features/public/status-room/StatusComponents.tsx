@@ -11,7 +11,6 @@ type CopyKey = Parameters<ReturnType<typeof statusCopy.useCopy>['t']>[0];
 type Component = StatusPage['components'][number];
 type Incident = StatusPage['incidents'][number];
 
-/** A component's state as a tag's tone: operational reads up, an outage down, the rest neutral; the words say which. */
 const STATE_TONE: Record<Component['state'], 'up' | 'down' | 'neutral'> = {
   operational: 'up',
   degraded: 'neutral',
@@ -23,10 +22,6 @@ const STATE_TONE: Record<Component['state'], 'up' | 'down' | 'neutral'> = {
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/**
- * The founders' components on /status (SP-status-01). Every state is one the service derived from a reading or a published
- * notice; a component with no current reading says "No data", and with none defined the page shows no overall status at all.
- */
 export function StatusComponents() {
   const copy = statusCopy.useCopy();
   const env = useDataEnv();

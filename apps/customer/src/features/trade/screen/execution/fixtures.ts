@@ -1,7 +1,3 @@
-/**
- * Labelled TEST data for the harness and the unit tests. Nothing here is a real schedule, order or balance, and no
- * screen imports it: the room only ever shows what the service answered.
- */
 import type { Order } from '../../trade-api';
 import type { AlgoParent, AlgoPolicy, AlgoProgress, BatchItem } from '../rooms/api';
 import type { AlgoWindow } from './blotter';
@@ -109,7 +105,6 @@ const halted = parent('TEST-algo-halted', {
   nextSliceIndex: 6,
 });
 
-/** TEST parents: running, partial (misses) and halted, with their progress reads. */
 export const TEST_PARENTS: ReadonlyArray<{ parent: AlgoParent; progress: AlgoProgress }> = [
   { parent: running, progress: progress(running, '0.04') },
   { parent: partial, progress: progress(partial, '0.07') },
@@ -118,7 +113,6 @@ export const TEST_PARENTS: ReadonlyArray<{ parent: AlgoParent; progress: AlgoPro
 
 export const TEST_WINDOWS: AlgoWindow[] = [{ symbol: 'BTC/USDT', side: 'buy', fromMs: TEST_NOW - 1_200_000, toMs: TEST_NOW + 2_400_000 }];
 
-/** TEST scaled results: two placed, one refused, one unknown. */
 export const TEST_BATCH: BatchItem[] = [
   { index: 0, clientOrderId: 'scl-tst1-1', status: 'success', order: { id: 'o-1', status: 'open' } },
   { index: 1, clientOrderId: 'scl-tst1-2', status: 'success', order: { id: 'o-2', status: 'open' } },

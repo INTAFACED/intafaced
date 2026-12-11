@@ -1,9 +1,3 @@
-/**
- * The desk contract's first slice: a quotes panel (the design's watchlist quote rows) on the desk contract, fed by one
- * adapter over our back end. REST `markets.quotes` gives each row its snapshot every 30 seconds; the market-data
- * surface's `quote` and `trade` frames move it between reads. A row whose stream is down keeps its last figures and
- * says it is delayed.
- */
 import { useReducer } from 'react';
 import { useKept } from '../../../../../shared/kept';
 import { useLiveMarketWatch } from '../../../../../shared/live-market-watch';

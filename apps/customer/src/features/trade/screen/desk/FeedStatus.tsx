@@ -26,10 +26,6 @@ const STATE_KEY = {
   off: 'Status off',
 } as const satisfies Record<StreamState, string>;
 
-/**
- * One chip, one popover: each feed on its own line with its own state and age. The words say "Data", never "Connected":
- * the desk reads the service every few seconds, and a single green dot would hide an order list that failed.
- */
 export const FeedStatus = memo(function FeedStatus({ symbol, book }: { symbol: string; book: Loadable<OrderBook> }) {
   const { t } = deskCopy.useCopy();
   const { userId } = useSession();

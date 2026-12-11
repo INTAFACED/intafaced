@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The no-code builder in Studio (J-algo-dev-01 #3). Input names and numbers enter through parameters.
 const en = {
   rulesKind: 'How the strategy trades',
   kindBlocks: 'Order blocks',

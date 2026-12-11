@@ -1,14 +1,3 @@
-/**
- * The settings dialog's Chart pages (Display, Price, Data, Trading), ported from the redesign's chart settings pages:
- * the chart's nine switches and its drawing settings (crosshair snap and target, zoom anchor, gridline directions, the
- * candle's parts, high and low markers, the markers of the main market, compared markets and indicators, open-order
- * lines by kind, the open position's result unit and stacked labels). Held with the account (`trade.desk.settings`),
- * the nine carried over from this device's on the first read; the desk's charts and the full chart draw them. A switch
- * the desk's chart does not draw is shown off with the reason, never hidden and never pretending. Drawn as the redesign's
- * pages: no notes under the sections, and a group of choices under its switch has no heading of its own (its name is
- * still its fieldset's, for a screen reader). The chart's type, which the redesign sets from the chart itself, stays
- * here, last on Display, until the desk's chart has a key of its own for it.
- */
 import { useId, useState } from 'react';
 import { Button, InfoTip } from '@intafaced/ui/lit';
 import {
@@ -28,13 +17,11 @@ import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts'
 export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-trading';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
-/** Every word without a value to fill in. */
 type Key = PlainSettingsKey;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];
 
-/** What each page's Reset puts back: its switches and its drawing settings. */
 const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: readonly (keyof ChartLook)[] }> = {
   'chart-display': {
     switches: ['gridLines', 'alertLevels'],
@@ -158,7 +145,6 @@ interface Parts {
   look: (patch: LookPatch) => void;
 }
 
-/** One of the nine switches, with its words; one the desk's chart doesn't draw is shown off and disabled. */
 function SwitchRow({
   t,
   chart,
@@ -185,14 +171,12 @@ function SwitchRow({
 
 type LookSwitch = { [K in keyof ChartLook]: ChartLook[K] extends boolean ? K : never }[keyof ChartLook];
 
-/** One on-or-off drawing setting, as a change. */
 function lookPatch(id: LookSwitch, on: boolean): LookPatch {
   const patch: LookPatch = {};
   patch[id] = on;
   return patch;
 }
 
-/** A drawing setting that is on or off, as a switch heading its group. */
 function LookSwitchRow({
   t,
   chart,
@@ -216,7 +200,6 @@ function LookSwitchRow({
   );
 }
 
-/** Tick boxes under a switch, disabled while it is off. */
 function Checks({ t, chart, look, ids, off }: Parts & { ids: readonly { id: LookSwitch; label: Key }[]; off: boolean }) {
   return (
     <div className={off ? 'lo-subchecks is-disabled' : 'lo-subchecks'} aria-disabled={off}>
@@ -251,12 +234,6 @@ const CANDLE_ROWS: readonly { part: CandlePart; label: Key; shown?: 'candleBody'
   { part: 'other', label: 'Other chart types' },
 ];
 
-/**
- * The redesign's Chart colours (S07a): body, border and wicks, each drawn or not and with an up and a down colour, and
- * one up and down pair for every other chart type. A square opens a grid of the app's own palette; a colour that would
- * make up and down the same is refused there. With Accessible colours on, the chart keeps its accessible pair and the
- * rows say so.
- */
 function CandleColours({ t, chart, look }: Parts) {
   const { accessibleColours } = usePreferences();
   const [open, setOpen] = useState<{ part: CandlePart; side: 'up' | 'down' } | null>(null);
@@ -361,10 +338,6 @@ function CandleColours({ t, chart, look }: Parts) {
   );
 }
 
-/**
- * One choice of a few, as radio buttons in a fieldset. `heading`: its name heads it, as a section's does; otherwise it
- * sits under the switch that turns it on, and its name is only for a screen reader.
- */
 function Choice<V extends string>({
   t,
   name,
@@ -384,7 +357,6 @@ function Choice<V extends string>({
   onPick: (value: V) => void;
   disabled?: boolean;
   heading?: boolean;
-  /** An option's (i) beside its words, outside the radio's label so a press on it never picks the option. */
   tips?: Partial<Record<V, { text: Key; label: Key }>>;
 }) {
   return (
@@ -524,7 +496,6 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        {/* The redesign's fourth tick under the main market; its own setting, so the main market's switch never locks it. */}
         <Checks {...parts} off={false} ids={[{ id: 'countdown', label: 'Countdown' }]} />
         <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" plain />
         <Checks
@@ -605,7 +576,6 @@ function TradingPage(parts: Parts) {
           tips={{ percent: { text: 'Pnl percent tip', label: 'Pnl percent tip label' } }}
           onPick={(pnlUnit) => look({ pnlUnit })}
         />
-        {/* The redesign's tick (S07d, C96). No option position can be read, so it stays off and its (i) says why. */}
         <div className="lo-radio-tip">
           <CheckRow checked={false} disabled onChange={() => undefined} testId="perps-settings-chart-optionPositions">
             {t('Option positions')}

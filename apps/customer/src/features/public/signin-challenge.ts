@@ -2,16 +2,10 @@ import { type SignInChallenge, type SignInChallengeProof } from '@intafaced/cont
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { IDENTITY_AUTH_CHALLENGE } from '@intafaced/contracts/identity-auth-procedures';
 
-/** The challenge `auth.login` asks for once this address had too many failed sign-ins (I-signin-sessions-30). */
 export function fetchSignInChallenge(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<SignInChallenge>> {
   return api.call(IDENTITY_AUTH_CHALLENGE, undefined, signal ? { signal } : {});
 }
 
-/**
- * Solves the challenge in a worker, so the page stays responsive and can show its progress. `onProgress` gets the
- * number of tries so far. Rejects with an AbortError when `signal` aborts, and gives up when the token expires, since
- * identity would refuse the answer anyway.
- */
 export function solveSignInChallenge(
   challenge: SignInChallenge,
   signal: AbortSignal,
