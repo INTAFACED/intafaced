@@ -237,7 +237,6 @@ export const TOKEN_BURNED_SUPPLY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Governance (MC-token-02, MC-token-03): the space, proposals, votes, voting power and delegation, and the founders'
 // settings and roles. Every refusal below is a `TokenError` code svc-token's `toTrpcError` sends with the status named; the
 // founders' approval and step-up refusals (`DualControlError`, `ActionApprovalConsumeError`, `StepUpCheckError`) are not

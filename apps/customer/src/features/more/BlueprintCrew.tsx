@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSession } from '../session';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { currentRoute } from '../../shared/route-watch';
 import { useRouteDeparture } from '../../shared/route-departure';
@@ -111,7 +111,9 @@ export function BlueprintCrew() {
       ) : null}
       {data?.status === 'unplaced' ? (
         <div role="status">
-          <h3>{t('unplaced')}</h3>
+          <Text as="h3" variant="label">
+            {t('unplaced')}
+          </Text>
           <p className="lt-hint">{t('unplacedDetail')}</p>
         </div>
       ) : null}
@@ -153,7 +155,9 @@ export function BlueprintCrew() {
             </aside>
           ) : null}
           <div className="lt-stack">
-            <h3>{t('roster')}</h3>
+            <Text as="h3" variant="label">
+              {t('roster')}
+            </Text>
             <ul>
               {data.members.map((member) => (
                 <li key={member.userId}>

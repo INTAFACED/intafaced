@@ -17,8 +17,8 @@ import { useChartOptionsInPlace, useMainSeriesBars, type StageSeries, type Stage
 import { useSeriesMarkers } from '../../../shared/series-markers';
 import { ChartCanvas } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
-import { planUpdate, priceFormat, toLinePoint } from '../../../screens/trade/chart/chart-data';
-import { axisTime, tickMark } from '../../../screens/trade/chart/PriceChart';
+import { planUpdate, priceFormat, toLinePoint } from '../../trade';
+import { axisTime, tickMark } from '../../trade';
 import { fmtPrice, type Candle } from './deps';
 import { highLow, type Direction } from './coin-math';
 import { boxColours } from '../../../shared/box-colours';
@@ -61,13 +61,13 @@ const engineOf = (): Engine | undefined => (window as unknown as { LightweightCh
 function readColors(box: Element | null) {
   const v = boxColours(box);
   return {
-    panel: v('--if-panel'),
-    text: v('--if-fg-2'),
-    line: v('--if-line-stronger'),
-    label: v('--if-pill-active'),
-    fg: v('--if-fg'),
-    up: v('--if-up-text'),
-    down: v('--if-down-text'),
+    panel: v('--lit-solid-bg'),
+    text: v('--lit-text-2'),
+    line: v('--coin-chart-line'),
+    label: v('--coin-chart-label'),
+    fg: v('--lit-text-1'),
+    up: v('--market-up-text'),
+    down: v('--market-down-text'),
   };
 }
 

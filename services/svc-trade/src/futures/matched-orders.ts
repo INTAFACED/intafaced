@@ -32,9 +32,7 @@
  * off, because a fill the engine has already matched is final and a hold that is not released strands the
  * trader's margin. A kill switch that traps funds is not a safety control.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * EVERY MONEY STEP, ITS KEY, AND WHAT STRANDS IF IT CRASHES THERE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  *   hold      `futures.order.margin.hold:<orderId>`    order row `pending`, then `held`. A crash after the post
  *                                                      and before `held`: the retry posts the same key, which
@@ -66,7 +64,15 @@ import type { Sql, TransactionSql } from 'postgres';
 import { claimRow } from '@intafaced/db';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, positionCollateralAccount, userAvailable, type Amount } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  MoneyError,
+  parseAmount,
+  positionCollateralAccount,
+  refusedWith,
+  userAvailable,
+  type Amount,
+} from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -80,7 +86,7 @@ import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futur
 import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
-import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
+import { CLEARING_POT_SHORT, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
 import { OI_LIMIT_UNSET, openInterestRefusal, type OpenInterestRoom } from './open-interest-limits.js';
@@ -1113,8 +1119,6 @@ export class MatchedFuturesOrders {
     return out;
   }
 
-  // ── placement ─────────────────────────────────────────────────────────────
-
   async place(
     principal: Principal,
     input: PlaceMatchedOrderInput,
@@ -1792,7 +1796,7 @@ export class MatchedFuturesOrders {
           }),
         );
       } catch (err) {
-        if (isInsufficientFunds(err)) {
+        if (refusedWith(err, ['ledger.insufficient_funds'])) {
           await this.refusePendingOrder(row.id, 'trade.futures_margin_insufficient');
           refuse(
             'trade.futures_margin_insufficient',
@@ -1944,8 +1948,6 @@ export class MatchedFuturesOrders {
     await this.releaseWhenDone(current.id);
     return presentOrder(await this.loadOrder(current.id));
   }
-
-  // ── fills ─────────────────────────────────────────────────────────────────
 
   /** Settle one engine fill into both of its orders. Each side is keyed on its own position, so the two never collide. */
   async settleFill(fill: {
@@ -2348,8 +2350,6 @@ export class MatchedFuturesOrders {
     return fill.position_id;
   }
 
-  // ── reduce fills ──────────────────────────────────────────────────────────
-
   /**
    * One reduce-only order's share of one fill: close `qty` of its position at the fill price.
    *
@@ -2656,8 +2656,6 @@ export class MatchedFuturesOrders {
     return cancelled;
   }
 
-  // ── liquidation through the book (slice 7) ───────────────────────────────
-
   /** The port the liquidation tick works a `matched` rung through (`matched-liquidation.ts`). */
   get liquidationPort(): MatchedLiquidationPort {
     return {
@@ -2909,7 +2907,7 @@ export class MatchedFuturesOrders {
       try {
         await this.deps.ledger.postRecipe(releaseCall);
       } catch (err) {
-        if (!isInsufficientFunds(err)) throw err;
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
         if (await this.deps.ledger.getTxByKey(callKey(releaseCall))) throw err;
         const { amount: pot } = await this.deps.ledger.balance(
           positionCollateralAccount(position.user_id, position.margin_asset, position.id),
@@ -3193,8 +3191,6 @@ export class MatchedFuturesOrders {
     }
     return { status: 'done', orderId, filled, code: order.refusal_code };
   }
-
-  // ── cancel, release ───────────────────────────────────────────────────────
 
   /**
    * The caller's own matched orders, newest first. `open` is every order that can still fill or still holds margin
@@ -3612,8 +3608,6 @@ export class MatchedFuturesOrders {
       },
     });
   }
-
-  // ── reads and loads ───────────────────────────────────────────────────────
 
   private async loadOrder(orderId: string): Promise<OrderRow> {
     const [row] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);

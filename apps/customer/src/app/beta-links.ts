@@ -24,8 +24,7 @@ export function appPath(href: unknown): string | undefined {
 
 /** Whether the beta's build leaves out a link to `href` (always no with the switch off). */
 export function betaDropsLink(href: unknown): boolean {
-  const path = appPath(href);
-  return path !== undefined && betaHidden(path);
+  return appPath(href) !== undefined && betaHidden(href as string);
 }
 
 /**

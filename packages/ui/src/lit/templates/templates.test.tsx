@@ -738,7 +738,7 @@ describe('sections that fold', () => {
     expect(out).toContain('role="region"');
     expect(out).toContain('TEST volume body');
     expect(out).not.toContain('TEST insights body');
-    const head = /<button type="button" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
     expect(out).toContain(`aria-labelledby="${head}"`);
   });
   it('draws nothing open when no section is named', () => {

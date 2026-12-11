@@ -672,7 +672,13 @@ fn same_transfer(row: &TransferRow, ask: &review::SendAsk<'_>) -> bool {
         && row.request_id.as_deref() == ask.request_id
 }
 
-fn lock_sender(tx: &mut Transaction<'_>, user_id: &str, asset_id: &str) -> Result<(), Refusal> {
+/// One sender's sends in one asset, one at a time, so a limit check and the reservation it allows are never split by
+/// another send (a one-off or a standing-order run).
+pub(crate) fn lock_sender(
+    tx: &mut Transaction<'_>,
+    user_id: &str,
+    asset_id: &str,
+) -> Result<(), Refusal> {
     tx.execute(
         "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
         &[&user_id, &asset_id],

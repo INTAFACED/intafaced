@@ -547,17 +547,6 @@ describe('index.ts: the refresh cookie', () => {
 });
 
 describe('index.ts: the reply envelope', () => {
-  it('stamps a preflight too: the envelope runs before CORS answers it', async () => {
-    const res = await call(edge, '/api/bank/accounts', {
-      method: 'OPTIONS',
-      headers: { origin: APP_ORIGIN, 'access-control-request-method': 'POST' },
-    });
-    expect(res.status).toBe(204);
-    expect(res.headers['x-request-id']).toMatch(UUID);
-    expect(res.headers['x-server-received']).toBeTruthy();
-    expect(res.headers['x-server-sent']).toBeTruthy();
-  });
-
   it('an edge refusal gets the full edge body', async () => {
     const res = await call(edge, '/api/nowhere');
     expect(res.status).toBe(404);

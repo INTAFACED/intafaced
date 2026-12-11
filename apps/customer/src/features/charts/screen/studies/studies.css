@@ -1,0 +1,300 @@
+/*
+ * Studies bar and dialogs (/charts/:symbol). Only --lit-* roles (and the --if-space-* steps): no colour values live here. In `@layer components`, with
+ * the layer order declared again so it holds in any bundle order (the same pattern as charts.css).
+ */
+@layer theme, base, components, utilities;
+@layer components {
+  /* Each indicator pane's name and values, at its top start corner over the chart's own positioned box. */
+  .st-pane-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .st-pane-label {
+    position: absolute;
+    inset-inline-start: var(--if-space-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-2);
+    margin: 0;
+    padding-block-start: var(--if-space-1);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
+  }
+  .st-pane-label-name {
+    color: var(--lit-text-1);
+  }
+  /* The indicators drawn over the price, one a line, beside the chart's own Volume label and clear of the price scale. */
+  .st-price-labels {
+    position: absolute;
+    inset-block-start: var(--if-space-1);
+    inset-inline: 5rem 5.5rem;
+    overflow: hidden;
+  }
+  .st-price-labels > .st-pane-label {
+    position: static;
+    gap: 0 var(--if-space-2);
+    padding-block-start: 0;
+  }
+
+  .st {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-2);
+    padding: var(--if-space-1-5) var(--if-space-3);
+    border-block-start: 1px solid var(--lit-line-strong);
+    min-width: 0;
+    font: 500 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
+  }
+  .st-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-2) var(--if-space-3);
+  }
+  .st-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-1-5);
+  }
+  .st-chip,
+  .st-toggle {
+    height: 26px;
+    padding: 0 var(--if-space-2);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
+    background: transparent;
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .st-chip[data-hidden-here] {
+    color: var(--lit-text-2);
+    border-style: dashed;
+  }
+  .st-toggle[aria-pressed='true'] {
+    background: var(--lit-solid-bg-raised);
+  }
+  /* An indicator pane's controls, beside its legend row. */
+  .st-pane {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-1);
+    margin-inline-start: var(--if-space-2);
+  }
+  .st-pane-button {
+    padding: 0 var(--if-space-2);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
+    background: transparent;
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .st-pane-button:disabled {
+    color: var(--lit-text-3);
+    cursor: default;
+  }
+  .st-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--if-space-1-5);
+  }
+  /* The app's base reset strips native checkboxes to 0 by 0; the studies draw them at a usable size. */
+  .st input[type='checkbox'],
+  .st-dialog input[type='checkbox'] {
+    appearance: auto;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--lit-accent);
+  }
+  .st-legend {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+  }
+  .st-legend:empty {
+    display: none;
+  }
+  .st-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--if-space-1) var(--if-space-2-5);
+  }
+  .st-row-name {
+    color: var(--lit-text-1);
+    font-weight: 600;
+  }
+  .st-row-formula {
+    color: var(--lit-text-2);
+  }
+  .st-row-values,
+  .st-value {
+    display: inline-flex;
+    gap: var(--if-space-1);
+    flex-wrap: wrap;
+  }
+  .st-value-text {
+    color: var(--lit-text-1);
+    font-variant-numeric: tabular-nums;
+  }
+  .st-row-note,
+  .st-note {
+    color: var(--lit-text-2);
+  }
+  .st-fact {
+    color: var(--lit-text-2);
+  }
+  .st-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .st-table th,
+  .st-table td {
+    padding: var(--if-space-0-5) var(--if-space-1-5);
+    text-align: right;
+    border-block-end: 1px solid var(--lit-line-strong);
+  }
+  .st-table tr[data-poc] td {
+    color: var(--lit-text-1);
+    font-weight: 600;
+  }
+  .st-window {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1-5);
+    padding: var(--if-space-2);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
+  }
+  .st-ohlc {
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    gap: var(--if-space-0-5) var(--if-space-2-5);
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .st-ohlc dt {
+    color: var(--lit-text-2);
+  }
+  .st-ohlc dd {
+    margin: 0;
+    color: var(--lit-text-1);
+  }
+  .st-window-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-0-5);
+  }
+  .st-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-3);
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+  .st-field input,
+  .st-field select {
+    min-height: 32px;
+    padding: 0 var(--if-space-2);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-body-size)/var(--lit-type-body-line) var(--lit-font-ui);
+  }
+  /*
+   * The colour list: each name in its colour. Where the browser lets a page draw the list, a square of the colour stands
+   * beside each name, and beside the one picked.
+   */
+  .st-colours select option {
+    background: var(--lit-solid-bg-raised);
+  }
+  @supports (appearance: base-select) {
+    .st-colours select,
+    .st-colours select::picker(select) {
+      appearance: base-select;
+    }
+    .st-colours select {
+      align-items: center;
+    }
+    .st-colours select::picker(select) {
+      border: 1px solid var(--lit-line-strong);
+      border-radius: var(--lit-radius-control);
+      background: var(--lit-solid-bg-raised);
+    }
+    .st-colours select option {
+      min-block-size: 2rem;
+    }
+    .st-colours select::before,
+    .st-colours select option::before {
+      content: '';
+      inline-size: 1rem;
+      block-size: 1rem;
+      border-radius: var(--lit-radius-control);
+      background: currentColor;
+    }
+  }
+  .st-field input[aria-invalid='true'] {
+    border-color: var(--cw-down);
+  }
+  .st-group h3 {
+    margin: var(--if-space-2) 0 var(--if-space-1);
+    font: 600 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
+  }
+  .st-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+  }
+  .st-group li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--if-space-2);
+    color: var(--lit-text-1);
+  }
+  .st-settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-2-5);
+  }
+  .st-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-0-5);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
+  }
+  .st-shown {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-1-5) var(--if-space-2-5);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .st-shown legend {
+    width: 100%;
+    margin-bottom: var(--if-space-1);
+  }
+  .st-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--if-space-2);
+  }
+}

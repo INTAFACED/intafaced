@@ -169,16 +169,6 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(fetch.misses).toEqual([]);
   });
 
-  it('a planted wrong balance in the recording is what the replay answers, so a step checking it fails', async () => {
-    const { recording, live } = await record();
-    const planted = JSON.parse(JSON.stringify(recording)) as HlRecording;
-    const first = planted.calls.find((c) => (c.request as { type?: string }).type === 'spotClearinghouseState')!;
-    (first.answer as { balances: { total: string }[] }).balances[0]!.total = '4999';
-    const again = await steps(venueWith(replayRecording(planted, { trader: replayKey.address })), replayKey, 'order:replay-run:desk:8');
-    expect(again.before).not.toEqual(live.before);
-    expect(again.before.find((b) => b.asset === 'USDC')!.total).toEqual(a('4999'));
-  });
-
   it('a write that is not the next recorded one, and a read never recorded, are refused and listed, never answered', async () => {
     const { recording } = await record();
     const fetch = replayRecording(recording, { trader: replayKey.address });
@@ -197,6 +187,35 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
         signal: AbortSignal.timeout(1_000),
       }),
     ).rejects.toBeInstanceOf(NotRecordedError);
+  });
+
+  it('an order asked after just before its submit arrives is unknown, as the venue says; one the run never sends stays a miss', async () => {
+    const { recording } = await record();
+    const fetch = replayRecording(recording, { trader: replayKey.address });
+    const status = async (oid: string) => {
+      const body = JSON.stringify({ type: 'orderStatus', user: replayKey.address.toLowerCase(), oid });
+      const res = await fetch('https://api.hyperliquid-testnet.xyz/info', {
+        method: 'POST',
+        headers: {},
+        body,
+        signal: AbortSignal.timeout(1_000),
+      });
+      return JSON.parse(await res.text()) as unknown;
+    };
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:replay-run:desk:10');
+    expect(await status(cloid)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    const again = await steps(venueWith(fetch), replayKey, 'order:replay-run:desk:10');
+    expect(again.outcome.definite && again.outcome.accepted).toBe(true);
+    expect(fetch.misses).toEqual([]);
+    expect(await status(`0x${'d4'.repeat(16)}`)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    // Once a write the recording lacks has carried an id, its status is refused, never "unknown".
+    const venue = venueWith(fetch);
+    const account = accountOf(replayKey);
+    const prepared = await venue.prepare(account, { role: 'owner', address: account.owner }, order('order:replay-run:desk:11', '1999'));
+    expect((await venue.submit(prepared, await sign(replayKey, prepared))).definite).toBe(false);
+    await expect(status(prepared.venueClientOrderId!)).rejects.toBeInstanceOf(NotRecordedError);
   });
 
   it("only an account the replay was asked about before the run began is another account's; one first asked after is the run's", async () => {

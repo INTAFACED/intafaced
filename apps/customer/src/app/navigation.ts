@@ -198,10 +198,6 @@ export function deskPairLabel(path: string): string | null {
   const match = /^\/(?:trade\/spot|exchange)\/([^/]+)$/.exec(path);
   return match ? normalizePair(match[1]!).replace('-', '/') : null;
 }
-/** The Trade tab: the markets list in Simple, the desk in Pro. A link to a specific page ignores the mode. */
-export function tradeTabHref(layoutMode: 'simple' | 'pro', lastPair: string = defaultDeskPair): string {
-  return layoutMode === 'pro' ? `/trade/spot/${normalizePair(lastPair)}` : '/trade';
-}
 /**
  * Where a coin link goes: the coin page in Simple, the desk in Pro. The coin page needs a session, so a signed-out visitor
  * in Simple gets the public Buy card instead of a sign-in wall.

@@ -8,6 +8,8 @@ const CODE_SIGN_IN_CODES = [
   'auth.too_many_attempts',
   'auth.mfa_required',
   'auth.mfa_invalid',
+  'auth.webauthn_invalid',
+  'auth.second_step_expired',
   'auth.account_frozen',
   'identity.resend_too_soon',
   'vendor.email',

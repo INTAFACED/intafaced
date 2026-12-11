@@ -76,8 +76,6 @@ export const TRADE_ALWAYS_ALLOWED = [
   'POST /api/v1/positions/:id/close and POST /api/v1/futures/positions/close-all (close futures). DELETE /api/v1/positions/:id does not close.',
 ] as const;
 
-// ── Mass cancel: service missing ─────────────────────────────────────────────
-
 export interface MassCancelBody {
   readonly scope: 'market' | 'account';
   readonly target: string;
@@ -117,8 +115,6 @@ export function massCancelOutcome(input: Record<string, unknown>, signedInUserId
 /** What the customer-side tool does today, so the operator knows the gap. */
 export const MASS_CANCEL_TODAY =
   'Today a signed-in customer can cancel all of their own open orders (DELETE /api/v1/orders, optionally by symbol). There is no operator version by market or by account.';
-
-// ── What each switch does not do (TRD-0193) ──────────────────────────────────
 
 export interface SwitchExplainer {
   readonly name: string;

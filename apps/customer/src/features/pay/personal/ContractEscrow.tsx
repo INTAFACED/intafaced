@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { decodeEventLog, parseAbi } from 'viem';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { ProtocolEscrowBuildInput, ProtocolEscrowDeal } from '@intafaced/contracts/protocol-escrow';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
@@ -70,31 +70,17 @@ export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceSta
     <fieldset className="lt-field" data-testid="take-escrow-type">
       <legend>{t('escrowType')}</legend>
       <p className="lt-hint">{t('escrowChosenAtOrder')}</p>
-      <label>
-        <input
-          type="radio"
-          name="escrow-type"
-          checked={kind === 'ledger' && !ledgerOff}
-          disabled={ledgerOff}
-          onChange={() => setKind('ledger')}
-        />{' '}
+      <Radio name="escrow-type" checked={kind === 'ledger' && !ledgerOff} disabled={ledgerOff} onSelect={() => setKind('ledger')}>
         <span>{t('escrowLedger')}</span> <small className="lt-hint">{t('escrowLedgerHint')}</small>
-      </label>
+      </Radio>
       {ledgerOff ? (
         <small className="lt-hint" data-testid="take-escrow-ledger-blocker" role="note">
           {t('escrowLedgerOff')}
         </small>
       ) : null}
-      <label>
-        <input
-          type="radio"
-          name="escrow-type"
-          checked={kind === 'contract'}
-          disabled={blocked !== null}
-          onChange={() => setKind('contract')}
-        />{' '}
+      <Radio name="escrow-type" checked={kind === 'contract'} disabled={blocked !== null} onSelect={() => setKind('contract')}>
         <span>{t('escrowContract')}</span> <small className="lt-hint">{network ? t('escrowContractHint', { network }) : null}</small>
-      </label>
+      </Radio>
       {blocked ? (
         <small className="lt-hint" data-testid="take-escrow-contract-blocker" role="note">
           {blocked}

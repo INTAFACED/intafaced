@@ -30,6 +30,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'venueFee',
   'builderFee',
   'realisedPnl',
+  'positionBefore',
   'size',
   'entryPrice',
   'markPrice',
@@ -118,6 +119,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueVault, UserVenueVaultTransfer (J-derivatives-31): a vault's value, and what a vault transfer credited
   'vaultValue',
   'creditedAmount',
+  'accountFee',
   'leaderShare',
   // UserVenueLockSplit, UserVenueValidator, UserVenueStakingTier and VenueStakingDiscount (J-cex-spot-21)
   'delegated',
@@ -208,6 +210,8 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'triggeredAt',
   // UserVenueArrival (J-portfolio-02 #6)
   'arrivedAt',
+  // UserVenueDeparture (J-wallet-27 #6)
+  'leftAt',
   // UserVenueBuilderClaim (J-derivatives-17)
   'claimedAt',
   // VenuePrint and VenueCandle (J-cex-spot-01 #5)

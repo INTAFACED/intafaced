@@ -4,7 +4,7 @@ import { transaction } from '@intafaced/db';
 /**
  * THE WRITER FOR `merchants.status`, AND THE HISTORY BEHIND IT (§6.1).
  *
- * ── THE DEFECT THIS CLOSES ─────────────────────────────────────────────────
+ * ── THE DEFECT THIS CLOSES
  *
  * `docs/adr/2026-08-04-pay-rails-and-psp-socket.md` (Accepted):
  *
@@ -21,7 +21,7 @@ import { transaction } from '@intafaced/db';
  * that should cut off. The writer for `status` still lives only here (and the
  * tests that drop raw SQL); nothing else invents a suspension policy.
  *
- * ── WHAT THIS FILE IS NOT ──────────────────────────────────────────────────
+ * ── WHAT THIS FILE IS NOT
  *
  * IT DOES NOT DECIDE WHEN A MERCHANT SHOULD BE SUSPENDED. There is no threshold
  * here, no dispute-rate rule, no automatic transition, and nothing that calls
@@ -34,7 +34,7 @@ import { transaction } from '@intafaced/db';
  * this records it and applies it. If a policy engine is ever written, it calls
  * this; it does not live in it.
  *
- * ── WHY THE TWO WRITES ARE ONE TRANSACTION ─────────────────────────────────
+ * ── WHY THE TWO WRITES ARE ONE TRANSACTION
  *
  * `merchants.status` and the history row are written together or not at all, and
  * the failure modes if they were not are asymmetric in an ugly way:
@@ -142,7 +142,7 @@ export class MerchantStateService {
   /**
    * Set a merchant's status, and record who did it, when, and why.
    *
-   * ── WHAT IT REFUSES ────────────────────────────────────────────────────────
+   * ── WHAT IT REFUSES
    *
    * A BLANK REASON. Enforced here so the caller gets a sentence rather than a
    * constraint-violation string, and enforced again by a CHECK in the database
@@ -156,7 +156,7 @@ export class MerchantStateService {
    * `active → active` is a history nobody reads, and a history nobody reads is
    * how the real rows get missed.
    *
-   * ── WHAT IT DOES NOT REFUSE, AND WHY ───────────────────────────────────────
+   * ── WHAT IT DOES NOT REFUSE, AND WHY
    *
    * ANY TRANSITION BETWEEN ANY TWO STATUSES IS PERMITTED, including out of
    * `closed`. That looks lax and is the deliberate half of "do not invent a

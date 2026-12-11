@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
 import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
@@ -97,6 +97,15 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   const grants = access.resource.status === 'ready' ? access.resource.data.grants : null;
   // The allowance is on the sub-account the person gave the agent access to (J-agents-08 #2).
   const granted = grants?.find((g) => owner && g.owner.toLowerCase() === owner) ?? null;
+
+  /**
+   * An approved agent order draws on the allowance (J-agents-08 #4 #6): its Left is read again from svc-trade once the
+   * order is answered, so the page never shows the figure from before the draw.
+   */
+  async function readAgain(): Promise<void> {
+    const again = await api.rest(`${base}/allowances`, allowancesSchema);
+    if (again.ok) setAllowances(again.data.allowances);
+  }
 
   const replace = (a: Allowance) =>
     setAllowances((current) => {
@@ -225,13 +234,13 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       ) : shown ? (
         <p className="lt-muted">{t('none')}</p>
       ) : null}
-      <AskAgent agent={agent} base={base} />
+      <AskAgent agent={agent} base={base} onOrdered={readAgain} />
     </>
   );
 }
 
 /** The person asks the agent for an order (#3 #5), sees the venue's preview, and approves it (#6). */
-function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
+function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; onOrdered: () => Promise<void> }) {
   const api = useApi();
   const { t } = agentAllowanceCopy.useCopy();
   const [ask, setAsk] = useState('');
@@ -278,6 +287,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       setPlaced(res.data.state === 'accepted' ? t('placed') : t('placedUnknown'));
       setDraft(null);
       orders.reload();
+      await onOrdered();
     } finally {
       setBusy(false);
     }
@@ -287,7 +297,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
   const listed = orders.resource.status === 'ready' ? orders.resource.data.orders : [];
   return (
     <section role="region" aria-label={t('askTitle')}>
-      <h3>{t('askTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('askTitle')}
+      </Text>
       <form
         aria-label={t('askTitle')}
         onSubmit={(event) => {
@@ -304,9 +316,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       {placed ? <p role="status">{placed}</p> : null}
       {p ? (
         <section role="region" aria-label={t('previewTitle')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('previewTitle')} {p.test ? 'TEST' : ''}
-          </h4>
+          </Text>
           <dl className="lt-kv">
             <div>
               <dt>{t('side')}</dt>

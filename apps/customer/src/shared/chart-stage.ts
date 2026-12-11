@@ -46,6 +46,12 @@ export interface StageChart<S> {
   remove(): void;
 }
 
+/**
+ * Removes a chart after every part drawn on it has let go: a parent's cleanup runs before its children's, and the library
+ * throws "Object is disposed" from its next frame when a line, an option or a primitive reaches a chart already removed.
+ */
+export const removeAfterItsPartsLetGo = (chart: { remove(): void }) => queueMicrotask(() => chart.remove());
+
 export interface ChartStageSpec<L, C, S, H> {
   /** Loads the library and returns its engine, if it published one. */
   load: () => Promise<L | undefined>;
@@ -105,7 +111,7 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
       if (api) {
         api.unsubscribeCrosshairMove(onMove);
         api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-        api.remove();
+        removeAfterItsPartsLetGo(api);
       }
       chart.current = null;
       lib.current = null;
@@ -153,7 +159,7 @@ export function useChartOptionsInPlace(
   }, [chart, ready, key]);
 }
 
-/** One labelled line. `token` names the colour role (`--if-fg-2`), read from the app's theme when drawn. */
+/** One labelled line. `token` names the colour role (`--lit-text-2`), read from the app's theme when drawn. */
 export interface SeriesLineSpec {
   price: number;
   token: string;
@@ -198,7 +204,7 @@ export function useMainSeriesLines<S extends StageSeries>(
   }, [main, host, key]);
 }
 
-export type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
+type BarsPlan = { kind: 'reset' } | { kind: 'update'; from: number };
 
 export interface MainSeriesBars<B, S, R> {
   /** Changes whenever the bars must be drawn again with the same array (a new style, a new scale). */

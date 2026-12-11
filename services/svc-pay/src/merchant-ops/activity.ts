@@ -36,7 +36,7 @@ export interface ActivityItem {
 }
 
 /** Keep allowlisted detail. Mask a destination if one was selected. Never copy the raw ref. */
-export function projectActivityDetail(
+function projectActivityDetail(
   detail: Record<string, unknown> | null,
   destination: { kind: string; ref: string } | null,
 ): Record<string, string> {

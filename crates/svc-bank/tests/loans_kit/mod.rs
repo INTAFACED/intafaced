@@ -984,8 +984,7 @@ pub fn t0() -> Instant {
 impl Kit {
     /// A fresh database, migrated by the binary; marks BTC at 10000 stamped `t0`; `originationFeeBps: '0'`.
     pub fn new() -> Option<Kit> {
-        let db = TestDb::new()?;
-        db.migrated();
+        let db = TestDb::new_migrated()?;
         let store = db.store();
         let now = t0();
         let prices = Prices::new(now);

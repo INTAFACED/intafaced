@@ -1116,6 +1116,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Credits into your venue account from outside it (deposits and transfers in), as the venue records them',
   },
   {
+    name: 'venueDepartures',
+    method: 'GET',
+    path: '/api/v1/venue/departures',
+    product: 'accounts',
+
+    summary: 'Sends out of your venue account to another address, as the venue records them, with any fee to open the receiving account',
+  },
+  {
     name: 'venueDepositRoutes',
     method: 'GET',
     path: '/api/v1/venue/deposit-routes',
@@ -1416,6 +1424,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
   },
   {
+    name: 'venuePublicTradesStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-trades/stream',
+    product: 'accounts',
+
+    summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
     name: 'venueTickers',
     method: 'GET',
     path: '/api/v1/venue/tickers',
@@ -1454,6 +1470,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Which venue your order goes to, its expected fill and fees, and why that venue',
+  },
+  {
+    name: 'venueWithdrawals',
+    method: 'GET',
+    path: '/api/v1/venue/withdrawals',
+    product: 'accounts',
+
+    summary:
+      'Every withdrawal you signed from your venue account, as the venue reports it now: pending, done or failed, with its hash and fees or "not known"',
   },
   {
     name: 'venueWithdrawal',

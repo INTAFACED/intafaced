@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="desk-room">
 <div lang="en" class="more-density">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -116,14 +116,14 @@
 </div>
 </div>
 <section class="lt-stack">
-<h2>Publish a strategy subscription</h2>
+<h2 class="lt-heading">Publish a strategy subscription</h2>
 <p class="lt-muted">
 <span lang="en" dir="ltr" data-i18n="customer.more.market.approval.and.stake.capacity.are.enforced.by">You need an approved seller profile and an open listing slot to publish. Strategy subscriptions sell access for one paid period; return rankings and profit sharing are not offered.</span>
 </p>
 <form class="lt-stack">
 <div class="lit-field-control">
 <label for="_r_3_">Listing title</label>
-<input maxlength="120" id="_r_3_" value="">
+<input maxlength="120" id="_r_3_" data-slot="input" value="">
 </div>
 <div class="lt-field">
 <label for="_r_4_">Listing description</label>
@@ -132,15 +132,15 @@
 </div>
 <div class="lit-field-control">
 <label for="_r_5_">Price asset ID</label>
-<input maxlength="32" id="_r_5_" value="">
+<input maxlength="32" id="_r_5_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
 <label for="_r_6_">Price</label>
-<input inputmode="decimal" id="_r_6_" value="">
+<input inputmode="decimal" id="_r_6_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
 <label for="_r_7_">Access period (seconds)</label>
-<input inputmode="numeric" id="_r_7_" value="">
+<input inputmode="numeric" id="_r_7_" data-slot="input" value="">
 </div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.more.market.review.listing">Review listing</span>
@@ -148,7 +148,7 @@
 </form>
 </section>
 <section class="lt-stack">
-<h2>Your listings</h2>
+<h2 class="lt-heading">Your listings</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -158,7 +158,7 @@
 </div>
 </section>
 <section class="lt-stack">
-<h2>Refund requests</h2>
+<h2 class="lt-heading">Refund requests</h2>
 <p class="lt-muted">
 <span lang="en" dir="ltr" data-i18n="customer.more.market.refund.requests.meaning">Held purchases whose buyer asked for a refund, oldest first. A refund returns the whole price to the buyer once; when the window ends unanswered, the purchase is released to you.</span>
 </p>
@@ -171,7 +171,7 @@
 </div>
 </section>
 <section>
-<h2>Your purchases</h2>
+<h2 class="lt-heading">Your purchases</h2>
 <section class="lt-stack" aria-label="Your purchases" lang="en">
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="more.market-purchases.meaning">Inspect an original receipt. Current subscription access is checked separately.</span>
@@ -179,7 +179,7 @@
 <div class="lt-grid lt-grid-main-side">
 <div class="lt-col-main lt-stack">
 <header class="lt-toolbar">
-<h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">
 <span lang="en" dir="ltr" data-i18n="more.market-purchases.newest">Newest purchases</span>
 </h3>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -206,7 +206,7 @@
 <section class="lt-region" data-region="summary" aria-label="Summary">
 <div class="lt-stack">
 <section class="lt-stack">
-<h2>Seller application</h2>
+<h2 class="lt-heading">Seller application</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
@@ -216,7 +216,7 @@
 </div>
 </section>
 <section class="lt-stack">
-<h2>Listing capacity</h2>
+<h2 class="lt-heading">Listing capacity</h2>
 <div lang="und">
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>

@@ -5,6 +5,7 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -91,6 +92,40 @@ export function authoredRefusal(reason: RefusalReason, messageCopy: UiMessage, s
   return { ok: false, reason, message: uiMessage(messageCopy), messageCopy, ...(status === undefined ? {} : { status }) };
 }
 
+/**
+ * Early reads: a read a page will make as it opens, sent at once beside the others instead of
+ * after the parts it waits behind. The first identical GET (same address, token and cookie mode) within PRIMED_MS takes
+ * its answer, once; any later one, and every poll after it, goes to the service as before. A primed read that failed or
+ * aged is sent again. Nothing reads a primed answer but that one caller, so what a page shows is what it would have read.
+ */
+const PRIMED_MS = 10_000;
+const primed = new Map<string, { at: number; response: Promise<Response | null> }>();
+const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
+function takePrimed(key: string): Promise<Response | null> | undefined {
+  const kept = primed.get(key);
+  if (!kept) return undefined;
+  primed.delete(key);
+  return performance.now() - kept.at < PRIMED_MS ? kept.response : undefined;
+}
+/** The primed answer, or a refusal the moment the caller stops waiting. */
+function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+/** A procedure's GET address, as `call` sends a query. */
+const callUrl = (record: AppProcedure, input: unknown) =>
+  `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
+/** A REST read's address, as `rest` sends it. */
+const restUrl = (path: string, query: RestOptions['query'] = {}) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
+  return `/api/v1${path}${params.size ? `?${params}` : ''}`;
+};
+
 /** Picks a bearer for one call by procedure name. Set by the feature that holds such tokens; none by default. */
 export type ScopedBearer = (module: string, procedure: string) => string | undefined;
 let scopedBearer: ScopedBearer | null = null;
@@ -111,7 +146,7 @@ export function createApiClient(
     credentials?: 'same-origin' | 'include' | 'omit';
     /** Per-request timeout. Default 15 s; session refresh uses a shorter one (see session-restore.ts). */
     timeoutMs?: number;
-    onUnauthorized?: (requestToken: string | undefined) => void;
+    onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -122,13 +157,20 @@ export function createApiClient(
     input: unknown,
     raw: boolean,
     requestOptions: RequestOptions & { idempotencyKey?: string },
+    successor?: string,
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
     // A JSON content type on a body-less request (DELETE /orders/:id) makes Fastify answer 400 FST_ERR_CTP_EMPTY_JSON_BODY.
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
-    const token = requestOptions.bearer ?? options.token?.();
+    const token = requestOptions.bearer ?? successor ?? options.token?.();
+    const readAgain = async (): Promise<ApiResult<T> | undefined> => {
+      const answer = options.onUnauthorized?.(token);
+      if (method !== 'GET' || successor !== undefined) return undefined;
+      const next = await answer;
+      return typeof next === 'string' && next !== token ? request(url, method, schema, input, raw, requestOptions, next) : undefined;
+    };
     // A refusal of an override token, or of a call that owns its 401, never counts as the session ending.
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
     if (token) headers.authorization = `Bearer ${token}`;
@@ -139,14 +181,17 @@ export function createApiClient(
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
     const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
     try {
-      const response = await fetcher(url, {
-        method,
-        headers,
-        credentials: options.credentials ?? 'same-origin',
-        signal: controller.signal,
-        ...(requestOptions.keepalive ? { keepalive: true } : {}),
-        ...(input === undefined ? {} : { body: JSON.stringify(input) }),
-      });
+      const kept = method === 'GET' ? takePrimed(primedKey(url, token, options.credentials ?? 'same-origin')) : undefined;
+      const response =
+        (kept && (await untilAborted(kept, controller.signal))) ??
+        (await fetcher(url, {
+          method,
+          headers,
+          credentials: options.credentials ?? 'same-origin',
+          signal: controller.signal,
+          ...(requestOptions.keepalive ? { keepalive: true } : {}),
+          ...(input === undefined ? {} : { body: JSON.stringify(input) }),
+        }));
       let body: unknown;
       try {
         body = JSON.parse(await response.text());
@@ -166,7 +211,8 @@ export function createApiClient(
                         ? 'unreachable'
                         : 'uncertain'
                       : 'error';
-          if (reason === 'unauthorized' && sessionEnds()) options.onUnauthorized?.(token);
+          const again = reason === 'unauthorized' && sessionEnds() ? await readAgain() : undefined;
+          if (again) return again;
           return authoredRefusal(
             reason,
             reason === 'unreachable'
@@ -202,7 +248,8 @@ export function createApiClient(
         let reason: RefusalReason = 'error';
         if (response.status === 401) {
           reason = 'unauthorized';
-          if (sessionEnds(code)) options.onUnauthorized?.(token);
+          const again = sessionEnds(code) ? await readAgain() : undefined;
+          if (again) return again;
         } else if (response.status === 403) reason = 'forbidden';
         else if (response.status === 404) reason = 'not_mounted';
         else if (response.status === 501) reason = 'not_supported';
@@ -284,22 +331,45 @@ export function createApiClient(
       // The record's own `accept` checks (every caller's), then this caller's: a reply either refuses reads as unverified.
       const schema = output.refine((data) => replyAccepted(record, data) && (accept === undefined || accept(data)));
       const base = `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}`;
-      if (record.kind === 'query')
-        return request(
-          `${base}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`,
-          'GET',
-          schema,
-          undefined,
-          false,
-          rest,
-        );
+      if (record.kind === 'query') return request(callUrl(record, input), 'GET', schema, undefined, false, rest);
       const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
-      return request(base, 'POST', schema, input ?? {}, false, bearer === undefined ? rest : { ...rest, bearer });
+      const send = (body: unknown) => request(base, 'POST', schema, body, false, bearer === undefined ? rest : { ...rest, bearer });
+      if (record.module === 'identity' && record.path === 'stepUp.begin')
+        return send(input ?? {}).then((result) => {
+          if (result.ok) rememberStepUpBegin(result.data);
+          return result;
+        });
+      if (record.module === 'identity' && record.path === 'stepUp.complete') return signStepUpComplete(input ?? {}).then(send);
+      return send(input ?? {});
     },
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
-      const query = new URLSearchParams();
-      for (const [key, value] of Object.entries(opts.query ?? {})) if (value !== undefined) query.set(key, String(value));
-      return request(`/api/v1${path}${query.size ? `?${query}` : ''}`, opts.method ?? 'GET', schema, opts.body, true, opts);
+      return request(restUrl(path, opts.query), opts.method ?? 'GET', schema, opts.body, true, opts);
+    },
+    /**
+     * Sends a read the page is about to make (early reads, above) with this client's token: a procedure query
+     * (`{ record, input }`) or a REST read (`{ path, query }`), addressed exactly as `call` and `rest` address it. Resolves
+     * to the raw response (null when it failed), which the primer may read only through `clone()`, before it settles.
+     */
+    prime(read: { record: AppProcedure; input?: unknown } | { path: string; query?: RestOptions['query'] }): Promise<Response | null> {
+      const url = 'record' in read ? callUrl(read.record, read.input) : restUrl(read.path, read.query);
+      const token = options.token?.();
+      const credentials = options.credentials ?? 'same-origin';
+      const key = primedKey(url, token, credentials);
+      const kept = primed.get(key);
+      if (kept && performance.now() - kept.at < PRIMED_MS) return kept.response;
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
+      const response = fetcher(url, {
+        method: 'GET',
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        credentials,
+        signal: controller.signal,
+      }).then(
+        (answer) => answer,
+        () => null,
+      );
+      primed.set(key, { at: performance.now(), response });
+      return response;
     },
     scopedRest<T>(module: string, path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       const query = new URLSearchParams();

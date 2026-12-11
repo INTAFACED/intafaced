@@ -207,8 +207,6 @@ export class AgentOrders {
 
   constructor(private readonly deps: AgentOrdersDeps) {}
 
-  // ── the person binds their own agent key to their agent account (#6) ───────────────────────────────────────────
-
   /**
    * Bind one of the person's own `agent` API keys to one of their open agent accounts. The person's own session only
    * (never an API key: the assistant can't connect itself), with step-up, as every other agent-account write. Identity
@@ -358,8 +356,6 @@ export class AgentOrders {
     return isConfinedAgentKey(this.deps.connections, principal);
   }
 
-  // ── the assistant's order (#7 #10) ─────────────────────────────────────────────────────────────────────────────
-
   /** The connected key's agent account, open, or the typed refusal. */
   private async boundAccount(principal: Principal): Promise<{ keyId: string; account: AgentAccountRecord & { subAccount: string } }> {
     if (!isApiKeyPrincipal(principal) || principal.sub_account) {
@@ -399,7 +395,25 @@ export class AgentOrders {
     }
   }
 
-  // ── the person revokes the assistant (#12) ───────────────────────────────────────────────────────────────────
+  /**
+   * #12: each revoked assistant whose venue revoke the person's wallet has not signed yet (or whose signed revoke the
+   * venue has not taken), one per agent account, with the key it was revoked under: the page asks the wallet again from
+   * this after a reload, since the connection itself has ended and is no longer listed. Reads only.
+   */
+  async revokesWaiting(principal: Principal): Promise<readonly { readonly keyId: string; readonly accountId: string }[]> {
+    assertPerson(principal);
+    const out: { keyId: string; accountId: string }[] = [];
+    const seen = new Set<string>();
+    for (const c of await this.deps.connections.listEnded(principal.userId)) {
+      if (seen.has(c.accountId)) continue;
+      seen.add(c.accountId);
+      const stored = await this.deps.door.stored(principal, agentRevokeKey(c.accountId));
+      if (!stored) continue;
+      const taken = stored.lastOutcome?.definite === true && stored.lastOutcome.accepted;
+      if (!taken) out.push({ keyId: c.keyId, accountId: c.accountId });
+    }
+    return out;
+  }
 
   /**
    * #12: the person revokes their assistant, from their own session (never an API key). In order, each step safe to

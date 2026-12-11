@@ -47,7 +47,7 @@ export interface ReputationSnapshot extends ReputationCounters {
  * A user with no history is 0, not 1. An empty record is not a perfect record,
  * and rendering it as one is how a fresh account borrows a merchant's trust.
  */
-export function completionRate(counters: ReputationCounters): number {
+function completionRate(counters: ReputationCounters): number {
   if (counters.tradesTotal <= 0) return 0;
   return Math.round((counters.completed / counters.tradesTotal) * 10_000) / 10_000;
 }
@@ -57,7 +57,7 @@ export function completionRate(counters: ReputationCounters): number {
  * was the seller. It is the number a buyer actually cares about: how long their
  * money is in limbo.
  */
-export function avgReleaseSecs(counters: ReputationCounters): number {
+function avgReleaseSecs(counters: ReputationCounters): number {
   if (counters.releaseSamples <= 0) return 0;
   return Math.round(counters.totalReleaseSecs / counters.releaseSamples);
 }
@@ -73,7 +73,7 @@ export interface BadgeRule {
  * counters on every update, so revoking one is automatic when the behaviour
  * that earned it stops. A badge that can only be granted is a badge that lies.
  */
-export const BADGE_RULES: readonly BadgeRule[] = [
+const BADGE_RULES: readonly BadgeRule[] = [
   {
     id: 'first-trade',
     test: (s) => s.completed >= 1,
@@ -98,7 +98,7 @@ export const BADGE_RULES: readonly BadgeRule[] = [
   },
 ];
 
-export function badgesFor(snapshot: Omit<ReputationSnapshot, 'badges'>): string[] {
+function badgesFor(snapshot: Omit<ReputationSnapshot, 'badges'>): string[] {
   return BADGE_RULES.filter((r) => r.test(snapshot)).map((r) => r.id);
 }
 
@@ -110,8 +110,6 @@ export function snapshotOf(counters: ReputationCounters): ReputationSnapshot {
   };
   return { ...base, badges: badgesFor(base) };
 }
-
-// ── XP (§6.2 → §4.1) ─────────────────────────────────────────────────────────
 
 /**
  * What a P2P outcome is worth in the one XP graph.
@@ -159,8 +157,6 @@ export function xpFor(action: P2pXpAction, policy: XpPolicy = DEFAULT_XP_POLICY)
 export function xpKey(tradeId: string, userId: string, action: P2pXpAction): string {
   return `p2p:${action}:${tradeId}:${userId}`;
 }
-
-// ── Counter transitions ──────────────────────────────────────────────────────
 
 export type TradeOutcome = 'escrowed' | 'completed' | 'cancelled' | 'disputed' | 'dispute_lost';
 

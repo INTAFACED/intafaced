@@ -48,7 +48,7 @@ export function optionalIpAllowlistFromExchange(body: unknown): string[] | undef
  * after trim (IPv4 or IPv6). Missing IP with a non-empty list fails closed.
  * CIDR / hostname / junk list entries never match. No invented CIDR.
  */
-export function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string | null | undefined): boolean {
+function apiKeyIpAllowed(allowlist: readonly string[], requestIp: string | null | undefined): boolean {
   if (allowlist.length === 0) return true;
   const ip = normalizeIp(requestIp);
   if (!ip) return false;

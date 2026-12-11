@@ -2,6 +2,8 @@
  * The shared helpers every older room still uses, drawn in the desk's look: every colour, type size, radius and font
  * from the kit's role tokens (packages/ui/src/lit/contracts.ts), spacing and motion from --if-space-* and --if-dur-*.
  * The shared parts in ui.tsx draw the kit's own parts (lit-button, lt-field, lt-empty, lt-refusal, lt-dialog, lt-table).
+ * The public frame (`.public-shell`) takes the same element base itself, so a public room drawn on the kit needs no older
+ * wrapper around it, signed in or out (issue 13990).
  */
 :root {
   /* The chart's gain and loss (features/trade/Chart.tsx); the account room swaps them for red-for-up. */
@@ -14,73 +16,76 @@
   /* The rem every size in the app is written in: 14px. Text's own size is the body's. */
   font-size: 0.875rem;
   line-height: 1.5;
+  /* The older Page's width and gutter, named once: the shell's note above a blocked room takes them too (issue 13728). */
+  --page-max: 88rem;
+  --page-gutter: var(--if-space-12);
 }
-:where(.legacy-room),
-:where(.legacy-room) * {
+:where(.legacy-room, .public-shell),
+:where(.legacy-room, .public-shell) * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
   font-size: var(--lit-type-body-size);
 }
-:where(.legacy-room) button,
-:where(.legacy-room) input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) input,
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
   font: inherit;
 }
-:where(.legacy-room) button,
-:where(.legacy-room) a,
-:where(.legacy-room) input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) a,
+:where(.legacy-room, .public-shell) input,
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
   -webkit-tap-highlight-color: transparent;
 }
-:where(.legacy-room) button,
-:where(.legacy-room) select {
+:where(.legacy-room, .public-shell) button,
+:where(.legacy-room, .public-shell) select {
   cursor: pointer;
 }
-:where(.legacy-room) button:disabled {
+:where(.legacy-room, .public-shell) button:disabled {
   cursor: not-allowed;
 }
-:where(.legacy-room) button {
+:where(.legacy-room, .public-shell) button {
   color: inherit;
 }
-:where(.legacy-room) a {
+:where(.legacy-room, .public-shell) a {
   color: inherit;
   text-decoration: none;
 }
-:where(.legacy-room) button:focus-visible,
-:where(.legacy-room) a:focus-visible,
-:where(.legacy-room) input:focus-visible,
-:where(.legacy-room) select:focus-visible,
-:where(.legacy-room) textarea:focus-visible,
-:where(.legacy-room) [tabindex]:focus-visible {
+:where(.legacy-room, .public-shell) button:focus-visible,
+:where(.legacy-room, .public-shell) a:focus-visible,
+:where(.legacy-room, .public-shell) input:focus-visible,
+:where(.legacy-room, .public-shell) select:focus-visible,
+:where(.legacy-room, .public-shell) textarea:focus-visible,
+:where(.legacy-room, .public-shell) [tabindex]:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
 }
-:where(.legacy-room) h1,
-:where(.legacy-room) h2,
-:where(.legacy-room) h3,
-:where(.legacy-room) p {
+:where(.legacy-room, .public-shell) h1,
+:where(.legacy-room, .public-shell) h2,
+:where(.legacy-room, .public-shell) h3,
+:where(.legacy-room, .public-shell) p {
   margin: 0;
 }
-:where(.legacy-room) h1 {
+:where(.legacy-room, .public-shell) h1 {
   font-size: var(--lit-type-title-size);
   line-height: var(--lit-type-title-line);
   font-weight: 600;
 }
-:where(.legacy-room) h2 {
+:where(.legacy-room, .public-shell) h2 {
   font-size: var(--lit-type-heading-size);
   line-height: var(--lit-type-heading-line);
   font-weight: 600;
 }
-:where(.legacy-room) h3 {
+:where(.legacy-room, .public-shell) h3 {
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-body-line);
   font-weight: 600;
 }
-:where(.legacy-room) small {
+:where(.legacy-room, .public-shell) small {
   font-size: var(--lit-type-label-size);
 }
 .muted,
@@ -121,8 +126,8 @@ body {
   color: var(--lit-text-2);
 }
 .field input,
-:where(.legacy-room) select,
-:where(.legacy-room) textarea {
+:where(.legacy-room, .public-shell) select,
+:where(.legacy-room, .public-shell) textarea {
   inline-size: 100%;
   min-block-size: var(--lit-control-h);
   color: var(--lit-text-1);
@@ -133,7 +138,7 @@ body {
   padding-inline: var(--lit-gap-item);
 }
 .field input::placeholder,
-:where(.legacy-room) textarea::placeholder {
+:where(.legacy-room, .public-shell) textarea::placeholder {
   color: var(--lit-text-3);
 }
 .field input[aria-invalid='true'] {
@@ -151,9 +156,9 @@ body {
 }
 .page {
   inline-size: 100%;
-  max-inline-size: 88rem;
+  max-inline-size: var(--page-max);
   padding-block: var(--lit-gap-section) var(--if-space-16);
-  padding-inline: var(--if-space-12);
+  padding-inline: var(--page-gutter);
   margin-inline: auto;
 }
 .page-heading {
@@ -272,13 +277,13 @@ body {
   overflow: auto;
   max-inline-size: 100%;
 }
-:where(.legacy-room) table {
+:where(.legacy-room, .public-shell) table {
   border-collapse: collapse;
   inline-size: 100%;
   text-align: start;
   font-variant-numeric: tabular-nums;
 }
-:where(.legacy-room) th {
+:where(.legacy-room, .public-shell) th {
   font-size: var(--lit-type-micro-size);
   font-weight: 400;
   color: var(--lit-text-2);
@@ -287,24 +292,24 @@ body {
   padding-inline: var(--lit-gap-item);
   white-space: nowrap;
 }
-:where(.legacy-room) td {
+:where(.legacy-room, .public-shell) td {
   block-size: var(--lit-row-h);
   padding-inline: var(--lit-gap-item);
   font-size: var(--lit-type-label-size);
   border-block-start: 1px solid var(--lit-line);
   vertical-align: middle;
 }
-:where(.legacy-room) th:first-child,
-:where(.legacy-room) td:first-child {
+:where(.legacy-room, .public-shell) th:first-child,
+:where(.legacy-room, .public-shell) td:first-child {
   padding-inline-start: 0;
 }
-:where(.legacy-room) th:last-child,
-:where(.legacy-room) td:last-child {
+:where(.legacy-room, .public-shell) th:last-child,
+:where(.legacy-room, .public-shell) td:last-child {
   padding-inline-end: 0;
   text-align: end;
 }
-:where(.legacy-room) td.numeric,
-:where(.legacy-room) th.numeric {
+:where(.legacy-room, .public-shell) td.numeric,
+:where(.legacy-room, .public-shell) th.numeric {
   text-align: end;
 }
 /* The shared dialog (ui.tsx) is the kit's lt-dialog: it keeps clear of the screen's edges and scrolls inside itself. */
@@ -383,14 +388,16 @@ body {
   inset-block-start: var(--if-space-3);
 }
 @media (min-width: 1600px) {
-  .page {
-    padding-inline: var(--if-space-16);
+  :root {
+    --page-gutter: var(--if-space-16);
   }
 }
 @media (max-width: 1100px) {
+  :root {
+    --page-gutter: var(--if-space-7);
+  }
   .page {
     padding-block: var(--if-space-8) var(--if-space-16);
-    padding-inline: var(--if-space-7);
   }
   .split {
     gap: var(--if-space-6);
@@ -398,9 +405,11 @@ body {
   }
 }
 @media (max-width: 800px) {
+  :root {
+    --page-gutter: var(--if-space-4);
+  }
   .page {
     padding-block: var(--if-space-7) var(--if-space-10);
-    padding-inline: var(--if-space-4);
   }
   .page-heading {
     flex-direction: column;
@@ -417,9 +426,6 @@ body {
   }
 }
 @media (max-width: 380px) {
-  .page {
-    padding-inline: var(--if-space-4);
-  }
   .form-row {
     grid-template-columns: 1fr;
   }

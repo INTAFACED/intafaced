@@ -60,7 +60,7 @@ export interface ChaseChildState {
 }
 
 /** Whether `price` lies past `maxBps` of `start`, on the side a chase on `side` follows (up for a buy). */
-export function beyondChaseDistance(side: OrderSide, start: Amount, price: Amount, maxBps: number): boolean {
+function beyondChaseDistance(side: OrderSide, start: Amount, price: Amount, maxBps: number): boolean {
   const moved = side === 'buy' ? price - start : start - price;
   return moved * 10_000n > start * BigInt(maxBps);
 }
@@ -176,7 +176,7 @@ export type SliceTickResult =
 export type AlgoTickReport = { readonly id: string; readonly result: SliceTickResult | { readonly kind: 'failed' } };
 
 /** Projected end from an event instant + remaining slice count (ADR formula). */
-export function projectTwapEndsAt(fromMs: number, remainingSlices: number, sliceIntervalMs: number): Date {
+function projectTwapEndsAt(fromMs: number, remainingSlices: number, sliceIntervalMs: number): Date {
   return new Date(fromMs + remainingSlices * sliceIntervalMs);
 }
 

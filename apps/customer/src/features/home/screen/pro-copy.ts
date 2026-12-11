@@ -28,7 +28,6 @@ const messages = {
   'No assets body': 'Receive crypto or buy some to see it here.',
   'Couldn’t load your assets': 'Couldn’t load your assets.',
 
-  // Markets
   Markets: 'Markets',
   Favorites: 'Favorites',
   All: 'All',

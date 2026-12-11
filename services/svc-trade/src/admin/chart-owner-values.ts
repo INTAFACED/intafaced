@@ -59,18 +59,6 @@ export const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
 export const CHART_DATA_CLASSES = ['real_time', 'delayed', 'end_of_day'] as const;
 export type ChartDataClass = (typeof CHART_DATA_CLASSES)[number];
 
-const COLUMN: Readonly<Record<ChartScalarKey, string>> = {
-  compareCap: 'compare_cap',
-  chartCountLimit: 'chart_count_limit',
-  drawingCap: 'drawing_cap',
-  brushPointCap: 'brush_point_cap',
-  delayedBoundarySeconds: 'delayed_boundary_seconds',
-  staleAgeSeconds: 'stale_age_seconds',
-  renderBudgetMs: 'render_budget_ms',
-  orderProtectionBps: 'order_protection_bps',
-  queueFillWindowSeconds: 'queue_fill_window_seconds',
-};
-
 /** A page of markets is never unbounded. The market list is small; this is a ceiling, not a default. */
 const MAX_MARKETS_LISTED = 500;
 

@@ -3,9 +3,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
 /**
  * ACCOUNT STATE AT AN EXTERNAL VENUE.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * READ THIS BEFORE USING ANY TYPE IN THIS FILE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * **A `VenueBalance` is not a balance.** Doctrine §0.6: no module holds its own
  * balance, and value moves only through `packages/ledger-client`. Nothing here
@@ -28,9 +26,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * believe. Writing `ledger.credit(venueBalance.free)` would move platform money
  * on the strength of a JSON response from a company we do not control.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * CREDENTIALS
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Nothing in this file can be read without an API key, and §27 puts those in the
  * Venue Vault: per-user, HSM-backed, scoped, **withdrawal permission refused by

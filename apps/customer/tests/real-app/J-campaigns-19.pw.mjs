@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, testChain } from './dex.mjs';
-import { api, journeyState, stepState, tool } from './stack.mjs';
+import { api, journeyState, stepState } from './stack.mjs';
 import { ageRecord } from './test-age.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenue, venueForThisFile } from './venue.mjs';
@@ -88,19 +88,8 @@ const airdrop = (name, pool, snapshotAt) => ({
   distribution: { kind: 'airdrop', snapshotAt, equityAsset: ASSET },
 });
 
-/** Basic verification through the verification room, granted by the stack's TEST reviewer. */
-async function verifyBasic(page) {
-  await page.goto('/verification');
-  await page.getByLabel(/Level to request/).selectOption({ label: 'Basic' });
-  await page.getByLabel(/Country code/).fill('DE');
-  await page.getByRole('button', { name: /Review request/ }).click();
-  await page.getByRole('button', { name: /Submit this request/ }).click();
-  await expect(page.getByText(/Your reviewed request/)).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
-}
-
 const walletKeyOf = (who) => keccak256(toHex(`intafaced TEST payout wallet ${J} ${RUN} ${who.handle}`));
-const trader = traderOf(walletKeyOf, { verifyBasic, connectWallet });
+const trader = traderOf(walletKeyOf, { connectWallet });
 const liveCampaign = campaignLauncher(operators);
 const sheet = (page) => page.locator('[data-sheet="sign"]');
 

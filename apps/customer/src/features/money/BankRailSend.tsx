@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { date, funds, useSpaces, useBankRecord } from './components';
 import { type RailPayee, type RailSend, type RegionNotice } from './contracts';
@@ -212,22 +213,16 @@ export function BankRailSend() {
           <Failure result={spaces.resource.failure} retry={spaces.reload} />
         ) : (
           <div className="lt-stack">
-            <label className="lt-field" htmlFor={toField}>
-              <span id={`${toField}-label`}>{t('sendTo')}</span>
-              <select
-                id={toField}
-                aria-labelledby={`${toField}-label`}
-                value={payee?.payeeId ?? ''}
-                onChange={(event) => choose(event.target.value)}
-              >
-                <option value="">{t('newDetails')}</option>
-                {book.map((row) => (
-                  <option key={row.payeeId} value={row.payeeId}>
-                    {row.nickname} · {row.recipient}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              id={toField}
+              label={t('sendTo')}
+              value={payee?.payeeId ?? ''}
+              onChange={choose}
+              options={[
+                { value: '', label: t('newDetails') },
+                ...book.map((row) => ({ value: row.payeeId, label: `${row.nickname} · ${row.recipient}` })),
+              ]}
+            />
             {payee ? (
               <>
                 <p className="lt-muted" data-testid="rail-send-payee">
@@ -236,17 +231,13 @@ export function BankRailSend() {
                 <ScamWarning payee={payee} onRead={payees.reload} />
               </>
             ) : (
-              <label className="lt-field" htmlFor={railField}>
-                <span>{t('rail')}</span>
-                <select id={railField} value={railId} onChange={(event) => pick(event.target.value)}>
-                  <option value="" />
-                  {rails.map((row) => (
-                    <option key={row.rail} value={row.rail}>
-                      {t(`rail_${row.rail}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                id={railField}
+                label={t('rail')}
+                value={railId}
+                onChange={pick}
+                options={[{ value: '', label: '' }, ...rails.map((row) => ({ value: row.rail, label: t(`rail_${row.rail}` as Key) }))]}
+              />
             )}
             {shown && (
               <>
@@ -271,23 +262,16 @@ export function BankRailSend() {
                 {usable.length === 0 ? (
                   <p className="lt-muted">{t('noSpace')}</p>
                 ) : (
-                  <label className="lt-field" htmlFor={spaceField}>
-                    <span>{t('from')}</span>
-                    <select
-                      id={spaceField}
-                      value={from?.id ?? ''}
-                      onChange={(event) => {
-                        setProblem(null);
-                        setSpaceId(event.target.value);
-                      }}
-                    >
-                      {usable.map((space) => (
-                        <option key={space.id} value={space.id}>
-                          {space.name} · {funds(space.balance, space.assetId)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    id={spaceField}
+                    label={t('from')}
+                    value={from?.id ?? ''}
+                    onChange={(next) => {
+                      setProblem(null);
+                      setSpaceId(next);
+                    }}
+                    options={usable.map((space) => ({ value: space.id, label: `${space.name} · ${funds(space.balance, space.assetId)}` }))}
+                  />
                 )}
                 <Field
                   label={t('amount')}

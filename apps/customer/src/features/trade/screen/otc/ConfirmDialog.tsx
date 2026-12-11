@@ -1,0 +1,77 @@
+import type { RfqQuote } from '../rooms/api';
+import { Button } from '@intafaced/ui/lit';
+import { Dialog, KeyValue } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, fmtAmount, fmtPrice } from '../rooms/ui';
+import { otcCopy } from './copy';
+import { costOf, type Countdown } from './model';
+
+export type Confirming = 'accept' | 'settle' | 'expire';
+
+/**
+ * The last look before money moves. It repeats the numbers the person is about to be held to: size, price, the value
+ * including the spread, the spread cost, the fee, the counterparty and, for accept, how long the quote stays firm.
+ */
+export function ConfirmDialog({
+  action,
+  quote,
+  countdown,
+  expiresText,
+  sending,
+  blockedWhy,
+  onConfirm,
+  onClose,
+}: {
+  action: Confirming | null;
+  quote: RfqQuote;
+  countdown: Countdown;
+  expiresText: string;
+  sending: boolean;
+  /** Why Confirm is off right now, or null. */
+  blockedWhy: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const { t } = otcCopy.useCopy();
+  const cost = costOf(quote);
+  const pair = `${quote.baseAsset}/${quote.quoteAsset}`;
+  const value = cost.value === null ? null : `${fmtAmount(cost.value)} ${quote.quoteAsset}`;
+  const items = [
+    { label: t('Pair'), value: pair },
+    { label: t('Side'), value: quote.side === 'buy' ? t('Buy') : t('Sell') },
+    { label: t('Quantity'), value: `${fmtAmount(quote.qty)} ${quote.baseAsset}` },
+    { label: t('Quoted price'), value: `${fmtPrice(quote.quotedPrice, null)} ${quote.quoteAsset}` },
+    { label: cost.direction === 'pay' ? t('You pay') : t('You receive'), value },
+    {
+      label: t('Spread cost'),
+      value: cost.spreadCost === null ? null : `${fmtAmount(cost.spreadCost)} ${quote.quoteAsset} (${cost.spreadBps} bps)`,
+    },
+    { label: t('Fee'), value: t('Fee zero') },
+    { label: t('Counterparty'), value: `${quote.counterparty} · ${quote.counterpartyId}` },
+    ...(action === 'accept' ? [{ label: t('Firm until'), value: `${expiresText} · ${countdown.text}` }] : []),
+  ];
+  if (action === null) return null;
+  const close = () => {
+    if (!sending) onClose();
+  };
+  return (
+    <Dialog alert title={t(`Confirm ${action} title`)} closeLabel={t('Close')} onClose={close}>
+      <div className="lt-stack">
+        <p className="lt-hint">{t(`Confirm ${action} body`)}</p>
+        <KeyValue rows={items.map((item) => ({ label: item.label, value: item.value ?? UNKNOWN }))} />
+        {blockedWhy ? (
+          <p role="alert" className="lt-note lt-note-warn">
+            {blockedWhy}
+          </p>
+        ) : null}
+        <div className="lt-toolbar">
+          <Button disabled={sending} onClick={close}>
+            {t('Keep as is')}
+          </Button>
+          <Button tone="primary" autoFocus busy={sending} disabled={blockedWhy !== null} onClick={onConfirm}>
+            {t(`Confirm ${action} button`)}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

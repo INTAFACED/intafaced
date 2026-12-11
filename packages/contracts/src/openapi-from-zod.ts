@@ -2,7 +2,7 @@
  * G-developer (PTX-M19-R02, PTX-M19-R04, PTX-M19-R05, PTX-M05-R08).
  * OpenAPI from existing Zod 4 via @asteasolutions/zod-to-openapi@8.5.0.
  * Changelog/deprecation is contractual. SDK money is an explicit decimal
- * string. svc-fix is not recut — FIX OpenAPI refuses here.
+ * string. FIX is reached through an adapter, not a recut — FIX OpenAPI refuses here.
  */
 
 import { createRequire } from 'node:module';
@@ -72,8 +72,8 @@ function loadAdapter(): ZodToOpenApi | DeveloperRefusal {
 
 export function refuseFixOpenApiThisPr(surface?: string | null): DeveloperRefusal | null {
   const value = surface?.trim().toLowerCase() ?? '';
-  if (value === 'fix' || value === 'svc-fix' || value === 'quickfix') {
-    return refuse('svc_fix_not_this_pr', 'FIX OpenAPI is svc-fix — not recut this PR');
+  if (value === 'fix' || value === 'quickfix') {
+    return refuse('svc_fix_not_this_pr', 'FIX is reached through an adapter — no FIX OpenAPI is made here');
   }
   return null;
 }

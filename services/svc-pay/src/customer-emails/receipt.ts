@@ -40,7 +40,7 @@ export type ReceiptGate =
     };
 
 /** Whether a receipt of this kind may be sent. A pending payment is never treated as paid. */
-export function gateReceipt(kind: ReceiptKind, facts: ReceiptFacts): ReceiptGate {
+function gateReceipt(kind: ReceiptKind, facts: ReceiptFacts): ReceiptGate {
   const hasCapture = facts.captured > 0n && PAID_STATUSES.has(facts.status);
   if (kind === 'refund') {
     if (facts.refunded > 0n) return { ok: true, hasCapture };
@@ -62,7 +62,7 @@ export function automaticReceipts(receipts: boolean | null): 'stopped' | 'not_co
 const ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 /** Refuse a blank or unusable address. The address is not returned and not stored. */
-export function assertReceiptAddress(raw: string): void {
+function assertReceiptAddress(raw: string): void {
   const address = raw.trim().toLowerCase();
   if (address.length < 3 || address.length > 320 || address.includes(' ') || !ADDRESS.test(address)) {
     throw new MerchantOpsError('pay.receipt_address_invalid', 'bad_request');

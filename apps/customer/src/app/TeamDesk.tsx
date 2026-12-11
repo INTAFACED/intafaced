@@ -5,6 +5,7 @@ import { authoredRefusal, type ApiResult } from '../shared/api';
 import { useResource } from '../shared/resource';
 import { Button, EmptyState, Page } from '../shared/ui';
 import { appCopy } from './app-copy';
+import './team-desk.css';
 
 /**
  * The address of the separate founder console for `path`, from the build's `VITE_TEAM_URL`, or undefined when it is not
@@ -66,8 +67,9 @@ function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; us
 
 export function TeamDeskView({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
   const { t } = appCopy.useCopy();
+  // Outside the old wrapper (issue 13990): team-desk.css holds this room's element defaults on the kit's roles.
   return (
-    <div className="legacy-room">
+    <div className="team-desk">
       <Page title={t('Separate team desk')}>
         <p>
           <a className="text-link" href="/">

@@ -2,7 +2,7 @@ import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { createTestDatabase, postgresAvailable } from '@intafaced/db/testing';
 import { migrateOutreach } from '../db/migrate.js';
-import { type AlertNotifyStore, createMemoryNotify, createPgNotify } from './notify-store.js';
+import { type AlertNotifyStore, createPgNotify } from './notify-store.js';
 
 // The ordinal is counted per contact point, so a contact's second integration never reuses the first one's id.
 const at = '2026-10-23T00:00:00.000Z';
@@ -27,12 +27,6 @@ async function sendBoth(store: Notify) {
   const third = await store.testChannel({ contactId: 'pager', integrationId: 'primary', key: 'test-key-0003', ...who });
   return [first.notificationId, second.notificationId, third.notificationId];
 }
-
-describe('alert notification ids across integrations of one contact point', () => {
-  it('gives each integration its own id in memory', async () => {
-    expect(await sendBoth(createMemoryNotify())).toEqual(['ops:notify:pager:1', 'ops:notify:pager:2', 'ops:notify:pager:3']);
-  });
-});
 
 const available = await postgresAvailable();
 

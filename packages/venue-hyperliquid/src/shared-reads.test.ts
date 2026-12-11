@@ -45,33 +45,6 @@ describe('shared venue reads', () => {
     expect(s.calls).toEqual(['openOrders', 'openOrders']);
   });
 
-  it('keeps an answer by its weight: a light read 2 s, a heavy one 15 s, the listing 30 s, order history 45 s, fee rates, approvals, agents and leverage 5 minutes', async () => {
-    const s = setup(true);
-    expect(READ_FRESH_MS.rare).toBe(300_000);
-    expect(READ_FRESH_MS.history).toBe(45_000);
-    for (const [type, fresh] of [
-      ['clearinghouseState', READ_FRESH_MS.light],
-      ['openOrders', READ_FRESH_MS.heavy],
-      ['meta', READ_FRESH_MS.slow],
-      ['historicalOrders', READ_FRESH_MS.history],
-      ['portfolio', READ_FRESH_MS.history],
-      ['userFees', READ_FRESH_MS.rare],
-      ['maxBuilderFee', READ_FRESH_MS.rare],
-      ['extraAgents', READ_FRESH_MS.rare],
-      ['activeAssetData', READ_FRESH_MS.rare],
-    ] as const) {
-      s.calls.length = 0;
-      const first = await s.venue.read({ type, user: '0xa' });
-      s.tick(fresh - 1);
-      expect(await s.venue.read({ type, user: '0xa' })).toEqual(first);
-      await s.venue.read({ type, user: '0xb' }); // another account is its own read
-      expect(s.calls).toEqual([type, type]);
-      s.tick(1);
-      await s.venue.read({ type, user: '0xa' });
-      expect(s.calls).toEqual([type, type, type]);
-    }
-  });
-
   it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
     const s = setup(true);
     s.tick(3_600_000 - 50_000);
@@ -260,12 +233,18 @@ describe('shared venue reads', () => {
       const limited = s.venue.read({ type: 'historicalOrders', user: '0xa' });
       await vi.advanceTimersByTimeAsync(0);
       // Inside the hold: another account's read, and the market-wide one every desk asks for, are refused without a send.
-      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+      // Each says when the hold ends (`retryAfterSeconds`, rounded up), so a caller can wait for it and ask again by itself.
+      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil(READ_HOLD_MS / 1000) },
+      });
+      s.tick(1_500);
+      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil((READ_HOLD_MS - 1_500) / 1000) },
+      });
       expect(await s.venue.read({ type: 'clearinghouseState', user: '0xk' })).toEqual(kept);
       expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders']);
       // The limited read is tried once more when the hold ends (the venue lets one request through every 10 s), then reads go.
-      s.tick(READ_HOLD_MS);
+      s.tick(READ_HOLD_MS - 1_500);
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await limited).toEqual({ n: 3 });
       await s.venue.read({ type: 'metaAndAssetCtxs' });

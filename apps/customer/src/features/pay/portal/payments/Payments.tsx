@@ -299,8 +299,6 @@ function Totals({
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 export function PaymentDetailPage({ portal, paymentId, merchantId }: { portal: PortalApi; paymentId: string; merchantId: string }) {
   const valid = isUuid(paymentId);
   const payment = useResource(

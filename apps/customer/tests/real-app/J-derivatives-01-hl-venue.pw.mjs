@@ -43,7 +43,7 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-recordPerpDesk(test, venue, run, '/trade/perps');
+recordPerpDesk(test, venue, run, '/trade/futures');
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
 async function desk(page) {
@@ -153,10 +153,16 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
+  // Each refused type is pressed on itself. Playwright counts an aria-disabled option as not clickable, and a forced
+  // click lands on a point of the screen without waiting for the ticket to stop moving: when the ticket shifted, that
+  // point was Market, which was chosen and closed the list. After each press the list is still open, on Limit.
+  const choice = types.getByRole('combobox', { name: 'Order type', exact: true });
   for (const x of resting) {
     const option = types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    await option.dispatchEvent('click');
+    await expect(choice).toHaveAttribute('aria-expanded', 'true');
+    await expect(types).toHaveAttribute('data-value', 'limit');
   }
   // Each pressed type stays refused and the desk still offers market and limit: nothing was chosen or sent.
   for (const x of resting)

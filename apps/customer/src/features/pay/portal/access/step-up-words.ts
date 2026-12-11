@@ -13,7 +13,7 @@ registerRefusals({
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 /** A money-call refusal for "no confirmation held / declined", shaped like a service refusal so the shared dialog prints it. */
 export const stepUpRequired = (): Failed => ({ ok: false, reason: 'error', code: 'portal.local', message: stepUpCopy.t('suRequired') });
-export const stepUpExpired = (): Failed => ({ ok: false, reason: 'error', code: 'portal.local', message: stepUpCopy.t('suExpired') });
+const stepUpExpired = (): Failed => ({ ok: false, reason: 'error', code: 'portal.local', message: stepUpCopy.t('suExpired') });
 export const stepUpWords = {
   required: <T>() => stepUpRequired() as ApiResult<T>,
   expired: <T>() => stepUpExpired() as ApiResult<T>,

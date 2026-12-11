@@ -4,9 +4,9 @@ import { defineCopy } from '../../shared/i18n';
 export const contactCopy = defineCopy('public-contact', {
   titleSignedOut: 'Cannot sign in? Write to us',
   titleRecovery: 'Locked out? A person can help',
-  bodySignedOut:
-    'Support requests belong to a signed-in account, so you cannot open one from here. Send us an email instead and a person will read it.',
-  bodyRecovery: 'If the reset above says it isn’t switched on, a person has to help. Support requests need a sign-in, so email us instead.',
+  bodySignedOut: 'You can send a request without signing in: leave your email address and a person will read it. You can also email us.',
+  bodyRecovery: 'If the reset above says it isn’t switched on, a person has to help. Send a request without signing in, or email us.',
+  guestRequest: 'Send a request without signing in',
   includeHeading: 'In your email, tell us',
   includeHandle: 'The email or handle on your account.',
   includeWhat: 'What happened, and what you saw on the screen.',

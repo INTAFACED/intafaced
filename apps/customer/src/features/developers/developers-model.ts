@@ -148,6 +148,7 @@ export function developersRoute(
   | { kind: 'changelog' }
   | { kind: 'upcoming' }
   | { kind: 'apps' }
+  | { kind: 'downloads' }
   | { kind: 'section'; id: string }
   | { kind: 'errors-auth' }
   | { kind: 'unknown' } {
@@ -162,5 +163,6 @@ export function developersRoute(
   if (id === 'status') return { kind: 'status' };
   if (id === 'changelog') return { kind: 'changelog' };
   if (id === 'apps') return { kind: 'apps' };
+  if (id === 'downloads') return { kind: 'downloads' };
   return sectionById(id) ? { kind: 'section', id } : { kind: 'unknown' };
 }

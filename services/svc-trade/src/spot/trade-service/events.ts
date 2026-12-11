@@ -16,8 +16,6 @@ import { keepEngineLeft } from './fill-booking.js';
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
 
-// ── Events ────────────────────────────────────────────────────────────────
-
 /**
  * §5.2 step 4: "XP event emitted per filled order."
  *

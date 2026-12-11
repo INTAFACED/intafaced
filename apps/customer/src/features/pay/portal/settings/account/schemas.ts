@@ -17,7 +17,6 @@ import {
 // @intafaced/contracts after merge.
 // mirrors origin/main:services/svc-pay/src/merchant-ops/{activity,router}.ts (activity feed, team filters).
 
-// ---- business profile ----------------------------------------------------------------------------------
 export type Address = z.infer<typeof addressSchema>;
 
 export type BusinessProfile = z.infer<typeof profileSchema>;
@@ -28,16 +27,13 @@ export type SensitiveKey = (typeof SENSITIVE_KEYS)[number];
 
 export type ProfileChange = z.infer<typeof profileChangeSchema>;
 
-// ---- onboarding progress ---------------------------------------------------------------------------------
 export type Progress = z.infer<typeof progressSchema>;
 export type TermsState = Progress['terms'];
 
-// ---- activity ----------------------------------------------------------------------------------------------
 export const ACTIVITY_TYPES = ['payment', 'team', 'kyb', 'dispute', 'export', 'approval', 'webhook'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 export type ActivityItem = z.infer<typeof activityItemSchema>;
 
-// ---- network (sub-merchants) -------------------------------------------------------------------------------
 export type SubMerchant = z.infer<typeof subMerchantSchema>;
 
 export type SubSummary = z.infer<typeof subSummarySchema>;

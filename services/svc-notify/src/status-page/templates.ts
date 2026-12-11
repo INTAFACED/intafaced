@@ -9,7 +9,7 @@
 import { INCIDENT_IMPACTS, STATUS_COMPONENTS, STATUS_COMPONENT_PATTERN, type IncidentImpact } from '../notices/board.js';
 import { TEMPLATE_ID_PATTERN } from '@intafaced/contracts/notify-status-page-procedures';
 
-export const TEMPLATES_MAX = 100;
+const TEMPLATES_MAX = 100;
 
 export type TemplateCode =
   | 'status.template_invalid'
@@ -111,29 +111,5 @@ export class IncidentTemplates {
 
   async retire(by: string, id: string): Promise<void> {
     if (!(await this.store.retire(id, by, this.now()))) throw new TemplateError('status.template_not_found');
-  }
-}
-
-export class MemoryTemplateStore implements TemplateStore {
-  private readonly rows = new Map<string, IncidentTemplate>();
-
-  async list(): Promise<readonly IncidentTemplate[]> {
-    return [...this.rows.values()].sort(
-      (a, b) => (a.group ?? '').localeCompare(b.group ?? '') || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-    );
-  }
-
-  async find(id: string): Promise<IncidentTemplate | null> {
-    return this.rows.get(id) ?? null;
-  }
-
-  async put(template: IncidentTemplate, max: number): Promise<boolean> {
-    if (!this.rows.has(template.id) && this.rows.size >= max) return false;
-    this.rows.set(template.id, template);
-    return true;
-  }
-
-  async retire(id: string): Promise<boolean> {
-    return this.rows.delete(id);
   }
 }

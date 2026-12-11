@@ -28,7 +28,6 @@ use sha2::{Digest, Sha256};
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, Keys, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{self, Posting, rules};
 
@@ -69,8 +68,7 @@ pub fn fx_list(path: &[&str]) -> Vec<Json> {
 
 /// A fresh database with every migration applied.
 pub fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
@@ -134,6 +132,15 @@ impl Kit {
     /// The kit whose door judges signatures by `clock` (seconds) while the book keeps the database's own time: a clock
     /// behind the database's is a call that passed the door that long ago and has waited in the queue since.
     pub fn with_clock(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64) -> Kit {
+        Kit::build(db, setup, clock, false)
+    }
+
+    /// The kit as production posture starts it: a name claimed under the shared secret binds like a key.
+    pub fn production(db: &TestDb, setup: &Setup<'_>) -> Kit {
+        Kit::build(db, setup, system_seconds, true)
+    }
+
+    fn build(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64, production: bool) -> Kit {
         let seeds: Vec<[u8; 32]> = setup
             .services
             .iter()
@@ -181,7 +188,8 @@ impl Kit {
             },
             setup.mode.is_some(),
             Some(Logger::new("warn", Box::new(log.clone()))),
-        );
+        )
+        .binding_claimed_names(production);
         let door = LedgerDoor::new(DoorConfig {
             internal_secret: SECRET.to_owned(),
             body_bind: BodyBind::Require,

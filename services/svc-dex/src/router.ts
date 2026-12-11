@@ -60,9 +60,7 @@ import type { SessionStore } from './auth/session-store.js';
  * the resting order in this process only. The keeper does not broadcast: the
  * shipped fill port is unwired, and a blank owner bound refuses.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * `quote` USED TO BE A CALCULATOR. IT IS NOW A QUOTE.
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * It previously took `quotes: []` over the wire and routed whatever the CALLER
  * supplied. The arithmetic was real and tested; the prices came from nowhere.

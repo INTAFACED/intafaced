@@ -12,7 +12,6 @@ import {
   payActionPayloadHashV1,
   payActionPayloadHashV2,
   readApprovalIds,
-  stubApprovalConsumer,
   unwiredApprovalConsumer,
   type ActionApprovalConsumer,
 } from './action-approval-consume.js';
@@ -81,18 +80,6 @@ describe('pay action-approval consume', () => {
     expect(() => readApprovalIds({ approvalId: 'appr-1', operationId: '  ' })).toThrow(ActionApprovalConsumeError);
   });
 
-  it('stub consumes and names the authentic approver', async () => {
-    const row = await stubApprovalConsumer('approver-1').consume({
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-      payloadHash: 'sha256:abc',
-      targetService: 'svc-pay',
-      targetId: 'pay.kyb_decide',
-      expectedVersion: '1',
-    });
-    expect(row).toMatchObject({ status: 'CONSUMED', approverId: 'approver-1', targetService: 'svc-pay' });
-  });
-
   it('a fetch that never resolves is aborted by the signal', async () => {
     // AbortSignal.timeout is not driven by fake timers. This waits the real 2000ms.
     const realFetch = globalThis.fetch;
@@ -153,14 +140,6 @@ describe('pay action-approval consume', () => {
         decision: 'approved',
       }),
     ).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
-  });
-
-  it('status CONSUMED with approverId approver-1 returns approver-1', async () => {
-    await expect(
-      consumePayApproval(consumerReturning('CONSUMED', 'approver-1'), { approvalId: 'appr-1', operationId: 'op-1' }, 'pay.kyb_decide', {
-        decision: 'approved',
-      }),
-    ).resolves.toBe('approver-1');
   });
 
   describe('founder re-check at consume (no grandfathering)', () => {

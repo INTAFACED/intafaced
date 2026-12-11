@@ -53,8 +53,6 @@ export const IDENTITY_STAFF_ACTION_TYPES = [
 ] as const;
 export type IdentityStaffActionType = (typeof IDENTITY_STAFF_ACTION_TYPES)[number];
 
-// ── Refusals ────────────────────────────────────────────────────────────────
-
 /** An invite that does not name one person (a link anyone can use). */
 export const IDENTITY_STAFF_INVITE_OPEN_LINK_REFUSED = 'identity.staff_invite_open_link_refused' as const;
 /*
@@ -98,8 +96,6 @@ export const IDENTITY_STAFF_REFUSAL_CODES = [
 export type IdentityStaffRefusalCode = (typeof IDENTITY_STAFF_REFUSAL_CODES)[number];
 export const identityStaffRefusalCodeSchema = z.enum(IDENTITY_STAFF_REFUSAL_CODES);
 
-// ── Primitives ──────────────────────────────────────────────────────────────
-
 const iso = z.string().datetime({ offset: true });
 const opaqueId = z.string().trim().min(1).max(128);
 const payloadHash = z.string().regex(/^sha256:[a-f0-9]{64}$/);
@@ -135,8 +131,6 @@ const isBuiltinName = (name: string): boolean => (BUILTIN_STAFF_ROLE_NAMES as re
  */
 export const staffApprovalRefSchema = z.object({ approvalId: opaqueId, operationId: opaqueId, payloadHash }).strict();
 export type StaffApprovalRef = z.infer<typeof staffApprovalRefSchema>;
-
-// ── Staff roster ────────────────────────────────────────────────────────────
 
 export const STAFF_STATUSES = ['invited', 'active', 'disabled'] as const;
 export const staffStatusSchema = z.enum(STAFF_STATUSES);
@@ -179,8 +173,6 @@ export type StaffList = z.infer<typeof staffListSchema>;
 
 export const staffIdInputSchema = z.object({ staffId: opaqueId }).strict();
 export type StaffIdInput = z.infer<typeof staffIdInputSchema>;
-
-// ── Roles ───────────────────────────────────────────────────────────────────
 
 export const builtinStaffRoleNameSchema = z.enum(BUILTIN_STAFF_ROLE_NAMES);
 
@@ -229,8 +221,6 @@ export type StaffRolesList = z.infer<typeof staffRolesListSchema>;
 
 export const staffGetSchema = z.object({ staff: staffEntrySchema, roles: z.array(staffRoleSchema), asOf: iso }).strict();
 export type StaffGet = z.infer<typeof staffGetSchema>;
-
-// ── Privileged changes ──────────────────────────────────────────────────────
 
 /**
  * Invite one named person. `roleIds` are granted when they accept; each must be within what the inviter holds
@@ -467,8 +457,6 @@ export function staffChangePayloadText(subject: StaffChangeApprovalSubject): str
   return JSON.stringify({ actionType: subject.actionType, targetId: subject.targetId, fields: subject.fields });
 }
 
-// ── First connection (J-ops-console-09 #2) ──────────────────────────────────
-
 /** The one-time token from the invite mail. Only its SHA-256 is stored. */
 const inviteToken = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 
@@ -496,8 +484,6 @@ export const staffInviteResultSchema = z
   .object({ staff: staffEntrySchema, mailed: z.boolean(), approverId: z.string(), auditId: z.string() })
   .strict();
 export type StaffAcceptResult = z.infer<typeof staffAcceptResultSchema>;
-
-// ── Access overview ─────────────────────────────────────────────────────────
 
 /**
  * One permission of one person and where it comes from: allowed by the listed roles, or removed by an explicit deny
@@ -530,8 +516,6 @@ export const staffAccessSchema = z
   })
   .strict();
 export type StaffAccess = z.infer<typeof staffAccessSchema>;
-
-// ── The TEST staff role (local and test stacks only) ─────────────────────────
 
 /**
  * `staffTestStatus`: the caller's role in the labelled TEST staff roster (`@intafaced/auth` `staff-test-roster`), for

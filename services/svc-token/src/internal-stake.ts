@@ -7,14 +7,14 @@
  * route breaking is invisible from the outside: nothing errors, everything is
  * merely refused.
  *
- * ── WHY THIS LIVES IN ITS OWN MODULE ────────────────────────────────────────
+ * ── WHY THIS LIVES IN ITS OWN MODULE
  *
  * It used to be inline in `index.ts`, which connects Postgres and NATS and calls
  * `app.listen()` at module scope. That file cannot be imported by a test, so the
  * route had no test and shipped returning HTTP 500 on every single call. Moving
  * the handler here is what makes `internal-stake.test.ts` possible.
  *
- * ── THE TWO WAYS MONEY BREAKS ON THIS BOUNDARY ──────────────────────────────
+ * ── THE TWO WAYS MONEY BREAKS ON THIS BOUNDARY
  *
  * `Amount` is a scaled bigint (`packages/ledger-client/src/money.ts`), and there
  * are exactly two ways to get it wrong on the way out:

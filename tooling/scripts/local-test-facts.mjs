@@ -259,9 +259,6 @@ const BASE_PORTS = {
   // The LOCAL TEST embedded-wallet provider (local-test-wallet-provider.mjs, J-wallet-22): svc-protocol's provider on
   // this stack. It holds its TEST keys in its own state file, never in a svc-* database. Always started with protocol.
   'test-wallet-provider': 14561,
-  // The FIX adapter (svc-fix, Java): its HTTP listener (health, drop-copy ingest, the adapter status). Its two FIX
-  // sockets are FIX_SOCKET_PORTS, kept out of this table: one key here is one service (the marker's inventory).
-  fix: 14526,
   customer: 3210,
   invitation: 3220,
   // LOCAL TEST stand-in for the apex host (the host check); the real apex site is not in this repo.
@@ -270,8 +267,6 @@ const BASE_PORTS = {
   // LOCAL TEST HTTPS front for the founder console (local-test-team-tls.mjs): the Customer build's Team link.
   'team-tls': 3143,
 };
-/** svc-fix's order-entry and drop-copy FIX sockets (local-stack-services/fix.mjs): ports of the fix service, not services. */
-const BASE_FIX_SOCKET_PORTS = { orderEntry: 14527, dropCopy: 14528 };
 /** The TEST webhook receivers the journeys run on the stack's machine (svc-notify allows the alert one). */
 const BASE_HOOK_PORTS = { alert: 14590, developer: 14591 };
 /** Every port the chains hold, the second network's included, so the stack's in-use check covers them all. */
@@ -282,7 +277,6 @@ export function slotPorts(slot) {
   const shift = (ports) => Object.fromEntries(Object.entries(ports).map(([name, port]) => [name, port + 1000 * slot]));
   return {
     stack: shift(BASE_PORTS),
-    fixSockets: shift(BASE_FIX_SOCKET_PORTS),
     hooks: shift(BASE_HOOK_PORTS),
     chain: shift(BASE_CHAIN_PORTS),
   };
@@ -290,7 +284,6 @@ export function slotPorts(slot) {
 const SLOT = localStackSlot();
 const PORTS_NOW = slotPorts(SLOT);
 export const STACK_PORTS = PORTS_NOW.stack;
-export const FIX_SOCKET_PORTS = PORTS_NOW.fixSockets;
 export const HOOK_PORTS = PORTS_NOW.hooks;
 export const CHAIN_PORTS = PORTS_NOW.chain;
 /** The slot for a child given a clean environment: nothing when unset, so slot 0's children run as they always did. */

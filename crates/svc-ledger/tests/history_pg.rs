@@ -41,7 +41,6 @@ use svc_ledger::history::{
     HOLDINGS_TOO_LARGE, HOLDINGS_WINDOW_INVALID, HistoryEntry, HistoryRange, HoldingsHistory,
     HoldingsInput, Page, PageEntry, PageInput, RANGE_TOO_LARGE, ReadError,
 };
-use svc_ledger::migrate::FILES;
 
 static BOOK: LazyLock<Json> =
     LazyLock::new(|| json::parse(include_str!("fixtures/history-book.golden.json")).unwrap());
@@ -58,8 +57,7 @@ fn amt(text: &str) -> Amount {
 }
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

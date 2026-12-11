@@ -6,7 +6,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * session. `GET /stream?market=<id>[&channel=trades]` is the original
  * one-market socket and is unchanged — it still ignores every inbound frame.
  *
- * ── Why inbound frames are parsed here and not on the legacy door ──────────
+ * ── Why inbound frames are parsed here and not on the legacy door
  *
  * The legacy door's whole safety argument was "no inbound surface at all".
  * This door has one, on an unauthenticated public port, so the surface is

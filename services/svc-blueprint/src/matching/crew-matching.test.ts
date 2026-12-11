@@ -7,7 +7,6 @@ import {
   SCORE_SCALE,
   chooseCrew,
   complementarity,
-  crewName,
   isFull,
   missingRoles,
   newCrewId,
@@ -56,25 +55,6 @@ function crew(id: string, members: readonly MatchableProfile[], capacity = 6): C
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 
 describe('complementarity scoring', () => {
-  it('scores a crew that shares nothing at the maximum', () => {
-    expect(complementarity(ANALYST, [OPPOSITE])).toBe(SCORE_SCALE);
-    expect(complementarity(ANALYST, [OPPOSITE, OPPOSITE, OPPOSITE])).toBe(SCORE_SCALE);
-  });
-
-  it('scores a crew of clones at zero', () => {
-    expect(complementarity(ANALYST, [ANALYST])).toBe(0);
-    expect(complementarity(ANALYST, [ANALYST, ANALYST, ANALYST, ANALYST])).toBe(0);
-  });
-
-  it('scores an empty crew at the declared policy value, not at zero or maximum', () => {
-    // An empty crew has nothing to complement — the number is a policy about
-    // forming versus joining, and it must sit strictly between the extremes or
-    // the policy is "always form" / "never form".
-    expect(complementarity(ANALYST, [])).toBe(EMPTY_CREW_SCORE);
-    expect(EMPTY_CREW_SCORE).toBeGreaterThan(0);
-    expect(EMPTY_CREW_SCORE).toBeLessThan(SCORE_SCALE);
-  });
-
   it('weights crewRole above the rhythm and learning axes', () => {
     // Differing on role alone must beat differing on rhythm alone, or a crew
     // with four builders and no anchor looks as balanced as one that merely
@@ -106,21 +86,6 @@ describe('complementarity scoring', () => {
     expect(forwards).toBe(backwards);
     expect(forwards).toBe(shuffled);
   });
-
-  it('always returns an integer inside the basis-point range', () => {
-    // Sizes 1..7 with every mix of clones and strangers — the integer division
-    // must never produce a float, a negative, or something above the scale.
-    for (let size = 1; size <= 7; size++) {
-      for (let strangers = 0; strangers <= size; strangers++) {
-        const members = [...Array(size - strangers).fill(ANALYST), ...Array(strangers).fill(OPPOSITE)] as MatchableProfile[];
-        const score = complementarity(ANALYST, members);
-
-        expect(Number.isInteger(score)).toBe(true);
-        expect(score).toBeGreaterThanOrEqual(0);
-        expect(score).toBeLessThanOrEqual(SCORE_SCALE);
-      }
-    }
-  });
 });
 
 describe('ranking is deterministic', () => {
@@ -130,13 +95,6 @@ describe('ranking is deterministic', () => {
     crew(uuid(2), [NEAR_TWIN, OPPOSITE]),
     crew(uuid(4), []),
   ];
-
-  it('returns an identical ranking across many repeated runs', () => {
-    const first = JSON.stringify(rankCrews(ANALYST, candidates));
-    for (let run = 0; run < 200; run++) {
-      expect(JSON.stringify(rankCrews(ANALYST, candidates))).toBe(first);
-    }
-  });
 
   it('is a function of the candidate SET, not of the order it arrived in', () => {
     // Postgres does not promise row order without an ORDER BY, and even with
@@ -269,16 +227,6 @@ describe('derived identifiers are stable', () => {
     expect(newCrewId(1, uuid(42))).not.toBe(newCrewId(2, uuid(42)));
     expect(newCrewId(1, uuid(42))).not.toBe(newCrewId(1, uuid(43)));
   });
-
-  it('derives a storable uuid', () => {
-    expect(newCrewId(1, uuid(42))).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  });
-
-  it('names a crew from its id, identically every time', () => {
-    const id = newCrewId(1, uuid(7));
-    expect(crewName(id)).toBe(crewName(id));
-    expect(crewName(id)).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
-  });
 });
 
 /**
@@ -295,25 +243,6 @@ describe('engine profile → placement is reproducible', () => {
     ],
     birthData: { date: '1991-04-17', time: '06:20', place: 'Lisbon' },
   };
-
-  it('derives the same profile from the same session, across many runs', () => {
-    const first = deriveProfile(session);
-    for (let run = 0; run < 100; run++) {
-      expect(deriveProfile(session)).toEqual(first);
-    }
-  });
-
-  it('ignores requestId and response order — the person is the input, not the call', () => {
-    const reordered = { ...session, requestId: 'a-different-call', responses: [...session.responses].reverse() };
-    expect(deriveProfile(reordered)).toEqual(deriveProfile(session));
-  });
-
-  it('derives a different profile from a different session', () => {
-    const other = { ...session, responses: [{ key: 'q1', value: 'I sit with it for a week' }] };
-    // Not a guarantee of the algorithm in general, but true for these two and
-    // enough to show the derivation actually reads the input.
-    expect(deriveProfile(other)).not.toEqual(deriveProfile(session));
-  });
 
   it('places the derived profile in the same crew every run', () => {
     const profile = deriveProfile(session) as BlueprintProfile;

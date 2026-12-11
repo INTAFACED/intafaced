@@ -48,7 +48,6 @@ use svc_ledger::desk::{
 };
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 
 const A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -61,8 +60,7 @@ const USDT_DEPOSITS: usize = DESK_PAGE_SIZE + 2;
 const TOKEN_SECRET: &str = "placeholder-ledger-desk-test-token-secret";
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

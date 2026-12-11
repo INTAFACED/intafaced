@@ -4,7 +4,7 @@
  * PURE PORT: supplies marks to the liquidation tick, the close path and public
  * REST. Never invents a price. Missing / malformed → null.
  *
- * ── Source and gate are two jobs ─────────────────────────────────────────────
+ * ── Source and gate are two jobs
  *
  * A source's job is to say WHAT IT HAS and HOW IT GOT IT — a price, when it was
  * observed, and whether it is a mid, a last print or a real index. Deciding
@@ -111,7 +111,7 @@ function formatScaled(v: bigint, scale: bigint): string {
  * Callers that need the weaker valuation bar ask for `quote()` and gate it
  * themselves with `acceptableForMarking`.
  *
- * ── THE DEVIATION BREAKER IS NOT ARMED HERE, AND CANNOT BE ───────────────────
+ * ── THE DEVIATION BREAKER IS NOT ARMED HERE, AND CANNOT BE
  *
  * Its basis is "the last mark THIS POSITION was accepted against", and this is a
  * per-MARKET port with no position in scope — there is nothing for it to look

@@ -1,6 +1,7 @@
 // World: restart
 import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { api, journeyState, restartService, stackFile, statusMail } from './stack.mjs';
@@ -30,21 +31,8 @@ function state(...keys) {
 const trpc = (procedure, input) =>
   `/api/academy/trpc/${procedure}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
 
-/** Staff reads and set-up through Academy's own admin door as founder A, the same door the console uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res =
-    kind === 'query' ? await ctx.edge.query('academy', procedure, input, token) : await ctx.edge.mutate('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 /** A fresh TEST person with an account, signed up in their own browser; returns their address and account id. */
 async function person(browser, prefix) {

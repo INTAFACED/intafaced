@@ -16,7 +16,7 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { quantRefusal } from '../routes/core.js';
 
 /** Each Preview room's engine actions, and the engine each one needs. Engine ids name the missing engine, never a vendor. */
-export const PREVIEW_ACTIONS = {
+const PREVIEW_ACTIONS = {
   editor: {
     compile: 'quant.strategy_compiler',
     debug: 'quant.strategy_runtime',

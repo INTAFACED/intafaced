@@ -10,8 +10,6 @@ import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
 import { usePortalContainer } from '../../components/portal-container.js';
 
-// ---- Popover -------------------------------------------------------------------------------------------------
-
 export function Popover(props: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
@@ -62,8 +60,6 @@ export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Pro
   return <PopoverPrimitive.Title data-slot="popover-title" className={clsx('lt-pop-title', className)} {...props} />;
 }
 
-// ---- Tooltip -------------------------------------------------------------------------------------------------
-
 /** A tooltip opens after 500ms and closes after 200ms, as the redesign's do. */
 const TOOLTIP_OPEN_DELAY_MS = 500;
 const TOOLTIP_CLOSE_DELAY_MS = 200;
@@ -101,10 +97,14 @@ export function TooltipContent({
   );
 }
 
-// ---- Chart overlay: marks drawn over a chart's canvas at the chart's own pixel positions ------------------------
-
 /** A layer over a drawn chart: fills its host, lets the pointer through except on its marks. */
-export function ChartOverlay({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function ChartOverlay({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  /** The overlay as drawn, for a room that lays its marks out against the other labels over the chart. */
+  ref?: React.Ref<HTMLDivElement>;
+}) {
   return <div {...props} className={clsx('lt-chart-overlay', className)} />;
 }
 
@@ -143,8 +143,6 @@ export function ChartMark({ kind, y, x, as = 'div', disabled, className, ref, ..
     );
   return <div {...props} ref={ref} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />;
 }
-
-// ---- Split grid: panels the person resizes by dragging the borders between them ----------------------------------
 
 /** The border track between two panels, in CSS pixels: wide enough to take a pointer. */
 const SPLIT_BORDER = '8px';
@@ -219,8 +217,6 @@ export function SplitBorder({ axis, className, ...props }: SplitBorderProps) {
     />
   );
 }
-
-// ---- Column widths: a table's columns the person resizes ---------------------------------------------------------
 
 /**
  * A table's column widths, in CSS pixels, as the person dragged them (undefined: the table's own). Goes first inside

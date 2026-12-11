@@ -66,12 +66,10 @@ export function contentSecurityPolicy(nonce, options = {}) {
   ].join('; ');
 }
 
-// ── HSTS (Strict-Transport-Security) ────────────────────────────────────────────────────────────────────────────────
-
 /** Two years, the most any current guidance asks for (Mozilla, OWASP). Also the hard ceiling of HSTS_MAX_AGE_SECONDS. */
-export const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
+const HSTS_MAX_AGE_LIMIT_SECONDS = 63072000;
 /** One day: the gentle value shipped before the variables existed, and the default when they are unset. */
-export const HSTS_DEFAULT_MAX_AGE_SECONDS = 86400;
+const HSTS_DEFAULT_MAX_AGE_SECONDS = 86400;
 /** Without production posture (APP_ENV dev/test/unset on a laptop), more than this is refused: a copied prod .env must not pin a non-prod host. */
 const HSTS_NON_PRODUCTION_MAX_AGE_SECONDS = 86400;
 /** Stable refusal code printed when the HSTS settings are invalid. The per-problem codes are the `code` of each issue. */
@@ -133,7 +131,7 @@ const TWO_LABEL_PUBLIC_SUFFIXES = new Set([
  *
  * @param {string} host a hostname (no port, no scheme); case and trailing dots are ignored
  */
-export function isRegistrableDomain(host) {
+function isRegistrableDomain(host) {
   const name = String(host).trim().toLowerCase().replace(/\.+$/, '');
   if (name === '') return true;
   if (name.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(name)) return true;

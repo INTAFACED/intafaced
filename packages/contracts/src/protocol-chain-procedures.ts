@@ -124,8 +124,6 @@ const ADDRESS = '0x00000000000000000000000000000000000000a1';
 const NOT_ADDRESS = '';
 const TX_HASH = `0x${'ab'.repeat(32)}`;
 
-// ── escrow ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_ESCROW_STATUS = defineProcedure({
   ...base,
   name: 'protocol.escrow.status',
@@ -171,8 +169,6 @@ export const PROTOCOL_ESCROW_BUILD = defineProcedure({
     { verdict: 'refuse', input: { action: 'withdraw', dealId: '7' } },
   ],
 });
-
-// ── venue ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const VENUE_READ = refusals([[VENUE_UNSET], 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']);
 const VENUE_BUILD = refusals(
@@ -247,8 +243,6 @@ export const PROTOCOL_VENUE_READS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── lending ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_LENDING_POSITION = defineProcedure({
   ...base,
   name: 'protocol.lending.position',
@@ -262,8 +256,6 @@ export const PROTOCOL_LENDING_POSITION = defineProcedure({
     { verdict: 'refuse', input: { account: NOT_ADDRESS } },
   ],
 });
-
-// ── contract tabs ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const CONTRACT_CALL = refusals(
   [[CONTRACT_INTERFACE_UNKNOWN], 'PRECONDITION_FAILED'],
@@ -315,8 +307,6 @@ export const PROTOCOL_CONTRACT_BUILD_WRITE = defineProcedure({
     { verdict: 'refuse', input: { address: ADDRESS, signature: 'deposit()', args: [], value: '-1' } },
   ],
 });
-
-// ── bridge ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const PROTOCOL_BRIDGE_ROUTES_LIST = defineProcedure({
   ...base,
@@ -403,8 +393,6 @@ export const PROTOCOL_BRIDGE_TRANSFERS_LIST = defineProcedure({
   ],
 });
 
-// ── tokens ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** Every tokens read: the factory and the quote token are owner settings, and the read is bounded. */
 const TOKENS_READ = [AMM_FACTORY_UNSET, TOKENS_QUOTE_UNSET, TOKEN_UNSUPPORTED, TOKENS_READ_TOO_LARGE] as const;
 
@@ -463,8 +451,6 @@ export const PROTOCOL_TOKENS_BRIEF = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ── portfolio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
   ...base,
   name: 'protocol.portfolio.read',
@@ -481,8 +467,6 @@ export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
     { verdict: 'refuse', input: { address: NOT_ADDRESS } },
   ],
 });
-
-// ── claim links and replacement ───────────────────────────────────────────────────────────────────────────────────────
 
 const CLAIM_READ = refusals([[CLAIM_ESCROW_UNSET], 'PRECONDITION_FAILED'], [CHAIN, 'SERVICE_UNAVAILABLE']);
 

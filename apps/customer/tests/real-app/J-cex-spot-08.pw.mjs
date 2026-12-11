@@ -393,8 +393,10 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     await expect.poll(async () => await balanceOf(s.owner, s.market.base), { timeout: 15_000 }).toEqual(atVenue);
     await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
     expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-    // The step's picture: the desk's Open orders with the stop the venue held, cancelled there.
-    await expect(heldRow.locator('[data-cell="status"]')).toHaveAttribute('data-status', 'canceled', { timeout: 20_000 });
+    // The step's picture: the desk's Trade history with the stop the venue held, cancelled.
+    await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+    const doneRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${heldCloid}"]`);
+    await expect(doneRow.locator('[data-cell="status"]')).toHaveAttribute('data-status', 'canceled', { timeout: 20_000 });
     await stepPicture(page);
   } finally {
     // A step stopped early leaves nothing of its own resting on the venue for the next step.
@@ -724,6 +726,14 @@ test(`${J} #7 a partial fill hits the take-profit leg: the remaining venue lock 
       ]);
     await expect(leg(page, clientId, 'stop_loss')).toContainText('Stop loss: Sell 0.6', { timeout: 15_000 });
     await expect(leg(page, clientId, 'take_profit')).toContainText(`0.6 ${s.market.base} locked`);
+    // After the part fill the remaining stop loss is still ours: run by INTAFACED on our engine under the agent permission.
+    expect(await conditional(s, clientId)).toMatchObject({ restsOn: 'engine', label: ENGINE });
+    expect((await conditional(s, clientId)).legs.find((l) => l.role === 'stop_loss')).toMatchObject({
+      restsOn: 'engine',
+      signedBy: 'agent',
+    });
+    await expect(cell(page, clientId, 'where')).toHaveText(ENGINE);
+    await expect(leg(page, clientId, 'stop_loss')).toContainText('run by INTAFACED on our engine');
     const held = await balanceOf(s.owner, s.market.base);
     expect(fromUnits(toUnits(held.locked) - toUnits(before.locked))).toBe(fromUnits(toUnits('0.6')));
     // Still open after a pass of our engine: a part fill ends nothing.

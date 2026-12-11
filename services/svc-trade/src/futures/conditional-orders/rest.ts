@@ -15,10 +15,10 @@ import { FUTURES_RESTING_UNSUPPORTED } from './resting.js';
 import type { EdgeTrust } from '../../edge-trust.js';
 import { privateRead, privateWrite } from '../../route-inventory.js';
 
-export const CONDITIONAL_ORDERS_PATH = '/api/v1/futures/conditional-orders';
+const CONDITIONAL_ORDERS_PATH = '/api/v1/futures/conditional-orders';
 export const PROTECTION_PATH = '/api/v1/positions/:id/protection';
-export const RESTING_ORDERS_PATH = '/api/v1/futures/orders';
-export const ENTRY_PROTECTION_PATH = '/api/v1/futures/entry-protection';
+const RESTING_ORDERS_PATH = '/api/v1/futures/orders';
+const ENTRY_PROTECTION_PATH = '/api/v1/futures/entry-protection';
 
 export interface ConditionalOrdersRestDeps {
   readonly edgeSecret: string;

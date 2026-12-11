@@ -5,8 +5,6 @@ import { competitionPrizeSchema } from './campaigns-competition.js';
 /** The refusals a lucky draw (J-campaigns-12) names; `campaigns-kinds.ts` adds them to `CAMPAIGN_REFUSAL_CODES`. */
 export const DRAW_REFUSAL_CODES = ['campaigns.draw_invalid', 'campaigns.draw_unset', 'campaigns.not_draw'] as const;
 
-// ── Lucky draws (CM-promotions-events-02, J-campaigns-12) ──────────────────────────────────────────────────────────
-
 /** The user types a draw caps chances by: the verification level svc-identity reports for the account. */
 export const DRAW_USER_TYPES = ['none', 'basic', 'full', 'institutional'] as const;
 export type DrawUserType = (typeof DRAW_USER_TYPES)[number];

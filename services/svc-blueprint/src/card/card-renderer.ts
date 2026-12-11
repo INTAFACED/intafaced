@@ -13,7 +13,7 @@ import type { CardRaster, CardSize } from '@intafaced/contracts';
  * `HttpCardRenderer` (a real external renderer) and `UnconfiguredCardRenderer`
  * (this deployment has none, and says so).
  *
- * ── The rule this interface exists to enforce ───────────────────────────────
+ * ── The rule this interface exists to enforce
  *
  * **Never return a URL that does not resolve to a card.** Not a placeholder, not
  * a default image, not a signed URL for an upload that never happened. A
@@ -28,7 +28,7 @@ import type { CardRaster, CardSize } from '@intafaced/contracts';
  * a *state of the deployment*, reported as data with a typed code, and every
  * implementation has to state which arm it is returning.
  *
- * ── Fonts, stated because it is the thing that silently degrades ────────────
+ * ── Fonts, stated because it is the thing that silently degrades
  *
  * The card names the brand display face with a system fallback. A renderer that
  * does not have the brand face produces a legible card in a system font — not a

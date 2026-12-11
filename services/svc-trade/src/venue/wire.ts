@@ -135,6 +135,8 @@ export function wireUserVenue(deps: {
     : isExplicitDevOrTest(process.env.APP_ENV)
       ? undefined
       : createUnconfiguredWalletConnectionGate();
+  const pqAccountUrl = env.PROTOCOL_PQ_ACCOUNT_URL.trim() || protocolUrl;
+  const pqAccounts = pqAccountUrl ? createVenueWalletConnectionGate(pqAccountUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) : undefined;
   const signerRecovery = userVenueUrls.length > 0 ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS) : null;
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
@@ -155,6 +157,7 @@ export function wireUserVenue(deps: {
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),
+        ...(pqAccounts ? { pqAccounts } : {}),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,

@@ -59,7 +59,6 @@ export const accountStatusCopy = defineCopy('account.status', {
   reason_personal: 'a personal reason',
   reason_set_by_you: 'you turned it on',
   reason_set_by_support: 'support turned it on',
-  // Actions.
   action_sign_in: 'Sign in',
   action_trade: 'Trade',
   action_create_api_key: 'Create API keys',

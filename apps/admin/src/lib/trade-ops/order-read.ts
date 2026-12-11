@@ -65,7 +65,7 @@ export function statusLabel(status: OrderStatusWord): string {
   }
 }
 
-export interface OrderReadFill {
+interface OrderReadFill {
   readonly id: string;
   readonly price: string;
   readonly qty: string;
@@ -139,8 +139,6 @@ export function orderIdsIn(...texts: ReadonlyArray<string | null | undefined>): 
   return [...seen];
 }
 
-// ── Reconcile sweep (J-cex-spot-18 #3) ──────────────────────────────────────
-
 export interface SweepResult {
   readonly checked: number;
   readonly released: number;
@@ -213,8 +211,6 @@ export function sweepLeftOpen(r: SweepResult): string[] {
   return out;
 }
 
-// ── Trade operator audit (J-cex-spot-18 #5) ─────────────────────────────────
-
 export interface TradeAuditRow {
   readonly id: string;
   readonly kind: string;
@@ -249,8 +245,6 @@ export function parseTradeAudit(v: unknown): { rows: TradeAuditRow[]; nextCursor
   return { rows, nextCursor: (v.nextCursor as string | null | undefined) ?? null };
 }
 
-// ── A customer's routed order (J-cex-spot-18 #1 #2, row d115) ───────────────
-
 /** A venue client order id (`0x` and 32 hex): the id a customer's routed order goes by, never an own-book order id. */
 export const VENUE_ORDER_ID = /^0x[0-9a-f]{32}$/i;
 
@@ -283,7 +277,7 @@ export function venueStatusLabel(status: VenueStatusWord): string {
   }
 }
 
-export interface VenueOrderFill {
+interface VenueOrderFill {
   readonly fillId: string;
   readonly price: string;
   readonly amount: string;
@@ -294,7 +288,7 @@ export interface VenueOrderFill {
   readonly filledAt: string;
 }
 
-export interface VenueOrderView {
+interface VenueOrderView {
   readonly symbol: string;
   readonly side: string;
   readonly type: string;

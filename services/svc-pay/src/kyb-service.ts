@@ -7,7 +7,7 @@ import { PayError } from './payment-service/internal.js';
 /**
  * DIGITAL KYB — THE LIVE OPERATOR PATH (`pay.psp`).
  *
- * ── WHY THIS EXISTS ──────────────────────────────────────────────────────────
+ * ── WHY THIS EXISTS
  *
  * `PayService.submitKyb` / `decideKybStub` move `kyb_status`, but:
  *   · under live-only, `decideKybStub` refuses with `pay.kyb_operator_required`
@@ -18,7 +18,7 @@ import { PayError } from './payment-service/internal.js';
  * KYB is a different flag (compliance vs commercial suspension) and needs the
  * same shape: one transactional writer + append-only events.
  *
- * ── WHAT THIS IS NOT ─────────────────────────────────────────────────────────
+ * ── WHAT THIS IS NOT
  *
  * IT DOES NOT invent a KYB vendor response. An operator names approved|rejected
  * and a reason; no partner SDK, no Hyperswitch, no third-party money library

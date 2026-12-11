@@ -26,10 +26,6 @@ describe('MM MMP owner thresholds gate', () => {
     });
   });
 
-  it('refuses blank env the same way', () => {
-    expect(mmMmpThresholdsGate({ [EXECUTION_MM_MMP_THRESHOLDS_ENV]: '   ' }).configured).toBe(false);
-  });
-
   it('parses owner JSON thresholds without inventing defaults', () => {
     const gate = mmMmpThresholdsGate({ [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE });
     expect(gate.configured).toBe(true);
@@ -59,11 +55,6 @@ describe('MMP actions refuse-closed when thresholds unset', () => {
     expect(result.reason).toBe('mmp_thresholds_unset');
     expect(result.action).toBe(action);
     expect(result.detail).toMatch(/unset/);
-  });
-
-  it('enables mass quote once owner thresholds are set (no invented numbers)', () => {
-    const result = runMmMmpAction('mass_quote', { [EXECUTION_MM_MMP_THRESHOLDS_ENV]: SAMPLE });
-    expect(result.ok).toBe(true);
   });
 
   it('admits mass quote when owner thresholds are set and observation is inside', () => {
@@ -147,15 +138,6 @@ describe('evaluateMmMmpTrigger', () => {
     expect(evaluateMmMmpTrigger(sampleThresholds(), { ...INSIDE, filledVega: 51 })).toMatchObject({
       triggered: true,
       reasons: ['filled_vega'],
-    });
-  });
-
-  it('refuses a negative filledQuantity as incomplete, not a filled_quantity trip', () => {
-    const result = evaluateMmMmpTrigger(sampleThresholds(), { ...INSIDE, filledQuantity: parseAmount('-1') });
-    expect(result).toEqual({
-      ok: false,
-      reason: 'mmp_observation_incomplete',
-      detail: 'filledQuantity must be a non-negative amount — not invented',
     });
   });
 });

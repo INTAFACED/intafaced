@@ -40,7 +40,7 @@ export function judge(changed, body) {
     const now = got.get(`${judgeName} new`);
     if (!old || !now)
       lines.push(
-        `${path} changed, but the body has no ${!old && !now ? 'old or new' : old ? 'new' : 'old'} score for it. Score both briefs (node tooling/ci/brief-cases.mjs ${judgeName} --brief <the brief on main> --label old, then --label new on yours) and copy the two Brief-score lines it prints into the body, at the start of a line and outside code, then re-run the Doctrine gates job.`,
+        `${path} changed, but the body has no ${!old && !now ? 'old or new' : old ? 'new' : 'old'} score for it. Score both briefs (node tooling/ci/brief-cases.mjs ${judgeName} --brief <the brief on main> --label old, then --label new on yours) and copy the two Brief-score lines it prints into the body, at the start of a line and outside code, then re-run the Rules from main job.`,
       );
     else if (old.badOf !== now.badOf || old.controlsOf !== now.controlsOf)
       lines.push(

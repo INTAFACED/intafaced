@@ -14,10 +14,25 @@ import {
   type TradingSessionView,
   type TradingSubmitAnswer,
 } from '@intafaced/contracts/protocol-trading-session';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
-import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } from '../../../shared/device-session-key';
-import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema, uncertainOrderSchema } from './held-key';
+import { keyGiveSchema, keyGivenSchema, uncertainOrderSchema } from './held-key';
+import {
+  browserChannel,
+  derived,
+  fromHex,
+  heldKey,
+  keepKey,
+  sealKey,
+  storage,
+  storeKey,
+  toHex,
+  type ChannelDeps,
+  type HeldKey,
+  type Storage,
+} from './session-key-channel';
+
+export { heldKey, keepKey, type HeldKey } from './session-key-channel';
 
 /**
  * The trading session (J-wallet-22 #8, slice D-venue-09): one approval per session, signed by the person's wallet after
@@ -74,61 +89,21 @@ export function createTradingSessionApi(api: ApiClient) {
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
-// ── the session key, on this device only ────────────────────────────────────────────────────────────────────────────
-
-/** An order sent with no definite answer yet: the next press re-sends this same order, whatever the form now says. */
-export interface PendingOrder {
-  readonly key: string;
-  readonly intent: Record<string, unknown>;
-}
-
-export interface HeldKey {
-  readonly address: string;
-  readonly privateKey: `0x${string}`;
-  /** The session ticket's next order count: kept with the key, so no order in this tab reuses a business key; a reload loses both, and the tab's next key is a new lane or session. */
-  readonly nextTicket: number;
-  readonly pendingOrder: PendingOrder | null;
-  /** This tab's own ticket lane under the key ('' for the tab that made it), so two tabs never number one order alike. */
-  readonly lane?: string;
-  /** svc-trade's key for the session this key was last read live in: what the person's other tabs prove they know. */
-  readonly session?: string;
-}
-
-type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const storeKey = (userId: string) => `${DEVICE_SESSION_KEY_PREFIX}${userId}`;
-function storage(): Storage | null {
-  return tabKeyStore();
-}
-
-/** The key this tab holds for the person, if any. */
-export function heldKey(userId: string, store: Storage | null = storage()): HeldKey | null {
-  try {
-    const raw = store?.getItem(storeKey(userId));
-    const parsed = raw ? heldSchema.safeParse(JSON.parse(raw)) : null;
-    return parsed?.success ? { ...parsed.data, privateKey: parsed.data.privateKey as `0x${string}` } : null;
-  } catch {
-    return null;
-  }
-}
+/**
+ * The key's signing library, loaded when a key is made, used or taken from another tab: never with the page that only
+ * shows the desk (its curve code is a large part of a phone's first download).
+ */
+const accounts = () => import('viem/accounts');
 
 /** A fresh key, made here and kept in this tab's memory. Never sent anywhere or stored; its address is what svc-trade is told. */
-export function freshKey(userId: string, store: Storage | null = storage(), make: () => `0x${string}` = generatePrivateKey): HeldKey {
-  const privateKey = make();
+export async function freshKey(userId: string, store: Storage | null = storage(), make?: () => `0x${string}`): Promise<HeldKey> {
+  const { generatePrivateKey, privateKeyToAccount } = await accounts();
+  const privateKey = (make ?? generatePrivateKey)();
   return keepKey(
     userId,
     { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey, nextTicket: 1, pendingOrder: null, lane: '' },
     store,
   );
-}
-
-/** Keep the key and its ticket state in this tab's memory. */
-export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
-  try {
-    store?.setItem(storeKey(userId), JSON.stringify(key));
-  } catch {
-    /* a tab that cannot keep it still signs with it until it is closed or reloaded */
-  }
-  return key;
 }
 
 export function dropKey(userId: string, store: Storage | null = storage()): void {
@@ -155,7 +130,8 @@ export function keyFor(current: TradingSessionView | null, held: HeldKey | null)
 
 /** The session key signs a prepared action itself: no passkey, no provider, nothing leaves the tab but the signature. */
 export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared['prepared']): Promise<VenueSignature> {
-  const t = prepared.typedData as Parameters<ReturnType<typeof privateKeyToAccount>['signTypedData']>[0];
+  const t = prepared.typedData as Parameters<PrivateKeyAccount['signTypedData']>[0];
+  const { privateKeyToAccount } = await accounts();
   const signature = await privateKeyToAccount(key.privateKey).signTypedData(t);
   return { digest: prepared.digest, signature, signedBy: key.address };
 }
@@ -166,91 +142,6 @@ export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared
  */
 export const orderKey = (userId: string, sessionId: string, ticket: number, lane = '') =>
   `order:${userId}:session:${sessionId}:${lane ? `${lane}-` : ''}${ticket}`;
-
-// ── the one key, shared by the person's tabs ────────────────────────────────────────────────────────────────────────
-
-/** The browser's same-origin channel between this person's tabs: nothing on it reaches a server. */
-export type KeyChannel = {
-  postMessage: (message: unknown) => void;
-  close: () => void;
-  onmessage: ((event: { data: unknown }) => void) | null;
-};
-const SESSION_KEY_CHANNEL = 'intafaced.venue-session-key';
-function browserChannel(): KeyChannel | null {
-  try {
-    if (typeof BroadcastChannel === 'undefined') return null;
-    const channel = new BroadcastChannel(SESSION_KEY_CHANNEL);
-    let heard: KeyChannel['onmessage'] = null;
-    return {
-      postMessage: (message) => channel.postMessage(message),
-      close: () => channel.close(),
-      get onmessage() {
-        return heard;
-      },
-      set onmessage(handler) {
-        heard = handler;
-        channel.onmessage = handler ? (event) => handler({ data: event.data }) : null;
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-type ChannelDeps = { open?: () => KeyChannel | null; store?: Storage | null };
-const lanesKey = (userId: string) => `${storeKey(userId)}:lanes`;
-
-/** The next lane under `held` for a tab this one hands the key to: `1`, `2`, … under the maker, `1.1` under lane `1`. */
-function nextLane(userId: string, held: HeldKey, store: Storage | null): string {
-  let given = 0;
-  try {
-    const raw = store?.getItem(lanesKey(userId));
-    const parsed = raw ? lanesGivenSchema.safeParse(JSON.parse(raw)) : null;
-    if (parsed?.success && parsed.data.address === held.address) given = parsed.data.given;
-    store?.setItem(lanesKey(userId), JSON.stringify({ address: held.address, given: given + 1 }));
-  } catch {
-    /* a tab that cannot count its lanes still hands on a distinct one this time */
-  }
-  return held.lane ? `${held.lane}.${given + 1}` : `${given + 1}`;
-}
-
-const text = new TextEncoder();
-const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-const fromHex = (value: string): Uint8Array<ArrayBuffer> => Uint8Array.from(value.match(/../g) ?? [], (b) => parseInt(b, 16));
-/** A hash of one ask under the session's key at svc-trade: the same in every tab of this sign-in, and only there. */
-async function derived(purpose: 'ask' | 'give', ask: string, session: string): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(`intafaced.venue-session-key\n${purpose}\n${ask}\n${session}`)));
-}
-const sealKey = async (ask: string, session: string) =>
-  crypto.subtle.importKey('raw', await derived('give', ask, session), 'AES-GCM', false, ['encrypt', 'decrypt']);
-
-/**
- * This tab answers the person's other tabs. It hands on only the key it holds for that person at that address, only
- * while that key is the one it last read live for this sign-in's session, and only to an ask that proves it read the
- * same session from svc-trade. The answer is sealed under that session, so another tab on the channel that has not read
- * it cannot open it. Started once with the app (main.tsx); a key this tab no longer holds (a sign-out, an ended
- * session) is never handed on.
- */
-export function answerSessionKeyAsks({ open = browserChannel, store = storage() }: ChannelDeps = {}): () => void {
-  const channel = open();
-  if (!channel) return () => {};
-  channel.onmessage = (event) => {
-    const ask = keyAskSchema.safeParse(event.data);
-    if (!ask.success) return;
-    const held = heldKey(ask.data.userId, store);
-    const session = held?.session;
-    if (!held || !session || held.address !== ask.data.address) return;
-    void (async () => {
-      if (toHex(await derived('ask', ask.data.ask, session)) !== ask.data.proof) return;
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const given = JSON.stringify({ privateKey: held.privateKey, lane: nextLane(ask.data.userId, held, store) });
-      const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(ask.data.ask, session), text.encode(given));
-      channel.postMessage({ type: 'give', ask: ask.data.ask, iv: toHex(iv), sealed: toHex(new Uint8Array(sealed)) });
-    })().catch(() => {
-      /* an ask this tab cannot answer is left to the others */
-    });
-  };
-  return () => channel.close();
-}
 
 /**
  * The live session key at `address`, from another of the person's tabs, kept in this tab with its own lane; null when
@@ -267,6 +158,8 @@ export async function keyFromOtherTab(
   const channel = open();
   if (!channel) return null;
   const wanted = address.toLowerCase();
+  // Before the ask goes out, so the wait for an answer never includes the library's download.
+  const { privateKeyToAccount } = await accounts();
   // The reply's address on the channel, never a business key: it only pairs this ask with its answer.
   const ask = toHex(crypto.getRandomValues(new Uint8Array(16)));
   const proof = toHex(await derived('ask', ask, session));

@@ -240,8 +240,6 @@ export class VenueRiskAlerts {
     };
   }
 
-  // ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────────
-
   /** One pass: every setting that is on, judged once against the venue's figures; then every alert not yet handed over. */
   async tick(): Promise<{ readonly raised: number; readonly published: number }> {
     let raised = 0;
@@ -308,8 +306,6 @@ export class VenueRiskAlerts {
     }
     return sent;
   }
-
-  // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private async view(
     principal: Principal,

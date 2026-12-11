@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatAmount,
   InsufficientFundsError,
+  stampPostAttempts,
   parseAmount as amt,
   type AccountRef,
   type Amount,
@@ -29,6 +30,13 @@ import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick line that called the gate: the frame below `postGuarded`, which is the first liquidation-tick frame. */
+
+/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
+
 function callSite(stack: string | undefined): string {
   const frames = (stack ?? '').split('\n').filter((l) => l.includes('/futures/liquidation-tick.ts:'));
   const site = frames[1] ?? '';
@@ -136,11 +144,13 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
         const site = same ? last.site : 'ungated';
         const insuranceLeg = req.entries.find((e) => e.direction === 'credit' && e.account.ownerId === 'insurance-fund');
         if (insuranceLeg && !booked.has(req.idempotencyKey) && insuranceLeg.amount > insurance.available) {
-          throw new InsufficientFundsError(
-            'house:insurance-fund',
-            'USDT',
-            formatAmount(insuranceLeg.amount),
-            formatAmount(insurance.available),
+          throw firstAttempt(
+            new InsufficientFundsError(
+              'house:insurance-fund',
+              'USDT',
+              formatAmount(insuranceLeg.amount),
+              formatAmount(insurance.available),
+            ),
           );
         }
         const potTake = req.entries
@@ -148,7 +158,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
           .reduce((sum, e) => sum + e.amount, 0n);
         const firstTime = !booked.has(req.idempotencyKey);
         if (potTake > 0n && firstTime && potTake > pot.amount) {
-          throw new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount));
+          throw firstAttempt(new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount)));
         }
         if (firstTime) pot.amount -= potTake;
         posts.push({ recipe: req, site });

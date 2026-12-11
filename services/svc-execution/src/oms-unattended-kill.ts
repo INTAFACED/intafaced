@@ -13,7 +13,7 @@ import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoPauseStore } from './oms-pause.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsUnattendedKillOk = {
+type OmsUnattendedKillOk = {
   readonly ok: true;
   readonly killed: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -21,7 +21,7 @@ export type OmsUnattendedKillOk = {
   readonly residual: OmsDrainResidual;
 };
 
-export type OmsUnattendedKillRefuse =
+type OmsUnattendedKillRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'pause_store_unwired'; readonly detail: string }

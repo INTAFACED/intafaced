@@ -285,8 +285,6 @@ export class MemoryChain implements CryptoChainPort {
     return Math.floor((Date.now() - answered) / this.pace.blockMs);
   }
 
-  // ── Test / dev controls ────────────────────────────────────────────────────
-
   /** Simulate a payer sending funds to an acceptance address: the only transfer there, replacing any before it. */
   credit(input: CreditInput): void {
     this.transfers.set(input.address, [this.transferOf(input)]);

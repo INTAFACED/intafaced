@@ -41,7 +41,7 @@ export function placeOf(target) {
   if (target.startsWith('kit ')) return { surface: 'kit', room: `kit-${target.slice(4)}` };
   if (target.startsWith('admin /')) return { surface: 'admin', room: `admin-${roomName(target.slice(6))}` };
   if (target.startsWith('/')) return { surface: 'customer', room: roomName(target) };
-  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/perps`): the
+  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/futures`): the
   // beta's own code path.
   const venue = /^venue (?:(signed-out|new-tester) )?(\/.*)$/.exec(target);
   if (venue)

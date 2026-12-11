@@ -18,14 +18,12 @@ use service_kit::schema::{Outcome, Value};
 use support::TestDb;
 use svc_ledger::door;
 use svc_ledger::errors::{self, Failure};
-use svc_ledger::migrate::FILES;
 use svc_ledger::reports::{self, STATEMENT_LOTS_MISSING, STATEMENT_NAV_INPUTS_MISSING};
 
 const OWNER: &str = "77777777-7777-4777-8777-777777777777";
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

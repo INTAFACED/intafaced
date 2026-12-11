@@ -13,3 +13,12 @@ export { useSupportContact, type SupportContact } from './support-contact';
 export { supportMailto, supportNewHref, supportRequestHref } from './support-desk';
 export { preservePaperHref } from './trade-context';
 export { EmptyNote, FailureNote, KitRead, ScrollTable, Section, Waiting } from './volt-parts';
+export {
+  abandonAgentAccount,
+  type AgentAccount,
+  canonical,
+  createAgentAccount,
+  createStepUp,
+  readAgentTerms,
+  submitAgentAction,
+} from './agent-connect-api';

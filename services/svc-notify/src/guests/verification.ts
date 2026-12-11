@@ -61,7 +61,7 @@ export interface GuestMailSender {
   send(mail: GuestVerificationMail): Promise<GuestMailOutcome>;
 }
 
-export const NO_GUEST_MAIL_SENDER: GuestMailSender = {
+const NO_GUEST_MAIL_SENDER: GuestMailSender = {
   notConnected: 'vendor.email',
   send: async () => ({ status: 'refused' }),
 };

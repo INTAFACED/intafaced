@@ -5,7 +5,7 @@ import { VenueUnavailableError, type VenueOrder } from '@intafaced/venue-contrac
  * unknown. They must never normalize into a filled order.
  */
 
-export function isTimeoutOrAbort(error: unknown): boolean {
+function isTimeoutOrAbort(error: unknown): boolean {
   if (error === null || error === undefined) return false;
   const name = typeof error === 'object' && 'name' in error ? String((error as { name: unknown }).name) : '';
   const message = error instanceof Error ? error.message : String(error);

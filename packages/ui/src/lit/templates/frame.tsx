@@ -98,7 +98,7 @@ const RoomContext = React.createContext<RoomContextValue>({ state: { kind: 'read
 export const LegalSlotsSwitch = React.createContext(false);
 
 /** How a region looks while it has no data yet: the skeleton and the ghost take the region's final shape. */
-export type GhostShape = SkeletonShape;
+type GhostShape = SkeletonShape;
 
 export interface RegionProps {
   name: string;
@@ -204,8 +204,6 @@ function Locked({ shape, label }: { shape: GhostShape; label?: string }) {
     </div>
   );
 }
-
-// ---- state views -------------------------------------------------------------------------------------------
 
 function pressOf(action: NonNullable<Refusal['action']>): React.MouseEventHandler<HTMLAnchorElement> | undefined {
   const { onPress } = action;

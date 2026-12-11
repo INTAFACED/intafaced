@@ -124,8 +124,6 @@ export class CustodyTxService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── history ────────────────────────────────────────────────────────────────────────────────────────────────
-
   private async timeouts(): Promise<Map<string, number>> {
     const rows = await this.sql<Array<{ state: string; seconds: number }>>`
       SELECT DISTINCT ON (state) state, seconds FROM pay.custody_lifecycle_timeout_events ORDER BY state, seq DESC`;
@@ -280,8 +278,6 @@ export class CustodyTxService {
     return entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
-  // ── reason catalog and lifecycle timeouts ─────────────────────────────────────────────────────────────────────
-
   reasons(): FailureReason[] {
     return listFailureReasons();
   }
@@ -306,8 +302,6 @@ export class CustodyTxService {
     const all = await this.listTimeouts();
     return all.find((t) => t.state === input.state)!;
   }
-
-  // ── confirmation policy ────────────────────────────────────────────────────────────────────────────────────
 
   private async registryDefault(networkId: string): Promise<number | null> {
     const [row] = await this.sql<Array<{ confirmations_required: number | null }>>`

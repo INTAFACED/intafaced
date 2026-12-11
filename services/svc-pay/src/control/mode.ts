@@ -31,7 +31,7 @@ export class MerchantControlsModeError extends Error {
   }
 }
 
-export function parseMerchantControlsMode(raw: string | undefined | null): MerchantControlsMode {
+function parseMerchantControlsMode(raw: string | undefined | null): MerchantControlsMode {
   if (raw === undefined || raw === null) return 'off';
   if (raw === 'off' || raw === 'required') return raw;
   throw new MerchantControlsModeError(raw);

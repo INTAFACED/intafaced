@@ -25,7 +25,7 @@ const InviteSummaryRow = z.object({
   created_at: z.date(),
 });
 
-export const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
+const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 
 export type OrgView = {
