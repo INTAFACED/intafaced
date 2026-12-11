@@ -245,6 +245,16 @@ export const GATES = [
       'SMALLEST remainders all survived eighteen green properties. 6 planted defects, all must die.',
   },
   {
+    id: 'suites-wired',
+    script: 'tooling/ci/suites-wired.mjs',
+    doctrine: 'a test no workflow runs protects nothing (project-state#4687, the test-not-wired class)',
+    why:
+      "every Playwright suite (*.pw.*) must be one a workflow's `playwright test --config` line runs, matched by that config's " +
+      "own testDir and testMatch; a new one no workflow runs fails, named, and tooling/ci/suites-wired-baseline.json's list " +
+      'of the ones that ran nowhere only shrinks. Buy, Convert, Account, More, Notifications and Coin harnesses each rotted ' +
+      'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
+  },
+  {
     id: 'lint-ratchet',
     script: 'tooling/ci/lint-ratchet.mjs',
     doctrine: 'one linter, as a count that can only fall',
