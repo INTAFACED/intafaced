@@ -75,7 +75,10 @@ const nowArb = (frame: CycleFrame): fc.Arbitrary<Date> =>
 const hardCode = fc.constantFrom(...HARD_DECLINES).chain(spelled);
 
 describe('a retry never repeats a charge the issuer refused for good', () => {
-  it('a period refused with a hard decline is never charged again, at any attempt count or hour', () => {
+  // Catches: a planner change that retries every rejection (or misreads an upper-case or padded hard-decline code as
+  // soft), so a card the issuer refused for good is charged again, or a retry that moves to another period or past the
+  // attempt bound; rejectionCode is any string to the types, and the example tests pin a few codes at fixed hours.
+  it('a hard decline is never charged again; a soft failure keeps its bounded retry on the same period', () => {
     fc.assert(
       fc.property(
         frameArb.chain((frame) => fc.tuple(fc.constant(frame), rejectedArb(hardCode), nowArb(frame))),
@@ -90,9 +93,6 @@ describe('a retry never repeats a charge the issuer refused for good', () => {
       ),
       { includeErrorInReport: true },
     );
-  });
-
-  it('a soft failure keeps its bounded retry, and a retry is the same period, the next attempt', () => {
     fc.assert(
       fc.property(
         frameArb.chain((frame) => fc.tuple(fc.constant(frame), rejectedArb(fc.constantFrom(...SOFT_FAILURES)), nowArb(frame))),
