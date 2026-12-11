@@ -1,23 +1,3 @@
-/**
- * The spot grid bot's public API (CB-bots-api-signal-09, -10; J-copy-bots-otc-19 #1, #4): the same `GridService` the
- * web's `trade.bots.grid.*` doors call, so a key gets the web's rules, codes and idempotency.
- *
- *   GET  /api/v1/bots/grid                scope: trade:read + jurisdiction(module=trade)  (the caller's bots, newest first)
- *   GET  /api/v1/bots/grid/:id            scope: trade:read + jurisdiction
- *   POST /api/v1/bots/grid                scope: trade:write + jurisdiction(module=trade)  (idempotent on clientId)
- *   POST /api/v1/bots/grid/:id/stop       scope: trade:write + jurisdiction  (settlement `keep`: the base bought stays)
- *   POST /api/v1/bots/grid/:id/withdraw   scope: trade:write + jurisdiction, then refused 403 `trade.api_withdraw_not_allowed`
- *
- * The spot grid is neutral: `direction` may be left out or be `neutral`; long and short refuse
- * `trade.grid_direction_not_built`. A stop keeps what the bot bought (`settlement: keep`, the default); selling it back
- * refuses `trade.grid_settlement_not_built`. Refusals carry the service's own code as `intafacedCode`, with the web's
- * status: a field 400, verification and step-up 403, a missing bot 404, a reused key with another body 409, and
- * the refusal's data as `data`. A scope, auth or trade refusal answers as every other private route does.
- *
- * No API key and no bot can withdraw (J-copy-bots-otc-19 #4): a withdrawal is the person's own wallet signature at the
- * venue. A key that may trade gets that refusal by name; a key that may not is refused for its scope first, as on every
- * write. Neither reaches the grid service, so nothing moves.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -55,15 +35,10 @@ const HTTP_STATUS: Record<string, [number, string]> = {
   BAD_REQUEST: [400, 'BadRequest'],
 };
 
-/** A bot as the API reads it: `id` and `state` first, then every field the web's view carries. */
 function presentGridBot(view: GridBotView) {
   return { id: view.botId, state: view.status, ...view };
 }
 
-/**
- * Scope, trade, auth and trading-control refusals take the API's shared CCXT mapping; the grid's own and step-up's take
- * the web's status, with the refusal's data (what is available, what the cap leaves) as `data`.
- */
 function refuse(reply: FastifyReply, error: unknown) {
   if (!(error instanceof GridError)) {
     const shared = toCcxtError(error);
@@ -89,7 +64,6 @@ function invalid(reply: FastifyReply, message: string) {
 }
 
 export function attachGridRestRoutes(app: FastifyInstance, grid: GridService | undefined, deps: GridRestDeps): void {
-  /** The web's door rules for every route: the scope, then the trade jurisdiction (module=trade), then the service. */
   function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -162,7 +136,6 @@ export function attachGridRestRoutes(app: FastifyInstance, grid: GridService | u
   });
 
   app.post<{ Params: { id: string } }>('/api/v1/bots/grid/:id/withdraw', privateWrite, async (req, reply) => {
-    // The write door's own rules first, then the refusal: no service is called, so nothing moves.
     if (!admit(req, reply, 'trade:write')) return;
     return refuse(
       reply,

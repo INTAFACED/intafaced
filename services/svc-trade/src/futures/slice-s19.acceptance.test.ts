@@ -1,9 +1,3 @@
-/**
- * S19 futures slice — the fourteen acceptance rows, hermetic.
- *
- * Money moves only through ledger recipes. A blank haircut, cap, or mode
- * stays a refusal. TRADE_FUTURES_ENABLED is not turned on by these tests.
- */
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -324,8 +318,6 @@ describe('TRD-0218 leverage idempotency key', () => {
     expect(second.json()).toEqual(first.json());
     expect(seen).toEqual(['lev-same', 'lev-same']);
     await app.close();
-    // The service replays that key itself, moving margin once: position-service.test.ts ("a lost successful response
-    // replays the stored result without advancing sequence or moving margin twice").
   });
 
   it('an unreadable book refuses the release', async () => {
@@ -421,8 +413,6 @@ describe('TRD-0289 a sibling sub-account is not the loss pot', () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.code).toBe('trade.sub_account_loss_isolated');
     expect(await bal(ledger, subAccountAvailable(SIBLING, ASSET))).toBe('7');
-    // The tick posts every recipe through this gate on all five of its posting paths:
-    // liquidation-tick-every-post-gated.money.test.ts.
   });
 });
 
@@ -567,7 +557,6 @@ describe('TRD-0429 TRD-0510 TRD-0517 blank haircut locks nothing', () => {
       { spy: { 'futures/collateral-haircut.js': ['withCollateralHaircutOpen'], 'futures/position-mode.js': ['withPositionModeOpen'] } },
     );
     try {
-      // The layer wraps the position service the boot built, once.
       expect(boot.calls.withCollateralHaircutOpen).toEqual([[boot.results.withPositionModeOpen![0]]]);
     } finally {
       await boot.close();

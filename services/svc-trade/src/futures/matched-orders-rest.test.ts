@@ -191,7 +191,6 @@ describe('futures orders through the book: REST', () => {
     expect(ok.statusCode).toBe(200);
     expect(ok.json().orderLabel).toBe('grid-7');
     expect(seen[0]!.orderLabel).toBe('grid-7');
-    // The body never names an origin: a trader cannot call their own order a stop or a liquidation.
     const spoof = await server.inject({
       method: 'POST',
       url: '/api/v1/futures/orders',
@@ -284,7 +283,6 @@ describe('futures orders through the book: REST', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ parts: 2, orders: children, stopped: null });
     expect(seen[0]).toMatchObject({ clientOrderId: 'desk-1', qty: parseAmount('0.01'), priceCorrection: 'adjust' });
-    // A malformed body never reaches the service; an unwired split door is 503.
     expect((await server.inject({ method: 'POST', url: '/api/v1/futures/orders/split', payload: { ...body, amount: 1 } })).statusCode).toBe(
       400,
     );

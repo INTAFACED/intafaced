@@ -17,10 +17,6 @@ import { CARD_FUNDING_OFF, RecurringBuys, RecurringError, convertOrderKey, recur
 import { recurringTrpcError } from './router.js';
 import { InMemoryRecurringStore } from './store.js';
 
-// J-copy-bots-otc-16 in svc-trade: a recurring buy of a basket on the person's own venue account, against the TEST venue
-// simulator over HTTP. The venue holds the coins and the fills; nothing here is posted. Every figure is TEST. Each test
-// lists three TEST spot markets of its own and a TEST wallet of its own, so the book and the balances are only its own.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111c516';
 const person = {
@@ -134,7 +130,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       });
       sim.deposit(account(maker.address.toLowerCase()), base, a('1000'), `chain:recurring:${id('d')}`);
       sim.deposit(account(maker.address.toLowerCase()), 'USDC', a('100000'), `chain:recurring:${id('d')}`);
-      // A two-sided book: asks at 10, bids at 9.9.
       await outside(maker, {
         symbol,
         side: 'sell',
@@ -158,7 +153,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     wallet = key(`wallet ${id('w')}`);
     owner = wallet.address.toLowerCase();
     sim.deposit(account(owner), 'USDC', a('100'), `chain:recurring:${id('d')}`);
-    // The person's wallet is connected to the account; a test lets it expire.
     connection = new MemoryWalletConnectionGate();
     connection.connect(USER, owner);
     door = new UserVenueDoor({
@@ -235,7 +229,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     });
   }
 
-  /** A day goes by: the next slot is due, and the tick runs. */
   async function nextDay(ruleId: string) {
     store.age(ruleId, DAY);
     await recurring.tickAll();
@@ -297,7 +290,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       [slotOrderKey(made.ruleId, 0, SYMS[2]!), 'filled', '0.2', '2'],
     ]);
     expect(await free('USDC')).toBe(a('90'));
-    // The same request key is the same rule, and the tick before the next slot is due buys nothing more.
     expect((await create({ clientRequestId: made.clientRequestId })).ruleId).toBe(made.ruleId);
     await recurring.tickAll();
     expect((await recurring.get(person, made.ruleId)).slots).toHaveLength(1);
@@ -308,17 +300,14 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     const made = await create();
     expect(made.status).toBe('signing');
     connection.expired.add(`${USER}:${owner}`);
-    // The read answers the rule as it is, with no permission to sign until the wallet connects again.
     const read = await recurring.get(person, made.ruleId);
     expect([read.ruleId, read.status, read.next]).toEqual([made.ruleId, 'signing', null]);
-    // Asking for the permission is refused as starting a rule is, so the room asks for the connection first.
     const refusal = await recurring.get(person, made.ruleId, { prepare: true }).then(
       () => null,
       (err: unknown) => err,
     );
     expect(refusal).toBeInstanceOf(UserVenueDoorError);
     expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
-    // Connected again, the same permission is asked for and, signed, the rule starts.
     connection.connect(USER, owner);
     const fresh = await recurring.get(person, made.ruleId, { prepare: true });
     expect(fresh.next?.actionKey).toBe(made.next?.actionKey);
@@ -329,7 +318,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     await approveBuilder();
     const made = await sign(await create());
     expect(made.status).toBe('active');
-    // Into the renewal window, with the wallet's connection expired.
     clock = new Date(Date.parse(made.venue.validUntil!) - 13 * DAY);
     connection.expired.add(`${USER}:${owner}`);
     const updated = await recurring.update(person, { ruleId: made.ruleId, amount: '20', maxInvestment: '' });
@@ -364,7 +352,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(short.status).toBe('suspended_insufficient_funds');
     expect(short.slots.at(-1)?.outcome).toBe('skipped_insufficient_funds');
     expect(notices).toEqual([{ ruleId: made.ruleId, slot: 1 }]);
-    // Still short: no second notice, still suspended, nothing bought.
     await recurring.tickAll();
     await recurring.tickAll();
     expect(notices).toHaveLength(1);
@@ -410,7 +397,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     );
     expect([made.status, made.next]).toEqual(['signing', null]);
     expect((await recurring.get(viaKey, made.ruleId)).next).toBeNull();
-    // Nothing was prepared for the key to sign: the door holds no agent permission for this rule yet.
     expect(await door.stored(person, recurringAgentKey(owner, made.venue.agentAddress))).toBeNull();
     const active = await sign(await recurring.get(person, made.ruleId));
     expect(active.status).toBe('active');
@@ -425,14 +411,11 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(up.maxInvestment).toBe('35');
     const again = await recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-0001', amount: '20' });
     expect(again.maxInvestment).toBe('35');
-    // Another amount under the same key is a conflict, and nothing more is raised.
     const other = await refused(recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-0001', amount: '21' }));
     expect(other.code).toBe('trade.recurring_request_conflict');
     expect((await recurring.get(person, rule.ruleId)).maxInvestment).toBe('35');
-    // With 15 the second slot would have completed the rule; topped up to 35 it buys.
     const next = await nextDay(rule.ruleId);
     expect([next.status, next.slots.map((s) => s.outcome)]).toEqual(['active', ['bought', 'bought']]);
-    // The top-up moved nothing itself: each slot spent its own 10.
     expect(await free('USDC')).toBe(a('80'));
   });
 
@@ -441,12 +424,10 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     const rule = await sign(await create({ maxInvestment: '50' }));
     const before = await free('USDC');
     const past = await refused(recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-past', amount: '51' }));
-    // Refused, nothing moved on the account and the most to invest is as it was.
     expect(await free('USDC')).toBe(before);
     expect((await recurring.get(person, rule.ruleId)).maxInvestment).toBe('50');
     expect([past.code, past.data]).toEqual(['trade.recurring_topup_cap', { cap: '100', maxInvestment: '50', asset: 'USDC' }]);
     expect(recurringTrpcError(past)).toMatchObject({ code: 'BAD_REQUEST' });
-    // Up to the cap exactly is allowed.
     expect((await recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-full', amount: '50' })).maxInvestment).toBe('100');
     const blank = new RecurringBuys({
       door,
@@ -498,7 +479,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(ended.status).toBe('terminated');
     expect(ended.conversions.map((c) => [c.orderKey, c.status])).toEqual(SYMS.map((s) => [convertOrderKey(made.ruleId, s), 'refused']));
     expect(await Promise.all(bases.map((b) => free(b)))).toEqual(held);
-    // Lifting the freeze later sends nothing for the refused sells: ending it was once.
     freeze.frozenUsers.clear();
     await recurring.terminate(person, made.ruleId);
     expect(await Promise.all(bases.map((b) => free(b)))).toEqual(held);
@@ -509,7 +489,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     const made = await sign(await create());
     const priced = await recurring.get(person, made.ruleId);
     expect(priced.result.cost).toBe('10');
-    // Each coin's mark is the mid of 9.9 and 10: 9.95. Held 0.5, 0.3, 0.2 (fees charged in the base taken off).
     expect(priced.result.value).not.toBeNull();
     expect(priced.result.profitPct).not.toBeNull();
     expect(Number(priced.result.profitPct)).toBeLessThan(0);
@@ -522,7 +501,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     await approveBuilder();
     const made = await sign(await create());
     const before = (await store.orders(made.ruleId)).map((o) => o.orderKey);
-    // A pending slot found on the next pass is run again under the same keys: nothing new is placed.
     await store.setSlotOutcome(made.ruleId, 0, 'pending');
     await recurring.tickAll();
     expect((await store.orders(made.ruleId)).map((o) => o.orderKey)).toEqual(before);
@@ -558,7 +536,6 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     try {
       await sign(made);
       expect(await free('USDC')).toBe(a('100'));
-      // The slot stays pending while its order's answer is unknown, so the next pass sends it again.
       expect((await store.slots(made.ruleId))[0]?.outcome).toBe('pending');
     } finally {
       spy.mockRestore();

@@ -50,7 +50,6 @@ import { layeredStandIn } from '../layered.testkit.js';
 import { layered } from '../layered.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layered(PositionService, withCollateralHaircutOpen);
 
 const PUBLISHED_TIMEOUTS = [0, 10, 120] as const;
@@ -244,7 +243,6 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       return [];
     }
     if (text.includes('liquidation_rungs') || text.includes('liquidation_attempts')) return [];
-    // This book places no matched orders: no opening order holds anything.
     if (text.includes('FROM trade.futures_orders') && text.includes('hold_asset')) return [];
     if (text.includes('pg_advisory_xact_lock')) return [];
     if (text.includes('INSERT INTO trade.position_margin_adjustments')) {
@@ -331,7 +329,6 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       const id = String(values[0]);
       return positions.filter((row) => row.id === id);
     }
-    // No matched futures fills exist in this fixture, so the pending-fill guard finds none.
     if (text.includes('FROM trade.futures_order_fills') && text.includes("state = 'pending'")) return [];
     throw new Error(`unexpected sql: ${text}`);
   };
@@ -569,7 +566,6 @@ describe('aggregate haircut credit inside open', () => {
   });
 
   it('closeHoldFailureAction deletes only a LedgerError in the definite set', () => {
-    // One attempt, refused by name, as the HTTP client throws it.
     const ownerSpace = new LedgerError('owner space', 'ledger.owner_identity_space');
     stampPostAttempts(ownerSpace, 1);
     expect(closeHoldFailureAction(ownerSpace)).toBe('delete_intent');
@@ -612,7 +608,6 @@ describe('aggregate haircut credit inside open', () => {
     ).rejects.toMatchObject({ name: 'FuturesError', code: 'trade.ladder_unset', status: 503 });
     expect(lockPosts(book.ledger)).toHaveLength(0);
     expect(book.positions).toHaveLength(0);
-    // The gated list shows the same refusal without throwing.
     expect(book.service.futuresExposureRefusal()).toMatchObject({ code: 'trade.ladder_unset' });
   });
 

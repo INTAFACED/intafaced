@@ -23,11 +23,8 @@ class OutcomeMarketError extends Error {
 export interface CreateOutcomeMarketInput {
   id: string;
   question: string;
-  /** ISO timestamp named by the listing; this module never derives one. */
   closeAt: string;
-  /** Existing ledger asset id named by the listing owner. */
   settlementAssetId: string;
-  /** Owner-approved result source identifier, not a UI-provided result. */
   settlementSource: string;
 }
 
@@ -49,10 +46,6 @@ function required(value: unknown, code: OutcomeMarketRefuseCode, label: string):
   return trimmed;
 }
 
-/**
- * Define two instruments that can be registered against the existing matching
- * service. This is metadata only: it creates no local book and moves no value.
- */
 export function createOutcomeMarket(input: CreateOutcomeMarketInput): OutcomeMarket {
   const id = required(input.id, 'trade.outcome_id_invalid', 'Outcome market id');
   const question = required(input.question, 'trade.outcome_question_invalid', 'Outcome question');
@@ -78,11 +71,6 @@ export function createOutcomeMarket(input: CreateOutcomeMarketInput): OutcomeMar
   };
 }
 
-/**
- * Full collateral for one binary buy is one settlement unit per contract.
- * The wire stays decimal-string and the in-memory validation is scaled bigint
- * through ledger-client; there is no JS number on the value path.
- */
 export function collateralForBinaryBuy(size: string): string {
   if (typeof size !== 'string') {
     throw new OutcomeMarketError('Outcome size must be a decimal string', 'trade.outcome_size_invalid');
