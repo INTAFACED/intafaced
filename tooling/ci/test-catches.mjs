@@ -32,6 +32,7 @@
  * the fixes' patches from git (`--git <dir>`, a checkout of the repository with origin/main fetched, default `.`).
  */
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { countCall } from './api-count.mjs';
 import { join } from 'node:path';
@@ -94,14 +95,14 @@ export function failedInAnnotations(ann) {
   return [...files];
 }
 
+/** GitHub's cap on error annotations a step keeps. */
+export const ANNOTATIONS_CAP = 10;
+
 /**
  * The cases one failed check run's annotations name, by file: vitest's annotation title is `<file in its package> >
  * <describe> > <case>`, so its case is what follows the first ` > `. A file the annotations name with no case (a suite
  * that failed to load) maps to null: the whole file caught it. Excused files are left out as in failedInAnnotations.
  */
-/** GitHub's cap on error annotations a step keeps. */
-export const ANNOTATIONS_CAP = 10;
-
 export function casesInAnnotations(ann) {
   const files = new Set(failedInAnnotations(ann));
   const out = new Map();
@@ -333,7 +334,13 @@ async function nodesOf(query, ids, size, opt, tag) {
   const one = async (batch) => {
     const input = JSON.stringify({ query, variables: { ids: batch } });
     try {
-      const j = JSON.parse(await gh(['api', 'graphql', '--input', '-'], { ...opt, input, key: `${tag}-${batch[0]}-${batch.length}` }));
+      const j = JSON.parse(
+        await gh(['api', 'graphql', '--input', '-'], {
+          ...opt,
+          input,
+          key: `${tag}-${createHash('sha256').update(batch.join(',')).digest('hex').slice(0, 16)}`,
+        }),
+      );
       if (j.errors?.length) throw new Error(`GraphQL: ${j.errors[0].message}`);
       return j.data.nodes;
     } catch (e) {

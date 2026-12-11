@@ -2,15 +2,15 @@
   "repo": "INTAFACED/intafaced",
   "workflow": "ci.yml",
   "days": 90,
-  "since": "2026-09-12T04:03:35.506Z",
-  "generatedAt": "2026-12-11T04:03:35.506Z",
+  "since": "2026-09-12T04:29:50.420Z",
+  "generatedAt": "2026-12-11T04:29:50.420Z",
   "read": {
-    "failedRuns": 4906,
-    "passedRuns": 13067,
-    "mergedPullRequests": 7323,
+    "failedRuns": 4912,
+    "passedRuns": 13078,
+    "mergedPullRequests": 7325,
     "fixedHeads": 3864,
     "flakes": 9,
-    "logsRead": 328,
+    "logsRead": 327,
     "bugFixes": 1446,
     "bugFixesUnread": 0
   },
@@ -143,7 +143,7 @@
     "apps/customer/src/features/money/calendar.test.tsx": "2026-11-30T19:19:07Z regression #11921 bug #9749",
     "apps/customer/src/features/money/card-order-retry.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/customer/src/features/money/cash-out.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
-    "apps/customer/src/features/money/contracts.test.ts": "2026-11-29T16:49:55Z caught #11632 run 46286189166",
+    "apps/customer/src/features/money/contracts.test.ts": "2026-11-29T16:49:41Z regression #11625 bug #9792",
     "apps/customer/src/features/money/DepositFunding.render.test.tsx": "2026-12-07T08:49:36Z regression #14018 bug #13987",
     "apps/customer/src/features/money/earn-rate-history.test.ts": "2026-11-23T13:36:16Z regression #10407 bug #10310",
     "apps/customer/src/features/money/incoming-payments.test.tsx": "2026-12-04T02:49:05Z regression #12894 bug #12876",
@@ -503,7 +503,7 @@
     "services/svc-edge/src/refresh-cookie-proxy.test.ts": "2026-11-29T19:10:22Z regression #11651 bug #10103",
     "services/svc-edge/src/region-fail-closed-compose-pin.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/slice-s23.acceptance.test.ts": "2026-12-03T02:27:50Z regression #12618 bug #6753",
-    "services/svc-edge/src/sub-account-jwt-bypass.test.ts": "2026-11-29T16:08:26Z caught #11623 run 46282308087",
+    "services/svc-edge/src/sub-account-jwt-bypass.test.ts": "2026-11-29T15:31:04Z regression #11595 bug #10161",
     "services/svc-edge/src/trust-proxy-compose-pin.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/trust-proxy.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/wire-replay.test.ts": "2026-12-05T07:34:56Z caught #13694 run 47494768616",
@@ -662,7 +662,7 @@
     "services/svc-ops/src/console-announcements/console-announcements.test.ts": "2026-11-29T13:24:19Z regression #11570 bug #11564",
     "services/svc-ops/src/db/migrate.test.ts": "2026-11-12T00:26:53Z caught #8016 run 43127341686",
     "services/svc-ops/src/list-limit-unset.test.ts": "2026-10-13T06:00:03Z caught #4588 run 38354305099",
-    "services/svc-ops/src/operator-desks.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
+    "services/svc-ops/src/operator-desks.test.ts": "2026-11-29T17:43:41Z regression #11632 bug #7044",
     "services/svc-ops/src/outreach/archive-publication.test.ts": "2026-11-11T06:56:35Z caught #7853 run 42975925861",
     "services/svc-ops/src/outreach/archive-receiver.boot.test.ts": "2026-10-19T10:42:24Z caught #5262 run 39239355548",
     "services/svc-ops/src/outreach/client-ip-compose.test.ts": "2026-12-04T04:03:10Z regression #12901 bug #12764",
@@ -670,8 +670,8 @@
     "services/svc-ops/src/outreach/crm.test.ts": "2026-10-13T12:15:00Z caught #4614 run 38395903746",
     "services/svc-ops/src/outreach/privacy.test.ts": "2026-10-14T02:34:09Z caught #4728 run 38501712499",
     "services/svc-ops/src/outreach/retention.test.ts": "2026-10-15T12:20:40Z caught #4775 run 38733912800",
-    "services/svc-ops/src/restore-store.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
-    "services/svc-ops/src/restore/desk.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
+    "services/svc-ops/src/restore-store.test.ts": "2026-11-29T16:49:55Z caught #11632 run 46286189166",
+    "services/svc-ops/src/restore/desk.test.ts": "2026-11-29T17:43:41Z regression #11632 bug #7044",
     "services/svc-ops/src/restore/run-store.test.ts": "2026-11-29T06:50:45Z regression #11468 bug #8912",
     "services/svc-ops/src/router.mount.test.ts": "2026-10-13T06:00:03Z caught #4588 run 38354305099",
     "services/svc-ops/src/staff-holds/place-expiry-conflict.test.ts": "2026-11-29T13:09:27Z regression #11569 bug #10172",
@@ -680,6 +680,7 @@
     "services/svc-p2p/src/counterparty-state.unit.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/escrow-lock-recovery.money.test.ts": "2026-12-02T11:33:52Z regression #12542 bug #12415",
     "services/svc-p2p/src/immutable-terms.test.ts": "2026-10-17T13:44:13Z caught #4940 run 39037787927",
+    "services/svc-p2p/src/index-boot.test.ts": "2026-11-29T22:00:38Z caught #11784 run 46315305789",
     "services/svc-p2p/src/instruments.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
     "services/svc-p2p/src/linear-pattern.test.ts": "2026-10-19T00:27:21Z caught #5087 run 39180845652",
     "services/svc-p2p/src/method-id-case.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
@@ -689,6 +690,7 @@
     "services/svc-p2p/src/promise-falsify-public-doors.test.ts": "2026-11-30T15:47:45Z caught #11929 run 46454422683",
     "services/svc-p2p/src/take-counterparty.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/take-limits.test.ts": "2026-11-23T00:40:16Z regression #10052 bug #10042",
+    "services/svc-p2p/src/take-quote.test.ts": "2026-11-29T22:00:38Z caught #11784 run 46315305789",
     "services/svc-p2p/src/take-refusal-deadlock.test.ts": "2026-11-30T15:47:45Z caught #11929 run 46454422683",
     "services/svc-p2p/src/user-center.test.ts": "2026-11-30T17:10:46Z regression #11870 bug #10237",
     "services/svc-pay/src/action-approval-consume.test.ts": "2026-12-03T06:54:10Z regression #12686 bug #4536",
@@ -810,12 +812,14 @@
     "services/svc-protocol/src/venue-wallet/connection.test.ts": "2026-12-05T13:58:54Z regression #13153 bug #13081",
     "services/svc-quant/src/approval/approval.subaccount-self-review.test.ts": "2026-11-29T09:27:34Z regression #11514 bug #10370",
     "services/svc-quant/src/engine/simulate.exit-clears-pending.test.ts": "2026-11-29T09:02:01Z regression #11509 bug #10372",
+    "services/svc-quant/src/index-boot.test.ts": "2026-11-29T21:22:37Z caught #11784 run 46311803248",
     "services/svc-quant/src/lake/lake.test.ts": "2026-11-29T08:38:40Z regression #11503 bug #10374",
     "services/svc-quant/src/library/library.pg.test.ts": "2026-11-22T02:09:58Z caught #9590 run 44974789233",
     "services/svc-quant/src/routes/backtest.account-rules-error.test.ts": "2026-11-29T08:45:45Z regression #11506 bug #10373",
     "services/svc-quant/src/runs/runs.pg.test.ts": "2026-11-22T02:09:58Z caught #9590 run 44974789233",
     "services/svc-quant/src/sandbox/orders.test.ts": "2026-11-29T09:12:36Z regression #11513 bug #10371",
     "services/svc-quant/src/studio/persist.pg.test.ts": "2026-10-17T21:18:20Z caught #5006 run 39070371880",
+    "services/svc-quant/src/team/team.pg.test.ts": "2026-11-29T21:18:18Z caught #11784 run 46311388976",
     "services/svc-quant/src/wire-replay.test.ts": "2026-12-01T02:21:27Z caught #11967 run 46560446908",
     "services/svc-support/scripts/migrate.one-tx.test.ts": "2026-10-17T12:42:57Z caught #4907 run 39033625108",
     "services/svc-support/src/assign-audit.test.ts": "2026-11-29T09:40:20Z regression #11523 bug #10356",
@@ -861,8 +865,8 @@
     "services/svc-trade/src/algo/create-no-book.test.ts": "2026-10-22T12:18:01Z caught #6012 run 39777205127",
     "services/svc-trade/src/boot-config.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
     "services/svc-trade/src/builder-fee/builder-fee-collect-sim.money.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
-    "services/svc-trade/src/builder-fee/builder-fee-refused-retry.money.test.ts": "2026-11-29T21:05:02Z caught #11705 run 46310113335",
-    "services/svc-trade/src/builder-fee/builder-fee-store.sql.test.ts": "2026-11-29T21:05:02Z caught #11705 run 46310113335",
+    "services/svc-trade/src/builder-fee/builder-fee-refused-retry.money.test.ts": "2026-11-29T20:19:08Z regression #11677 bug #10046",
+    "services/svc-trade/src/builder-fee/builder-fee-store.sql.test.ts": "2026-11-29T20:19:08Z regression #11677 bug #10046",
     "services/svc-trade/src/builder-fee/own-funds-sweep.money.test.ts": "2026-12-03T04:13:10Z regression #12652 bug #12640",
     "services/svc-trade/src/ccxt-errors.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
     "services/svc-trade/src/convert/limit-convert.money.test.ts": "2026-12-02T05:18:05Z caught #12456 run 46816100487",
@@ -873,7 +877,7 @@
     "services/svc-trade/src/copy/follow-gate.test.ts": "2026-11-19T22:10:22Z regression #9133 bug #8875",
     "services/svc-trade/src/copy/follow-limits-extra.test.ts": "2026-12-05T05:02:07Z regression #13175 bug #12975",
     "services/svc-trade/src/copy/follow-store.sql.test.ts": "2026-12-08T13:47:59Z regression #13176 bug #12985",
-    "services/svc-trade/src/copy/venue-copy-canceled-status.test.ts": "2026-11-29T21:22:37Z caught #11784 run 46311803248",
+    "services/svc-trade/src/copy/venue-copy-canceled-status.test.ts": "2026-11-29T20:23:17Z regression #11679 bug #10045",
     "services/svc-trade/src/copy/venue-copy-result.test.ts": "2026-12-05T05:02:07Z regression #13175 bug #12975",
     "services/svc-trade/src/copy/venue-copy.test.ts": "2026-11-17T15:40:48Z regression #8769 bug #8184",
     "services/svc-trade/src/db/repair-jsonb-string-rows.pg.test.ts": "2026-11-13T05:41:23Z regression #8176 bug #4615",
@@ -968,7 +972,7 @@
     "services/svc-trade/src/spot/saga.trade-fill-fee-ifc.money.test.ts": "2026-12-02T01:33:15Z caught #12350 run 46788134958",
     "services/svc-trade/src/spot/trade-service.test.ts": "2026-12-06T01:28:49Z caught #13998 run 47593282713",
     "services/svc-trade/src/spot/trade-service/boundary.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
-    "services/svc-trade/src/spot/trade-service/reconcile-recovery-no-hold.test.ts": "2026-11-29T21:18:18Z caught #11784 run 46311388976",
+    "services/svc-trade/src/spot/trade-service/reconcile-recovery-no-hold.test.ts": "2026-11-29T20:53:06Z regression #11694 bug #11690",
     "services/svc-trade/src/spot/venue-history.pg.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
     "services/svc-trade/src/spot/venue-history.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
     "services/svc-trade/src/venue/active-users.test.ts": "2026-12-02T02:50:58Z regression #12340 bug #12339",
@@ -1142,7 +1146,6 @@
     "tooling/scripts/journey-shards.test.mjs": "2026-11-27T11:49:26Z regression #11084 bug #11077",
     "tooling/scripts/launch-custody.test.mjs": "2026-11-27T18:30:18Z regression #11161 bug #11159",
     "tooling/scripts/local-stack-profile.test.mjs": "2026-12-06T12:26:52Z regression #14174 bug #13674",
-    "tooling/scripts/local-test-compose-env.test.mjs": "2026-11-29T20:11:36Z caught #11784 run 46305096389",
     "tooling/scripts/local-test-db-state.test.mjs": "2026-11-23T10:13:23Z regression #10358 bug #10352",
     "tooling/scripts/local-test-retrust.test.mjs": "2026-11-29T15:19:12Z caught #11605 run 46277733085",
     "tooling/scripts/local-test-wallet-provider.test.mjs": "2026-11-29T01:45:17Z regression #11360 bug #11353",
@@ -1932,7 +1935,10 @@
     ],
     "packages/contracts/src/home-work-items.test.ts": ["Home work items (HM-dashboard-03) > keeps a blank owner value blank"],
     "packages/contracts/src/identity-staff.test.ts": ["refusal codes > is published at the ./identity-staff subpath"],
-    "packages/contracts/src/instruments.test.ts": ["reports the exact instant it opens, whatever the seconds of the read"],
+    "packages/contracts/src/instruments.test.ts": [
+      "TEST_SUNDAY_MINUTE > reports the exact instant it opens, whatever the seconds of the read",
+      "reports the exact instant it opens, whatever the seconds of the read"
+    ],
     "packages/contracts/src/ledger-fee-revenue.test.ts": [
       "ledger fee revenue contract > carries amounts as decimal strings and allows a negative net"
     ],
@@ -2236,7 +2242,9 @@
     ],
     "packages/venue-sim/src/account-mode.sim.test.ts": [
       "a new day on the venue clock clears yesterday’s count and its cap",
-      "an account capped yesterday places an order today, and that order is today’s first action"
+      "an account capped yesterday places an order today, and that order is today’s first action",
+      "the daily action count (J-derivatives-29 #9 #10, #9964) > a new day on the venue clock clears yesterday’s count and its cap",
+      "the daily action count (J-derivatives-29 #9 #10, #9964) > an account capped yesterday places an order today, and that order is today’s first action"
     ],
     "packages/venue-sim/src/account-switches.test.ts": [
       "dropAnswers applies nothing and answers not definite; the same bytes again are applied once",
@@ -2253,6 +2261,7 @@
       "takes 10 USDC out of the venue account with no fee, names the system address, and owes the contract 10 on the HyperEVM, once per log"
     ],
     "packages/venue-sim/src/funding.sim.test.ts": [
+      "TEST venue funding (J-derivatives-08) > pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)",
       "a period whose payer is capped at its margin shares only what was paid, and books no row for nothing paid (#11726)",
       "pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)"
     ],
@@ -2263,6 +2272,7 @@
       "a resting close whose position shrank since: its margin comes from free at the fill, or it is cancelled (#13107)",
       "an order against the position held, cut in place: the opening part goes first, its margin freed (#13022)",
       "an order against the position held: only the part that opens needs margin, in the preview and in the lock (#13022)",
+      "preview > shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)",
       "says a crossing post-only order would be refused, in submit's words, and charges it no fee (#11724)",
       "shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)"
     ],
@@ -2697,7 +2707,9 @@
       "a one-shot alert whose email failed permanently is marked fired and never tried again",
       "a one-shot alert whose email failed transiently is sent on the next sweep even when the mark has fallen back below the level (#11712)",
       "a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email",
-      "a one-shot alert whose email keeps failing is marked fired once its attempts run out"
+      "a one-shot alert whose email keeps failing is marked fired once its attempts run out",
+      "per-alert channels > a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email",
+      "per-alert channels > a one-shot alert whose email keeps failing is marked fired once its attempts run out"
     ],
     "services/svc-notify/src/alerts/sweep-driver.test.ts": [
       "a pass that throws frees the next one",
@@ -2822,6 +2834,9 @@
     ],
     "services/svc-p2p/src/immutable-terms.test.ts": [
       "native P2P original terms and decisions > refuses a legacy opposite ruling during upgrade without rewriting populated terms"
+    ],
+    "services/svc-p2p/src/index-boot.test.ts": [
+      "svc-p2p entrypoint > mounts the TEST age door closed by default: a signed call ages nothing, an unsigned or edge call is refused"
     ],
     "services/svc-p2p/src/instruments.test.ts": ["names in its SQL pad class exactly the characters trim() strips"],
     "services/svc-p2p/src/linear-pattern.test.ts": [
@@ -3192,6 +3207,11 @@
     ],
     "services/svc-protocol/src/vaults/treasury-yield-tracker-status-pin.test.ts": [
       "launch.treasury-yield tracker status pin > vault contract + honesty done bar met; licence content Class X residual"
+    ],
+    "services/svc-quant/src/index-boot.test.ts": [
+      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > closed by default: even a call signed with the stack secret ages nothing, as the secret is not read",
+      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > on outside a TEST stack, the service refuses to start",
+      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > open on a TEST stack: a call signed with another secret or as svc-edge is refused; with no database there is no edit lock to age"
     ],
     "services/svc-quant/src/lake/lake.test.ts": [
       "a failed pass between two on-schedule ok passes is a hole, never unbroken coverage (#10374)"
