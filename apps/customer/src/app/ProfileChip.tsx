@@ -1,7 +1,6 @@
 import { useSession } from '../features/session/session';
 import { accountMenuCopy } from './account-menu-copy';
 
-/** Shown beside the account button while a business is in view, so the person always sees which profile they are using. */
 export function ProfileChip() {
   const { profiles } = useSession();
   const copy = accountMenuCopy.useCopy();

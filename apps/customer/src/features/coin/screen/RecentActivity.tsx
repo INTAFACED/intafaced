@@ -4,13 +4,8 @@ import { byNewest, FILLS_PAGE, FillsTable, KitState, LoadState, precisionOf, use
 
 const SHOWN = 5;
 
-/** A fill's symbol is "BTC/USDT" (the service's own); the markets list may spell it "BTC-USDT". */
 const partsOf = (symbol: string): string[] => symbol.replace('-', '/').split('/');
 
-/**
- * "Recent {BASE} activity" (UI-SPEC 5.5): the last five rows of Activity's Trades tab for this coin, drawn with the
- * same table. "View all" opens Activity.
- */
 export function RecentActivity({ asset }: { asset: string }) {
   const { t } = coinCopy.useCopy();
   const fills = useFills(false);
@@ -31,7 +26,6 @@ export function RecentActivity({ asset }: { asset: string }) {
           {(rows) => {
             const mine = byNewest(rows.filter((fill) => partsOf(fill.symbol).includes(asset))).slice(0, SHOWN);
             if (mine.length > 0) return <FillsTable rows={mine} precision={precision} layout="activity" />;
-            // Only the latest page of fills is read. A full page with none in this coin does not mean there are none, so it points to the full list.
             if (rows.length >= FILLS_PAGE)
               return (
                 <KitState

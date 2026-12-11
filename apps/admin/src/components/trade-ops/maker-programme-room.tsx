@@ -95,7 +95,6 @@ function ProposeTerms({ terms }: { terms: TermsRow | null }) {
   const [clawbackWindowDays, setWindow] = useState('');
   const [equalAccessCriteria, setEqualAccess] = useState('');
 
-  // Tier 1 is always sent, so a blank one is refused by name; a later row left wholly empty is not a tier.
   const draft = (): TermsInput => ({
     tiers: tiers.filter((t, i) => i === 0 || Object.values(t).some((v) => v.trim() !== '')),
     maxSpreadBps,
@@ -192,7 +191,6 @@ function Members({ members, terms }: { members: readonly MemberRow[]; terms: Ter
             <td className="if-num">{m.accountId}</td>
             <td data-col="tier">
               {m.tier}
-              {/* A tier the current terms dropped is named, never shown as current. */}
               {terms && !tiers.has(m.tier) ? <span className="text-fg-2"> (not in terms v{terms.version})</span> : null}
             </td>
             <td data-col="status">{m.status}</td>

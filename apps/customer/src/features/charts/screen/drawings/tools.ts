@@ -1,8 +1,3 @@
-/**
- * The drawing toolbar's tools and their groups. A tool is either a cursor (select, eraser), a drawing kind, or a pattern
- * variant (a pattern is one kind with a variant). Groups follow the instrument groups the desk's own toolbar copies:
- * cursors, lines, channels and Fibonacci, Gann, patterns, positions, measure, shapes, brush and text.
- */
 import type { DrawingKind, PatternVariant } from './model';
 
 export type CursorTool = 'cursor' | 'dot' | 'arrow' | 'eraser';
@@ -29,7 +24,6 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 export const isCursorTool = (tool: ToolId): tool is CursorTool =>
   tool === 'cursor' || tool === 'dot' || tool === 'arrow' || tool === 'eraser';
 
-/** The drawing kind and pattern variant a tool places. Cursor tools place nothing. */
 export function toolKind(tool: ToolId): { kind: DrawingKind; variant?: PatternVariant } | null {
   if (isCursorTool(tool)) return null;
   if (tool === 'pattern-abcd') return { kind: 'pattern', variant: 'abcd' };

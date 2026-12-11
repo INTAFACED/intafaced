@@ -21,22 +21,6 @@ import {
   writeFeeSchedule,
 } from '@/lib/trade-ops/fees-calls';
 
-/**
- * Fees and convert room (J-cex-spot-17), through svc-trade `admin.fees.*` / `admin.convertDesk.*`, svc-bank
- * `ops.onrampQuotes` / `ops.onrampFeesNotKnown`, svc-notify's notice board and identity's approvals.
- *
- *   POST { action: 'read' }                                              every read of the room
- *   POST { action: 'propose', basisVersion, draft, reason }              file the two-person request for a new version
- *   POST { action: 'apply',   basisVersion, draft, reason, approvalId }  write it, once the request is APPROVED
- *   POST { action: 'notice-draft',   version, title, body }               a fee-change notice draft for a scheduled version
- *   POST { action: 'notice-request', noticeId }                           ask a second founder to approve its publish
- *   POST { action: 'notice-publish', noticeId, approvalId }               publish it, once that request is APPROVED
- *
- * A proposal is always built from the latest stored version and checked here again (the page checks it before it sends
- * anything): a blank rate refuses with svc-trade's own code, and a form built on an older version is refused as stale. The
- * approval binds the hash of exactly what is written; svc-trade checks it again when it consumes the approval. Nothing here
- * moves money: a version changes what later orders are charged, never an order already placed.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -46,7 +30,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad = (code: string, message: string) => refused(code, message, 400);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** The version written exactly as the form asks, against the latest stored version, or the refusal that stops it. */
 async function proposalBody(ctx: TradeCtx, body: Record<string, unknown>): Promise<Outcome<FeeScheduleSetBody>> {
   const draft = parseDraft(body.draft);
   if (!draft) return bad('trade_ops.fee_draft_invalid', 'The proposal is not complete. Read the versions again.');
@@ -64,9 +47,6 @@ async function proposalBody(ctx: TradeCtx, body: Record<string, unknown>): Promi
     );
   if (basis !== read.data.version)
     return refused('fee_schedule_stale', `The versions changed since you read them (now v${read.data.version}). Read them again.`, 409);
-  // A version that changes builder fees is checked against the venue's own cap, read now through svc-trade's door (and
-  // again by svc-trade when it writes). The venue is read only when the check needs it, and a read it refuses is said
-  // with its own code.
   let check = buildProposal(base, draft, str(body.reason), new Date(), null);
   if (!check.ok && check.code === 'trade.builder_fee_venue_unknown') {
     const caps = await readBuilderCaps(ctx);
@@ -110,8 +90,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
             : `This request is ${a.status}, not APPROVED. Nothing was written.`,
           409,
         );
-      // The approval must be for this version, from this base, with exactly these rates and this time. Anything else is
-      // refused here, before svc-trade is called; svc-trade checks it again when it consumes the approval.
       if (
         a.actionType !== FEE_SCHEDULE_SET_ACTION_TYPE ||
         a.targetService !== FEE_SCHEDULE_TARGET_SERVICE ||
@@ -138,7 +116,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
       if (read.kind !== 'ok') return read;
       const row = read.data.history.find((r) => r.version === version);
       if (!row) return bad('trade_ops.notice_version_missing', `There is no version v${version}. Read the versions again.`);
-      // A notice tells customers before a change: a version already in force has nothing left to announce.
       if (versionStates(read.data.history, new Date()).get(version) !== 'scheduled')
         return refused(
           'notify.notice_effective_invalid',

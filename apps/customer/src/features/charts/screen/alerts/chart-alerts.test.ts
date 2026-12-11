@@ -50,7 +50,6 @@ describe('alertHandleStarts: where an alert handle sits on its line (#13362)', (
     const entry = { start: 8, end: 120, top: 95, bottom: 119 };
     const breakeven = { start: 8, end: 90, top: 118, bottom: 140 };
     expect(alertHandleStarts([handle(100)], [entry, breakeven], 8, 8)).toEqual([128]);
-    // A label passed first that the move lands on is passed too.
     expect(alertHandleStarts([handle(100)], [{ start: 130, end: 200, top: 100, bottom: 120 }, entry], 8, 8)).toEqual([208]);
   });
   it('sets two alerts at one price side by side, never one over the other', () => {

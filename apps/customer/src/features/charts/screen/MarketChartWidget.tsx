@@ -43,16 +43,13 @@ import { useNow } from '../../trade';
 import { DateInput } from '@intafaced/ui/lit';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** The chart's tools start open, except on a phone-width screen (charts.css's phone width), where the chart comes first. */
 function toolsOpenAtFirst(): boolean {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 760px)').matches;
 }
 
-/** What an add-on is drawn over: the price scale or percent mode, and whether a bar replay is cut. */
 export interface AddonView {
   percent: boolean;
   replaying: boolean;
-  /** The main chart only: hands the object tree's indicator slot to the studies bar, which lists its studies there. */
   onTreeSlot?: (slot: HTMLElement | null) => void;
 }
 
@@ -64,16 +61,11 @@ export interface WidgetProps {
   onMode: (mode: ChartMode) => void;
   scheme?: ColourScheme;
   onScheme?: (scheme: ColourScheme) => void;
-  /** Tests hand in a socket; the page uses the browser's. */
   openSocket?: OpenSocket;
-  /** Add-ons drawn on the chart (studies, drawings). */
   addons?: (host: ChartHost | null, bars: readonly Candle[], view: AddonView) => ReactNode;
-  /** Add-ons shown under the empty state of a market with no trades (the studies bar, whose studies say what they lack). */
   emptyAddons?: () => ReactNode;
   onHost?: (host: ChartHost | null) => void;
-  /** The markets that can be compared on this chart; no compare tools without them. */
   markets?: readonly DeskMarket[];
-  /** A command from the workbench's keys (open the replay panel), new each time by its nonce. */
   command?: { kind: 'replay'; nonce: number } | null;
 }
 
@@ -88,10 +80,6 @@ const STYLE_LABEL = {
 const SCHEME_LABEL = { standard: 'Scheme standard', inverted: 'Scheme inverted', mono: 'Scheme mono' } as const;
 const BASIS_LABEL = { last: 'Basis last', bid: 'Basis bid', mark: 'Basis mark' } as const;
 
-/**
- * The market chart widget: the polled history with the live bar laid over it, the interval and style controls,
- * and one line that says which way the chart is being fed. It holds no state of its own: the workbench does.
- */
 export const MarketChartWidget = memo(function MarketChartWidget({
   market,
   interval,
@@ -115,7 +103,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const polled = useChartCandles(market.symbol, interval);
   const stream = useCandleStream(market.symbol, interval, openSocket, venue === null);
   const now = useNow(2_000);
-  // The data status: the market's state, its newest trade and the owner's class and boundary, judged against the candles.
   const engineLifecycle = useMarketLifecycle(market.symbol, venue === null);
   const engineBookHalt = useBookHalt(market.symbol, venue === null);
   const serverClock = useServerClock();
@@ -124,13 +111,10 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const lifecycle = venueState ? venueState.lifecycle : engineLifecycle;
   const bookHalt = venueState ? venueState.bookHalt : engineBookHalt;
   const lastTrade = venueState ? venueState.lastTrade : engineLastTrade;
-  // The newest trade this tab has read for the market, kept once the tape stops answering, so a down feed names its last
-  // tick even on a chart opened during the outage. Module memory, not state: keeping it never causes a render of its own.
   const lastTradeSeenMs = rememberLastTrade(market.symbol, lastTrade);
   const engineOwner = useChartOwnerValues(market.symbol, venue === null);
   const venueOwner = useChartOwnerCounts(venue !== null);
   const owner = venue !== null ? venueOwner : engineOwner;
-  // Order entry on the chart: the same one rule as the status chip and the trade link (C-ops-02).
   const orderRefusal = refusalText(tradeRefusal(lifecycle, bookHalt, now), t);
   const protectionRead = ownerValue(owner, 'orderProtectionBps');
   const protection = protectionRead.ok ? protectionRead.value : null;
@@ -145,7 +129,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     lastTradeSeenMs,
     pollIntervalMs: CANDLE_POLL_MS,
   });
-  // Settings and price lines are this device's own display choices.
   const [storedSettings, setStoredSettings] = useDeviceSetting<ChartSettings>(
     chartSettingsKey(userId),
     readChartSettings(null),
@@ -184,20 +167,17 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const shownRefusal: PriceBasis | null = markRefused ? 'mark' : basisRefused;
   const all = basis === 'mark' ? (mark.status === 'ready' ? mark.data : []) : (candles ?? (polled.status === 'ready' ? polled.data : []));
   const replay = useReplay();
-  // The bars the chart draws: the loaded bars, or a replay's frozen copy up to its cut. Export reads this same array.
   const drawnBars = replayBars(all, replay.replay);
   const [percent, setPercent] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(toolsOpenAtFirst);
   const [replayNote, setReplayNote] = useState<string | null>(null);
-  // Each command from the workbench's keys toggles the replay panel once.
   const asked = command ?? null;
   const [seenCommand, setSeenCommand] = useState<WidgetProps['command']>(null);
   if (asked !== seenCommand) {
     setSeenCommand(asked);
     if (asked?.kind === 'replay') setReplayOpen((open) => !open);
   }
-  /** The words for a replay that cannot start: each reason states its own fact, so a count is never read as a bar back. */
   const replayRefusal = (reason: ReplayRefusal, most: number, bars: number): string =>
     reason === 'whole'
       ? t('Replay whole')
@@ -221,8 +201,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   };
   const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(null);
   const [dateNote, setDateNote] = useState<string | null>(null);
-  // A replay belongs to one market and interval, and a date asked for on one interval or style is not carried to the next
-  // one: both start fresh in the render that shows the next one.
   const [shownFor, setShownFor] = useState({ symbol: market.symbol, interval, mode });
   if (shownFor.symbol !== market.symbol || shownFor.interval !== interval || shownFor.mode !== mode) {
     if (shownFor.symbol !== market.symbol || shownFor.interval !== interval) {
@@ -265,7 +243,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const goToDate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const raw = new FormData(event.currentTarget).get('date');
-    // A `datetime-local` value is the person's own clock time.
     const target = typeof raw === 'string' && raw !== '' ? new Date(raw).getTime() : NaN;
     if (!Number.isFinite(target) || !recent) return;
     const loaded = await history.load();
@@ -292,8 +269,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     body = <StateBlock kind="error" title={t('Couldn’t load the chart')} onRetry={mark.retry} retryLabel={t('Try again')} />;
   else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading')) body = <Skeleton shape="chart" />;
   else if (polled.status === 'empty')
-    // Volume is the sum of the market's trades, so a market with no trades has none: the chart says so, as the volume
-    // study does on loaded bars with no volume.
     body = (
       <>
         <StateBlock kind="empty" title={t('No trades in this period')} body={t('No volume in this period')} />
@@ -426,7 +401,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
           ))}
         </div>
       </div>
-      {/* On a phone the chart's own tools fold under one line, so the chart comes before them; wider, they start open. */}
       <details className="cw-tools" open={toolsOpen} onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
         <summary className="cw-tools-summary">
           {t('Chart tools')}

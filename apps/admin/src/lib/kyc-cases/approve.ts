@@ -4,18 +4,11 @@ import { IDENTITY_KYC_APPROVE } from '@intafaced/contracts/identity-kyc-procedur
 import { kycRecordOutput } from '@intafaced/contracts/identity-call-schemas';
 type KycRecord = ReturnType<typeof kycRecordOutput.parse>;
 
-/** Reads identity's answer to `kyc.approve` with the contract's own schema. Pure. */
 export function readKycRecord(raw: unknown): KycRecord | null {
   const parsed = kycRecordOutput.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
 
-/**
- * Approve one pending verification (I-kyc-compliance-07) at identity, as the signed-in founder.
- *
- * Identity checks the approval is for this record, that neither the caller nor the approval's two founders is the person, and
- * that the record still waits; then it spends the approval, marks it approved and makes the mapped capabilities active.
- */
 export function kycApproveExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.kyc.approve') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

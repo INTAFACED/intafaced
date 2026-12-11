@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Real-HTTP BFF unconfigured harness (CLASS: TRUTH).
- *
- * Boots this worktree's Next listener on a unique port with
- * founder-session configuration unset, GET /api/kill-switch (including with
- * the former shared proxy header), asserts 503 `admin.session_unconfigured`,
- * then kills only the pid it spawned.
- * Never defaults to :3100. Never calls adminBffGate() in-process.
- */
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -106,7 +97,6 @@ function descendants(rootPid) {
         }
       }
     } catch {
-      /* no children */
     }
   }
   return pids;
@@ -120,7 +110,6 @@ function stopSpawned(child) {
     try {
       child.kill('SIGTERM');
     } catch {
-      /* already gone */
     }
   }
 }
@@ -170,7 +159,6 @@ async function waitForHttp(url, child, logs) {
         signal: AbortSignal.timeout(15_000),
       });
       const text = await res.text();
-      // Next may 404/HTML while the route is still compiling.
       if (res.status === 404 || text.trimStart().startsWith('<!')) {
         last = `HTTP ${res.status} (compiling)`;
         await sleep(POLL_MS);
@@ -249,7 +237,6 @@ async function main() {
         try {
           child.kill('SIGKILL');
         } catch {
-          /* gone */
         }
       }
     }, 5_000);

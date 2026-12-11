@@ -7,11 +7,6 @@ import { refusalResponse, stepResponse } from '@/lib/desk/step-route';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 
-/**
- * Freeze one customer deposit address for a compliance review (J-wallet-03 #4). One founder with a reason: svc-pay holds every
- * deposit to it that is not credited yet, and posts nothing. Lifting it is `/api/accounts/deposit-unfreeze`, with a second founder.
- */
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {

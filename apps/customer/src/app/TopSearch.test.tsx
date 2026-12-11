@@ -9,7 +9,6 @@ import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
-/** The owner's help result limit as svc-ops' `home.config` answers it. */
 let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
@@ -24,10 +23,6 @@ async function type(value: string) {
 async function press(key: string, target: EventTarget = document.body) {
   await act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 }
-/**
- * The venue door's read where it is off on this deployment (`trade.user_venue_off`): the markets are then our own book's
- * alone, so an empty book is an answer, and a search that finds nothing is a miss.
- */
 const venueDoorOff = () =>
   new Response(JSON.stringify({ intafacedCode: 'trade.user_venue_off', code: 'trade.user_venue_off', message: 'venue door off' }), {
     status: 422,
@@ -45,7 +40,6 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
-  // Markets and the session refresh are down; Home's owner values leave the help result limit blank; Help answers when asked.
   fetcher.mockReset().mockImplementation(async (url: string) =>
     String(url).includes('home.config')
       ? new Response(
@@ -71,7 +65,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
-  // Each test's reads start fresh: the tab's one scheduler would otherwise keep the last test's venue read.
   setDefaultPoller(null);
 });
 
@@ -179,7 +172,6 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).toContain('No results for "zzqx nothing here"');
     await press('Enter', input());
     expect(window.location.pathname).toBe('/support');
-    // Reopened on the same words (the panel unmounts on close): still one count.
     await act(async () => input().focus());
     await type('zzqx nothing');
     await type('zzqx nothing here');
@@ -345,7 +337,6 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await mount();
     await type('btc');
     await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
-    // The coin is the spot market's; the perpetual is a market, never a coin of its own.
     expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
     const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
     await act(async () => perp.click());

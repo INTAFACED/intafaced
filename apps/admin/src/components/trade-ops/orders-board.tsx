@@ -36,12 +36,6 @@ import {
   type OrderFilters,
 } from '@/lib/trade-ops/orders-model';
 
-/**
- * The open-orders blotter: summary strip, filters, page size, exact-decimal sorting, row selection with
- * "Save selected as CSV" (client side, only the rows ticked), the honest truncation notice and a panel for held orders.
- * A row opens the order page. Everything shown is a row the service returned; nothing is computed into a total.
- */
-
 function Sel({
   label,
   value,

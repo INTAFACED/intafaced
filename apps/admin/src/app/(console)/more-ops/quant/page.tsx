@@ -7,10 +7,6 @@ import { QuantPromotionAuditDesk } from '@/components/quant-promotion-audit';
 import { readHaltDesk } from '@/lib/trade-ops/quant-halts-calls';
 import { loadPromotionAudit } from '@/lib/quant-promotion-audit/server';
 
-/**
- * The quant desk (J-algo-dev-11): every live strategy run, halt one or every strategy, and restore, from svc-trade. Below
- * it, plan quotas and sandbox limits (J-algo-dev-12) and the promotion audit (J-algo-dev-13 #3), from svc-quant.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function Page() {

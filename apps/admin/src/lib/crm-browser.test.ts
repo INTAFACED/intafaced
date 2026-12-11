@@ -48,12 +48,12 @@ describe('CRM read freshness', () => {
     expect(first).toContain('dueBefore=2026-10-15T10%3A00%3A00.000Z');
     expect(later).toContain('dueBefore=2026-10-15T10%3A01%3A00.000Z');
     expect(first).not.toBe(later);
-    expect(workflowUrl('listTasks', input)).toContain('dueBefore=%40now'); // the key stays stable for the hook, so the marker alone never refetches
+    expect(workflowUrl('listTasks', input)).toContain('dueBefore=%40now');
   });
   it('a failed reload keeps the value only when it came from the same request', () => {
     expect(readFailureKeepsValue('/api/crm/workflows?view=metrics', '/api/crm/workflows?view=metrics')).toBe(true);
     expect(readFailureKeepsValue('/api/crm/workflows?view=metrics', '/api/crm/workflows?view=metrics&audience=investor')).toBe(false);
-    expect(readFailureKeepsValue(null, '/api/crm/workflows?view=metrics')).toBe(false); // first load fails loudly, as before
+    expect(readFailureKeepsValue(null, '/api/crm/workflows?view=metrics')).toBe(false);
   });
 });
 
@@ -64,16 +64,16 @@ describe('overdue calendar days', () => {
     else process.env.TZ = TZ;
   });
   it('counts local calendar days, not 24-hour blocks', () => {
-    process.env.TZ = 'Asia/Makassar'; // UTC+8
-    const now = Date.parse('2026-10-15T02:00:00Z'); // 10:00 on the 15th locally
-    expect(crmOverdueCalendarDays('2026-10-15T00:30:00Z', now)).toBe(0); // 08:30 today
-    expect(crmOverdueCalendarDays('2026-10-14T15:00:00Z', now)).toBe(1); // 23:00 yesterday: only 11 hours ago, still "1 day"
+    process.env.TZ = 'Asia/Makassar';
+    const now = Date.parse('2026-10-15T02:00:00Z');
+    expect(crmOverdueCalendarDays('2026-10-15T00:30:00Z', now)).toBe(0);
+    expect(crmOverdueCalendarDays('2026-10-14T15:00:00Z', now)).toBe(1);
     expect(crmOverdueCalendarDays('2026-10-13T01:00:00Z', now)).toBe(2);
   });
   it('is not thrown off by the 25-hour day when the clocks go back', () => {
     process.env.TZ = 'America/New_York';
-    const now = Date.parse('2026-11-02T17:00:00Z'); // 12:00 EST on 2 Nov
-    expect(crmOverdueCalendarDays('2026-11-01T04:30:00Z', now)).toBe(1); // 00:30 EDT on 1 Nov
+    const now = Date.parse('2026-11-02T17:00:00Z');
+    expect(crmOverdueCalendarDays('2026-11-01T04:30:00Z', now)).toBe(1);
   });
 });
 

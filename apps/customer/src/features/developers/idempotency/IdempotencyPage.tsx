@@ -1,7 +1,6 @@
 import { DocPage } from '../DocPage';
 import { idempotencyCopy } from './idempotency-copy';
 
-/** /developers/idempotency (J-developer-05; DV-auth-03): the rules for placing an order over the API without doubling it. */
 export function IdempotencyPage({ title }: { title: string }) {
   const { t } = idempotencyCopy.useCopy();
   return (

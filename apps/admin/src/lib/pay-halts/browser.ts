@@ -1,4 +1,3 @@
-/** Browser hop for the pay halts desk. Same-origin BFF only; no credential is held here. */
 import type { PayHaltScope, PayHaltTarget } from '@intafaced/contracts';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
@@ -39,7 +38,6 @@ const UNKNOWN: HaltReply = {
   },
 };
 
-/** Strict: anything that is not exactly a known answer is "outcome unknown", never a success. */
 function readHaltReply(raw: unknown): HaltReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === false && isRecord(raw.refusal)) {
@@ -139,7 +137,6 @@ export async function postHalt(request: HaltRequest): Promise<HaltReply> {
   }
 }
 
-/** A fresh request reference for one change. Repeating a request with the SAME one is safe: svc-pay returns the same outcome. */
 export function newRequestId(): string {
   return globalThis.crypto.randomUUID();
 }

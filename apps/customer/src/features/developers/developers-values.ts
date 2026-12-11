@@ -1,8 +1,3 @@
-/**
- * The owner's published developer values, read from svc-trade (`/api/trade/developer-portal/*`, signed out): the API
- * hosts per protocol and environment, and the market data terms per product. A blank setting refuses with its one
- * code, and the page shows every row as not set with that code; the front end never holds a host or a term itself.
- */
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { DATA_PRODUCTS, type Environment, type Protocol } from './developers-model';
@@ -29,10 +24,6 @@ export const readDeveloperHosts = (api: ApiClient, signal: AbortSignal): Promise
 export const readDataTerms = (api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof termsSchema>>> =>
   api.plain('trade', '/developer-portal/data-terms', termsSchema, { signal });
 
-/**
- * What a hosts read lets the page draw: the published hosts, or every host unset with the code that says why. Any
- * other failure (the service unreachable) is not "not set": the page shows the failure instead of a table.
- */
 export function hostsView(
   read: Read<z.infer<typeof hostsSchema>>,
 ):
@@ -51,7 +42,6 @@ export function hostsView(
   };
 }
 
-/** The same for the data terms: each product's terms, or every product unset with the code. */
 export function termsView(
   read: Read<z.infer<typeof termsSchema>>,
 ): { kind: 'loading' } | { kind: 'failed' } | { kind: 'table'; termsOf: (product: DataProduct) => ProductTerms; unsetCode: string | null } {
@@ -66,7 +56,6 @@ export function termsView(
 export const readRegionalRule = (api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof regionalRuleSchema>>> =>
   api.plain('trade', '/developer-portal/regional-rule', regionalRuleSchema, { signal });
 
-/** The regional host rule: the owner's text, or unset with the code that says why; any other failure is not "unset". */
 export function regionalRuleView(
   read: Read<z.infer<typeof regionalRuleSchema>>,
 ): { kind: 'loading' } | { kind: 'failed' } | { kind: 'set'; rule: string } | { kind: 'unset'; code: string } {
@@ -77,14 +66,9 @@ export function regionalRuleView(
   return { kind: 'set', rule: read.data.rule };
 }
 
-/** The owner's bot policy (J-cex-spot-15 #3), read signed out from svc-trade. */
 export const readBotPolicy = (api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof botPolicySchema>>> =>
   api.plain('trade', '/developer-portal/bot-policy', botPolicySchema, { signal });
 
-/**
- * The bot policy: the owner's text, or not yet published with the code that says why. Any other failure (the service
- * unreachable) is not "not yet published": the page shows the failure, and never a permission it has not read.
- */
 export function botPolicyView(
   read: Read<z.infer<typeof botPolicySchema>>,
 ): { kind: 'loading' } | { kind: 'failed' } | { kind: 'set'; policy: string } | { kind: 'unset'; code: string } {

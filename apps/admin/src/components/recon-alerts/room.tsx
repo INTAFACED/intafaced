@@ -15,12 +15,6 @@ import { AlertAccept } from './accept';
 import { AlertActions } from './actions';
 import '../desk.css';
 
-/**
- * Reconciliation alerts (OPS-reconciliation-03, -04). svc-ops raises one alert per control, failing asset, period and cause from the
- * ledger's settled evaluations and counts every repeat: a FAIL goes to finance, a run that could not finish to the platform team. Each part is svc-ops's own answer; a failed part says why and lists nothing, and a
- * failed ledger read shows as the source, never as an empty list.
- */
-
 function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
   return (
     <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
@@ -263,9 +257,7 @@ function Notices({ alert }: { alert: OpsAlert }) {
 
 export interface AlertClose {
   readonly founderId: string;
-  /** SHA-256 hex of the alert's evidence as the contract spells it, computed by this console; null when the alert was not read. */
   readonly evidenceHash: string | null;
-  /** Why this founder cannot send a resolve or an acceptance (the treasury credential), or null. */
   readonly writes: RefusalView | null;
 }
 
@@ -446,10 +438,6 @@ export function AlertDetail({ part, close }: { part: Part<OpsAlertDetail>; close
   );
 }
 
-/**
- * What the teams were told (J-ops-console-07 #10): svc-notify's own record of this alert's transitions, one per business key,
- * so a transition delivered twice shows once. Read from svc-notify, not svc-ops; a failed read says why and lists nothing.
- */
 export function AlertFeed({ part }: { part: Part<NotifyReconAlertFeed> }) {
   if (part.kind === 'failed') return <Failed part={part} testId="alert-feed-failed" />;
   const { bus, entries } = part.data;

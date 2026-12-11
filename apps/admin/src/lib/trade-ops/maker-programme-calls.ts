@@ -21,8 +21,6 @@ import {
   type TermsRow,
 } from './maker-programme-view';
 
-/** svc-trade admin.makerProgramme.* and admin.launchLiquidity.* through the edge (J-cex-spot-20 #8). */
-
 export const readTerms = (ctx: TradeCtx): Promise<Outcome<{ terms: TermsRow | null }>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.makerProgramme.terms', 'query', undefined, parseTerms));
 export const readMembers = (ctx: TradeCtx): Promise<Outcome<readonly MemberRow[]>> =>
@@ -32,7 +30,6 @@ export const readClawbacks = (ctx: TradeCtx): Promise<Outcome<readonly ClawbackR
 export const readMarketPlans = (ctx: TradeCtx): Promise<Outcome<readonly MarketPlan[]>> =>
   edgeCall(ctx, trpcSpec('trade', 'admin.launchLiquidity.plans', 'query', undefined, parseMarketPlans));
 
-/** identity actionApproval.propose, bound to `payloadHash` for `targetId` at `expectedVersion`. */
 export function proposeApproval(
   ctx: TradeCtx,
   req: { actionType: string; targetId: string; expectedVersion: string; payloadHash: string; policyVersion: string },
@@ -43,11 +40,6 @@ export function proposeApproval(
   );
 }
 
-/**
- * The approved request `approvalId`, checked against exactly what is about to be written at the version the approval was
- * bound to (so a retry after a lost reply reaches svc-trade, which answers it from its request record); its operation id
- * is the write's client request id. Refuses anything else, and writes nothing.
- */
 export async function approvedFor(
   ctx: TradeCtx,
   approvalId: string,

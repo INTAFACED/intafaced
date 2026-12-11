@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 
 export type Resource<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'failed'; error: unknown };
 
-/** Loads once per `key`, aborts the load the key replaced, and reloads on `reload()`. The admin app's one loading effect:
- * a desk reads its data through this, so its own code holds no effect. */
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, key: string): { resource: Resource<T>; reload: () => void } {
   const [revision, setRevision] = useState(0);
   const effectiveKey = `${key}:${revision}`;

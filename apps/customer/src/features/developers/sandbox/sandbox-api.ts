@@ -1,7 +1,3 @@
-/**
- * The customer app's calls to the identity service's developer sandboxes (`identity.developerSandboxes.*`) and to the
- * pay service's sandbox store (`pay.sandboxFunds.*`), tRPC through the edge. The shapes are the contract's, so a reply that does not match is refused, never shown.
- */
 import {
   sandboxCreateRequestId,
   sandboxFundRequestId,
@@ -33,23 +29,18 @@ export const readSandboxes = (api: ApiClient, signal?: AbortSignal) => api.call(
 export const readSandbox = (api: ApiClient, sandboxId: string, signal?: AbortSignal) =>
   api.call(IDENTITY_DEVELOPER_SANDBOXES_GET, { sandboxId }, { signal });
 
-/** The request id comes from the list this page read and the name asked for, so a retry after a lost reply returns that sandbox. */
 export const createSandbox = (api: ApiClient, userId: string, listed: SandboxList['sandboxes'], name: string) =>
   api.call(IDENTITY_DEVELOPER_SANDBOXES_CREATE, { name, requestId: sandboxCreateRequestId(userId, listed, name) });
 
-/** The sandbox's TEST balance, from the pay service's sandbox store (never the ledger). */
 export const readSandboxBalance = (api: ApiClient, sandboxId: string, signal?: AbortSignal) =>
   api.call(PAY_SANDBOX_FUNDS_BALANCE, { sandboxId }, { signal });
 
-/** One press of Fund. The request id carries the balance version this page read, so a double press is one change. */
 export const fundSandbox = (api: ApiClient, userId: string, read: SandboxBalance) =>
   api.call(PAY_SANDBOX_FUNDS_FUND, { sandboxId: read.sandboxId, requestId: sandboxFundRequestId(userId, read.sandboxId, read.version) });
 
-/** One press of Reset, keyed the same way. */
 export const resetSandbox = (api: ApiClient, userId: string, read: SandboxBalance) =>
   api.call(PAY_SANDBOX_FUNDS_RESET, { sandboxId: read.sandboxId, requestId: sandboxResetRequestId(userId, read.sandboxId, read.version) });
 
-/** What a key may do, as the form offers it. Trade is offered so the service can refuse it by name. */
 export const KEY_PRESETS = {
   payments: ['pay:read', 'pay:write'],
   read: ['pay:read'],
@@ -57,7 +48,6 @@ export const KEY_PRESETS = {
 } as const satisfies Record<string, readonly string[]>;
 export type KeyPreset = keyof typeof KEY_PRESETS;
 
-/** One sandbox key create, confirmed with a passkey. With no factor the service answers `auth.step_up_required`. */
 export async function createSandboxKey(
   api: ApiClient,
   userId: string,
@@ -82,7 +72,6 @@ export async function createSandboxKey(
   );
 }
 
-/** What the address under /developers/sandbox names. */
 export function sandboxRoute(
   path: string,
 ): { kind: 'list' } | { kind: 'test-values' } | { kind: 'sandbox'; id: string } | { kind: 'new-key'; id: string } | { kind: 'unknown' } {

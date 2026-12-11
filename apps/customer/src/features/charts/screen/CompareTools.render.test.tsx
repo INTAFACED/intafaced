@@ -7,7 +7,6 @@ import type { DeskMarket } from '../../trade';
 import type { ChartHost } from './chart-host';
 import { ChartLookContext, DEFAULT_CHART_LOOK } from './chart-look';
 
-// TEST candles and markets, not published figures.
 const world = vi.hoisted(() => ({
   candles: new Map<string, unknown>(),
   ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
@@ -54,7 +53,6 @@ interface FakeSeries {
   dataByIndex(index: number): unknown;
 }
 
-/** A host whose chart keeps every line it was asked to add, so a test can see what is drawn now. */
 function fakeHost() {
   const lines: FakeSeries[] = [];
   const chart = {
@@ -109,7 +107,6 @@ describe('compare lines', () => {
   it('keeps the remaining line drawn with its own data after an earlier market is removed', () => {
     const { host, alive } = fakeHost();
     const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
-    // Each line is told apart by the name on its label, which a person turns on (it starts off).
     act(() => {
       root = createRoot(container);
       root.render(
@@ -127,13 +124,11 @@ describe('compare lines', () => {
         </ChartLookContext.Provider>,
       );
     });
-    // The picker offers the one not yet added, so the default pick adds ETH and then SOL.
     click('Add');
     click('Add');
     expect(container.querySelectorAll('li')).toHaveLength(2);
     expect(alive().map((line) => line.options.title)).toEqual(['ETH/USDT', 'SOL/USDT']);
 
-    // Removing ETH moves SOL to the first colour slot: its line is made again, and it is drawn with its own bars.
     click('Remove ETH/USDT');
     const [solLine] = alive();
     expect(alive()).toHaveLength(1);
@@ -164,7 +159,6 @@ describe('the compare cap still being read (#14513)', () => {
       root = createRoot(container);
       root.render(chart());
     });
-    // While this read is out, Add waits and says why, so a press made too early is not refused and lost.
     expect(button('Add').disabled).toBe(true);
     expect(button('Add').title).toBe('Reading the compare limit. Try again in a moment.');
     click('Add');
@@ -213,7 +207,6 @@ describe('the compare cap still being read (#14513)', () => {
 
 describe('owner values on a venue chart (#12139)', () => {
   it('never asks the engine for the data class of a venue market, so BTC-PERP is no 404', () => {
-    // TEST venue: the venue's own markets, which our engine does not list.
     const venue: ChartSource = {
       kind: 'venue',
       venueId: 'test-venue',

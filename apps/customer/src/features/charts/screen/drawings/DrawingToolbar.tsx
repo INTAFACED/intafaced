@@ -8,16 +8,11 @@ import { TEXT_SIZES, TONES, type Tone } from './model';
 
 type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, string>) => string;
 
-/**
- * The drawing toolbar: tool groups, undo and redo, delete, text, magnet, hide all and clear all (which asks first, in an
- * in-app dialog). Every tool is a button with its name as its label, so a test finds it by its name.
- */
 export function DrawingToolbar({
   api,
   picked = false,
 }: {
   api: DrawingsApi;
-  /** The tools and the magnet are picked elsewhere (the perp desk's drawing menu): only what acts on the drawings shows. */
   picked?: boolean;
 }) {
   const { t: copyT } = drawingsCopy.useCopy();

@@ -29,32 +29,22 @@ import {
   TOKEN_LAUNCH_EVENTS_MOVE,
 } from '@intafaced/contracts/token-launch-procedures';
 
-/**
- * The launch issuer lens (J-more-catalogue-14), read and written as the signed-in founder through svc-token `launch.*`. Each
- * write spends a two-founder identity approval bound to its exact fields; svc-token refuses the approver as the one who runs
- * it. This console adds no authority and keeps no state.
- */
-
 const LABELS = {
   service: 'svc-token',
   forbiddenMessage: 'svc-token did not accept this founder session for the launch lens (admin:read).',
 };
-/** The page size of each list, and the batch of trails per read: svc-token's own maximum. */
 const PAGE = 200;
 
 export interface IssuerLensRead {
   readonly issuers: Part<LaunchIssuer[]>;
   readonly events: Part<LaunchEventRow[]>;
-  /** Audit trail per issuer id and per launch id; a failed read says why for that row only. */
   readonly issuerMoves: Readonly<Record<string, Part<LaunchMove[]>>>;
   readonly eventMoves: Readonly<Record<string, Part<LaunchMove[]>>>;
-  /** True when a page came back full: older issuers or launches exist that are not listed. */
   readonly more: { readonly issuers: boolean; readonly events: boolean };
   readonly page: number;
   readonly asOf: string;
 }
 
-/** One read per kind for every trail on the page; ids beyond the service's batch go in further reads. */
 async function trailsOf(
   ctx: FounderCallContext,
   kind: 'issuer' | 'event',
@@ -69,10 +59,6 @@ async function trailsOf(
   return out;
 }
 
-/**
- * The lens: issuers and launches, one page each, and with `trails` the audited moves of every row on it. `more` says a
- * page was full, so older rows exist that this page does not show.
- */
 export async function readIssuerLens(ctx: FounderCallContext, options: { trails: boolean } = { trails: true }): Promise<IssuerLensRead> {
   const [issuers, events] = await Promise.all([
     founderRecordRead(ctx, TOKEN_LAUNCH_ADMIN_ISSUERS, { limit: PAGE }, readIssuers),
@@ -100,7 +86,6 @@ export async function readIssuerLens(ctx: FounderCallContext, options: { trails:
   };
 }
 
-/** Runs an approved issuer change, draft or launch move once, spending the approval at svc-token. */
 export function launchLensExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     const approval = { approvalId: ids.approvalId, operationId: ids.operationId };

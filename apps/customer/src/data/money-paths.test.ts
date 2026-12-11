@@ -1,14 +1,7 @@
-/**
- * UI-SPEC §2.6 / principle 5: money stays exact. This is the grep-style check
- * that fails if any non-test file in `data/` pushes a money value through a JS
- * float. The scanner can be pointed at other folders (the spec asks for the same
- * check over `screens/**`, minus files named *chart* or *sparkline*).
- */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** Remove comments and the text inside string/template literals so prose cannot trigger or hide a hit. */
 function stripNoise(source: string): string {
   let out = '';
   let i = 0;

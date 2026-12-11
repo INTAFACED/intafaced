@@ -18,11 +18,6 @@ import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'lock' | 'unlock';
 
-/**
- * The security lock card in Security (W-withdraw-09): the lock's state, turn it on at once, ask to unlock with a fresh
- * 6-digit code or a passkey, and keep it locked while an unlock waits. The end time is identity's, fixed when the unlock
- * was asked for; nothing here can bring it closer.
- */
 export function SecurityLock() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -55,7 +50,6 @@ export function SecurityLock() {
     return true;
   }
 
-  /** Turns the lock on, or keeps it on and withdraws a waiting unlock. No confirmation of who you are: it only stops things. */
   async function lock(keep: boolean) {
     if (busy) return;
     setBusy(true);

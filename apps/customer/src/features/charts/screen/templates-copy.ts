@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // English source only (UI-SPEC §4.4); other languages fall back to English. Curly quotes on purpose.
-// Chart templates on the workbench (C-embed-feed-ops-03, J-charts-desk-07 #6). Each refusal says the real reason in one
-// sentence; the service code is never shown.
 const messages = {
   Templates: 'Templates',
   'Chart templates': 'Chart templates',
