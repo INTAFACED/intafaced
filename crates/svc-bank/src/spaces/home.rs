@@ -344,7 +344,6 @@ pub fn plans_list(raw: Option<&str>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `parseFeeTable` as `fees.account` shows it: none published is `set: false` and no lines.
 pub fn account_fees(raw: Option<&str>) -> Json {
     let lines = (|| {
         if raw.is_none_or(|r| service_kit::money::js_trim(r).is_empty()) {

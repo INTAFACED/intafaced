@@ -45,10 +45,7 @@ export interface BeginRungInput {
   plan: RungPlan;
 }
 
-export type BeginRungResult =
-  | { status: 'created'; rung: RungRecord }
-  | { status: 'live'; rung: RungRecord }
-  | { status: 'changed' };
+export type BeginRungResult = { status: 'created'; rung: RungRecord } | { status: 'live'; rung: RungRecord } | { status: 'changed' };
 
 export interface RungAlert {
   code: 'trade.liquidation_margin_drift' | 'trade.liquidation_margin_clipped';
@@ -194,8 +191,7 @@ function callOfStoredBody(body: StoredBody, assetId: string, ownerId: string | u
       }
     }
     if (call && canonical(postRecipeRequest(call).request) === canonical(body)) return call;
-  } catch {
-  }
+  } catch {}
   return null;
 }
 

@@ -40,6 +40,7 @@ export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
 export function isTestPath(path) {
   if (TEST_NAME.test(path) || TEST_HELPER.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
+  if (path === 'tooling/ci/test-catches.json') return true;
   if (/^crates\/[^/]+\/tests\//.test(path)) return true;
   return path
     .split('/')
@@ -156,7 +157,9 @@ export function judgeVitest(absFile, reports) {
 
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
-  const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
+  const assertion = (error) => Boolean(error) && (error.code === 'ERR_ASSERTION' || OWN_CHECK.test(error.name));
+  const property = (error) => PROPERTY_FAILED.test(`${error.name}: ${error.message}`) && assertion(error.cause);
+  const own = (e) => e.error && (assertion(e.error) || property(e.error));
   // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', test: caught.name, why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };

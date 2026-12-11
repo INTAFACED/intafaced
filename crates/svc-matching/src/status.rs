@@ -71,7 +71,6 @@ pub struct Reading {
     pub errors: u64,
     pub p50_ms: Option<u64>,
     pub p99_ms: Option<u64>,
-    /// Replies a minute over the whole time since timing began, to two decimals; `0` with none.
     pub per_minute: String,
 }
 

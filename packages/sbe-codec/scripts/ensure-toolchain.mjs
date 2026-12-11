@@ -93,8 +93,7 @@ function unpackOnce(tarball, target, isReady) {
     }
     try {
       renameSync(target, `${target}.stale-${process.pid}`);
-    } catch {
-    }
+    } catch {}
     try {
       renameSync(staging, target);
     } catch (err) {

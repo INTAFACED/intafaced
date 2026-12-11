@@ -79,6 +79,7 @@ import {
   type HlBookLevel,
   type HlMarket,
   HOUR_MS,
+  NO_ACCOUNT,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
@@ -165,8 +166,6 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
   const chargesSincePublished = Math.max(0, Math.floor((nowMs - publishedMs) / intervalMs) + 1);
   return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
-
-const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();

@@ -60,7 +60,6 @@ fn cmd(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
     }
 }
 
-/// `DUAL`: `{ operatorId: 'ops-1', confirmOperatorId: 'ops-2' }`.
 fn dual() -> SwitchCmd {
     cmd(Some("ops-1"), Some("ops-2"))
 }

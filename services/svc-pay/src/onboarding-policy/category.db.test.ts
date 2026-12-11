@@ -108,9 +108,12 @@ describe('business categories', () => {
     },
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  const policy = () => api.founderAdmin.categoryPolicy;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  const policy = () => {
+    const mounted = api.founderAdmin.categoryPolicy;
+    if (!mounted) throw new Error('categoryPolicy is not mounted');
+    return mounted;
+  };
   const approval = { approvalId: 'appr-1', operationId: 'op-1' };
   const add = async (input: CategoryPolicyPreviewInput) => {
     const preview = await policy().preview(input);

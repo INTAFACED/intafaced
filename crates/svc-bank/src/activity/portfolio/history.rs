@@ -158,11 +158,10 @@ pub fn parse_holdings(answer: &Json) -> Result<Holdings, String> {
     iso_time(text(answer, "asOf")?)?;
     iso_time(text(answer, "from")?)?;
     match answer.get("bucketSeconds") {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "checked to be one of five integers"
-        )]
-        Some(Json::Number(n)) if BUCKETS.iter().any(|b| *n == *b as f64) => {}
+        Some(Json::Number(n))
+            if BUCKETS
+                .iter()
+                .any(|b| i32::try_from(*b).is_ok_and(|b| *n == f64::from(b))) => {}
         _ => return Err("svc-ledger holdingsHistory: bucketSeconds".to_owned()),
     }
     let (Some(Json::Array(holdings)), Some(Json::Array(movements))) =

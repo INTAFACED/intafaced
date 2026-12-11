@@ -67,7 +67,6 @@ pub fn address(user_id: &str) -> String {
     format!("0x{}", hex.get(24..).unwrap_or_default())
 }
 
-/// `unitsToAmount`: token units at `decimals` places as an amount.
 pub fn units_to_amount(units: u128, decimals: u32) -> Result<Amount, String> {
     let scale = 10u128.checked_pow(decimals).ok_or("too many decimals")?;
     let whole = units / scale;

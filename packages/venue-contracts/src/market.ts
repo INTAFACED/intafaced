@@ -1,13 +1,6 @@
 import type { Amount } from '@intafaced/ledger-client/money';
 
-export type VenueInstrumentType =
-  | 'spot'
-  | 'perpetual'
-  | 'future'
-  | 'option'
-  | 'margin'
-  | 'fx'
-  | 'cfd';
+export type VenueInstrumentType = 'spot' | 'perpetual' | 'future' | 'option' | 'margin' | 'fx' | 'cfd';
 
 export interface VenuePrecision {
   readonly price: Amount;

@@ -1,6 +1,3 @@
-//! Linked bank accounts against the Rust door on a real Postgres: the checks of the TypeScript's
-//! `linked-accounts/linked-accounts.db.test.ts`, each test named after its words. Without `TEST_DATABASE_URL` each test
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

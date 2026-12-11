@@ -128,6 +128,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     candles: polled,
     lastTrade,
     lastTradeSeenMs,
+    feedStoppedAtMs: venueState?.feedStoppedAtMs ?? null,
     pollIntervalMs: CANDLE_POLL_MS,
   });
   const [storedSettings, setStoredSettings] = useDeviceSetting<ChartSettings>(

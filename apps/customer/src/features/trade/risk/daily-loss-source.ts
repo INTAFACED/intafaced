@@ -10,6 +10,13 @@ import {
   type dailyLossViewSchema,
   type DAILY_LOSS_MODES,
 } from '@intafaced/contracts/trade-daily-loss-procedures';
+import {
+  COOL_DOWN_GET,
+  COOL_DOWN_OFF,
+  COOL_DOWN_SET,
+  type coolDownViewSchema,
+  type COOL_DOWN_MODES,
+} from '@intafaced/contracts/trade-cool-down-procedures';
 
 export type DailyLossView = z.output<typeof dailyLossViewSchema>;
 export type DailyLossMode = (typeof DAILY_LOSS_MODES)[number];
@@ -61,4 +68,48 @@ export function useSaveDailyLoss(owner: string | null) {
 export function advisoryReached(view: CountedDailyLoss | null): DailyLossTerms | null {
   if (!view || !view.active || view.active.mode !== 'advisory') return null;
   return view.today.reached || view.today.loss === null ? view.active : null;
+}
+
+// "Cool down after a loss" (J-derivatives-35 #7), svc-trade's `trade.coolDown` record on the person's venue account.
+
+export type CoolDownView = z.output<typeof coolDownViewSchema>;
+export type CoolDownMode = (typeof COOL_DOWN_MODES)[number];
+export type CoolDownTerms = NonNullable<CoolDownView['active']>;
+
+const coolKey = (userId: string, owner: string) => `trade-cool-down:${userId}:${owner.toLowerCase()}`;
+
+export function useCoolDown(owner: string | null): Loadable<CoolDownView> {
+  const env = useDataEnv();
+  return useSource(
+    useMemo(() => {
+      if (!owner) return constantSource<CoolDownView>({ status: 'empty' });
+      if (!env.userId) return constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' });
+      return env.poller.source<CoolDownView>(coolKey(env.userId, owner), (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal }), {
+        intervalMs: DAILY_LOSS_INTERVAL,
+      });
+    }, [env, owner]),
+  );
+}
+
+export type CoolDownChange = { kind: 'set'; mode: CoolDownMode; minutes: number } | { kind: 'off' };
+
+export function useSaveCoolDown(owner: string) {
+  const env = useDataEnv();
+  return async (change: CoolDownChange): Promise<ApiResult<CoolDownView>> => {
+    const answer =
+      change.kind === 'off'
+        ? await env.api.call(COOL_DOWN_OFF, { owner })
+        : await env.api.call(COOL_DOWN_SET, { owner, minutes: change.minutes, mode: change.mode });
+    if (env.userId) env.poller.refresh(coolKey(env.userId, owner));
+    return answer;
+  };
+}
+
+/** A "Warn me" cool-down running now: an opening order asks a confirm naming it. */
+export function coolDownWarns(view: CoolDownView | null): CoolDownView | null {
+  return view?.active?.mode === 'advisory' && view.cooling !== null ? view : null;
+}
+
+export function coolDownRefusal(code: string | undefined): boolean {
+  return code === 'trade.cool_down_active' || code === 'trade.cool_down_unreadable';
 }

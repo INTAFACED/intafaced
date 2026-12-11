@@ -1,11 +1,3 @@
-//! Slice `transfers`' guards against the Rust door on a real Postgres: holds on received funds
-//! (`holds/received-holds.db.test.ts`), the step-up's use record (`step-up/step-up-store.db.test.ts`) and the safety
-//! doors (`safety/safety.router.test.ts`, `region-notice.test.ts`), each test named after the TypeScript test's words.
-//!
-//! A send to another person is `personal`'s (`transfers.toUser`); until it is ported, a send here is what it books:
-//! its reservation row with the hold decided inside it ([`holds::decide`]), the money moved in the stand-in ledger under
-//! the send's own key, the row marked posted, then [`holds::place_for`]. Every answer a person gives enters through the
-//! door. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

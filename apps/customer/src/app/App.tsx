@@ -2,7 +2,7 @@ import { Component, Suspense, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
-import { deskPairLabel, findRoom, resolveAlias, roomTitle, type Room } from './navigation';
+import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomTitle, type Room } from './navigation';
 import { useLocation, navigate } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
@@ -116,7 +116,8 @@ function legacyArea(room: Room): LegacyArea | undefined {
 export function App() {
   useKeepKeyboardFocusVisible();
   const { t, requestedLocale } = appCopy.useCopy();
-  const current = useLocation();
+  const address = useLocation();
+  const current = opensInPlace(address) ?? address;
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const room = findRoom(path);

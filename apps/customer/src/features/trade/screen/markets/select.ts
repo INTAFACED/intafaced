@@ -119,7 +119,7 @@ export function quotesOf(markets: readonly MarketData[]): string[] {
 
 const normalise = (text: string) => text.toLowerCase().replace(/[\s/_-]+/g, '');
 
-export function matchesQuery(market: MarketData, query: string, name: string | null): boolean {
+function matchesQuery(market: MarketData, query: string, name: string | null): boolean {
   const needle = normalise(query.trim());
   if (!needle) return true;
   return [market.symbol, `${market.base}${market.quote}`, name ?? ''].some((text) => normalise(text).includes(needle));
@@ -182,19 +182,6 @@ type CardId = 'popular' | 'new' | 'gainers';
 export interface Card {
   id: CardId;
   entries: Entry[];
-}
-
-export function topCards(entries: readonly Entry[], size = 3): Card[] {
-  if (entries.length <= size) return [];
-  const base: FilterState = { tab: 'spot', chip: 'all', quote: null, query: '', sort: null, favorites: [] };
-  const pick = (rows: Entry[]) =>
-    rows.filter((entry, i) => rows.findIndex((other) => other.market.base === entry.market.base) === i).slice(0, size);
-  const cards: Card[] = [{ id: 'popular', entries: pick(visibleEntries(entries, base)) }];
-  const fresh = pick(visibleEntries(entries, { ...base, chip: 'new' }));
-  if (fresh.length > 0) cards.push({ id: 'new', entries: fresh });
-  const up = pick(visibleEntries(entries, { ...base, chip: 'gainers' }));
-  if (up.length > 0) cards.push({ id: 'gainers', entries: up });
-  return cards;
 }
 
 export function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {

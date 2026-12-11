@@ -1,19 +1,3 @@
-//! Part `feed` of slice `activity` against the Rust door on a real Postgres. Ports `activity-records.db.test.ts`,
-//! `saved-filters.db.test.ts` and the checks of `activity-service`, `activity-browse`, `activity-filters` and
-//! `activity-notes` `.test.ts` that go through the router (`createBankRouter(...).createCaller`), each named after the
-//! TypeScript test's words. A router call is a door call here, with a stand-in svc-ledger history (the TypeScript's
-//! fake: opaque `v2.<seq>` cursors, newest first) wired into the slice and the person's spaces as rows of
-//! `bank.spaces`. The service-level checks of those suites are unit tests in `src/activity/feed/tests.rs`.
-//!
-//! Not ported, with the reason: `canonical form ignores key order, array order and absent keys` is a unit test in
-//! `src/activity/feed/saved.rs` (it needs no database); the CSV checks of `activity-notes.test.ts` (`puts the
-//! description in its own CSV column...`, `does not run a formula typed into a description`) are the statements
-//! part's; `still derives the activity cursor key the unfiltered pages use` and `signs with an HKDF-derived key` are
-//! unit tests in `src/activity/feed/cursor.rs`; `ledger-pages.test.ts` and `activity-test-fault.test.ts`'s
-//! parse checks are `pages.rs`'s. The TypeScript's router-only stand-ins (`activity.get` answering an empty item to
-//! `note.set`) are replaced by a real line in the stand-in ledger.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1353,9 +1337,6 @@ fn the_statements_collect_reads_the_range_through_the_doors_own_wiring() {
     let _ = activity::Wiring::none();
 }
 
-/// Not a TypeScript test: the statements part reads this feed (`statements::Feed`, `ActivityService.collect` as
-/// `composeStatementsArea` hands it over). A statement's totals are the person's own feed lines in the range, and a
-/// ledger that cannot be read refuses as unavailable, never a zero total.
 #[test]
 fn a_statement_totals_the_persons_own_feed_lines_and_refuses_when_the_ledger_is_down() {
     let Some(db) = db() else { return };

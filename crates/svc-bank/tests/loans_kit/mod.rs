@@ -1,8 +1,3 @@
-//! What the loans database suites share: a stand-in for svc-ledger that books the loan recipes as the TypeScript's
-//! `MemoryLedger` does (one key books once, the same key with another body refuses `ledger.idempotency_conflict`, no
-//! account below zero except `treasury`, `ledger.insufficient_funds` otherwise, `ledger.invalid_entry` for a recipe's
-//! own refusals), settable marks on the test's clock, a venue, a margin-call sink that records, and the slice's
-//! dependencies built from them (`LoanService`'s options in the TypeScript suites) or the door wired with them.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -136,7 +131,6 @@ fn treasury(asset: &str) -> LedgerAccount {
 #[derive(Clone, Copy, Debug)]
 pub enum Loss {
     Unknown,
-    /// A typed transport error after the commit (`ledger.unavailable`).
     Coded,
 }
 
@@ -409,7 +403,6 @@ impl Book {
             let held = staged.get(a).copied().unwrap_or(Amount::ZERO);
             let next = if *is_debit { held + *x } else { held - *x };
             if !allowed(a, next) {
-                // MemoryLedger's InsufficientFundsError: definite by its code.
                 return Err(PostFailure::Coded {
                     code: "ledger.insufficient_funds".to_owned(),
                     message: format!(
@@ -464,7 +457,6 @@ impl Book {
         .unwrap();
     }
 
-    /// A raw seed: `value` from `user`'s available into `to` (`ledger.post({ entries: [credit(user), debit(to)] })`).
     pub fn seed(&self, user: &str, to: &LedgerAccount, value: &str) {
         let x = amt(value);
         let key = format!("seed:{}", uuid());
@@ -797,7 +789,6 @@ impl MarginCalls for Calls {
     }
 }
 
-/// Records what svc-identity's affiliate doors were told.
 #[derive(Clone, Default)]
 pub struct Told(Arc<Mutex<(Vec<FeeLeg>, Vec<String>)>>);
 
@@ -1004,8 +995,6 @@ impl Kit {
         self.ledger.fund(user, asset, value);
     }
 
-    /// `fundReserve(asset, value)`: a payer's deposit, funded through the service from that payer's available, so the
-    /// independent funding table records it.
     pub fn fund_reserve(&self, asset: &str, value: &str) {
         self.fund(PAYER, asset, value);
         let from = available(PAYER, asset);
@@ -1031,7 +1020,6 @@ impl Kit {
         self.product_with(|_| {})
     }
 
-    /// `loans.open({ loanId, productId, userId: BORROWER, collateralAmount, principal })`.
     pub fn open(
         &self,
         product: &str,
@@ -1180,7 +1168,6 @@ fn door_for(k: &Kit, now: fn() -> Instant) -> BankDoor {
     })
 }
 
-/// A signed principal's headers.
 pub fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),

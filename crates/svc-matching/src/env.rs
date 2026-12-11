@@ -236,7 +236,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<MatchingEnv, EnvError> 
     }
     o.set("MATCHING_OPERATOR_IDS", Json::String(operators));
 
-    // The boot guard runs only on an environment that parsed: our own order book never runs with the custodial layer off.
     if o.f.issues.is_empty()
         && let Ok(custody) = custody
     {

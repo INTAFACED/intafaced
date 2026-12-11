@@ -1,11 +1,3 @@
-//! The `freeze` slice's operator doors (`operator-http.ts`): `GET` and `POST /operator/freeze`, `POST
-//! /operator/unfreeze` and `GET /operator/integrity/clock`. They run past `guarded`'s token and `admin:treasury`
-//! check and the door's first input check; a failure here is `guarded`'s catch:
-//! - a refused thaw (`DualControlError`) or approval (`ActionApprovalConsumeError`): 400 with its message and code;
-//! - `ledger.freeze_attributed`: 409, the first reason stands;
-//! - anything else: 400 `ledger.operator_request_failed` with the thrown message. A thrown freeze never looks like a
-//!   succeeded one.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -122,9 +114,6 @@ impl LedgerDoor {
         out.unwrap_or_else(failed)
     }
 
-    /// `POST /operator/freeze`: the approval for this reason at the version read, then the switch under the caller's
-    /// name. The confirming operator is the approval's other person than the caller (`Consumed::other_than`), never a
-    /// typed-in name.
     fn freeze(&self, operator: &Principal, input: &Value) -> Result<Response, Failure> {
         let reason = text(input, "reason");
         let prior = self.freeze_state()?;
@@ -159,8 +148,6 @@ impl LedgerDoor {
         Ok(ok(200, Json::Object(body)))
     }
 
-    /// `POST /operator/unfreeze`: a founder pair's approval at the version read, then the thaw naming the caller and
-    /// the approval's other person. One actor string leaves the freeze where it is.
     fn unfreeze(&self, operator: &Principal, input: &Value) -> Result<Response, Failure> {
         let prior = self.freeze_state()?;
         let consumed = consume_ledger_approval(
@@ -193,7 +180,6 @@ impl LedgerDoor {
         Ok(ok(200, Json::Object(body)))
     }
 
-    /// `GET /operator/integrity/clock`: 412 without a bound, 503 past it, 200 within it.
     fn clock(&self) -> Result<Response, Failure> {
         let view = clock::clock_skew(
             &self.cfg.store,

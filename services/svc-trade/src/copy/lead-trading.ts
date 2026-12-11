@@ -176,8 +176,7 @@ export class LeadTrading {
   }
 
   async record(principal: Principal, ask: LeadOrderAsk, decision: LeadOrderDecision): Promise<void> {
-    const notional = ask.price === null ? null : mul(ask.price, ask.amount);
-    const value = formatAmount(notional ?? ask.amount);
+    const value = formatAmount(ask.price === null ? ask.amount : mul(ask.price, ask.amount));
     await this.deps.sql`
       INSERT INTO trade.copy_lead_orders (order_id, leader_user_id, symbol, side, notional, lead, not_lead_reason, created_at)
       VALUES (${ask.orderId}, ${principal.userId}, ${ask.symbol}, ${ask.side}, ${value}, ${decision.lead}, ${decision.reason},

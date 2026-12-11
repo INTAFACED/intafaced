@@ -11,6 +11,7 @@ export type Room = {
   area: Area;
   business?: boolean;
   alias?: string;
+  inPlace?: true;
   hidden?: boolean;
   screen?: ScreenId;
   kit?: true;

@@ -50,12 +50,7 @@ export interface SeededOrderRecord {
 }
 
 export type SeedPlacementStatus =
-  | 'resting'
-  | 'rejected'
-  | 'hold_failed'
-  | 'submit_indeterminate'
-  | 'released_after_reject'
-  | 'manufactured_cross';
+  'resting' | 'rejected' | 'hold_failed' | 'submit_indeterminate' | 'released_after_reject' | 'manufactured_cross';
 
 export interface SeedPlacement {
   orderId: string;
@@ -229,8 +224,7 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
           seeded: MM_SEED_ORDER_SEEDED,
           lifecycleProof,
         });
-      } catch {
-      }
+      } catch {}
     }
 
     placements.push({

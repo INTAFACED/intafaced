@@ -1,13 +1,6 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
 
-export type LiveRunState =
-  | 'signing'
-  | 'running'
-  | 'unknown'
-  | 'stopped'
-  | 'flat'
-  | 'ended'
-  | 'abandoned';
+export type LiveRunState = 'signing' | 'running' | 'unknown' | 'stopped' | 'flat' | 'ended' | 'abandoned';
 
 export type LiveRunEndReason = 'user_stop' | 'liquidated' | 'attempts_exhausted' | 'account_frozen';
 

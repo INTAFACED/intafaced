@@ -106,15 +106,18 @@ export function venueStatusInputs(
   lifecycle: Loadable<LifecycleView>;
   bookHalt: Loadable<BookHaltView>;
   lastTrade: Loadable<number | null>;
+  feedStoppedAtMs: number | null;
 } {
   const market = venue.markets.find((m) => m.symbol === symbol);
   const state = venueLifecycleState(market) ?? 'OPEN';
+  const stoppedAt = market?.feed?.state === 'stale' ? Date.parse(market.feed.lastUpdateAt) : Number.NaN;
   const freshAsOf = candles.status === 'ready' ? candles.asOf : nowMs;
   const lifecycle: Loadable<LifecycleView> = {
     status: 'ready',
     data: {
       state,
-      effectiveAt: null,
+      // The venue names no time a halt or other stop began, so the state is told as of the venue's read of it.
+      effectiveAt: state !== 'OPEN' && venue.asOf > 0 ? venue.asOf : null,
       evidenceRefs: venue.test ? [`${TEST_EVIDENCE_PREFIX}venue:${venue.venueId}`] : [],
     },
     asOf: freshAsOf,
@@ -145,5 +148,5 @@ export function venueStatusInputs(
   } else {
     lastTrade = candles as Loadable<never>;
   }
-  return { lifecycle, bookHalt, lastTrade };
+  return { lifecycle, bookHalt, lastTrade, feedStoppedAtMs: Number.isFinite(stoppedAt) ? stoppedAt : null };
 }

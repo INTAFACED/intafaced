@@ -1,17 +1,6 @@
 import { z } from 'zod';
 import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, natsEnvSchema, otelEnvSchema } from '@intafaced/config';
 
-/**
- * svc-quant environment.
- *
- * No INTERNAL_SERVICE_SECRET: this process cannot reach ledger.post.
- * DATABASE_URL is optional and has no default. Unset, studio and backtest
- * refuse quant.database_url_unset. A URL without DATABASE_POOL_MAX refuses
- * quant.database_pool_max_unset. Pool size is never invented.
- *
- * QUANT_VENUE_VAULT is the Venue Vault trade-only pin. Blank = venue OMS
- * refuses `quant.venue_vault_unset`. Internal book still runs.
- */
 function blankable<T extends z.ZodTypeAny>(inner: T) {
   return z.preprocess(
     (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : String(v).trim()),
@@ -29,7 +18,6 @@ const schema = baseEnvSchema
       SERVICE_NAME: z.string().default('svc-quant'),
       HTTP_PORT: z.coerce.number().int().default(4021),
 
-      /** Hang fuse. Not a published product bound — missing env still times out. */
       SANDBOX_TIMEOUT_MS: z.coerce.number().int().min(50).max(10_000).default(500),
 
       /**
@@ -55,10 +43,6 @@ const schema = baseEnvSchema
       ),
 
       /**
-       * Venue Vault trade-only credential pin. Pass-through, no default.
-       * Unset/blank → venue OMS refuses by name. Never invent a key.
-       */
-      /**
        * The paper book's fee, in basis points of an order's notional (AL-orders-03). NO DEFAULT: blank refuses every
        * paper order `quant.paper_fee_unset`, because the pre-trade check is notional plus fee and a fee is never
        * invented as zero.
@@ -70,18 +54,10 @@ const schema = baseEnvSchema
         .optional()
         .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
 
-      /**
-       * Paper strategy library. Blank refuses studio writes. Never a default URL.
-       * Not a ledger connection.
-       */
       DATABASE_URL: z
         .string()
         .optional()
         .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
-      /**
-       * svc-trade's base URL, for the bar backtest's two public reads: closed candles and the published fee schedule.
-       * Unset leaves both unwired and every bar backtest refuses by name. Never a default URL.
-       */
       TRADE_URL: z
         .string()
         .optional()
@@ -193,13 +169,7 @@ const schema = baseEnvSchema
        * DEFAULT: blank, every counted write (a strategy, a version, a run) refuses `quant.quota_profile_unset`.
        */
       QUANT_DEFAULT_QUOTA_PROFILE: blankable(z.string().max(80)),
-      /**
-       * TEST only: a profile the local and CI stack seeds, as JSON `{ "profile": "TEST …", "limits": { "<resource>":
-       * "<whole number>" } }`. Only a name starting with TEST is accepted; a row an operator already set is never
-       * overwritten. Never set outside a test stack.
-       */
       QUANT_TEST_QUOTA_SEED: blankable(z.string().max(4000)),
-      /** Required only when DATABASE_URL is set. Blank is not 10. */
       DATABASE_POOL_MAX: z
         .string()
         .optional()

@@ -420,7 +420,9 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   return replaying;
 }
 
-export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchLike {
+export type RecordingFetch = FetchLike & { readonly streamed: (request: unknown, text: string) => void };
+
+export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): RecordingFetch {
   let writing = 0;
   let held: HlRecordedCall[] = [];
   const settle = () => {
@@ -428,7 +430,7 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
     into.push(...held);
     held = [];
   };
-  return async (input, init) => {
+  const fetch: FetchLike = async (input, init) => {
     const path = pathOf(input);
     const write = path === '/exchange';
     if (write) writing += 1;
@@ -454,6 +456,12 @@ export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchL
     settle();
     return { ok: res.ok, status: res.status, text: async () => text };
   };
+  const streamed = (request: unknown, text: string) => {
+    const call: HlRecordedCall = { path: '/info', request, status: 200, answer: JSON.parse(text), source: 'testnet' };
+    if (writing > 0) held.push(call);
+    else into.push(call);
+  };
+  return Object.assign(fetch, { streamed });
 }
 
 export function traderRecording(calls: readonly HlRecordedCall[], trader: string, note: string): HlRecording {

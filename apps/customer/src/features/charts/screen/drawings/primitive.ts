@@ -94,8 +94,7 @@ export class DrawingsPrimitive {
     ];
   }
 
-  updateAllViews(): void {
-  }
+  updateAllViews(): void {}
 
   private viewFor(width: number, height: number, state: PrimitiveState): View | null {
     const chart = this.chart;

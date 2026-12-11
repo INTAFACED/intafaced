@@ -12,13 +12,10 @@ const schema = serviceEnvSchema
   .merge(
     z.object({
       SERVICE_NAME: z.string().default('svc-market'),
-      /** 4018: every port from 4000 to 4017 is claimed in docker-compose.apps.yml. */
       HTTP_PORT: z.coerce.number().int().positive().default(4018),
 
-      /** svc-token's internal address — the source of `vendorSlots` for listing slots. */
       TOKEN_URL: z.string().url().default('http://localhost:4003'),
 
-      /** svc-ledger — purchase settlement only. */
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
       /**
@@ -47,17 +44,8 @@ const schema = serviceEnvSchema
       MARKET_RELEASE_SWEEP_SECONDS: blankAsAbsent(z.coerce.number().int().min(1).max(86_400).optional()),
       MARKET_REFUND_POLICY: blankAsAbsent(z.enum(['seller_full']).optional()),
 
-      /**
-       * svc-trade's internal address: a signal provider's own fill count (CB-bots-api-signal-05). Blank, every signal
-       * publish refuses `market.provider_record_unavailable`; no record is guessed.
-       */
       TRADE_URL: z.string().url().optional(),
 
-      /**
-       * J-copy-bots-otc-22, the owner's signal provider criteria, with no default: the lowest verification tier a provider
-       * holds, and the fewest fills of their own orders (their track record). Either blank, every signal publish refuses
-       * `market.provider_criteria_not_set`.
-       */
       MARKET_SIGNAL_PROVIDER_MIN_TIER: blankAsAbsent(z.enum(['basic', 'full', 'institutional']).optional()),
       MARKET_SIGNAL_PROVIDER_MIN_FILLS: blankAsAbsent(z.coerce.number().int().min(1).max(1_000_000).optional()),
     }),

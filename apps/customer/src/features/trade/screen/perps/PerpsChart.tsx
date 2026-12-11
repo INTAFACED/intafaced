@@ -276,7 +276,13 @@ export function PerpsChart({
     () => deskFeed(read, candles.failure !== null, candles.live === true, seenAt, now, candles.reload),
     [read, candles.failure, candles.live, seenAt, now, candles.reload],
   );
-  const data = useDeskDataStatus({ market, feed, now, newestTradeMs: newestPrintMs(tape.data?.value) });
+  const data = useDeskDataStatus({
+    market,
+    feed,
+    now,
+    newestTradeMs: newestPrintMs(tape.data?.value),
+    asOf: source.kind === 'venue' ? source.asOf : 0,
+  });
   const { t: ct } = chartsCopy.useCopy();
   const entryStop = refusalText(data.stop, ct);
   const statusTime = (ms: number) =>

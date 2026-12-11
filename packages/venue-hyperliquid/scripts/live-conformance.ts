@@ -263,11 +263,7 @@ async function main(): Promise<void> {
   process.exit(failed === 0 && probesPassed ? 0 : 1);
 }
 
-/**
- * External: The venue's scheduled cancel, once: set a minute ahead, read back, then removed. Every answer must be definite. An
- * account the venue refuses it to (Hyperliquid asks for some traded volume first) passes with the venue's own words
- * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
- */
+/** External: Hyperliquid refuses a scheduled cancel to an account with no traded volume. */
 async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
   const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
   const send = async (intent: VenueIntent) => {

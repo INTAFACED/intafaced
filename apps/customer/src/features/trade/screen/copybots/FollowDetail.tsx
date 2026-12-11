@@ -12,7 +12,7 @@ import { useResource } from '../../../../shared/resource';
 import type { CopyDesk, CopyPosition, RoomApi } from './api';
 import { SizingChoices, sizingWord, type SizingChoice } from './FollowWizard';
 import { roomCopy } from './copy';
-import type { WriteGuard } from './guard';
+import { newRequestKey, type WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -86,8 +86,6 @@ const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect:
   },
 };
 
-const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
 function FollowActions({
   follow,
   api,
@@ -110,7 +108,7 @@ function FollowActions({
     void guard.run({ kind: 'copy', id: follow.followId, symbol: follow.permittedMarkets.join(','), operation: action }, call, onDone);
   const send = (action: FollowAction) => {
     setAsking(null);
-    if (action === 'flatten') return setConfirmingFlatten(newFlattenKey());
+    if (action === 'flatten') return setConfirmingFlatten(newRequestKey('flatten'));
     run(action, () => (action === 'stop' ? api.stop(follow.followId) : api.followAction(action, follow.followId)));
   };
   const flatten = (requestId: string, stepUpApprovalId: string | null) => {
@@ -350,6 +348,8 @@ export function FollowDetail({
   const [editing, setEditing] = useState(false);
   const tabsId = useId();
   if (!follow) return null;
+  const asset = quoteAsset(follow);
+  const amount = (value?: string | null) => (value ? withAsset(value, asset) : t('Not set'));
   return (
     <Dialog
       title={t('Follow of {leader}', { leader: follow.leaderRef ?? follow.leaderId ?? '' })}
@@ -375,20 +375,11 @@ export function FollowDetail({
           items={[
             { label: t('Markets'), value: follow.permittedMarkets.join(', ') },
             { label: t('How each copy is sized'), value: sizingWord(follow.sizingMode ?? 'fixed_amount', t) },
-            {
-              label: t('Most per contract'),
-              value: follow.maxPerMarket ? withAsset(follow.maxPerMarket, quoteAsset(follow)) : t('Not set'),
-            },
-            {
-              label: t('Most per day'),
-              value: follow.maxPerDay ? withAsset(follow.maxPerDay, quoteAsset(follow)) : t('Not set'),
-            },
-            { label: t('Most per order'), value: withAsset(follow.maxNotionalPerOrder, quoteAsset(follow)) },
-            { label: t('Most in total'), value: withAsset(follow.maxAggregateExposure, quoteAsset(follow)) },
-            {
-              label: t('Fixed amount per copied order'),
-              value: follow.fixedOrderSize ? withAsset(follow.fixedOrderSize, quoteAsset(follow)) : t('Not set'),
-            },
+            { label: t('Most per contract'), value: amount(follow.maxPerMarket) },
+            { label: t('Most per day'), value: amount(follow.maxPerDay) },
+            { label: t('Most per order'), value: withAsset(follow.maxNotionalPerOrder, asset) },
+            { label: t('Most in total'), value: withAsset(follow.maxAggregateExposure, asset) },
+            { label: t('Fixed amount per copied order'), value: amount(follow.fixedOrderSize) },
             {
               label: t('Reserved for this copy'),
               value: !follow.reserve
@@ -397,12 +388,9 @@ export function FollowDetail({
                   ? t('Released')
                   : withAsset(follow.reserve.amount, follow.reserve.asset),
             },
-            {
-              label: t('Stop at a loss of'),
-              value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, quoteAsset(follow)),
-            },
-            { label: t('Used now'), value: withAsset(follow.currentExposure, quoteAsset(follow)) },
-            { label: t('Left to use'), value: withAsset(follow.remainingExposure, quoteAsset(follow)) },
+            { label: t('Stop at a loss of'), value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, asset) },
+            { label: t('Used now'), value: withAsset(follow.currentExposure, asset) },
+            { label: t('Left to use'), value: withAsset(follow.remainingExposure, asset) },
             { label: t('Permission ends'), value: localeDateTime(new Date(follow.expiresAt)) },
             { label: t('Country'), value: follow.region },
             {

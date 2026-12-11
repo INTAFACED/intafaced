@@ -285,8 +285,7 @@ function makeTail(dir, suffix, { startAt = (file) => statSync(file).size } = {})
   for (const f of list()) {
     try {
       at.set(f, startAt(path.join(dir, f)));
-    } catch {
-    }
+    } catch {}
   }
   return {
     names: () => list().map((f) => f.slice(0, -suffix.length)),
@@ -416,8 +415,7 @@ export async function settleCode(reader, recorder, { now = Date.now(), waitMs = 
       recorder.code(reader.read());
     }
     recorder.code(reader.lost(now));
-  } catch {
-  }
+  } catch {}
 }
 
 export function makeRecorder({

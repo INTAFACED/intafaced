@@ -215,5 +215,5 @@ export const personRooms = areaRooms('person', personCopy, [
   },
   { path: '/uc/invitingmining', title: 'Invitations', description: 'Your invitation activity', area: 'person' },
   { path: '/uc/paydividends', title: 'Dividend records', description: 'Your dividend history', area: 'person' },
-  { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view' },
+  { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view', inPlace: true },
 ]);

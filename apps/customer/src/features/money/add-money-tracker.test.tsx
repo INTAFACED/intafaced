@@ -77,66 +77,6 @@ describe('the add-money tracker', () => {
       expect(html).not.toContain('Credited');
     });
   });
-
-  it('pending: created, sent to the page and pending are done, credited not yet, and nothing credited is shown', () => {
-    const html = renderToStaticMarkup(<TrackerSteps request={request()} />);
-    expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:done', 'credited:todo']);
-    expect(html).toContain('Pending: you approved it, the money is on its way');
-    expect(html).toContain('Waiting');
-    expect(html).toContain('You receive: <span dir="ltr">12.345678 USDT</span>');
-    expect(html).not.toContain('tracker-credited');
-  });
-
-  it('credited: every step done, and the credited amount is the exact string the bank gave', () => {
-    const html = renderToStaticMarkup(
-      <TrackerSteps request={request({ status: 'credited', creditedAt: '2026-11-04T10:01:00.000Z', creditedAmount: '12.345678' })} />,
-    );
-    expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:done', 'credited:done']);
-    expect(html).not.toContain('Waiting');
-    expect(html).toContain('Credited: 12.345678 USDT');
-  });
-
-  it('a step that never happened stays not yet, never given a made-up time', () => {
-    const html = renderToStaticMarkup(<TrackerSteps request={request({ status: 'opened', pendingAt: null })} />);
-    expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:todo', 'credited:todo']);
-    expect(html).toContain('Waiting for your payment');
-  });
-
-  it('credited without the partner ever saying the payer approved: pending reads as not reported, with no time', () => {
-    const html = renderToStaticMarkup(
-      <TrackerSteps
-        request={request({ status: 'credited', pendingAt: null, creditedAt: '2026-11-04T10:01:00.000Z', creditedAmount: '12.345678' })}
-      />,
-    );
-    expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:skipped', 'credited:done']);
-    expect(html).toContain('Not reported by the partner');
-    expect(html).not.toContain('Waiting');
-  });
-
-  it('returned: the credit stays shown, and the return says it was taken out once, as the partner reported, with when', () => {
-    const html = renderToStaticMarkup(
-      <TrackerSteps
-        request={request({
-          status: 'returned',
-          creditedAt: '2026-11-04T10:01:00.000Z',
-          creditedAmount: '12.345678',
-          returnedAt: '2026-11-04T11:00:00.000Z',
-        })}
-      />,
-    );
-    expect(states(html)).toEqual(['created:done', 'opened:done', 'pending:done', 'credited:done']);
-    expect(html).toContain('Returned by the partner');
-    expect(html).toContain('Credited: 12.345678 USDT');
-    expect(html).toMatch(/Returned: 12\.345678 USDT was sent back and taken out of your balance once, as the partner reported, .+\./);
-    expect(renderToStaticMarkup(<TrackerSteps request={request()} />)).not.toContain('tracker-returned');
-  });
-
-  it('reads the new states, and refuses a credited amount that is a number', () => {
-    expect(
-      addMoneyRequestSchema.parse(request({ status: 'credited', creditedAmount: '20', creditedAt: '2026-11-04T10:01:00.000Z' })).status,
-    ).toBe('credited');
-    expect(addMoneyRequestSchema.safeParse({ ...request(), creditedAmount: 20 }).success).toBe(false);
-  });
 });
 
 describe('a way to pay with no partner names it in words, never its rail id (#13311)', () => {

@@ -1,10 +1,3 @@
-//! The wire replay (the deleted TypeScript service's `wire-replay.test.ts`): every call the TypeScript router mounted, each with its
-//! own inputs and six generic ones, five callers and two set-ups (every owner value blank; every owner value set, with
-//! one live fake venue, a read hide list and the internal book on), answered by this door and held byte for byte to the
-//! TypeScript's recording, `tests/wire-replay.golden/`. The clock and the screening list are the
-//! recording's. Recorded error bodies carry `"stack":"<stack>"`, dropped on reading as the TypeScript test drops it; a
-//! venue's `latencyMs` is the wall-clock time its read took, set to 0 on both sides.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -431,7 +424,6 @@ fn inputs(own: &[(&'static str, Option<Json>)]) -> Vec<(&'static str, Option<Jso
     out
 }
 
-/// Nobody; signed-in in a served region, in an unserved one, in a screened one; a principal with no signature.
 const CALLERS: [(&str, &str, &str); 5] = [
     ("anon", "DE", "none"),
     ("signed", "DE", "signed"),

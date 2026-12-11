@@ -25,7 +25,6 @@ use super::types::{
 
 const SCALE: Amount = Amount::whole(1);
 
-/// Exactly two legs: one anchor and one residual.
 pub const SPREAD_LEG_COUNT: usize = 2;
 
 const MAX_ID: usize = 128;
@@ -248,7 +247,6 @@ fn unfillable(message: impl Into<String>) -> Reject {
     refuse("spread_leg_unfillable", message)
 }
 
-/// `[anchor price, residual price]` for a spread price, or the refusal. Never rounds.
 pub fn spread_leg_prices(
     instrument: &SpreadInstrument,
     reference: Amount,

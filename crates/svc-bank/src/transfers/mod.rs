@@ -1,15 +1,3 @@
-//! The transfers slice (`PORT.md`): moves between spaces and standing orders (`schedules`), sends to another person and
-//! payment requests (`personal`, `requests`), the owner's terms, fees and limit requests (`terms`, `limits`), the send
-//! review (`review`), holds on received funds (`holds`), the region notice and the person's extra checks (`safety`), the
-//! step-up on money out (`step_up`), when an order's occurrences fall (`calendar`), what the slice asks of svc-identity
-//! and the bus (`ports`, `notices`), and the calls (`router`).
-//!
-//! Money moves only through svc-ledger's recipe door, asked through [`moves::post_customer`] (never
-//! `spaces::ports::Ledger::post_recipe` directly), never by entries assembled here, or through the partner bank that
-//! holds a person's money (`partner::custody`). Every recipe the slice posts moves a customer balance, so with the
-//! custodial layer off (`LEDGER_CUSTODY_LAYER`, AGENTS.md floor 1) each refuses `bank.no_partner_bank` before
-//! svc-ledger is asked, as `custodyGuardedLedger` did.
-
 pub mod calendar;
 pub mod holds;
 pub mod limits;
@@ -37,7 +25,6 @@ pub struct Settings {
     pub remind_policy: Option<String>,
     pub stranger_hold_days: Option<i64>,
     pub schedule_edit_cutoff: Option<String>,
-    /// `BANK_STEP_UP_MONEY_OUT` is `required`.
     pub step_up_required: bool,
     pub blocked_region_notice: Option<String>,
     pub scheduled_transfers: bool,
@@ -65,7 +52,6 @@ impl Default for Settings {
     }
 }
 
-/// `ActionApprovalConsumer`: svc-identity's consume of a person's own approval.
 pub trait Approvals: Send + Sync {
     fn consume(
         &self,
@@ -84,7 +70,6 @@ impl Approvals for IdentityClient {
     }
 }
 
-/// `unwiredApprovalConsumer`: no `IDENTITY_URL`, so nothing is approved.
 pub struct NoApprovals;
 
 impl Approvals for NoApprovals {
@@ -103,7 +88,6 @@ pub struct Wiring {
     pub recipients: Box<dyn RecipientState>,
     pub lock: Box<dyn SecurityLock>,
     pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
-    /// None without `IDENTITY_URL`: a receipt names no handle and says why.
     pub handles: Option<Box<dyn PartyHandles>>,
     pub extras: Box<dyn ExtraControls>,
     pub approvals: Box<dyn Approvals>,
@@ -138,11 +122,9 @@ pub struct Deps<'a> {
     pub now: service_kit::time::Instant,
 }
 
-/// The refusal of a customer-balance post with the custodial layer off.
 pub const NO_PARTNER_BANK: &str = "bank.no_partner_bank";
 pub(crate) const NO_PARTNER_BANK_MESSAGE: &str = "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.";
 
-/// `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here, refused by name.
 pub fn custody_guard(d: &Deps<'_>) -> Result<(), crate::errors::Refusal> {
     if d.partner.custody_layer == "on" {
         return Ok(());

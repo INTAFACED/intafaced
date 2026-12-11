@@ -191,8 +191,6 @@ const version = z
   .string()
   .max(40)
   .regex(/^(?:0|[1-9]\d*)$/);
-// External: PostgreSQL UUIDs have one canonical spelling; normalize validated local inputs
-// before equality checks, persisted JSON and idempotency fingerprints.
 const canonicalUuid = z
   .string()
   .guid()

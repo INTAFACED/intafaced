@@ -304,8 +304,7 @@ export class NotificationDispatcher {
     if (!health || channel === 'inapp') return;
     try {
       await health.record({ userId: notification.userId, channel, address, ok, code });
-    } catch {
-    }
+    } catch {}
   }
 
   private async attempt(notification: Notification, channel: ChannelId, address: string, locale: string): Promise<ChannelOutcome> {

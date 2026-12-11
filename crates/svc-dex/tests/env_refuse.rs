@@ -1,8 +1,3 @@
-//! What svc-dex's environment loads its owner values as: a blank one is unset, never a number, and a malformed one
-//! refuses to boot. It carries `env-internal-book-fee-blank.test.ts` (#4877: a whitespace fee read as 0 bps published
-//! a quote; blank now loads as unset and the enabled internal book refuses in `venues_for`, while an explicit 0 still
-//! quotes at 0 bps), `env-clob-fee-blank-refuse-closed.test.ts`, `env-quote-depth-refuse-closed.test.ts` and
-//! `env-quote-max-age-refuse-closed.test.ts`, each through `env::load` as the binary boots.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -81,8 +76,6 @@ fn an_explicit_internal_book_fee_loads_and_zero_quotes_at_zero() {
     assert_eq!(padded.internal_book_fee_bps, Some(15));
 }
 
-// ── env-clob-fee-blank-refuse-closed.test.ts ────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn a_blank_clob_fee_beside_a_settlement_cost_refuses_to_boot() {
     for (fee, cost) in [("   ", "1.25"), ("", "1.25"), ("\t", "0")] {
@@ -108,8 +101,6 @@ fn an_explicit_clob_fee_still_loads() {
     let zero = load_with(&[("DEX_CLOB_FEE_BPS", "0"), ("DEX_CLOB_SETTLEMENT_COST", "0")]).unwrap();
     assert_eq!(zero.clob_fee_bps, Some(0));
 }
-
-// ── env-quote-depth-refuse-closed.test.ts ───────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_blank_quote_depth_is_unpublished_and_a_bad_one_refuses_to_boot() {
@@ -139,8 +130,6 @@ fn a_blank_quote_depth_is_unpublished_and_a_bad_one_refuses_to_boot() {
         Some(1)
     );
 }
-
-// ── env-quote-max-age-refuse-closed.test.ts ─────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_blank_quote_max_age_is_unpublished_and_a_bad_one_refuses_to_boot() {

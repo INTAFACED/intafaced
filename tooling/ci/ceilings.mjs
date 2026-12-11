@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { autoRevertOf } from './exact-revert.mjs';
 
@@ -33,6 +35,22 @@ export const NUMBERS = {
     paths: [...CODE, ...NOT_TESTS],
     fix: 'delete code: dead files and exports first (tooling/ci/dead-code.mjs lists them)',
   },
+  'test cases': {
+    run: 'project-state#4594',
+    pattern: '^[[:space:]]*(it|test)(\\.[[:alnum:]_]+)*[[:space:]]*[(<`]',
+    paths: ['test', 'spec'].flatMap((k) => ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'].map((e) => `:(icase)*.${k}.${e}`)),
+    fix: 'delete a case the 90-day rule frees (tooling/ci/test-catches.json lists the ones that stay)',
+  },
+  'wire bytes': {
+    run: 'project-state#4570',
+    dist: 'apps/customer/dist',
+    fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
+  },
+  'Rust p99': {
+    run: 'project-state#4572',
+    measured: 'tooling/ci/rust-p99.mjs',
+    fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
+  },
   'markdown lines': {
     run: 'project-state#4691',
     pattern: null,
@@ -48,7 +66,30 @@ function git(args, cwd) {
   return r;
 }
 
-export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
+export function coldOpen(dist) {
+  const html = readFileSync(join(dist, 'index.html'), 'utf8');
+  const at = (t, a) => new RegExp(`\\s${a}="([^"]*)"`).exec(t)?.[1];
+  const queue = [...html.matchAll(/<(?:script|link)\b[^>]*>/g)]
+    .map(([t]) =>
+      t.startsWith('<script') ? at(t, 'src') : /^(?:modulepreload|stylesheet)$/.test(at(t, 'rel') ?? '') ? at(t, 'href') : null,
+    )
+    .filter((u) => u?.startsWith('/') && !u.startsWith('//'));
+  const seen = new Set(['/index.html']);
+  while (queue.length) {
+    const u = queue.shift();
+    if (seen.has(u)) continue;
+    seen.add(u);
+    if (u.endsWith('.js'))
+      for (const m of readFileSync(join(dist, u), 'utf8').matchAll(/(?:\bimport|\bfrom)\s*["']([^"']+\.js)["']/g))
+        queue.push(posix.join(posix.dirname(u), m[1]));
+  }
+  const brotli = (u) => brotliCompressSync(readFileSync(join(dist, u)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+  return [...seen].reduce((s, u) => s + brotli(u), 0);
+}
+
+export function count(n, { ref = 'HEAD', cwd = process.cwd(), built = false } = {}) {
+  if (n.measured) return undefined;
+  if (n.dist) return built && existsSync(join(cwd, n.dist, 'index.html')) ? coldOpen(join(cwd, n.dist)) : undefined;
   const how = n.pattern === null ? ['-e', ''] : ['-E', '-e', n.pattern];
   return git(['grep', '-c', '-a', ...how, ref, '--', ...n.paths], cwd)
     .stdout.split('\n')
@@ -66,6 +107,7 @@ export function judge(counts, ceilings, own, base = null) {
   const out = [];
   for (const [name, c] of Object.entries(ceilings.numbers)) {
     const n = counts[name];
+    if (n === undefined && (NUMBERS[name]?.dist || NUMBERS[name]?.measured)) continue;
     if (n === undefined) out.push(`${name}: ${FILE} holds a ceiling for it, but ceilings.mjs counts no such number`);
     else if (n > c.max && (base === null || n > base[name]))
       out.push(
@@ -89,7 +131,7 @@ export function judge(counts, ceilings, own, base = null) {
 
 export function tighten(counts, ceilings) {
   const numbers = Object.fromEntries(
-    Object.entries(ceilings.numbers).map(([k, c]) => [k, { ...c, max: Math.min(c.max, counts[k] + c.room) }]),
+    Object.entries(ceilings.numbers).map(([k, c]) => [k, counts[k] === undefined ? c : { ...c, max: Math.min(c.max, counts[k] + c.room) }]),
   );
   return { ...ceilings, numbers };
 }
@@ -105,7 +147,8 @@ const shown = (path) => {
 function main(argv) {
   const at = argv.indexOf('--ceilings');
   const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'HEAD';
-  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref })]));
+  const built = argv.includes('--built');
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref, built })]));
   if (argv.includes('--json')) {
     const c = JSON.parse(git(['show', `${ref}:${FILE}`]).stdout);
     return void console.log(JSON.stringify({ ref: git(['rev-parse', ref]).stdout.trim(), counts, ceilings: c.numbers }, null, 2));

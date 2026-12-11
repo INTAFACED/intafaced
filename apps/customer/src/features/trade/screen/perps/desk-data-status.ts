@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { Candle, Loadable } from '../../../../data/types';
 import { dataStatus, tradeRefusal, type DataStatus, type TradeRefusal } from '../../../charts';
-import type { VenueChartMarket } from '@intafaced/contracts/trade-venue-door';
+import type { VenueMarket } from '@intafaced/contracts/trade-venue-door';
 import { venueStatusInputs } from '../../../charts';
 import { rememberLastTrade, useServerClock } from '../../../charts';
 import { useChartOwnerCounts } from '../../../charts';
@@ -33,17 +33,21 @@ export function useDeskDataStatus({
   feed,
   now,
   newestTradeMs = null,
+  asOf = 0,
 }: {
-  market: VenueChartMarket;
+  market: VenueMarket;
   feed: Loadable<Candle[]>;
   now: number;
   newestTradeMs?: number | null;
+  /** When the venue's market read was taken (epoch ms), which a halt is told as of; 0 while unread. */
+  asOf?: number;
 }): { status: DataStatus; stop: { code: TradeRefusal; state: string | null } | null } {
   const serverClock = useServerClock();
   const owner = useChartOwnerCounts();
   const symbol = market.symbol;
-  const { lifecycle, bookHalt, lastTrade } = venueStatusInputs(
-    { kind: 'venue', venueId: '', venueName: '', test: false, intervals: [], asOf: 0, markets: [market] },
+  const priced = market.feed.known ? { state: market.feed.value.state, lastUpdateAt: market.feed.value.lastOracleUpdateAt } : null;
+  const { lifecycle, bookHalt, lastTrade, feedStoppedAtMs } = venueStatusInputs(
+    { kind: 'venue', venueId: '', venueName: '', test: false, intervals: [], asOf, markets: [{ ...market, feed: priced }] },
     symbol,
     feed,
     now,
@@ -59,6 +63,7 @@ export function useDeskDataStatus({
     candles: feed,
     lastTrade,
     lastTradeSeenMs,
+    feedStoppedAtMs,
     pollIntervalMs: CANDLE_POLL_MS,
   });
   const refusal = tradeRefusal(lifecycle, bookHalt, now);

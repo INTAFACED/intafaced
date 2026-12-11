@@ -1,18 +1,3 @@
-//! The one supported asset and network registry (`services/svc-ledger/src/ledger/supported-assets.ts`), on the
-//! `assets` rows every balance has a foreign key to, and the append-only `asset_edits` record of who changed them.
-//!
-//! - [`list`] answers the published rows (precision set), filtered by state or action; [`get`] answers one row, and a
-//!   row whose precision the owner has not published refuses `ledger.asset_precision_unset`: it is never read as 18.
-//!   Each row is checked against `registryAssetSchema` on the way out; a stored row that does not fit is a fault.
-//! - [`operator_list`] answers every row, published or not, so a founder sees what is still blank.
-//! - [`apply_edit`] applies one founder edit two founders approved in identity (`ledger.asset_edit`, target
-//!   `svc-ledger`, the asset). Identity keeps only the payload hash, so it is recomputed here ([`edit_hash`]) from the
-//!   edit that travels with the call, and the approval's version is the row's revision (`0` for a new asset). One
-//!   operation id applies once: a retry answers the row that operation produced.
-//!
-//! Every input is parsed by the schemas `scripts/record-door.mjs` records from `packages/contracts/src/asset-registry.ts`
-//! (`door/schemas.json`), so a refusal reads as zod's.
-
 use postgres::IsolationLevel;
 use postgres::types::ToSql;
 use service_kit::approvals::{ConsumeInput, Replay};
@@ -404,8 +389,6 @@ fn unique_violation(e: &StoreError, constraint: &str) -> bool {
     e.code.as_deref() == Some("23505") && e.constraint.as_deref() == Some(constraint)
 }
 
-/// `applyAssetEdit(sql, approvals, operatorId, input)`: one approved founder edit, applied once. `operator_id` is the
-/// signed-in operator who sends it (attribution); the two who decided are the approval's requester and approver.
 pub fn apply_edit(
     store: &Store,
     approvals: &dyn Approvals,

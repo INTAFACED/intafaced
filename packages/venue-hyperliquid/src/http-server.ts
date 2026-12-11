@@ -27,13 +27,7 @@ import { HyperliquidTestnetUserVenue } from './venue.js';
 export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
 
 /**
- * External: The test network's deposit route, as the venue publishes it (Hyperliquid docs, `for-developers/api/bridge2`, read
- * 6 Dec 2026): native USDC sent to Bridge2 on Arbitrum Sepolia is credited to the sending address's perp account. The
- * bridge is `0x08cfc1B6b2dCF36A1480b99353A354AA8AC56f89` on testnet, the token the docs' testnet permit names
- * (`0x1baAbB04529D43a73232B713C0FE471f7c7334d5`, symbol USDC2, 6 decimals, and the bridge's own `usdcToken()`, read
- * from the chain the same day), and "The minimum deposit amount is 5 USDC. If you send an amount less than this, it
- * will not be credited and be lost forever." The venue publishes no warning for other chains, so none is shown, and
- * no confirmation count ("credited ... in less than 1 minute"). TEST money on a test network.
+ * External: Hyperliquid docs (for-developers/api/bridge2): the minimum deposit is 5 USDC; a smaller amount is not credited and is lost.
  */
 export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   chainId: HL_TESTNET_WALLET_CHAIN_ID,
@@ -276,6 +270,7 @@ export interface StartHyperliquidVenueOptions {
   readonly timeoutMs?: number;
   readonly perpDexs?: readonly string[];
   readonly marketStream?: HyperliquidTestnetOptions['marketStream'];
+  readonly onStreamed?: HyperliquidTestnetOptions['onStreamed'];
 }
 
 export async function startHyperliquidVenueServer(
@@ -296,6 +291,7 @@ export async function startHyperliquidVenueServer(
           lane: requestLane,
           keepMs: BOX_HISTORY_KEEP_MS,
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
+          ...(opts.onStreamed ? { onStreamed: opts.onStreamed } : {}),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
         }

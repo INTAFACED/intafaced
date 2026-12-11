@@ -43,15 +43,13 @@ export function readReport(report) {
             for (const m of JSON.parse(a.description))
               if (Array.isArray(m) && m.length === 2 && m.every((p) => typeof p === 'string' && p.startsWith('/')))
                 moves.set(JSON.stringify(m), m);
-          } catch {
-          }
+          } catch {}
         }
       for (const a of notes) {
         if (a?.type !== BETA_SCREENS) continue;
         try {
           for (const path of JSON.parse(a.description)) if (typeof path === 'string') (screens[step] ??= new Set()).add(path);
-        } catch {
-        }
+        } catch {}
       }
     }
     for (const s of suite.suites ?? []) walk(s);

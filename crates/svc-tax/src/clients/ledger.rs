@@ -19,7 +19,6 @@ pub const PAGE_LIMIT: i64 = 200;
 pub const TRADE_FILL_PAGE_CEILING: usize = 200;
 pub const HOLD_WALK_PARALLEL: usize = 8;
 pub const FILL_REASONS: [&str; 3] = ["trade.fill", "trade.fill.mm_maker", "trade.fill.buyback"];
-/// Reasons that put the customer's own coins back on available: not new coins.
 pub const OWN_COIN_RETURNS: [&str; 7] = [
     "order.hold.released",
     "order.hold.mm.released",
@@ -99,7 +98,6 @@ fn funds_text(blob: &str) -> bool {
     })
 }
 
-/// `message.match(/Insufficient (\S+): requested (\S+), available (\S+)/)`: asset, requested, available.
 fn insufficient_match(message: &str) -> Option<(String, String, String)> {
     let is_space = |c: char| c.is_whitespace() || crate::money::is_js_whitespace(c);
     for (i, _) in message.match_indices("Insufficient ") {

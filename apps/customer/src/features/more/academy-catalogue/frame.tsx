@@ -3,15 +3,7 @@ import { t as copyText } from '../copy';
 import type { AcademyTab } from '../academy-lms';
 import { AcademySectionTabs } from '../academy-sections';
 
-export function academyCatalogue({
-  current,
-  away,
-  onLeave,
-}: {
-  current: AcademyTab;
-  away?: boolean;
-  onLeave?: () => void;
-}) {
+export function academyCatalogue({ current, away, onLeave }: { current: AcademyTab; away?: boolean; onLeave?: () => void }) {
   return {
     title: copyText('moreroutes.academy'),
     description: copyText('moreroutes.learn.practise.and.join.hosted.sessions'),

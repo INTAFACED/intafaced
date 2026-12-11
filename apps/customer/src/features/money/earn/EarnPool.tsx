@@ -216,9 +216,7 @@ function RateHistory({ history }: { history: History }) {
             <tr key={change.effectiveAt} data-rate={change.rateBps} data-at={change.effectiveAt}>
               <td>{day(change.effectiveAt)}</td>
               <td>{bps(change.rateBps)}</td>
-              <td>
-                {change.reason ?? t('historyOpened')}
-              </td>
+              <td>{change.reason ?? t('historyOpened')}</td>
             </tr>
           ))}
         </tbody>

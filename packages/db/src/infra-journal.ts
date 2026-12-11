@@ -91,8 +91,7 @@ function callerSuite(): string {
     if (file.startsWith('file:///')) {
       try {
         file = decodeURIComponent(new URL(file).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-      } catch {
-      }
+      } catch {}
     }
     return relative(root, file).replace(/\\/g, '/');
   }
@@ -147,8 +146,7 @@ export function recordInfraProbe(input: RecordInfraProbeInput): void {
     const dir = infraJournalDir();
     mkdirSync(dir, { recursive: true });
     appendFileSync(join(dir, `${Date.now()}-${randomUUID()}.json`), JSON.stringify(probe));
-  } catch {
-  }
+  } catch {}
 }
 
 export function readInfraProbes(runId = process.env[RUN_ID_ENV]): InfraProbe[] {
@@ -171,8 +169,7 @@ export function readInfraProbes(runId = process.env[RUN_ID_ENV]): InfraProbe[] {
         continue;
       }
       out.push(probe);
-    } catch {
-    }
+    } catch {}
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -180,6 +177,5 @@ export function readInfraProbes(runId = process.env[RUN_ID_ENV]): InfraProbe[] {
 export function clearInfraProbes(): void {
   try {
     rmSync(infraJournalDir(), { recursive: true, force: true });
-  } catch {
-  }
+  } catch {}
 }

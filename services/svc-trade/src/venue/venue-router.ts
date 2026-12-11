@@ -151,8 +151,7 @@ export class UserVenueRouter {
       if (d.connectedVenueId !== null) continue;
       try {
         if ((await d.venue()).venue.id === id) return d;
-      } catch {
-      }
+      } catch {}
     }
     throw new UserVenueDoorError(`no venue ${JSON.stringify(id)} is configured here`, 'trade.venue_unknown', 404);
   }

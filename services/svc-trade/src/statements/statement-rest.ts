@@ -113,15 +113,13 @@ export function attachStatementRoutes(
           .code(200)
           .header('cache-control', 'private, no-store')
           .send({ filename: file.filename, sha256: file.sha256, csv: file.csv });
-      return (
-        reply
-          .code(200)
-          .header('content-type', 'text/csv; charset=utf-8')
-          .header('content-disposition', `attachment; filename="${file.filename}"`)
-          .header('x-intafaced-sha256', file.sha256)
-          .header('cache-control', 'private, no-store')
-          .send(file.csv)
-      );
+      return reply
+        .code(200)
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="${file.filename}"`)
+        .header('x-intafaced-sha256', file.sha256)
+        .header('cache-control', 'private, no-store')
+        .send(file.csv);
     } catch (err) {
       const sent = refused(reply, err);
       if (sent) return sent;

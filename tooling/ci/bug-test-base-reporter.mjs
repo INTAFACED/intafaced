@@ -16,6 +16,12 @@ function errorOf(cause) {
   return { name, code, message: message.split('\n')[0] };
 }
 
+function causeOf(error) {
+  if (error.cause !== null && typeof error.cause === 'object') return errorOf(error.cause);
+  const got = typeof error.message === 'string' ? /^Got (\w+)(?: \[(\w+)\])?: (.*)$/m.exec(error.message) : null;
+  return got ? { name: got[1], code: got[2] ?? null, message: got[3] } : null;
+}
+
 export default async function* bugTestBaseReporter(source) {
   for await (const event of source) {
     if (event.type !== 'test:pass' && event.type !== 'test:fail') continue;
@@ -26,7 +32,7 @@ export default async function* bugTestBaseReporter(source) {
       name,
       file,
       skipped: Boolean(skip || todo),
-      error: cause ? errorOf(cause) : null,
+      error: cause ? { ...errorOf(cause), cause: causeOf(cause) } : null,
     })}\n`;
   }
 }

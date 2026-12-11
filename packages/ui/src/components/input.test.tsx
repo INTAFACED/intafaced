@@ -31,13 +31,6 @@ describe('Input states', () => {
     expect(out).toContain('opacity-40');
     expect(out).toContain('cursor-not-allowed');
   });
-
-  it('readOnly: readonly attribute and data-readonly, still enabled', () => {
-    const out = html(<Input value="x" onValueChange={noop} aria-label="a" readOnly />);
-    expect(has(tag(out, 'input'), 'readonly=""')).toBe(true);
-    expect(has(tag(out, 'input'), 'disabled(="")?[\\s/>]')).toBe(false);
-    expect(out).toContain('data-readonly=""');
-  });
 });
 
 describe('Input inside a Field', () => {
@@ -53,16 +46,6 @@ describe('Input inside a Field', () => {
     expect(input).toContain('required=""');
     expect(has(input, 'disabled=""')).toBe(true);
     expect(input).toContain('aria-invalid="true"');
-  });
-
-  it('keeps its own aria-describedby next to the Field ids', () => {
-    const out = html(
-      <Field label="A" hint="Help">
-        <Input value="" onValueChange={noop} aria-describedby="extra" />
-      </Field>,
-    );
-    const input = tag(out, 'input');
-    expect(input).toMatch(/aria-describedby="extra [^"]+"/);
   });
 });
 

@@ -31,8 +31,7 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
           const failure = result === null || result.ok ? null : same && sameRefusal(previous.failure, result) ? previous.failure : result;
           return same && data === previous.data && failure === previous.failure ? previous : { key, data, failure };
         });
-      } catch {
-      }
+      } catch {}
     },
     () => everyMs,
   );

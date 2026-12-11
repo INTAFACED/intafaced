@@ -245,6 +245,27 @@ export const GATES = [
       'SMALLEST remainders all survived eighteen green properties. 6 planted defects, all must die.',
   },
   {
+    id: 'suites-wired',
+    script: 'tooling/ci/suites-wired.mjs',
+    doctrine: 'a test no workflow runs protects nothing (project-state#4687, the test-not-wired class)',
+    why:
+      "every Playwright suite (*.pw.*) must be one a workflow's `playwright test --config` line runs, matched by that config's " +
+      "own testDir and testMatch; a new one no workflow runs fails, named, and tooling/ci/suites-wired-baseline.json's list " +
+      'of the ones that ran nowhere only shrinks. Buy, Convert, Account, More, Notifications and Coin harnesses each rotted ' +
+      'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
+  },
+  {
+    id: 'app-values',
+    script: 'tooling/ci/app-values.mjs',
+    doctrine: 'the APP design system: every value from its tokens (intafaced#15046)',
+    why:
+      'the everyday screens (Home, Money, Account, the coin page, Move money, receipts) take every colour, font size, ' +
+      'height, radius, shadow and duration from the APP tokens (packages/ui/src/app/app.css) or a lit role, and lime only on ' +
+      'the lime key, the chosen tab or chip, and gains. Judges whole files: the APP system, its built screens and every ' +
+      'Customer file that imports @intafaced/ui/app, with the stylesheets it imports. Its tests plant a #A6D94E and a ' +
+      'font-size: 14px. Under a second.',
+  },
+  {
     id: 'lint-ratchet',
     script: 'tooling/ci/lint-ratchet.mjs',
     doctrine: 'one linter, as a count that can only fall',
@@ -284,6 +305,10 @@ export const NOT_GATES = {
   'gates.mjs': 'this runner — it is the list, so it cannot be an entry in itself.',
   'ceilings.mjs':
     "the ceilings on the numbers runs have won (project-state#4696): CI's Rules from main job runs main's copy on the pull request's merge with main's ceilings.json, so a change cannot lift its own ceiling. Not a doctrine gate: it judges a change against main's ceilings, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test (docs/agents/testing.md).",
+  'wire-bytes.mjs':
+    "the wire bytes ceiling (project-state#4696): CI's Wire bytes job runs main's copy on the Customer app the build job built, in a job that runs none of the pull request's code. Not a doctrine gate: it needs a build and main's ceilings.json, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
+  'rust-p99.mjs':
+    "the Rust p99 ceiling (project-state#4696): CI's Rust p99 job runs main's copy, with main's bench and ceilings.json, on the svc-dex the pull request builds. Not a doctrine gate: it needs a release build and a quiet runner, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'test-delta.mjs':
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':

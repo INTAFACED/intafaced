@@ -60,7 +60,8 @@ import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist }
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
 import { VenueTierConfirm } from './VenueTierConfirm';
 import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
-import { advisoryReached, counted, useDailyLoss } from '../../risk/daily-loss-source';
+import { advisoryReached, coolDownRefusal, coolDownWarns, counted, useCoolDown, useDailyLoss } from '../../risk/daily-loss-source';
+import { CooldownConfirm, CooldownRefused } from '../../risk/CooldownParts';
 import { venueRiskCopy } from './venue-risk-copy';
 import {
   bpsToPercent,
@@ -197,7 +198,10 @@ export function Ticket({
   const [tierAccepted, setTierAccepted] = useState(false);
   const dailyLossRead = useDailyLoss(owner, { terms: true });
   const dailyLoss = dailyLossRead.status === 'ready' ? counted(dailyLossRead.data) : null;
+  const coolDownRead = useCoolDown(owner);
+  const coolDown = coolDownRead.status === 'ready' ? coolDownRead.data : null;
   const [lossAccepted, setLossAccepted] = useState(false);
+  const [coolAccepted, setCoolAccepted] = useState(false);
   const [checklist, setChecklist] = useState<Checklist>(() => readChecklist(deviceStore(), owner));
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [checklistWait, setChecklistWait] = useState<string | null>(null);
@@ -880,6 +884,7 @@ export function Ticket({
   const routedExitsElsewhere =
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
+  const coolWarn = review !== null && !review.intent.reduceOnly ? coolDownWarns(coolDown) : null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
@@ -1178,7 +1183,10 @@ export function Ticket({
           inputMode="decimal"
           aria-label={p('Take profit optional')}
           value={takeProfit}
-          onChange={setTakeProfit}
+          onChange={(next) => {
+            setTakeProfit(next);
+            clearChecks();
+          }}
         />
         <TextField
           label={p('Stop loss optional')}
@@ -1337,6 +1345,7 @@ export function Ticket({
           result={splitResult}
           checklist={checklist}
           dailyLoss={dailyLoss}
+          coolDown={coolDown}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
             setSplitReview(null);
@@ -1358,6 +1367,7 @@ export function Ticket({
           confirmLabel={routed.intent.side === 'buy' ? t('Open long') : t('Open short')}
           checklist={checklist}
           dailyLoss={dailyLoss}
+          coolDown={coolDown}
           tier={routedTier}
           onSent={(answer) => {
             hold(answer, routed.intent);
@@ -1386,7 +1396,9 @@ export function Ticket({
           owner={owner}
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
-          confirmDisabled={(needsTierConfirm && !tierAccepted) || (needsLossConfirm && !lossAccepted)}
+          confirmDisabled={
+            (needsTierConfirm && !tierAccepted) || (needsLossConfirm && !lossAccepted) || (coolWarn !== null && !coolAccepted)
+          }
           beforeConfirm={
             <>
               {needsTierConfirm && reviewTier && perp ? (
@@ -1401,6 +1413,7 @@ export function Ticket({
               {needsLossConfirm && dailyLoss ? (
                 <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} />
               ) : null}
+              {coolWarn ? <CooldownConfirm view={coolWarn} accepted={coolAccepted} onAccept={setCoolAccepted} /> : null}
               {showsChecklist ? (
                 <ChecklistTicks
                   checklist={checklist}
@@ -1428,12 +1441,16 @@ export function Ticket({
             setAttached(null);
             setTierAccepted(false);
             setLossAccepted(false);
+            setCoolAccepted(false);
             setTicked(new Set());
             setChecklistWait(null);
           }}
           after={
             <>
               {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
+              {result?.kind === 'refused' && coolDownRefusal(result.code) ? (
+                <CooldownRefused view={coolDown} code={result.code ?? ''} />
+              ) : null}
               {attached ? <AttachedLine attached={attached} /> : null}
               {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>

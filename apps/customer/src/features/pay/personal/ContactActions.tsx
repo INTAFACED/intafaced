@@ -226,11 +226,7 @@ export function ContactActions({ pay, peerId }: { pay: PersonalPayApi; peerId: s
         }}
       />
       {confirming ? (
-        <Sheet
-          open
-          title={t('blockTitle')}
-          onClose={() => setConfirming(false)}
-        >
+        <Sheet open title={t('blockTitle')} onClose={() => setConfirming(false)}>
           <BlockConfirmBody
             busy={busy === 'block'}
             failure={failure}
