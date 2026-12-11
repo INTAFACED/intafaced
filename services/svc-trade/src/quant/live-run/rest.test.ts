@@ -4,8 +4,6 @@ import type { Principal } from '@intafaced/auth';
 import { attachLiveRunRoutes, KEY_NO_DEPLOY, LIVE_RUNS_PATH } from './rest.js';
 import type { LiveRuns } from './live-runs.js';
 
-// J-algo-dev-14 #6 and #7: a key can't start (deploy) a live run, and stops one under the screen's own rules.
-
 const session: Principal = {
   sub: '00000000-0000-4000-8000-000000000001',
   userId: '00000000-0000-4000-8000-000000000001',
@@ -29,7 +27,6 @@ function app(principal: Principal, calls: string[]) {
       return { state: 'stopped' } as View;
     },
   };
-  // A fake of the two methods these routes call.
   const runs = fake as LiveRuns;
   const server = Fastify();
   attachLiveRunRoutes(server, runs, {

@@ -159,7 +159,6 @@ describe('outcome markets REST', () => {
       expect(malformed.statusCode, JSON.stringify(payload)).toBe(400);
       expect(malformed.json()).toMatchObject({ error: 'trade.outcome_move_invalid' });
     }
-    // A signature over one body does not carry another, and a wrong secret signs nothing.
     const signedBody = JSON.stringify({ marketId: 'test-market', expectedOrdinal: 1 });
     const tampered = await app.inject({
       method: 'POST',

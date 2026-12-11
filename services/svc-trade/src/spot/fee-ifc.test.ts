@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InsufficientFundsError, LedgerError, parseAmount as amt, stampPostAttempts, type PostRequest } from '@intafaced/ledger-client';
 
-/** A refusal as the HTTP client throws it after `attempts` attempts of one call. */
 function refusal<E extends Error>(err: E, attempts = 1): E {
   stampPostAttempts(err, attempts);
   return err;
@@ -116,10 +115,8 @@ describe('the choice at placement', () => {
 describe('the conversion', () => {
   it('floors the token amount and rounds the discount in the payer favour, as feeCharge does', () => {
     expect(ifcGross(amt('0.002'), '50000')).toBe(amt('100'));
-    // 0.000000000000000003 BTC at 0.5 IFC each is 0.0000000000000000015 IFC: floored to one unit.
     expect(ifcGross(3n, '0.5')).toBe(1n);
     expect(ifcNet(amt('100'), 2000)).toBe(amt('80'));
-    // 3 units at 3333 bps: the discount is ceil(0.9999) = 1 unit, so the payer pays 2.
     expect(ifcNet(3n, 3333)).toBe(2n);
   });
 });
@@ -136,7 +133,6 @@ describe('charging one leg', () => {
   };
 
   function ledger(outcome: 'ok' | 'short' | 'short-but-booked' | 'down') {
-    // What the door books for each call, built by the ledger's own builder: the charge is never assembled here.
     const posts: PostRequest[] = [];
     const calls: PostRecipeCall[] = [];
     return {
@@ -198,7 +194,6 @@ describe('charging one leg', () => {
       getTxByKey: async () => null,
     });
     expect(await chargeIfcLeg(refusing('ledger.invalid_entry'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_refused' });
-    // A caller refused at the door was refused before the key was read: no proof about this charge, so the fill retries.
     for (const code of [
       'ledger.caller_forbidden',
       'ledger.frozen',
@@ -209,13 +204,9 @@ describe('charging one leg', () => {
     }
   });
 
-  // A 2 USDT fee at 5 × 10^19 IFC per USDT is 10^20 IFC gross, one past what the book holds, and 8 × 10^19 net
-  // at 20% off, which it holds. The ledger's amount limit is the net's, the amount posted: the charge is sent, and a
-  // payer without the token is refused for funds and pays in what they receive, never retried with the holds locked.
   it('applies the amount limit to the net fee posted, not the gross before the discount', async () => {
     const huge = { ...leg, feeAsset: 'USDT', fee: amt('2'), terms: { tokenAsset: 'IFC', perUnit: { USDT: '50000000000000000000' } } };
     const short = ledger('short');
-    // Settled, not thrown: a throw retries the fill with its holds still locked.
     const decision = await chargeIfcLeg(short, huge).catch((err: unknown) => err);
     expect(decision).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
     expect(short.calls[0]).toMatchObject({ input: { grossTokenAmount: '100000000000000000000', discountBps: 2000 } });
@@ -229,8 +220,6 @@ describe('charging one leg', () => {
   });
 
   it('never falls back on a refusal of a retried charge whose earlier attempt may still book the token', async () => {
-    // The first attempt timed out on this side and is still in flight on the ledger: the key is not readable yet. The
-    // retry is refused for funds. Falling back would charge the fee in the received asset while the token charge books.
     for (const err of [new InsufficientFundsError('user:test', 'IFC', '80', '10'), new LedgerError('refused', 'ledger.invalid_entry')]) {
       const retried = {
         postRecipe: async () => {

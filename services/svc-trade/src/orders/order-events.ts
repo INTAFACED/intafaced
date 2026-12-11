@@ -32,7 +32,6 @@ export interface OrderEventRow {
   readonly at: string;
 }
 
-/** `algo:<parentId>:<slice>` → parentId. Other client ids are not algo children. */
 export function parentIdFromClientOrder(clientOrderId: string | null | undefined): string | null {
   if (!clientOrderId || !clientOrderId.startsWith('algo:')) return null;
   const body = clientOrderId.slice('algo:'.length);
@@ -44,10 +43,6 @@ export function parentIdFromClientOrder(clientOrderId: string | null | undefined
   return parentId;
 }
 
-/**
- * `truncateAll` names every table in the schema, and this one refuses TRUNCATE.
- * Tests that reset the schema skip it. The rows stay; they are not a balance.
- */
 export async function truncateTradeExceptOrderEvents(sql: Sql): Promise<void> {
   const tables = await sql<Array<{ tablename: string }>>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'trade' AND tablename <> 'order_events'

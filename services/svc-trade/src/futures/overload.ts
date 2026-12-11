@@ -1,10 +1,3 @@
-/**
- * System overload on the order door (Binance -1008 shape).
- *
- * An explicit operator switch. Unset is not overloaded — this file does not
- * invent a request-rate ceiling. While the switch is on, new risk is refused
- * and a reduce-only or close-position order is not.
- */
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
 
 export const SYSTEM_OVERLOAD = 'trade.system_overload' as const;
@@ -27,10 +20,6 @@ function admitUnderOverload(input: {
   };
 }
 
-/**
- * Throws `trade.system_overload` for new risk while the switch is on. Called at the start of `placeOrderInner`,
- * which every order kind reaches (a direct place, a TWAP child, a copy mirror, a grid level), so none skips it.
- */
 export function assertAdmittedUnderOverload(
   input: { readonly reduceOnly?: boolean; readonly closePosition?: boolean },
   env: NodeJS.ProcessEnv = process.env,
