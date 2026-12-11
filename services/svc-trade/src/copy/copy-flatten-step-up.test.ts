@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-03 #4: a copy close-all sells at market and can realise a loss, so identity's step-up for exactly this
- * follow and request comes before the follow is read. Without it nothing is read, closed or saved.
- */
 import type { Principal } from '@intafaced/auth';
 import {
   StepUpCheckError,
@@ -50,7 +46,6 @@ function signed() {
   });
 }
 
-/** A step-up that records what it was asked, and refuses unless an approval id was sent. */
 function recordingStepUp(refuse?: StepUpCheckError) {
   const asked: StepUpCheckRequest[] = [];
   const check: StepUpCheck = {
@@ -131,7 +126,6 @@ describe('copy.flatten asks identity for a step-up first (J-copy-bots-otc-03 #4)
         code: 'identity.step_up_required',
       });
     }
-    // The bare call J-copy-bots-otc-03 #4 sends: the follow and nothing else.
     await expect(copy.flatten(principal(), { followId: follow.followId })).rejects.toMatchObject({ code: 'identity.step_up_required' });
     expect(asked).toEqual([]);
     expect(read).not.toHaveBeenCalled();

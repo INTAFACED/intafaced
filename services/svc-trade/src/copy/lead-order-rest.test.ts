@@ -1,8 +1,3 @@
-/**
- * A listed lead's web order with the Lead trade switch, at the create door (J-copy-bots-otc-04 #5 to #8): the desk names
- * the market by symbol, so the door finds the market's id and decides the lead trade under the order id the order is
- * placed with. A lead refusal answers its own code and places nothing. TEST figures only.
- */
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';

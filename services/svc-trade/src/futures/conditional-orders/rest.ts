@@ -1,10 +1,3 @@
-/**
- * Caller doors for futures conditional orders and the resting-order refusal.
- *
- * List, get, and cancel read only the signed account. A missing scope is
- * refused before the service is called. Resting futures orders refuse
- * `trade.futures_resting_unsupported` and the service inserts nothing.
- */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
@@ -27,10 +20,6 @@ export interface ConditionalOrdersRestDeps {
     ConditionalOrderService,
     'create' | 'list' | 'get' | 'cancel' | 'replaceProtection' | 'placeResting' | 'listEntryProtection'
   >;
-  /**
-   * Mount the resting-order refusal at RESTING_ORDERS_PATH. Default true. False while futures orders go through the
-   * matching book, whose own routes then answer that path.
-   */
   readonly restingRefusal?: boolean;
 }
 
@@ -126,7 +115,6 @@ export function registerConditionalOrdersRest(app: FastifyInstance, deps: Condit
     }
   });
 
-  // What each opening order asked to be protected with, and how far its legs have armed.
   app.get(ENTRY_PROTECTION_PATH, privateRead, async (req, reply) => {
     const principal = principalOf(req);
     if (!principal) return sendError(reply, 401, 'trade.unauthenticated', 'signed principal required');

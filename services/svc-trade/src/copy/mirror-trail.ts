@@ -1,20 +1,9 @@
-/**
- * Read and export the mirror trail. `from` and `to` are required. A span over
- * 92 days is refused: that bound protects the database, it is not a product
- * limit. A blank limit is refused rather than filled in. Amounts stay decimal
- * strings. Cells that start with =, +, - or @ are escaped with the convert
- * history helper so a spreadsheet does not treat them as formulas.
- *
- * The row carries the follower order id and the leader fill id. It does not
- * carry a leader account id.
- */
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { csvCell } from '../convert/convert-history.js';
 import { CopyError } from './errors.js';
 
-/** Database-protection bound. Not a commercial history limit. */
 export const COPY_TRAIL_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 const COPY_TRAIL_LIMIT_MAX = 500;
 

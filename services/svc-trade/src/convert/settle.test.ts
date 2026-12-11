@@ -52,7 +52,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     const fill = postRecipeRequest(plan.fill).request;
     expect(fill.entries.length).toBeGreaterThan(0);
     expect(fill.reason).toBe('trade.fill.mm_maker');
-    // The fill says it is a conversion, so the bank's activity lists it as one (PF-activity-01); holds carry no product.
     expect(fill.meta).toMatchObject({ product: 'convert' });
     expect(hold.meta).not.toHaveProperty('product');
     expect(hold.reason).toBe('order.hold');
@@ -70,7 +69,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     const plan = planConvertSettle({ bound, ...convertSettleIdsFor(bound.quote.quoteId), now: ACCEPT_AT });
     const mmHoldKey = convertSettleKey(plan.mmHold);
     const posted: string[] = [];
-    // The house hold's first attempt timed out on this side and is still in flight; its retry is refused for funds.
     const ledger = {
       getTxByKey: (key: string) => memory.getTxByKey(key),
       postRecipe: async (call: Parameters<typeof memory.postRecipe>[0]) => {
