@@ -42,8 +42,6 @@ test('desk at 390x844: one Long and Short shows on each part of the desk, and ea
   await showPart(page, 'Chart');
   await page.getByTestId('venue-book-tape-toggle').click();
   await expect.poll(pairs).toEqual(['perps-book-long', 'perps-book-short']);
-  // The Chart part scrolls in its own box above the dock (issue 14955): each key is brought out, then lies whole in the
-  // window and takes a press at its middle, never the dock's (on the base they rested under the dock at 770 to 837 px).
   for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-long-limit']) {
     const key = page.getByTestId(id);
     await key.scrollIntoViewIfNeeded();
