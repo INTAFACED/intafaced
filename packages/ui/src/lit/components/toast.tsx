@@ -11,6 +11,7 @@
  * runs. Each comes in and goes out over the kit's 200ms on its medium curve (0 under reduced motion), CSS alone.
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 
 export interface ToastOptions {
   title: string;
@@ -116,10 +117,47 @@ export type ToastProviderProps = {
  */
 const WAY_OUT_BOUND_MS = 1000;
 
+/** The open modal dialog drawn on top (a sheet, a dialog), or null: a modal dialog makes the rest of the page inert. */
+function topModal(): HTMLDialogElement | null {
+  let top: HTMLDialogElement | null = null;
+  for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
+    try {
+      if (d.matches(':modal')) top = d;
+    } catch {
+      return null;
+    }
+  }
+  return top;
+}
+
+/**
+ * Toasts sit above sheets and dialogs. A modal dialog is drawn in the top layer, over any z-index, and makes the
+ * rest of the page inert; so while one is open the region is drawn inside it, as a manual popover shown after it: above
+ * the dialog, placed against the window, and its close key pressable.
+ */
+function useModalHost(): HTMLDialogElement | null {
+  const [host, setHost] = React.useState<HTMLDialogElement | null>(null);
+  React.useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const look = () => setHost(topModal());
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    return () => watch.disconnect();
+  }, []);
+  return host;
+}
+
 export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false }: ToastProviderProps) {
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
+  const host = useModalHost();
+  React.useLayoutEffect(() => {
+    const el = region.current;
+    if (!host || !el?.showPopover || el.matches(':popover-open')) return;
+    el.showPopover();
+  }, [host]);
   const next = React.useRef(0);
   const closes = React.useRef(0);
   /** The way-out removals still to run, cleared when the provider leaves the page. */
@@ -168,34 +206,38 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
     }),
     [timeout, limit, close],
   );
+  const shown = (
+    <div
+      className="lit-toasts"
+      role="status"
+      aria-live="polite"
+      data-slot="toast-region"
+      data-stack={stack || undefined}
+      data-open={(stack && open) || undefined}
+      ref={region}
+      popover={host ? 'manual' : undefined}
+      onPointerEnter={stack ? () => setOpen(true) : undefined}
+      onPointerLeave={stack ? () => setOpen(false) : undefined}
+      onFocus={stack ? () => setOpen(true) : undefined}
+      onBlur={stack ? (e) => setOpen(e.relatedTarget instanceof Node && (region.current?.contains(e.relatedTarget) ?? false)) : undefined}
+    >
+      {toasts.map((t, i) => (
+        <ToastItem
+          key={t.id}
+          toast={t}
+          closeLabel={closeLabel}
+          onClose={close}
+          held={stack && open}
+          onGone={remove}
+          place={stack ? toasts.slice(i + 1).filter((one) => !one.leaving).length : undefined}
+        />
+      ))}
+    </div>
+  );
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div
-        className="lit-toasts"
-        role="status"
-        aria-live="polite"
-        data-slot="toast-region"
-        data-stack={stack || undefined}
-        data-open={(stack && open) || undefined}
-        ref={region}
-        onPointerEnter={stack ? () => setOpen(true) : undefined}
-        onPointerLeave={stack ? () => setOpen(false) : undefined}
-        onFocus={stack ? () => setOpen(true) : undefined}
-        onBlur={stack ? (e) => setOpen(e.relatedTarget instanceof Node && (region.current?.contains(e.relatedTarget) ?? false)) : undefined}
-      >
-        {toasts.map((t, i) => (
-          <ToastItem
-            key={t.id}
-            toast={t}
-            closeLabel={closeLabel}
-            onClose={close}
-            held={stack && open}
-            onGone={remove}
-            place={stack ? toasts.slice(i + 1).filter((one) => !one.leaving).length : undefined}
-          />
-        ))}
-      </div>
+      {host ? createPortal(shown, host) : shown}
     </ToastContext.Provider>
   );
 }
