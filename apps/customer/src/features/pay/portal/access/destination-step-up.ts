@@ -3,16 +3,10 @@ import { confirmWithStepUp } from '../../../account';
 import { stepUpCopy } from './step-up-copy';
 import { stepUpRefusalText } from './step-up-words';
 
-/** How the owner confirms: the authenticator's 6 digits, or a passkey asked of the browser. */
 export type DestinationProof = { code: string } | { passkey: true };
 
 const isSixDigits = (code: string): boolean => /^\d{6}$/.test(code.trim());
 
-/**
- * Saving where payouts go asks for a fresh confirmation first. svc-pay consumes a same-person approval minted for
- * `pay.step_up.payoutDestination.set` over exactly these fields (`payout-destination-change.ts`), so the confirmation
- * covers this destination and no other. A refusal comes back in plain words.
- */
 export async function confirmDestination(
   api: ApiClient,
   destination: { merchantId: string; railId: string; kind: string; ref: string },
@@ -28,11 +22,6 @@ export async function confirmDestination(
   return approved.ok ? approved : { ...approved, message: stepUpRefusalText(approved) };
 }
 
-/**
- * Saving or changing where crypto payments go asks for a fresh confirmation first. svc-pay consumes a same-person
- * approval minted for `pay.step_up.receivingWallet.save` over exactly these fields (`receiving-wallet/wallet.ts`), so
- * the confirmation covers this wallet key and no other. A refusal comes back in plain words.
- */
 export async function confirmReceivingWallet(
   api: ApiClient,
   wallet: { merchantId: string; family: 'evm'; extendedPublicKey: string },

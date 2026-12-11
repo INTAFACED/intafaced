@@ -1,11 +1,12 @@
 // volt-room: /uc/assets
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { balanceEntriesHref } from './screen/balance-entries-model';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { useVenueMode } from '../trade';
+import { VenueDepositPanel } from '../protocol';
 import { supportedAssetsCopy } from './supported-assets-copy';
 import {
   useSupportedAssets,
@@ -26,30 +27,30 @@ const STATE_KEY = { active: 'stateActive', halted: 'stateHalted', retired: 'stat
   string
 >;
 
-/**
- * The supported asset and network list (W-balances-05, J-wallet-01 #5): svc-ledger's registry as svc-bank hands it on, the
- * rows Deposit and Withdraw read. Every state is listed; a retired asset keeps its row and a link to its history. On
- * the launch model (the user-venue door on) that history is the records of the places that hold the coin, the wallet,
- * the venue and the partner (`?source=all`, SourceEntries), since our ledger holds none of it; otherwise our ledger's.
- */
 export function SupportedAssets() {
   const { resource, reload } = useSupportedAssets();
   const venue = useVenueMode();
-  // Until the venue door has answered, which history a link opens is not known yet: the list waits for it.
   const sourceRecords = venue.mode === 'checking' ? 'checking' : venue.mode === 'on' && venue.status.available;
-  return <SupportedAssetsView resource={resource} reload={reload} sourceRecords={sourceRecords} />;
+  return (
+    <SupportedAssetsView
+      resource={resource}
+      reload={reload}
+      sourceRecords={sourceRecords}
+      venueDeposits={venue.mode === 'on' && venue.status.available ? <VenueDepositPanel /> : null}
+    />
+  );
 }
 
 export function SupportedAssetsView({
   resource,
   reload,
   sourceRecords = false,
+  venueDeposits = null,
 }: {
   resource: Resource<SupportedAssetsData>;
   reload: () => void;
-  /** The history links ask for the sources' own records (the launch model) rather than our ledger's entries; `checking`
-   * while the venue door has not answered, when the list shows its loading line, never a link that may point elsewhere. */
   sourceRecords?: boolean | 'checking';
+  venueDeposits?: ReactNode;
 }) {
   const { t } = supportedAssetsCopy.useCopy();
   const heading = useId();
@@ -69,18 +70,21 @@ export function SupportedAssetsView({
         </div>
       }
       list={
-        <section aria-labelledby={heading}>
-          <h3 id={heading}>{t('title')}</h3>
-          {resource.status === 'loading' || sourceRecords === 'checking' ? (
-            <LoadingLine />
-          ) : resource.status === 'failed' ? (
-            <FailureBox result={resource.failure} retry={reload} />
-          ) : resource.data.assets.length === 0 ? (
-            <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
-          ) : (
-            <AssetTable assets={resource.data.assets} sourceRecords={sourceRecords} />
-          )}
-        </section>
+        <>
+          {venueDeposits}
+          <section aria-labelledby={heading}>
+            <h3 id={heading}>{t('title')}</h3>
+            {resource.status === 'loading' || sourceRecords === 'checking' ? (
+              <LoadingLine />
+            ) : resource.status === 'failed' ? (
+              <FailureBox result={resource.failure} retry={reload} />
+            ) : resource.data.assets.length === 0 ? (
+              <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
+            ) : (
+              <AssetTable assets={resource.data.assets} sourceRecords={sourceRecords} />
+            )}
+          </section>
+        </>
       }
     />
   );

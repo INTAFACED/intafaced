@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The kit's Table arranged by the person, driven as a person does: its settings hide a column, move one and size
- * one; a header press and a Shift press sort by two; a filter leaves the rows it matches, says how many, and its chip takes
- * it off. Without `view` the table draws as it always did: no settings key, no edges, no new marks.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -63,7 +58,7 @@ const WORDS: TableViewWords = {
 };
 
 const kept: TableView[] = [];
-function Arranged({ start = {} }: { start?: TableView }) {
+function Arranged({ start = {}, keyAt }: { start?: TableView; keyAt?: HTMLElement | null }) {
   const [view, setView] = React.useState<TableView>(start);
   const sorts = sortsOf(view);
   const rows = sortRowsBy(filterRows(ROWS, SORTABLE, view.filter ?? {}), SORTABLE, sorts);
@@ -80,6 +75,7 @@ function Arranged({ start = {} }: { start?: TableView }) {
         total: ROWS.length,
         filters: { side: 'text', pnl: 'range' },
         words: WORDS,
+        ...(keyAt === undefined ? {} : { keyAt }),
         onChange: (next) => {
           kept.push(next);
           setView(next);
@@ -139,7 +135,6 @@ describe('a table the person arranges', () => {
     click(byName('Move Result earlier'));
     expect(heads()).toEqual(['Market', 'Result', 'Side', '']);
     expect(kept.at(-1)).toEqual({ hide: ['note'], order: ['pnl', 'side', 'note'] });
-    // The fixed columns are not offered.
     expect(byName('Move Market earlier')).toBeUndefined();
     click(labelled('Note'));
     expect(heads()).toEqual(['Market', 'Result', 'Side', 'Note', '']);
@@ -157,7 +152,6 @@ describe('a table the person arranges', () => {
     expect(head('Side')!.closest('th')!.getAttribute('aria-sort')).toBe('ascending');
     expect(head('Result')!.closest('th')!.getAttribute('aria-sort')).toBe('none');
     expect(head('Result')!.querySelector('.lt-sort-rank')?.textContent).toBe('2');
-    // A plain press on another column: that column alone.
     click(head('Result'));
     expect(kept.at(-1)?.sort).toEqual(['-pnl']);
     expect(ids()).toBe('cbad');
@@ -178,6 +172,26 @@ describe('a table the person arranges', () => {
     expect(kept.at(-1)?.sort).toEqual(['-pnl']);
   });
 
+  it('draws its key at keyAt (a panel head) and none of its own; its filter chips stay with the table', async () => {
+    const head = document.createElement('header');
+    document.body.append(head);
+    try {
+      render(<Arranged keyAt={null} />);
+      expect(document.querySelectorAll('.lt-table-key')).toHaveLength(0);
+      act(() => root!.unmount());
+      host!.remove();
+      render(<Arranged keyAt={head} start={{ filter: { side: { has: 'lo' } } }} />);
+      expect(head.querySelectorAll('.lt-table-key')).toHaveLength(1);
+      expect(document.querySelectorAll('.lt-table-view .lt-table-key')).toHaveLength(0);
+      expect(document.querySelector('.lt-table-view .lt-table-count')?.textContent).toBe('2 of 4 shown');
+      await act(async () => head.querySelector<HTMLElement>('.lt-table-key')!.click());
+      click(labelled('Note'));
+      expect(heads()).toEqual(['Market', 'Side', 'Result', '']);
+    } finally {
+      head.remove();
+    }
+  });
+
   it('filters, says how many it leaves, and a chip takes its filter off; none left says so', async () => {
     render(<Arranged />);
     await openSettings();
@@ -187,7 +201,6 @@ describe('a table the person arranges', () => {
     type(labelled('Result from'), '3');
     expect(ids()).toBe('c');
     type(labelled('Result to'), '1.');
-    // A bound still being typed asks nothing yet, and stays in its field.
     expect(labelled('Result to')!.value).toBe('1.');
     type(labelled('Result to'), '1');
     expect(ids()).toBe('');
@@ -215,11 +228,9 @@ describe('a table the person arranges', () => {
 
   it('moves a free column dragged along the header row, before or after the header it is let go over (#13829)', () => {
     render(<Arranged />);
-    // Each header 100px wide, side by side, in the order drawn.
     for (const [i, th] of [...document.querySelectorAll<HTMLElement>('thead th')].entries())
       th.getBoundingClientRect = () =>
         ({ left: i * 100, right: i * 100 + 100, top: 0, bottom: 40, width: 100, height: 40, x: i * 100, y: 0 }) as DOMRect;
-    // Every free column's header has its drag area; the fixed ones have none.
     expect([...document.querySelectorAll('thead th')].map((th) => th.querySelector(':scope > .lt-col-drag') !== null)).toEqual([
       false,
       true,
@@ -232,7 +243,6 @@ describe('a table the person arranges', () => {
         () =>
           void target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 20, pointerType: 'mouse' })),
       );
-    // Note (the fourth header) pressed, dragged onto Side's first half and let go: Note goes before Side.
     pointer($('th[data-col-key="note"] > .lt-col-drag')!, 'pointerdown', 350);
     pointer(window, 'pointermove', 340);
     expect($('th[data-col-key="note"]')!.hasAttribute('data-moving')).toBe(true);
@@ -242,7 +252,6 @@ describe('a table the person arranges', () => {
     expect(heads()).toEqual(['Market', 'Note', 'Side', 'Result', '']);
     expect(kept.at(-1)).toEqual({ order: ['note', 'side', 'pnl'] });
     expect(document.querySelectorAll('[data-moving], [data-drop]')).toHaveLength(0);
-    // The click that ends the drag is not a sort.
     click($('th[data-col-key="side"] .lt-sort'));
     expect(kept.at(-1)).toEqual({ order: ['note', 'side', 'pnl'] });
   });

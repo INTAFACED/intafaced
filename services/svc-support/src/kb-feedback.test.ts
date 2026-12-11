@@ -10,11 +10,6 @@ import {
   SUPPORT_SEARCH_QUERY_TOO_LONG,
 } from './kb-feedback.js';
 
-/**
- * SP-kb-03. An unhelpful vote with a comment opens one request that names the
- * article. A blank public rate stores nothing. J-support-public-01 steps 4 and 8.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const TOKEN = 'browser-reader-token';
 
@@ -150,7 +145,6 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     ).rejects.toMatchObject({ code: SUPPORT_FEEDBACK_RATE_LIMIT_UNSET });
     expect(await blank.support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(await blank.support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
-    // A vote kept while the rate was set is not answered once the rate is blank: rating is switched off.
     const store = new MemorySupportStore();
     const rated = new SupportService(
       store,
@@ -186,7 +180,6 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     ).rejects.toMatchObject({ code: SUPPORT_FEEDBACK_RATE_EXCEEDED });
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([{ articleId: 'kb-fb-a', version: 1, helpful: 1, unhelpful: 0 }]);
-    // A vote that meets the first one for the same version is not counted against the rate: the first vote stands.
     expect(await support.kbFeedback({ userId: USER, id: 'kb-fb-a', helpful: false, clientRequestId: 'acc-a2' })).toEqual({
       ...first,
       earlier: true,

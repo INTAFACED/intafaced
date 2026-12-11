@@ -16,7 +16,6 @@ const tiny = '0.000000000000000001';
 const markerKey = `intafaced:more:pending:${owner}:market`;
 const at = '2026-10-09T10:00:00.000Z';
 
-// Existing Market fixture inputs: ordinary App/Login/View, isolated typed reads only.
 async function network(context, price = tiny) {
   const calls = { reads: [], writes: [], errors: [] };
   const observe = (page) => page.on('pageerror', (error) => calls.errors.push(error.message));

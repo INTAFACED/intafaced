@@ -15,11 +15,6 @@ import { blueprintReadiness } from './readiness.js';
 import { createBlueprintRouter, type BlueprintRouter } from './router.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -28,14 +23,6 @@ registerProcessHooks(
     environment: env.APP_ENV,
   }),
 );
-
-/**
- * svc-blueprint — the Identity Blueprint (§7.1).
- *
- * Phase 4. Onboarding intelligence consumed as an internal service over an HTTP
- * contract, plus crew matching, mentor shortlists, and the export/erase pair
- * §7.2 requires.
- */
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -55,13 +42,6 @@ const bus = await JetStreamEventBus.connect({
   ownedStreams: ['blueprint'],
 });
 
-/**
- * The engine is chosen explicitly, never by fallback.
- *
- * A service that silently degrades to the mock when the real engine is
- * unreachable would hand stub profiles to real people and look healthy doing
- * it. `BLUEPRINT_ENGINE_MODE` is the switch, and it is loud.
- */
 const engine: NeuralEngineClient = (() => {
   if (env.BLUEPRINT_ENGINE_MODE === 'mock') return new MockNeuralEngine();
   const baseUrl = env.BLUEPRINT_ENGINE_URL;
@@ -75,13 +55,6 @@ const engine: NeuralEngineClient = (() => {
   });
 })();
 
-/**
- * The card rasterizer, chosen the same way and for the same reason.
- *
- * Unset URL is not an error and not a degraded mode — the vector card is
- * complete without it (see `card/compose.ts`). What `UnconfiguredCardRenderer`
- * guarantees is that nobody downstream receives a PNG URL that does not resolve.
- */
 const cardRenderer: CardRenderer = env.BLUEPRINT_CARD_RENDERER_URL
   ? new HttpCardRenderer({
       baseUrl: env.BLUEPRINT_CARD_RENDERER_URL,
@@ -101,20 +74,12 @@ const blueprint = new BlueprintService(sql, engine, bus, cardRenderer, {
 export const appRouter = createBlueprintRouter(blueprint);
 export type AppRouter = typeof appRouter;
 
-// Built before the listener opens: a service that cannot authenticate the edge
-// must fail to start, not start and serve every request as anonymous.
 const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 
-/**
- * Process readiness. Engine `usable` is reported, not a gate — see
- * `blueprintReadiness`. The card renderer is reported but does NOT gate
- * readiness: a card can be produced without a rasterizer, and refusing traffic
- * because the PNG rail is absent would take down onboarding over a share image.
- */
 app.get('/ready', async () =>
   blueprintReadiness({
     engine,
@@ -128,10 +93,6 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    // The edge terminates auth and forwards the resolved principal; this
-    // service never parses a token itself (§4.1 owns that). It does verify the
-    // edge's signature over that principal — see packages/contracts/src/edge.ts
-    // for why an unsigned header makes every scope check decorative.
     createContext: ({ req }) => edgeContext(req),
   } satisfies FastifyTRPCPluginOptions<BlueprintRouter>['trpcOptions'],
 });

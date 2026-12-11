@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { AcademyLearnerDesk } from './academy-learner-desk';
 import type { LearnerView } from '@/lib/academy/learners-model';
 
-// intafaced#9661: J-academy-14 #1 typed a note into the served HTML before React attached, so the form's state stayed
-// empty and Save sent no note ("Write the note."). The served page keeps every control disabled until React runs it.
 const USER = '11111111-1111-4111-8111-111111111111';
 const view: LearnerView = {
   userId: USER,

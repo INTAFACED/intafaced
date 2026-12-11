@@ -65,7 +65,7 @@ interface BankAccount {
   capturedAt?: Date;
 }
 
-export const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
+const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
 
 /**
  * The TEST bank, when this deployment has one: only with its webhook secret set, and only under an explicit APP_ENV of
@@ -89,8 +89,6 @@ export function bankTransferReference(paymentId: string): string {
   const digest = createHash('sha256').update(`bank-transfer:${paymentId}`).digest('hex').slice(0, 12).toUpperCase();
   return `BT${digest}`;
 }
-
-export const BANK_TRANSFER_REFERENCE = /^BT[0-9A-F]{12}$/;
 
 export class BankTransferSandboxAdapter implements RailAdapter {
   readonly id = 'bank-transfer-sandbox';

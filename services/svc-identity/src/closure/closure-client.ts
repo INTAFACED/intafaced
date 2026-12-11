@@ -1,8 +1,3 @@
-/**
- * Calls one owning service's closure check. Identity does not read balances.
- * Timeout is 3 seconds. One retry. Anything other than a well-formed 2xx is
- * unavailable, which the caller must not treat as "nothing is open".
- */
 import type { ServiceAuthMode, ServiceName, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -38,7 +33,7 @@ function balance(value: unknown): ClosureBalance | null {
   return { assetId: row.assetId, amount: row.amount };
 }
 
-export function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
+function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
   if (status < 200 || status >= 300) return { ok: false };
   let parsed: unknown;
   try {
@@ -73,7 +68,6 @@ async function defaultFetch(url: string, init: { method: 'POST'; headers: Record
   return { status: response.status, text: () => response.text() };
 }
 
-/** Own-key signing for one owning service: `audience` is the service that URL points at. */
 export type ClosureS2s = { signer: ServiceSigner; mode: ServiceAuthMode; audience: ServiceName };
 
 export function httpClosureChecker(options: {
@@ -103,11 +97,9 @@ export function httpClosureChecker(options: {
         legacySecret: options.secret,
         s2s: options.s2s ? { signer: options.s2s.signer, mode: options.s2s.mode } : undefined,
       });
-      // Shared-secret headers do not depend on the attempt; a key signature carries a nonce, so each attempt signs afresh.
       const sharedHeaders = options.s2s ? undefined : sign(body, { method: 'POST', url: new URL(target), contentType: 'application/json' });
       for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
         try {
-          // A key signature carries a nonce, so the retry is signed afresh.
           const headers = {
             'content-type': 'application/json',
             ...(sharedHeaders ?? sign(body, { method: 'POST', url: new URL(target), contentType: 'application/json' })),
@@ -122,7 +114,6 @@ export function httpClosureChecker(options: {
           const parsed = parseClosureCheckResponse(response.status, text);
           if (parsed.ok) return parsed;
         } catch {
-          // Retry once. The reason stays off the log: a body can echo an account id.
         }
       }
       return { ok: false };

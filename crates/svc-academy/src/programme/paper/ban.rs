@@ -1,14 +1,8 @@
-//! The second door (`paper/real-money-ban.ts`, D26-P1-C4): no paper payload, inbound or outbound, may carry a key that
-//! claims real custody, flip a seal to true, or name a venue other than paper, at any depth. It invents nothing; it only
-//! refuses shapes that would let a paper flag be read as real money.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 
 use crate::errors::{AcademyError, Refusal};
 
-/// `PAPER_REAL_MONEY_BANNED_KEYS`. Simulated P&L names (`realisedPnl`, `unrealisedPnl`, `totalPnl`) travel under the
-/// seal and are not banned.
 pub const PAPER_REAL_MONEY_BANNED_KEYS: [&str; 20] = [
     "availableBalance",
     "available",
@@ -32,7 +26,6 @@ pub const PAPER_REAL_MONEY_BANNED_KEYS: [&str; 20] = [
     "buyingPower",
 ];
 
-/// `PAPER_SEAL_FALSE_KEYS`: booleans that stay false on any paper door.
 pub const PAPER_SEAL_FALSE_KEYS: [&str; 5] =
     ["realMoney", "realLedger", "withdrawable", "live", "isLive"];
 
@@ -48,12 +41,10 @@ fn refuse(why: &str) -> Refusal {
     .into()
 }
 
-/// `isPaperRealMoneyBannedKey`.
 pub fn is_paper_real_money_banned_key(key: &str) -> bool {
     PAPER_REAL_MONEY_BANNED_KEYS.contains(&key)
 }
 
-/// One object key's own checks, before its value is walked.
 fn check_key(here: &str, key: &str, is_true: bool, venue: Option<String>) -> Result<(), Refusal> {
     if is_paper_real_money_banned_key(key) {
         return Err(refuse(&format!("{here} claims real custody (\"{key}\")")));
@@ -73,7 +64,6 @@ fn check_key(here: &str, key: &str, is_true: bool, venue: Option<String>) -> Res
     Ok(())
 }
 
-/// `assertPaperNeverReadableAsRealMoney(payload, path)` over an outbound payload.
 pub fn assert_never_real_money(payload: &Json, path: &str) -> Result<(), Refusal> {
     match payload {
         Json::Array(items) => {
@@ -98,12 +88,10 @@ pub fn assert_never_real_money(payload: &Json, path: &str) -> Result<(), Refusal
     }
 }
 
-/// `assertPaperNeverReadableAsRealMoney(payload)`: the path starts at `payload`.
 pub fn assert_paper_never_readable_as_real_money(payload: &Json) -> Result<(), Refusal> {
     assert_never_real_money(payload, "payload")
 }
 
-/// The same walk over a value as zod returned it (an inbound body).
 fn assert_value(payload: &Value, path: &str) -> Result<(), Refusal> {
     match payload {
         Value::Array(items) => {
@@ -117,7 +105,6 @@ fn assert_value(payload: &Value, path: &str) -> Result<(), Refusal> {
                 let here = format!("{path}.{key}");
                 let venue = match value {
                     Value::String(s) if s == PAPER_VENUE => None,
-                    // `JSON.stringify(undefined)` is `undefined`, which the template prints as such.
                     Value::Undefined => Some("undefined".to_owned()),
                     other => Some(
                         other
@@ -134,7 +121,6 @@ fn assert_value(payload: &Value, path: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `assertPaperInputNeverClaimsLive(payload)`: an inbound body that already claims live or real money refuses.
 pub fn assert_paper_input_never_claims_live(payload: &Value) -> Result<(), Refusal> {
     assert_value(payload, "input")
 }

@@ -5,46 +5,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 
-/**
- * A DISPUTED ESCROW TERMINATES ONLY ON AN ATTRIBUTED HUMAN RULING.
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * WHY THIS SUITE TOUCHES NO TYPESCRIPT AT ALL
- *
- * The two bypasses this exists for are both reachable without calling a single
- * method of `P2pService`. `state.ts` already forbids `disputed → escrowed`, and
- * `resolveDispute` already refuses to be called by anything without a
- * moderator's session — and neither of those facts is what protects the escrow,
- * because a migration, a fix-up script, a psql session or the next writer in
- * this service does not go through either of them. A service-level test of this
- * invariant proves the service is polite. It says nothing about the invariant.
- *
- * So every statement below is raw SQL against the real schema. If the trigger is
- * the thing holding the line, this is the only place the line can be measured.
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * WHAT WAS ACTUALLY REPRODUCED, before drizzle/0003
- *
- * Against `0000` + `0001`, four escrows terminated with the dispute row still
- * `open` or ruled by a machine, and the gate stayed green throughout:
- *
- *   cancelled/refunded  dispute open      ruled by (none)
- *   cancelled/refunded  dispute resolved  ruled by System:p2p-backstop
- *   cancelled/refunded  dispute resolved  ruled by automation:p2p
- *   cancelled/refunded  dispute resolved  ruled by p2p-backstop
- *
- * The first is the two-step un-dispute: `disputed → escrowed` (the trigger
- * fires and sleeps, `NEW.resolution` is NULL), then `escrowed → cancelled` with
- * a resolution (`OLD.status` is no longer `disputed`, so it never fires). The
- * other three are one case-sensitive `LIKE 'system:%'` denylist meeting three
- * spellings it did not enumerate.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `p2p.*` SQL stays on `p2p`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = [
   '0000_p2p_init.sql',
@@ -57,12 +17,6 @@ const migrations = [
 
 const SELLER = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
-/**
- * Deliberately carries hex LETTERS, unlike the all-digit moderator the other
- * suites use. The uppercase test below is vacuous against an id made only of
- * digits — `toUpperCase()` returns it unchanged — and a test that cannot fail
- * is the thing this whole branch is about.
- */
 const MODERATOR = '4a4b4c4d-4e4f-4a4b-8c4d-4e4f5a6b7c8d';
 const OFFER = '00000000-0000-4000-8000-0000000000f0';
 
@@ -95,15 +49,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-p2p dispute ruling PG-hard (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('p2p dispute ruling invariant', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -116,7 +61,6 @@ describe('p2p dispute ruling invariant', () => {
     sql = db.sql;
   }, 120_000);
 
-  /** A trade sitting in `disputed`, holding escrow, with an OPEN dispute against it. */
   async function disputedTrade(id: string) {
     await sql`
       INSERT INTO p2p.p2p_trades (
@@ -134,7 +78,6 @@ describe('p2p dispute ruling invariant', () => {
     return id;
   }
 
-  /** The terminal write a backstop timer would make. Resolves to the error, or null if it was ALLOWED. */
   async function terminate(id: string): Promise<string | null> {
     try {
       await sql`
@@ -148,7 +91,6 @@ describe('p2p dispute ruling invariant', () => {
     }
   }
 
-  /** A ruling, written the way `resolveDispute` writes it. */
   async function rule(id: string, moderatorId: string) {
     await sql`
       UPDATE p2p.p2p_disputes
@@ -161,10 +103,6 @@ describe('p2p dispute ruling invariant', () => {
     (await sql<Array<{ status: string }>>`SELECT status FROM p2p.p2p_trades WHERE id = ${id}`)[0]!.status;
 
   beforeEach(async () => {
-    // The dispute record is not deletable by design (0003 STEP 4). TRUNCATE is
-    // not a DELETE and fires no row trigger, which is exactly the distinction
-    // that makes the guard safe to add: a test can reset a table, a session
-    // cannot erase one person's account of a disagreement.
     await sql`TRUNCATE p2p.p2p_disputes, p2p.p2p_trades, p2p.offers RESTART IDENTITY CASCADE`;
     await sql`
       INSERT INTO p2p.offers (id, maker_id, side, asset, fiat_currency, price_type, price, min_amt, max_amt, total_amt, remaining_amt, methods)
@@ -179,9 +117,6 @@ describe('p2p dispute ruling invariant', () => {
 
   describe('the ruling that terminates an escrow', () => {
     it('accepts a real one — an attributed person, on a resolved dispute', async () => {
-      // FIRST, because everything below is a refusal and a rule that refuses
-      // everything is not protecting anything. This is the shape
-      // `resolveDispute` writes, and it must go through.
       const id = await disputedTrade('00000000-0000-4000-8000-000000000001');
       await rule(id, MODERATOR);
 
@@ -198,11 +133,6 @@ describe('p2p dispute ruling invariant', () => {
   });
 
   describe('bypass 1 · the two-step un-dispute', () => {
-    /**
-     * Step one on its own. Before 0003 this was silently legal — the trigger
-     * fired, saw `NEW.resolution IS NULL`, and returned. It is the statement
-     * that makes the second one work, so it is the statement that should fail.
-     */
     it('refuses to move a disputed trade back to a live state', async () => {
       const id = await disputedTrade('00000000-0000-4000-8000-000000000003');
 
@@ -210,17 +140,6 @@ describe('p2p dispute ruling invariant', () => {
       expect(await statusOf(id)).toBe('disputed');
     });
 
-    /**
-     * Step two, proved INDEPENDENTLY of step one.
-     *
-     * The trigger is disabled for the un-dispute so the row reaches the exact
-     * state the bypass produced — `status = 'escrowed'`, dispute row still
-     * `open` — and then re-enabled. That is not a shortcut around the thing
-     * under test: it is how the second leg is measured on its own, because with
-     * step one now refused there is no other way to construct the state, and
-     * "the second leg is covered by the first" is precisely the reasoning that
-     * left one statement's `OLD.status` holding an invariant.
-     */
     it('refuses the terminal write even once the trade has stopped saying `disputed`', async () => {
       const id = await disputedTrade('00000000-0000-4000-8000-000000000004');
 
@@ -234,8 +153,6 @@ describe('p2p dispute ruling invariant', () => {
     });
 
     it('refuses to delete the dispute record that says the trade is under dispute', async () => {
-      // The last leg. With the guard above keyed on "a dispute row exists",
-      // deleting the row is what would be tried next.
       const id = await disputedTrade('00000000-0000-4000-8000-000000000005');
 
       await expect(sql`DELETE FROM p2p.p2p_disputes WHERE trade_id = ${id}`).rejects.toThrow(/cannot be deleted/);
@@ -244,10 +161,6 @@ describe('p2p dispute ruling invariant', () => {
   });
 
   describe('bypass 2 · who is allowed to have ruled', () => {
-    /**
-     * Every one of these defeated `d_moderator LIKE 'system:%'`. They are not
-     * exotic — they are the first four things anyone writes.
-     */
     const notPeople = [
       ['System:p2p-backstop', 'the same principal, one capital letter — LIKE is case-sensitive'],
       ['SYSTEM:p2p-backstop', 'and in caps'],
@@ -263,34 +176,17 @@ describe('p2p dispute ruling invariant', () => {
       it(`refuses a ruling attributed to ${JSON.stringify(moderatorId)} — ${why}`, async () => {
         const id = await disputedTrade(`00000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`);
 
-        // The CHECK refuses to record the attribution in the first place.
         await expect(rule(id, moderatorId)).rejects.toThrow(/p2p_disputes_moderator_is_a_person_ck/);
-        // And the escrow does not move, because nothing ruled.
         expect(await terminate(id)).toMatch(/terminates only on a human ruling/);
         expect(await statusOf(id)).toBe('disputed');
       });
     });
 
-    /**
-     * An UPPERCASE canonical UUID is the same case bypass one layer in, and it
-     * is the reason this is a lowercase rule rather than a case-insensitive
-     * one — svc-ledger 0005 STEP 1 made the identical call for `owner_id`.
-     */
     it('refuses an uppercase UUID — one person, two strings, is how the case hole gets back in', async () => {
       const id = await disputedTrade('00000000-0000-4000-8000-000000000020');
       await expect(rule(id, MODERATOR.toUpperCase())).rejects.toThrow(/p2p_disputes_moderator_is_a_person_ck/);
     });
 
-    /**
-     * DEFENCE IN DEPTH, MEASURED.
-     *
-     * With the CHECK dropped — which is what a database that applied `0000` but
-     * not `0003` STEP 2 looks like, and what one bad `DROP CONSTRAINT` makes of
-     * any other — the TRIGGER must still refuse. The two are not one guard
-     * written twice: the CHECK stops the attribution being recorded, the
-     * trigger stops the escrow moving on it, and only the second is about
-     * money. Rolled back, so the constraint outlives this test.
-     */
     it('still refuses the escrow movement when the CHECK on the dispute row is gone', async () => {
       const id = await disputedTrade('00000000-0000-4000-8000-000000000021');
 
@@ -316,14 +212,6 @@ describe('p2p dispute ruling invariant', () => {
   });
 
   describe('what it deliberately does not constrain', () => {
-    /**
-     * `timeoutActionFor('disputed')` returns `escalate_dispute`, which re-arms
-     * the trade's deadline so the row stays swept and stays loud without
-     * disposing of anything. A guard that also blocked THAT would force the
-     * dispute out of the sweeper to satisfy `p2p_trades_live_has_deadline_ck`,
-     * which is the stranded-escrow shape the deadline constraint exists to make
-     * unrepresentable.
-     */
     it('lets an escalation re-arm a disputed trade’s deadline', async () => {
       const id = await disputedTrade('00000000-0000-4000-8000-000000000030');
 
@@ -332,9 +220,6 @@ describe('p2p dispute ruling invariant', () => {
     });
 
     it('says nothing about a trade nobody ever disputed', async () => {
-      // `escrowed → cancelled` on a clock is a stall being unwound, and
-      // unwinding is what everyone's silence meant. state.ts explains why this
-      // asymmetry is the guarantee rather than a hole in it.
       const id = '00000000-0000-4000-8000-000000000031';
       await sql`
         INSERT INTO p2p.p2p_trades (

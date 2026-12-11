@@ -3,12 +3,6 @@ import { type FounderCallContext, partFrom, type PartLabels, founderRecordRead }
 import { readChannelSettings, readTemplates, type NotifyConfigView } from './config-model';
 import { NOTIFY_CHANNEL_SETTINGS, NOTIFY_TEMPLATES } from '@intafaced/contracts/notify-notify-procedures';
 
-/**
- * svc-notify's owner settings reads (`notify.channelSettings`, `notify.templates`, scope `admin:read`) as the
- * signed-in founder. Founder sign-in does not carry `admin:read` today, so the service may answer 403 and the desk
- * says so. Read-only: changing either needs a second person's approval.
- */
-
 const LABELS: PartLabels = {
   service: 'svc-notify',
   forbiddenMessage:

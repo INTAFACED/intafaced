@@ -1,6 +1,3 @@
-/**
- * Trade closure check. Fails on main: there is no route.
- */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,8 +27,6 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((name) => readFileSync(join(drizzleDir, name), 'utf8'));
 
-// PG-hard: never skip-green. TEST_DATABASE_URL is required; an unset or unreachable
-// database fails this suite instead of skipping it.
 const db: TestDatabase = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
 const app = Fastify();
 retainRawBody(app);
@@ -210,7 +205,6 @@ it('counts rows on a listed sub-account and ignores an unlisted one', async () =
     INSERT INTO trade.orders (id, user_id, sub_account_id, market_id, side, type, price, qty, hold_asset, hold_amount, status)
     VALUES (${randomUUID()}, ${userId}, ${subAccountId}, ${marketId}, 'buy', 'limit', '1', '1', 'USDT', '1', 'open')
   `;
-  // Only unlisted sub-account activity exists: nothing may appear.
   await insertOrder(OTHER, SUB_UNLISTED);
   await db.sql`
     INSERT INTO trade.positions (user_id, market_id, side, size, entry_price, margin_initial, margin_current, margin_asset, status)
@@ -220,7 +214,6 @@ it('counts rows on a listed sub-account and ignores an unlisted one', async () =
   expect(none.statusCode).toBe(200);
   expect(none.json()).toMatchObject({ blockers: [] });
 
-  // An order tagged with the listed sub-account, and a position owned by it.
   await insertOrder(OTHER, SUB_LISTED);
   await db.sql`
     INSERT INTO trade.positions (user_id, market_id, side, size, entry_price, margin_initial, margin_current, margin_asset, status)
@@ -233,7 +226,6 @@ it('counts rows on a listed sub-account and ignores an unlisted one', async () =
       { code: 'open_position', count: 1 },
     ],
   });
-  // The same rows do not show when the sub-account is not listed.
   const unlisted = await post({ userId: USER, subAccountIds: [] });
   expect(unlisted.json()).toMatchObject({ blockers: [] });
 });

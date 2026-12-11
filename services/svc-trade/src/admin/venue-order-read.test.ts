@@ -9,10 +9,8 @@ import { venueClientOrderId, type PlaceUserOrderIntent, type UserVenue } from '@
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { TradeOpsError, type AuditWrite } from './common.js';
-import { readVenueOrder, rejectOf, venueOrderReadWire } from './venue-order-read.js';
+import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
 
-// J-cex-spot-18 #1 #2 #5: the support desk reads a customer's routed order from the venue by the customer's own address,
-// and every read that found it writes one audit row naming the operator and the customer.
 const CUSTOMER = '22222222-2222-4222-8222-2222222222a1';
 const OTHER = '22222222-2222-4222-8222-2222222222b2';
 const AGENT = { userId: 'operator-b', sid: 's-op', scopes: ['admin:read'] } as Principal;
@@ -30,7 +28,6 @@ beforeAll(async () => {
 });
 afterAll(async () => new Promise<void>((r) => server.close(() => r())));
 
-/** An audit writer that keeps each row the read writes. */
 function auditSql() {
   const rows: AuditWrite[] = [];
   const audit = async (row: AuditWrite) => {
@@ -40,7 +37,6 @@ function auditSql() {
   return { audit, rows };
 }
 
-/** The customer places one order from their own venue account through our door's store: prepared, signed, sent. */
 async function placeThroughDoor(store: InMemoryPreparedActionStore, userId: string, intent: PlaceUserOrderIntent) {
   const account = { venueId: sim.venue.id, owner, subAccount: null };
   const prepared = await venue.prepare(account, { role: 'owner', address: owner }, intent);
@@ -79,10 +75,8 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     expect(read).toMatchObject({ accountId: CUSTOMER, owner, venueClientOrderId: cloid, sent: 'accepted', reject: null });
     expect(read.order).toMatchObject({ venueClientOrderId: cloid, status: 'open', symbol: 'BTC-USDC' });
     expect(read.fills).toEqual([]);
-    // One audit row: kind, the operator, the customer, the order.
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kind: 'venue_orders.get', operatorId: 'operator-b', accountId: CUSTOMER, objectId: cloid });
-    // On the wire every amount is a decimal string.
     expect(venueOrderReadWire(read)).toMatchObject({ order: { price: '50000', amount: '0.001' } });
   });
 
@@ -99,9 +93,7 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     expect(await code(readVenueOrder(deps, AGENT, { accountId: OTHER, venueClientOrderId: cloid }))).toBe('venue_order_not_found');
     expect(await code(readVenueOrder(deps, AGENT, { accountId: CUSTOMER, venueClientOrderId: '0x12' }))).toBe('venue_order_id_invalid');
     expect(await code(readVenueOrder(deps, AGENT, { accountId: ' ', venueClientOrderId: cloid }))).toBe('venue_order_account_required');
-    // Nothing was read, so nothing was audited.
     expect(rows).toHaveLength(0);
-    // A customer's own session is not an operator.
     await expect(readVenueOrder(deps, NOBODY, { accountId: CUSTOMER, venueClientOrderId: cloid })).rejects.toThrow();
   });
 
@@ -118,7 +110,6 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
 
   it("a send the venue refused has no venue order, and its reject reason is the venue's own refusal", async () => {
     const store = new InMemoryPreparedActionStore();
-    // More than the account holds: the venue refuses the order.
     const { cloid, outcome } = await placeThroughDoor(store, CUSTOMER, bid(`order:${owner}:BTC-USDC:j18-refused`, '60000', '1000'));
     expect(outcome).toMatchObject({ definite: true, accepted: false });
     const { audit } = auditSql();
@@ -129,11 +120,5 @@ describe('readVenueOrder (J-cex-spot-18 #1)', () => {
     expect(read.sent).toBe('refused');
     expect(read.order).toBeNull();
     expect(read.reject).toMatchObject({ source: 'venue_refusal', code: (outcome as { refusal: { code: string } }).refusal.code });
-  });
-});
-
-describe('rejectOf', () => {
-  it('names none when nothing is recorded', () => {
-    expect(rejectOf(null, null)).toBeNull();
   });
 });

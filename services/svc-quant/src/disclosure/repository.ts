@@ -1,4 +1,3 @@
-/** Owner-published risk disclosure and the accounts' acceptances of it. No money, no balance. */
 export interface DisclosureVersion {
   readonly version: number;
   readonly text: string;
@@ -34,11 +33,8 @@ export interface DisclosureCounts {
 }
 
 export interface DisclosureRepository {
-  /** The newest published version, or null when nothing was published. */
   current(): Promise<DisclosureVersion | null>;
-  /** Appends the next version. The same idempotency key with the same wording returns the first result. */
   publish(input: DisclosurePublishInput): Promise<DisclosureVersion>;
-  /** Writes once per (account, strategy, strategy version, disclosure version); a repeat returns the first row. */
   accept(input: DisclosureAcceptInput): Promise<DisclosureAcceptance>;
   acceptance(input: Omit<DisclosureAcceptInput, 'key'>): Promise<DisclosureAcceptance | null>;
   counts(): Promise<DisclosureCounts>;

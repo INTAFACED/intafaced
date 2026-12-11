@@ -1,5 +1,3 @@
-// The beta's moves in code: with the beta switch on, no button or code-driven move lands on a room the beta hides; it lands
-// on the nearest room the beta shows (beta-volt.ts betaShownHref). Links are beta-links.test.ts's.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +7,8 @@ import { MOBILE_DOOR_ORDER, tabSpecs, type TabSpec } from './menus';
 import { findRoom, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
+import { moreCopy } from '../features/more/screen/copy';
+import { betaAddressRedirect } from './feature-registry';
 
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 const root = join(__dirname, '..');
@@ -17,10 +17,6 @@ const files = (readdirSync(root, { recursive: true }) as string[])
   .map((file) => join(root, file));
 const at = (file: string, index: number) => `${file.slice(file.indexOf('/src/') + 1)}:${index + 1}`;
 
-/**
- * Every app path written at the start of a navigate() or leaveTo() call: a quoted string, or a template literal's text up
- * to its first `${…}`, which counts as one path segment when it follows a `/` and as the end of the path otherwise.
- */
 const targets = files.flatMap((file) =>
   readFileSync(file, 'utf8')
     .split('\n')
@@ -52,7 +48,6 @@ const roomOf = (href: string) => href.split(/[?#]/)[0]!;
 describe("the beta's moves in code", () => {
   it('reads the navigate() targets', () => {
     expect(targets.length).toBeGreaterThan(40);
-    // A Web3 Back button goes to /dex, a room the beta can hide.
     expect(targets.some(({ href }) => href === '/dex')).toBe(true);
   });
 
@@ -126,7 +121,6 @@ describe('the wallet section tabs, which move in code', () => {
   });
 });
 
-/** Desktop menu hrefs (door links and dropdown rows) missing from the phone bottom bar and More tiles at the exact same path. */
 function desktopOnlyHrefs(
   tabs: readonly TabSpec[],
   tiles: readonly Pick<Tile, 'href'>[] = visibleSections().flatMap((group) => group.tiles),
@@ -141,6 +135,19 @@ function desktopOnlyHrefs(
   const desktopHrefs = [...new Set(tabs.flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)]))];
   return desktopHrefs.filter((href) => !phoneHrefs.has(href));
 }
+
+describe("More on the beta: the redesign's Learn and account pages (#14543, #14542)", () => {
+  it('offers Learn and the account overview as the first tiles a person looking for them meets, and opens both', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    setBetaAccess({});
+    const tiles = visibleSections().flatMap((group) => group.tiles);
+    const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
+    const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
+    expect(first(/Learn|Academy/)).toBe('/learn');
+    expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
+    for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
+  });
+});
 
 describe('desktop menus vs phone navigation on the beta (#12372)', () => {
   const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [

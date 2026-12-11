@@ -90,16 +90,3 @@ export async function withRailSpan<T>(rail: string, operation: string, fn: (span
     }
   });
 }
-
-export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    try {
-      return await fn();
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR });
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}

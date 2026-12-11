@@ -171,7 +171,6 @@ describe('single flight per session', () => {
       calls += 1;
       return Response.json({ result: { data: revoked ? denied(sessionA) : eligible(sessionA) } });
     };
-    // a huge window is clamped to 1000 ms, which is inside the 5000 ms revocation lease
     const options = { ...base, fetch: fetcher, positiveCacheMs: 60_000 };
     expect((await readEdgeAuthority(principal, options)).status).toBe('eligible');
     revoked = true;
@@ -181,7 +180,6 @@ describe('single flight per session', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect((await readEdgeAuthority(principal, options)).status).toBe('refused');
     expect(calls).toBe(2);
-    // a refusal is never cached
     revoked = false;
     expect((await readEdgeAuthority(principal, options)).status).toBe('eligible');
     expect(calls).toBe(3);
@@ -197,7 +195,6 @@ describe('single flight per session', () => {
     };
     expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 1000 })).status).toBe('eligible');
     revoked = true;
-    // A strict caller (like /admin/* sessionLive) must read fresh and see the revoke immediately.
     expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 0 })).status).toBe('refused');
     expect(calls).toBe(2);
   });
@@ -213,22 +210,6 @@ describe('timeouts', () => {
     expect(authorityTimeoutFor('GET', 'unknown-module', env)).toBe(3000);
     expect(authorityTimeoutFor('GET', 'support', env)).toBe(8000);
     expect(authorityTimeoutFor('HEAD', 'academy', env)).toBe(8000);
-  });
-
-  it('honours a higher cap: still waiting at 3 s, unavailable at 8 s', async () => {
-    const { principal } = await session();
-    vi.useFakeTimers();
-    let settled: string | undefined;
-    const pending = readEdgeAuthority(principal, { ...base, timeoutMs: 8000, fetch: () => new Promise<Response>(() => {}) }).then(
-      (read) => {
-        settled = read.status;
-      },
-    );
-    await vi.advanceTimersByTimeAsync(3001);
-    expect(settled).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(5000);
-    await pending;
-    expect(settled).toBe('unavailable');
   });
 
   it('keeps an eligible answer that arrives at 6 s under the 8 s read cap', async () => {

@@ -13,21 +13,6 @@ import { assertValidRule, PricingConfigError, type PricingBand, type PricingRule
 import { pricingRuleBodySchema, tierDefinitionSchema, type PricingRuleBody, type TierDefinitionInput } from './schemas.js';
 import { toRule } from './store.js';
 
-/**
- * DUAL-CONTROL CONFIGURATION CHANGES.
- *
- * Tier assignment, caps, pricing rules, reserve and tier definitions are changed
- * in two steps by two DIFFERENT founders, each on their own authenticated live
- * session (`founderProcedure`): `submit` records the change as pending and
- * nothing takes effect; `confirm` by another founder validates it again against
- * the current version and applies it. Every attempt, including refused and
- * conflicting ones, leaves an audit row with the actor(s). Versions are
- * optimistic: a stale `expectedVersion` is a `conflict`, not an overwrite.
- *
- * Nothing here has a default number: a rule or tier is exactly what the founders
- * typed, validated, or it is refused.
- */
-
 export type ChangeTarget =
   | { readonly scope: 'merchant'; readonly merchantId: string; readonly change: MerchantControlChange }
   | { readonly scope: 'tier'; readonly change: { readonly kind: 'upsert_tier'; readonly tier: TierDefinitionInput } }
@@ -72,7 +57,6 @@ const stable = (value: unknown): string =>
       ? Object.fromEntries(Object.entries(v as object).sort(([a], [b]) => a.localeCompare(b)))
       : v,
   );
-/** The canonical hash is shared with the admin BFF through `@intafaced/contracts/founder-change-hash`: one definition. */
 const sha = (value: { target: ChangeTarget; expectedVersion: string }): string => founderChangeHash(value.target, value.expectedVersion);
 
 const capKey = (cap: PayCap): string => (cap.kind === 'beneficiaries_per_day' ? cap.kind : `${cap.kind}:${cap.assetCode}`);
@@ -206,8 +190,6 @@ export class ChangeService {
       };
     }
     if (change.kind === 'set_caps') {
-      // A merchant's caps sit on top of its tier's caps. With no tier nothing would take effect (and payments refuse), so a change that
-      // "succeeds" would be a lie: say so instead, at submit and again at confirm.
       if (!cur?.tier_id) throw new ControlError('pay.tier_unassigned', 'assign a tier first: caps override a tier’s caps');
       const caps = assertCaps(change.caps);
       const before = cur?.caps_override ?? null;
@@ -229,8 +211,6 @@ export class ChangeService {
       const { rollingReserveBps, holdDays } = change.reserve;
       if ((rollingReserveBps === null) !== (holdDays === null))
         throw new Refused('a reserve needs both a percentage and a hold period, or neither');
-      // Fail closed: a percentage would be shown as held, and nothing books it.
-      // Thrown (not Refused) so the transaction rolls back and no change row is written.
       assertReserveMayBeConfigured(change.reserve);
       const before = cur?.reserve_override ?? null;
       const after = { rollingReserveBps, holdDays };
@@ -248,7 +228,6 @@ export class ChangeService {
         },
       };
     }
-    // set_pricing (contract kind): merchant-layer rules only.
     for (const rule of change.pricing) {
       if (rule.layer !== 'merchant' || rule.scopeId !== merchantId)
         throw new Refused('a merchant pricing change may only set rules for that merchant');
@@ -332,7 +311,6 @@ export class ChangeService {
     for (const list of [approval, founder]) {
       if (new Set(list.map((r) => r.assetCode)).size !== list.length) throw new Refused('duplicate threshold asset');
     }
-    // A payout needing founders must also need the merchant's own checker first.
     for (const f of founder) {
       const a = approval.find((x) => x.assetCode === f.assetCode);
       if (!a) throw new Refused(`founder threshold for ${f.assetCode} needs an approval threshold`);
@@ -365,8 +343,6 @@ export class ChangeService {
         ? { bps: tier.reserve.rollingReserveBps, holdDays: tier.reserve.holdDays }
         : null;
     const merchantVisible = tier.merchantVisible === true;
-    // Omitted keeps what the tier publishes (nothing, for a new tier), so a change to other terms never drops a published
-    // payout fee unseen; only an explicit null withdraws it. In the plan, so a change of only the payout fee is not a noop.
     const payoutFee = tier.payoutFee === undefined ? (cur?.payout_fee ?? null) : tier.payoutFee;
     const after = {
       name: tier.name,
@@ -454,7 +430,6 @@ export class ChangeService {
     };
   }
 
-  /** The scope a stored change belongs to, or null when there is no such request. */
   async scopeOfRequest(requestId: string): Promise<ChangeOutcome['scope'] | null> {
     const rows = await this.sql<
       Array<{ scope: ChangeOutcome['scope'] }>
@@ -462,7 +437,6 @@ export class ChangeService {
     return rows[0]?.scope ?? null;
   }
 
-  /** First founder: record the change as pending. Nothing takes effect. */
   async submit(
     founderUserId: string,
     input: { requestId: string; target: ChangeTarget; reason: string; expectedVersion: string },
@@ -538,7 +512,6 @@ export class ChangeService {
     );
   }
 
-  /** Second founder: confirm (applies) or reject. The same founder, or a typed-in name, cannot. */
   async confirm(
     founderUserId: string,
     input: { requestId: string; decision: 'confirm' | 'reject'; reason: string; expectedChangeHash: string },
@@ -567,7 +540,6 @@ export class ChangeService {
         `;
         const row = rows[0];
         if (!row) throw new ControlError('pay.change_not_found');
-        // Before ANYTHING else (a repeat, a decline, an apply): the confirmer must have been shown exactly the change on file.
         if (!changeHashesEqual(row.change_hash, input.expectedChangeHash)) throw new ControlError('pay.change_hash_mismatch');
         if (row.status === 'applied' && row.checker_id === founderUserId && input.decision === 'confirm') {
           return this.result(row, 'changed', founderUserId, BigInt(row.expected_version) + 1n, at);
@@ -595,7 +567,6 @@ export class ChangeService {
           return this.result(row, 'refused', founderUserId, BigInt(row.expected_version), at);
         }
         const target = this.revive(row.change);
-        // One writer per scope from here to the commit, so the version check below cannot go stale.
         await tx`SELECT pg_advisory_xact_lock(hashtext(${this.lockKey(target)}))`;
         const expected = BigInt(row.expected_version);
         let plan: Plan | null = null;
@@ -651,10 +622,6 @@ export class ChangeService {
     );
   }
 
-  /**
-   * Control changes still waiting for a second founder, oldest first.
-   * `changeHash` is what that founder sends as `expectedChangeHash`.
-   */
   async listPending(input: FounderPendingChangeListInput): Promise<{ changes: FounderPendingChange[]; nextCursor: string | null }> {
     const cursor = input.cursor ?? null;
     const merchantId = input.merchantId ?? null;
@@ -710,7 +677,6 @@ export class ChangeService {
     return `pay.control.pricing:${layer}:${scopeId ?? ''}`;
   }
 
-  /** Re-validate a stored change before it is applied: stored JSON is data, not trusted code. */
   private revive(value: unknown): ChangeTarget {
     const target = value as { scope?: string; merchantId?: string; change?: unknown };
     if (target?.scope === 'tier') {

@@ -5,21 +5,14 @@ import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';
 import type { Offer } from '../schemas';
 import { PayFailure, PayState, PayTime } from '../volt/parts';
-import { QrCode, encodeQr } from '@intafaced/ui/lit/templates';
+import { QrCode, TextField, encodeQr } from '@intafaced/ui/lit/templates';
 import { shareCopy } from './p2p-share-copy';
 
-/** The longest life a person can type, in hours: a year, the most svc-p2p takes. The owner's own longest may be less. */
 const LINK_HOURS_MAX = 8760;
 
-/** The link a share token opens: this ad in the P2P room, with the token. */
 const shareUrl = (offerId: string, token: string) =>
   `${location.origin}/p2p?offerId=${encodeURIComponent(offerId)}&share=${encodeURIComponent(token)}`;
 
-/**
- * P-ads-merchant-07 (J-p2p-05 #3), on the maker's own open ad: who sees it (public on the board, or private by link), a
- * new link with its QR code (the token is shown once, then only its end time is kept), and the links made so far, each
- * one withdrawn at once on request.
- */
 export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; offer: Offer; onChanged: (offer: Offer) => void }) {
   const { Copy, t } = shareCopy.useCopy();
   const [visibility, setVisibility] = useState(offer.visibility ?? 'public');
@@ -27,7 +20,6 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [revision, setRevision] = useState(0);
   const [made, setMade] = useState<{ url: string; expiresAt: string } | null>(null);
-  // Blank: the longest the owner allows. A shorter life is the person's choice; the service never goes past the owner's.
   const [hours, setHours] = useState('');
   const [hoursProblem, setHoursProblem] = useState(false);
   const links = useResource((signal) => pay.shareLinks(offer.id, signal), `pay:share-links:${offer.id}:${revision}`);
@@ -84,12 +76,7 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
       <p className="lt-hint">
         <Copy k="shareBody" />
       </p>
-      <label className="lt-field">
-        <span>
-          <Copy k="linkLife" />
-        </span>
-        <input inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={(event) => setHours(event.target.value)} />
-      </label>
+      <TextField label={<Copy k="linkLife" />} inputMode="numeric" value={hours} placeholder={t('linkLifeLongest')} onChange={setHours} />
       {hoursProblem ? <p className="lt-refusal">{t('linkLifeInvalid', { max: String(LINK_HOURS_MAX) })}</p> : null}
       <Button tone="secondary" disabled={busy} onClick={() => void share()}>
         <Copy k={busy ? 'makingLink' : 'makeLink'} />
@@ -131,7 +118,6 @@ export function OfferSharing({ pay, offer, onChanged }: { pay: PersonalPayApi; o
 function MadeLink({ url, expiresAt }: { url: string; expiresAt: string }) {
   const { Copy, t } = shareCopy.useCopy();
   const [copied, setCopied] = useState(false);
-  // A link too long for any code draws no code: the link above is the way to share it.
   const fits = useMemo(() => {
     try {
       encodeQr(url, 'M');

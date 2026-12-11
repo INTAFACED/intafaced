@@ -4,28 +4,7 @@ import type { HubLogger } from '../depth/hub.js';
 import { isEngineMarketUuid } from '../venue-source.js';
 import type { StoredPrint, VenueTradesStatus } from './hub.js';
 
-/**
- * THE VENUE'S TRADES, PUSHED.
- *
- * A venue market's public prints reach svc-ws as svc-trade hears them: one server-sent-events stream per watched market
- * (`GET /api/v1/venue/public-trades/stream`), its first event the newest prints held then, each later one the prints made
- * since, oldest first. Each print goes to the trade hub the moment it lands, so a desk's tape follows the venue with no
- * read on a timer; every tester watching a market shares its one stream.
- *
- * A print the stream told before (a stream opened again sends the newest held again) is dropped by its trade id, and
- * each kept one is numbered for the hub (`sequence`, rising per market), carrying the venue's own `tradeId`.
- *
- * What the hub is told about the push, so a browser can tell a quiet market from a dead push:
- *   · the stream's first event: `trades.live`, after its prints.
- *   · an `event: refusal`, a stream that breaks, ends or goes silent, svc-trade down, or a venue that sends its trades
- *     only when read (501): `trades.unavailable`. The stream is opened again after `retryMs` (a 501 after
- *     `RECHECK_MS`).
- *   · `404 trade.user_venue_off` or `422 not_offered` (the door off, or a market the venue does not list: our own
- *     engine's tape, from the bus): nothing; asked again after `RECHECK_MS`.
- */
-
 export interface VenueTradesSink {
-  /** New prints on a market, oldest first. */
   prints(marketId: string, prints: readonly StoredPrint[]): void;
   status(marketId: string, code: VenueTradesStatus): void;
 }
@@ -33,18 +12,14 @@ export interface VenueTradesSink {
 export interface VenueTradesPushOptions {
   readonly tradeUrl: string;
   readonly fetch?: typeof globalThis.fetch;
-  /** After a stream breaks, it is opened again no sooner than this. */
   readonly retryMs?: number;
-  /** A stream that sends nothing, not even svc-trade's 15 s keepalive, for this long is treated as broken. */
   readonly silentMs?: number;
   readonly log: HubLogger;
 }
 
-/** How long a market with no venue push (our engine's, or a venue that sends trades only when read) waits to ask again. */
 const RECHECK_MS = 30_000;
 const RETRY_MS = 1_000;
 const SILENT_MS = 40_000;
-/** How many trade ids a market keeps to drop a print told twice: more than a stream's first event sends. */
 const SEEN_KEPT = 200;
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 const DECIMAL = /^\d+(\.\d+)?$/;
@@ -55,7 +30,6 @@ interface Stream {
   closed: boolean;
 }
 
-/** One print of svc-trade's stream as the hub keeps it, or null when it does not read as one. */
 function printOf(marketId: string, sequence: number, raw: unknown): StoredPrint | null {
   if (!isRecord(raw)) return null;
   const { tradeId, price, amount, takerSide, tradedAt } = raw;
@@ -69,7 +43,6 @@ export class VenueTradesPush {
   readonly #options: VenueTradesPushOptions;
   readonly #sink: VenueTradesSink;
   readonly #streams = new Map<string, Stream>();
-  /** Per market, while watched: the trade ids told, oldest first, and the last sequence given. */
   readonly #seen = new Map<string, { ids: string[]; known: Set<string>; sequence: number }>();
 
   constructor(options: VenueTradesPushOptions, sink: VenueTradesSink) {
@@ -77,7 +50,6 @@ export class VenueTradesPush {
     this.#sink = sink;
   }
 
-  /** Watch exactly these markets: a stream opens for each new one and closes for each one no longer watched. */
   want(markets: readonly string[]): void {
     const wanted = new Set(markets.filter((m) => !isEngineMarketUuid(m)));
     for (const [marketId, s] of this.#streams) if (!wanted.has(marketId)) this.#close(marketId, s);
@@ -110,7 +82,6 @@ export class VenueTradesPush {
     s.retry.unref?.();
   }
 
-  /** The prints of one event not told before, numbered. */
   #fresh(marketId: string, rows: readonly unknown[]): StoredPrint[] {
     let seen = this.#seen.get(marketId);
     if (!seen) {

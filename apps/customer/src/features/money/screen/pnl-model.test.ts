@@ -24,7 +24,6 @@ import {
 } from './pnl-model';
 import type { MoneyRow } from './portfolio-source';
 
-// TEST data, hand-computed.
 const book = (over: Partial<LotBook> = {}): LotBook => ({
   method: 'FIFO',
   preview: false,
@@ -64,13 +63,11 @@ describe('atSellPrice (#10702: unrealised is what selling now would return)', ()
     expect(pnlView(book(), rows).unrealisedUsd).toBe('40');
   });
   it('right after a buy at the ask, unrealised is the spread and the fee, not the fee alone', () => {
-    // The walk: 0.00153846 BTC for 99.90 at the ask; the last trade is that fill (64,871.11), the bid is 64,683.23.
     const bought = book({
       assets: [{ assetId: asAssetId('BTC'), openQty: '0.00153846', openCostUsd: '99.9', held: '0.00153846', uncountedQty: '0' }],
     });
     const atLast = [priced('BTC', '0.00153846', '99.80063668', 'BTC/USDT')];
     expect(pnlView(bought, atLast).unrealisedUsd).toBe('-0.09936332');
-    // 0.00153846 * 64,683.23 = 99.5125620258, less 99.90
     const atBid = atSellPrice(atLast, { 'BTC/USDT': { bid: '64683.23' } });
     expect(pnlView(bought, atBid).unrealisedUsd).toBe('-0.3874379742');
   });
@@ -99,7 +96,6 @@ describe('pnlView', () => {
   });
 
   it('values only the part the trades account for when more is held (a deposit on top)', () => {
-    // 2 BTC held, worth 500 in all; 1 is from trades at cost 200: its share of the value is 250.
     const view = pnlView(
       book({ assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '2', uncountedQty: '0' }] }),
       [row('BTC', '2', '500')],
@@ -224,7 +220,6 @@ describe('lots', () => {
     expect(lotAccountFromQuery(`?account=${SPACE}`, lotAccounts(spaced, 'ETH'))).toBe(SPACE);
     expect(lotAccountFromQuery('?account=nope', lotAccounts(spaced, 'ETH'))).toBe('all');
     expect(spaceOf(spaced, SPACE)).toEqual({ name: 'Cold TEST', archived: true });
-    // A sale on the main account cannot pick a lot that sits in a space.
     const sale = { assetId: asAssetId('ETH'), disposedAt: '2026-10-22T10:00:00.000Z', matches: [] } as unknown as LotBookSale;
     expect(pickableLots(spaced, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
     expect(spaceOf(book({ spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' } }), SPACE)).toBeNull();
@@ -267,7 +262,6 @@ describe('lots', () => {
       matches: [],
     };
     expect(pickableLots(withLater, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
-    // A lot used up by an earlier sale is not offered; one this sale or a later sale drew on is.
     const usedUp = book({
       ...withLater,
       lots: withLater.lots.map((l) => (l.id === 'lot:a:ETH' || l.id === 'lot:c:ETH' ? { ...l, remaining: '0' } : l)),
@@ -329,7 +323,6 @@ describe('missing cost', () => {
 });
 
 describe('the five views (J-portfolio-05 #1)', () => {
-  // TEST data, hand-counted. Now is 24 Oct 12:00 UTC; BTC is worth 300 now and moved +30 over the last 24 hours.
   const now = Date.parse('2026-10-24T12:00:00.000Z');
   const lot = (over: Partial<LotBookLot>): LotBookLot => ({
     id: 'lot:x:BTC',
@@ -363,8 +356,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
     matches: [],
     ...over,
   });
-  // Bought 1 BTC for 100 on 1 Oct, sold 0.5 for 90 (fee $1.50) on 10 Oct, withdrew nothing counted; bought 0.5 for 140
-  // six hours ago. A deposit of 2 ETH is left out (transfers off).
   const full = book({
     assets: [
       { assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '190', held: '1', uncountedQty: '0' },
@@ -416,7 +407,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
       trade: { kind: 'buy', assetId: asAssetId('BTC'), at: '2026-10-24T06:00:00.000Z', figure: { kind: 'value', usd: '10' } },
       figure: { kind: 'value', usd: '10' },
     });
-    // Without that buy, the newest counted sale: +40, not the later withdrawal's 25.
     const older = pnlFigures({ ...full, lots: full.lots.filter((l) => l.id !== 'lot:b:BTC') }, rows, now);
     expect(older.last.trade).toMatchObject({ kind: 'sale', assetId: asAssetId('BTC'), at: '2026-10-10T10:00:00.000Z' });
     expect(older.last.figure).toEqual({ kind: 'value', usd: '40' });
@@ -441,7 +431,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
       last: { trade: null, figure: { kind: 'none', reason: 'no_trades' } },
       day: { kind: 'none', reason: 'no_open_lots' },
     });
-    // Sold everything: all time is the realised part alone.
     const closed = pnlFigures(book({ assets: [], lots: [], sales: [sale({})], realizedUsd: '40' }), rows, now);
     expect(closed.all).toEqual({ kind: 'value', usd: '40' });
   });
@@ -461,7 +450,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
   });
 
   it('a quantity from transfers left out is named on its own, not as "no recorded cost"', () => {
-    // Held 2: 1 in counted lots, 0.5 from a deposit left out, and 0.5 no lot accounts for.
     const view = pnlView(
       book({ assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '2', uncountedQty: '0.5' }] }),
       [row('BTC', '2', '500')],
@@ -510,7 +498,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
   });
 });
 
-// J-cex-spot-01 #11: lots and sales in the person's own venue account, beside the ledger's. TEST data, hand-computed.
 describe('venue account lots', () => {
   const VENUE = 'venue:test-venue:0x00000000000000000000000000000000000000a1';
   const lot = (over: Partial<LotBookLot>): LotBookLot => ({
@@ -576,7 +563,6 @@ describe('venue account lots', () => {
   });
 
   it('values the venue coins at the venue’s own price now, never ours: 0.00999 BTC at a 60,100 bid less 600 is +0.399', () => {
-    // TEST, by hand: 0.00999 × 60,100 = 600.399; less the 600 cost is +0.399, a ratio of 0.000665 to the cost.
     const view = pnlView(withVenue, [row('BTC', '1', '150')], new Map([['BTC', '60100']]));
     expect(view.assets.map((a) => [a.venueAccount, a.valueUsd, a.unrealisedUsd, a.unrealisedRatio, a.reason])).toEqual([
       [undefined, '150', '50', '0.5', null],

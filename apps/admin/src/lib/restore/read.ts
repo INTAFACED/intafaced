@@ -28,11 +28,9 @@ export interface RestoreRoom {
   readonly backups: Part<{ reason: string; backups: unknown[] }>;
   readonly stamps: Part<{ stamped: boolean; rows: StampRow[] }>;
   readonly runs: Part<readonly RestoreRun[]>;
-  /** Null until a run is chosen. */
   readonly run: Part<RunDetail> | null;
 }
 
-/** Everything the room shows, each part read on its own so one failure never hides the others. */
 export async function readRestoreRoom(ctx: FounderCallContext, runNo: string | null): Promise<RestoreRoom> {
   const [backups, stamps, runs, run] = await Promise.all([
     founderRecordRead(ctx, OPS_RESTORE_BACKUPS, undefined, parseBackups),

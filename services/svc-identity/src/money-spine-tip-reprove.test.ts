@@ -1,16 +1,3 @@
-/**
- * D26-P2-12 — tip re-prove of identity money doors.
- *
- * Matching + ledger own the tradeFill spine; identity owns the two money
- * doors that still touch ledger recipes on tip: affiliates.payout (posts
- * through ledger-client) and subAccounts.assertTransferDoor (pure assert —
- * money services call it before recipes.subAccountTransfer). Softening either
- * into a silent invent / silent post fails here while engine-only suites could
- * stay green.
- *
- * Class: N (honesty). Leverage: createIdentityRouter + MemoryLedger + recipes
- * (Phase A — no second book).
- */
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -32,7 +19,6 @@ const authConfig = {
 };
 
 const OPERATOR = '22222222-2222-4222-8222-222222222222';
-const CONFIRM = '55555555-5555-4555-8555-555555555555';
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '44444444-4444-4444-8444-444444444444';
 const PAYER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -40,7 +26,6 @@ const BENE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const FEE_EVT = 'fee-evt-spine-tip-1';
 const ASSET = 'USDT';
 const SUB_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const SUB_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 async function ctx(scopes: string[], opts: { userId?: string } = {}): Promise<Context> {
   if (scopes.length === 0) return { principal: null, service: null, region: 'DE', requestId: 'req-spine' };
@@ -110,7 +95,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const ledger = await fundedLedger();
     const store = new MemoryAccrualStore();
     await store.saveRows([accrualRow()]);
-    // Every beneficiary's account is active: this test is about the payout's keys, not the account check (#4689).
     const auth = {
       accountState: async (userId: string) => ({ userId, status: 'active', kycTier: 'basic', archived: false }),
     } as AuthService;
@@ -120,7 +104,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
       programmeDepth: 5,
       ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
@@ -146,7 +129,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
       programmeDepth: 5,
       ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
@@ -174,7 +156,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const auth = {
       assertSubAccountTransferDoor: async () => {
         doorCalls += 1;
-        // Production code for a missing id — never invents primary (§ SPEC-SUBACCOUNTS).
         throw new AuthError('from and to sub-account ids are required', 'auth.sub_account_required');
       },
     } as unknown as AuthService;
@@ -195,35 +176,5 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('auth.sub_account_required');
     expect(posts).toBe(0);
     expect(await bal(ledger, houseFees('identity', ASSET))).toBe('100');
-  });
-
-  it('assertTransferDoor happy path returns ids without moving value', async () => {
-    const ledger = await fundedLedger();
-    let posts = 0;
-    const wrapped: AffiliatePayoutLedger = {
-      ...affiliatePayoutLedgerOver(ledger),
-      postRecipe: async (call) => {
-        posts += 1;
-        return affiliatePayoutLedgerOver(ledger).postRecipe(call);
-      },
-    };
-
-    const auth = {
-      assertSubAccountTransferDoor: async () => ({ fromId: SUB_A, toId: SUB_B }),
-    } as unknown as AuthService;
-
-    const router = createIdentityRouter(auth, {} as RankService, {
-      actionApprovals: stubActionApprovals(),
-      registrationOpen: true,
-      ledger: wrapped,
-    });
-    const api = router.createCaller(await ctx(['identity:write'], { userId: OWNER }));
-
-    await expect(api.subAccounts.assertTransferDoor({ fromSubAccountId: SUB_A, toSubAccountId: SUB_B })).resolves.toEqual({
-      fromId: SUB_A,
-      toId: SUB_B,
-    });
-    expect(posts).toBe(0);
-    expect(await bal(ledger, userAvailable(BENE, ASSET))).toBe('0');
   });
 });

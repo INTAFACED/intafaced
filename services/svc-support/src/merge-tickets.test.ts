@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createSupportRouter } from './router.js';
-import { SupportService } from './support-service.js';
 import { MemorySupportStore } from './store.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
-
-/**
- * SP-tickets-07 — merge a duplicate request into the one that stays: messages and files move, the source ends closed with
- * its link, both trails get a merge row, a replay moves nothing twice, and a resolved, closed, foreign or same request is
- * refused with its typed code.
- */
 
 const authConfig = {
   secret: 'a-support-merge-test-secret-long-enough-12345',

@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// Every element id a customer journey test finds by is still in the source (#9433): a Volt batch redraws rooms, and one
-// that drops a `data-testid`, `data-cell` or `data-col` breaks a journey it may not even run. The ids are read from
-// apps/customer/tests/real-app/*.pw.mjs as written literally (getByTestId('x'), [data-testid="x"], data-cell=x,
-// data-col=x); an id is kept while some app or package source (apps/*/src, packages/*/src, tests left out) holds it as a
-// quoted string, or starts with a template literal's leading text (`outline-item-${i}` keeps `outline-item-0-2`).
-// volt-keep-ids.json lists today's ids no source holds that way; it only shrinks.
-//   node tooling/design/volt-keep-ids.mjs           prints each id a journey finds by that no source holds
-//   node tooling/design/volt-keep-ids.mjs --write   drops from volt-keep-ids.json each id now held, or no longer used
-// Known limit: an id another app also holds is kept by that app, so its drop from a customer room is not seen here.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,7 +23,6 @@ const walk = (dir, ok) => {
   );
 };
 
-/** The ids journey test texts find by: `<kind> <value>` (kind testid, cell or col), each with the first file using it. */
 function journeyIds(tests) {
   const out = new Map();
   const add = (key, file) => out.has(key) || out.set(key, file);
@@ -44,10 +34,6 @@ function journeyIds(tests) {
   return out;
 }
 
-/** A reader of source texts: held(key) is true when some text can render it. A test id: held quoted anywhere, or begun
- *  by a template literal's leading text (three characters or more, before its first `${`). A cell or column: only on its
- *  own attribute (`data-cell="x"`, `data-col={'x'}`, `` data-col={`x-${k}`} ``), since its words ("amount", "state") are
- *  quoted all over the source. */
 function holder(texts) {
   const quoted = new Set();
   const prefixes = new Set();
@@ -68,7 +54,6 @@ function holder(texts) {
   };
 }
 
-/** The repo's journey tests and source texts, read from disk. */
 export function readRepo(root = ROOT) {
   const tests = walk(join(root, 'apps/customer/tests/real-app'), (n) => n.endsWith('.mjs')).map((f) => [
     f.slice(root.length),
@@ -82,7 +67,6 @@ export function readRepo(root = ROOT) {
   return { tests, texts: src.map((f) => readFileSync(f, 'utf8')) };
 }
 
-/** What the check reads: `missing` (used, not held, not allowed: the failure), `stale` (allowed, but held or unused). */
 export function keepIds({ tests, texts }, allowed) {
   const ids = journeyIds(tests);
   const held = holder(texts);

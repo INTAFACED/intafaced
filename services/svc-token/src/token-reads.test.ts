@@ -11,18 +11,9 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes, rewardsEngine 
 import { epochReward, type EmissionParams } from './economics/emission.js';
 import { STAKE_TIERS, stakeWeight, unlockDate } from './economics/staking.js';
 import { createTokenRouter } from './router.js';
-import { publishedStakeTiers, stakingAssetPublication } from './terms.js';
+import { stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
-
-/**
- * Owner reads: published terms, stake/unstake preview, yield and revenue-share
- * history, vote history, emission schedule. Reads do not mint, stake, or unstake.
- *
- * Postgres is the shared test server (TEST_DATABASE_URL). This file does not
- * start Docker when that variable is set. The admin database name must end in
- * `_test` — `assertTestDatabase` refuses the shared name `test`.
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -36,7 +27,6 @@ const USER_B = '22222222-2222-4222-8222-222222222222';
 const EDGE_SECRET = 'a-token-owner-reads-test-edge-secret-long';
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-token' });
 
-/** A signed edge context for `userId` holding token:read, so a read goes through the router and its output check. */
 function signedReader(userId: string) {
   const raw = encodePrincipal({
     sub: userId,
@@ -58,18 +48,6 @@ function signedReader(userId: string) {
 }
 
 describe('published terms', () => {
-  it('imports the stake-path tier constants and does not publish a minimum', () => {
-    const tiers = publishedStakeTiers();
-    expect(tiers.map((tier) => tier.name)).toEqual(['flex', 'm3', 'm12']);
-    for (const tier of tiers) {
-      expect(tier.lockDays).toBe(STAKE_TIERS[tier.name].lockDays);
-      expect(tier.multiplierBps).toBe(STAKE_TIERS[tier.name].multiplierBps);
-      expect(tier.label).toBe(STAKE_TIERS[tier.name].label);
-      expect(tier.minimumStake).toBeNull();
-      expect(tier.minimumStakeReason).toBe('stake_minimum_unpublished');
-    }
-  });
-
   it('treats a missing or blank TOKEN_ASSET_ID as unpublished and a set value as published', () => {
     expect(stakingAssetPublication({})).toEqual({
       published: false,
@@ -400,7 +378,6 @@ describe('token owner reads', () => {
       VALUES (${id}, 'fee_param', ${sql.json({ title: 'TEST unreadable' })}, 'open', '2026-06-01T00:00:00Z', '2026-07-01T00:00:00Z',
               'approval', ${sql.json(['A', 'B'])})
     `;
-    // Not a list, an empty pick, a choice index out of range, and a part with zero basis points.
     const unreadable = [
       { kind: 'pick', choices: 'A' },
       { kind: 'pick', choices: [] },

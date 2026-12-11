@@ -3,22 +3,13 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-/**
- * svc-campaigns' fee-saver coupons (`service.feeSaver`; J-campaigns-09 #2 #3, CM-vouchers-coupons-02), asked when the
- * venue door prices our builder fee on an order. Services never read each other's tables, so this is the one door.
- *
- * `quote` names the coupon that would be taken and writes nothing; `take` takes one use of it for this order, once per
- * order key; `read` returns the use an order already took. The answer is the coupon, or `null` for none. `undefined`
- * means svc-campaigns could not be asked or answered outside the contract: the order then carries our normal builder
- * fee (the journey's words: "if the campaigns service is down the order carries the normal builder fee"), never a guess.
- */
 export type FeeSaverCoupon = NonNullable<FeeSaverAnswer['coupon']>;
 
 export interface FeeSaverSource {
   ask(userId: string, orderKey: string, mode: 'quote' | 'take' | 'read'): Promise<FeeSaverCoupon | null | undefined>;
 }
 
-export const FEE_SAVER_PATH = '/trpc/service.feeSaver';
+const FEE_SAVER_PATH = '/trpc/service.feeSaver';
 const FETCH_MS = 3_000;
 
 export function createFeeSaverClient(
@@ -53,7 +44,6 @@ export function createFeeSaverClient(
   };
 }
 
-/** A fixed source, for tests: every ask answers from `coupons` by mode and is recorded. */
 export class FixedFeeSaver implements FeeSaverSource {
   readonly calls: Array<{ userId: string; orderKey: string; mode: string }> = [];
   private readonly taken = new Map<string, FeeSaverCoupon>();

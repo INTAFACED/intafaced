@@ -1,5 +1,3 @@
-//! #10085: a host may resolve to several addresses, and the server may listen on only one of them (`localhost` gives
-//! `::1` first on a dual-stack machine while NATS listens on IPv4 only). The dial tries each address in turn.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

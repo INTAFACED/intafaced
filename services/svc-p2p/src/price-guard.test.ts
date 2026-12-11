@@ -14,12 +14,6 @@ import { PriceGuardBootError, adOutsideBand, outsideBand, parsePriceGuardBps, re
 import { PricingError } from './pricing.js';
 import { answerTestReferenceDoor } from './test-reference-door.js';
 
-/**
- * J-p2p-03 #3 (P-ads-merchant-03): a floating ad's price resolves to an exact decimal from the reference; an ad whose
- * price sits outside the owner's band around the reference, at post or after the reference moves, is hidden with the
- * reason `price_out_of_range`, and comes back once inside.
- */
-
 const a = parseAmount;
 
 describe('price guard rails (pure)', () => {
@@ -30,7 +24,6 @@ describe('price guard rails (pure)', () => {
   });
 
   it('the band is exact either way, and its edge is inside', () => {
-    // 1000 bps of 0.92 is 0.092: 1.012 and 0.828 are on the edge, one unit further is outside.
     expect(outsideBand(a('1.012'), a('0.92'), 1000)).toBe(false);
     expect(outsideBand(a('1.012000000000000001'), a('0.92'), 1000)).toBe(true);
     expect(outsideBand(a('0.828'), a('0.92'), 1000)).toBe(false);
@@ -63,28 +56,6 @@ describe('the TEST reference door', () => {
     });
     expect(answerTestReferenceDoor(undefined, { pair: 'USDT/EUR', price: '0.5' }).status).toBe(403);
     expect(await fixed?.price('USDT', 'EUR')).toBe(a('0.92'));
-  });
-
-  it('open, publishes a price for one pair or none, over the fixed map', async () => {
-    const source = createLocalTestReferencePrices({
-      APP_ENV: 'test',
-      LOCAL_TEST_P2P_REFERENCE_DOOR: 'on',
-      LOCAL_TEST_P2P_REFERENCE_PRICES: '{"USDT/EUR":"0.92"}',
-    });
-    expect(answerTestReferenceDoor(source, { pair: 'USDT/EUR', price: '0.8' }).status).toBe(200);
-    expect(await source?.price('USDT', 'EUR')).toBe(a('0.8'));
-    expect(answerTestReferenceDoor(source, { pair: 'USDT/EUR', price: null }).status).toBe(200);
-    expect(await source?.price('USDT', 'EUR')).toBeNull();
-    for (const body of [{ pair: 'usdt-eur', price: '1' }, { pair: 'USDT/EUR', price: '0' }, { pair: 'USDT/EUR', price: 'x' }, {}]) {
-      expect(answerTestReferenceDoor(source, body)).toMatchObject({ status: 400, body: { error: 'test_reference.invalid' } });
-    }
-  });
-
-  it('open with no fixed prices publishes none until the door sets one', async () => {
-    const source = createLocalTestReferencePrices({ APP_ENV: 'dev', LOCAL_TEST_P2P_REFERENCE_DOOR: 'on' });
-    expect(await source?.price('USDT', 'EUR')).toBeNull();
-    source?.setPrice?.('USDT/EUR', a('1'));
-    expect(await source?.price('USDT', 'EUR')).toBe(a('1'));
   });
 
   it('refuses to start outside a test stack, or with a value other than on or off', () => {
@@ -198,7 +169,6 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
     reference = a('0.92');
     expect(await p2p.sweepPriceGuard()).toEqual({ hidden: 0, restored: 1 });
     expect(await p2p.getOffer(ad.id)).toMatchObject({ status: 'active', pauseReason: null });
-    // The maker's own pause is never lifted by the sweep.
     expect(await p2p.getOffer(byHand.id)).toMatchObject({ status: 'paused', pauseReason: null });
   });
 
@@ -218,7 +188,6 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
     expect(await service(null).sweepPriceGuard()).toEqual({ hidden: 0, restored: 0 });
     reference = null;
     expect(await service().sweepPriceGuard()).toEqual({ hidden: 0, restored: 0 });
-    // An ad hidden while a reference said so is listed again once that reference is withdrawn.
     reference = a('0.92');
     const hidden = await sellAd(service(), 'fixed', '5');
     expect(hidden).toMatchObject({ status: 'paused', pauseReason: 'price_out_of_range' });

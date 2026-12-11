@@ -1,4 +1,3 @@
-/** lit.css as committed: renderLitCss() through prettier with the settings that apply to the file. */
 import { format, resolveConfig } from 'prettier';
 import { renderLitCss } from './tokens.js';
 

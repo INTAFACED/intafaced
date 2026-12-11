@@ -1,7 +1,3 @@
-/**
- * A listed lead's web orders with the lead switch (J-copy-bots-otc-04 #5 to #7; CB-copy-14, CB-copy-16): the decision
- * before the order is placed, with every refusal by its own code and nothing written on a refusal. TEST figures only.
- */
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -13,11 +9,9 @@ import { LeadTrading, parseLeadDailyBuyCap, parseLeadPairHolding, type LeadOrder
 const LEAD = '11111111-1111-4111-8111-111111111111';
 const lead = principalFor(LEAD, ['trade:read', 'trade:write']);
 
-/** A fake of the two sums `decide` reads and the one insert `record` writes; what they count is lead-trading.pg.test.ts's. */
 function fakeSql(sums: { held?: { buys: string | null; sells: string | null }; bought?: string | null } = {}) {
   const writes: unknown[][] = [];
   const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
-    // `sql([...])` (a list helper inside a query) is not a query of its own.
     if (!('raw' in strings)) return strings;
     const text = strings.join('?');
     if (text.includes('INSERT INTO trade.copy_lead_orders')) {
@@ -109,7 +103,6 @@ describe('a lead order with the switch', () => {
     expect(await codeOf(desk({ minVenueUsdc: parseAmount('3000.01') }).trading.decide(lead, ask()))).toBe(
       'trade.copy_leader_equity_below_min',
     );
-    // At exactly the minimum, the lead may trade.
     expect(await desk({ minVenueUsdc: parseAmount('3000') }).trading.decide(lead, ask())).toEqual({ lead: true, reason: null });
     const down = desk({
       venueUsdc: async () => {
@@ -128,11 +121,9 @@ describe('a lead order with the switch', () => {
     expect(await codeOf(desk({ limits: { dailyBuyCap: parseAmount('500'), pairHolding: null } }).trading.decide(lead, ask()))).toBe(
       'trade.copy_pair_limit_not_set',
     );
-    // Held 4950 in lead buys less 0 sold; a 100 buy takes it to 5050, over 5000.
     expect(await codeOf(desk({}, { held: { buys: '4950', sells: null } }).trading.decide(lead, ask()))).toBe(
       'trade.copy_pair_holding_limit',
     );
-    // Sells count down: 4950 bought, 100 sold, so a 100 buy holds 4950.
     expect(await desk({}, { held: { buys: '4950', sells: '100' } }).trading.decide(lead, ask())).toEqual({ lead: true, reason: null });
   });
 
@@ -142,11 +133,9 @@ describe('a lead order with the switch', () => {
         desk({ limits: { dailyBuyCap: null, pairHolding: new Map([['BTC/USDT', parseAmount('5000')]]) } }).trading.decide(lead, ask()),
       ),
     ).toBe('trade.copy_leader_limit_not_set');
-    // 450 bought today; this buy of 100 makes 550, over 500.
     expect(await codeOf(desk({}, { bought: '450' }).trading.decide(lead, ask()))).toBe('trade.copy_daily_buy_cap');
     expect(await desk({}, { bought: '400' }).trading.decide(lead, ask())).toEqual({ lead: true, reason: null });
     expect(await desk({}, { bought: '450' }).trading.decide(lead, ask({ side: 'sell' }))).toEqual({ lead: true, reason: null });
-    // No owner day: the cap can't be counted.
     expect(await codeOf(desk({ ownerDay: { published: false } }).trading.decide(lead, ask()))).toBe('trade.copy_day_not_set');
   });
 

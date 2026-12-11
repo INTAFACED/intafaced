@@ -1,9 +1,3 @@
-/**
- * The beta's nightly backup (#12400): the database and the state files go off the box, and the copy is read back from
- * there and restored before the night counts as backed up. The commands (pg-backup.sh, restic, the Postgres tools) are a
- * stand-in here that keeps the "off-box" copy in a folder of its own; the restore check itself, the checksums, the
- * record and the schedule are the real code. The same run against the beta's real Postgres and restic is in the PR.
- */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -14,7 +8,6 @@ import { BETA_BACKUP_AT, KEEP_LOCAL, backupDue, backupLimit, backupPaths, readBa
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
-/** A beta home with its state files and stack record, and a stand-in for every command the backup runs. */
 function world({ liveTables = 42, restoredTables = liveTables, corrupt = null, dumpFails = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-backup-'));
   const root = path.join(dir, 'beta');
@@ -56,7 +49,6 @@ function world({ liveTables = 42, restoredTables = liveTables, corrupt = null, d
       if (sub === 'backup') {
         const from = args.at(-1);
         fs.cpSync(from, path.join(remote, 'snap', from), { recursive: true });
-        // The local copy is gone by the time it is read back: the read must come from the remote.
         return ok();
       }
       if (sub === 'forget') return ok();
@@ -198,7 +190,6 @@ test('a state file the supervisor writes while it is being copied never fails th
   const copy = fs.copyFileSync;
   t.mock.method(fs, 'copyFileSync', (from, to, ...rest) => {
     copy(from, to, ...rest);
-    // The invited pass records a new viewer the moment after the copy.
     if (path.basename(from) === 'invited.json')
       fs.writeFileSync(from, JSON.stringify({ tokens: { 'a-b-c': { at: 1 }, 'd-e-f': { at: 2 } } }));
   });

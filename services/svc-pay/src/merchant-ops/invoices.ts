@@ -51,7 +51,6 @@ export interface InvoicePaymentLinkView {
   readonly prefix: string;
   readonly expiresAt: string | null;
   readonly maxUses: number | null;
-  /** Present on the send that minted the link. A retry cannot show it again. */
   readonly token: string | null;
   readonly alreadyIssued: boolean;
 }
@@ -83,7 +82,7 @@ interface ActionRow {
 
 const notFound = () => new MerchantOpsError('pay.invoice_not_found', 'not_found');
 
-export function parseInvoiceAmount(raw: string): bigint {
+function parseInvoiceAmount(raw: string): bigint {
   if (typeof raw !== 'string' || raw !== raw.trim() || raw.startsWith('+') || raw.startsWith('-') || raw.length === 0) {
     throw new MerchantOpsError('pay.invoice_amount_invalid', 'bad_request');
   }
@@ -103,10 +102,6 @@ function fingerprint(action: string, parts: readonly string[]): string {
     .digest('hex');
 }
 
-/**
- * One character of the local part and one of the domain, then the public suffix.
- * `buyer@example.com` becomes `b***@e***.com`. Null stays null.
- */
 export function maskCustomerEmail(email: string | null): string | null {
   if (email === null) return null;
   const at = email.indexOf('@');
@@ -119,7 +114,6 @@ export function maskCustomerEmail(email: string | null): string | null {
   return `${localMasked}@${domainMasked}`;
 }
 
-/** The interactive owner session. An API key and every other team role stay masked. */
 function revealsCustomerEmail(caller: MerchantCaller): boolean {
   return caller.role === 'owner' && caller.interactive && !caller.viaApiKey;
 }
@@ -318,16 +312,6 @@ export class InvoiceService {
     return view(row, lines.get(row.id) ?? [], reveal);
   }
 
-  /**
-   * M-bill-07 (billing-tax-028 duplicate row): copy a draft into a new draft.
-   * The copy has the same asset, amount, customer reference, description, due
-   * date and lines, and no payment link (a link is only made by `send`). The
-   * payer's email is NOT copied: this slice adds no new payer contact storage
-   * (spec merchant-disp-bill-rep.md M-bill-07 Depends). Only a draft can be
-   * duplicated; any other status refuses with its own code. Idempotent on the
-   * request id: a replay returns the same copy, a reused id for another action
-   * or another source refuses `pay.request_id_reused`.
-   */
   async duplicate(caller: MerchantCaller, input: { requestId: string; invoiceId: string }): Promise<InvoiceView> {
     assertPermission(caller, 'invoices.write');
     const fp = fingerprint('duplicate', [input.invoiceId]);
@@ -433,11 +417,6 @@ export class InvoiceService {
     };
   }
 
-  /**
-   * Replace the link on a sent invoice. The previous link is deactivated
-   * before a new single-use link is minted. The token is returned once;
-   * the same requestId replays the invoice without it.
-   */
   async reissueLink(caller: MerchantCaller, input: { requestId: string; invoiceId: string }) {
     assertPermission(caller, 'invoices.write');
     const fp = fingerprint('reissue_link', [input.invoiceId]);
@@ -559,12 +538,6 @@ export class InvoiceService {
     }
   }
 
-  /**
-   * Associate an existing payment and mark the invoice paid. The payment must
-   * already be captured or settled for the same asset and amount, less any
-   * refund done or in flight. This does
-   * not capture, settle, or post.
-   */
   async markPaidByPayment(
     caller: MerchantCaller,
     input: { requestId: string; invoiceId: string; paymentId: string },
@@ -579,8 +552,6 @@ export class InvoiceService {
     const invoice = await this.owned(caller, input.invoiceId);
     if (!invoice) throw notFound();
     if (invoice.status !== 'draft' && invoice.status !== 'sent') throw statusError(invoice.status);
-    // What the payment still holds: its amount less every refund done or in flight (posted, neither refunded nor
-    // reversed yet). A payment a refund has eaten into no longer covers the invoice, though its status stays captured.
     const payments = PaidPaymentRow.array().parse(
       await this.sql`
       SELECT p.id, p.currency, (p.amount - COALESCE((
@@ -723,7 +694,6 @@ export class InvoiceService {
     if (prior.action !== action || prior.fingerprint !== fp) throw new MerchantOpsError('pay.request_id_reused', 'conflict');
   }
 
-  /** One row per full-value read. The address itself is not copied into the log. */
   private async logEmailRead(caller: MerchantCaller, invoiceId: string): Promise<void> {
     await this.sql`
       INSERT INTO pay.control_audit (scope, scope_id, merchant_id, kind, outcome, actor_id, reason, after)
@@ -752,7 +722,6 @@ export class InvoiceService {
       VALUES (${caller.merchantId}, ${requestId}::uuid, ${invoiceId}, ${action}, ${fp})`;
   }
 
-  /** Mark a link inactive. False when this merchant has no such link. */
   private async deactivateLink(merchantId: string, linkId: string): Promise<boolean> {
     const rows = await this.sql<Array<{ id: string }>>`
       UPDATE pay.payment_links

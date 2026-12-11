@@ -9,11 +9,6 @@ export interface EquityMarker {
   readonly ts: string;
 }
 
-/**
- * The equity curve of a run as SVG points, with a marker on the bar of each fill. Coordinates come from bigint
- * division of the stored decimal strings, so no money value is turned into a float to draw it. A fill sits on the
- * equity point of the bar it filled on; a run with fewer than two points has no curve.
- */
 export function equityGeometry(
   result: Pick<QuantBacktestResult, 'equity' | 'trades'>,
   width: number,
@@ -31,7 +26,6 @@ export function equityGeometry(
   const xOf = (i: number) => String((BigInt(i) * w) / last);
   const yOf = (value: bigint) => String(range === 0n ? h / 2n : h - ((value - bottom) * h) / range);
   const line = values.map((value, i) => `${xOf(i)},${yOf(value)}`).join(' ');
-  // Matched on the instant, not the text, so two spellings of one time still meet; a fill with no point is counted.
   const indexOf = new Map(points.map((point, i) => [Date.parse(point.ts), i]));
   const markers: EquityMarker[] = [];
   let unmatched = 0;
@@ -46,20 +40,25 @@ export function equityGeometry(
   return { line, markers, unmatched };
 }
 
-const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage'] as const;
+const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage', 'strategy'] as const;
 
-/**
- * One row per fill of the run, as stored. A cell a spreadsheet would run as a formula (starting with =, +, -, @) is
- * neutralised with a leading apostrophe by the shared CSV writer.
- */
-export function tradesCsv(result: Pick<QuantBacktestResult, 'trades'>): string {
+export function tradesCsv(result: Pick<QuantBacktestResult, 'trades'>, strategyName: string): string {
   return toCsv(
     TRADES_CSV_HEADER,
-    result.trades.map((trade) => [trade.ts, trade.side, trade.reason, trade.qty, trade.barPrice, trade.price, trade.fee, trade.slippage]),
+    result.trades.map((trade) => [
+      trade.ts,
+      trade.side,
+      trade.reason,
+      trade.qty,
+      trade.barPrice,
+      trade.price,
+      trade.fee,
+      trade.slippage,
+      strategyName,
+    ]),
   );
 }
 
-/** A file name that says which run it came from. */
 export function tradesCsvName(runId: string): string {
   return `backtest-${runId.replace(/[^A-Za-z0-9_-]/g, '_')}-trades.csv`;
 }

@@ -1,7 +1,3 @@
-/**
- * P2P block/RFQ: firm quote/accept/expire. Not a book fill. Never invent a mid
- * or the house capacity model. Last look refuses with a named code.
- */
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';

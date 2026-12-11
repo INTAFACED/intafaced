@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The move out of the trading account to spending (J-derivatives-25 #10 #11). English source; curly apostrophes on
-// purpose. No venue or partner brand is written here: each name is the one its own source gives.
 export const moveOutCopy = defineCopy('trade.account.moveOut', {
   title: 'Move to your spending account',
   lead: 'Your venue account withdraws the amount to your own wallet, then your wallet sends it to your partner account. Each step is sent once, and each is signed in your wallet.',

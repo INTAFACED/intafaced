@@ -17,7 +17,7 @@ export interface ProtocolOpsMarketsListOutput {
   markets: { symbol: string; state: State; hidden: Hidden | null }[];
 }
 
-export interface ProtocolOpsReasonCodesOutput {
+interface ProtocolOpsReasonCodesOutput {
   asOf: string;
   source: 'default' | 'env' | 'admin';
   codes: string[];
@@ -43,7 +43,6 @@ const options = (what: string) => ({
   refusedMessage: (code: string | null) => (code !== null && Object.hasOwn(REFUSAL_WORDS, code) ? REFUSAL_WORDS[code]! : null),
 });
 
-/** The pools and markets INTAFACED has decided about, from svc-ops as the signed-in founder. A failed read says why and shows no rows. */
 export async function readProtocolListing(ctx: FounderCallContext): Promise<ProtocolListingRead> {
   const [pools, markets, reasonCodes] = await Promise.all([
     founderRecordCall(ctx, OPS_PROTOCOL_LISTING_POOLS_LIST, undefined),

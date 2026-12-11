@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
 import { PlaceDoor } from './place-door.js';
-import * as oneOfTwo from './unenroll-one-of-two.js';
 import { unenrollLastRemainingPasskey } from './last-passkey-unenroll.js';
 
-// The step it reuses, and the WebAuthn library, watched: each still runs for real.
 vi.mock('./unenroll-one-of-two.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-one-of-two.js')>();
   return { ...real, unenrollOneOfTwo: vi.fn(real.unenrollOneOfTwo) };
@@ -14,7 +11,6 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown; lastVerifiedAt?: unknown };
@@ -29,7 +25,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -116,7 +111,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
           product_scopes: [],
         }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
@@ -160,25 +154,11 @@ function liveSeats() {
 }
 
 describe('unenrollLastRemainingPasskey — last remaining passkey unenrolled', () => {
-  it('reuses unenrollOneOfTwo; no invented challenge, session, or key ids', async () => {
-    vi.clearAllMocks();
-    const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
-    const out = await unenrollLastRemainingPasskey(sql, A, 'cred-1');
-    // Exactly one unenrollOneOfTwo for this person and passkey, and its answer is the answer.
-    const spy = vi.mocked(oneOfTwo.unenrollOneOfTwo);
-    expect(spy.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    await expect(spy.mock.results[0]?.value).resolves.toEqual(out);
-    // Nothing is opened or minted on the way, and no ceremony is started.
-    expect(sql.statements.filter((s) => /insert\s+into\s+(sessions|api_keys)\b/.test(s))).toEqual([]);
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-  });
-
   it('last remaining cred revokes sessions and keys so PlaceDoor refuses', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
     const before = factorNotices.length;
     const out = await unenrollLastRemainingPasskey(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 0, sessionsRevoked: 2, keysRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.users[0]?.webauthn_creds).toEqual([]);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);

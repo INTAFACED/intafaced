@@ -5,7 +5,6 @@ import { StateBlock } from '@/components/merchants';
 import { NOTE_BODY_MAX, parseTags, RETRACT_REASON_MAX, RETRACT_REASON_MIN } from '@/lib/founder-ops/notes';
 import { postNotes, type NotesReply } from '@/lib/founder-ops/notes-client';
 
-/** Add a note. The text is saved as typed; the author is the signed-in founder, recorded by the service, not by this form. */
 export function AddNoteForm({ merchantId }: { merchantId: string }) {
   const router = useRouter();
   const [body, setBody] = useState('');
@@ -81,7 +80,6 @@ export function AddNoteForm({ merchantId }: { merchantId: string }) {
   );
 }
 
-/** Retract one note with a reason. The note and the reason both stay in the history. */
 export function RetractNoteForm({ noteId }: { noteId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

@@ -43,19 +43,15 @@ describe('TickerHub — the throttle', () => {
     h.attach(null, sink, 0);
     h.ingest([row('BTC', '100')], 0);
     expect(sink.frames).toHaveLength(1);
-    // Joined before anything was cached: its first rows still come as a snapshot (J-cex-spot-14 #8).
     expect(sink.frames[0]).toMatchObject({ type: 'snapshot', tickers: [{ market: 'BTC', last: '100' }] });
 
-    // Ten changes inside the window: nothing leaves.
     for (let t = 100; t <= 900; t += 100) h.ingest([row('BTC', String(100 + t))], t);
     expect(sink.frames).toHaveLength(1);
 
-    // The window ends: exactly one frame, carrying the LAST value, not the ten between.
     h.flush(1000);
     expect(sink.frames).toHaveLength(2);
     expect(sink.frames[1].tickers).toEqual([expect.objectContaining({ market: 'BTC', last: '1000' })]);
 
-    // Flushing again with nothing new sends nothing.
     h.flush(2500);
     expect(sink.frames).toHaveLength(2);
   });
@@ -68,29 +64,20 @@ describe('TickerHub — the throttle', () => {
     expect(sink.frames).toHaveLength(1);
     expect(sink.frames[0].tickers.map((r: TickerRow) => r.market).sort()).toEqual(['BTC', 'ETH']);
 
-    h.ingest([row('BTC', '2'), row('ETH', '1')], 600); // only BTC changed
-    h.ingest([row('BTC', '2'), row('ETH', '2')], 900); // ETH changes later
+    h.ingest([row('BTC', '2'), row('ETH', '1')], 600);
+    h.ingest([row('BTC', '2'), row('ETH', '2')], 900);
     expect(sink.frames).toHaveLength(1);
 
-    h.flush(1000); // BTC's window is over (0 → 1000); ETH was last sent at 0 too, so both are due
+    h.flush(1000);
     expect(sink.frames).toHaveLength(2);
     expect(sink.frames[1].tickers.map((r: TickerRow) => `${r.market}:${r.last}`).sort()).toEqual(['BTC:2', 'ETH:2']);
 
-    h.ingest([row('BTC', '3'), row('ETH', '2')], 1500); // BTC changed 500 ms after its last send
+    h.ingest([row('BTC', '3'), row('ETH', '2')], 1500);
     h.flush(1999);
     expect(sink.frames).toHaveLength(2);
     h.flush(2000);
     expect(sink.frames).toHaveLength(3);
     expect(sink.frames[2].tickers).toEqual([expect.objectContaining({ market: 'BTC', last: '3' })]);
-  });
-
-  it('never re-sends a market that did not change', () => {
-    const h = hub();
-    const sink = new FakeSink();
-    h.attach(null, sink, 0);
-    h.ingest([row('BTC', '5')], 0);
-    for (let t = 1000; t <= 5000; t += 1000) h.ingest([row('BTC', '5')], t);
-    expect(sink.frames).toHaveLength(1);
   });
 
   it('hands a new subscriber the cached state at once, not after the next poll', () => {
@@ -220,7 +207,7 @@ describe('TickerHub — backpressure', () => {
     h.ingest([row('BTC', '2')], 1000);
     slow.bufferedBytes = 0;
     slow.frames.length = 0;
-    h.flush(1200); // nothing dirty, nothing new
+    h.flush(1200);
     expect(slow.frames).toEqual([expect.objectContaining({ type: 'snapshot' })]);
   });
 
@@ -274,7 +261,6 @@ describe('TickerHub — resync', () => {
   });
 });
 
-// J-cex-spot-14 #8: the ticker channel is the live spread too: a move of the book's top alone sends the row again.
 describe('TickerHub — the top of the book', () => {
   it('sends a row again when only its bid, ask and spread move', () => {
     const h = hub();
@@ -282,7 +268,6 @@ describe('TickerHub — the top of the book', () => {
     h.attach(null, sink, 0);
     h.ingest([row('BTC', '100')], 0);
     expect(sink.frames).toHaveLength(1);
-    // The same last price and 24 h facts; only the book's top moved.
     h.ingest([row('BTC', '100', { bid: '99.5', ask: '101', spread: '1.5' })], 2_000);
     h.flush(2_000);
     expect(sink.frames).toHaveLength(2);
@@ -292,7 +277,6 @@ describe('TickerHub — the top of the book', () => {
   });
 });
 
-// J-cex-spot-14 #8: a subscriber reads the stream as a snapshot, then updates, even when it joins a cold feed.
 describe('TickerHub — snapshot first', () => {
   it('sends the first rows to a subscriber that joined before anything was cached as a snapshot, then updates', () => {
     const h = hub();

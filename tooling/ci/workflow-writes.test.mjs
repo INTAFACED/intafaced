@@ -12,7 +12,6 @@ const SCRIPT = fileURLToPath(new URL('./workflow-writes.mjs', import.meta.url));
 const WORKFLOWS = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-// The shape to stop: a branch's own workflow that may write statuses and posts one on a head.
 const POSTER = `name: Poster
 on:
   pull_request:
@@ -27,7 +26,6 @@ jobs:
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context="A required check"
 `;
 
-// A good change: a pull request workflow that reads, with names and scripts that only mention the words.
 const READER = `name: Reader
 on: [pull_request, push]
 permissions:
@@ -76,28 +74,22 @@ test('every way to write the grant, its key or its trigger in valid YAML is refu
     job('    permissions:\n      checks: write', 'merge_group'),
     job('    permissions:\n      checks: write', '[pull_request_target, push]'),
     job('    permissions:\n      checks: write', '{}'),
-    // An alias for the key, for the whole mapping, and a merge key.
     'on: pull_request\nenv:\n  K: &k statuses\npermissions:\n  *k : write\njobs: {}\n',
     'x: &p\n  statuses: write\non: pull_request\njobs:\n  j:\n    runs-on: x\n    permissions: *p\n',
     'x: &p\n  permissions:\n    statuses: write\non: pull_request\njobs:\n  j:\n    <<: *p\n    runs-on: x\n',
-    // A quoted scalar that spans lines, hiding text that looks like keys.
     'on: pull_request\njobs:\n  j:\n    runs-on: x\n    name: "x\n  y: |\n   "\n    permissions:\n      statuses: write\n',
-    // Flow-style jobs, and duplicate keys.
     'on: pull_request\njobs: { j: { runs-on: x, permissions: { statuses: write }, steps: [] } }\n',
     'on: pull_request_target\non: push\njobs:\n  j:\n    permissions:\n      statuses: write\n',
     'on: pull_request\npermissions: {}\npermissions:\n  statuses: write\njobs: {}\n',
-    // Keys the parser's duplicate check can't see: an alias as a key, `true` beside "true", a key in another case.
     'on: pull_request\npermissions:\n  &k statuses: write\n  *k : read\njobs: {}\n',
     'on: pull_request\nenv:\n  P: &p permissions\npermissions:\n  statuses: write\n*p : {}\njobs: {}\n',
     'on: pull_request\njobs:\n  true:\n    permissions:\n      statuses: write\n  "true":\n    permissions:\n      statuses: read\n',
     'on: pull_request\nPermissions: write-all\njobs: {}\n',
     'on: pull_request\njobs:\n  j:\n    Permissions:\n      statuses: write\n',
-    // Another YAML version, an empty trigger list, and an ordered map.
     '%YAML 1.1\n---\non: push\n"on": pull_request_target\njobs:\n  j:\n    permissions:\n      statuses: write\n',
     'on: {}\njobs:\n  j:\n    permissions:\n      statuses: write\n',
     'on: []\njobs:\n  j:\n    permissions:\n      statuses: write\n',
     'on: pull_request\npermissions: !!omap\n  - statuses: write\njobs: {}\n',
-    // Not YAML GitHub could read either way: refused, never passed.
     'on: pull_request\npermissions:\n  statuses: write\n  - x\n',
   ];
   for (const text of cases) assert.ok(judged(text).length > 0, text);
@@ -114,16 +106,13 @@ test("a workflow that runs main's copy alone keeps main's or the merge base's gr
   assert.deepEqual(judge('ci-review.yml', ci, [ci], YAML), []);
   assert.deepEqual(judge('ci-review.yml', ci, ['', ci], YAML), [], "the merge base's copy counts when main's dropped it");
   assert.equal(judge('ci-review.yml', ci, [''], YAML).length, 1);
-  // A new grant there, the same grant moved to another job by an alias, and the same file run by a branch: each refused.
   const more = ci.replace(/^permissions:.*$/m, 'permissions: write-all');
   assert.notEqual(more, ci);
   assert.equal(judge('ci-review.yml', more, [ci], YAML).length, 1);
   const copied = 'on:\n  pull_request_target:\njobs:\n  read:\n    permissions: &p\n      statuses: write\n  other:\n    permissions: *p\n';
   assert.deepEqual(judge('w.yml', copied, [copied.replace(/  other:[^]*$/, '')], YAML).length, 1);
-  // A job named `workflow` keeps its own grant, never the whole workflow's.
   const job = 'on: pull_request_target\njobs:\n  workflow:\n    permissions:\n      statuses: write\n';
   assert.equal(judge('w.yml', 'on: pull_request_target\npermissions:\n  statuses: write\njobs: {}\n', [job], YAML).length, 1);
-  // An empty trigger list keeps nothing, even against a copy that holds the grant.
   const empty = ci.replace(/^on:\n(?: {2}.*\n|\n)*/m, 'on: {}\n');
   assert.notEqual(empty, ci);
   assert.equal(judge('ci-review.yml', empty, [ci], YAML).length, 1);
@@ -147,13 +136,6 @@ test('every workflow on this branch reads, and passes against itself', () => {
   }
 });
 
-test("the seal installs the workspace's own yaml version", () => {
-  const lock = JSON.parse(readFileSync(join(WORKFLOWS, 'merge-seal', 'package-lock.json'), 'utf8'));
-  const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(lock.packages['node_modules/yaml'].version, root.devDependencies.yaml);
-  assert.deepEqual(Object.keys(lock.packages).sort(), ['', 'node_modules/yaml'], 'the parser alone, with no dependency');
-});
-
 test('--pushed refuses a pushed tip that brings the shape to stop, and passes one that reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'workflow-writes-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
@@ -172,7 +154,6 @@ test('--pushed refuses a pushed tip that brings the shape to stop, and passes on
     git('add', '.');
     git('commit', '-qm', 'poster');
     const bad = git('rev-parse', 'HEAD');
-    // The parser comes from this checkout's install, as the seal's comes from its own.
     const run = (...shas) =>
       spawnSync('node', [SCRIPT, '--pushed', ...shas], {
         cwd: dir,

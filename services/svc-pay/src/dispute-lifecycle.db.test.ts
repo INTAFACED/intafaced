@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
-import postgres from 'postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, merchantProceeds, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,15 +14,7 @@ import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
- * These fail on main: a lost dispute did not debit the merchant, a won dispute
- * did not restore it, and a short pot refused instead of posting the shortfall.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
-// Main loads every up migration. That includes 0009_pay_submerchant_tree.sql,
-// which createMerchant needs for parent_merchant_id.
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -38,10 +29,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   if (envUrl) {
     const parsed = new URL(envUrl);
     const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-    // createTestDatabase refuses an admin connection whose database does not
-    // end in _test. The shared lead Postgres (test-db.env) is named "test";
-    // the same server already has intafaced_test, and the per-run database
-    // is created from that admin connection.
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
@@ -53,12 +40,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
 }
 
-/**
- * The dispute lifecycle against the real pay tables and MemoryLedger. A won
- * dispute returns the money, so the payment must go back to the status it
- * came from instead of staying terminal; a dispute that lands between a
- * window's freeze and its post must free the rest of the window.
- */
 describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -176,7 +157,6 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
     const payment = await captured(m.id);
     await deliver(payment, 'dispute.opened', 'dp-r1', 'evt-open-r1', '30');
 
-    // The second dispute's case row commits only after the first one's win has restored the payment.
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     class GatedStore extends PostgresDisputeCaseStore {
@@ -200,7 +180,6 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
       gated.handleWebhook('card-sandbox', signed({ id, type, ref: payment.railRef, assetId: 'USDT', disputeId, amount: '30' }));
 
     const opening = send('evt-open-r2', 'dispute.opened', 'dp-r2');
-    // Let the second delivery read the payment (still disputed) and book its opening before the first dispute is won.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await send('evt-won-r1', 'dispute.won', 'dp-r1');
     expect((await gated.getPayment(payment.id)).status).toBe('captured');
@@ -223,7 +202,6 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
     const m = await merchant();
     const disputed = await captured(m.id, '100');
     const clean = await captured(m.id, '50');
-    // Freeze without posting: the state a crash or a slow post leaves behind.
     const frozen = await (pay as unknown as { prepareSettlement(i: unknown): Promise<{ id: string; status: string }> }).prepareSettlement({
       merchantId: m.id,
       window: 'w-race',

@@ -26,14 +26,12 @@ const KINDS = {
 const trailTitle = (t: Words, kind: string) => (kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : t('trOther'));
 const TERMINAL = new Set(['rail.confirmed', 'rail.refused', 'payout.reversed']);
 
-/** The trail from the payout lifecycle read: every attempt in time order, the final state last. */
 function lifecycleEvents(
   t: Words,
   lifecycle: Lifecycle,
   approvals: readonly Approval[],
   me: string | null,
   names: ReadonlyMap<string, string>,
-  /** The settlement's own end times, used only when the trail has no closing step of its own. */
   settlement?: Pick<Settlement, 'sentAt' | 'settledAt' | 'failedAt' | 'failure'>,
 ): TrailEvent[] {
   const byId = new Map(approvals.map((a) => [a.approvalId, a]));
@@ -56,7 +54,6 @@ function lifecycleEvents(
       terminal: TERMINAL.has(e.kind),
     };
   });
-  // A finished payout always ends on its closing step. If the read left it out, the settlement's own time stands in.
   if (settlement && !events.some((e) => e.terminal)) {
     if (lifecycle.status === 'failed' && settlement.failedAt) {
       if (settlement.sentAt && !events.some((e) => e.kind === 'rail.sent'))
@@ -75,10 +72,6 @@ function lifecycleEvents(
   return orderTrail(events, lifecycle.status === 'paid_out' ? 'paid_out' : lifecycle.status === 'failed' ? 'failed' : 'other');
 }
 
-/**
- * The trail when the lifecycle read is not available: the settlement's own times plus every approval attempt, merged and
- * ordered by time. A rejected request followed by a paid payout reads in that order and ends on "Paid out".
- */
 export function fallbackEvents(
   t: Words,
   settlement: Pick<Settlement, 'createdAt' | 'sentAt' | 'settledAt' | 'failedAt' | 'failure' | 'status'>,

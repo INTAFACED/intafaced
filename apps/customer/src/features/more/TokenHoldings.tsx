@@ -18,8 +18,8 @@ import {
   type StakeRow,
 } from './token-holdings';
 import { tokenHoldingsCopy } from './token-holdings-copy';
+import { Text } from '@intafaced/ui/lit';
 
-/** Every stake of mine, up to the service's cap, for the holdings summary; shared with the /token room on the kit. */
 export function useTokenHoldings() {
   const api = useApi();
   const { userId } = useSession();
@@ -30,7 +30,6 @@ export function useTokenHoldings() {
   );
 }
 
-/** Holdings summary, unlock calendar, stake ticket and export. */
 export function TokenHoldings() {
   const { hideBalances } = usePreferences();
   const { Copy, t } = tokenHoldingsCopy.useCopy();
@@ -65,9 +64,9 @@ export function TokenHoldings() {
               <p className="lt-muted">
                 <Copy k="loadedNote" />
               </p>
-              <h3>
+              <Text as="h3" variant="label">
                 <Copy k="calendarTitle" />
-              </h3>
+              </Text>
               {calendar.length ? (
                 <DataTable headers={[t('colAmount'), t('colTerm'), t('colUnlocks'), t('colLeft')]} label={t('calendarTitle')}>
                   {calendar.map((unlock) => (
@@ -100,9 +99,9 @@ export function TokenHoldings() {
           );
         }}
       </Read>
-      <h3>
+      <Text as="h3" variant="label">
         <Copy k="ticketTitle" />
-      </h3>
+      </Text>
       <div className="depth-filters">
         <Field
           label={t('ticketAmount')}

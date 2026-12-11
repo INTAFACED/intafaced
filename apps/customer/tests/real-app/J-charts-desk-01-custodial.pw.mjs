@@ -354,7 +354,7 @@ test(`${J}, part of #6, checked on today's engine chart: changes the colour sche
 }) => {
   await openChart(page);
   // The chart follows the app theme: the library draws on the theme's own background token.
-  const themeBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--if-bg').trim());
+  const themeBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-page').trim());
   expect(themeBg).not.toBe('');
   await expect.poll(async () => (await drawn(page)).bg).toBe(themeBg);
   const standard = await drawn(page);

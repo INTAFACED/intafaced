@@ -1,11 +1,6 @@
-/**
- * What the customer app's `features/pay/portal/schemas.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { kybStatusSchema } from './pay-merchant-ops-procedures.js';
 
-/** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */
 export const onboardingDraftFieldsSchema = z.object({
   legalName: z.string(),
   displayName: z.string(),
@@ -30,5 +25,4 @@ export const merchantRecordSchema = z
       .optional(),
   })
   .nullable();
-/** One page of a list read: its items and the cursor to continue from. */
 export const page = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });

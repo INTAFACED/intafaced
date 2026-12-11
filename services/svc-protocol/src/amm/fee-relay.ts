@@ -38,7 +38,7 @@ import {
  */
 
 /** A refusal whose code the client can branch on: tRPC's error formatter sends `cause.code` as the code. */
-export class FeeRelayRefusal extends Error {
+class FeeRelayRefusal extends Error {
   constructor(
     readonly code: string,
     message: string,
@@ -53,7 +53,7 @@ export function feeRefusal(trpcCode: TRPCError['code'], code: string, message: s
   return new TRPCError({ code: trpcCode, message: cause.message, cause });
 }
 
-export const FEE_RELAY_ABI = parseAbi([
+const FEE_RELAY_ABI = parseAbi([
   'function oracle() view returns (address)',
   'function markupBps() view returns (uint16)',
   'function feeTokens() view returns (address[])',
@@ -136,7 +136,7 @@ export function revertName(err: unknown): string | null {
 }
 
 /** The relay's own refusals of a fee token, as typed errors; any other failure is rethrown for the chain classifier. */
-export function feeTokenRefusal(err: unknown, token: Address): TRPCError | null {
+function feeTokenRefusal(err: unknown, token: Address): TRPCError | null {
   const name = revertName(err);
   if (name === 'NotAllowlisted')
     return feeRefusal(
@@ -249,14 +249,14 @@ const PERMIT_FIELDS = [
 ];
 
 /** The relay's EIP-712 domain, as FeeTokenRelay.domainSeparator() builds it. */
-export const relayDomain = (relay: Address, chainId: number) => ({
+const relayDomain = (relay: Address, chainId: number) => ({
   name: 'FeeTokenRelay',
   version: '1',
   chainId,
   verifyingContract: getAddress(relay),
 });
 
-export function orderTypedData(relay: Address, chainId: number, order: ProtocolFeeSwapOrder): ProtocolTypedData {
+function orderTypedData(relay: Address, chainId: number, order: ProtocolFeeSwapOrder): ProtocolTypedData {
   return {
     types: { EIP712Domain: DOMAIN_FIELDS, FeeSwap: ORDER_FIELDS },
     primaryType: 'FeeSwap',
@@ -269,7 +269,7 @@ export function orderTypedData(relay: Address, chainId: number, order: ProtocolF
  * How much of each token the relay must be allowed to pull: the swap's input, and the fee at most the signed charge,
  * summed when both are one token. One permit per token, in the order the tokens first appear.
  */
-export function permitAmounts(order: Pick<ProtocolFeeSwapOrder, 'tokenIn' | 'amountIn' | 'feeToken' | 'maxCharge'>) {
+function permitAmounts(order: Pick<ProtocolFeeSwapOrder, 'tokenIn' | 'amountIn' | 'feeToken' | 'maxCharge'>) {
   const amounts = new Map<string, { token: Address; value: bigint }>();
   for (const [token, value] of [
     [order.tokenIn, BigInt(order.amountIn)],
@@ -372,7 +372,7 @@ export async function planFeeSwap(
 }
 
 /** The signer of the order, or a refusal: a signature that does not recover to the order's owner is never relayed. */
-export async function checkOrderSignature(relay: Address, chainId: number, order: ProtocolFeeSwapOrder, signature: Hex) {
+async function checkOrderSignature(relay: Address, chainId: number, order: ProtocolFeeSwapOrder, signature: Hex) {
   const typed = orderTypedData(relay, chainId, order);
   const { EIP712Domain: _domain, ...types } = typed.types;
   let signer: Address | null = null;
@@ -400,7 +400,7 @@ export async function checkOrderSignature(relay: Address, chainId: number, order
 }
 
 /** The relay's swap() call for a signed order and its permits, as the relayer sends it. */
-export function encodeRelaySwap(input: Pick<ProtocolFeeSwapSubmitInput, 'order' | 'signature' | 'permits'>): Hex {
+function encodeRelaySwap(input: Pick<ProtocolFeeSwapSubmitInput, 'order' | 'signature' | 'permits'>): Hex {
   const { order } = input;
   return encodeFunctionData({
     abi: FEE_RELAY_ABI,

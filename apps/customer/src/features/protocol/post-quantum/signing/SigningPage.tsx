@@ -4,6 +4,9 @@ import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { FlowTemplate, type Refusal } from '@intafaced/ui/lit/templates';
 import { approvalDigest, approvalOf, expiryOf, signedReturnLink, signerOf, type PqApproval, type PqSigner } from '../pq-approval';
 import { addressApprovalDigest, addressApprovalOf, type PqAddressApproval } from '../pq-address-approval';
+import { passkeyApprovalDigest, passkeyApprovalOf, type PqPasskeyApproval } from '../pq-passkey-approval';
+import { withdrawApprovalDigest, withdrawApprovalOf, type PqWithdrawApproval } from '../pq-withdraw-approval';
+import { evmMoveApprovalDigest, evmMoveApprovalOf, type PqEvmMoveApproval } from '../pq-evm-move-approval';
 import { postQuantumCopy, waitText } from '../post-quantum-copy';
 import { returnLink, visitOf } from '../signing-link';
 import { makePqPasskey, signWithPqPasskey, type PasskeyFailure } from './pq-passkey';
@@ -21,11 +24,6 @@ function passkeyRefusal(failure: PasskeyFailure, t: T): Refusal {
 
 const hexBytes = (hex: string) => new Uint8Array((hex.slice(2).match(/../g) ?? []).map((b) => Number.parseInt(b, 16)));
 
-/**
- * One post-quantum approval on the signing page (J-wallet-27 #4, #5): it shows what is approved, decoded from the address
- * it was opened with, has one of the person's passkeys sign the 32 bytes the account will check (worked out by the caller
- * from those same fields alone): one passkey prompt. Only the signature and which passkey made it go back to the app.
- */
 function PqSigning(props: {
   visit: string;
   keys: Pick<PqApproval, 'mainKey' | 'backupKey'>;
@@ -34,8 +32,9 @@ function PqSigning(props: {
   title: string;
   what: string;
   rows: ReactNode;
+  refuseSigner?: (by: PqSigner) => Refusal | null;
 }) {
-  const { visit, keys, digest, panel, title, what, rows } = props;
+  const { visit, keys, digest, panel, title, what, rows, refuseSigner } = props;
   const { t } = postQuantumCopy.useCopy();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -55,6 +54,8 @@ function PqSigning(props: {
         body: t('notThisAccountBody'),
         reference: 'not_this_account',
       });
+    const wrong = refuseSigner?.(by);
+    if (wrong) return setRefusal(wrong);
     setSigned({ by, href: signedReturnLink(window.location.href, visit, by, result.signature) });
   }
 
@@ -106,7 +107,6 @@ function Row({ label, field, value }: { label: string; field: string; value: str
   );
 }
 
-/** Approving a trading key for the post-quantum account (J-wallet-27 #4). */
 function ApprovalSigning({ visit, approval }: { visit: string; approval: PqApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const until = expiryOf(approval.name);
@@ -132,7 +132,6 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
   );
 }
 
-/** Adding or cancelling a withdrawal address of the post-quantum account (J-wallet-27 #5). */
 function AddressSigning({ visit, approval }: { visit: string; approval: PqAddressApproval }) {
   const { t } = postQuantumCopy.useCopy();
   const adding = approval.action === 'add';
@@ -158,25 +157,110 @@ function AddressSigning({ visit, approval }: { visit: string; approval: PqAddres
   );
 }
 
+function WithdrawSigning({ visit, approval }: { visit: string; approval: PqWithdrawApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  const usdc = (figure: string) => (approval.test ? `TEST ${figure} USDC` : `${figure} USDC`);
+  const evm = approval.from === 'evm';
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={withdrawApprovalDigest(approval)}
+      panel="pq-withdraw-approve"
+      title={evm ? t('withdrawEvmSignTitle') : t('withdrawSignTitle')}
+      what={evm ? t('withdrawEvmWhat') : t('withdrawWhat')}
+      rows={
+        <>
+          <Row label={t('withdrawAmountRow')} field="amount" value={usdc(approval.amount)} />
+          <Row label={t('withdrawFrom')} field="from" value={evm ? t('fromEvm') : t('fromVenue')} />
+          <Row label={t('withdrawalAddress')} field="to" value={approval.to} />
+          <Row label={t('leftToday')} field="left" value={usdc(approval.leftToday)} />
+          <Row label={t('address')} field="account" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
+function EvmMoveSigning({ visit, approval }: { visit: string; approval: PqEvmMoveApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={evmMoveApprovalDigest(approval)}
+      panel="pq-evm-move-approve"
+      title={t('evmMoveSignTitle')}
+      what={t('evmMoveWhat')}
+      rows={
+        <>
+          <Row
+            label={t('withdrawAmountRow')}
+            field="amount"
+            value={approval.test ? `TEST ${approval.amount} USDC` : `${approval.amount} USDC`}
+          />
+          <Row label={t('withdrawFrom')} field="from" value={t('fromVenue')} />
+          <Row label={t('evmTitle')} field="to" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
+function PasskeySigning({ visit, approval }: { visit: string; approval: PqPasskeyApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={passkeyApprovalDigest(approval)}
+      panel="pq-passkey-approve"
+      title={t('removeSignTitle')}
+      what={t('removeWhat')}
+      refuseSigner={(by) =>
+        by === approval.remove
+          ? { variant: 'refused', title: t('selfRemoveTitle'), body: t('selfRemoveBody'), reference: 'own_removal' }
+          : null
+      }
+      rows={
+        <>
+          <Row label={t('removedPasskey')} field="remove" value={approval.remove === 'main' ? t('main') : t('backup')} />
+          <Row label={t('passkeyKey')} field="key" value={approval.key} />
+          <Row label={t('address')} field="account" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
 interface Made {
   id: ArrayBuffer;
   publicKey: string;
 }
 
-/**
- * The separate signing page (J-wallet-27 #2, #4, #5), on the app's `sign.` host: the person makes the passkey and the
- * backup passkey of their post-quantum account here, and goes back to the app with the two public keys; later, one of them
- * approves what the account does: a trading key, or adding or cancelling a withdrawal address.
- */
 export function SigningPage() {
   const [asked] = useState(() => approvalOf(window.location.href));
   const [address] = useState(() => addressApprovalOf(window.location.href));
+  const [withdrawal] = useState(() => withdrawApprovalOf(window.location.href));
+  const [passkey] = useState(() => passkeyApprovalOf(window.location.href));
+  const [evmMove] = useState(() => evmMoveApprovalOf(window.location.href));
   if (asked) return <ApprovalSigning visit={asked.visit} approval={asked.approval} />;
   if (address) return <AddressSigning visit={address.visit} approval={address.approval} />;
+  if (withdrawal) return <WithdrawSigning visit={withdrawal.visit} approval={withdrawal.approval} />;
+  if (passkey) return <PasskeySigning visit={passkey.visit} approval={passkey.approval} />;
+  if (evmMove) return <EvmMoveSigning visit={evmMove.visit} approval={evmMove.approval} />;
   return <TurnOnSigning />;
 }
 
-/** The signing page making the account's two passkeys (J-wallet-27 #2). */
 function TurnOnSigning() {
   const { t } = postQuantumCopy.useCopy();
   const [visit] = useState(() => visitOf(window.location.href));

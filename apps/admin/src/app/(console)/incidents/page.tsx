@@ -12,10 +12,6 @@ import '@/components/desk.css';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Staff incidents (`/incidents`, OPS-oncall-02): the metrics, the incidents you may see, and declaring one. Read from svc-ops
- * as the signed-in person when the page opens; a private incident you do not take part in is never listed or counted.
- */
 export default async function IncidentsPage() {
   requireModulePage('killswitches');
   const founder = await requireFounderPage();

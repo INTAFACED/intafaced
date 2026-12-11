@@ -14,11 +14,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-20: user center stats and the counterparty card, recomputed from trades.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -28,7 +23,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const ASSET = 'USDT';
 
 describe('svc-p2p user center (P-ads-merchant-20)', () => {
@@ -142,7 +136,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     });
   }
 
-  /** TAKER takes from MAKER's sell offer and drives it to the given outcome. */
   async function trade(outcome: 'released' | 'cancelled' | 'paid', amount: string) {
     const offer = await sell();
     const t = await p2p.takeOffer({
@@ -181,9 +174,7 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     expect(stats.cancelRate).toBe(Math.round((stats.cancelled / escrowed.length) * 10_000) / 10_000);
     const secs = (from: Date | null, to: Date | null) => ((to as Date).getTime() - (from as Date).getTime()) / 1000;
     const avg = (xs: number[]) => Math.round(xs.reduce((x, y) => x + y, 0) / xs.length);
-    // Seller side: escrow lock to release over MAKER's released sells.
     expect(stats.avgReleaseSecs).toBe(avg(released.map((t) => secs(t.escrowedAt, t.resolvedAt))));
-    // MAKER never bought: no pay sample is null, not "0 seconds".
     expect(stats.avgPaySecs).toBeNull();
     const sum = released.reduce((acc, t) => acc + t.amount, 0n);
     expect(stats.volume).toEqual([
@@ -198,7 +189,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     expect(typeof stats.volume[0]?.amount).toBe('string');
 
     const buyer = await router.createCaller(sign(['p2p:read'], TAKER)).merchants.stats();
-    // Buyer side: escrow lock to "marked paid" over every paid trade (3 samples).
     const paid = escrowed.filter((t) => t.fiatSentAt !== null);
     expect(paid).toHaveLength(3);
     expect(buyer.avgPaySecs).toBe(avg(paid.map((t) => secs(t.escrowedAt, t.fiatSentAt))));
@@ -245,7 +235,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     expect(card.memberSince).toBe('2025-03-01T00:00:00.000Z');
     expect(card.verification).toEqual({ level: 'L2' });
     expect(card.rating).toBeNull();
-    // MAKER sold only: no pay sample.
     expect(card.avgPaySecs).toBeNull();
     const buyerCard = await router.createCaller(sign(['p2p:read'], OTHER)).reputation.get({ userId: TAKER });
     const [only] = await p2p.listTrades(TAKER, 5);
@@ -307,7 +296,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
       code: 'FORBIDDEN',
       cause: expect.objectContaining({ code: 'p2p.blocked' }),
     });
-    // Own card is never blocked; an unrelated viewer still sees it.
     await expect(router.createCaller(sign(['p2p:read'], MAKER)).reputation.get({ userId: MAKER })).resolves.toMatchObject({
       tradesTotal: 0,
     });
@@ -320,17 +308,14 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     });
   });
 
-  // A blocked pair cannot see each other's ads, by id included, either direction (README: a blocked pair cannot see each other's ads).
   it('refuses offers.get p2p.blocked to a viewer in a blocked pair, either direction', async () => {
     const router = createP2pRouter(p2p, instruments);
     const offer = await sell();
     const otherOffer = await sell({ makerId: OTHER });
     const refused = { code: 'FORBIDDEN', cause: expect.objectContaining({ code: 'p2p.blocked' }) };
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: true, idempotencyKey: 'block-other-ad' });
-    // The blocked viewer reads the blocker's ad by id; the blocker reads the blocked one's.
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).rejects.toMatchObject(refused);
     await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: otherOffer.id })).rejects.toMatchObject(refused);
-    // The maker still reads their own ad; an unrelated viewer still sees it.
     await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
     await expect(router.createCaller(sign(['p2p:read'], TAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: false, idempotencyKey: 'unblock-other-ad' });

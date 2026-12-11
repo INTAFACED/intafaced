@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
 import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
@@ -18,6 +18,7 @@ import {
   ordersSchema,
 } from '@intafaced/contracts/customer-more-agentallowance';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Allowance = z.infer<typeof allowanceSchema>;
 type Preview = z.infer<typeof previewSchema>;
@@ -55,7 +56,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalReference code={refusal.code} />
     </p>
   );
 }
@@ -95,8 +96,12 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const grants = access.resource.status === 'ready' ? access.resource.data.grants : null;
-  // The allowance is on the sub-account the person gave the agent access to (J-agents-08 #2).
   const granted = grants?.find((g) => owner && g.owner.toLowerCase() === owner) ?? null;
+
+  async function readAgain(): Promise<void> {
+    const again = await api.rest(`${base}/allowances`, allowancesSchema);
+    if (again.ok) setAllowances(again.data.allowances);
+  }
 
   const replace = (a: Allowance) =>
     setAllowances((current) => {
@@ -104,7 +109,6 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       return [a, ...list.filter((x) => x.allowanceId !== a.allowanceId)];
     });
 
-  /** The wallet signs what the allowance asks next, and the signature is sent once; a rejection grants or revokes nothing. */
   async function signNext(a: Allowance): Promise<void> {
     let current = a;
     for (let i = 0; current.next && i < 3 && owner; i += 1) {
@@ -225,13 +229,12 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
       ) : shown ? (
         <p className="lt-muted">{t('none')}</p>
       ) : null}
-      <AskAgent agent={agent} base={base} />
+      <AskAgent agent={agent} base={base} onOrdered={readAgain} />
     </>
   );
 }
 
-/** The person asks the agent for an order (#3 #5), sees the venue's preview, and approves it (#6). */
-function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
+function AskAgent({ agent, base, onOrdered }: { agent: OwnAgent; base: string; onOrdered: () => Promise<void> }) {
   const api = useApi();
   const { t } = agentAllowanceCopy.useCopy();
   const [ask, setAsk] = useState('');
@@ -261,7 +264,6 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       if (!drafted.ok) return setRefused(refusalOf(drafted));
       const preview = await api.rest(`${base}/orders/preview`, previewSchema, { method: 'POST', body: body(drafted.data) });
       if (!preview.ok) return setRefused(refusalOf(preview));
-      // The order's id is chosen once, here: an approval sent again is the same order, never a second one.
       setDraft({ order: drafted.data, preview: preview.data, orderId: crypto.randomUUID() });
     } finally {
       setBusy(false);
@@ -278,6 +280,7 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       setPlaced(res.data.state === 'accepted' ? t('placed') : t('placedUnknown'));
       setDraft(null);
       orders.reload();
+      await onOrdered();
     } finally {
       setBusy(false);
     }
@@ -287,7 +290,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
   const listed = orders.resource.status === 'ready' ? orders.resource.data.orders : [];
   return (
     <section role="region" aria-label={t('askTitle')}>
-      <h3>{t('askTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('askTitle')}
+      </Text>
       <form
         aria-label={t('askTitle')}
         onSubmit={(event) => {
@@ -304,9 +309,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       {placed ? <p role="status">{placed}</p> : null}
       {p ? (
         <section role="region" aria-label={t('previewTitle')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('previewTitle')} {p.test ? 'TEST' : ''}
-          </h4>
+          </Text>
           <dl className="lt-kv">
             <div>
               <dt>{t('side')}</dt>

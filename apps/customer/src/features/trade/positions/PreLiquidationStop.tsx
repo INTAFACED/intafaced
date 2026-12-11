@@ -3,8 +3,8 @@ import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { usePolled } from '../../protocol';
 import { useFocusOn } from '../../../shared/focus-on';
-import { closingSide, protectionClientId } from '../../../screens/trade/futures/venue-protect-logic';
-import { refusalOf, useExitSigner, useSignPrepared } from '../../../screens/trade/futures/VenueProtect';
+import { closingSide, protectionClientId } from '../screen/futures/venue-protect-logic';
+import { refusalOf, useExitSigner, useSignPrepared } from '../screen/futures/VenueProtect';
 import { compareDecimal } from '../../../data/decimal';
 import { draftId, keys, type ProtectionView, type VenueMarket, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
@@ -14,10 +14,6 @@ import { Known } from '../venue/volt/VoltVenue';
 import { marginRatio, preLiquidationStop } from './positions-math';
 import { positionsCopy } from './positions-copy';
 
-/**
- * A pre-liquidation stop is a stop loss our door sends to the venue as its own trigger order, under a client order id
- * that names it and its level: `pls-<level in basis points>-<one id per press>`. The venue holds it; nothing else does.
- */
 const PREFIX = 'pls-';
 const idOf = (levelBps: bigint, press: string) => `${PREFIX}${levelBps}-${press}`;
 const levelOf = (clientOrderId: string): string | null => {
@@ -27,7 +23,6 @@ const levelOf = (clientOrderId: string): string | null => {
   const cents = bps % 100n;
   return cents === 0n ? String(bps / 100n) : `${bps / 100n}.${String(cents).padStart(2, '0').replace(/0$/, '')}`;
 };
-/** A percent with at most two places as basis points; null otherwise. */
 const bpsOf = (percent: string): bigint | null => {
   const m = /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(percent.trim());
   return m ? BigInt(m[1]!) * 100n + BigInt((m[2] ?? '').padEnd(2, '0')) : null;
@@ -38,10 +33,6 @@ export interface PreLiquidationStopView {
   readonly protection: ProtectionView;
 }
 
-/**
- * The person's pre-liquidation stops still live on the venue, one per symbol (the newest), read once for the room from
- * the door's record of the venue's own trigger orders.
- */
 export function usePreLiquidationStops(owner: string): { stops: ReadonlyMap<string, PreLiquidationStopView>; reload: () => void } {
   const venue = useVenueApi();
   const list = usePolled((signal) => venue.protections(owner, signal), `pre-liquidation-stops:${owner}`, VENUE_POLL_MS);
@@ -54,7 +45,6 @@ export function usePreLiquidationStops(owner: string): { stops: ReadonlyMap<stri
   return { stops, reload: list.reload };
 }
 
-/** The stop as the position's row shows it. */
 export function StopOnRow({ stop }: { stop: PreLiquidationStopView | undefined }) {
   const { t } = positionsCopy.useCopy();
   if (!stop) return null;
@@ -65,14 +55,6 @@ export function StopOnRow({ stop }: { stop: PreLiquidationStopView | undefined }
   );
 }
 
-/**
- * Set a pre-liquidation stop on one isolated position (J-derivatives-06 #5): the person names the margin ratio at which
- * to close; the room turns it into the venue's mark from the venue's own figures (`preLiquidationStop`) and the door
- * prepares one reduce-only stop loss for the whole position, judged on the mark, which the person's wallet (or, on a venue whose trades a session key signs, the trading session key) signs once
- * and the venue holds. Nothing moves through INTAFACED and the ledger posts nothing. A level the venue's figures can't
- * carry, a venue that judges no stop on its mark, or a stop already resting is refused in words before anything is
- * signed.
- */
 export function PreLiquidationStopPanel({
   owner,
   position,
@@ -88,11 +70,9 @@ export function PreLiquidationStopPanel({
   owner: string;
   position: VenuePosition;
   venue: { id: string; name: string };
-  /** The venue the door sends protections to. */
   desk: { id: string; name: string };
   market: VenueMarket | undefined;
   stop: PreLiquidationStopView | undefined;
-  /** Our builder fee, which every order on the venue carries; null where none is set. */
   builder: VenueUp['builder'];
   run: RunAction;
   onDone: () => void;
@@ -111,8 +91,6 @@ export function PreLiquidationStopPanel({
   const words = { venue: on.name, symbol: position.symbol, desk: desk.name };
   const bringIntoView = useFocusOn<HTMLHeadingElement>(`${on.id}:${position.symbol}`);
   const ratioNow = marginRatio(position);
-  // Whether the venue account has yet to approve our builder fee: the close order carries it, so the venue refuses the
-  // order until the person's wallet signs that one-time approval, which Set stop asks for first.
   const unapproved = async (signal?: AbortSignal) => {
     if (!builder) return false;
     const read = await api.builderFeeApproval(owner, signal, desk.id);
@@ -132,14 +110,12 @@ export function PreLiquidationStopPanel({
         : null;
   const typed = level.trim();
   const at = typed === '' ? null : preLiquidationStop(position, typed, market?.tickSize ?? '0');
-  // The level is kept in the order's own id to two places, so a third place is refused before anything is sent.
   const why = at && !at.ok ? t(`plsWhy_${at.why}`, words) : at?.ok && bpsOf(typed) === null ? t('plsWhy_level') : null;
   const ready = !blocked && !stop && at?.ok === true && bpsOf(typed) !== null;
 
   async function set() {
     if (busy.current || !ready || !at?.ok) return;
     setSaid(null);
-    // One id per level typed: pressing again for the same level is the same order, which the door holds once.
     if (!press.current || press.current.level !== typed) press.current = { level: typed, id: protectionClientId(Date.now(), 0) };
     busy.current = true;
     try {
@@ -152,7 +128,6 @@ export function PreLiquidationStopPanel({
         const refusedApproval = refusalOf(approved, (r) => outcomeText(v, r));
         if (refusedApproval) return setSaid({ tone: 'refused', text: refusedApproval.message });
       }
-      // The stop is an order resting on the venue: signed by the room's trading session key where the venue needs one.
       const chosen = exitSigner();
       if ('refusal' in chosen) return setSaid({ tone: 'refused', text: chosen.refusal.message });
       const clientOrderId = idOf(bpsOf(typed)!, press.current.id);

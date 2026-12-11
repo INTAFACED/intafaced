@@ -15,12 +15,6 @@ type State =
   | { step: 'done'; vote: Vote; askedRequest: boolean }
   | { step: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }>; back: State };
 
-/**
- * "Did this answer help?" under a published answer (SP-kb-03, J-support-public-01 #8). Signed out it offers sign-in back
- * to this answer. Signed in, "Yes" is one vote; "No" takes an optional comment and can send it as a support request whose
- * first message names the answer. One vote per account per version: a second vote is answered with the first, and said so.
- * The owner's vote rate binds every vote; over it, or with it blank, the service refuses and nothing is kept.
- */
 export function HelpFeedback({ articleId, version }: { articleId: string; version: number }) {
   const { t } = copy.useCopy();
   const { api, userId, session } = useSession();
@@ -44,7 +38,6 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
     if (sending.current) return;
     sending.current = true;
     setState({ step: 'sending', back });
-    // One business key per account and version: a retry or a second tap replays the first answer instead of counting again.
     const clientRequestId = `kb-vote:${articleId}:${version}`;
     try {
       const result = await sendArticleFeedback(api, {
@@ -56,16 +49,12 @@ export function HelpFeedback({ articleId, version }: { articleId: string; versio
         ...(asRequest ? { openRequest: true } : {}),
       });
       if (!result.ok) return setState({ step: 'failed', failure: result, back });
-      // The service answers a vote that meets an earlier one with that first vote. A replayed key carries no flag, so a
-      // different answer, or a request that did not open, is read as the first vote standing too.
       const earlier = Boolean(result.data.earlier) || result.data.helpful !== helpful || (asRequest && !result.data.ticketId);
       setState({ step: 'done', vote: { ...result.data, ...(earlier ? { earlier: true } : {}) }, askedRequest: asRequest });
     } finally {
       sending.current = false;
     }
   }
-  // The form stays in place while it sends: taken away, the page moves up and a double click's second click lands on
-  // whatever link is then under the pointer.
   const busy = state.step === 'sending';
   const form = state.step === 'comment' ? state : busy && state.back.step === 'comment' ? state.back : null;
   return (

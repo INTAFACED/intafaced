@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSession } from '../session';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { currentRoute } from '../../shared/route-watch';
 import { useRouteDeparture } from '../../shared/route-departure';
@@ -32,8 +32,6 @@ export function BlueprintCrew() {
     requestRef.current?.controller.abort();
     requestRef.current = null;
   }
-  // The observer runs at the URL departure, including same-task A→B→A.
-  // Commit private DOM retirement before a retained handler can run.
   const mounted = useRouteDeparture(
     () => {
       discard();
@@ -111,7 +109,9 @@ export function BlueprintCrew() {
       ) : null}
       {data?.status === 'unplaced' ? (
         <div role="status">
-          <h3>{t('unplaced')}</h3>
+          <Text as="h3" variant="label">
+            {t('unplaced')}
+          </Text>
           <p className="lt-hint">{t('unplacedDetail')}</p>
         </div>
       ) : null}
@@ -153,7 +153,9 @@ export function BlueprintCrew() {
             </aside>
           ) : null}
           <div className="lt-stack">
-            <h3>{t('roster')}</h3>
+            <Text as="h3" variant="label">
+              {t('roster')}
+            </Text>
             <ul>
               {data.members.map((member) => (
                 <li key={member.userId}>
@@ -163,7 +165,6 @@ export function BlueprintCrew() {
                   </strong>
                   <span lang="zxx">{member.userId}</span>
                   <span className="lt-hint">{t('joined', { time: date(member.joinedAt) })}</span>
-                  {/* The crewmate is picked here, so nobody has to copy their account code into the card viewer. */}
                   {member.own ? null : <BlueprintMentorCardAction subject={member.userId} available={admits} />}
                 </li>
               ))}

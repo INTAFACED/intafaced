@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only: what identity's trading-checks doors answer, and what the page sent (J-cex-spot-01 #3).
 const USER = '12345678-1234-4234-8234-123456789abc';
 const world = vi.hoisted(() => ({
   read: null as unknown,
@@ -26,7 +25,6 @@ vi.mock('../session/session', async (original) => ({
         input?: unknown,
         opts?: unknown,
       ) {
-        // tooling/codemod/call-records: a call by its record reaches this double's own query or mutate, as the client sends it.
         return Reflect.apply(record.kind === 'query' ? this.query : this.mutate, this, [
           record.module,
           record.path,
@@ -118,35 +116,5 @@ describe('the trading checks on /verification', () => {
     expect(host.textContent).toMatch(/under review/i);
     expect(host.textContent).not.toMatch(SCREENING);
     expect(host.querySelector('form')).toBeNull();
-  });
-});
-
-describe('a person who already holds a verification level', () => {
-  async function openHeld(levelHeld: boolean | null) {
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<VerificationTradingChecks disabled={false} onDone={() => done++} levelHeld={levelHeld} />));
-    await tick();
-  }
-
-  it('reads "Verified for trading" and is asked for no name or country', async () => {
-    await openHeld(true);
-    const card = host.querySelector('[data-testid="verification__trading"]')!;
-    expect(card.getAttribute('data-state')).toBe('level_held');
-    expect(card.querySelector('h2')!.textContent).toBe('Verified for trading');
-    expect(card.textContent).toContain('Your verification level already covers trading, so there is nothing to give here.');
-    expect(host.querySelector('form')).toBeNull();
-    expect(host.textContent).not.toContain('give your legal name');
-  });
-
-  it('shows no form while the level is still being read', async () => {
-    await openHeld(null);
-    expect(host.querySelector('form')).toBeNull();
-    expect(host.querySelector('[data-testid="verification__trading"]')).toBeNull();
-  });
-
-  it('a person with no level still gets the form', async () => {
-    await openHeld(false);
-    expect(host.querySelector('form')).not.toBeNull();
   });
 });

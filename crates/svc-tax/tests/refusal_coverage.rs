@@ -1,11 +1,3 @@
-//! Every refusal svc-tax sends is one its record lists, with the status the record gives it; and every refusal a record
-//! lists is produced by some recorded answer, or is named in `fixtures/refusals-unproduced.json`, a list that only
-//! shrinks. The TypeScript service held the same two rules over its own test run (`PROCEDURE_REFUSALS_STRICT` and
-//! `@intafaced/contracts/procedure-refusal-coverage`).
-//!
-//! What is produced is read from the recorded answers the Rust service is held to byte for byte: the service parity
-//! corpus (`service_parity.rs`) and the wire replay (`wire_replay.rs`). The records are the contracts' published schema
-//! (`packages/contracts/procedures/svc-tax.schema.json`), so a refusal added to a record shows here at once.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,7 +14,6 @@ const SCHEMA: &str = include_str!("../../../packages/contracts/procedures/svc-ta
 const WIRE: &str = include_str!("fixtures/wire-replay.golden.json");
 const CEILING: &str = include_str!("fixtures/refusals-unproduced.json");
 const PARITY_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/service-parity");
-/// How every svc-tax refusal is sent (`wire.rs`): PRECONDITION_FAILED, the code leading the message.
 const SENT_AS: &str = "PRECONDITION_FAILED";
 
 fn text(v: &Json) -> &str {
@@ -46,11 +37,9 @@ fn items(v: &Json) -> &[Json] {
     }
 }
 
-/// `<record> <code>` → the status the record gives it, for every svc-tax record.
 fn listed() -> BTreeMap<String, String> {
     let schema = json::parse(SCHEMA).unwrap();
     let procedures = schema.get("procedures").unwrap();
-    // Keyed by record name.
     let records = fields(procedures);
     let mut out = BTreeMap::new();
     for (name, r) in records {
@@ -69,7 +58,6 @@ fn listed() -> BTreeMap<String, String> {
     out
 }
 
-/// The record a parity call is made on (`service-parity.record.test.ts`'s `op`).
 fn record_of_op(op: &str) -> String {
     match op {
         "basisOverrideSet" => "tax.basisOverride.set".to_owned(),
@@ -78,7 +66,6 @@ fn record_of_op(op: &str) -> String {
     }
 }
 
-/// `<record> <code>` for every refusal in the recorded answers.
 fn produced() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut paths: Vec<_> = std::fs::read_dir(PARITY_DIR)
@@ -105,8 +92,6 @@ fn produced() -> BTreeSet<String> {
             }
         }
     }
-    // The wire replay: a refusal is a 412 whose message leads with its code (`tax.x — why`). Keys are
-    // `<map> <path> <input> <caller>`.
     let wire = json::parse(WIRE).unwrap();
     for (key, answer) in fields(wire.get("answers").unwrap()) {
         if answer.get("status") != Some(&Json::Number(412.0)) {

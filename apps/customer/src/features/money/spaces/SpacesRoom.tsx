@@ -40,11 +40,6 @@ function SpaceActions({ space, open }: { space: Space; open: (spec: ActionSpec) 
   );
 }
 
-/**
- * `/bank/spaces` on the overview template: the space a link opened (`?space=`), the person's spaces with their
- * targets, locks and actions, what flows into a space, and the assets that sit in no space. Every figure is the bank's
- * answer; each change opens the money review (`open`), which the Bank's routes draw.
- */
 export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void; search: string }) {
   const { userId } = useSession();
   const context = spaceContext(search, 'space');

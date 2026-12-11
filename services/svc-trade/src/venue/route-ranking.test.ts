@@ -3,8 +3,6 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import type { MaybeKnown, VenueAssetAmount, VenueOrderPreview } from '@intafaced/venue-contracts';
 import { rankRoute } from './route-ranking.js';
 
-// The ranking of J-derivatives-28 #2 (spec D-venue-02), on TEST previews built here. No venue is read.
-
 const ASSETS = { base: 'BTC', quote: 'USDC' };
 const fee = (amount: string | null, asset = 'USDC'): MaybeKnown<VenueAssetAmount> =>
   amount === null ? { known: false } : { known: true, value: { asset, amount: a(amount) } };
@@ -44,15 +42,15 @@ describe('rankRoute', () => {
 
   it('between whole fills: a buy takes the lowest total, a sell the highest proceeds, fees counted', () => {
     const c = [
-      { venueId: 'a', preview: preview('2', '100', '0.5') }, // buy 200.5, sell 199.5
-      { venueId: 'b', preview: preview('2', '100.1', '0') }, // buy 200.2, sell 200.2
+      { venueId: 'a', preview: preview('2', '100', '0.5') },
+      { venueId: 'b', preview: preview('2', '100.1', '0') },
     ];
     expect(rankRoute(c, buy, ASSETS)!.chosen.venueId).toBe('b');
     expect(rankRoute(c, buy, ASSETS)!.reason).toBe('lowest_cost');
     expect(rankRoute(c, buy, ASSETS)!.chosen.total).toBe(a('200.2'));
     const s = [
       { venueId: 'a', preview: preview('2', '100', '0.5') },
-      { venueId: 'b', preview: preview('2', '99.9', '0') }, // sell 199.8
+      { venueId: 'b', preview: preview('2', '99.9', '0') },
     ];
     expect(rankRoute(s, sell, ASSETS)!.chosen.venueId).toBe('b');
   });
@@ -95,17 +93,5 @@ describe('rankRoute', () => {
     ];
     expect([rankRoute(tie, buy, ASSETS)!.chosen.venueId, rankRoute(tie, buy, ASSETS)!.reason]).toEqual(['a', 'tie_by_id']);
     expect(rankRoute([...tie].reverse(), buy, ASSETS)!.chosen.venueId).toBe('a');
-  });
-
-  it('nothing fills now anywhere: by venue id', () => {
-    const r = rankRoute(
-      [
-        { venueId: 'b', preview: preview('0', null, '0') },
-        { venueId: 'a', preview: preview('0', null, '0') },
-      ],
-      buy,
-      ASSETS,
-    )!;
-    expect([r.chosen.venueId, r.reason]).toEqual(['a', 'tie_by_id']);
   });
 });

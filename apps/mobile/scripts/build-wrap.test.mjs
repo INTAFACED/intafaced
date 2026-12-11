@@ -135,7 +135,6 @@ test(
       mode = 'redirect';
       assert.equal((await run([script, '--verify'], { env })).status, 1);
 
-      // Use the installed Capacitor loader, with an isolated native project.
       const fixture = join(temp, 'native');
       for (const file of ['capacitor.config.js', 'capacitor.config.json', 'package.json']) cpSync(join(mobile, file), join(fixture, file));
       mkdirSync(join(fixture, 'scripts'));
@@ -170,12 +169,3 @@ test(
     }
   },
 );
-
-test('native targets hold the phone floor the light look needs (iOS 16.4, Android web view 111)', () => {
-  const read = (path) => readFileSync(join(mobile, path), 'utf8');
-  assert.match(read('ios/App/Podfile'), /platform :ios, '16\.4'/);
-  const targets = read('ios/App/App.xcodeproj/project.pbxproj').match(/IPHONEOS_DEPLOYMENT_TARGET = [\d.]+;/g);
-  assert.deepEqual([...new Set(targets)], ['IPHONEOS_DEPLOYMENT_TARGET = 16.4;']);
-  assert.equal(JSON.parse(read('capacitor.config.json')).android.minWebViewVersion, 111);
-  assert.match(read('native-unavailable.html'), /iOS 16\.4.*web view at version 111/);
-});

@@ -6,7 +6,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { AuthError } from '@intafaced/auth';
 import {
   InsufficientFundsError,
   LedgerError,
@@ -33,37 +32,17 @@ import { type HoldUnknownAlert } from './hold-outcome.js';
 import { fakeOrder, presentCcxtOrder } from '../private-rest.js';
 import { mmSeedOrderIdFor } from './ids.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
-import { looksLikeAnonymousCustomerFill, recoverMatchingAccountId } from '../mm/fill-account.js';
+import {} from '../mm/fill-account.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, restsInFull } from './testing.js';
-import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
+import {} from './fee-schedule.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import { withBracketPlace } from './bracket-place.js';
 import { withOcoPlace } from './oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
-// #4494: scopes are explicit now - trade:write no longer implies trade:read.
 const TRADE_READ = ['trade:read'] as const;
-
-/**
- * svc-trade money paths (§5.2).
- *
- * The ledger here is `MemoryLedger` — the reference implementation, which the
- * conformance suite proves behaves identically to svc-ledger's Postgres engine
- * (§4.4). That equivalence is what makes it legitimate: these tests are about
- * svc-trade's ORDERING, not about the ledger.
- *
- * Postgres is real, because the order row / ledger interaction is exactly where
- * a bug would hide — and because the release amount is derived from the fills
- * table, so "what does the database actually contain" is load-bearing.
- *
- * The matching engine is a stub (`./testing.ts` explains why). What is under
- * test is that funds are held before submission, that a fill draws the hold
- * down, that a cancel releases the remainder and only the remainder, and that
- * every one of those is idempotent.
- */
 
 /**
  * A PER-RUN DATABASE, created and dropped by this suite.
@@ -91,15 +70,6 @@ const TRADE_READ = ['trade:read'] as const;
  */
 const here = dirname(fileURLToPath(import.meta.url));
 
-/**
- * EVERY forward migration, in order — not a hardcoded `0000_trade_init.sql`.
- *
- * The hardcoded form meant the test schema silently froze at the first
- * migration: adding `asset_class` and `schedule` left production with the
- * columns and the tests without them, and the failure arrived as
- * `column "asset_class" does not exist` from inside a service that was correct.
- * Reading the directory means a new migration is exercised the moment it lands.
- */
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -171,10 +141,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
   let perks: StubPerks;
   let trade: TradeService;
   let btcusdt: Market;
-  /** A second market with fat fees, so a rank discount is visible in integer bps. */
   let ethusdt: Market;
 
-  /** Put real value in a user's available balance, the way a deposit would. */
   async function fund(userId: string, assetId: string, amount: string) {
     await ledger.post(
       recipes.deposit({ userId, assetId, amount: amt(amount), rail: 'test', railRef: `${userId}:${assetId}:${amount}:${Math.random()}` }),
@@ -182,27 +150,18 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
   }
 
   const avail = async (userId: string, assetId: string) => formatAmount((await ledger.balance(userAvailable(userId, assetId))).amount);
-  /**
-   * Everything held for a user in an asset, summed across purposes (P0-3).
-   *
-   * Holds are per-order now, so "how much is held" is a sum rather than one
-   * account. Every assertion below keeps its original meaning and gains reach:
-   * a stray hold under any other purpose would now show up here.
-   */
   const held = async (userId: string, assetId: string) => {
     const all = await ledger.balances('user', userId);
     return formatAmount(
       all.filter((b) => b.account.kind === 'hold' && b.account.assetId === assetId).reduce((acc, b) => acc + b.amount, 0n),
     );
   };
-  /** The hold belonging to one specific order. */
   const heldFor = async (userId: string, assetId: string, orderId: string) =>
     formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
   const fees = async (assetId: string) => formatAmount((await ledger.balance(houseFees('trade', assetId))).amount);
 
   const postsWithReason = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason);
 
-  /** Rest a maker order for `userId` and return its id. */
   async function rest(userId: string, market: Market, side: 'buy' | 'sell', qty: string, price: string, clientOrderId: string) {
     return trade.placeOrder(principalFor(userId), {
       marketId: market.id,
@@ -225,7 +184,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       spotEnabled: true,
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      // A TEST paper starting amount: a paper option order holds its cost from the paper options book (paper-options.ts).
       paperOptionsStartBalance: amt('1000'),
     });
 
@@ -256,15 +214,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
   });
 
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
-
-  // ── The happy path ──────────────────────────────────────────────────────
-
   describe('place → hold → fill → settle', () => {
     it('holds, matches, settles six entries, and the books close', async () => {
       await fund(BOB, 'BTC', '5');
@@ -274,7 +223,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(maker.status).toBe('open');
       expect(maker.lifecycleProof?.action).toBe('PLACE');
       expect(maker.lifecycleProof?.decision).toBe('ELIGIBLE');
-      // The stored value must be a JSON object, not the text of one (postgres.js stores a string bound to `::jsonb` as a JSON string).
       const persistedProof = await sql<Array<{ kind: string; action: string | null; decision: string | null }>>`
         SELECT jsonb_typeof(lifecycle_proof) AS kind, lifecycle_proof->>'action' AS action, lifecycle_proof->>'decision' AS decision
         FROM trade.orders WHERE id = ${maker.id}
@@ -297,12 +245,10 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(taker.status).toBe('filled');
       expect(formatAmount(taker.filledQty)).toBe('2');
 
-      // Alice paid 200 USDT out of hold and received 2 BTC less a 20 bps taker fee.
       expect(await avail(ALICE, 'USDT')).toBe('800');
       expect(await held(ALICE, 'USDT')).toBe('0');
       expect(await avail(ALICE, 'BTC')).toBe('1.996');
 
-      // Bob delivered 2 BTC out of hold and received 200 USDT less a 10 bps maker fee.
       expect(await avail(BOB, 'BTC')).toBe('3');
       expect(await held(BOB, 'BTC')).toBe('0');
       expect(await avail(BOB, 'USDT')).toBe('199.8');
@@ -310,8 +256,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await fees('BTC')).toBe('0.004');
       expect(await fees('USDT')).toBe('0.2');
 
-      // THE BOOK CLOSES. Every asset nets to zero across every account —
-      // nothing was created, nothing destroyed.
       expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
       expect(ledger.reconcile()).toEqual({ ok: true });
       expect(ledger.verifyChain()).toEqual({ ok: true });
@@ -323,15 +267,11 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       let holdAtSubmit: string | null = null;
       matching.onSubmit = async (request) => {
         const tx = await ledger.getTxByKey(`order.hold:${request.orderId}`);
-        // Read THIS order's own hold — the point is that this order is funded,
-        // not that the user happens to have value held for something else.
         holdAtSubmit = tx ? await heldFor(ALICE, 'USDT', request.orderId) : null;
       };
 
       await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-order');
 
-      // This is the invariant the whole engine design rests on: svc-matching is
-      // allowed to be pure precisely because it never sees an unfunded order.
       expect(holdAtSubmit).toBe('200');
     });
 
@@ -347,7 +287,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         SELECT liquidity, fee_asset, fee_amount, fee_bps, quote_amount FROM trade.fills ORDER BY liquidity ASC
       `;
       expect(legs).toHaveLength(2);
-      // Each side's fee comes out of what that side RECEIVED.
       expect(legs[0]).toMatchObject({ liquidity: 'maker', fee_asset: 'USDT' });
       expect(legs[1]).toMatchObject({ liquidity: 'taker', fee_asset: 'BTC' });
       expect(amt(legs[0]!.fee_amount)).toBe(amt('0.2'));
@@ -485,9 +424,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
 
       expect(postsWithReason('trade.fill.mm_maker')).toHaveLength(1);
       expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('BTC', mmOrderId))).amount)).toBe('0');
-      // maker 10 bps of 100 USDT quote → MM receives 99.9
       expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('99.9');
-      // user received base (minus taker 20 bps of 1 BTC)
       expect(await avail(ALICE, 'BTC')).toBe('0.998');
       const legs = await sql<Array<{ liquidity: string; user_id: string }>>`
         SELECT liquidity, user_id::text FROM trade.fills ORDER BY liquidity ASC
@@ -497,8 +434,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('second partial take against house MM still uses marketMakerMakerFill (not user tradeFill)', async () => {
-      // Regression: first fill inserts a stub trade.orders row; second match must
-      // not route classic tradeFill against HOUSE_MM_USER_UUID (unfunded hold).
       await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('10'), seedId: 'mm-partial-1' }));
       const mmOrderId = mmSeedOrderIdFor('partial-run', btcusdt.id, 'sell', 1);
       await ledger.post(recipes.marketMakerOrderHold({ orderId: mmOrderId, assetId: 'BTC', amount: amt('1') }));
@@ -522,20 +457,15 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
   });
 
-  // ── Failure: the hold is refused ────────────────────────────────────────
-
   describe('insufficient funds', () => {
     it('creates NO order row and never reaches the engine', async () => {
       await fund(ALICE, 'USDT', '10');
 
       await expect(rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-broke')).rejects.toBeInstanceOf(InsufficientFundsError);
 
-      // The intent row is removed, so a refused order leaves nothing behind.
       const rows = await sql`SELECT id FROM trade.orders`;
       expect(rows).toHaveLength(0);
 
-      // And the engine was never asked. An order the engine holds but the
-      // ledger never funded is the failure this ordering exists to prevent.
       expect(matching.submitted).toHaveLength(0);
 
       expect(await avail(ALICE, 'USDT')).toBe('10');
@@ -557,8 +487,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await sql`SELECT id FROM trade.orders`).toHaveLength(0);
     });
   });
-
-  // ── Failure: cancel before any fill ─────────────────────────────────────
 
   describe('cancel before fill', () => {
     it('releases the hold in full', async () => {
@@ -590,8 +518,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
 
       await expect(trade.cancelOrder(principalFor(ALICE), order.id)).rejects.toMatchObject({ code: 'trade.order_not_open' });
 
-      // A redelivered `intafaced.matching.order.cancelled` takes the same path
-      // and must also be a no-op — at-least-once is the only delivery there is.
       await trade.releaseOnCancelEvent(order.id, '2');
 
       expect(await avail(ALICE, 'USDT')).toBe('1000');
@@ -603,7 +529,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const order = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-expired');
       expect(await held(ALICE, 'USDT')).toBe('200');
 
-      // The bus can carry the expiry before the inline outcome of the order that triggered it: same status either way.
       await trade.releaseOnCancelEvent(order.id, '2', 'expired');
       await trade.releaseOnCancelEvent(order.id, '2', 'expired');
 
@@ -673,12 +598,9 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const order = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-1');
       matching.scriptCancelMiss(order.id);
 
-      // The engine not knowing the order is an answer, not a failure, but it may have matched in full with the fill
-      // still on its way (#6874): the hold stays until the fill or the engine's cancel event says which.
       expect((await trade.cancelOrder(principalFor(ALICE), order.id)).status).toBe('open');
       expect(await held(ALICE, 'USDT')).toBe('200');
 
-      // Nothing heard past the bound: reconciliation, with the hold still where it can be found.
       await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${order.id}`;
       expect((await trade.cancelOrder(principalFor(ALICE), order.id)).status).toBe('recovery_required');
       expect(await held(ALICE, 'USDT')).toBe('200');
@@ -898,9 +820,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const maker = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-stale-fill');
       const taker = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-stale-fill');
 
-      // Fill rows committed, tradeFill not posted, filled_qty still the
-      // pre-refresh cache. settleFill rewrites that cache before the post;
-      // a death between the insert and the refresh leaves the column behind.
       const post = ledger.post.bind(ledger);
       ledger.post = async (request) => {
         if (request.reason === 'trade.fill') throw new Error('died before tradeFill');
@@ -961,9 +880,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('400');
       expect(await avail(ALICE, 'USDT')).toBe('600');
 
-      // Fill row lands, tradeFill does not draw the hold. remainingHold already
-      // subtracts that 200. The qty-down below is only 100, so the pot stays
-      // above the stale remainder after the versioned release.
       const post = ledger.post.bind(ledger);
       ledger.post = async (request) => {
         if (request.reason === 'trade.fill') throw new Error('died before tradeFill');
@@ -993,18 +909,13 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       );
       ledger.post = post;
 
-      // 100 is already back. Pot 300 is still above the stale remainder 200
-      // (hold 400 − unsettled fill 200 − amend_released 0).
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('300');
       expect(await avail(ALICE, 'USDT')).toBe('700');
 
-      // The cancel waits for the unpaid fill: no terminal release, and the pot stays where the fill can draw it.
       expect((await trade.cancelOrder(principalFor(ALICE), taker.id)).status).toBe('open');
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('300');
       expect(postsWithReason('order.hold.released').map((tx) => tx.idempotencyKey)).toEqual([versionKey]);
 
-      // The fill-booking control pays the fill (200 from the pot), then the order closes and returns the other 100.
-      // Sequence 0 must not contain the 100 already posted under the amend version.
       expect(await trade.sweepUnbookedFills({ minAgeSeconds: 0 })).toMatchObject({ paid: 1, unpaid: [] });
       if ((await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id)).status === 'open') {
         await trade.cancelOrder(principalFor(ALICE), taker.id);
@@ -1029,7 +940,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const maker = await rest(BOB, btcusdt, 'sell', '4', '100', 'bob-retry-key');
       const taker = await rest(ALICE, btcusdt, 'buy', '4', '100', 'alice-retry-key');
 
-      // A fill of 1 (100 consumed), unpaid at first: the cancel waits for it and posts no release.
       const post = ledger.post.bind(ledger);
       ledger.post = async (request) => {
         if (request.reason === 'trade.fill') throw new Error('died before tradeFill');
@@ -1051,8 +961,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(postsWithReason('order.hold.released').filter((tx) => tx.idempotencyKey === terminalKey)).toHaveLength(0);
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('400');
 
-      // The control pays the fill (remainder 300, pot 300) and closes the cancelled order: the close crashes after its
-      // sequence-0 release of 300 committed, and the control names the order.
       ledger.post = async (request) => {
         const posted = await post(request);
         if (request.idempotencyKey === terminalKey) throw new Error('crash after terminal release committed');
@@ -1066,8 +974,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       ledger.post = post;
       expect((await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id)).status).toBe('open');
 
-      // The pot is now 0. The retry submits the booked key with the booked amount again (a no-op at the ledger), never a
-      // fresh amount and never a close that skips its key.
       const retried: bigint[] = [];
       ledger.post = async (request) => {
         if (request.idempotencyKey === terminalKey) {
@@ -1095,7 +1001,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-ahead-fill');
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
 
-      // Engine matched 4 against Alice's resting buy; that fill has not reached trade.fills yet.
       matching.liveRemaining.set(buy.id, '6');
 
       const refused = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
@@ -1110,7 +1015,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
       expect(formatAmount(refused.order.qty)).toBe('10');
 
-      // The in-flight fill of 4 settles in full from the untouched hold.
       await trade.settleFillEvent({
         marketId: btcusdt.id,
         makerOrderId: buy.id,
@@ -1125,7 +1029,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
       expect(await avail(ALICE, 'BTC')).toBe('3.996');
 
-      // Once committed fills cover what the engine executed, the amend proceeds and releases only the 300 reduction.
       const amended = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
       expect(amended).toMatchObject({ accepted: true, code: 'AMENDED' });
       expect(formatAmount(amended.order.qty)).toBe('7');
@@ -1141,7 +1044,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-same-rem-ahead');
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-same-rem-ahead');
 
-      // Engine matched 4 (remaining 6); trade.fills still has 0. Caller asks for qty=6 (engineRemaining === input.qty).
       matching.liveRemaining.set(buy.id, '6');
 
       const refused = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('6') });
@@ -1180,7 +1082,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-toctou-amend');
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-toctou-amend');
 
-      // listOrders sees remaining=10, then a taker crosses 4 right before matching.amend runs on the engine.
       const baseAmend = matching.amend.bind(matching);
       matching.amendScript = async (marketId, orderId, request) => {
         matching.amendScript = null;
@@ -1219,7 +1120,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-lost-reply-landed');
       const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-lost-reply-landed');
 
-      // Fill of 2 is written to trade.fills (so leftover = 800), but tradeFill has not debited the pot yet (pot = 1000).
       const post = ledger.post.bind(ledger);
       let capturedFillPost: PostRequest | null = null;
       ledger.post = async (request) => {
@@ -1245,8 +1145,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       ledger.post = post;
       matching.liveRemaining.set(buy.id, '8');
 
-      // Amend 8 -> 3 (release = 500 under version 2): the release commits on the ledger, a concurrent fill debits 200
-      // from the same pot (so pot drops 1000 -> 300, delta 700 != 500), and the release reply is lost.
       const versionKey = `order.release:${buy.id}:2`;
       ledger.post = async (request) => {
         const posted = await post(request);
@@ -1268,7 +1166,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('300');
       expect(await avail(ALICE, 'USDT')).toBe('500');
 
-      // Cancelling releases only the remaining 300 — never pays the 500 a second time.
       const cancelled = await trade.cancelOrder(principalFor(ALICE), buy.id);
       expect(cancelled.status).toBe('cancelled');
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('0');
@@ -1286,7 +1183,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-lost-reply-missed');
       const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-lost-reply-missed');
 
-      // Fill of 4 is written to trade.fills (leftover = 600), but tradeFill has not debited the pot yet (pot = 1000).
       const post = ledger.post.bind(ledger);
       let capturedFillPost: PostRequest | null = null;
       ledger.post = async (request) => {
@@ -1312,8 +1208,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       ledger.post = post;
       matching.liveRemaining.set(buy.id, '6');
 
-      // Amend 6 -> 2 (release = 400 under version 2): the release NEVER commits, while the concurrent fill debits 400
-      // from the same pot (so pot drops 1000 -> 600, delta 400 == release!). Key lookup must prove the release did not land.
       const versionKey = `order.release:${buy.id}:2`;
       ledger.post = async (request) => {
         if (request.idempotencyKey === versionKey) {
@@ -1334,7 +1228,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
       expect(postsWithReason('order.hold.released')).toHaveLength(0);
 
-      // With the engine still at remaining=2, version=2, retrying the amend finishes the 400 release under version 2.
       const retried = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('2') });
       expect(retried).toMatchObject({ accepted: true, idempotent: true, code: 'IDEMPOTENT_RETRY' });
       expect(formatAmount(retried.order.amendReleased)).toBe('400');
@@ -1343,7 +1236,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await avail(ALICE, 'USDT')).toBe('400');
       expect(postsWithReason('order.hold.released').map((tx) => tx.idempotencyKey)).toEqual([versionKey]);
 
-      // Cancelling afterwards returns only the remaining 200 under sequence 0.
       const cancelled = await trade.cancelOrder(principalFor(ALICE), buy.id);
       expect(cancelled.status).toBe('cancelled');
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('0');
@@ -1378,7 +1270,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       await expect(trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('2') })).rejects.toThrow('release never reached ledger');
       ledger.post = post;
 
-      // Engine is at remaining=2, version=2; cancelling without retrying amend still releases the full 600.
       const cancelled = await trade.cancelOrder(principalFor(ALICE), buy.id);
       expect(cancelled.status).toBe('cancelled');
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('0');
@@ -1392,8 +1283,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-post-patch-fill');
       const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-post-patch-fill');
 
-      // PATCH accepts 10 -> 3 (version 2, reduction 7). Before applyNativeAmendHold locks trade.orders,
-      // a fill of 1 executes against the amended resting order (engine remaining becomes 2) and commits.
       const baseAmend = matching.amend.bind(matching);
       matching.amendScript = async (marketId, orderId, request) => {
         matching.amendScript = null;
@@ -1420,7 +1309,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('200');
       expect(await avail(ALICE, 'USDT')).toBe('700');
 
-      // Follow-up amend from 2 -> 1 succeeds (qty=3, remaining=2, committed=1 -> not stuck on amend_ahead_of_fill).
       const second = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('1') });
       expect(second).toMatchObject({ accepted: true, code: 'AMENDED' });
       expect(formatAmount(second.order.qty)).toBe('2');
@@ -1430,8 +1318,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
   });
 
-  // ── THE double-release trap ─────────────────────────────────────────
-
   describe('partial fill then cancel', () => {
     it('releases only the unfilled remainder, exactly once', async () => {
       await fund(BOB, 'BTC', '10');
@@ -1439,7 +1325,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
 
       const maker = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-1');
 
-      // Alice buys 10 @ 100 (hold 1000) but only 4 match; 6 rest.
       matching.scriptFills([{ makerOrderId: maker.id, makerAccountId: BOB, price: '100', qty: '4' }], { restRemainder: '6' });
       const order = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-1');
 
@@ -1450,8 +1335,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
 
       await trade.cancelOrder(principalFor(ALICE), order.id);
 
-      // 1000 held, 400 spent on the fill, 600 back. Not 1000 back, and not
-      // 600 twice — this is where a double-release bug lives.
       expect(await avail(ALICE, 'USDT')).toBe('1600');
       expect(await held(ALICE, 'USDT')).toBe('0');
 
@@ -1504,18 +1387,12 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('a cancel event that arrives before its fill keeps the hold, and the fill still settles', async () => {
-      // Seen in the running app (J-cex-spot-01 step 8): an IOC sell partly filled a resting buy. The engine
-      // published the fill and the remainder's cancel together; the cancel consumer released the whole sell
-      // hold first, the fill's tradeFill then found an empty hold, and the buyer's order stayed open with
-      // its USDT held and no BTC. Both orders rest here (the stub does not match), and the two engine
-      // events are delivered by hand in the order that broke.
       await fund(ALICE, 'USDT', '1000');
       await fund(BOB, 'BTC', '10');
       const buy = await rest(ALICE, btcusdt, 'buy', '4', '100', 'alice-bid');
       const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-sell');
       expect(await heldFor(BOB, 'BTC', sell.id)).toBe('10');
 
-      // The engine matched 4 and cancelled the other 6; the cancel is delivered first.
       await expect(trade.releaseOnCancelEvent(sell.id, '6')).rejects.toMatchObject({ code: 'trade.cancel_ahead_of_fill' });
       expect(await heldFor(BOB, 'BTC', sell.id)).toBe('10');
       expect(postsWithReason('order.hold.released')).toHaveLength(0);
@@ -1530,7 +1407,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         makerAccountId: ALICE,
         takerAccountId: BOB,
       });
-      // The redelivered cancel now releases only what did not fill.
       await trade.releaseOnCancelEvent(sell.id, '6');
 
       expect(await heldFor(BOB, 'BTC', sell.id)).toBe('0');
@@ -1567,7 +1443,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const resting = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-resting');
       expect(await held(ALICE, 'USDT')).toBe('200');
 
-      // Alice now sells into her own bid. §5.1 pulls the older resting order.
       matching.scriptSelfTradePrevention(resting.id, ALICE, '2');
       await rest(ALICE, btcusdt, 'sell', '2', '100', 'alice-aggressor');
 
@@ -1575,12 +1450,10 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(pulled.status).toBe('cancelled');
       expect(await held(ALICE, 'USDT')).toBe('0');
       expect(await avail(ALICE, 'USDT')).toBe('2000');
-      // The aggressor's own base hold is untouched — it is still in the book.
       expect(await held(ALICE, 'BTC')).toBe('2');
     });
   });
 
-  // Paper rows stay at hold 0. They are not a second book and not a funded hold.
   describe('paper orders are not live fills', () => {
     const grid = {
       baseAsset: 'BTC',
@@ -1594,7 +1467,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       takerBps: 20,
     };
 
-    /** A paper call with its complete terms: a contract size of 1, as the test stacks' paper contracts are listed. */
     async function listPaperOption(): Promise<Market> {
       const listed = await trade.listMarket({
         ...grid,
@@ -1603,7 +1475,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         kind: 'options',
         optionType: 'call',
         optionStrike: amt('100'),
-        // Thirty days from the run's own clock: a fixed date passes in the year-ahead run and the contract is expired.
         optionExpiryAt: new Date(Date.now() + 30 * 86_400_000),
         paper: true,
       });
@@ -1636,7 +1507,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(ledger.journal()).toEqual([]);
       expect(await heldFor(BOB, 'USDC', maker.id)).toBe('0');
       expect(await heldFor(ALICE, 'USDC', taker.id)).toBe('0');
-      // The paper insert path stores the lifecycle proof as a JSON object too, not the text of one.
       const stored = await sql<Array<{ kind: string; action: string | null }>>`
         SELECT jsonb_typeof(lifecycle_proof) AS kind, lifecycle_proof->>'action' AS action FROM trade.orders WHERE id = ${maker.id}
       `;
@@ -1714,9 +1584,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const maker = await rest(BOB, paper, 'buy', '1', '10', 'bob-paper-cancel');
       const taker = await rest(ALICE, paper, 'buy', '1', '10', 'alice-paper-cancel');
 
-      // A fill event must not leave a phantom trade.fills row that later
-      // makes consumed > the zero hold. Swallow the refuse; the cancel is
-      // what used to throw trade.hold_uncovered.
       await trade
         .settleFillEvent({
           marketId: paper.id,
@@ -1730,7 +1597,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         })
         .catch(() => undefined);
 
-      // The engine never held it, so a stack with no engine can cancel it too.
       const engineCancel = vi.spyOn(matching, 'cancel').mockRejectedValue(new Error('svc-matching is unreachable'));
       const cancelled = await trade.cancelOrder(principalFor(BOB), maker.id);
       expect(cancelled.status).toBe('cancelled');
@@ -1751,14 +1617,11 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
   });
 
-  // ── TRD-0540: lost order.hold reply ───────────────────────────────────────
-
   describe('lost order.hold reply', () => {
     function lostConnection(): Error {
       return Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET' });
     }
 
-    /** A connect refused on the only attempt, stamped as the HTTP client stamps it. */
     function neverSent(): Error {
       const err = Object.assign(new Error('fetch failed'), {
         cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:4001'), { code: 'ECONNREFUSED' }),
@@ -1916,9 +1779,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('a retried hold post whose last attempt is refused or never connects keeps the row in hold_unknown (#12410)', async () => {
-      // The HTTP client retried: an earlier attempt may still be queued at the ledger and book later, so neither a named
-      // refusal nor a failed connect on the last attempt proves the hold absent. Deleting the row would leave a booked
-      // hold that no order names.
       const retriedRefusal = (): Error => {
         const err = new InsufficientFundsError('acct', 'USDT', '10', '1');
         stampPostAttempts(err, 2);
@@ -2387,7 +2247,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     });
 
     it('sweep rejects a booked hold_unknown order when the venue schedule is closed', async () => {
-      // Same closed-venue instant as the assertMarketOpen place door: Saturday FX.
       const saturday = new Date('2026-01-10T12:00:00Z');
       const inner = new MemoryLedger();
       await fundInner(inner, '20');

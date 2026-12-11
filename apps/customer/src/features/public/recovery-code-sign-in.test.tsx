@@ -6,8 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { AuthForm } from './AuthForm';
 
-// The second step by recovery code on /login (I-signin-sessions-12, J-identity-05 #1): "Use a recovery code" turns the
-// code field into a recovery-code field, and a sign-in that spent one says so, with the count left, before moving on.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
@@ -22,7 +20,6 @@ function set(name: string, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** `auth.login` answers with `login`; the boot refresh answers "no session"; everything else is unavailable. */
 function answerLogin(login: () => Response) {
   fetcher.mockImplementation(async (url: string) =>
     String(url).includes('auth.refresh')

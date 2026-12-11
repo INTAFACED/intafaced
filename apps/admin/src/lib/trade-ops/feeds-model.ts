@@ -1,10 +1,3 @@
-/**
- * Market feed health (C-ops-01, J-charts-desk-18 #1 #2): what svc-trade `admin.feedHealth.*` answers, parsed. Client-safe.
- *
- * A stream's state is decided by svc-trade against the owner's stale and delayed ages; this file only reads it. A value the
- * service did not send is "—", never zero.
- */
-
 export type FeedState = 'live' | 'delayed' | 'stale' | 'no_ticks' | 'threshold_not_set';
 
 export interface FeedRow {
@@ -17,21 +10,19 @@ export interface FeedRow {
 
 export interface FeedListView {
   readonly asOf: string;
-  /** The owner's stale age in seconds, or null while it is not set. */
   readonly staleAgeSeconds: number | null;
-  /** The owner's delayed age in seconds, or null while it is not set. */
   readonly delayedAgeSeconds: number | null;
   readonly watcher: { readonly intervalMs: number; readonly writing: boolean };
   readonly markets: readonly FeedRow[];
 }
 
-export interface FeedGap {
+interface FeedGap {
   readonly from: string;
   readonly to: string;
   readonly minutes: number;
 }
 
-export interface FeedEvent {
+interface FeedEvent {
   readonly id: string;
   readonly kind: 'drop' | 'reconnect';
   readonly at: string;
@@ -48,7 +39,6 @@ export interface FeedMarketView extends FeedListView {
   readonly journal: readonly FeedEvent[];
 }
 
-/** The gap window the page asks for when the operator has not typed one. Shown in the field; not a service value. */
 export const DEFAULT_GAP_WINDOW_MINUTES = 60;
 
 export const FEED_STATE_LABEL: Readonly<Record<FeedState, string>> = {
@@ -59,7 +49,6 @@ export const FEED_STATE_LABEL: Readonly<Record<FeedState, string>> = {
   threshold_not_set: 'threshold not set',
 };
 
-/** The drill-down's address: the symbol with its "/" encoded, as the markets room does (BTC%2FUSDT). */
 export const feedHref = (symbol: string): string => `/trade-ops/feeds/${encodeURIComponent(symbol)}`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -116,5 +105,4 @@ export function parseFeedMarketView(raw: unknown): FeedMarketView | null {
   return { ...list, market, gapWindowMinutes: raw.gapWindowMinutes, gaps, gapsTruncated: raw.gapsTruncated, journal };
 }
 
-/** A time as the desk shows it: UTC, to the second. */
 export const utcSecond = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')} UTC`;

@@ -1,10 +1,3 @@
-/**
- * Support withdrawal freeze (J-support-public-20 #7) against Postgres, through the signed route.
- *
- * Promise: only svc-support can ask; svc-identity records the freeze as the account's security lock set by support and
- * one append-only row naming the request, the agent and the reason, in one transaction; asking again from the same
- * request answers the first record; a lock that already holds stays as it is; nothing lifts it.
- */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -114,7 +107,6 @@ if (!(await postgresAvailable(TEST_URL))) {
 
       const waiting = await person();
       await lock.lock(waiting, { kind: 'self', userId: waiting });
-      // A long wait so the request stands while the freeze arrives.
       await new SecurityLock(db.sql, 3600).requestUnlock(waiting);
       expect((await lock.read(waiting))?.unlocksAt).not.toBeNull();
       const kept = await freezeWithdrawalsForSupport(lock, ask(waiting));
@@ -142,7 +134,6 @@ if (!(await postgresAvailable(TEST_URL))) {
           },
         ],
       });
-      // Another customer, or another request, reads none.
       expect((await supportWithdrawalFreezeRecords(db.sql, { userId: await person(), ticketId: input.ticketId })).records).toEqual([]);
       expect((await supportWithdrawalFreezeRecords(db.sql, { userId, ticketId: randomUUID() })).records).toEqual([]);
     });

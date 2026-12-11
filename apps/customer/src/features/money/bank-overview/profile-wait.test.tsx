@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// J-bank-01 #7: after a reload with a business chosen, the bank's reads wait for the business list instead of
-// asking as Personal in the gap. Deterministic: the list's answer is held, and the reads are counted before and after it.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -16,6 +14,8 @@ let reads: Array<{ path: string; input: unknown }> = [];
 let answerList: (rows: unknown[]) => void = () => {};
 const api: ApiClient = {
   async call(record: { module: string; path: string }, input: unknown) {
+    if (record.module === 'identity' && record.path === 'kyc.status')
+      return { ok: true, data: { tier: 'full', tradingOnly: false, records: [] } };
     if (record.path === 'business.list')
       return new Promise((resolve) => {
         answerList = (rows) => resolve({ ok: true, data: rows });
@@ -62,7 +62,6 @@ afterEach(() => {
   root = null;
   host.remove();
 });
-/** Lets every answered promise run and React commit what it set: no clock, only the microtask queue. */
 const settle = async () => {
   for (let i = 0; i < 5; i++) await act(async () => {});
 };

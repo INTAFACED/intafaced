@@ -1,15 +1,3 @@
-/**
- * R-fx public doors — FX separate from spot book; holiday/rail named degrade.
- *
- * Done bar:
- *   · GET forex.productStatus names convert=refused + unpublished holiday + rail socket
- *   · GET /api/v1/markets EUR/USD: product=fx, orderable=false, degrade named
- *   · convert.quote paper FX weekday → trade.fx_not_spot, inventMid never called
- *   · POST /api/v1/orders paper FX weekday → holiday calendar unpublished, no hold
- *   · crypto convert/place unchanged
- *
- * Do not dual-implement convert. Do not invent FX mids.
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -134,7 +122,6 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
   };
 }
 
-/** Same pre-hold stack as TradeService.placeOrderInner: tradable → rails → hours. */
 function gatedPlaceOrder(opts: {
   marketBySymbol: (symbol: string) => Promise<Market | null>;
   now: () => Date;
@@ -165,7 +152,6 @@ function gatedPlaceOrder(opts: {
   };
 }
 
-/** Same convert stack as buildConvertQuote before depth walk. */
 function gatedConvertQuote(opts: {
   marketBySymbol: (symbol: string) => Promise<Market | null>;
   now: () => Date;

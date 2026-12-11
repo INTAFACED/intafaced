@@ -21,9 +21,7 @@ import { useWallet, waitMined, type MinedOutcome } from './WalletProvider';
 
 type Api = ReturnType<typeof createProtocolApi>;
 type T = ReturnType<typeof sessionCopy.forLocale>['t'];
-/** A call in flight: built, then sent (`hash`), then mined at `minedAt` and waiting for the list's read to reach it. */
 type Pending = { target: string; hash: string | null; minedAt?: bigint };
-/** What the person asked to sign, held while the representation is accepted first. */
 type Action = { kind: 'revoke'; key: string } | { kind: 'revokeAll' } | { kind: 'grant'; spec: GrantSpec };
 type GrantSpec = { key: string; targets: string[]; selectors: string[]; spendLimitWei: string; validUntil: number };
 
@@ -34,12 +32,6 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const SELECTOR = /^0x[0-9a-fA-F]{8}$/;
 const MAX_HOURS = 720;
 
-/**
- * /wallet/session-keys (D-portfolio-wallet-02): every session key the connected wallet's smart account granted, read from
- * the chain (`sessions.list`), each with its scope, cap, expiry, last use and status; Revoke per key and Revoke all in one
- * call; and New session key, whose scope the service refuses outright if it carries transfer or approval power. The
- * person's wallet signs every call; this page holds no key.
- */
 export function SessionKeysPanel() {
   const { language } = usePreferences();
   const { t } = sessionCopy.forLocale(language);
@@ -145,13 +137,8 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
   const [catchUp, setCatchUp] = useState(0);
   const [creating, setCreating] = useState(false);
   const [representation, setRepresentation] = useState<{ action: Action; status: RepresentationStatus } | null>(null);
-  // A reload keeps showing the last list it had, so a key reads "Revoking" until the new read lands, never an empty table.
   const data: ProtocolSessionsList | null = useKept(resource.status === 'ready' ? resource.data : null);
 
-  /**
-   * The call is built first, so a scope the service refuses is refused before anything is signed; then the representation
-   * gate, which never fails open; then the person's wallet sends it.
-   */
   const act = async (action: Action) => {
     setProblem(null);
     setGrantProblem(null);
@@ -227,8 +214,6 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
     setPending({ target, hash: result.hashes[result.hashes.length - 1]! });
   };
 
-  // A sent call is followed until it is mined; then the list is read again until its block reaches the call's (the
-  // service's node can be a block behind the wallet's). Until then the key reads "Revoking", never revoked (SAGA-2).
   const following = pending?.hash && pending.minedAt === undefined ? pending.hash : null;
   const mined = useResource(
     async (signal): Promise<ApiResult<{ hash: string; mined: MinedOutcome; minedAt: bigint | null }>> => {
@@ -239,7 +224,6 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
         FOLLOW_MS,
         () => signal.aborted,
       );
-      // A receipt without its block number is placed at the wallet's own head, never at block 0.
       const minedAt =
         outcome.status === 'success' ? (outcome.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])))) : null;
       return { ok: true, data: { hash: following, mined: outcome, minedAt } };
@@ -259,7 +243,6 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
     reload();
   });
 
-  // A read that fails while catching up ends the wait with its own words, so no button stays disabled.
   const catching =
     pending?.minedAt === undefined
       ? null
@@ -289,7 +272,6 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
     `${pending?.minedAt}:${resource.status}:${data?.blockNumber}:${catchUp}`,
   );
 
-  // The panic button works on the account itself, so it is offered whenever the account exists, whatever the list shows.
   const canRevokeAll = data?.deployed === true;
   return (
     <>
@@ -371,7 +353,6 @@ function NewKeyDialog({
   const [hours, setHours] = useState('24');
   const [invalid, setInvalid] = useState<string | null>(null);
   const said = invalid ?? problem;
-  // Why the key is refused lands under the form's last field, below a short window's fold: brought into view as it arrives.
   const reveal = useReveal<HTMLParagraphElement>(said ?? '', { onMount: true });
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -392,7 +373,6 @@ function NewKeyDialog({
       targets: [target.trim()],
       selectors: list.map((entry) => entry.toLowerCase()),
       spendLimitWei: wei,
-      // Five minutes short of the 30-day limit at most, so a browser clock a little ahead of the chain's is never refused.
       validUntil: Math.floor(Date.now() / 1000) + Math.min(h * 3600, MAX_HOURS * 3600 - 300),
     });
   }

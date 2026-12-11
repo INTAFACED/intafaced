@@ -3,12 +3,6 @@ import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest } f
 import { parseRoutesAction } from '@/lib/agents-routes/model';
 import { runRoutes } from '@/lib/agents-routes/server';
 
-/**
- * The model routing table desk (J-agents-20). POST reads the table, or proposes, withdraws or confirms one change, as
- * the signed-in founder: svc-agents holds the two-founder rule and writes the audit row before it answers. A refusal
- * keeps the service's code.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' };

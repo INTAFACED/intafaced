@@ -23,7 +23,6 @@ import { chatRefusalCode, keepChat, mergeMessages, newChatKey, readKeptChat, typ
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type ChatT = ReturnType<typeof chatCopy.useCopy>['t'];
 
-/** The plain sentence for a chat refusal; the code is shown as it is. */
 function ChatRefusal({ refusal, t }: { refusal: Refusal; t: ChatT }) {
   const code = chatRefusalCode(refusal.message, refusal.code);
   const unset = /^support\.(chat_rate_limit|chat_identity_ttl|guest_address_key|guest_retention)_unset$/.test(code ?? '');
@@ -66,11 +65,6 @@ function Hours({ hours, t }: { hours: string | null; t: ChatT }) {
   );
 }
 
-/**
- * /support/chat (SP-chat-01): chat with a person, signed in or as a guest. With nobody on the desk it offers the request
- * form and the support hours instead. New messages are read every `pollMs`, which the page says. A closed chat is a request
- * holding the whole conversation, and the page links it.
- */
 export function SupportChatRoom() {
   const { t } = chatCopy.useCopy();
   const { api } = useDataEnv();
@@ -83,11 +77,8 @@ export function SupportChatRoom() {
   const [busy, setBusy] = useState<'start' | 'send' | 'end' | 'email' | null>(null);
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [draft, setDraft] = useState('');
-  // A message keeps its key until it is stored, so sending again after a lost answer never stores it twice.
   const pending = useRef<{ body: string; key: string } | null>(null);
-  // The same holds for opening: one key per form content, kept until the chat is open.
   const opening = useRef<{ content: string; key: string } | null>(null);
-  // The cursor is read by the timer without restarting it.
   const lastSeq = useRef(0);
   lastSeq.current = messages.at(-1)?.seq ?? 0;
 
@@ -97,7 +88,6 @@ export function SupportChatRoom() {
     availabilityAnswer === null ? 'loading' : availabilityAnswer.status === 'ready' ? availabilityAnswer.data : 'unread';
   const loadAvailability = availabilityRead.reload;
 
-  // An open chat is read again from its last message every pollMs, until it is closed.
   const pollMs = availability !== 'loading' && availability !== 'unread' ? availability.pollMs : null;
   const shown = useMounted(true);
   const pollKey = kept && pollMs !== null && chat?.status !== 'closed' ? `support-chat:${kept.sessionId}:${pollMs}` : null;
@@ -219,7 +209,6 @@ export function SupportChatRoom() {
     </>
   );
 
-  // The room on its reading template: the title and the line under it, and the chat as the article.
   const frame = (body: ReactNode) => (
     <ReadingTemplate title={t('pageTitle')} description={t('pageDescription')} state={{ kind: 'ready' }} body={body} />
   );

@@ -2,19 +2,12 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { passwordProblem, type PasswordIssue, type PasswordProblem } from '../../shared/password';
 import { limitsSchema } from '@intafaced/contracts/customer-public-password-recovery';
-export { requestedSchema, completedSchema } from '@intafaced/contracts/customer-public-password-recovery';
 
-/**
- * Password recovery, as a journey: ask for a code, enter the code with a new password, done.
- * Backed by `identity` `auth.requestPasswordReset` ({ email }) and `auth.completePasswordReset` ({ email, code, newPassword }).
- * The reducer here holds no password and no code: those live in the form inputs only, are read at submit and cleared.
- */
 export const RECOVERY_STEPS = ['request', 'reset', 'done'] as const;
 export type RecoveryStep = (typeof RECOVERY_STEPS)[number];
 
 export type ResetLimits = z.infer<typeof limitsSchema>;
 
-/** A window in words, as the service names it: "an hour", "2 hours", "15 minutes", "30 seconds". */
 export function windowWords(seconds: number): string {
   if (seconds === 3_600) return 'an hour';
   if (seconds % 3_600 === 0) return `${seconds / 3_600} hours`;
@@ -25,7 +18,6 @@ export function windowWords(seconds: number): string {
 
 export type StepState = 'current' | 'upcoming' | 'done';
 
-/** Which step is current, which are behind it and which are ahead. */
 export function stepStates(current: RecoveryStep): Record<RecoveryStep, StepState> {
   const at = RECOVERY_STEPS.indexOf(current);
   return Object.fromEntries(
@@ -33,21 +25,12 @@ export function stepStates(current: RecoveryStep): Record<RecoveryStep, StepStat
   ) as Record<RecoveryStep, StepState>;
 }
 
-/**
- * `mailOff`: the build has no mail transport, so no code can be sent (`vendor.email`, J-identity-03 #1). `resetLimit`: the
- * address asked for the owner's cap of codes inside the window (`auth.reset_limit`, J-identity-03 #2). Both are the same
- * for every address, so neither says whether an account exists.
- */
 export type RecoveryProblem = PasswordProblem | PasswordIssue | 'invalidEmail' | 'codeMissing' | 'mailOff' | 'resetLimit';
 export interface RecoveryState {
   step: RecoveryStep;
-  /** The address the code was asked for. An email address is not a secret; it is needed again to finish. */
   email: string;
-  /** One request at a time: while true every submit is ignored. */
   busy: boolean;
-  /** The "if an account uses this email" notice, shown on the reset step. */
   codeAsked: boolean;
-  /** Opened from the mailed link (J-identity-03 #2): the code came with it and no address is asked for. */
   fromLink: boolean;
   problem: RecoveryProblem | null;
 }
@@ -59,7 +42,6 @@ export const initialRecovery: RecoveryState = {
   fromLink: false,
   problem: null,
 };
-/** The page as the mailed link opens it: straight on the code step, the code already in its field. */
 export const linkRecovery: RecoveryState = { ...initialRecovery, step: 'reset', fromLink: true };
 
 export type RecoveryEvent =
@@ -74,16 +56,8 @@ export function validEmail(email: string): boolean {
   return email.length <= 320 && EMAIL.test(email);
 }
 
-/**
- * Refusals that would reveal whether an address has an account. The page answers these exactly like a success
- * (the service itself does not send them for this call; this keeps the page safe if that ever changes).
- */
 const ENUMERATING = new Set(['auth.not_found', 'auth.account_frozen', 'auth.email_taken', 'auth.invalid_credentials']);
 
-/**
- * What a request for a mail (a reset code or the handle) answered: null when the page says "on its way", else the
- * problem to show. A refusal that would reveal whether the address has an account reads as "on its way" too.
- */
 export function requestProblem(result: ApiResult<unknown>): RecoveryProblem | null {
   if (result.ok || (result.code && ENUMERATING.has(result.code))) return null;
   if (result.code === 'vendor.email') return 'mailOff';
@@ -122,7 +96,6 @@ export function recoveryReducer(state: RecoveryState, event: RecoveryEvent): Rec
   }
 }
 
-/** Problems after which the typed code is no use and should be wiped from its field. */
 export function clearsCode(problem: RecoveryProblem | null): boolean {
   return problem === 'badCode';
 }

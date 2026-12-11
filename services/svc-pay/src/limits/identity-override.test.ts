@@ -13,7 +13,6 @@ const LATER = '2026-10-24T23:00:00.000Z';
 type Reply = { status: number; body?: unknown; delayMs?: number };
 type Asked = { userId: string; rail: string | null; assetId: string | null };
 
-/** A founder's override as identity publishes it. TEST figures. */
 const answer = (q: Asked, override: unknown = { version: '2', perTx: '25', rolling24h: null, expiresAt: LATER }) => ({
   status: 200,
   body: { userId: q.userId, rail: q.rail, assetId: q.assetId, override },

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * The language-neutral form of a record's schema, refusing what JSON Schema cannot say.
+ * External: The language-neutral form of a record's schema, refusing what JSON Schema cannot say.
  *
  * `z.toJSONSchema` throws on a transform but silently ERASES other meaning (checked on zod 4.6.7): a `.refine` or
  * `.superRefine` disappears, an optional root input becomes a required object, and `z.unknown()` becomes `{}` (accept
@@ -17,13 +17,10 @@ import { z } from 'zod';
  */
 
 export interface PortabilityFinding {
-  /** Where in the schema, as a dotted path from the record's input or output. */
   readonly at: string;
-  /** What the export cannot carry. */
   readonly construct: string;
 }
 
-/** The construct name a refinement finding carries; `procedure.ts` matches it against the record's input `checks`. */
 export const REFINEMENT = '.refine/.superRefine (a TypeScript predicate the export drops)';
 
 export class SchemaNotPortableError extends Error {
@@ -66,10 +63,8 @@ const REFUSED_TYPES: Readonly<Partial<Record<z.core.$ZodTypes['_zod']['def']['ty
 export const jsonValueSchema = z.json();
 export type JsonValue = z.infer<typeof jsonValueSchema>;
 
-/** Regex features the JSON Schema dialect (ECMA-262) has and Rust's `regex` crate does not. */
 const NON_PORTABLE_REGEX = /\(\?<?[=!]|\\[1-9]|\\k</;
 
-/** Every zod schema is one of zod's own `$ZodTypes`; this lets the walk switch on the definition's `type`. */
 function known(schema: z.core.$ZodType): schema is z.core.$ZodTypes {
   return typeof schema._zod.def.type === 'string';
 }
@@ -79,7 +74,6 @@ interface Walk {
   readonly io: 'input' | 'output';
   readonly root: boolean;
   readonly out: PortabilityFinding[];
-  /** The `z.lazy` schemas the walk is inside: met again, it is recursion, which the export writes as a `$ref`. */
   readonly inside: ReadonlySet<z.core.$ZodType>;
 }
 
@@ -105,8 +99,6 @@ function walk(schema: z.core.$ZodType, w: Walk): void {
   }
   switch (def.type) {
     case 'lazy':
-      // A forward reference or a recursive tree: the export writes the one it points to (a cycle as `$defs` and `$ref`),
-      // exactly, so the walk checks what it points to, once per cycle.
       if (!w.inside.has(schema)) walk(def.getter(), { ...w, inside: new Set([...w.inside, schema]) });
       return;
     case 'object': {
@@ -145,29 +137,22 @@ function walk(schema: z.core.$ZodType, w: Walk): void {
       next(w.io === 'input' ? def.in : def.out, w.at, w.root);
       return;
     default:
-      // string, number, int, boolean, null, literal, enum, never, template_literal: JSON Schema carries them whole.
       return;
   }
 }
 
-/** Every construct in `schema` the language-neutral export would erase or cannot express. Empty when it is portable. */
 export function portabilityFindings(schema: z.core.$ZodType, io: 'input' | 'output', label: string = io): PortabilityFinding[] {
   const out: PortabilityFinding[] = [];
   walk(schema, { at: label, io, root: true, out, inside: new Set() });
   return out;
 }
 
-/** JSON Schema (draft 2020-12) for `schema`, or `SchemaNotPortableError` naming every construct it would lose. */
 export function strictJsonSchema(label: string, schema: z.core.$ZodType, io: 'input' | 'output'): Record<string, unknown> {
   const findings = portabilityFindings(schema, io, label);
   if (findings.length > 0) throw new SchemaNotPortableError(label, findings);
   return exportJsonSchema(schema, io);
 }
 
-/**
- * `z.toJSONSchema`, with each check that follows a rewrite (`.trim()`, `.toLowerCase()`) said over the text as sent.
- * Call it only on a schema `portabilityFindings` passed, or whose findings the record names.
- */
 export function exportJsonSchema(schema: z.core.$ZodType, io: 'input' | 'output'): Record<string, unknown> {
   return z.toJSONSchema(schema, {
     io,
@@ -183,23 +168,16 @@ export function exportJsonSchema(schema: z.core.$ZodType, io: 'input' | 'output'
 
 type Check = NonNullable<z.core.$ZodTypeDef['checks']>[number];
 
-/** A check's own setting by name, when it is a number; zod types a check's settings only on its own kind. */
 function setting(check: Check, key: string): unknown {
   return Reflect.get(check._zod.def, key);
 }
 
-/** The construct of a check after a rewrite that no pattern can say; named in the record's `checks`, it is carried by name. */
 export const REWRITTEN_CHECK = 'a check on the rewritten text (.trim, .toLowerCase) JSON Schema cannot say; name it in checks';
 
-/** The string checks of `schema`, in order, or none when it is not a string. */
 function stringChecks(schema: z.core.$ZodType): readonly Check[] {
   return schema._zod.def.type === 'string' ? (schema._zod.def.checks ?? []) : [];
 }
 
-/**
- * Which rewrite an overwrite check is, found by what it does: zod keeps only the function. zod's `.trim()` strips exactly
- * the whitespace and line ends JavaScript's `\s` names, and nothing else.
- */
 function rewriteOf(check: Check): 'trim' | 'case' | 'other' | undefined {
   const tx: unknown = setting(check, 'tx');
   if (check._zod.def.check !== 'overwrite' || typeof tx !== 'function') return undefined;
@@ -208,7 +186,6 @@ function rewriteOf(check: Check): 'trim' | 'case' | 'other' | undefined {
   return out === 'ab' || out === 'AB' ? 'case' : 'other';
 }
 
-/** True when `source` reads the same whether its text is upper or lower case: its only letters are paired ranges. */
 function caseBlind(source: string): boolean {
   const bare = source
     .replace(/\\[pPuxck]/g, 'A')
@@ -217,11 +194,6 @@ function caseBlind(source: string): boolean {
   return !/[A-Za-z]/.test(bare);
 }
 
-/**
- * A pattern zod checks on the trimmed text, as one that holds on the text as sent exactly when it holds on the trimmed
- * text, or undefined when none can. It must be unable to match whitespace anywhere (no `.`, negated class, blank, or
- * escape naming one); then any match lies inside the trimmed text, so `^\s*(?:inner)\s*$` (or the half anchored) says it.
- */
 function overTrimmed(source: string): string | undefined {
   const head = source.startsWith('^');
   const tail = source.endsWith('$') && !source.endsWith('\\$');
@@ -251,7 +223,6 @@ function overTrimmed(source: string): string | undefined {
   return `${head ? '^\\s*' : ''}(?:${inner})${tail ? '\\s*$' : ''}`;
 }
 
-/** A pattern over the text as sent that holds exactly when the trimmed text is `min` to `max` characters long. */
 function trimmedLength(min: number, max: number): string {
   const ways: string[] = [];
   if (min === 0) ways.push('');
@@ -260,7 +231,6 @@ function trimmedLength(min: number, max: number): string {
   return `^\\s*(?:${ways.join('|')})\\s*$`;
 }
 
-/** The lengths a check allows, from below and above; open where it says nothing. */
 interface Bounds {
   min: number;
   max: number;
@@ -268,11 +238,6 @@ interface Bounds {
 
 const OPEN: Readonly<Bounds> = { min: 0, max: Number.POSITIVE_INFINITY };
 
-/**
- * `schema`'s checks split at its first rewrite (`.trim()`, `.toLowerCase()`). Each check after it is said over the text
- * as sent: a length as sent (a case rewrite keeps the length zod and JSON Schema count) or of the trimmed text, a
- * pattern; a refinement is named elsewhere; one none can say is `unsaid`.
- */
 interface Rewritten {
   readonly before: readonly Check[];
   readonly sent: Bounds;
@@ -281,7 +246,6 @@ interface Rewritten {
   readonly unsaid: number;
 }
 
-/** A length check's bounds, or undefined for any other check. */
 function boundsOf(check: Check): Bounds | undefined {
   const kind = check._zod.def.check;
   const of = (key: string): number => {
@@ -295,7 +259,6 @@ function boundsOf(check: Check): Bounds | undefined {
   return undefined;
 }
 
-/** The pattern a format or regex check holds the text to, when it has one with no flag JSON Schema lacks. */
 function patternOf(check: Check): string | undefined {
   const pattern = setting(check, 'pattern');
   return check._zod.def.check === 'string_format' && pattern instanceof RegExp && pattern.flags.replace(/[gyu]/g, '') === ''
@@ -305,7 +268,6 @@ function patternOf(check: Check): string | undefined {
 
 const narrow = (a: Bounds, b: Bounds): Bounds => ({ min: Math.max(a.min, b.min), max: Math.min(a.max, b.max) });
 
-/** `schema`'s checks after its first rewrite, said over the text as sent; undefined when no check follows a rewrite. */
 function rewritten(schema: z.core.$ZodType): Rewritten | undefined {
   const checks = stringChecks(schema);
   const first = checks.findIndex((c) => rewriteOf(c) !== undefined);
@@ -342,16 +304,10 @@ function rewritten(schema: z.core.$ZodType): Rewritten | undefined {
   return { before: checks.slice(0, first), sent, trimmed, patterns, unsaid };
 }
 
-/** What the export cannot say of `schema`'s checks after a rewrite: each is a refinement the record must name. */
 function afterRewriteFindings(schema: z.core.$ZodType): string[] {
   return Array.from({ length: rewritten(schema)?.unsaid ?? 0 }, () => REWRITTEN_CHECK);
 }
 
-/**
- * The JSON Schema of a string whose checks follow a rewrite, each said over the text as sent; undefined when none does.
- * The checks before the rewrite are as zod writes them. A check none can say is left out: `portabilityFindings` has
- * made the record name it in `checks`.
- */
 function rewrittenJson(schema: z.core.$ZodType): z.core.JSONSchema.BaseSchema | undefined {
   const split = rewritten(schema);
   if (split === undefined) return undefined;

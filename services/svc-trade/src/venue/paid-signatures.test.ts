@@ -14,10 +14,6 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { createPaidSignatureGate, type PaidSignatureGate } from './paid-signatures.js';
 
-/**
- * Before the door prepares anything the owner's own wallet signs, it spends one of the month's signatures at
- * the owner's paid wallet provider; a refusal prepares, stores and sends nothing. Against the TEST venue simulator.
- */
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111115670';
 const principalOf = () =>

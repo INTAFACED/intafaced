@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue desks' shared words (B1: the customer's own account on a user-signed venue). English source only. No partner
-// or venue brand is written here: a venue's name is the one its own status names.
 export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
@@ -17,7 +15,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder fee blank spot': 'not published, so no sell can be placed',
   Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
-  // Wallet
   'Your wallet': 'Your wallet',
   'Connect wallet': 'Connect {name}',
   'No wallet': 'No wallet found in this browser. Open a wallet that supports browser connections, then reload.',
@@ -32,7 +29,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Signer not on venue network':
     'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
-  // Status
   'Venue down': '{venue} is down: {detail}',
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
@@ -48,7 +44,6 @@ export const venueCopy = defineCopy('trade.venue', {
   Total: 'Total',
   'No balances': 'No balance on the venue.',
 
-  // Orders and history
   'Open orders': 'Open orders',
   'Finished orders': 'Finished orders',
   Perpetual: 'Perpetual',
@@ -115,7 +110,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Not published': 'not published by this venue',
   Tag: 'Tag',
 
-  // Review and signing
   Review: 'Review',
   'Review side': 'Review your {side}',
   'Venue locks': 'The venue locks',
@@ -148,6 +142,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
   'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
   'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
+  'Outcome fee unknown':
+    'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
@@ -189,7 +185,6 @@ export const venueCopy = defineCopy('trade.venue', {
   withdrawal_failed: 'Failed on the venue',
   'Withdrawal fee': 'Venue withdrawal fee',
 
-  // Your own sub-accounts (J-portfolio-04 #2)
   'Sub-accounts': 'Your sub-accounts',
   'Sub-accounts why':
     'A sub-account is a second account on the venue under your same wallet. Moving coins between your accounts is not a sale: each coin keeps its acquired date and cost.',
@@ -206,7 +201,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Enter name': 'Enter a name.',
   'Choose sub-account': 'Choose a sub-account.',
 
-  // The trading session, on a venue whose orders a session key signs (session-signer.ts)
   'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':
@@ -227,6 +221,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',
+  'Session start replaces other':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started {time} on another device or browser, which then has to start again to trade.',
+  'Session start replaces here':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started {time}.',
   'Session line refused': 'The venue refused the trading session: {detail}',
   'Session refused no detail': 'The venue refused the trading session.',
   'Session rejected': 'You declined the approval in your wallet. No session was started.',

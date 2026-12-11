@@ -6,12 +6,10 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import * as kit from '@intafaced/ui/lit/templates';
 
-// The kit's notice, counted, so a customer notice that draws its own copy is seen.
 vi.mock('@intafaced/ui/lit/templates', async (original) => {
   const real = await original<typeof import('@intafaced/ui/lit/templates')>();
   return { ...real, ServiceOffNotice: vi.fn(real.ServiceOffNotice) };
 });
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -19,13 +17,8 @@ vi.mock('./preferences', async (original) => {
 
 import { ServiceOffNotice } from './service-off';
 
-// HM-shell-03 (1): one shared service-off notice. Each shell control may end in success, a typed refusal or this notice
-// (3), so no shell file has to import it; what has to hold is that there is one notice, the kit's, and that no customer
-// room draws its own copy of it (ruling by D, 2026-10-31). J-home-ia-06 #5 checks the same sentence in the running app;
-// this is its source half, moved here from the journey's former blocked-steps file.
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Source files (tests left out) under `dir` that name `word`; none is an empty list. */
 function filesNaming(word: string, dir: string): string[] {
   const named = new RegExp(`\\b${word}\\b`);
   return readdirSync(dir, { recursive: true, withFileTypes: true })

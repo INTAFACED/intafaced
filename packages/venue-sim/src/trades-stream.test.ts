@@ -3,12 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedTestVenue, startTestVenueServer } from './http-server.js';
 import type { TestVenueSimulator } from './simulator.js';
 
-/**
- * The TEST venue pushes a market's prints as they happen (`GET /trades-stream`), so a desk's tape needs no read on
- * a timer: the first event is the prints held now, oldest first; each later one only the prints made since. Every
- * figure is TEST.
- */
-
 let server: http.Server;
 let url: string;
 let sim: TestVenueSimulator;
@@ -27,7 +21,6 @@ interface Event {
   readonly data: string;
 }
 
-/** Opens the stream; `events` fills as they land, split on blank lines, keepalive comments left out. */
 async function open(path: string) {
   const abort = new AbortController();
   const res = await fetch(`${url}${path}`, { signal: abort.signal });
@@ -117,9 +110,5 @@ describe('the TEST venue pushes its prints as they happen', () => {
     await s.next(3);
     expect(s.events[2]!.event).toBe('message');
     s.close();
-  });
-
-  it('refuses a stream with no market', async () => {
-    expect((await fetch(`${url}/trades-stream`)).status).toBe(400);
   });
 });

@@ -30,7 +30,6 @@ const en = {
   resumeStart: 'Start with the first lesson.',
   continueLesson: 'Continue lesson',
   startLesson: 'Start lesson',
-  // reader
   breadcrumb: 'Lesson location',
   crumbAcademy: 'Academy',
   lessonPosition: 'Lesson {position} of {total} in this path',
@@ -148,7 +147,6 @@ const en = {
   refGoalInvalid: 'That goal cannot be saved or reminded: choose 1 to 100 items a week, with the reminder on to send it.',
   refAttemptLimit: 'You have used every attempt this assessment allows.',
   refAttemptCooldown: 'The wait this assessment requires between attempts has not passed. Try again later.',
-  // certificates
   shelfTitle: 'Your certificates',
   shelfEmpty: 'No certificates are published yet.',
   shelfSummary: '{earned} of {total} published certificates earned',
@@ -188,7 +186,6 @@ const en = {
   coursesTitle: 'Course certificates',
   programmeCertsTitle: 'Programme certificates',
   programmesNone: 'Academy has published no learning programmes, so there is no programme certificate to earn.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Course programmes',
   programmeListIntro:
     'A programme is a set of courses in a recommended order. You can start any of its courses, and finishing all of them earns the programme certificate.',
@@ -404,7 +401,6 @@ const en = {
   refPostNotFound: 'There is no post at this address in a course you are enrolled in.',
   refPermissionDenied: 'Only the person who asked the question can mark its accepted answer.',
   refTopicNotFound: 'This course has no topic at this address.',
-  // course discussion (AC-rooms-01)
   discussionCoursesTitle: 'Course discussions',
   discussionCoursesIntro: 'Each course you are enrolled in has a discussion where you ask questions and talk with your classmates.',
   discussionCoursesNone: 'You are enrolled in no course with a discussion. Enrol in a course to join its discussion.',
@@ -457,7 +453,6 @@ const en = {
   discussionReported: 'Reported. A moderator reads every report; reporting does not promise the post is taken down.',
   discussionReportedBefore: 'You reported this post already. Your first report stands.',
   discussionImageAlt: 'Image attached to this post',
-  // message the course team (AC-rooms-04)
   teamContactTitle: 'Message the course team',
   teamContactIntro: 'Questions about this course go to its course team. Your message and their answers are kept in your Academy messages.',
   teamContactSupport: 'A problem with your account or a payment is a support request, not a course question.',
@@ -875,7 +870,6 @@ const es: Record<keyof typeof en, string> = {
   coursesTitle: 'Certificados de cursos',
   programmeCertsTitle: 'Certificados de programas',
   programmesNone: 'Academy no ha publicado programas de aprendizaje, así que no hay certificado de programa que obtener.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Programas de cursos',
   programmeListIntro:
     'Un programa es un conjunto de cursos en un orden recomendado. Puedes empezar cualquiera de sus cursos y, al terminarlos todos, obtienes el certificado del programa.',
@@ -1573,7 +1567,6 @@ const fr: Record<keyof typeof en, string> = {
   coursesTitle: 'Certificats de cours',
   programmeCertsTitle: 'Certificats de programme',
   programmesNone: 'Academy n’a publié aucun programme d’apprentissage : il n’y a donc pas de certificat de programme à obtenir.',
-  // course programmes (AC-programmes-01)
   programmeListTitle: 'Programmes de cours',
   programmeListIntro:
     'Un programme est un ensemble de cours dans un ordre recommandé. Vous pouvez commencer n’importe lequel de ses cours, et les terminer tous vous donne le certificat du programme.',

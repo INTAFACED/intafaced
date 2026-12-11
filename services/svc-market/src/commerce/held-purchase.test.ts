@@ -22,12 +22,6 @@ import { CommerceService } from './commerce-service.js';
 import type { PurchaseHoldConfig } from './held-purchase.js';
 import { marketLedgerOver } from '../ledger-client.js';
 
-/**
- * MC-market-02 (J-more-catalogue-02 #4 to #6): a purchase held until its refund window ends, then released to the seller
- * or refunded to the buyer, exactly once. Postgres-backed (TEST_DATABASE_URL, a `*_test` admin URL) with the in-memory
- * ledger, so each step reads real balances: the buyer's, the purchase's pot, the seller's and the house's.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrationFiles = readdirSync(drizzle)
@@ -45,7 +39,6 @@ const WINDOW = 3600;
 const START = new Date('2026-10-30T00:00:00.000Z');
 const SWEEP = 5;
 const ON: PurchaseHoldConfig = { on: true, refundWindowSeconds: WINDOW, releaseSweepSeconds: SWEEP, refundPolicy: 'seller_full' };
-/** The same switch and window with the refund policy undecided. */
 const UNDECIDED: PurchaseHoldConfig = { ...ON, refundPolicy: null };
 
 class FixedEntitlement implements SlotEntitlementSource {
@@ -196,7 +189,6 @@ describe('market held purchase (MC-market-02)', () => {
 
     it('a claimed purchase keeps its flow when the switch changes before its retry', async () => {
       const listingId = await listing();
-      // Claimed held, refused for funds, retried after the switch went off: still held.
       const poor = randomUUID();
       const spend = vi.spyOn(ledger, 'post').mockRejectedValueOnce(new LedgerError('Insufficient USDT', 'ledger.insufficient_funds'));
       await expect(service(ON).purchase({ buyerId: BUYER, listingId, purchaseId: poor })).rejects.toMatchObject({
@@ -214,7 +206,6 @@ describe('market held purchase (MC-market-02)', () => {
         flow: 'hold',
         refundWindowSeconds: WINDOW,
       });
-      // Claimed pay-through, retried after the switch went on: still pays through.
       const plain = randomUUID();
       const fail = vi.spyOn(ledger, 'post').mockRejectedValueOnce(new Error('ledger down'));
       await expect(
@@ -480,13 +471,11 @@ describe('market held purchase (MC-market-02)', () => {
         Array<{ status: string; outcome: string }>
       >`SELECT status, outcome FROM market.purchases WHERE id = ${purchase.id}`;
       expect(claimed).toEqual({ status: 'held', outcome: 'refund' });
-      // The window ends before anyone retries: the claimed refund still wins over a release.
       later(WINDOW);
       expect(await service(ON).held.sweep()).toEqual({ released: 0, refunded: 1, failed: 0 });
       expect([await buyer(), await pot(purchase.id), await seller()]).toEqual(['100', '0', '0']);
       expect(await ledger.getTxByKey(`market:release:${purchase.id}`)).toBeNull();
 
-      // A lost reply on the refund post: the retry gets the original transaction.
       now = START;
       const second = await held(listingId);
       const real = ledger.post.bind(ledger);
@@ -538,7 +527,6 @@ describe('market held purchase (MC-market-02)', () => {
       });
       expect([await buyer(), await pot(purchase.id), await seller(), await house()]).toEqual(['90', '0', '9.5', '0.5']);
       expect(accrue).toHaveBeenCalledTimes(1);
-      // The legs go before the row is marked released, so a crash between them leaves a held row the sweep finishes.
       expect(statusAtAccrue).toEqual(['held']);
       expect(payout).toHaveBeenCalledTimes(1);
       expect(await service(ON).held.sweep()).toEqual({ released: 0, refunded: 0, failed: 0 });
@@ -574,7 +562,6 @@ describe('market held purchase (MC-market-02)', () => {
         if (stuck.some((p) => request.idempotencyKey === `market:release:${p.id}`)) throw new Error('seller account frozen');
         return real(request);
       });
-      // Two rows per sweep, the two stuck ones first by window end: the good row is reached all the same.
       for (let round = 0; round < 40 && (await pot(good.id)) !== '0'; round += 1) await service(ON).held.sweep(2);
       frozen.mockRestore();
       expect([await pot(good.id), await pot(stuck[0]!.id), await pot(stuck[1]!.id)]).toEqual(['0', '10', '10']);
@@ -626,7 +613,6 @@ describe('market held purchase (MC-market-02)', () => {
           seller_.held.refund({ sellerUserId: SELLER, purchaseId: purchase.id }),
           sweeper.held.sweep(),
         ]);
-        // The sweep may finish a refund the seller claimed first; the loser either refuses or finds no row to release.
         const finished = await sweeper.held.sweep();
         expect(finished.failed).toBe(0);
         const [row] = await sql<
@@ -667,7 +653,6 @@ describe('market held purchase (MC-market-02)', () => {
       const listingId = await listing();
       const purchase = await held(listingId);
       const paid = await service(undefined).purchase({ buyerId: BUYER, listingId, purchaseId: randomUUID() });
-      // A flow, window, charge or hold time once written never changes.
       expect(
         await sqlState(() => sql`UPDATE market.purchases SET flow = 'pay', refund_window_seconds = NULL WHERE id = ${purchase.id}`),
       ).toBe('23514');
@@ -675,7 +660,6 @@ describe('market held purchase (MC-market-02)', () => {
         await sqlState(() => sql`UPDATE market.purchases SET refund_window_ends_at = now() + interval '1 year' WHERE id = ${purchase.id}`),
       ).toBe('23514');
       expect(await sqlState(() => sql`UPDATE market.purchases SET ledger_tx_id = ${randomUUID()} WHERE id = ${purchase.id}`)).toBe('23514');
-      // held → released needs a claimed release with its posting; settled stays terminal; settled needs flow pay.
       expect(
         await sqlState(
           () =>
@@ -686,7 +670,6 @@ describe('market held purchase (MC-market-02)', () => {
       expect(await sqlState(() => sql`UPDATE market.purchases SET status = 'settled', settled_at = now() WHERE id = ${purchase.id}`)).toBe(
         '23514',
       );
-      // Written directly, a released or refunded row without its claimed outcome is refused too (a NULL-safe check).
       for (const status of ['released', 'refunded'])
         expect(
           await sqlState(
@@ -700,7 +683,6 @@ describe('market held purchase (MC-market-02)', () => {
                 FROM market.purchases WHERE id = ${purchase.id}`,
           ),
         ).toBe('23514');
-      // A pay-through purchase cannot carry a window, nor a held one lack it.
       expect(await sqlState(() => sql`UPDATE market.purchases SET refund_window_seconds = 60 WHERE id = ${paid.id}`)).toBe('23514');
     });
 
@@ -719,9 +701,6 @@ describe('market held purchase (MC-market-02)', () => {
       const kept = await held(listingId);
       const refunded = await held(listingId);
       await service(ON).held.refund({ sellerUserId: SELLER, purchaseId: refunded.id });
-      // The database dates a purchase's created_at by the wall clock, which passed this window's end on 2026-11-01
-      // (#7080), and ops sales count a held purchase by created_at. The scenario's purchases are dated by its own clock,
-      // START, as their hold already is, so the window holds them on any date.
       await sql`UPDATE market.purchases SET created_at = ${START} WHERE id IN (${kept.id}, ${refunded.id})`;
       const window = {
         from: new Date(START.getTime() - 86_400_000).toISOString(),

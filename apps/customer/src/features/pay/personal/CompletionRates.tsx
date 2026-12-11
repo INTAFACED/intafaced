@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Select, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { PayFailure, PaySection, PayState } from '../volt/parts';
@@ -9,11 +9,6 @@ import { completionCopy } from './completion-copy';
 import { CompletionRatesByPeriod } from './completion-rates-view';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The person's own completion rate on their trading page, and their one appeal: an order they were a party to that
- * reached escrow and ended cancelled or disputed, with a reason. Support decides it; the page shows what the service
- * holds, never a guess.
- */
 export function OwnCompletion({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   return userId ? <OwnCompletionOf pay={pay} userId={userId} /> : null;
 }
@@ -69,8 +64,6 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
 function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }) {
   const { t, requestedLocale } = completionCopy.useCopy();
   const formId = useId();
-  const orderLabelId = useId();
-  // The orders an appeal can name: cancelled or disputed after escrow (the ones the rate counts against the person).
   const orders = useResource(
     async (signal): Promise<ApiResult<Trade[]>> => {
       const [cancelled, disputed] = await Promise.all([
@@ -114,26 +107,24 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
           >
             <h3 id={formId}>{t('appealForm')}</h3>
             <p className="lt-muted">{t('appealOnce')}</p>
-            <label className="lt-field">
-              <span id={orderLabelId}>{t('appealOrder')}</span>
-              {/* Named by its own word only: a wrapping label's text also holds every option's text. */}
-              <select aria-labelledby={orderLabelId} value={tradeId} onChange={(event) => setTradeId(event.target.value)} required>
-                <option value="">{t('appealPick')}</option>
-                {list.map((trade) => (
-                  <option key={trade.id} value={trade.id}>
-                    {t('appealOrderOption', {
-                      id: trade.id,
-                      status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
-                      when: day.format(new Date(trade.createdAt)),
-                    })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>{t('appealReason')}</span>
-              <textarea value={reason} maxLength={2000} required onChange={(event) => setReason(event.target.value)} />
-            </label>
+            <Select
+              label={t('appealOrder')}
+              value={tradeId}
+              onChange={setTradeId}
+              required
+              options={[
+                { value: '', label: t('appealPick') },
+                ...list.map((trade) => ({
+                  value: trade.id,
+                  label: t('appealOrderOption', {
+                    id: trade.id,
+                    status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
+                    when: day.format(new Date(trade.createdAt)),
+                  }),
+                })),
+              ]}
+            />
+            <TextArea label={t('appealReason')} value={reason} maxLength={2000} required onChange={setReason} />
             <Button tone="primary" type="submit" disabled={!ready}>
               {busy ? t('appealSending') : t('appealSend')}
             </Button>

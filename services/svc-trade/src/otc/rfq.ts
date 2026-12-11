@@ -1,12 +1,3 @@
-/**
- * OTC RFQ quote math + accept (SPEC-OTC-RFQ-AND-EARN Part A).
- *
- * - Quote discloses counterparty, size, expiry, and house spread.
- * - Mid is server-sourced (`mid-source.ts`) — never invented, and never taken
- *   from the caller: see that file for why those are the same rule.
- * - Accept binds the quoted price; requote / last-look is forbidden.
- */
-
 import { div, formatAmount, mul, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import type { OtcCounterpartyMode } from './desk-law.js';
 import { OtcError } from './errors.js';
@@ -20,21 +11,15 @@ export interface OtcQuoteInput {
   readonly baseAsset: string;
   readonly quoteAsset: string;
   readonly qty: Amount;
-  /** Desk reference mid, resolved server-side. Never the caller's number. */
   readonly midPrice: Amount;
   readonly spreadBps: number;
   readonly counterparty: OtcCounterpartyMode;
-  /** Counterparty label shown to the user (platform id or maker id). */
   readonly counterpartyId: string;
   readonly now: Date;
   readonly quoteTtlMs: number;
-  /** The request this quote answers; one request asks several providers (#5). Left out: the quote is its own request. */
   readonly rfqId?: string;
-  /** This quote's place in its request, from 1, in the order the providers were asked: a tie goes to the lower. */
   readonly rfqSeq?: number;
-  /** The provider that quoted, from the owner's list; null for a convert, which asks no provider. */
   readonly makerId?: string | null;
-  /** True when the price comes from a LOCAL TEST spread: the room labels it TEST. */
   readonly test?: boolean;
 }
 
@@ -100,15 +85,6 @@ export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
     throw new OtcError('OTC spread consumes the entire notional', 'trade.otc_bad_spread');
   }
 
-  // VWAP after spread: buy ceil, sell floor (same honesty as convert).
-  //
-  // `div`, not `/`. Both operands are SCALED bigints, so raw bigint division
-  // cancels the scale and returns the ratio 1e18 times too small: a 1 BTC buy
-  // quoted off a mid of 200 came back as `0.000000000000000201` rather than
-  // `201`. It never moved the wrong amount — settle pays `fillNotional`, which
-  // was always right — but the price ON THE QUOTE is the number the customer
-  // decides against, and A4.1 requires the quote to state it. A desk that
-  // charges 201 while printing 0.000000000000000201 has not quoted a price.
   const quotedPrice = div(userNotional, input.qty, input.side === 'buy' ? 'ceil' : 'floor');
 
   const expires = new Date(input.now.getTime() + input.quoteTtlMs);
@@ -138,14 +114,9 @@ export function buildOtcQuote(input: OtcQuoteInput): OtcQuote {
   };
 }
 
-/**
- * Accept an unexpired quote at the **quoted** price.
- * Passing a different price is last-look — forbidden.
- */
 export function acceptOtcQuote(input: {
   quote: OtcQuote;
   now: Date;
-  /** If supplied, must equal quote.quotedPrice — else last-look refuse. */
   assertedPrice?: Amount | null;
 }): BoundOtcFill {
   const expiresAt = Date.parse(input.quote.expiresAt);
@@ -198,10 +169,6 @@ export function presentOtcQuote(q: OtcQuote) {
   };
 }
 
-/**
- * The quotes of one request, best first: for a buy the lowest price, for a sell the highest. Equal prices go to the
- * quote asked earlier (lower rfqSeq), never to whichever row came back first.
- */
 export function rankRfqQuotes<T extends Pick<OtcQuote, 'side' | 'quotedPrice' | 'rfqSeq'>>(quotes: readonly T[]): T[] {
   return [...quotes].sort((a, b) => {
     if (a.quotedPrice !== b.quotedPrice) {
@@ -228,7 +195,6 @@ export function presentBoundOtcFill(f: BoundOtcFill) {
   };
 }
 
-/** Blank size is not a quote — never invent quantity. */
 export function parseRequiredOtcSize(raw: string | null | undefined): Amount {
   const s = (raw ?? '').trim();
   if (!s) {
@@ -243,24 +209,6 @@ export function parseRequiredOtcSize(raw: string | null | undefined): Amount {
   } catch (err) {
     if (err instanceof OtcError) throw err;
     throw new OtcError('Professional RFQ size is not a valid decimal string', 'trade.otc_invalid_qty');
-  }
-}
-
-/** Blank price is not a quote — never invent a mid. */
-export function parseRequiredOtcPrice(raw: string | null | undefined): Amount {
-  const s = (raw ?? '').trim();
-  if (!s) {
-    throw new OtcError('Professional RFQ price is required — refuse rather than invent a mid', 'trade.rfq_missing_price');
-  }
-  try {
-    const px = parseAmount(s);
-    if (px <= 0n) {
-      throw new OtcError('OTC mid price must be strictly positive', 'trade.otc_invalid_price');
-    }
-    return px;
-  } catch (err) {
-    if (err instanceof OtcError) throw err;
-    throw new OtcError('Professional RFQ price is not a valid decimal string — refuse rather than invent a mid', 'trade.otc_invalid_price');
   }
 }
 
@@ -282,9 +230,7 @@ export function presentFirmRfq(
     lifecycle: FirmRfqLifecycle;
     acceptedAt?: string | null;
     fillPrice?: Amount | null;
-    /** When a bound quote stops settling: the owner window from the accept, or the quote's expiry when it is blank. */
     settleBy?: string | null;
-    /** The owner's deferred-settle window in ms; null when it is blank ("Not set": no deferral past the expiry). */
     settleWindowMs?: number | null;
   },
 ) {
@@ -300,7 +246,6 @@ export function presentFirmRfq(
   };
 }
 
-/** Parse mid from wire; blank → no_reference_price (never invent zero). */
 export function parseOtcMidPrice(raw: string | null | undefined): Amount {
   const s = (raw ?? '').trim();
   if (!s) {

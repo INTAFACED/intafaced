@@ -1,7 +1,3 @@
-//! The object store for assignment files (`video/storage.ts`: `presign`, `signGetObjectUrl`, `signPutObjectUrl`), and
-//! the bytes sent to and read from a signed address (`putOverHttp` in `curriculum/assignments.ts`, `getOverHttp` in
-//! `curriculum/peer-review.ts`). Path-style SigV4 presigning; the bucket is never listed.
-
 use std::time::Duration;
 
 use hmac::{Hmac, Mac};
@@ -15,7 +11,6 @@ use super::{num, refuse};
 use crate::errors::Refusal;
 use crate::settings::Settings;
 
-/// `VideoStorageConfig`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StorageConfig {
     pub endpoint: String,
@@ -33,7 +28,6 @@ fn text(settings: &Settings, key: &str) -> String {
     }
 }
 
-/// `videoStorageFromEnv(env)`: none unless the endpoint, bucket and keys are all set.
 pub fn from_settings(settings: &Settings) -> Option<StorageConfig> {
     let config = StorageConfig {
         endpoint: text(settings, "ACADEMY_VIDEO_S3_ENDPOINT"),
@@ -49,7 +43,6 @@ pub fn from_settings(settings: &Settings) -> Option<StorageConfig> {
     configured(&config).then_some(config)
 }
 
-/// `isVideoStorageConfigured`.
 pub fn configured(c: &StorageConfig) -> bool {
     [&c.endpoint, &c.bucket, &c.access_key, &c.secret_key]
         .iter()
@@ -68,7 +61,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `awsEncode(value, keepSlash)`.
 pub fn aws_encode(value: &str, keep_slash: bool) -> String {
     let mut out = String::new();
     for ch in value.chars() {
@@ -87,7 +79,6 @@ pub fn aws_encode(value: &str, keep_slash: bool) -> String {
     out
 }
 
-/// `endpointParts(endpoint)`: the origin and the signed host, as WHATWG `URL` reads them (a default port dropped).
 pub fn endpoint_parts(endpoint: &str) -> (String, String) {
     let full = if endpoint.contains("://") {
         endpoint.to_owned()
@@ -116,7 +107,6 @@ pub fn endpoint_parts(endpoint: &str) -> (String, String) {
     (format!("{scheme}://{host}"), host)
 }
 
-/// `presign(config, method, objectKey, at)`: the URL.
 pub fn presign(
     config: &StorageConfig,
     method: &str,
@@ -207,15 +197,11 @@ pub fn presign(
     ))
 }
 
-/// Sends a file's bytes to, and reads them back from, a signed address (`PutObjectFn`, `GetObjectFn`). Swapped in tests.
 pub trait ObjectBytes: Send + Sync {
-    /// The store's status, or an error when the request never got one (`fetch` threw).
     fn put(&self, url: &str, bytes: &[u8], content_type: &str) -> Result<u16, String>;
-    /// The status and, on a 2xx, the body.
     fn get(&self, url: &str) -> Result<(u16, Vec<u8>), String>;
 }
 
-/// `putOverHttp` / `getOverHttp`: one minute each.
 pub struct HttpObjectBytes {
     agent: ureq::Agent,
 }
@@ -225,6 +211,7 @@ impl Default for HttpObjectBytes {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(60)))
+            .tls_config(service_kit::http::tls_config())
             .build()
             .new_agent();
         HttpObjectBytes { agent }
@@ -286,7 +273,6 @@ mod tests {
 
     #[test]
     fn presigned_urls_match_node() {
-        // From `signPutObjectUrl` / `signGetObjectUrl` in Node over the same inputs.
         assert_eq!(
             presign(
                 &config(),

@@ -15,7 +15,7 @@
  * function on any of these contracts.
  */
 
-export const SESSION_SPEC_COMPONENTS = [
+const SESSION_SPEC_COMPONENTS = [
   { name: 'key', type: 'address' },
   { name: 'validAfter', type: 'uint48' },
   { name: 'validUntil', type: 'uint48' },
@@ -164,7 +164,7 @@ export const smartAccountAbi = [
  * the canonical tuple signature, so a swap of the two `string`s — the one case
  * that would still encode — is caught by the on-chain cross-check instead.
  */
-export const TOKEN_PARAMS_COMPONENTS = [
+const TOKEN_PARAMS_COMPONENTS = [
   { name: 'name', type: 'string' },
   { name: 'symbol', type: 'string' },
   { name: 'decimals', type: 'uint8' },

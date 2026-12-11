@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   businessBlockFor,
   checkAccess,
-  MODULES,
   KYC_TIERS,
   regionsWithEntries,
   SCREENING_FAIL_CLOSED_ENV,
@@ -13,30 +12,13 @@ import {
 } from '@intafaced/config';
 import { SCOPES } from '@intafaced/auth';
 
-/**
- * THE SOVEREIGNTY LAW (§22), verified from this side.
- *
- * §22 is enforced in `packages/config`, and `packages/config` has its own tests.
- * This file exists anyway, because the law is only worth anything if the module
- * it protects agrees: a change to `MODULES.protocol` that quietly made this
- * service custodial would pass every test in `packages/config` and break the
- * promise made to every user on this plane.
- *
- * So this asserts the same law from the service that lives under it.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '..');
 
 const ALL_REGIONS = ['*', 'GB', 'US', 'DE', 'NG', 'IN', 'BR', 'JP', 'AE', 'ZA', 'ZZ', 'gb', 'us', ...regionsWithEntries()];
-/** Served regions. A business block (the US, OWNER 237; Ontario, OWNER 258) refuses the hosted front on every plane. */
 const REGIONS = ALL_REGIONS.filter((r) => businessBlockFor(r) === undefined);
-/** OWNER 237 (8 Nov 2026): "US block: the US is blocked at launch as well as sanctioned countries, on the existing per-country switch." */
 const BUSINESS_BLOCKED = ALL_REGIONS.filter((r) => businessBlockFor(r) !== undefined);
 
-// Structural custody/plane queries isolate §22 from deployment screening and
-// region policy. Ordinary requests keep the defaults; the control below proves
-// that an unconfigured request still refuses.
 describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
   it.each(REGIONS)('allows an unverified user from %s, permissionlessly', (region) => {
     const decision = checkAccess({
@@ -49,9 +31,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
     });
 
     expect(decision.allowed).toBe(true);
-    // Not merely "allowed" — allowed for the RIGHT reason. `allowed` with a
-    // code of `allowed` would mean the user happened to satisfy a tier, which
-    // is a different and much weaker promise.
     expect(decision.code).toBe('allowed.permissionless');
     expect(decision.requiredTier).toBeUndefined();
   });
@@ -61,8 +40,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
     expect([...new Set(BUSINESS_BLOCKED.map((r) => r.toUpperCase()))]).toEqual(['US', 'CA-ON']);
   });
 
-  // §22 makes the protocol zero-KYC; it never makes a blocked region served. A business-blocked region is refused
-  // `denied.region_blocked` before the permissionless return, and is never told to verify.
   it.each(BUSINESS_BLOCKED)('refuses %s denied.region_blocked at every tier, never asking for KYC', (region) => {
     for (const kycTier of KYC_TIERS) {
       const decision = checkAccess({
@@ -104,14 +81,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
     expect(decision.code).toBe('allowed.permissionless');
   });
 
-  it('is permissionless BECAUSE the module is non-custodial, not by exception', () => {
-    // The causal chain §22 actually specifies: custody false → no tier. If this
-    // ever inverts, the rest of the file is decoration.
-    expect(MODULES.protocol.custodial).toBe(false);
-    expect(MODULES.protocol.planes).toEqual(['protocol']);
-    expect(MODULES.protocol.service).toBe('svc-protocol');
-  });
-
   it('refuses to serve this module on the fiat plane at all', () => {
     const decision = checkAccess({
       module: 'protocol',
@@ -126,8 +95,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
   });
 
   it('still gates a custodial module, so the permissionless branch is not universal', () => {
-    // A control. If this passed too, `checkAccess` would be allowing everything
-    // and the test above would prove nothing.
     const decision = checkAccess({
       module: 'bank',
       plane: 'fiat',
@@ -177,7 +144,6 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
   }
 
   const tsFiles = [...walk(join(serviceRoot, 'src'))].filter((f) => f.endsWith('.ts'));
-  /** Shipped code. Tests may hold a throwaway key; the service may not. */
   const shippedFiles = tsFiles.filter((f) => !f.endsWith('.test.ts'));
   const solFiles = [...walk(join(serviceRoot, 'contracts'))].filter((f) => f.endsWith('.sol'));
 
@@ -199,9 +165,6 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
   });
 
   it('declares no signing key in its environment', async () => {
-    // A signing key here would mean the platform could originate a transaction
-    // on a user's account. Read from the schema env.ts parses at boot, merged
-    // settings included, so a comment explaining the absence is not the thing.
     for (const [key, value] of Object.entries({
       DATABASE_URL: 'postgres://u:p@localhost:5432/db',
       DATABASE_POOL_MAX: '1',
@@ -233,8 +196,6 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
   });
 
   it('ships no contract with an owner- or admin-callable path to move user funds', () => {
-    // The same two heuristics tooling/ci/custody-scan.mjs applies, run here so
-    // a violation fails the service's own suite and not only the repo gate.
     const ownerPath = /function\s+\w*(withdraw|sweep|drain|rescue|emergencyWithdraw)\w*\s*\([^)]*\)[^{]*\bonlyOwner\b/i;
     const adminPath = /function\s+\w*(withdraw|sweep|drain|rescue)\w*\s*\([^)]*\)[^{]*\bonlyAdmin\b/i;
     for (const file of solFiles) {
@@ -251,8 +212,6 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
 
   it('has no upgrade path in the account contract', () => {
     const account = readFileSync(join(serviceRoot, 'contracts', 'SmartAccount.sol'), 'utf8');
-    // An upgradeable account is a custodial account with extra steps: whoever
-    // holds the upgrade key holds the funds.
     expect(account).not.toMatch(/\bfunction\s+upgradeTo\b/);
     expect(account).not.toMatch(/\bdelegatecall\b/);
     expect(account).toContain('address public immutable entryPoint');

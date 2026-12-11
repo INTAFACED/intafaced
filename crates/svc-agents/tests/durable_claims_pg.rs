@@ -1,5 +1,3 @@
-//! Durable usage, charge receipt, request/place claims, guarded migrations, and monotonic audit ordering (#4549)
-//! against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -80,13 +78,10 @@ fn register_probe(store: &svc_agents::db::Store) {
     .unwrap();
 }
 
-/// A real populated pre-upgrade database upgrades forward cleanly, refuses `--down` while unresolved/unknown claims
-/// exist (preserving all rows and keys), and roundtrips cleanly once resolved.
 #[test]
 fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() {
     let Some(db) = TestDb::new() else { return };
 
-    // 1. Apply only the pre-4549 migrations (everything before 20261203050926_durable_claims_receipt_audit).
     let old_files: Vec<(&'static str, &'static str)> = FILES
         .iter()
         .copied()
@@ -102,8 +97,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
     let mut out = Vec::new();
     old_set.run(&db.url, false, &mut out).unwrap();
 
-    // 2. Populate realistic old-public rows: session, audit row, settled window, open window, think claim,
-    //    one resolved place intent, one unresolved place intent, and one admitted run.
     let mut c = db.client();
     let session_id = "22222222-2222-4222-8222-222222222222";
     let action_id = "33333333-3333-4333-8333-333333333333";
@@ -139,7 +132,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
     ))
     .unwrap();
 
-    // 3. Upgrade forward to the current migration set.
     let mut up_out = Vec::new();
     svc_agents::migrate::run(&db.url, false, &mut up_out).unwrap();
     let up_text = String::from_utf8(up_out).unwrap();
@@ -148,7 +140,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         "{up_text}"
     );
 
-    // Existing rows are preserved and backfilled accurately.
     let states: Vec<(String, String)> = c
         .query(
             "SELECT idempotency_key, outcome_state FROM agents.agent_place_intents ORDER BY idempotency_key",
@@ -166,7 +157,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         ]
     );
 
-    // 4. Guarded down refuses while the unresolved place claim exists, preserving every row.
     let mut down_out = Vec::new();
     let down_err = svc_agents::migrate::run(&db.url, true, &mut down_out).unwrap_err();
     assert!(
@@ -179,7 +169,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         "unresolved place claim must be preserved when down is refused"
     );
 
-    // 5. Direct reversal of 0003_place_claim.down.sql also refuses and preserves unresolved place claims.
     let down_0003 = svc_agents::migrate::MIGRATIONS
         .file("0003_place_claim.down.sql")
         .unwrap();
@@ -195,7 +184,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         1
     );
 
-    // 6. Paused usage insert vs seal on the upgraded old-public book rejects post-seal usage.
     let mut seal_conn = db.client();
     let mut tx = seal_conn.transaction().unwrap();
     tx.query(
@@ -259,7 +247,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
     });
     store.end();
 
-    // 7. Mark an unknown think claim and verify guarded down refuses for unknown think claims too.
     c.execute(
         "UPDATE agents.agent_place_intents SET outcome_state = 'executed', action_id = $1::text::uuid, result_json = '\"resolved\"'
           WHERE idempotency_key = 'legacy-unresolved'",
@@ -281,7 +268,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         1
     );
 
-    // 8. Once no unknown/unresolved claims remain, full down and up roundtrip succeeds cleanly.
     c.execute(
         "UPDATE agents.think_claims SET outcome_state = 'completed' WHERE request_id = 'legacy-think-1'",
         &[],
@@ -295,8 +281,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
     assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 47);
 }
 
-/// Once a usage window seals and records its charge receipt, neither its seal fields nor `charge_tx_id` (nor payment
-/// receipt fields) can be altered.
 #[test]
 fn charge_receipt_fields_and_tx_id_cannot_change_once_recorded() {
     let Some(db) = TestDb::new() else { return };
@@ -353,8 +337,6 @@ fn charge_receipt_fields_and_tx_id_cannot_change_once_recorded() {
     assert_eq!(row.get::<_, String>(6), "Partner Card");
 }
 
-/// Provider whose first call fails with a lost ACK (transport error, `status: None`), proving the durable `unknown`
-/// claim stays and blocks duplicate execution even when balance changes or stale-hold cleanup runs.
 struct LostAckProvider {
     calls: AtomicUsize,
 }
@@ -436,7 +418,6 @@ fn lost_ack_on_think_keeps_unknown_claim_blocks_retry_and_survives_stale_hold_cl
     );
     assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
 
-    // Durable unknown claim stays in think_claims with the canonical request digest.
     let (state, digest): (String, Option<String>) = db
         .client()
         .query_one(
@@ -452,7 +433,6 @@ fn lost_ack_on_think_keeps_unknown_claim_blocks_retry_and_survives_stale_hold_cl
         Some(runtime::think_request_digest("plan", None, &msgs, Some(64)).as_str())
     );
 
-    // Even if a stale hold is released for the same key, the unknown claim is preserved.
     db.client()
         .execute(
             "INSERT INTO agents.spend_reservations (user_id, reservation_key, session_id, asset_id, amount, status, created_at)
@@ -470,7 +450,6 @@ fn lost_ack_on_think_keeps_unknown_claim_blocks_retry_and_survives_stale_hold_cl
         "release_stale_holds must never delete an unknown think claim"
     );
 
-    // Retry refuses agents.request_id_replay and never calls the provider a second time.
     let retry = runtime::think(
         &x,
         &ThinkInput {
@@ -491,8 +470,6 @@ fn lost_ack_on_think_keeps_unknown_claim_blocks_retry_and_survives_stale_hold_cl
     store.end();
 }
 
-/// Provider that holds the first in-flight call at a gate so two concurrent `think` calls with the same request id
-/// race directly.
 struct GatedProvider {
     inner: Arc<MockProvider>,
     gate: Arc<(Mutex<(bool, bool)>, Condvar)>,
@@ -620,8 +597,6 @@ fn same_request_concurrent_think_race_calls_provider_once() {
     store.end();
 }
 
-/// Retrying a recorded run with the same `request_id` and same `task` but a different message payload refuses
-/// `agents.request_id_replay` without reaching the provider.
 #[test]
 fn run_recorded_refuses_exact_payload_conflict_even_when_task_matches() {
     let Some(db) = TestDb::new() else { return };
@@ -662,7 +637,6 @@ fn run_recorded_refuses_exact_payload_conflict_even_when_task_matches() {
     let digest_b = runtime::think_request_digest("plan", None, &msgs_b, Some(64));
     assert_ne!(digest_a, digest_b);
 
-    // First attempt fails with a definite 503 rejection from MockProvider(fail_first=1).
     let first = runs::run_recorded(
         pool,
         &runs::RunInput {
@@ -694,7 +668,6 @@ fn run_recorded_refuses_exact_payload_conflict_even_when_task_matches() {
     assert!(first.is_err());
     assert_eq!(mock.call_count(), 1);
 
-    // Retry with same request_id & same task, DIFFERENT payload: must refuse before calling provider.
     let conflict = runs::run_recorded(
         pool,
         &runs::RunInput {
@@ -729,7 +702,6 @@ fn run_recorded_refuses_exact_payload_conflict_even_when_task_matches() {
     );
     assert_eq!(mock.call_count(), 1);
 
-    // Retry with the exact same payload succeeds once.
     let (ok, run) = runs::run_recorded(
         pool,
         &runs::RunInput {
@@ -765,8 +737,6 @@ fn run_recorded_refuses_exact_payload_conflict_even_when_task_matches() {
     store.end();
 }
 
-/// Concurrent audit appends with skewed/out-of-order caller timestamps produce a dense sequence, monotonically
-/// non-decreasing `occurred_at`, a valid hash chain, and deterministic user-log ordering.
 #[test]
 fn concurrent_audit_appends_keep_monotonic_sequence_and_time() {
     let Some(db) = TestDb::new() else { return };
@@ -788,7 +758,6 @@ fn concurrent_audit_appends_keep_monotonic_sequence_and_time() {
     };
     let session = runtime::open_session(&x, USER_A, "probe").unwrap();
 
-    // Skewed caller timestamps: later threads may carry earlier timestamps than the committed tip.
     let offsets = [500_i64, -200, 300, 100, -50, 700, 0, 250];
     let barrier = Arc::new(Barrier::new(offsets.len()));
     std::thread::scope(|sc| {
@@ -841,7 +810,6 @@ fn concurrent_audit_appends_keep_monotonic_sequence_and_time() {
         audit::Chain::Ok
     );
 
-    // User log is deterministic newest-first (descending occurred_at, then descending sequence).
     let user_log = audit::for_user(pool, USER_A, 100, None).unwrap();
     assert_eq!(user_log.len(), log.len());
     for pair in user_log.windows(2) {

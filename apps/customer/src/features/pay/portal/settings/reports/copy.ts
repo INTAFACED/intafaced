@@ -1,7 +1,6 @@
 import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
-/** Words only the reports and exports pages use. Plain English: what happened, why, what to do next. */
 const en = {
   reportsTitle: 'Reports',
   reportsPurpose: 'Every report INTAFACED can build from your account’s own records, and when you last made one.',
@@ -108,7 +107,6 @@ const en = {
   deleteReview: 'The file is deleted and can no longer be downloaded. The report itself can be requested again.',
 } as const;
 export const reportsCopy = defineCopy('pay.portal.settings.reports', en);
-/** The wording as written, for the copy lint. */
 export const reportsMessages: Record<string, string> = en;
 
 registerRefusals({

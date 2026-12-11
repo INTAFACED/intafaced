@@ -20,7 +20,6 @@ const tiles = [
   ['positions', '/trade/positions', 'Positions', 'Your open futures positions'],
   ['journal', '/trade/journal', 'Journal', 'Your closed futures trades'],
   ['risk', '/trade/risk/rules', 'Risk rules', 'A daily loss limit on your venue account'],
-  ['downloads', '/trade/markets/downloads', 'Data downloads', 'Historical tick, book and trade files'],
   ['academy', '/academy', 'Academy', 'Learning paths and certificates'],
   ['agents', '/agents', 'Agents', 'Your agent fleet'],
   ['quant', '/quant', 'Algo dev', 'Build, backtest and paper-run strategies'],
@@ -50,8 +49,6 @@ const tiles = [
 test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // The harness has no identity service: the session's boot refresh is answered as signed out, the browser's own log of
-  // that 401 is expected, and any other error still fails.
   const refresh = '**/api/identity/trpc/auth.refresh';
   await page.route(refresh, (route) => route.fulfill({ status: 401, json: { error: { message: 'signed out' } } }));
   page.on('console', (message) => {
@@ -88,8 +85,6 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
   ]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(120);
-    // Two columns of panels on a computer: each tile as wide as its panel's list and a whole tap target; down each
-    // column the tiles run in order.
     const rows = await page.getByTestId('more-tile').evaluateAll((nodes) =>
       nodes.map((node) => {
         const box = node.getBoundingClientRect();
@@ -99,15 +94,14 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
       }),
     );
     for (const row of rows) expect(row.width).toBe(row.list);
-    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(44); // each row is a whole tap target
+    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(44);
     const edges = [...new Set(rows.map((row) => row.left))].sort((a, b) => a - b);
-    expect(edges).toHaveLength(2); // two columns of panels
+    expect(edges).toHaveLength(2);
     for (const edge of edges) {
       const column = rows.filter((row) => row.left === edge);
       for (let i = 1; i < column.length; i += 1) expect(column[i].top).toBeGreaterThan(column[i - 1].top);
     }
     expect(rows.findIndex((row) => row.left === edges[1])).toBeGreaterThan(rows.findLastIndex((row) => row.left === edges[0]));
-    // The Web3 tiles' blocker lines are read whole, never cut off with an ellipsis.
     for (const id of ['dex', 'chain', 'protocol']) {
       const fits = await page
         .locator(`[data-tile="${id}"]`)
@@ -126,7 +120,6 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
     await page.screenshot({ path: join(shots, `more-loaded-${size.width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  // A phone: one column of panels, so every tile starts on one edge.
   await expect
     .poll(() =>
       page
@@ -138,7 +131,6 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
   await page.screenshot({ path: join(shots, 'more-loaded-390.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // More's own words: the tiles. All services below lists each page by its own title from the route table ("My fee tier").
   for (const text of await page.getByTestId('more-tile').allInnerTexts()) expect(text).not.toMatch(forbidden);
   expect(errors).toEqual([]);
 });
@@ -159,7 +151,6 @@ test('keyboard: Tab moves through the tiles in order with a visible outline, Ent
     await page.keyboard.press('Tab');
     await expect(page.locator(`[data-tile="${id}"]`)).toBeFocused();
   }
-  // Back from the last tile to Security, one Shift+Tab per tile between them.
   const back = tiles.length - 1 - tiles.findIndex(([id]) => id === 'security');
   for (let i = 0; i < back; i += 1) await page.keyboard.press('Shift+Tab');
   await expect(page.locator('[data-tile="security"]')).toBeFocused();

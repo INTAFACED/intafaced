@@ -7,14 +7,8 @@ import { usePreferences } from '../../../shared/preferences';
 
 type T = ReturnType<typeof copiedFeesCopy.useCopy>['t'];
 
-/** A figure exactly as its source reports it: a builder fee of 0.000001 is never shown rounded away. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
 
-/**
- * The follower's copied venue fills on /money/activity (J-copy-bots-otc-06 #1): one row per fill, with the venue's fee and
- * our builder fee as the venue reports them, each named with its source, and the leader's share of our builder fee, which
- * INTAFACED pays and never adds to what the follower is charged. Shown only once the person has a copy on the venue.
- */
 export function CopiedFees() {
   const { t } = copiedFeesCopy.useCopy();
   const { timeZone } = usePreferences();

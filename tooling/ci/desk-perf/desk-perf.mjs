@@ -1,28 +1,3 @@
-/**
- * THE PERP DESK'S SPEED, base against head (#12065). A trading desk that stutters under a busy feed is broken, and the
- * look gate counts blurs and canvases, not time. This measures the perp desk at /trade/futures at a computer's size (1440x900) on the demo
- * world (apps/customer/tests/demo-world: the recorded TEST venue, the seeded trader, the clock frozen, no service):
- *
- *   1. first data: from navigation until every panel has painted its first data: the desk's frame is drawn, nothing is
- *      loading (the demo world's LOADING), the book has a row, the chart its canvas, and no panel still shows "…";
- *   2. under a busy feed, for 10 seconds, with the seeded trader's wallet connected: the desk's own reads (book, trades,
- *      best prices, positions and the rest, 2 s apart in the app) come 20 times as often, every 100 ms, each answering
- *      a changed market (busy-feed.mjs), so book, tape and marks repaint ten times a second through the app's own code:
- *        - long tasks: the total time of main-thread tasks over 50 ms;
- *        - the 95th-percentile frame: the gap between animation frames.
- *
- * Base and head are measured in one job on one machine, TRIALS pairs of trials, interleaved (base, head, head, base, …)
- * so a machine that slows down mid-run slows both, after one untimed load of each. The run fails when head is more than
- * 1.5 times base on any of the three (verdict: the median of the pairs' ratios, base taken no lower than its floor;
- * FLOORS: a few ms of long tasks or a frame gap of two refreshes is noise, not a budget), and prints both. Then it proves itself on this machine: one more head
- * trial with a 100 ms busy loop planted in each book update (--prove) must fail against the same base, or the run fails.
- *
- *   node tooling/ci/desk-perf/desk-perf.mjs --before <customer dist> --after <customer dist> [--trials 3] [--prove]
- *        [--plant] [--out <dir>]
- *   --plant: plant the busy loop in every head trial (the check's own planted fault).
- *   --always: measure even when head's desk loads the same built files as base (main against itself); without it such a
- *   pull request has nothing to measure and passes.
- */
 import http from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -30,21 +5,14 @@ import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
 
-/** The perp desk's book row (PerpsChart's ladder, #12056): first data waits for one, and the planted fault lands in them. */
 export const BOOK_ROW = 'perps-book-row';
 
-/** How many times each side is measured. */
 const TRIALS = 5;
-/** Head fails above this many times base. */
 const RATIO = 1.5;
-/** The least base each number is judged against, in ms: below these the difference is the machine's noise. */
 const FLOORS = { firstDataMs: 1000, longTaskMs: 250, frameP95Ms: 2 * (1000 / 60) };
-/** How long the busy feed is measured, after a warm-up that lets every read reach the faster pace. */
 const BUSY_MS = 10_000;
 const WARM_MS = 2_000;
-/** How much faster the desk's reads come under the busy feed: its 2 s venue reads every 100 ms. */
 const SPEED = 20;
-/** The planted fault: this long a busy loop in each book update. */
 const PLANT_MS = 100;
 const VIEWPORT = { width: 1440, height: 900 };
 const METRICS = [
@@ -65,15 +33,8 @@ export const percentile = (xs, p) => {
   return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
 };
 
-/** Each number's median over its trials. */
 const summary = (trials) => Object.fromEntries(METRICS.map(([k]) => [k, median(trials.map((t) => t[k]))]));
 
-/**
- * Head against base, from `pairs` of trials measured one after the other ({ base, head }, each a trial's numbers): per
- * number, each pair's head over its base (base no lower than its floor), and the median of those ratios. A number
- * fails when that median is above RATIO, or could not be measured. Pairs, not two medians: a machine that slows down
- * for a while slows the two trials of a pair alike.
- */
 export function verdict(pairs) {
   const rows = METRICS.map(([key, label]) => {
     const ratio = median(pairs.map((p) => p.head[key] / Math.max(p.base[key], FLOORS[key])));
@@ -107,7 +68,6 @@ const TYPES = {
   '.png': 'image/png',
 };
 
-/** A built Customer app on loopback, any free port, every unknown path answered by index.html (the app routes). */
 function serve(dir) {
   const root = resolve(dir);
   const server = http.createServer(async (req, res) => {
@@ -129,10 +89,6 @@ function serve(dir) {
   });
 }
 
-/**
- * Runs in the page before the app: the timer pace, the long-task log, the first-data clock and, with `plant`, the busy
- * loop in each book update. Everything it keeps is on `window.__deskPerf`.
- */
 function pageProbe({ loading, plantMs, bookRow }) {
   const perf = (window.__deskPerf = { speed: 1, longTasks: [], ready: null, frames: null, plant: plantMs > 0 });
   const pace = (real) =>
@@ -170,10 +126,6 @@ function pageProbe({ loading, plantMs, bookRow }) {
   }
 }
 
-/**
- * The built files the desk at `origin` loads (scripts, styles, fonts: Vite names each by its content), from one untimed
- * load that also warms the machine. Head's desk is base's when the two lists are the same.
- */
 async function deskFiles(browser, origin) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   try {
@@ -192,7 +144,6 @@ async function deskFiles(browser, origin) {
   }
 }
 
-/** One measure of the desk served at `origin`: `{ firstDataMs, longTaskMs, frameP95Ms, frames, longTasks }`. */
 async function trial(browser, origin, { plant = false } = {}) {
   const { prepareDemoPage, connectDemoWallet, startDemoNode, LOADING } = await import('../../../apps/customer/tests/demo-world/page.mjs');
   const { demoAnswer, DEMO_NOW } = await import('../../../apps/customer/tests/demo-world/index.mjs');
@@ -211,9 +162,7 @@ async function trial(browser, origin, { plant = false } = {}) {
       node: node.url,
       refusal: { code: 'desk_perf.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    // After the demo world's frozen clock, which installs its own timers: the pace wraps those.
     await page.addInitScript(pageProbe, { loading: LOADING, plantMs: plant ? PLANT_MS : 0, bookRow: BOOK_ROW });
-    // The busy market, ahead of the demo world's own answers (a later route wins).
     const reads = new Map();
     await page.route('**/api/v1/venue/**', (route) => {
       const r = route.request();
@@ -234,7 +183,6 @@ async function trial(browser, origin, { plant = false } = {}) {
     await connectDemoWallet(page, { signedIn: true });
     await page.getByTestId('venue-positions').waitFor({ state: 'visible', timeout: 15_000 });
 
-    // In the page, by its own animation frames: the warm-up, then every frame and long task of the busy span.
     const seen = await page.evaluate(
       ({ speed, warmMs, busyMs }) =>
         new Promise((done) => {

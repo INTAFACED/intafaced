@@ -1,37 +1,4 @@
 #!/usr/bin/env node
-/**
- * The factory switch (owner decision 2026-11-07): the one-line file `FACTORY` on the branch `factory-switch`, `run` or
- * `pause`. Only `run` lets a pull request or a merge queue's commit through the CI merge seal; `pause`, a missing branch
- * or file, an unreadable answer or any other text fails it, whoever opened the pull request.
- *
- * Where it is read, always the default branch's copy:
- *   - the seal step "The factory switch says run" (ci.yml), on every pull request and merge queue commit;
- *   - journey-seal.mjs, which every seal since 2026-11-06 runs from the default branch, so a re-run of a seal whose
- *     workflow predates that step reads the switch too.
- *
- * A flip reaches pull requests that are already green: the branch's own workflow (factory-sweep.yml, copied here as
- * tooling/ci/factory-switch-branch/) runs `--sweep` from the default branch on every push to it. On `pause` it re-runs
- * every open pull request's green seal, which then fails; on `run` it re-runs every seal that failed on the switch.
- *
- * Who lifts it, and how: whoever holds write access to the repo (the OG, on the owner's word), with one call that is a
- * push to the branch, never a pull request, so a pause can never block the change that lifts it:
- *   gh api -X PUT repos/INTAFACED/intafaced/contents/FACTORY -f branch=factory-switch -f message='factory: run' \
- *     -f content="$(printf 'run\n' | base64)" \
- *     -f sha="$(gh api 'repos/INTAFACED/intafaced/contents/FACTORY?ref=factory-switch' --jq .sha)"
- * Builders read it with:
- *   gh api -H 'Accept: application/vnd.github.raw' 'repos/INTAFACED/intafaced/contents/FACTORY?ref=factory-switch'
- *
- * Written limits (what the switch does not close):
- *   A. Anyone with write access can flip it, and every agent pushes as one login, so the branch's history shows when it
- *      flipped, not who flipped it. The branch's sweep workflow is as editable as the switch, which adds no power.
- *   B. Between a push to `pause` and the sweep's re-runs (about 25 seconds in #7361's proof), a green PR can still merge.
- *   C. A seal from before 2026-11-06 07:26 UTC (before the journey-steps step) doesn't read the switch on a re-run; such
- *      a PR needs a new push or a merge from main.
- *   D. The check that the CI review passed is itself a step inside the seal job, so it doesn't catch a PR that rewrites
- *      that job: the PR's own seal can drop both the switch step and the review step.
- *   E. Closed: agents sign in with a GitHub App's user token, which has no admin, and no ruleset on main can be
- *      bypassed by it, so `gh pr merge --admin` can't pass a pause.
- */
 import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -41,14 +8,11 @@ import { githubFetch } from './github-fetch.mjs';
 
 export const SWITCH_BRANCH = 'factory-switch';
 export const SWITCH_FILE = 'FACTORY';
-/** The seal steps that read the switch: a seal that failed on one of them may pass once it says `run` again. */
 export const SWITCH_STEPS = ['The factory switch says run', 'Require the named journey steps on this exact head'];
 
-/** The switch's verdict from the file's text: only `run` (surrounding whitespace allowed) lets a merge through. */
 export function judgeSwitch(text) {
   const state = typeof text === 'string' ? text.trim() : '';
   if (state === 'run') return { pass: true, state };
-  // Quoted and cut short, so the file's text can't add lines (or workflow commands) to the log.
   return {
     pass: false,
     state,
@@ -56,18 +20,15 @@ export function judgeSwitch(text) {
   };
 }
 
-/** Reads the file's raw text through the contents API; any non-200 answer throws, so the seal fails closed. */
 export async function readSwitch({ repo, token, fetchImpl = token ? githubFetch : fetch }) {
   const path = `/repos/${repo}/contents/${SWITCH_FILE}?ref=${SWITCH_BRANCH}`;
   const res = await fetchImpl(`https://api.github.com${path}`, {
-    // No token, no header: the repository is public, so a tokenless read (the builder's gate) is a plain read.
     headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), accept: 'application/vnd.github.raw' },
   });
   if (!res.ok) throw new Error(httpMessage(path, res));
   return res.text();
 }
 
-/** The seal's problem with the switch, or null when it says `run`. An unreadable switch is a problem (fails closed). */
 export async function switchProblem(opts) {
   try {
     const v = judgeSwitch(await readSwitch(opts));
@@ -77,16 +38,11 @@ export async function switchProblem(opts) {
   }
 }
 
-/**
- * Whether a flip should re-run a finished seal job (with its steps). Paused: every green seal, so it fails. Running:
- * only a seal that failed on a step that reads the switch, so no other red is re-run and nothing else changes.
- */
 export function sweepWants(paused, seal) {
   if (paused) return seal?.conclusion === 'success';
   return seal?.conclusion === 'failure' && (seal.steps ?? []).some((s) => SWITCH_STEPS.includes(s?.name) && s?.conclusion === 'failure');
 }
 
-/** One open pull request's head on a flip: wait out a running seal, then re-run it if sweepWants says so. */
 export async function sweepHead({
   repo,
   sha,
@@ -112,11 +68,9 @@ export async function sweepHead({
       step = recheckStep(runs, jobsByRun, event);
     }
     if (step.act === 'done') return step.msg.replace('read the steps', 'read the switch');
-    // A seal still waiting for its inputs holds no verdict to flip: it reads the switch when its last input's Start the seal job starts it.
     if (step.act === 'start') return `no verdict yet (${step.msg}); it reads the switch when it gives one`;
     if (step.act === 'fail') throw new Error(step.msg);
     if (step.act === 'rerun') {
-      // Only the newest seal run on a head is read by GitHub (recheckStep), so only it is swept.
       const seal = jobsByRun.get(step.runId).find((j) => String(j.id) === step.jobId);
       if (!sweepWants(paused, seal)) return `the seal (${seal?.conclusion}) is left as it is`;
       const { status, message = '' } = await post(`/repos/${repo}/actions/jobs/${step.jobId}/rerun`);
@@ -129,7 +83,6 @@ export async function sweepHead({
   }
 }
 
-/** The sweep: every open pull request into the default branch, all at once; any head that couldn't be swept fails it. */
 export async function sweep({ repo, base, paused, get, post, sleep, log = console.log }) {
   const pulls = [];
   for (let page = 1; page <= 10; page++) {
@@ -139,7 +92,6 @@ export async function sweep({ repo, base, paused, get, post, sleep, log = consol
     if (p.length < 100) break;
     if (page === 10) throw new Error('more than 1,000 open pull requests, not whole');
   }
-  // Each seal on the head (SEAL_WORKFLOWS): every one must pass, so a flip re-runs each.
   const results = await Promise.allSettled(
     pulls.map(async (p) => {
       const out = [];

@@ -26,8 +26,6 @@ describe('createIdentityVoteSignatures', () => {
   });
 
   it('posts a service-signed body to identity and reads its answer', async () => {
-    // One fixed second for the call and for the headers it is compared with, so every header, the timestamp and the
-    // signature over it included, is compared exactly (a real clock crossing a second between the two failed: #7264).
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-06T09:00:00.500Z'));
     const calls: Array<{ url: string; init: RequestInit }> = [];

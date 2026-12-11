@@ -5,7 +5,6 @@ import { RoomDirectory } from './RoomDirectory';
 import { pagesCopy } from './public-pages-copy';
 import { publicCopy } from './public-copy';
 
-/** About on the reading template: the existing statement, then what is actually inside, then how to reach a person. */
 export function AboutPage() {
   const { t } = publicCopy.useCopy();
   const copy = pagesCopy.useCopy();

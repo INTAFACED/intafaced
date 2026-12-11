@@ -5,14 +5,6 @@ import type { SupportFieldDefineInput, SupportFormDefineInput } from './support-
 import type { SupportHelpCentreSetInput, SupportHelpCentreTranslationSetInput } from './support-help-centre.js';
 import type { SupportMacroSaveInput } from './support-macros.js';
 
-/**
- * Action types and payload hashes for svc-support's desk settings dual control.
- *
- * SERVER-ONLY: uses `node:crypto`, so it is its own entry point (`@intafaced/contracts/support-settings-approval`)
- * and never re-exported from the browser-safe root. Every proposer (admin BFF, journey helpers) and consumer
- * (`svc-support`) hashes a change through the same function, so an approval for one change can never carry another.
- */
-
 export const SUPPORT_CONTACT_SET_ACTION = 'support.contact.set' as const;
 export const SUPPORT_ATTACHMENT_SETTINGS_SET_ACTION = 'support.attachment_settings.set' as const;
 export const SUPPORT_HELP_CENTRE_SET_ACTION = 'support.help_centre.set' as const;

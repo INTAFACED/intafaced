@@ -30,7 +30,6 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** An rgba() role laid over an opaque hex surface, as the hex the eye sees. */
 const over = (rgba: string, base: string) => {
   const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
   if (!m) throw new Error(`not an rgba: ${rgba}`);
@@ -59,8 +58,6 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toBe(await formattedLitCss(join(here, 'lit.css')));
   });
 
-  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a bar
-  // inset by dock-h under the dock at 200% text.
   it('the phone dock height grows with text size, as the dock does', () => {
     expect(lit['dock-h']).toMatch(/^\d+(\.\d+)?rem$/);
     expect(css).toContain(`--lit-dock-h: ${lit['dock-h']};`);
@@ -117,7 +114,6 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
   it('draws Lime A on the root with no switch: no direction or accent selector is left in lit.css', () => {
     expect(css).not.toMatch(/data-direction|data-accent/);
     expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
-    // Lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is ink.
     expect(lit['primary-bg']).toBe('#A6D94E');
     expect(lit['accent-fill']).toBe('#A6D94E');
     expect(lit.accent).toBe('#EDF0F7');
@@ -319,7 +315,6 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
     for (const family of ['Manrope Variable', 'Inter Variable', 'Geist Variable', 'Geist Mono Variable']) {
       const own = faces.filter((f) => f.includes(`font-family: '${family}'`));
       const ranges = own.map((f) => /unicode-range:\s*([^;]+);/.exec(f)?.[1] ?? '').join(',');
-      // → ↗ ← ↔ ↙ ↘ ↕ ↻ ▲ ▼ ▾ ▸ ○ ● ✓ ✕: every symbol the Customer app types today.
       for (const ch of '→↗←↔↙↘↕↻▲▼▾▸○●✓✕') {
         const cp = ch.codePointAt(0)!;
         const covered = ranges.split(',').some((r) => {
@@ -337,12 +332,6 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
 });
 
 describe('one part per role', () => {
-  /**
-   * Names main's kit exports that are defined in two files under src/lit: RefusalBox twice on main. Folding a name
-   * main exports changes every layer that imports it, so these are the kit owner's to fold. The list only shrinks: a
-   * folded name fails the second test until it comes off (Segmented and Checkbox folded, issue 12117; the listbox
-   * Select, a different control from the native one that journeys drive its own way, renamed ListSelect, issue 12091).
-   */
   const mainOwned = ['RefusalBox'];
 
   const files = (dir: string): string[] =>
@@ -372,9 +361,6 @@ describe('one part per role', () => {
 });
 
 describe('the kit draws the arrows its faces lack', () => {
-  // Manrope and Geist carry no ▲ ▼ → ← ↗ (look gate run 45061471946: ▲ in WenQuanYi Zen Hei); fonts.css now gives each
-  // family symbol faces for typed text, and the kit's own parts still draw theirs: lt-arrow-up, lt-arrow-down,
-  // lt-arrow-go, lt-arrow-back, lt-arrow-out.
   it('no kit component types one outside a comment', () => {
     const typed = walk(here)
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
@@ -407,7 +393,6 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(css).toMatch(/@media \(min-width: 48rem\) \{\n {2}:root:where\(\[data-look='lit'\]\) \{\n {4}--lit-control-h: 32px;/);
     expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
-    // Today's text styles follow, so a room not yet on a template reads at the same sizes.
     expect(css).toContain('--if-text-base: 13px;');
   });
   it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
@@ -458,7 +443,6 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
       ['up-text', 11.4, 10.1],
       ['down-text', 5.9, 5.2],
     ];
-    // The table rounds to one decimal: a value within 0.05 under its printed floor rounds to it.
     for (const [t, panel, raised] of floors) {
       expect(contrast(m[t], m['solid-bg']), `${t} on panel`).toBeGreaterThanOrEqual(panel - 0.05);
       expect(contrast(m[t], m['solid-bg-raised']), `${t} on raised`).toBeGreaterThanOrEqual(raised - 0.05);
@@ -493,7 +477,6 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
       if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
     expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #07080c;/);
-    // The redesign tints no head and glows along no edge: only the desk's scope keeps those two.
     for (const role of roleNames)
       if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
   });
@@ -506,7 +489,6 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
 
 describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every scheme (intafaced issues 12164, 12300)", () => {
   const components = readFileSync(join(here, 'components/components.css'), 'utf8');
-  /** The one role token a desk button's rule sets for a property. */
   const role = (selector: string, prop: string) => {
     const body = new RegExp(`\\n${selector.replace(/[[\]().:]/g, '\\$&')} \\{([^}]*)\\}`).exec(components)?.[1];
     if (body === undefined) throw new Error(`no rule ${selector}`);
@@ -514,7 +496,6 @@ describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every sche
     if (!r) throw new Error(`${selector} ${prop} is not one role token`);
     return r[1] as Role;
   };
-  /** color-mix(in srgb, a p%, b) on two opaque hexes, as the hover draws it. */
   const mix = (a: string, p: number, b: string) =>
     '#' +
     [1, 3, 5]

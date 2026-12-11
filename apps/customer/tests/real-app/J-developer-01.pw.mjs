@@ -175,6 +175,9 @@ async function routeInventory(page) {
 /** A route path with each `:param` filled, so a signed-out call reaches the route's own handler. */
 const concrete = (path) => path.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
 
+/** A section the portal publishes outside its own pages (/developers and below), in another area of the app. */
+const inAnotherArea = (section) => Boolean(section.href) && !/^\/developers(\/|$)/.test(section.href);
+
 const readDownload = async (download) => Buffer.concat(await (await download.createReadStream()).toArray()).toString('utf8');
 
 test(`${J} #1 opens /developers: sections per audience with an access statement each, no section hidden, and an unbuilt section names its blocker`, async ({
@@ -249,12 +252,29 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
         `No page is published for this section. It is waiting on ${section.blocker}.`,
       );
     } else if (section.href !== section.route) {
-      // A section published elsewhere links to that page, and the page opens as itself.
+      // A section published elsewhere links to that page, and the page opens as itself. One published in another area
+      // opens in the next test.
       await expect(main.getByRole('link', { name: /Open the published page/ }), section.title).toHaveAttribute('href', section.href);
-      await page.goto(section.href);
-      await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
-      await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
+      if (!inAnotherArea(section)) {
+        await page.goto(section.href);
+        await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
+        await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
+      }
     }
+  }
+});
+
+// Not a step: the pages the portal's sections are published at in another area (the webhooks guide in Pay, the card API in
+// the business bank) open as themselves. Step #1 is the portal (/developers and its own section pages, which the beta
+// serves); those areas are rooms the beta hides, so a step that opened them would never count as proven there.
+test(`${J}: every section the portal publishes in another area opens there as itself`, async ({ page }) => {
+  const elsewhere = [...(await portalSections(page)).values()].flatMap((audience) => audience.sections).filter(inAnotherArea);
+  // The portal publishes some sections outside itself; an empty list would leave this test checking nothing.
+  expect(elsewhere.length).toBeGreaterThan(0);
+  for (const section of elsewhere) {
+    await page.goto(section.href);
+    await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
+    await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
   }
 });
 

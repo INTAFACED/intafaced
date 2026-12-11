@@ -39,7 +39,6 @@ const refundsHeader: RoomDef['header'] = (route) =>
       ? { title: t('pageRefundNew'), purpose: t('purposeRefundNew'), action: go('/pay/refunds', t('pageRefunds')) }
       : { title: t('pageRefund'), purpose: t('purposeRefund') };
 
-/** The refunds list and one refund draw their own title row on the record-list template. */
 const refunds: RoomDef = {
   header: refundsHeader,
   here: '/pay/refunds',
@@ -48,7 +47,6 @@ const refunds: RoomDef = {
     route.room === 'refund' ? <RefundRoom portal={portal} refundId={route.param!} /> : <RefundsRoom portal={portal} />,
 };
 
-/** A new refund draws its own title row on the flow template. */
 const refundNew: RoomDef = {
   header: refundsHeader,
   here: '/pay/refunds',

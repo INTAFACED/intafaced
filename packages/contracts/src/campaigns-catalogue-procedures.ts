@@ -1,12 +1,8 @@
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { campaignCatalogueSchema, campaignGetInputSchema, campaignViewSchema } from './campaigns-catalogue.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-campaigns `catalogue.*`, one record per call: svc-campaigns mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
 
-/** The type list, parked types with their blocker, and every published campaign with the caller's own participation. */
 export const CAMPAIGNS_CATALOGUE_LIST = defineProcedure({
   ...base,
   name: 'campaigns.catalogue.list',

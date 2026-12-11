@@ -37,7 +37,6 @@ fn next_id() -> String {
     format!("ord-{n:04}")
 }
 
-/// `OrderSpec` in book.test.ts: what a test names; the rest defaults the way `order()` defaults it.
 #[derive(Default, Clone)]
 struct Spec {
     id: Option<&'static str>,
@@ -105,7 +104,6 @@ impl Spec {
     }
 }
 
-/// `order(spec)`: the type is market when no price is named, limit otherwise.
 fn order(s: &Spec) -> EngineOrder {
     let ty = s.ty.unwrap_or(if s.price.is_none() {
         OrderType::Market
@@ -166,7 +164,6 @@ fn code(r: Option<&svc_matching::book::types::Reject>) -> Option<String> {
     r.map(|x| x.code.clone())
 }
 
-/// One side of `depth(limit)` as the TypeScript's decimal-string tuples.
 fn bids(book: &OrderBook, limit: usize) -> Vec<(String, String)> {
     book.depth(limit)
         .0
@@ -191,8 +188,6 @@ fn strs(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| (*s).to_owned()).collect()
 }
 
-// ── toState readers ────────────────────────────────────────────────────
-
 fn arr(j: &Json) -> &Vec<Json> {
     match j {
         Json::Array(v) => v,
@@ -204,7 +199,6 @@ fn state_list(book: &OrderBook, key: &str) -> Vec<Json> {
     arr(book.to_state().get(key).unwrap()).clone()
 }
 
-/// `toState()[side][0].orders[0]`.
 fn first_rest(book: &OrderBook, side: &str) -> Json {
     let levels = state_list(book, side);
     arr(levels[0].get("orders").unwrap())[0].clone()
@@ -218,7 +212,6 @@ fn s(j: &Json, key: &str) -> Option<String> {
     }
 }
 
-/// `toMatchObject`: each named key holds exactly this value.
 fn matches(j: &Json, fields: &[(&str, Json)]) {
     for (k, v) in fields {
         assert_eq!(j.get(k), Some(v), "{k} in {}", j.compact());
@@ -233,7 +226,6 @@ fn jn(n: i64) -> Json {
     Json::int(n)
 }
 
-/// `toState().positions` as `(accountId, qty)` pairs.
 fn positions(book: &OrderBook) -> Vec<(String, String)> {
     book.to_state()
         .get("positions")
@@ -249,8 +241,6 @@ fn positions(book: &OrderBook) -> Vec<(String, String)> {
 fn pos(acct: &str, qty: &str) -> (String, String) {
     (acct.to_owned(), qty.to_owned())
 }
-
-// ── Price-time priority ─────────────────────────────────────────────────
 
 #[test]
 fn fills_the_earliest_order_first_when_prices_are_equal() {
@@ -318,8 +308,6 @@ fn a_resting_order_keeps_its_place_in_the_queue_after_a_partial_fill() {
     assert_eq!(makers(&second), strs(&["front", "back"]));
     assert_eq!(fill_qtys(&second), strs(&["3", "1"]));
 }
-
-// ── Resting, partials, and levels ───────────────────────────────────────
 
 #[test]
 fn rests_a_non_crossing_limit_order_and_reports_it() {
@@ -405,8 +393,6 @@ fn carries_18_decimal_places_through_a_fill_without_losing_a_unit() {
     );
 }
 
-// ── Market orders ───────────────────────────────────────────────────────
-
 #[test]
 fn into_an_empty_book_accepted_nothing_filled_whole_quantity_cancelled() {
     let mut book = OrderBook::new("BTC/USDT");
@@ -458,7 +444,6 @@ fn crosses_multiple_levels_at_each_level_price_and_the_weighted_average_is_exact
         .fold(Amount::ZERO, |t, x| t.checked_add(x.qty).unwrap());
     assert_eq!(f(notional), "506");
     assert_eq!(f(quantity), "5");
-    // `div(notional, quantity)`: divideScaled(a * SCALE, b, 'half-up').
     assert_eq!(
         f(mul_div(notional, a("1"), quantity, Rounding::HalfUp)),
         "101.2"
@@ -479,8 +464,6 @@ fn ignores_gtc_on_a_market_order_it_can_never_rest() {
         CancelReason::MarketRemainder
     );
 }
-
-// ── Time in force ───────────────────────────────────────────────────────
 
 #[test]
 fn ioc_fills_what_it_can_and_cancels_the_remainder_rather_than_resting() {
@@ -638,8 +621,6 @@ fn post_only_on_an_order_that_cannot_rest_is_refused_rather_than_reinterpreted()
         Some("invalid_tif")
     );
 }
-
-// ── Self-trade prevention ───────────────────────────────────────────────
 
 #[test]
 fn never_lets_one_account_be_both_sides_of_a_fill() {
@@ -821,9 +802,6 @@ fn walks_past_own_rest_across_price_levels() {
     );
 }
 
-// ── Stops ───────────────────────────────────────────────────────────────
-
-/// A book with resting asks and a last trade price of 100.
 fn primed() -> OrderBook {
     let mut book = OrderBook::new("BTC/USDT");
     seed(&mut book, spec(Side::Sell, "2").acct("mm").price("100"));
@@ -1059,8 +1037,6 @@ fn a_trigger_rejected_stop_burns_one_sequence_the_cancel_not_two() {
     assert_eq!(book.depth(50).2, book.current_sequence());
 }
 
-// ── Cancels ─────────────────────────────────────────────────────────────
-
 #[test]
 fn removes_a_resting_order_and_reports_its_untouched_remainder() {
     let mut book = OrderBook::new("BTC/USDT");
@@ -1120,8 +1096,6 @@ fn is_a_no_op_for_an_unknown_id_a_cancel_racing_a_fill_is_not_an_error() {
     assert_eq!(result.sequence, None);
     assert_eq!(book.current_sequence(), 0);
 }
-
-// ── Validation ──────────────────────────────────────────────────────────
 
 fn rejects(s: Spec, expected: &str) {
     let mut book = OrderBook::new("BTC/USDT");
@@ -1307,8 +1281,6 @@ fn snapshot_restore_still_refuses_a_filled_id() {
     assert_eq!(again.fills, vec![]);
 }
 
-// ── Sequences ───────────────────────────────────────────────────────────
-
 #[test]
 fn are_strictly_monotonic_across_acceptances_and_fills() {
     let mut book = OrderBook::new("BTC/USDT");
@@ -1369,9 +1341,6 @@ fn gives_a_triggered_stop_its_activation_sequence_not_its_admission_sequence() {
     assert!(trigger.triggered[0].sequence > admitted.sequence.unwrap());
 }
 
-// ── Serialisation, replay, and the no-float guarantee (§5.4) ────────────
-
-/// Both sides, multiple levels, partials, and a pending stop.
 fn busy_book() -> OrderBook {
     let mut book = OrderBook::new("ETH/USDT");
     seed(
@@ -1434,7 +1403,6 @@ fn a_restored_book_keeps_matching_exactly_where_the_original_left_off() {
     assert_eq!(original.serialize(), restored.serialize());
 }
 
-/// `/:\s*-?\d+\.\d/` and `/:\s*-?\d+(\.\d+)?[eE][+-]?\d+/`: a JSON number after a key with a fraction or an exponent.
 fn float_like_after_colon(text: &str) -> Vec<String> {
     let b = text.as_bytes();
     let mut hits = Vec::new();
@@ -1472,7 +1440,6 @@ fn float_like_after_colon(text: &str) -> Vec<String> {
     hits
 }
 
-/// `/^-?\d+(\.\d{1,18})?$/` (or without the sign when `signed` is false).
 fn is_decimal_string(v: &str, signed: bool) -> bool {
     let body = match v.strip_prefix('-') {
         Some(rest) if signed => rest,
@@ -1562,8 +1529,6 @@ fn aggregates_a_price_level_rather_than_reporting_each_order() {
     let book = busy_book();
     assert_eq!(bids(&book, 50)[0], lvl("1999.25", "4.5"));
 }
-
-// ── Native amend ────────────────────────────────────────────────────────
 
 fn amend(order_id: &str, expected_version: u64) -> EngineAmend {
     EngineAmend {
@@ -2144,7 +2109,6 @@ fn a_retained_amend_down_to_the_stored_min_qty_keeps_priority_and_can_still_fill
     );
 }
 
-/// Desk buys 2 from mm at 100. Position is the fill, long 2.
 fn long_two(book: &mut OrderBook) {
     seed(
         book,
@@ -2343,8 +2307,6 @@ fn amends_a_reduce_only_stop_onto_a_trigger_that_reduces_the_position_and_does_n
         vec![pos("bid", "1"), pos("desk", "1"), pos("mm", "-2")]
     );
 }
-
-// ── OCO sibling cancel ──────────────────────────────────────────────────
 
 const TP: &str = "oco-tp";
 const SL: &str = "oco-sl";
@@ -2578,7 +2540,6 @@ fn resting_a_limit_leg_leaves_its_live_oco_sibling_on_the_book() {
 
 // ── OrderBook.clone (book-clone.test.ts) ────────────────────────────────
 
-/// `id(n)` in book-clone.test.ts: a UUID made of one repeated digit.
 fn uid(n: u32) -> String {
     let d = n.to_string();
     format!(
@@ -2603,7 +2564,6 @@ fn lim(i: u32, acct: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     )
 }
 
-/// A private field of the book, read from its `Debug` form (the TypeScript test reads it through a cast).
 fn private_field(book: &OrderBook, name: &str) -> String {
     let text = format!("{book:?}");
     let key = format!(" {name}: ");
@@ -2653,19 +2613,14 @@ fn a_copy_is_independent_of_the_live_book() {
     assert_eq!(state_list(&copy, "asks").len(), 0);
 }
 
-// ── book-l2-depth-unset-refuse.test.ts (the book's part) ────────────────
-
 #[test]
 fn owner_explicit_50_is_published_not_invented() {
     let book = OrderBook::new("BTC-USDT");
     assert_eq!(book.depth(50), (Vec::new(), Vec::new(), 0));
 }
 
-// ── depth-memo.test.ts ──────────────────────────────────────────────────
-
 static MEMO_IDS: AtomicUsize = AtomicUsize::new(0);
 
-/// depth-memo's `order(over)`: account `acct-1`, a GTC limit at 100, unless overridden.
 fn memo(side: Side, qty: &str) -> EngineOrder {
     let n = MEMO_IDS.fetch_add(1, Ordering::SeqCst) + 1;
     EngineOrder::new(
@@ -2679,7 +2634,6 @@ fn memo(side: Side, qty: &str) -> EngineOrder {
     )
 }
 
-/// Total size reported at a price, or none when the level is absent.
 fn size_at(book: &OrderBook, side: Side, price: &str) -> Option<String> {
     let (b, s, _) = book.depth(50);
     let ladder = if side == Side::Buy { b } else { s };

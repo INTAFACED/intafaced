@@ -68,11 +68,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * The no-code builder's check: the source the signal rules generate and the inputs they declare. A blank
-     * required input refuses by name (`quant.param_unset`, `quant.sizing_rule_unset`); nothing runs and nothing is
-     * stored.
-     */
     compile: mountRecord(
       QUANT_STUDIO_COMPILE,
       ({ input, ctx }) => {
@@ -87,12 +82,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Saved strategies for the caller's account (`quant.studio.list`, mounted from its record). `limit` is optional so omit
-     * reaches `quant.studio_list_limit_unset` instead of a Zod "Required".
-     * Blank is not 50; pass 50 explicitly when that is the page you want.
-     * A body accountId does not select another account. Deleted rows are absent.
-     */
     list: mountRecord(
       QUANT_STUDIO_LIST,
       async ({ input, ctx }) => {
@@ -174,10 +163,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * The line difference between two stored versions of one of the caller's strategies (AL-editor-01): the source,
-     * the order blocks and the signal rules. Derived on read. A version the strategy does not have is not found.
-     */
     diff: mountRecord(
       QUANT_STUDIO_DIFF,
       async ({ input, ctx }) => {
@@ -197,10 +182,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Rename, move to a folder and describe one of the caller's strategies (AL-editor-01). The head changes and no
-     * version is added. All three are sent each time; the screen keys the write `studio.organise:<id>:<organised>`.
-     */
     organise: mountRecord(
       QUANT_STUDIO_ORGANISE,
       async ({ input, ctx }) => {
@@ -218,10 +199,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Bring a deleted strategy back from the recycle bin with the versions it had (AL-editor-01). One that is not
-     * deleted returns its head unchanged. The screen keys it `studio.restore:<id>:<deletedAt>`.
-     */
     restore: mountRecord(
       QUANT_STUDIO_RESTORE,
       async ({ input, ctx }) => {
@@ -238,7 +215,6 @@ export function studioRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The recycle bin: the caller's deleted strategies, with the same page limit rule as the list. */
     listDeleted: mountRecord(
       QUANT_STUDIO_LIST_DELETED,
       async ({ input, ctx }) => {
@@ -303,7 +279,6 @@ export function studioRoutes(core: QuantCore) {
         }
       }),
 
-    /** Run the caller's saved source. Another account's id is not found. */
     run: publicJurisdictionProcedure('quant', 'fiat')
       .input(z.object({ id: z.string().min(1), ...accountField, ...writeKeyField }).merge(environmentInput))
       .output(runOutput)
@@ -313,8 +288,6 @@ export function studioRoutes(core: QuantCore) {
             const accountId = accountOf(ctx, input.accountId);
             const found = await strategies.get({ accountId, id: input.id });
             if (!found) missingStrategy();
-            // Signal rules are data for the bar engine; their generated source is a view and names helpers the
-            // sandbox does not have, so it is never run here.
             if (found.modules) {
               throw new QuantError(QUANT_SIGNAL_RULES_SANDBOX, 'signal rules run on bars in a backtest, not in the sandbox');
             }
@@ -351,10 +324,6 @@ export function studioRoutes(core: QuantCore) {
         }),
       ),
 
-    /**
-     * Every account's metadata. Admin scope required. No source and no blocks.
-     * A body accountId is ignored — this is not a way to read one user's source.
-     */
     operatorList: mountRecord(
       QUANT_STUDIO_OPERATOR_LIST,
       async ({ input, ctx }) => {

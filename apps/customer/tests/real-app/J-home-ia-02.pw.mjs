@@ -260,8 +260,11 @@ test(`${J} #1 the top bar has five doors, the same five on the phone bar; every 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/home');
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
-  const trade = await dropdown(page, 'Trade');
-  expect(trade.map((row) => row.href)).toEqual(seen.Simple.Trade.map((row) => row.href));
+  // After a fresh load the venue-gated rows (Positions) join once the venue-mode read answers, so the read waits for
+  // them, as the reads above do.
+  await expect
+    .poll(async () => (await dropdown(page, 'Trade')).map((row) => row.href), { message: "Trade's rows back in Simple" })
+    .toEqual(seen.Simple.Trade.map((row) => row.href));
   await stepPicture();
 });
 

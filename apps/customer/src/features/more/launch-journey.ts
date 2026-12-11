@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import { parseAmount } from '../../shared/money';
 
-/** Read-only pre-listing pattern check (svc-agents `launch.assess`). It is an
- * annotation, never a badge and never a block decision. */
-export const assessResult = z.discriminatedUnion('status', [
+const assessResult = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('refuse'),
     reason: z.enum(['deployer_missing', 'reputation_unread', 'history_absent', 'badge_forbidden', 'block_decision_forbidden']),
@@ -24,9 +22,7 @@ export const assessResult = z.discriminatedUnion('status', [
 ]);
 export type AssessResult = z.infer<typeof assessResult>;
 
-export type LaunchStepId = 'check' | 'details' | 'issuance' | 'compliance' | 'listing' | 'sale' | 'vesting';
-/** `ready` runs in this room today; `draft` is prepared here and sent nowhere;
- * `blocked` names the capability that is missing. */
+type LaunchStepId = 'check' | 'details' | 'issuance' | 'compliance' | 'listing' | 'sale' | 'vesting';
 export type LaunchStep = { id: LaunchStepId; mode: 'ready' | 'draft' | 'blocked' };
 export const LAUNCH_STEPS: readonly LaunchStep[] = [
   { id: 'check', mode: 'ready' },
@@ -42,7 +38,6 @@ export type LaunchDraft = { name: string; symbol: string; supply: string; decima
 export type DraftIssue = 'name' | 'symbol' | 'supply' | 'decimals' | 'saleShare';
 export const EMPTY_DRAFT: LaunchDraft = { name: '', symbol: '', supply: '', decimals: '18', saleShare: '' };
 
-/** Local validation of the issuer's asset terms. Returns the fields to fix. */
 export function draftIssues(draft: LaunchDraft): DraftIssue[] {
   const issues: DraftIssue[] = [];
   const name = draft.name.trim();
@@ -56,12 +51,10 @@ export function draftIssues(draft: LaunchDraft): DraftIssue[] {
   }
   if (!supplyOk) issues.push('supply');
   if (!/^\d{1,2}$/.test(draft.decimals) || Number(draft.decimals) > 18) issues.push('decimals');
-  // Whole percent of supply offered in a sale: 1 to 100.
   if (!/^\d{1,3}$/.test(draft.saleShare) || Number(draft.saleShare) < 1 || Number(draft.saleShare) > 100) issues.push('saleShare');
   return issues;
 }
 
-/** Hold the draft's symbol in upper case so a typed "abc" reads as "ABC". */
 export function normaliseSymbol(value: string): string {
   return value
     .toUpperCase()

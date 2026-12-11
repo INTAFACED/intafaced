@@ -28,9 +28,22 @@ describe('Spendable now (J-bank-31)', () => {
     ]);
   });
 
-  it('J-bank-31 #1: no total while a source is unread, and a coin that is not a dollar is not spendable', () => {
+  it('J-bank-31 #1: a coin that is not a dollar is not spendable, and no total while a source is still reading', () => {
     const partner = sourceFigure('partner', { state: 'read', asOf, rows: [{ asset: 'BTC', amount: '1' }] });
     expect(parseAmount(partner.amount!)).toBe(0n);
-    expect(spendableNow([partner, sourceFigure('wallet', { state: 'unread' })]).total).toBeNull();
+    expect(spendableNow([partner, sourceFigure('wallet', { state: 'reading' })]).total).toBeNull();
+  });
+
+  it('J-bank-31 #1: an unread wallet is left out of the total and named as not counted, as Est. total value does (#14895)', () => {
+    const partner = sourceFigure('partner', { state: 'read', asOf, rows: [{ asset: 'USDC', amount: '1000' }] });
+    const spendable = spendableNow([partner, sourceFigure('venue', { state: 'none' }), sourceFigure('wallet', { state: 'unread' })]);
+    expect(parseAmount(spendable.total!)).toBe(parseAmount('1000'));
+    expect(spendable.notCounted).toEqual(['wallet']);
+  });
+
+  it('J-bank-31 #1: no total when no source could be read', () => {
+    const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);
+    expect(spendable.total).toBeNull();
+    expect(spendable.notCounted).toEqual(['partner', 'wallet']);
   });
 });

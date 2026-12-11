@@ -1,18 +1,9 @@
-/**
- * Redeem a one-time recovery code to enroll a new passkey.
- * Refuse if the code is missing, spent, or wrong. Reuses StoredPasskey.
- * The credential is appended under the same row lock discipline as every other factor write.
- * No invented challenge.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import type { Sql } from 'postgres';
 import type { StoredPasskey } from './enroll-passkey.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 import { redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoveryEnrollError extends Error {
+class RedeemRecoveryEnrollError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -24,7 +15,7 @@ export class RedeemRecoveryEnrollError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryEnrollError(message, code);
 
-export function recoveryCodeEnrollsPasskey(code: unknown): void {
+function recoveryCodeEnrollsPasskey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

@@ -33,11 +33,6 @@ type ModeState =
 
 const DIFFICULTY = /^[1-9]\d{0,37}$/;
 
-/**
- * `/mining/workers` on the record-list template (J-more-catalogue-05 #5–#7): the account's workers roster with window
- * filter, search, paging, minimum difficulty, pooled/solo mode, proof-of-work parameters and honest registration
- * blocker. Uses the same reads and calls as `../MiningRooms.tsx`.
- */
 export function MiningWorkersRoom({ paper }: { paper: boolean }) {
   const { read, minutes, onMinutes, filter, onFilter, paged, onPage, onSetDifficulty, onSetMode, pow, soloCredit } = useMiningWorkers();
   const { Copy, t } = miningDepthCopy.useCopy();

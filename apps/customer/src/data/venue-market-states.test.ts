@@ -11,10 +11,6 @@ import { everyMarket, listedCount, openSpot, pickSource, venueSpotMarkets } from
 import { modesFrom, type MarketMode } from '../features/public/status';
 import type { Loadable, MarketRow } from './types';
 
-// J-cex-spot-14 #1 #2: a venue market's mode and its row on the markets list come from the venue's own state with our
-// listing beside it; where the venue door is off the screens keep today's reads, and a venue that does not answer is
-// never stood in for by our own book. TEST figures.
-
 const OPENS = '2026-11-24T09:00:00.000Z';
 function market(over: Partial<VenueMarketState> = {}, listing: Partial<VenueMarketState['listing']> = {}): VenueMarketState {
   return {
@@ -140,7 +136,6 @@ describe('pickSource (the one markets catalogue: Markets, Home, Home Pro)', () =
     expect(picked.markets.status === 'ready' && picked.markets.data.map((m) => m.symbol)).toEqual(['BTC-USDC']);
     // The perpetuals stand apart, so a room lists them only on purpose (the landing's Perps tab).
     expect(picked.perpetuals.status === 'ready' && picked.perpetuals.data.map((m) => m.symbol)).toEqual(['BTC-PERP']);
-    // Home reads this source too, and shows none of our own engine's movers beside the venue's markets.
     expect(picked.source).toBe('venue');
     expect(picked.tickers).toEqual({
       status: 'ready',
@@ -245,8 +240,6 @@ describe('modesFrom (/status)', () => {
   });
 });
 
-// A perpetual's row on the markets list is priced at the venue's mark, with its 24h move from the venue's price 24 hours
-// ago; a spot market keeps its last print. TEST figures.
 describe('venueTickerRow', () => {
   const row = {
     symbol: 'BTC-PERP',
@@ -281,8 +274,6 @@ describe('venueTickerRow', () => {
   });
 });
 
-// Home's "All N markets" and Markets' count are one number, and Buy and sell offers the venue's open spot markets
-// where our own book lists none. TEST figures.
 describe('one count and one list of what can be bought', () => {
   const ready = (rows: VenueMarketState[]) => ({
     status: 'ready' as const,
@@ -300,13 +291,11 @@ describe('one count and one list of what can be bought', () => {
   const catalogue = pickSource(venue, empty, { status: 'empty' }, { status: 'empty' });
 
   it('counts the open and announced spot markets and every perpetual, never a delisted one', () => {
-    // PURR-USDC open, SOON-USDC upcoming (listed with its state), two perpetuals; GONE-USDC delisted is not counted.
     expect(listedCount(catalogue)).toBe(4);
   });
 
   it('offers only the venue spot markets that take an order now', () => {
     expect(venueSpotMarkets(catalogue).map((m) => m.symbol)).toEqual(['PURR-USDC']);
-    // Where the venue door is off, our own book's markets stand and nothing is offered from the venue.
     const own = pickSource({ status: 'refused', code: 'trade.user_venue_off' }, empty, { status: 'empty' }, { status: 'empty' });
     expect(venueSpotMarkets(own)).toEqual([]);
   });
@@ -346,13 +335,6 @@ describe('everyMarket (intafaced issue 12318)', () => {
   const ready = (rows: MarketRow[]): Loadable<MarketRow[]> => ({ status: 'ready', data: rows, asOf: 1 });
   const spot = venueMarketRow(market());
   const perp = venueMarketRow(market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }));
-
-  it('lists spot then perpetual, so a perpetual can be found and kept', () => {
-    expect(everyMarket({ markets: ready([spot]), perpetuals: ready([perp]) })).toMatchObject({
-      status: 'ready',
-      data: [spot, perp],
-    });
-  });
   it('lists the perpetuals alone where no spot market is listed', () => {
     expect(everyMarket({ markets: { status: 'empty' }, perpetuals: ready([perp]) })).toMatchObject({ data: [perp] });
   });

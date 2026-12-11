@@ -103,13 +103,10 @@ const ICON: Record<ActivityKind, LucideIcon> = {
   other: CircleDot,
 };
 
-/** The kit's colour for a line's icon and its amount, by the way the money went. */
 const ICON_TONE = { in: 'lt-up', out: 'lt-muted' } as const;
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
 
-/** A tab shows at least this many rows before it stops looking further back on its own. */
 const WANT_ROWS = 10;
-/** ...and looks back at most this many extra pages by itself; after that the person presses "Load more". */
 const AUTO_PAGES = 4;
 
 const TAB_LABEL: Record<Tab, 'All' | 'Deposits' | 'Transfers' | 'Trades' | 'Orders' | 'Fees' | 'Entries'> = {
@@ -137,7 +134,6 @@ const TAB_LATEST: Record<
   ledger: 'No entries in the latest items',
 };
 
-/** The words a row shows as its title, so a search finds what the person reads. */
 function groupTitle(group: ActivityGroup, copy: Copy): string {
   const { t } = copy;
   return group.kind === 'cancelled' ? t('Order cancelled · nothing spent') : titleOf(group.main, t, (key, handle) => t(key, { handle }));
@@ -161,14 +157,12 @@ function FilterBar({
   filters: ActivityFilters;
   onChange: (next: ActivityFilters) => void;
   copy: Copy;
-  /** The launch model's sources' list (J-portfolio-03 #2): its accounts are the places holding the money, and it has types. */
   bySource?: boolean;
 }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
   const problem = rangeProblem(filters, timeZone);
   const accounts = useNamedAccounts();
-  // The latest few UTC calendar years. A tax year that starts on another date is an owner value that is not set.
   const thisYear = new Date().getUTCFullYear();
   const years = Array.from({ length: 6 }, (_, back) => thisYear - back);
   return (
@@ -241,7 +235,6 @@ function FilterBar({
             onChange={(value) => onChange({ ...filters, accountId: value })}
           />
         ) : null}
-        {/* Only calendar years: a tax year needs a start date that is an owner value not set, so it is named and refused. */}
         <SelectField
           label={t('Year')}
           value={filters.year}
@@ -286,7 +279,6 @@ function FilterBar({
   );
 }
 
-/** Downloads the customer's own records that match the filters. It reads every older page first, within a bound. */
 const EXPORT_MAX_PAGES = 100;
 function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: ActivityGroup[]; copy: Copy; sort: 'desc' | 'asc' }) {
   const { t } = copy;
@@ -304,7 +296,6 @@ function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: Ac
     }
     const seen = new Set<string>();
     const unique = lines.filter((line) => (seen.has(line.id) ? false : (seen.add(line.id), true)));
-    // The file keeps the order the screen shows.
     const asc = latest.current.sort === 'asc';
     unique.sort((a, b) => (asc ? Date.parse(a.postedAt) - Date.parse(b.postedAt) : Date.parse(b.postedAt) - Date.parse(a.postedAt)));
     try {
@@ -407,7 +398,6 @@ function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden
     ].filter((part): part is string => part !== null);
     sub = parts.length > 0 ? parts.join(' · ') : null;
   }
-  // A payment between two people carries the fees the bank recorded when it was made: ours, and the network's.
   const fees = item.fees
     ? [
         item.fees.fee === null
@@ -475,7 +465,6 @@ function Row({ group, copy, hidden }: { group: ActivityGroup; copy: Copy; hidden
   );
 }
 
-/** A decimal string that is zero ("0", "0.00"), read without turning money into a number. */
 const ZERO = /^0+(\.0+)?$/;
 
 function SkeletonRows({ count, label }: { count: number; label: string }) {
@@ -514,7 +503,6 @@ function Body({
 }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
-  // The bank already answers in the order asked for; the rows keep it.
   const groups = useMemo(
     () => (isLineTab(tab) ? lineGroups(feed.items, tab) : groupActivityPages(feed.items, feed.pageStarts, filters.sort).groups),
     [feed.items, feed.pageStarts, tab, filters.sort],
@@ -527,10 +515,8 @@ function Body({
       (!filtered || groupMatches(group, filters, timeZone, groupTitle(group, copy))),
   );
   const pages = useRef(0);
-  // All and Ledger keep every line, so they only look further back when a filter or a coin narrows them.
   const everyLine = tab === 'all' || tab === 'ledger';
 
-  // The server has no kind filter, so a narrow tab may be thin: look further back a few pages, then ask.
   const [narrowed, setNarrowed] = useState({ tab, asset, filters });
   if (narrowed.tab !== tab || narrowed.asset !== asset || narrowed.filters !== filters) {
     setNarrowed({ tab, asset, filters });
@@ -574,7 +560,6 @@ function Body({
     );
   }
   if (rows.length === 0 && !searching) {
-    // A filter that matches nothing in the pages read so far must not say there is nothing: older pages may match.
     const why = ledgerEmpty(tab, asset, feed.hasMore);
     const block =
       why === 'more' ? (
@@ -660,7 +645,6 @@ function Content({
   copy: Copy;
   hidden: boolean;
   filters: ActivityFilters;
-  /** The bank was asked to narrow or reorder the list, so "empty" means "nothing matches", not "no activity at all". */
   asked: boolean;
 }) {
   const { t } = copy;
@@ -706,7 +690,6 @@ function Content({
   }
 }
 
-/** The ledger-based tabs (All, Deposits, Transfers). Mounted only on those tabs, so the other two never read the ledger. */
 function LedgerTabs({
   tab,
   asset,
@@ -720,7 +703,6 @@ function LedgerTabs({
   hidden: boolean;
   filters: ActivityFilters;
 }) {
-  // Typing an address asks the bank only once the person pauses.
   const address = useDebouncedValue(filters.address, 400);
   const asked = serverOptions({ ...filters, address });
   const activity = useActivity(asked);
@@ -743,13 +725,9 @@ export default function Activity({ search }: { search: string }) {
   const { hideBalances, layoutMode } = usePreferences();
   const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
   const tab = tabFromSearch(search);
-  // The launch model (OWNER 226): with svc-trade's user-venue door on, All lists what the wallet, the venue and the
-  // partner report, each line named with its source (J-portfolio-03 #1), as Assets does (WhereItSits).
   const venue = useVenueMode();
   const bySource = venue.mode === 'on' && venue.status.available ? venue.status : null;
-  // `?asset=BTC` narrows every tab that lists money lines or fills; Orders lists orders, so it ignores it.
   const asset = tab === 'orders' ? null : assetFromSearch(search);
-  // On a phone the tab row scrolls on its own; the kit's tab row keeps the open tab in view, also when a link opens a far one.
   const section = (
     <div className="lt-stack">
       <div data-testid="money-tabs">

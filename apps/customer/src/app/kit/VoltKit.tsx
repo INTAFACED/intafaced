@@ -39,12 +39,6 @@ import { ChartBoxes } from './KitChartBox';
 import { RoomBarAndRanges } from './KitRoomBar';
 import './kit.css';
 
-/**
- * The Volt kit (intafaced issue 9302): every building block of the app in the chosen look, on one page, for the owner's
- * one approval. At `/kit` (`?scheme=light` for the light values behind the scheme switch). Every block is the shipped component
- * drawn by the shipped role tokens; every figure and name is TEST sample data, marked as such.
- */
-
 const TEST_PORTFOLIO: HomePortfolio = {
   totalUsd: '12468.50',
   change24hUsd: '420.69',
@@ -60,7 +54,6 @@ const TEST_PORTFOLIO: HomePortfolio = {
   asOf: 0,
 };
 
-// A month of TEST balance, one point a day, for the chart's shape only.
 const TEST_SERIES: Point[] = [
   10120, 10240, 10180, 10410, 10390, 10620, 10580, 10840, 10760, 10990, 11240, 11120, 11380, 11290, 11560, 11720, 11640, 11880, 12040,
   11910, 12160, 12080, 12320, 12260, 12410, 12380, 12468.5,
@@ -100,7 +93,6 @@ function Block({ id, title, note, children }: { id: string; title: string; note?
   );
 }
 
-/** The hex of a colour the browser resolved, or null when it reports one this page cannot read. */
 function readHex(value: string): string | null {
   try {
     return toHex(value);
@@ -126,7 +118,6 @@ const SWATCHES = [
   ['warn-text', 'Warning'],
 ] as const;
 
-// Lime A (issue 11365): every role its table names, drawn inside the scope the perp desk carries.
 const LIME_A_SWATCHES = [
   ['page', 'Page'],
   ['solid-bg', 'Panel'],
@@ -155,7 +146,6 @@ const valuesOf = (list: SwatchList) => list.map(([role]) => `var(--lit-${role})`
 const SWATCH_VALUES = valuesOf(SWATCHES);
 const LIME_A_VALUES = valuesOf(LIME_A_SWATCHES);
 
-/** Each role, named and printed as the browser resolved it where the list is drawn. */
 function Swatches({ list = SWATCHES, values = SWATCH_VALUES }: { list?: SwatchList; values?: readonly string[] }) {
   const { probe, colours } = useResolvedColours(values, readHex);
   return (

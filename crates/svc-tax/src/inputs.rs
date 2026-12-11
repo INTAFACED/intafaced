@@ -1,13 +1,8 @@
-//! svc-tax's twelve inputs, each checked as its record's zod schema checks it (`packages/contracts/src/tax-procedures.ts`
-//! and `tax-lot-book.ts`): a typed input, or zod's issues in zod's order.
-
 use crate::json::Json;
 use crate::time::{self, Instant};
 use crate::zod::{Ctx, Issue};
 
-/// `LOT_BOOK_METHODS`: what the lot book matches by.
 pub const LOT_BOOK_METHODS: [&str; 4] = ["FIFO", "LIFO", "HIFO", "AVERAGE"];
-/// `TAX_EXPORT_LOT_METHODS`: an export names one matching rule per sale, so no AVERAGE.
 pub const EXPORT_LOT_METHODS: [&str; 3] = ["FIFO", "LIFO", "HIFO"];
 
 const ASSET_ID_PATTERN: &str = "/^[A-Za-z0-9]{1,20}$/";
@@ -23,7 +18,6 @@ fn field<'a>(fields: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
     fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// `lotAssetIdSchema`: `z.string().regex(/^[A-Za-z0-9]{1,20}$/)`.
 fn lot_asset_id(c: &mut Ctx, v: Option<&Json>, path: &[String]) -> Option<String> {
     let s = c.string(v, path)?;
     let ok = (1..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric());
@@ -31,7 +25,6 @@ fn lot_asset_id(c: &mut Ctx, v: Option<&Json>, path: &[String]) -> Option<String
     ok.then(|| s.to_owned())
 }
 
-/// `.nullable()`: null passes as `None`.
 fn nullable<T>(
     c: &mut Ctx,
     v: Option<&Json>,
@@ -44,7 +37,6 @@ fn nullable<T>(
     }
 }
 
-/// `utcDaySchema`: `YYYY-MM-DD` that is a real day. Both checks run, as zod runs a refinement after a failed pattern.
 fn utc_day(c: &mut Ctx, v: Option<&Json>, path: &[String]) -> Option<String> {
     let s = c.string(v, path)?;
     let b = s.as_bytes();
@@ -57,7 +49,6 @@ fn utc_day(c: &mut Ctx, v: Option<&Json>, path: &[String]) -> Option<String> {
             }
         });
     c.regex(shaped, UTC_DAY_PATTERN, path);
-    // `!Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(...).toISOString().startsWith(day)`.
     let real = time::es_date_at_midnight(s).is_some_and(|at| at.iso().starts_with(s));
     c.refine(real, path);
     (shaped && real).then(|| s.to_owned())
@@ -74,7 +65,6 @@ fn done<T>(c: Ctx, out: Option<T>) -> Result<T, Vec<Issue>> {
     }
 }
 
-/// `tax.lotBook` and `tax.missingBasis`: `{ method?: FIFO|LIFO|HIFO|AVERAGE }`, strict, and the whole input optional.
 pub fn lot_book(v: Option<&Json>) -> Result<Option<String>, Vec<Issue>> {
     if v.is_none() {
         return Ok(None);
@@ -98,7 +88,6 @@ pub struct PnlInput {
     pub utc_offset_minutes: i64,
 }
 
-/// `tax.pnlOverTime`: `{ from, to?, utcOffsetMinutes }`, strict.
 pub fn pnl_over_time(v: Option<&Json>) -> Result<PnlInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -143,7 +132,6 @@ pub struct BasisSetInput {
     pub qty: Option<String>,
 }
 
-/// `tax.basisOverride.set`: four strings, an optional asset id and quantity, strict.
 pub fn basis_override_set(v: Option<&Json>) -> Result<BasisSetInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -197,7 +185,6 @@ pub fn basis_override_set(v: Option<&Json>) -> Result<BasisSetInput, Vec<Issue>>
     done(c, out)
 }
 
-/// `tax.basisOverride.remove`: `{ lotId }`, strict.
 pub fn basis_override_remove(v: Option<&Json>) -> Result<String, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -216,7 +203,6 @@ pub struct LotMethodInput {
     pub method: Option<String>,
 }
 
-/// `tax.setLotMethod`: `{ assetId: id | null, method: method | null }`, strict.
 pub fn set_lot_method(v: Option<&Json>) -> Result<LotMethodInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -249,7 +235,6 @@ pub struct DayMethodInput {
     pub method: Option<String>,
 }
 
-/// `tax.setDayMethod`: `{ day, assetId: id | null, method: method | null }`, strict.
 pub fn set_day_method(v: Option<&Json>) -> Result<DayMethodInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -287,7 +272,6 @@ pub struct PickInput {
     pub lot_id: Option<String>,
 }
 
-/// `tax.pickSaleLot`: `{ saleTxId: 1-200 chars, assetId, lotId: 1-300 chars | null }`, strict.
 pub fn pick_sale_lot(v: Option<&Json>) -> Result<PickInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -323,7 +307,6 @@ pub fn pick_sale_lot(v: Option<&Json>) -> Result<PickInput, Vec<Issue>> {
     done(c, out)
 }
 
-/// `tax.setIncludeTransfers`: `{ include: boolean | null }`, strict.
 pub fn set_include_transfers(v: Option<&Json>) -> Result<Option<bool>, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();
@@ -345,8 +328,6 @@ pub struct ExportInput {
     pub complete: Option<bool>,
 }
 
-/// `tax.exportPreview` and `tax.exportPack`: `{ lotMethod: FIFO|LIFO|HIFO, complete?: boolean }`. Not strict: other keys
-/// are dropped, as zod's default object does.
 pub fn export(v: Option<&Json>) -> Result<ExportInput, Vec<Issue>> {
     let mut c = Ctx::new();
     let root: Vec<String> = Vec::new();

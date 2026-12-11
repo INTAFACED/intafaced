@@ -209,7 +209,6 @@ describe('PrivateOrderHub', () => {
     };
     expect(hub.attach('user-a', lagging)).not.toBeNull();
     expect(hub.connections).toBe(1);
-    // No publish — only quiet sweeps (gateway heartbeat).
     hub.sweepLag();
     expect(lagging.closed).toBeNull();
     hub.sweepLag();
@@ -323,7 +322,6 @@ describe('PrivateOrderHub', () => {
     for (const raw of bob.sent) {
       expect(JSON.parse(raw).userId).toBe('user-b');
     }
-    // Honesty only — no invented order/fill/position payload.
     expect(alice.sent.some((s) => 'orderId' in JSON.parse(s))).toBe(false);
   });
 

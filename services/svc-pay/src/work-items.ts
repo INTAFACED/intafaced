@@ -36,11 +36,11 @@ import { payRefusal } from './record-refusal.js';
  */
 
 /** The copy key the customer app words. */
-export const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
+const PAYOUT_WAITING_TITLE = 'pay.payout_waiting';
 /** At most this many rows per answer; the contract caps an answer at 100. */
-export const PAYOUT_WAITING_LIMIT = 100;
+const PAYOUT_WAITING_LIMIT = 100;
 
-export interface WaitingPayout {
+interface WaitingPayout {
   settlementId: string;
   /** Decimal string as the database holds it. */
   net: string;
@@ -89,7 +89,7 @@ export function payoutWaitingFromSql(sql: Sql): PayoutWaitingSource {
 const CODE = /^[a-z][a-z0-9]*([._][a-z0-9]+)*$/;
 
 /** One item per waiting payout, linked to that payout's own page. `canSend`: the session holds `pay:payout`. */
-export function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): WorkItem[] {
+function payoutWaitingItems(rows: readonly WaitingPayout[], canSend: boolean): WorkItem[] {
   return rows.map((row) => ({
     id: `payout_waiting:${row.settlementId}`,
     kind: 'payout_waiting',

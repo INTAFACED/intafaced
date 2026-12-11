@@ -1,9 +1,3 @@
-// Reads the bar of project-state#3917 (#3676 row 8) from GitHub: over the newest 20 successful pull request runs of
-// Real-app journeys that took 5 minutes or more, the median run takes 17 minutes or less, from its creation to its end,
-// and no run has a shard job over 1.3 times its median shard job. Read from the runs' own job timings, not a report.
-//
-// Usage: node tooling/scripts/journey-shard-balance.mjs [--runs 20] [--repo INTAFACED/intafaced]
-// Prints one line a run and the verdict; exits 1 when the bar does not hold, 0 when it does.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,10 +12,6 @@ const median = (xs) => {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 };
 
-/**
- * One run's reading from its jobs: its time, created to updated, and its longest shard job against its median shard
- * job. Skipped shard jobs and jobs that never started count for nothing. Pure, for the tests.
- */
 export function readRun(run, jobs) {
   const shards = jobs
     .filter((j) => SHARD_JOB.test(j.name) && j.started_at && j.completed_at && j.conclusion !== 'skipped')
@@ -38,7 +28,6 @@ export function readRun(run, jobs) {
   };
 }
 
-/** The bar over the readings, newest first: the runs it counts, their median time and the runs over the shard ratio. */
 export function verdict(readings, bar = BAR) {
   const counted = readings.filter((r) => r.runMinutes >= bar.minRunMinutes).slice(0, bar.runs);
   const medianRun = median(counted.map((r) => r.runMinutes));

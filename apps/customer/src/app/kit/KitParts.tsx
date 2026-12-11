@@ -50,19 +50,12 @@ import {
 } from '@intafaced/ui/lit/templates';
 import type { OrderBook as WireBook } from '@intafaced/exchange-contract/schemas';
 import { ShellIcon, type ShellIconName } from '../icons';
-import { PriceChart } from '../../screens/trade/chart/PriceChart';
-import { BookPanel } from '../../screens/trade/desk/OrderBook';
-import type { DeskMarket } from '../../screens/trade/desk/market';
+import { PriceChart } from '../../features/trade/screen/chart/PriceChart';
+import { BookPanel } from '../../features/trade/screen/desk/OrderBook';
+import type { DeskMarket } from '../../features/trade/screen/desk/market';
 import type { Candle, Loadable, TickerRow } from '../../data/types';
-// The chart and the book draw with the desk's own sheets, as on the trade desk.
-import '../../screens/trade/desk/desk.css';
-import '../../screens/trade/chart/chart.css';
-
-/**
- * The parts of the kit /kit did not show before intafaced issue 9326: type roles, form controls, overlays, the stepper,
- * the sparkline, the computer rail, the icon set, the candle chart and the order book. Each is the shipped part with TEST
- * sample data; none of them reads a service.
- */
+import '../../features/trade/screen/desk/desk.css';
+import '../../shared/price-chart.css';
 
 const ROLE_SAMPLE: Record<TypeRole, string> = {
   hero: '$12,468.50',
@@ -76,6 +69,7 @@ const ROLE_SAMPLE: Record<TypeRole, string> = {
   caption: 'Account overview',
   readout: 'TEST · O 57,638.2 H 57,702.0',
   notice: 'No open positions',
+  menu: 'Moving average',
 };
 
 export function TypeRoles() {
@@ -262,7 +256,6 @@ export function StepsAndSpark() {
 type ListRow = { symbol: string; last: string; change: string; spark: readonly string[] };
 type ListChip = 'all' | 'gainers' | 'losers';
 
-/** 120 TEST markets, so the list is long enough to draw only the rows on screen. */
 const LIST_ROWS: readonly ListRow[] = Array.from({ length: 120 }, (_, i) => {
   const up = i % 3 !== 1;
   const base = 100 + ((i * 37) % 900);
@@ -293,7 +286,6 @@ const LIST_SORT_VALUES = [
   { id: 'change', value: (r: ListRow) => r.change, sortType: 'decimal' as const },
 ];
 
-/** A markets list: filter chips over a sortable table that draws only the rows near the window's view. */
 export function MarketList() {
   const [chip, setChip] = useState<ListChip | null>('all');
   const [sort, setSort] = useState<SortState | null>(null);
@@ -301,7 +293,6 @@ export function MarketList() {
     (r) => chip !== 'losers' || r.change.startsWith('-'),
   );
   return (
-    // Inside a room frame, as in a room: the table stacks its rows by the room's own width.
     <div className="lt-room">
       <div className="vk-stack">
         <ToggleChips
@@ -388,7 +379,6 @@ export function Icons() {
   );
 }
 
-// Forty TEST hourly candles, made by a fixed rule so every render draws the same chart.
 const START = Date.UTC(2026, 10, 20, 0, 0, 0);
 const TEST_CANDLES: Candle[] = Array.from({ length: 40 }, (_, i) => {
   const base = 64000 + Math.round(900 * Math.sin(i / 5) + 25 * i);
@@ -437,7 +427,6 @@ export function CandleChart() {
   );
 }
 
-/** The kit's QR code: dark on its own light ground on the dark page, in both sizes, and its failure line. */
 export function ScanCodes() {
   return (
     <div className="lt-toolbar">
@@ -458,10 +447,8 @@ export function ScanCodes() {
   );
 }
 
-/** The kit's own small candle chart, for a pool's or a token's page: the same TEST candles, placed by time. */
 export function SmallCandles() {
   const window = { start: START / 1000, seconds: 48 * 3600, width: 3600 };
-  // A quiet stretch: candles 20 to 27 are left out, so the chart shows the gap.
   const candles: KitCandle[] = TEST_CANDLES.filter((_, i) => i < 20 || i > 27).map((c) => ({
     key: String(c.t),
     at: c.t / 1000,
@@ -501,7 +488,6 @@ const MARKET: DeskMarket = {
 const level = (price: number, amount: number): [string, string] => [price.toFixed(2), amount.toFixed(4)];
 
 export function Book() {
-  // The book's age is read against now, so it is stamped when the page draws it.
   const [book] = useState<Loadable<WireBook>>(() => {
     const now = Date.now();
     return {
@@ -543,7 +529,6 @@ export function Book() {
   );
 }
 
-// TEST figures, already formatted (a room gets these from packages/i18n's *ToParts formatters, from decimal strings).
 const usdParts = (integer: string, fraction: string): FigurePart[] => [
   { type: 'currency', value: '$' },
   { type: 'integer', value: integer },
@@ -551,10 +536,6 @@ const usdParts = (integer: string, fraction: string): FigurePart[] => [
   { type: 'fraction', value: fraction },
 ];
 
-/**
- * The money parts the Money and Home rooms move onto (intafaced issue 9563): an asset's mark with its honest fallback,
- * the info tip, the hero figure shown, hidden and missing, the small-balances fold and the card stack. TEST figures.
- */
 export function MoneyParts() {
   const [hidden, setHidden] = useState(false);
   return (
@@ -610,8 +591,6 @@ export function MoneyParts() {
   );
 }
 
-/** The parts the Pay room takes from the kit (issue 9563): the money box, the handle box, the person found, where a send
- * stands, and a confirmation toast. TEST figures and names. */
 export function PayParts() {
   return (
     <ToastProvider closeLabel="Dismiss">

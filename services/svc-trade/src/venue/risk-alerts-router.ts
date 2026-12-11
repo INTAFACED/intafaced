@@ -1,9 +1,3 @@
-/**
- * `trade.riskAlerts.*`: margin and liquidation-risk alerts on an isolated position on the person's own venue account
- * (J-derivatives-06 #6 #7; risk-alerts.ts). Every door is a record (`@intafaced/contracts/trade-risk-alerts-procedures`).
- * Refusals keep their typed code on `data.cause.code`. With the user-venue door off there are no alerts, and every door
- * answers 503 `trade.risk_alerts_unavailable`.
- */
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { RISK_ALERTS_GET, RISK_ALERTS_LIST, RISK_ALERTS_OFF, RISK_ALERTS_SET } from '@intafaced/contracts/trade-risk-alerts-procedures';
@@ -18,7 +12,6 @@ const STATUS: Record<RiskAlertError['code'], TRPCError['code']> = {
   'trade.risk_alerts_no_position': 'CONFLICT',
 };
 
-/** The door's and the venue's own refusals (a malformed wallet, a venue that refused) leave as a request refusal, in their words. */
 function asRiskAlertError(err: unknown): RiskAlertError | undefined {
   if (err instanceof RiskAlertError) return err;
   if (err instanceof UserVenueDoorError && err.status < 500) return new RiskAlertError(err.message, 'trade.risk_alerts_request_invalid');

@@ -83,16 +83,12 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: the TEST chain, svc-trade's realised read, svc-ledger, the freeze.
-
 #[derive(Default)]
 struct ChainState {
     head: u64,
     logs: Vec<Json>,
 }
 
-/// The TEST chain as `test-pay-in.test.ts`' `chain()` gives it: a head, and ERC-20 transfer logs of the TEST token.
 #[derive(Clone)]
 struct Chain(Arc<Mutex<ChainState>>);
 
@@ -165,11 +161,9 @@ impl Fetch for Chain {
     }
 }
 
-/// svc-trade's read: the answer a test sets, and every ask (person, since, until).
 #[derive(Clone)]
 struct Trade(Arc<Mutex<(Read, Vec<TradeAsk>)>>);
 
-/// One ask of svc-trade: the person, since and until.
 type TradeAsk = (String, Instant, Option<Instant>);
 
 impl Trade {
@@ -208,7 +202,6 @@ impl RealisedSource for Trade {
     }
 }
 
-/// svc-ledger: refuses everything, and counts what it was asked (paying yourself asks it nothing).
 #[derive(Clone, Default)]
 struct Journal(Arc<Mutex<usize>>);
 
@@ -251,9 +244,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
 struct Bank {
     door: BankDoor,
     chain: Chain,
@@ -261,8 +251,6 @@ struct Bank {
     ledger: Journal,
 }
 
-/// The TEST partner and, with `rail`, its TEST pay-in on the stand-in chain (chain 84532); svc-trade's read answers
-/// "unread" until a test sets it.
 fn bank(db: &TestDb, rail: bool) -> Bank {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -431,7 +419,6 @@ fn set_rule(b: &Bank, user: &str, weekday: &str, cap: &str) -> Answer {
     )
 }
 
-/// `POST /internal/jobs/pay-yourself/run-due`, signed as `signed_as` (or not at all).
 fn run_due(b: &Bank, signed_as: Option<&str>, body: &str) -> (u16, Json) {
     let mut headers = signed_as.map_or_else(Vec::new, |s| {
         s2s::legacy_headers(s, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
@@ -459,7 +446,6 @@ fn poll(b: &Bank) {
         .unwrap();
 }
 
-/// The partner's main USDC figure for the person.
 fn partner_usdc(b: &Bank, user: &str) -> Option<Amount> {
     b.door
         .partner()
@@ -482,7 +468,6 @@ fn credits(b: &Bank, user: &str) -> Vec<Json> {
     }
 }
 
-/// Each credit's `[status, amount, confirmations]`.
 fn credit_rows(b: &Bank, user: &str) -> Vec<(Json, Json, Json)> {
     credits(b, user)
         .iter()
@@ -510,13 +495,9 @@ fn moves(db: &TestDb, user: &str) -> Vec<(String, String, String, String)> {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// test-pay-in.test.ts: "the TEST partner pay-in" (J-bank-31 #4 #6), as `payYourself.summary` shows it
 
 #[test]
 fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirmations_and_counts_only_what_it_credited()
@@ -547,10 +528,8 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
         credit_rows(&b, ADA),
         vec![(Json::str("pending"), Json::str("298.75"), Json::int(1))]
     );
-    // The sender, as the transfer log names it, lowercase.
     assert_eq!(field(&credits(&b, ADA)[0], "from"), Json::str(OWNER));
     assert_eq!(partner_usdc(&b, ADA), Some(Amount::ZERO));
-    // One short of its confirmations: still pending, not counted.
     b.chain.mine(CONFIRMATIONS - 2);
     poll(&b);
     assert_eq!(
@@ -572,7 +551,6 @@ fn gives_each_person_their_own_address_credits_a_transfer_once_after_its_confirm
         Json::str("bank.pay-in:usdc:84532:0xaaa:0")
     );
     assert!(matches!(field(&credit, "availableAt"), Json::String(_)));
-    // Credited once, on the partner's own book, to the main USDC balance.
     poll(&b);
     assert_eq!(partner_usdc(&b, ADA), Some(amt("298.75")));
     assert_eq!(credits(&b, BOB), Vec::new());
@@ -612,13 +590,10 @@ fn holds_a_pay_in_pending_while_the_partner_holds_its_answer_and_credits_it_once
     assert_eq!(partner_usdc(&b, ADA), Some(amt("5")));
 }
 
-// test-pay-in.test.ts: "the weekly rule day", as `payYourself.setRule` sets the rule's next run
-
 #[test]
 fn is_the_start_of_the_next_such_day_strictly_after_now() {
     let Some(db) = db() else { return };
     let b = bank(&db, true);
-    // 17 Nov 2026 is a Tuesday.
     set_now("2026-11-17T10:00:00Z");
     let r = set_rule(&b, ADA, "friday", "100").ok();
     assert_eq!(
@@ -636,13 +611,9 @@ fn is_the_start_of_the_next_such_day_strictly_after_now() {
         field(&r, "nextRunAt"),
         Json::str("2026-11-27T00:00:00.000Z")
     );
-    // Set again, it is changed, never a second rule.
     assert_eq!(field(&r, "weekday"), Json::str("friday"));
     assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_rules"), 1);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// What the service does on each branch (no TypeScript test)
 
 #[test]
 fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_never_reads_a_failed_read_as_zero()
@@ -670,7 +641,6 @@ fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_n
     assert_eq!(field(&s, "moves"), Json::Array(Vec::new()));
     assert_eq!(field(&s, "credits"), Json::Array(Vec::new()));
     assert_eq!(field(&s, "rule"), Json::Null);
-    // The partner's fee switch `unknown`: not known, never 0.
     assert_eq!(
         call(&b, ADA, "testPartner.set", r#"{"fee":"unknown"}"#).0,
         200
@@ -709,7 +679,6 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
         Json::str("2026-11-18T09:00:00.000Z")
     );
     assert_eq!(field(&first, "windowFrom"), Json::Null);
-    // The same facts again: the same move.
     assert_eq!(record(&b, ADA, key, OWNER, "17", "250.50").ok(), first);
     for (user, owner, nonce, amount) in [
         (ADA, OWNER, "17", "250"),
@@ -722,12 +691,10 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
             "bank.pay_yourself_conflict"
         );
     }
-    // A key nobody prepared, that is not the person's own manual one.
     assert_eq!(
         record(&b, ADA, "pay-yourself:rule:nobody:1", OWNER, "1", "1").code(),
         "bank.pay_yourself_move_not_found"
     );
-    // Not a move: a key out of shape, a nonce out of shape, nothing to move.
     for (key, nonce, amount) in [
         ("not-pay-yourself:manual:1", "1", "1"),
         ("pay-yourself:manual:2", "a.b", "1"),
@@ -747,7 +714,6 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
             "250.50".to_owned()
         )]
     );
-    // The summary shows it, and counts what was realised from when it was sent.
     b.trade.answers(realised("40", &[(OWNER, "40")]));
     set_now("2026-11-19T09:00:00Z");
     let s = summary(&b, ADA);
@@ -778,7 +744,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
     let Json::String(rule_id) = field(&rule, "id") else {
         panic!("id")
     };
-    // Paid 30 by hand this week; the venue reports 180 realised, most on OWNER's account.
     set_now("2026-11-18T10:00:00Z");
     assert_eq!(
         record(&b, ADA, "pay-yourself:manual:w1", OWNER, "1", "30").code(),
@@ -786,7 +751,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
     );
     b.trade
         .answers(realised("180", &[(OTHER_OWNER, "20"), (OWNER, "160")]));
-    // Before its day nothing is due.
     set_now("2026-11-19T23:59:59Z");
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#),
@@ -803,7 +767,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
             json::parse(r#"{"prepared":1,"nothing":0,"unread":0}"#).unwrap()
         )
     );
-    // The window is from when the rule was set to now.
     assert_eq!(
         b.trade.asked().last().cloned(),
         Some((
@@ -816,7 +779,6 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         "pay-yourself:rule:{rule_id}:{}",
         at("2026-11-20T00:00:00Z").0
     );
-    // min(cap 100, 180 - 30) = 100.
     assert_eq!(
         moves(&db, ADA)[1],
         (
@@ -850,12 +812,10 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         field(&r, "nextRunAt"),
         Json::str("2026-11-27T00:00:00.000Z")
     );
-    // Run again: not due again until its next day.
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
         json::parse(r#"{"prepared":0,"nothing":0,"unread":0}"#).unwrap()
     );
-    // The person's one signature: the prepared move is marked sent, for the amount prepared only.
     set_now("2026-11-20T08:00:00Z");
     assert_eq!(
         record(&b, ADA, &key, OWNER, "2", "99").code(),
@@ -885,7 +845,6 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
     assert_eq!(set_rule(&b, ADA, "friday", "100").code(), "ok");
     assert_eq!(set_rule(&b, BOB, "friday", "100").code(), "ok");
     set_now("2026-11-20T00:00:00Z");
-    // svc-trade cannot be read: nothing prepared, both rules still due.
     b.trade.answers(Read::Unread("trade.venue_down".to_owned()));
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
@@ -897,7 +856,6 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
         ),
         2
     );
-    // A loss: nothing prepared, the rule moves on to its next day. The batch is the body's limit.
     b.trade.answers(realised("-5", &[(OWNER, "-5")]));
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":1}"#).1,
@@ -932,6 +890,5 @@ fn the_job_door_refuses_an_unsigned_caller_then_a_body_not_in_shape() {
                 .unwrap()
         );
     }
-    // svc-edge never runs a job.
     assert_eq!(run_due(&b, Some("svc-edge"), r#"{"limit":10}"#).0, 401);
 }

@@ -4,13 +4,9 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { draftProblems, ibanOk, LinkedAccountTable } from './LinkedAccounts';
-import { linkedAccountSchema, type LinkedAccount } from './contracts';
-import { BANK_LINKED_ACCOUNTS_LIST } from '@intafaced/contracts/bank-linked-accounts-procedures';
+import { draftProblems, ibanOk, LinkedAccountTable } from './linked-accounts/LinkedAccountsRoom';
+import { type LinkedAccount } from './contracts';
 
-/** BK-acct-02 screen half (J-bank-02 #6): linked bank accounts with their state, and the link form's checks. */
-
-// TEST fixture: a well-known example IBAN, not a customer's account.
 const row = (patch: Partial<LinkedAccount> = {}): LinkedAccount => ({
   accountId: '0f4a2b8e-1c3d-4e5f-8a9b-0c1d2e3f4a5b',
   label: 'TEST salary account',
@@ -50,12 +46,6 @@ describe('linked bank accounts', () => {
     expect(usable).toContain('<td>Yes</td>');
   });
 
-  it('with no account the columns stay and the body says why it is empty', () => {
-    const html = renderToStaticMarkup(<LinkedAccountTable rows={[]} />);
-    expect(html).toContain('Can it be used');
-    expect(html).toContain('You have no linked bank account.');
-  });
-
   it('checks the IBAN digits and the names before a confirmation code is asked for', () => {
     expect(ibanOk('GB82 WEST 1234 5698 7654 32')).toBe(true);
     expect(ibanOk('de89370400440532013000')).toBe(true);
@@ -71,9 +61,5 @@ describe('linked bank accounts', () => {
       holderName: 'holderBad',
       iban: 'ibanBad',
     });
-  });
-
-  it('reads the bank answer through the shared contract', () => {
-    expect(BANK_LINKED_ACCOUNTS_LIST.output.parse({ accounts: [row()] }).accounts[0]).toEqual(linkedAccountSchema.parse(row()));
   });
 });

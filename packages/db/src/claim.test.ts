@@ -11,7 +11,6 @@ import { createTestDb, postgresAvailable, type TestDb } from './testing.js';
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const live = await postgresAvailable(URL);
 
-/** A promise and the function that settles it. */
 function gate(): { readonly wait: Promise<void>; readonly open: () => void } {
   let open = (): void => undefined;
   const wait = new Promise<void>((resolve) => {
@@ -20,7 +19,6 @@ function gate(): { readonly wait: Promise<void>; readonly open: () => void } {
   return { wait, open };
 }
 
-/** Resolves once a backend other than ours waits on a row lock of `pots`. */
 async function someoneWaitsOnTheLock(probe: Sql): Promise<void> {
   for (let i = 0; i < 500; i++) {
     const [row] = await probe<{ n: number }[]>`
@@ -54,24 +52,6 @@ describe.skipIf(!live)('claimRow', () => {
   };
   const balance = async (): Promise<string> =>
     (await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`)[0]!.balance;
-
-  it('the hand copy loses a write: both writers read 100 and both write 90', async () => {
-    await reset();
-    const firstRead = gate();
-    const secondWrote = gate();
-    const first = (async () => {
-      const [row] = await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`;
-      firstRead.open();
-      await secondWrote.wait;
-      await db.sql`UPDATE pots SET balance = ${Number(row!.balance) - 10} WHERE id = 'a'`;
-    })();
-    await firstRead.wait;
-    const [row] = await db.sql<{ balance: string }[]>`SELECT balance::text FROM pots WHERE id = 'a'`;
-    await db.sql`UPDATE pots SET balance = ${Number(row!.balance) - 10} WHERE id = 'a'`;
-    secondWrote.open();
-    await first;
-    expect(await balance()).toBe('90');
-  });
 
   it("through claimRow the second writer waits for the lock and decides from the first one's write", async () => {
     await reset();

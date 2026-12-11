@@ -7,20 +7,9 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
 import { SqlCopyFollowStore, type StoredPlacedMirror, type StoredSettledFeeShare } from './follow-store.js';
+import { SqlMirrorEventLog } from './mirror-events.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
 import type { CopyFollow } from './follows.js';
-
-/**
- * SQL unique fill_id is the crash-safe once-key. Memory exclusive never
- * survives process death; these tests hit the real index.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run `createTestDatabase`, not shared table mutations).
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- *
- * R-copy closed all regions on main — this file does not recut copy geo.
- */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -155,7 +144,6 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
     await store.saveFollow(follow(FOLLOW_B, LEADER));
     expect((await store.getFollow(FOLLOW_A))?.relationshipState).toBe('CLOSE_ONLY');
     expect((await store.getFollow(FOLLOW_B))?.relationshipState ?? 'ACTIVE').toBe('ACTIVE');
-    // The stopped one can never come back alongside the live one.
     await expect(store.saveFollow({ ...follow(FOLLOW_A, LEADER), relationshipState: 'ACTIVE' })).rejects.toMatchObject({
       code: 'trade.copy_already_following',
     });
@@ -172,7 +160,6 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
     expect(raw[0]).toEqual({ kind: 'array', n: 2 });
     const loaded = await store.getFollow(FOLLOW_A);
     expect(loaded?.envelope.permittedMarkets).toEqual(['BTC-USDT', 'ETH-USDT']);
-    // The upsert path rewrites the column too; it must stay an array.
     await store.saveFollow({ ...base, envelope: { ...base.envelope, permittedMarkets: ['SOL-USDT'] } });
     expect((await store.getFollow(FOLLOW_A))?.envelope.permittedMarkets).toEqual(['SOL-USDT']);
   });
@@ -197,7 +184,6 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       maxPerMarket: parseAmount('25'),
       maxPerDay: parseAmount('100'),
     });
-    // A follow saved without rules reads as fixed amount with no caps (the column's default).
     await store.saveFollow(follow(FOLLOW_B, LEADER_B));
     const plain = await store.getFollow(FOLLOW_B);
     expect(plain?.envelope.sizingMode).toBeUndefined();
@@ -251,7 +237,6 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
     const store = new SqlCopyFollowStore(db!.sql);
     await store.saveFollow(follow(FOLLOW_A, LEADER));
     await store.saveFollow(follow(FOLLOW_B, LEADER_B));
-    // Process died after unique INSERT, before ledger post / UPDATE.
     await db!.sql`
         INSERT INTO copy_settled_fee_shares (
           follow_id, fill_id, leader_id, follower_id, asset_id,
@@ -546,6 +531,74 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       `;
       expect(rows[0]?.order_id).toBe('order-sql-place-1');
       expect((await store.getPlacedMirror(FOLLOW_A, PLACE_FILL))?.price).toBe(parseAmount('5000'));
+    });
+  });
+
+  describe('a copy refused at placing gives its plan back (#12985)', () => {
+    const claim = (store: SqlCopyFollowStore, followId: string, fillId: string, notional: string) =>
+      store.claimMirrorFill({
+        followId,
+        fillId,
+        maxAggregate: parseAmount('1000'),
+        plan: {
+          fillId,
+          followId,
+          followerId: FOLLOWER,
+          leaderId: LEADER,
+          marketId: 'BTC-USDT',
+          side: 'buy',
+          qty: parseAmount('0.001'),
+          notional: parseAmount(notional),
+        },
+      });
+
+    it('gives back a refused plan once, and never a placed one', async () => {
+      const store = new SqlCopyFollowStore(db!.sql);
+      await store.saveFollow(follow(FOLLOW_A, LEADER));
+      await claim(store, FOLLOW_A, 'f-refused', '20');
+      await claim(store, FOLLOW_A, 'f-placed', '15');
+      await store.runPlaceMirrorOnce(FOLLOW_A, 'f-placed', async () => placedMirror(FOLLOW_A, 'f-placed'));
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('35'));
+
+      expect(await store.runFollowExclusive(FOLLOW_A, (locked) => locked.releaseRefusedMirror(FOLLOW_A, 'f-refused'))).toBe(
+        parseAmount('20'),
+      );
+      expect(await store.getMirroredFill(FOLLOW_A, 'f-refused')).toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+      expect(await store.sumCopiedBuys(FOLLOW_A, {})).toBe(parseAmount('15'));
+
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'f-refused')).toBe(0n);
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'f-placed')).toBe(0n);
+      expect(await store.getMirroredFill(FOLLOW_A, 'f-placed')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+    });
+
+    it('the migration gives back the stored plans of skipped, unplaced copies and nothing else', async () => {
+      const store = new SqlCopyFollowStore(db!.sql);
+      const events = new SqlMirrorEventLog(db!.sql);
+      await store.saveFollow(follow(FOLLOW_A, LEADER));
+      await store.saveFollow(follow(FOLLOW_B, LEADER_B));
+      const at = new Date('2026-12-04T00:00:00.000Z');
+      await claim(store, FOLLOW_A, 'm-refused', '20');
+      await claim(store, FOLLOW_A, 'm-placed', '15');
+      await claim(store, FOLLOW_A, 'm-plain', '5');
+      await store.runPlaceMirrorOnce(FOLLOW_A, 'm-placed', async () => placedMirror(FOLLOW_A, 'm-placed'));
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-refused', kind: 'skipped', code: 'refused', at });
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-placed', kind: 'skipped', code: 'refused', at });
+      await claim(store, FOLLOW_B, 'm-refused', '30');
+
+      const file = readdirSync(drizzle).find((f) => f.endsWith('_copy_release_refused_plans.sql'));
+      await db!.sql.unsafe(readFileSync(join(drizzle, file!), 'utf8'));
+
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-refused')).toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-placed')).not.toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-plain')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('20'));
+      expect(await store.getMirroredFill(FOLLOW_B, 'm-refused')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_B)).toBe(parseAmount('30'));
+      expect(await events.findSkip(FOLLOW_A, 'm-refused')).toMatchObject({ code: 'refused' });
     });
   });
 });

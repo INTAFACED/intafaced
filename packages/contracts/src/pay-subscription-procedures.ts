@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `subscription.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const subscriptionView = z.object({
@@ -16,48 +13,19 @@ export const subscriptionView = z.object({
   cancelledAt: z.string().datetime({ offset: true }).nullable(),
   path: z.string(),
   createdAt: z.string().datetime({ offset: true }),
-  /**
-   * The schedule frame. On the wire because a merchant looking at a resumed
-   * subscription needs to see that its due times moved — a `nextRunAt` alone
-   * cannot tell them whether the schedule re-spaced or is about to burst.
-   */
   anchorAt: z.string().datetime({ offset: true }).nullable(),
   anchorOccurrence: z.number().int().nonnegative(),
   pausedAt: z.string().datetime({ offset: true }).nullable(),
   resumedAt: z.string().datetime({ offset: true }).nullable(),
   stalledAt: z.string().datetime({ offset: true }).nullable(),
-  /**
-   * WHY it stopped advancing, and the whole point of it being a separate field:
-   * an operator pause and a runner outage have identical mechanics and
-   * completely different explanations
-   * (`adr/2026-08-08-twap-overdue-slice-disposition.md`), and arrears is a third
-   * thing again. A single `paused` word owes the merchant an answer it does not
-   * have.
-   */
   stallReason: z.enum(['operator_pause', 'runner_outage', 'arrears', 'fee_unpublished', 'window_exhausted', 'due_pass_fault']).nullable(),
-  /** The catalogue price it was started on, kept for its whole life; null when it was started from a mandate alone. */
   priceId: z.string().guid().nullable(),
 });
 
-/**
- * Card auto-pull rides the acquiring commercial socket. The rail port can store
- * a mandate reference once an acquirer exists; charge-against-mandate is still
- * not on the port, and inventing it here would invent a second money path.
- */
 export const CARD_MANDATE_CHARGE_SOCKET = 'socket.psp-partners' as const;
 
-/** §13 — customer inbox via svc-notify is still a socket. Attempt recording is not. */
 export const PRECHARGE_NOTIFY_SOCKET = 'socket.pay-precharge-notify' as const;
 
-/**
- * Merchant subscription surface — mandate + subscription create/get/list/cancel.
- *
- * Invoice runner and capture-watch stay internal (jobs / payment events).
- * This router does not pull on-chain and does not invent dunning.
- * Money paths that open invoices still go through PayService + rails.
- * `subscription.productReady` seals notify/card residuals so merchants cannot
- * read "notified" or "card pull live" from silence.
- */
 export const amountSchema = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be an unsigned decimal string');
 
 export const executionView = z.object({
@@ -75,9 +43,6 @@ export const executionView = z.object({
   notifyCode: z.string().nullable(),
 });
 
-/**
- * Merchant fleet list (ops truth). Read-only — no fire, no dunning.
- */
 export const PAY_SUBSCRIPTION_LIST = defineProcedure({
   ...base,
   name: 'pay.subscription.list',
@@ -88,10 +53,6 @@ export const PAY_SUBSCRIPTION_LIST = defineProcedure({
   input: z.object({
     merchantId: z.string().guid(),
     status: z.enum(['active', 'paused', 'cancelled', 'completed']).optional(),
-    /**
-     * Page size. Optional so omit reaches `pay.subscription_list_limit_unset`.
-     * Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
     cursor: z.string().min(1).max(300).optional(),
     search: z.string().trim().min(1).max(200).optional(),
@@ -105,11 +66,6 @@ export const PAY_SUBSCRIPTION_LIST = defineProcedure({
   ],
 });
 
-/**
- * Product Ready / honesty surface (D26-P1-P6 Done bar).
- * Crypto invoice-and-watch is product-complete; card refuse + pre-charge
- * notify gap are named. `preChargeNotify.notified` is always false.
- */
 export const PAY_SUBSCRIPTION_PRODUCT_READY = defineProcedure({
   ...base,
   name: 'pay.subscription.productReady',
@@ -180,10 +136,6 @@ export const PAY_SUBSCRIPTION_GET = defineProcedure({
   ],
 });
 
-/**
- * Firing history for one subscription (invoice / settled / rejected).
- * Read-only — no dunning invent, no retry.
- */
 export const PAY_SUBSCRIPTION_LIST_EXECUTIONS = defineProcedure({
   ...base,
   name: 'pay.subscription.listExecutions',
@@ -193,10 +145,6 @@ export const PAY_SUBSCRIPTION_LIST_EXECUTIONS = defineProcedure({
   refusals: {},
   input: z.object({
     subscriptionId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `pay.subscription_execution_list_limit_unset`.
-     * Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(executionView),
@@ -206,13 +154,6 @@ export const PAY_SUBSCRIPTION_LIST_EXECUTIONS = defineProcedure({
   ],
 });
 
-/**
- * Pause — stop charging, and record that a person did it.
- *
- * The recorded reason is what keeps this distinguishable from a runner
- * outage later, which the TWAP ADR requires: identical mechanics,
- * completely different explanations.
- */
 export const PAY_SUBSCRIPTION_PAUSE = defineProcedure({
   ...base,
   name: 'pay.subscription.pause',
@@ -228,20 +169,6 @@ export const PAY_SUBSCRIPTION_PAUSE = defineProcedure({
   ],
 });
 
-/**
- * Resume — and the schedule does not compress.
- *
- * `projectedEnd` is returned rather than left to be assumed, because
- * re-spacing genuinely changes when the subscription ends and
- * `adr/2026-08-08-twap-overdue-slice-disposition.md` requires a resume to
- * report its NEW projected end: *"A trader who paused for lunch needs to
- * know their order now runs into the close."* The merchant equivalent is
- * knowing that a month's pause moved the final period a month later.
- *
- * `null` means the mandate is open-ended, so there is no end to project.
- * A resume that would run past a bounded mandate's window is REFUSED
- * (`pay.subscription_resume_exceeds_mandate`), not quietly trimmed.
- */
 export const PAY_SUBSCRIPTION_RESUME = defineProcedure({
   ...base,
   name: 'pay.subscription.resume',
@@ -257,7 +184,6 @@ export const PAY_SUBSCRIPTION_RESUME = defineProcedure({
   ],
 });
 
-/** Immediate cancel (SPEC §4). Does not reverse settled executions. */
 export const PAY_SUBSCRIPTION_CANCEL = defineProcedure({
   ...base,
   name: 'pay.subscription.cancel',
@@ -273,19 +199,6 @@ export const PAY_SUBSCRIPTION_CANCEL = defineProcedure({
   ],
 });
 
-/**
- * Idempotency-Key is `idempotencyKey` on the input. The tRPC context has
- * no header slot, so this is the same place refunds put `refundId`.
- * Same key and same body returns the original subscription. Same key and
- * a different body refuses `pay.idempotency_conflict`. A second open
- * subscription on the mandate refuses `pay.subscription_mandate_open`
- * even with a new key. A blank or oversized key is
- * `pay.idempotency_required` before a subscription is created. The
- * customer mutate sends `${lockId}:${attemptId}` on this field. The lock
- * id stays `${userId}:subscription-create:${mandateId}`. A retry of the
- * same uncertain attempt reuses the stored attempt id. It is not an HTTP
- * header — see `createBusinessPayApi`.
- */
 export const PAY_SUBSCRIPTION_CREATE = defineProcedure({
   ...base,
   name: 'pay.subscription.create',
@@ -295,21 +208,8 @@ export const PAY_SUBSCRIPTION_CREATE = defineProcedure({
   refusals: {},
   input: z.object({
     mandateId: z.string().guid(),
-    /** Default crypto_invoice — never invents a pull path. */
     path: z.enum(['crypto_invoice', 'card', 'card_mandate']).optional(),
-    /**
-     * Caller's Idempotency-Key. Omit it and the mandate unique index is
-     * still enforced. Blank or over 255 characters is
-     * `pay.idempotency_required`. 255 is the existing public REST cap,
-     * not a new product limit. The check lives in the handler so the
-     * refusal is that pay code, not a generic parser error.
-     */
     idempotencyKey: z.string().optional(),
-    /**
-     * A catalogue price to start it on (M-adv-payments-core-20): a monthly fixed price of this business whose
-     * asset and amount are the monthly mandate's. The subscription keeps it for its whole life, through Replace
-     * price and archiving.
-     */
     priceId: z.string().guid().optional(),
   }),
   output: subscriptionView,
@@ -319,16 +219,10 @@ export const PAY_SUBSCRIPTION_CREATE = defineProcedure({
   ],
 });
 
-/** One recorded period. The journal, not a status word. */
 export const cycleView = z.object({
   occurrence: z.number().int().nonnegative(),
   amount: amountSchema,
   status: z.enum(['pending', 'invoiced', 'settled', 'rejected', 'skipped']),
-  /**
-   * The business idempotency key of the PERIOD. Exposed deliberately: "was this
-   * period charged twice" is answerable by reading two keys, and a key that
-   * changed between attempts is visible rather than inferred.
-   */
   idempotencyKey: z.string().nullable(),
   attemptCount: z.number().int().positive(),
   rejectionCode: z.string().nullable(),
@@ -339,10 +233,6 @@ export const cycleView = z.object({
   notifyCode: z.string().nullable(),
 });
 
-/**
- * The period journal. Read-only, and the honest answer to "did you charge
- * me twice" — two periods carry two keys, one period retried carries one.
- */
 export const PAY_SUBSCRIPTION_CYCLES = defineProcedure({
   ...base,
   name: 'pay.subscription.cycles',
@@ -352,10 +242,6 @@ export const PAY_SUBSCRIPTION_CYCLES = defineProcedure({
   refusals: {},
   input: z.object({
     subscriptionId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `pay.subscription_cycle_list_limit_unset`.
-     * Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.object({ subscriptionId: z.string().guid(), cycles: z.array(cycleView) }),

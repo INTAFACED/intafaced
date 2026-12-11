@@ -18,7 +18,6 @@ import { ContactSupport } from './ContactSupport';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A refusal the page has its own words for: switched off, or a topic that is not there. */
 function libraryRefusal(failure: { message?: string; status?: number }) {
   if (failure.message === SUPPORT_HELP_CENTRE_OFF) return 'off' as const;
   if (failure.status === 404) return 'missing' as const;
@@ -44,7 +43,6 @@ function Crumbs({ category }: { category?: { id: string; name: string } }) {
   );
 }
 
-/** One room on the reading template; every page of the library draws through it, its state named by the caller. */
 function LibraryRoom({
   title,
   state = { kind: 'ready' },
@@ -66,7 +64,6 @@ function LibraryRoom({
   );
 }
 
-/** Switched off, or a topic that is not there: the template's refusal, with the way back to the help centre. */
 function Refused({ kind }: { kind: 'off' | 'missing' }) {
   const { t } = copy.useCopy();
   const title = kind === 'off' ? 'switchedOffTitle' : 'libraryMissingTitle';
@@ -83,7 +80,6 @@ function Refused({ kind }: { kind: 'off' | 'missing' }) {
   );
 }
 
-/** A read that failed for another reason: the failure in its own words, and a way to read again. */
 function Unread({ failure, reload }: { failure: Failed; reload: () => void }) {
   const { t } = copy.useCopy();
   const refused = libraryRefusal(failure);
@@ -108,7 +104,6 @@ function Unread({ failure, reload }: { failure: Failed; reload: () => void }) {
   );
 }
 
-/** `/help/category/<id>`: one category and its sections, each with its count of published answers. */
 function CategoryPage({ id }: { id: string }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -146,7 +141,6 @@ function CategoryPage({ id }: { id: string }) {
   );
 }
 
-/** `/help/section/<id>`: only the published answers filed under this section, or an honest empty state. */
 function SectionPage({ id }: { id: string }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -190,7 +184,6 @@ function SectionPage({ id }: { id: string }) {
   );
 }
 
-/** `/help/category/<id>` and `/help/section/<id>` (SP-kb-01), on the reading template. */
 export function HelpLibraryRoom({ at }: { at: Exclude<HelpLibraryPath, null> }) {
   return at.kind === 'category' ? <CategoryPage id={at.id} /> : <SectionPage id={at.id} />;
 }

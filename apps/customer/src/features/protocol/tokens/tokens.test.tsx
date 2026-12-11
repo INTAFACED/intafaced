@@ -102,7 +102,6 @@ describe('Tokens room', () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('href="#how-trending"');
     expect(html).toMatch(/id="how-trending"[\s\S]*data-testid="trending-formula"/);
-    // The link and the section it jumps to never repeat the same words.
     expect(html.match(/How trending is worked out/g)).toHaveLength(1);
     expect(html).toMatch(/<h3>The growth formula<\/h3>/);
     expect(html).toContain('aria-label="Tokens"');
@@ -181,7 +180,6 @@ describe('Token page', () => {
     expect(html).toContain('Add to watchlist');
     expect(html).not.toContain('data-testid="token-price"');
     expect(html).not.toMatch(/\$\d/);
-    // The scam report count reads on its own and shows no number before its read lands.
     expect(html).toContain('Scam reports');
     expect(html).toContain('Reading the reports');
     expect(html).not.toContain('data-testid="scam-reports"');

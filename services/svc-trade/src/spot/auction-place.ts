@@ -3,19 +3,10 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place auction / benchmark through the matching door that landed in #3321.
- * Unsupported intent refuses rather than becoming a silent limit.
- * Missing or false is a normal place. Trade does not invent an auction price.
- */
-
 type PlaceWithAuction = PlaceOrderInput & {
   auction?: boolean | null;
   benchmark?: boolean | null;
 };
-
-export const AUCTION_UNSUPPORTED = 'auction_unsupported' as const;
-export const BENCHMARK_UNSUPPORTED = 'benchmark_unsupported' as const;
 
 function wantsAuctionIntent(rec: Record<string, unknown>): boolean {
   return rec.auction !== undefined || rec.benchmark !== undefined;
@@ -27,31 +18,28 @@ function flagFromRaw(value: unknown): boolean | null {
   return Boolean(value);
 }
 
-/** Caller auction. Missing, null, or false is not set. */
-export function readAuction(order: { readonly auction?: boolean | null }): boolean {
+function readAuction(order: { readonly auction?: boolean | null }): boolean {
   return order.auction === true;
 }
 
-export function readBenchmark(order: { readonly benchmark?: boolean | null }): boolean {
+function readBenchmark(order: { readonly benchmark?: boolean | null }): boolean {
   return order.benchmark === true;
 }
 
-export function auctionRefuse(auction: boolean): TradeError | null {
+function auctionRefuse(auction: boolean): TradeError | null {
   if (!auction) return null;
   return new TradeError('auction orders are unsupported; trade does not invent an auction price', 'trade.auction_unsupported');
 }
 
-export function benchmarkRefuse(benchmark: boolean): TradeError | null {
+function benchmarkRefuse(benchmark: boolean): TradeError | null {
   if (!benchmark) return null;
   return new TradeError('benchmark orders are unsupported; trade does not invent a benchmark price', 'trade.benchmark_unsupported');
 }
 
-/** Matching's auction then benchmark. Trade wraps those codes. */
-export function auctionIntentRefuse(order: { readonly auction?: boolean | null; readonly benchmark?: boolean | null }): TradeError | null {
+function auctionIntentRefuse(order: { readonly auction?: boolean | null; readonly benchmark?: boolean | null }): TradeError | null {
   return auctionRefuse(readAuction(order)) ?? benchmarkRefuse(readBenchmark(order));
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): { auction: boolean | null; benchmark: boolean | null } | null {
   if (!body || !wantsAuctionIntent(body)) return null;
   return {

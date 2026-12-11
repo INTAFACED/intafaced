@@ -6,33 +6,27 @@ import {
   encodeVenueWire,
   venueClientOrderId,
   type UserVenueAccount,
+  type UserVenueNotOffered,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import {
   TEST_VENUE_FEE_TIERS,
   TEST_VENUE_MARKETS,
   TestVenueSimulator,
-  WEIGHT_CALLER_HEADER,
   answerTestVenue,
   startTestVenueServer,
   type SimOptions,
   type TestVenueTypedData,
 } from './index.js';
 
-/**
- * Strict real-venue mode: venue-sim matches the real venue's refusals and omissions so venue bugs break CI
- * before the hosted beta:
- *   1. prices at 5 significant figures or fewer (whole numbers always allowed), a longer one refused as Hyperliquid refuses it;
- *   2. `null` price bands and unpublished per-market fees (`ratesByTier: true`) where the venue publishes none;
- *   3. `not_offered` arrivals;
- *   4. a cancel visible only one poll later on `openOrders` and `orderByClientId`;
- *   5. a per-minute request-weight cap that answers HTTP 429.
- */
-
 const a = (s: string): Amount => parseAmount(s);
 const TRADER_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' as const;
 const TRADER = privateKeyToAccount(TRADER_KEY);
 const OWNER = TRADER.address.toLowerCase();
+const REAL_VENUE: UserVenueNotOffered = {
+  intents: { create_sub_account: 'sub-accounts are not offered (TEST)' },
+  reads: ['subAccounts'],
+};
 
 function makeStrictSim(nowMs = Date.UTC(2026, 11, 2, 12, 0, 0), extra: Record<string, unknown> = {}) {
   let now = nowMs;
@@ -44,7 +38,7 @@ function makeStrictSim(nowMs = Date.UTC(2026, 11, 2, 12, 0, 0), extra: Record<st
     markets,
     feeSchedule: TEST_VENUE_FEE_TIERS,
     cancelsPerAction: 10,
-    realVenue: true,
+    realVenue: REAL_VENUE,
     ...extra,
   } as SimOptions;
   const sim = new TestVenueSimulator(opts);
@@ -99,17 +93,14 @@ describe('strict real-venue mode', () => {
       builderFee: null,
     });
 
-    // 6 significant figures (e.g. 62744.2): refused with the venue's words.
     const sixSig = await refuseOf(() => sim.preview(account, orderAt('62744.2', 'order:strict:6sig') as never));
     expect(sixSig.code).toBe('venue_rejected');
     expect(sixSig.detail).toContain('BTC-PERP: price 62744.2 has 6 significant figures; the venue takes at most 5 (or a whole number)');
 
-    // Also refused at prepare.
     const prepSix = await refuseOf(() => sim.prepare(account, { role: 'owner', address: OWNER }, orderAt('59302.8', 'order:strict:6sig2')));
     expect(prepSix.code).toBe('venue_rejected');
     expect(prepSix.detail).toContain('has 6 significant figures; the venue takes at most 5');
 
-    // Trigger price with 6 significant figures is refused too.
     const trigSix = await refuseOf(() =>
       sim.prepare(
         account,
@@ -124,7 +115,6 @@ describe('strict real-venue mode', () => {
     expect(trigSix.code).toBe('venue_rejected');
     expect(trigSix.detail).toContain('BTC-PERP trigger: price 62744.2 has 6 significant figures');
 
-    // Whole numbers (5 or 6 digits) and <= 5 significant-figure decimals are accepted.
     const whole = await signAndSubmit(sim, account, orderAt('62744', 'order:strict:whole'));
     expect(whole).toMatchObject({ definite: true, accepted: true });
     const sixDigitWhole = await signAndSubmit(sim, account, orderAt('100000', 'order:strict:whole6'));
@@ -132,7 +122,6 @@ describe('strict real-venue mode', () => {
     const fiveSig = await signAndSubmit(sim, account, orderAt('6274.2', 'order:strict:5sig'));
     expect(fiveSig).toMatchObject({ definite: true, accepted: true });
 
-    // Default (non-strict) mode keeps accepting 6 sig figs on a 0.1 tick for backwards compatibility.
     const loose = new TestVenueSimulator({
       clock: () => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)),
       markets: TEST_VENUE_MARKETS.map((m) => (m.symbol === 'BTC-PERP' ? { ...m, tickSize: a('0.1') } : m)),
@@ -152,19 +141,16 @@ describe('strict real-venue mode', () => {
     const btcPerp = publicMarkets.find((m) => m.symbol === 'BTC-PERP')!;
     const xrsk = publicMarkets.find((m) => m.symbol === 'XRSK-PERP')!;
 
-    // Price bands: null and { known: false } across markets where the real venue publishes none.
     expect(btcSpot.priceBandBps).toBeNull();
     expect(btcSpot.priceBand).toEqual({ known: false });
     expect(btcPerp.priceBandBps).toBeNull();
     expect(xrsk.priceBandBps).toBeNull();
 
-    // Per-market fees on public markets(null): unpublished ({ known: false }), matching Hyperliquid.
     expect(btcSpot.makerFeeBps).toEqual({ known: false });
     expect(btcSpot.takerFeeBps).toEqual({ known: false });
     expect(btcPerp.makerFeeBps).toEqual({ known: false });
     expect(btcPerp.takerFeeBps).toEqual({ known: false });
 
-    // feeStatus declares ratesByTier: true, and reports Tier 0 rates for an account.
     const statusNull = (await sim.feeStatus(null)).value;
     expect(statusNull.ratesByTier).toBe(true);
     const statusAcc = (await sim.feeStatus(account)).value;
@@ -174,12 +160,10 @@ describe('strict real-venue mode', () => {
     expect(statusAcc.account?.perpetual.makerFeeBps).toEqual({ known: true, value: a('1.5') });
     expect(statusAcc.account?.perpetual.takerFeeBps).toEqual({ known: true, value: a('4.5') });
 
-    // Account-scoped markets(account) answers the account's tier rates (matching Hyperliquid userFees).
     const accMarkets = (await sim.markets(account)).value;
     expect(accMarkets.find((m) => m.symbol === 'BTC-USDC')!.takerFeeBps).toEqual({ known: true, value: a('3.5') });
     expect(accMarkets.find((m) => m.symbol === 'BTC-PERP')!.takerFeeBps).toEqual({ known: true, value: a('4.5') });
 
-    // /test/market-add leaves priceBandBps null by default in strict mode.
     const [addStatus] = await answerTestVenue(
       sim,
       'POST',
@@ -190,16 +174,26 @@ describe('strict real-venue mode', () => {
     expect((await sim.markets(null)).value.find((m) => m.symbol === 'NEW-USDC')!.priceBandBps).toBeNull();
   });
 
-  it('3. refuses arrivals with not_offered (direct and HTTP 422)', async () => {
+  it("3. refuses what the real venue's adapter refuses, with its answer, over HTTP 422: an action kind at /prepare, a read", async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('100'), 'dep:arr:1');
 
-    const refused = await refuseOf(() => sim.arrivals(account));
-    expect(refused.code).toBe('not_offered');
+    const intent: VenueIntent = { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:strict:1' };
+    const prepare = JSON.stringify(encodeVenueWire({ account, signer: { role: 'owner', address: OWNER }, intent }));
+    expect(await answerTestVenue(sim, 'POST', '/prepare', prepare)).toEqual([
+      422,
+      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: 'sub-accounts are not offered (TEST)' } },
+    ]);
+    await expect(sim.prepare(account, { role: 'owner', address: OWNER }, intent)).resolves.toMatchObject({ venueId: sim.venue.id });
 
-    const [status, body] = await answerTestVenue(sim, 'POST', '/arrivals', JSON.stringify(encodeVenueWire({ account })));
-    expect(status).toBe(422);
-    expect(body).toMatchObject({ refusal: { code: 'not_offered' } });
+    const subAccounts = JSON.stringify(encodeVenueWire({ account }));
+    const [status, body] = await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts);
+    expect([status, body]).toEqual([
+      422,
+      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} does not offer subAccounts` } },
+    ]);
+    expect((await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts, null, 'journey'))[0]).toBe(200);
+    expect((await answerTestVenue(sim, 'POST', '/arrivals', subAccounts))[0]).toBe(200);
   });
 
   it('4. makes a signed cancel visible on openOrders and orderByClientId only one poll later (while releasing the lock at once)', async () => {
@@ -221,21 +215,17 @@ describe('strict real-venue mode', () => {
     expect(placed).toMatchObject({ definite: true, accepted: true });
     const cloid = venueClientOrderId(sim.venue.id, key);
 
-    // Cancel the order: write side accepts at once and frees the USDC lock.
     const cancelled = await signAndSubmit(sim, account, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: key });
     expect(cancelled).toMatchObject({ definite: true, accepted: true, order: { status: 'canceled' } });
     const usdc = (await sim.balances(account)).value.find((b) => b.asset === 'USDC')!;
     expect(usdc.locked).toBe(ZERO);
 
-    // First poll on orderByClientId still reads open; second poll reads canceled.
     expect((await sim.orderByClientId(account, cloid)).value?.status).toBe('open');
     expect((await sim.orderByClientId(account, cloid)).value?.status).toBe('canceled');
 
-    // First poll on openOrders still lists the order; second poll drops it.
     expect((await sim.openOrders(account)).value.map((o) => o.venueClientOrderId)).toContain(cloid);
     expect((await sim.openOrders(account)).value).toEqual([]);
 
-    // Same for batch cancel_orders.
     const key2 = 'order:strict:cancel-lag-2';
     await signAndSubmit(sim, account, {
       kind: 'place_order',
@@ -262,21 +252,18 @@ describe('strict real-venue mode', () => {
   it('5. enforces a per-minute request-weight cap answering HTTP 429 with Retry-After, resetting next minute, with /health and /test/* exempt', async () => {
     const { sim, advanceMs } = makeStrictSim(Date.UTC(2026, 11, 2, 12, 0, 15), { weightBudgetPerMinute: 40 });
 
-    // Two heavy /markets reads (20 weight each = 40) succeed; the third exceeds 40 and answers 429.
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
     const [status429, body429] = await answerTestVenue(sim, 'POST', '/markets', '{}');
     expect(status429).toBe(429);
     expect(body429).toMatchObject({ retryAfterSec: 45, weight: 40, limit: 40 });
 
-    // /health, /venue, and /test/* remain exempt from the weight cap.
     const [healthStatus, healthBody] = await answerTestVenue(sim, 'GET', '/health', '');
     expect(healthStatus).toBe(200);
     expect(healthBody).toMatchObject({ ok: true, strict: true });
     expect((await answerTestVenue(sim, 'GET', '/venue', ''))[0]).toBe(200);
     expect((await answerTestVenue(sim, 'POST', '/test/switches', '{}'))[0]).toBe(200);
 
-    // Advancing to the next minute resets the weight budget.
     advanceMs(45_000);
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
   });
@@ -284,39 +271,15 @@ describe('strict real-venue mode', () => {
   it("5. a journey's own reads spend the test runner's budget, so the app's spent minute never refuses them (#13920)", async () => {
     const { sim } = makeStrictSim(Date.UTC(2026, 11, 5, 20, 42, 4), { weightBudgetPerMinute: 40 });
 
-    // The app's services spend the whole minute (J-cex-spot-14 #11's run: 20000/20000 before the step's balance read).
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
     expect((await answerTestVenue(sim, 'POST', '/balances', '{}'))[0]).toBe(429);
 
-    // The journey's record read is another caller with its own budget of the same size: answered.
     const [status, body] = await answerTestVenue(sim, 'POST', '/markets', '{}', null, 'journey');
     expect(status, JSON.stringify(body)).toBe(200);
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}', null, 'journey'))[0]).toBe(200);
-    // That budget is capped too, and spending it gave the app nothing back.
     expect((await answerTestVenue(sim, 'POST', '/balances', '{}', null, 'journey'))[0]).toBe(429);
     expect((await answerTestVenue(sim, 'POST', '/balances', '{}'))[0]).toBe(429);
-  });
-
-  it('charges a request carrying the journey caller header to the journey budget over HTTP, and any other to the app', async () => {
-    const started = await startTestVenueServer({
-      host: '127.0.0.1',
-      port: 0,
-      appEnv: 'test',
-      realVenue: true,
-      weightBudgetPerMinute: 20,
-    } as Parameters<typeof startTestVenueServer>[0]);
-    const markets = (headers: Record<string, string> = {}) =>
-      fetch(`${started.url}/markets`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
-    try {
-      expect((await markets()).status).toBe(200);
-      expect((await markets()).status).toBe(429);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'someone-else' })).status).toBe(429);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(200);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(429);
-    } finally {
-      await new Promise<void>((resolve) => started.server.close(() => resolve()));
-    }
   });
 
   it('starts an HTTP server in strict real-venue mode with Retry-After on HTTP 429', async () => {
@@ -324,8 +287,9 @@ describe('strict real-venue mode', () => {
       host: '127.0.0.1',
       port: 0,
       appEnv: 'test',
-      realVenue: true,
+      realVenue: REAL_VENUE,
       weightBudgetPerMinute: 20,
+      clock: () => new Date(Date.UTC(2026, 11, 7, 12, 0, 30)),
     } as Parameters<typeof startTestVenueServer>[0]);
     try {
       const health = await (await fetch(`${started.url}/health`)).json();

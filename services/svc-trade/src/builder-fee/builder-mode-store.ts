@@ -2,11 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { BuilderModeAlert, BuilderModeAlertStore } from './builder-mode.js';
 
-/**
- * The builder-mode alerts (`trade.builder_mode_alerts`, drizzle/20261120161629_builder_mode_alerts.sql): one open alert per
- * venue and builder address, held by its partial unique index, so a retry or a concurrent check opens nothing twice.
- */
-
 const AlertRow = z.object({
   id: z.string(),
   venue_id: z.string(),
@@ -64,40 +59,5 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
        ORDER BY opened_at DESC, id DESC
        LIMIT ${limit}`;
     return AlertRow.array().parse(rows).map(alertOf);
-  }
-}
-
-/** The same contract in memory, for the check's own tests: one open alert per venue and address. */
-export class MemoryBuilderModeAlertStore implements BuilderModeAlertStore {
-  readonly rows: BuilderModeAlert[] = [];
-
-  async open(a: Parameters<BuilderModeAlertStore['open']>[0]): Promise<BuilderModeAlert | null> {
-    if (this.rows.some((r) => r.venueId === a.venueId && r.builder === a.builder && r.clearedAt === null)) return null;
-    const row: BuilderModeAlert = {
-      id: String(this.rows.length + 1),
-      venueId: a.venueId,
-      builder: a.builder,
-      modeSeen: a.modeSeen,
-      requiredMode: a.requiredMode,
-      contact: a.contact,
-      openedAt: a.at,
-      clearedAt: null,
-      clearedMode: null,
-    };
-    this.rows.push(row);
-    return row;
-  }
-
-  async clear(a: Parameters<BuilderModeAlertStore['clear']>[0]): Promise<BuilderModeAlert | null> {
-    const i = this.rows.findIndex((r) => r.venueId === a.venueId && r.builder === a.builder && r.clearedAt === null);
-    const open = this.rows[i];
-    if (open === undefined) return null;
-    const cleared = { ...open, clearedAt: a.at, clearedMode: a.mode };
-    this.rows[i] = cleared;
-    return cleared;
-  }
-
-  async recent(limit: number): Promise<readonly BuilderModeAlert[]> {
-    return [...this.rows].sort((x, y) => y.openedAt.getTime() - x.openedAt.getTime() || Number(y.id) - Number(x.id)).slice(0, limit);
   }
 }

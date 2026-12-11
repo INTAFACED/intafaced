@@ -91,7 +91,7 @@ export function userVenueCount(raw) {
 
 /**
  * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): `on` runs `venue-sim` in strict real-venue mode
- * (5 sig figs, `null` price bands and per-market fees, `not_offered` arrivals, cancel visible one poll later,
+ * (what the Hyperliquid adapter refuses `not_offered`, 5 sig figs, `null` price bands and per-market fees, cancel visible one poll later,
  * per-minute weight cap answering 429); `off` runs the permissive simulator mode. Unset or blank takes `defaultOn`
  * (`true` on custody-off launch-desk stacks in `local-test-stack.mjs`, `false` elsewhere). Anything else throws.
  */
@@ -198,6 +198,7 @@ export async function serveTestVenue({
     throw new Error(`${path.relative(REPO, VENUE_SIM_DIST)} is not built: pnpm --filter @intafaced/venue-sim... build`);
   }
   const sim = await import(pathToFileURL(VENUE_SIM_DIST).href);
+  const realVenue = strict && !second ? await hyperliquidNotOffered() : null;
   const deposit = second ? null : testVenueDepositRoute({ rpcUrl, token: depositToken });
   // The first TEST venue takes several orders in one signed action, as the venue it stands for does (J-derivatives-03 #9);
   // the second takes one order per signature, so the app's other branch runs against a venue too. The second also offers
@@ -223,7 +224,8 @@ export async function serveTestVenue({
     betaPosture,
     chainId,
     deposit,
-    ...(strict && !second ? { realVenue: true } : {}),
+    // Strict real-venue mode refuses what the Hyperliquid adapter refuses, read from its code (sim-parity.test.ts there).
+    ...(realVenue ? { realVenue } : {}),
     ...which,
   });
   const seeded = await sim.seedTestVenue(started.sim, second ? { levelSize: SECOND_TEST_VENUE.levelSize } : {});
@@ -232,7 +234,8 @@ export async function serveTestVenue({
   if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
   // A HyperEVM contract's own venue account acts through CoreWriter (J-wallet-27 #4): the first venue reads its logs on
   // the same TEST chain, as HyperCore does (packages/venue-sim src/core-writer.ts).
-  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log });
+  // A spot send to the USDC system address is paid on the HyperEVM side in the TEST chain's USDC, the deposit token (J-wallet-27 #9).
+  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log, evm: { token: deposit.token, decimals: deposit.tokenDecimals } });
   log({
     msg: 'test-venue.listening',
     label: 'TEST',
@@ -295,6 +298,14 @@ export function testVenueKind(raw) {
  * gets the recorded answer of its kind, and a read it has no kind for is the venue down. `hl-testnet` reaches the live
  * test network (api.hyperliquid-testnet.xyz); the customer's own wallet signs, so the venue holds no key.
  */
+/** What the Hyperliquid adapter refuses `not_offered` (packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), from its build. */
+async function hyperliquidNotOffered() {
+  if (!fs.existsSync(VENUE_HL_DIST)) {
+    throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
+  }
+  return (await import(pathToFileURL(VENUE_HL_DIST).href)).HYPERLIQUID_NOT_OFFERED;
+}
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
@@ -302,6 +313,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
   const hl = await import(pathToFileURL(VENUE_HL_DIST).href);
   const file = recording ? hlRecordingPath(recording) : null;
   let fetch;
+  let onStreamed;
   let misses = () => [];
   if (kind === 'hl-recorded') {
     // A journey's own recording, replayed for the run's TEST wallet; without one, the package's recorded TEST order.
@@ -315,13 +327,20 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     // each, so a run cut short still leaves what it saw. The trader is the run's address, never its key.
     const calls = [];
     const live = hl.recordingFetch((url, init) => globalThis.fetch(url, init), calls);
-    fetch = async (url, init) => {
-      const res = await live(url, init);
+    const save = () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
       fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note), null, 2)}\n`);
       fs.renameSync(`${file}.tmp`, file);
+    };
+    fetch = async (url, init) => {
+      const res = await live(url, init);
+      save();
       return res;
+    };
+    onStreamed = (body, text) => {
+      live.streamed(body, text);
+      save();
     };
   }
   const source = { kind, recording, trader, misses: () => misses() };
@@ -340,6 +359,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     perpDexs,
     live,
     ...(fetch ? { fetch } : {}),
+    ...(onStreamed ? { marketStream: true, onStreamed } : {}),
   });
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', label: 'TEST', url: started.url, venue: started.venue.venue.id, kind, recording, trader })}\n`,

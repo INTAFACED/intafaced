@@ -1,8 +1,3 @@
-// The hosted beta runs ahead of builders on the shared box (#11062): its units carry a CPU and IO weight above anything
-// a builder runs (T3's agents sit in app-t3code.slice at weight 10, other user services at systemd's default 100), and
-// the beta's own service declares the memory it keeps under pressure and its OOM score adjustment (#12444). The
-// supervisor keeps them so on every round, so a box installed before this change takes them with the next move to main,
-// with no restart of the beta.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +5,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { BETA_PRIORITY, betaPaths, frontUnitText, syncPriority, tunnelDropInText, unitText } from './beta-host.mjs';
 
-/** The value one `Key=` line sets in a unit's text, or null. */
 const setting = (text, key) => new RegExp(`^${key}=(.+)$`, 'm').exec(text)?.[1] ?? null;
 
 test('the beta, its front and its tunnel each carry a CPU and IO weight of 1000, ten times a default service', () => {
@@ -23,7 +17,6 @@ test('the beta, its front and its tunnel each carry a CPU and IO weight of 1000,
   ]) {
     assert.equal(setting(text, 'CPUWeight'), '1000', `${name}: CPUWeight`);
     assert.equal(setting(text, 'IOWeight'), '1000', `${name}: IOWeight`);
-    // Each weight sits in the [Service] section, where systemd reads it.
     assert.ok(text.indexOf('[Service]') < text.indexOf('CPUWeight='), `${name}: in [Service]`);
     assert.ok(!/^\[Install\]/m.test(text.slice(text.indexOf('[Service]'), text.indexOf('CPUWeight='))), name);
   }
@@ -39,8 +32,6 @@ test('the beta, its front and its tunnel each carry a CPU and IO weight of 1000,
     !/^\[Install\]/m.test(betaUnit.slice(betaUnit.indexOf('[Service]'), betaUnit.indexOf('OOMScoreAdjust='))),
     'beta: OOMScoreAdjust before [Install]',
   );
-  // No setting a user manager may refuse at exec time (a negative Nice, a scheduling policy): the beta must still start.
-  // OOMScoreAdjust is clamped by systemd to the user manager's own floor (-900 on the beta host) rather than refusing exec.
   for (const text of [betaUnit, frontUnitText(paths), tunnelDropInText()]) {
     assert.doesNotMatch(text, /^(Nice|CPUSchedulingPolicy)=/m);
   }

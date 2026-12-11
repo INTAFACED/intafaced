@@ -10,7 +10,6 @@ let book: Resource<Destination[]> = { status: 'loading' };
 let networks: Resource<WithdrawAsset[]> = { status: 'loading' };
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) => ({
     resource: procedure === 'ramps.destinations.networks' ? networks : book,
     reload: () => undefined,
@@ -92,6 +91,8 @@ describe('Withdraw leads with the whole form, read from the real catalogue, addr
     expect(html).toContain('No saved address for this asset and network');
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-network-why"/);
     expect(html).toMatch(/<select[^>]*disabled[^>]*aria-describedby="withdraw-saved-why"/);
+    expect(html).toMatch(/<input[^>]*aria-describedby="withdraw-amount-help"/);
+    expect(html).toMatch(/<small id="withdraw-amount-help"/);
   });
   it('offers only saved wallets for this asset and network, and only a ready one can be chosen', () => {
     book = {
@@ -188,7 +189,6 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
       <AddressTable rows={[row({ state: 'active', coolingOffEndsAt: '2026-10-17T12:00:00Z' })]} now={NOW} />,
     );
     expect(ready).toContain('Ready to use');
-    // No cooling-off published: the bank sends to nothing, so the entry is blocked, never ready.
     const unset = renderToStaticMarkup(
       <AddressTable rows={[row({ state: 'active', coolingOffEndsAt: null, coolingBlocker: 'bank.offramp_cooling_unset' })]} now={NOW} />,
     );
@@ -203,7 +203,6 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
     expect(html).toContain('Waiting for approval');
     expect(html).toContain('Starts once approved');
     expect(html).not.toContain('No cooling-off period is published');
-    // Approved, the entry is `cooling` for good: ready once the cooling-off ended, blocked while none is published.
     expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'cooling' })]} now={NOW} />)).toContain('Cooling off');
     expect(
       renderToStaticMarkup(<AddressTable rows={[row({ state: 'cooling', coolingOffEndsAt: '2026-10-17T12:00:00Z' })]} now={NOW} />),

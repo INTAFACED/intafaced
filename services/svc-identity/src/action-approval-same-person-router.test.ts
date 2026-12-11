@@ -1,17 +1,3 @@
-/**
- * Unit card — `actionApproval.createSamePerson` demands a fresh factor, not just a session
- *
- * 1. Promise: a same-person money-out approval is only created after a passkey assertion or a
- *    six-digit TOTP code is verified in the same request; recovery codes and API keys are refused.
- * 2. Break: if creation trusted the session (or the `mfa` claim on a stale token), a stolen
- *    session could mint approvals for any payee with no tap.
- * 3. Done bar: no verifier => refused; verifier rejects => no approval row; recovery-code shape
- *    is a validation error; both factors at once is a validation error; only listed types; an API
- *    key principal is refused; the HMAC consume path then spends it once for the same user only.
- * 4. Class M
- * 5. Paths: services/svc-identity/src/action-approval-router.ts
- * 6. RED before: the door did not exist
- */
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { type Context } from '@intafaced/contracts';
@@ -65,7 +51,12 @@ describe('actionApproval.createSamePerson', () => {
     const { r } = build(verify);
     const caller = r.createCaller(await sessionCtx(A));
     const a = await caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' });
-    expect(verify).toHaveBeenCalledWith({ userId: A, sessionId: SESSION, totpCode: '123456' });
+    expect(verify).toHaveBeenCalledWith({
+      userId: A,
+      sessionId: SESSION,
+      totpCode: '123456',
+      deviceBinding: { scope: TYPE, payloadHash: HASH },
+    });
     expect(a).toMatchObject({ kind: 'same_person', status: 'APPROVED', requesterId: A, approverId: A });
 
     const consumeInput = {
@@ -198,6 +189,6 @@ describe('actionApproval.createSamePerson', () => {
         payloadHash: HASH,
         policyVersion: 'v1',
       }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' }); // judged by type and target at the door, never skipped as "self"; the service still refuses it as BAD_REQUEST for a founder
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

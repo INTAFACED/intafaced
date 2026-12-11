@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blockersFor,
-  networkLabel,
-  PROTOCOL_ACTIONS,
-  protocolSubnav,
-  tabFromSubPath,
-  INTACHAIN_P1_GO,
-  type ProtocolSnapshot,
-} from './blockers';
+import { blockersFor, networkLabel, PROTOCOL_ACTIONS, tabFromSubPath, INTACHAIN_P1_GO, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import type { ChainStatus, IndexerStatus } from './api';
 
@@ -38,7 +30,6 @@ const indexer: IndexerStatus = {
   chain: null,
   clob: { live: true, kind: 'sovereign-venue' },
 };
-/** svc-dex's health answer as it ships (internal book off, no external venue), with the AMM venue wired or not. */
 const dexHealth = (ammVenueWired: boolean) =>
   ({
     ok: true,
@@ -207,12 +198,6 @@ describe('Network label and copy honesty', () => {
 });
 
 describe('Room sub-navigation', () => {
-  it('offers the audited IA for each room', () => {
-    expect(protocolSubnav('chain')).toEqual(['status', 'blocks', 'validators', 'audit']);
-    expect(protocolSubnav('dex')).toEqual(['swap', 'pools', 'positions', 'venue', 'lend']);
-    expect(protocolSubnav('protocol')).toEqual(['overview', 'contracts', 'audit', 'rails']);
-  });
-
   it('picks a tab from the sub-path, with or without the room prefix, and defaults to the first', () => {
     expect(tabFromSubPath('chain', 'validators')).toBe('validators');
     expect(tabFromSubPath('dex', '/dex/pools')).toBe('pools');

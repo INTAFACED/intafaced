@@ -1,10 +1,3 @@
-/**
- * OMS fetch door — read an order by client order id on an injected venue fn.
- *
- * TradeAdapter.fetchOrder is client-id first. Does not invent a status: the
- * venue row is returned as-is except pending, which is fetch_failed (no
- * acknowledgement yet). Missing injection or throw is fetch_failed.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueOrder } from '@intafaced/venue-contracts';
 import { venueOrderToExecution } from './oms-trade-submit.js';
@@ -18,12 +11,11 @@ export type OmsFetchInput = {
   readonly clientOrderId: string;
   readonly kind?: VenueKind;
   readonly fetchByVenue?: Readonly<Record<string, OmsFetchFn>>;
-  /** Optional EMS reconciliation sink for a previously unknown child. */
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsFetchOk = { readonly ok: true; readonly order: VenueOrder };
-export type OmsFetchRefuse =
+type OmsFetchOk = { readonly ok: true; readonly order: VenueOrder };
+type OmsFetchRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'fetch_failed'; readonly detail: string };
 
@@ -69,7 +61,6 @@ export async function fetchOmsOrder(input: OmsFetchInput): Promise<OmsFetchResul
     };
   }
 
-  // Read the retained row after the remote await: another observation may have completed this child.
   const evidence = input.emsStore?.get(clientOrderId);
   if (evidence && !matchesRetainedSliceIntent(evidence, order)) {
     return { ok: false, reason: 'fetch_failed', detail: 'venue observation does not match the retained slice intent' };
@@ -107,7 +98,6 @@ export async function fetchOmsOrder(input: OmsFetchInput): Promise<OmsFetchResul
         recordedAtMs: Date.now(),
       });
     } catch {
-      // Preserve the retained row when the venue response cannot provide valid execution evidence.
     }
   }
 

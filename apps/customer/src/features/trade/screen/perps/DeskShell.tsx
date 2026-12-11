@@ -1,0 +1,71 @@
+import { Skeleton } from '@intafaced/ui/lit/templates';
+import { useMemo, useState, type ReactNode } from 'react';
+import { usePreferences } from '../../../../shared/preferences';
+import { ChartLookContext, chartLookOf } from '../../../charts';
+import { DeskViewProvider } from '../futures/desk-view';
+import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
+import { deskSounds } from './desk-sounds';
+import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
+import { deviceChartSettings } from './PerpsChart';
+import { perpsCopy, presetNames } from './copy';
+import './frame.css';
+import './perps.css';
+import './blotter.css';
+import './ticket.css';
+import './pnl.css';
+import './touch.css';
+
+export function DeskShell({
+  list,
+  checking = false,
+  off,
+  waiting,
+  children,
+}: {
+  list: LayoutsList;
+  checking?: boolean;
+  off?: ReactNode;
+  waiting?: ReactNode;
+  children: (opening: string | null) => ReactNode;
+}) {
+  const { hideBalances, accessibleColours } = usePreferences();
+  const settings = useDeskSettings();
+  const { t } = perpsCopy.useCopy();
+  const layouts = usePerpLayouts(presetNames(t), deviceChartSettings, list);
+  const kept = settings.record.status === 'ready' ? settings.record.value : null;
+  const orders = keptSettings(settings.record).orders?.perpetual ?? {};
+  const [events] = useState(() => deskSounds());
+  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
+  const view = list === 'perps' ? { hideBalances, orders, events } : { hideBalances };
+  return (
+    <div
+      data-screen={list}
+      data-palette="lime-a"
+      data-lit-segmented="fold"
+      data-lit-react="layer"
+      data-lit-down="dark"
+      data-lit-secondary="filled"
+      className="pd"
+      data-accessible-colours={accessibleColours ? 'on' : undefined}
+    >
+      <DeskSettingsProvider value={settings}>
+        <ChartLookContext.Provider value={look}>
+          <DeskViewProvider value={view}>
+            {checking || (off === undefined && layouts.waiting) ? (
+              <>
+                <div role="status" aria-busy="true">
+                  <Skeleton shape="chart" />
+                </div>
+                {waiting}
+              </>
+            ) : off !== undefined ? (
+              off
+            ) : (
+              <PerpLayoutsProvider value={layouts}>{children(layouts.opening)}</PerpLayoutsProvider>
+            )}
+          </DeskViewProvider>
+        </ChartLookContext.Provider>
+      </DeskSettingsProvider>
+    </div>
+  );
+}

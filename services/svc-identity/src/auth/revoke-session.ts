@@ -1,8 +1,3 @@
-/**
- * Revoke one session by id. Same UPDATE as AuthService refresh/logout-by-id.
- * Already-revoked stay revoked. Foreign user is a no-op.
- * Named-user write door: own seat only, missing ids refuse-closed.
- */
 import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { requireUserId } from './revoke-all-api-keys.js';
@@ -17,7 +12,7 @@ export class RevokeSessionError extends Error {
   }
 }
 
-export function requireRevokeSessionIds(
+function requireRevokeSessionIds(
   userId: string | null | undefined,
   sessionId: string | null | undefined,
 ): { userId: string; sessionId: string } {

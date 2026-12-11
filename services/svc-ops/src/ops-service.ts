@@ -96,7 +96,7 @@ export type TeamResult = {
   payroll: { forbidden: true; code: typeof OPS_PAYROLL_INVENT_FORBIDDEN };
 };
 
-export const CUSTODY_TIERS = ['cold', 'warm', 'hot'] as const;
+const CUSTODY_TIERS = ['cold', 'warm', 'hot'] as const;
 export type CustodyTierId = (typeof CUSTODY_TIERS)[number];
 
 export type CustodyKey = {
@@ -144,12 +144,7 @@ export interface OpsServiceDeps {
   readonly facts?: readonly CubeFactRow[] | null;
   readonly now?: () => Date;
   readonly id?: () => string;
-  /** Presence only. Blank → wrap/execute refuse-closed. Never echoed or invented. */
   readonly custodyWrap?: string;
-  /**
-   * Owner freeze policy. Blank / unknown → createApproval + execute refuse-closed.
-   * `frozen` refuses sends. `open` passes this gate only. Never echoed.
-   */
   readonly custodyFreezePolicy?: string;
 }
 

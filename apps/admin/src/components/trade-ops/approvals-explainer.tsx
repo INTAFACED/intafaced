@@ -3,10 +3,6 @@
 import { Badge } from '@intafaced/ui';
 import { FREEZE_KINDS } from '@/lib/trade-ops/restrictions';
 
-/**
- * The three different "freezes" people mix up, side by side, so an operator picks the right one.
- * Only the first is handled in this room.
- */
 export function ApprovalsExplainer() {
   return (
     <ul className="grid gap-3 md:grid-cols-3" aria-label="The three kinds of freeze">

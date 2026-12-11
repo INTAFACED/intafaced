@@ -1,7 +1,3 @@
-//! The ambassador programme, stage 1: status only, no pay (`ambassadors/programme.ts` and the ambassador part of
-//! `academy-service.ts`). Appoint, freeze, unfreeze and the public badge. Hosting a lobby stays svc-identity's
-//! `lobbyHostRights` perk: the programme is a label and an operator control, not a second host gate.
-
 use postgres::Client;
 use postgres::Row;
 use service_kit::json::Json;
@@ -12,11 +8,9 @@ use super::pg::{Param, Text, ms};
 use crate::db;
 use crate::errors::{AcademyError, Refusal};
 
-/// `AmbassadorRecord`. Times are milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmbassadorRecord {
     pub user_id: String,
-    /// `active` or `frozen`.
     pub status: String,
     pub appointed_by: String,
     pub appointed_at: i64,
@@ -34,7 +28,6 @@ fn text(s: Option<&String>) -> Json {
 }
 
 impl AmbassadorRecord {
-    /// `ambassadorOut`, in its key order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         vec![
             ("userId".to_owned(), Json::str(self.user_id.clone())),
@@ -58,17 +51,14 @@ impl AmbassadorRecord {
     }
 }
 
-/// `AmbassadorBadge`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmbassadorBadge {
     pub user_id: String,
-    /// True only when an active programme row exists.
     pub is_ambassador: bool,
     pub status: Option<String>,
 }
 
 impl AmbassadorBadge {
-    /// `ambassadorBadgeOut`, in its key order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("userId", Json::str(self.user_id.clone())),
@@ -78,7 +68,6 @@ impl AmbassadorBadge {
     }
 }
 
-/// `badgeOf`: the public label from an optional row.
 pub fn badge_of(user_id: &str, row: Option<&AmbassadorRecord>) -> AmbassadorBadge {
     match row {
         None => AmbassadorBadge {
@@ -94,12 +83,10 @@ pub fn badge_of(user_id: &str, row: Option<&AmbassadorRecord>) -> AmbassadorBadg
     }
 }
 
-/// UTF-16 length, as JavaScript's `.length`.
 pub fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `assertFreezeReason`: trimmed, 3 to 500 characters.
 pub fn assert_freeze_reason(reason: &str) -> Result<String, AcademyError> {
     let trimmed = js_trim(reason);
     if js_len(trimmed) < 3 {
@@ -117,7 +104,6 @@ pub fn assert_freeze_reason(reason: &str) -> Result<String, AcademyError> {
     Ok(trimmed.to_owned())
 }
 
-/// `assertProgrammePageLimit`: an owner-published page size, never `all.length`.
 pub fn assert_programme_page_limit(limit: Option<f64>) -> Result<usize, AcademyError> {
     let refuse = || {
         AcademyError::new(
@@ -176,7 +162,6 @@ fn frozen_refuses_appoint(user_id: &str) -> Refusal {
     .into()
 }
 
-/// `ambassadorOf`.
 pub fn ambassador_of(c: &mut Client, user_id: &str) -> Result<Option<AmbassadorRecord>, Refusal> {
     let found = c
         .query(
@@ -192,12 +177,10 @@ pub fn ambassador_of(c: &mut Client, user_id: &str) -> Result<Option<AmbassadorR
     Ok(rows(&found)?.into_iter().next())
 }
 
-/// `ambassadorBadge`.
 pub fn ambassador_badge(c: &mut Client, user_id: &str) -> Result<AmbassadorBadge, Refusal> {
     Ok(badge_of(user_id, ambassador_of(c, user_id)?.as_ref()))
 }
 
-/// `listAmbassadors`: the owner's page size is checked before the query.
 pub fn list_ambassadors(
     c: &mut Client,
     status: Option<&str>,
@@ -230,8 +213,6 @@ pub fn list_ambassadors(
     rows(&found)
 }
 
-/// `appointAmbassador`: a new row only. Already active refuses (a double click does not rewrite `appointed_by`);
-/// frozen refuses (the freeze audit is kept: unfreeze instead).
 pub fn appoint_ambassador(
     c: &mut Client,
     user_id: &str,
@@ -267,7 +248,6 @@ pub fn appoint_ambassador(
     if let Some(r) = rows(&inserted)?.into_iter().next() {
         return Ok(r);
     }
-    // A concurrent freeze or appoint won the race: read again and refuse honestly.
     match ambassador_of(c, user_id)?.map(|r| r.status) {
         Some(s) if s == "frozen" => Err(frozen_refuses_appoint(user_id)),
         Some(s) if s == "active" => Err(already_active(user_id)),
@@ -279,7 +259,6 @@ pub fn appoint_ambassador(
     }
 }
 
-/// The freeze after its reason passed (`freezeAmbassador` past `assertFreezeReason`).
 pub fn freeze_checked(
     c: &mut Client,
     user_id: &str,
@@ -321,14 +300,12 @@ pub fn freeze_checked(
             &[&Param(operator_id), &Param(reason), &Param(user_id)],
         )
         .map_err(|e| db::refusal(&e))?;
-    // A concurrent freeze won: do not overwrite its reason or operator.
     rows(&updated)?
         .into_iter()
         .next()
         .ok_or_else(already_frozen)
 }
 
-/// `unfreezeAmbassador`: back to active without a re-appoint; the freeze fields clear.
 pub fn unfreeze_ambassador(
     c: &mut Client,
     user_id: &str,
@@ -373,8 +350,6 @@ pub fn unfreeze_ambassador(
 
 #[cfg(test)]
 mod tests {
-    //! `ambassadors/programme.test.ts`: the pure label and the freeze reason. The desk's behaviour runs against
-    //! Postgres in `tests/programme_ambassadors.rs`; its in-memory helpers in `memory.rs`.
     #![allow(clippy::unwrap_used, reason = "a test")]
 
     use super::*;
@@ -440,7 +415,6 @@ mod tests {
             "Freeze reason max 500 characters"
         );
         assert!(assert_freeze_reason(&"y".repeat(500)).is_ok());
-        // UTF-16 length: three astral characters are six units.
         assert!(assert_freeze_reason("\u{1F600}\u{1F600}").is_ok());
     }
 

@@ -1,28 +1,13 @@
-/**
- * Contract family on the futures listing (D-instruments-03).
- *
- * Dated vs perpetual is `futuresContractStyle` (dated-futures.ts) and is not repeated here. This file only
- * answers "linear or inverse, and what does it settle in".
- *
- *   · `linear` is the only family that lists. A linear contract settles in its quote asset.
- *   · `inverse` refuses `trade.inverse_family_unsupported`. No inverse P&L formula is published, so none is
- *     invented here; the door stays shut until the owner publishes it.
- *   · The settle asset is never defaulted to anything but the quote asset. A settle asset that differs from
- *     the quote asset would need a conversion rule nobody has published, so it refuses.
- *   · USDC-settled linear lists only when the owner has configured USDC as a settle asset
- *     (`TRADE_FUTURES_SETTLE_ASSETS`). Blank config refuses; paper drills are exempt, as for dated fixing.
- */
 import { TradeError, type Market } from '../spot/types.js';
 
 export type FuturesFamily = 'linear' | 'inverse';
 
-export const INVERSE_FAMILY_UNSUPPORTED = 'trade.inverse_family_unsupported' as const;
-export const FUTURES_SETTLE_ASSET_MISMATCH = 'trade.futures_settle_asset_mismatch' as const;
-export const FUTURES_SETTLE_ASSET_UNCONFIGURED = 'trade.futures_settle_asset_unconfigured' as const;
-export const FUTURES_FAMILY_TERMS_INCOMPLETE = 'trade.futures_family_terms_incomplete' as const;
+const INVERSE_FAMILY_UNSUPPORTED = 'trade.inverse_family_unsupported' as const;
+const FUTURES_SETTLE_ASSET_MISMATCH = 'trade.futures_settle_asset_mismatch' as const;
+const FUTURES_SETTLE_ASSET_UNCONFIGURED = 'trade.futures_settle_asset_unconfigured' as const;
+const FUTURES_FAMILY_TERMS_INCOMPLETE = 'trade.futures_family_terms_incomplete' as const;
 
-/** The one settle asset that needs an owner switch before a linear contract may list in it. */
-export const USDC_SETTLE_ASSET = 'USDC' as const;
+const USDC_SETTLE_ASSET = 'USDC' as const;
 
 export interface FuturesFamilyTerms {
   readonly family: 'linear';
@@ -32,16 +17,12 @@ export interface FuturesFamilyTerms {
 export interface ResolveFuturesFamilyInput {
   readonly kind: Market['kind'];
   readonly quoteAsset: string;
-  /** Omitted on kind=futures means linear: every listing that exists today is linear. */
   readonly family?: FuturesFamily | null;
-  /** Omitted on a linear listing means the quote asset, and nothing else. */
   readonly settleAsset?: string | null;
-  /** Owner-configured settle assets (`TRADE_FUTURES_SETTLE_ASSETS`). Empty = none configured. */
   readonly configuredSettleAssets?: readonly string[];
   readonly paper?: boolean;
 }
 
-/** Parse the owner's comma-separated settle-asset list. Blank is the empty list; nothing is filled in. */
 export function parseConfiguredSettleAssets(raw: string | undefined): readonly string[] {
   return (raw ?? '')
     .split(',')
@@ -49,11 +30,6 @@ export function parseConfiguredSettleAssets(raw: string | undefined): readonly s
     .filter((item) => item.length > 0);
 }
 
-/**
- * Resolve the family terms, or null for a non-futures listing.
- *
- * Throws `trade.inverse_family_unsupported` for inverse before anything else, whatever the kind.
- */
 export function resolveFuturesFamily(input: ResolveFuturesFamilyInput): FuturesFamilyTerms | null {
   const familyIn = input.family ?? null;
   if (familyIn === 'inverse') {

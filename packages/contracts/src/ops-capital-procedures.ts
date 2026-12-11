@@ -7,9 +7,6 @@ import {
   opsCapitalThresholdSetOutputSchema,
 } from './ops-capital.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-ops `capital.*`, one record per call: svc-ops mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
 
 export const OPS_CAPITAL_SNAPSHOT = defineProcedure({

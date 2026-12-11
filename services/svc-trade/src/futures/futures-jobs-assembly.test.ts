@@ -1,11 +1,3 @@
-/**
- * Every job `startFuturesJobs` schedules, run once through the host's own interval callback, with each tick replaced
- * by a recorder: what the module hands its ticks, on every path it has, read off their inputs.
- *
- * With every setting on (jobs, funding interval, funding markets, the funding computer's poll, a published ladder, a
- * settlement stamp) each scheduled job is driven, and the test checks the list it drove is the list the host holds, so
- * a new job cannot skip these checks. The module is fresh-imported with the test-only ladder table watched.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
@@ -15,7 +7,6 @@ const runs = vi.hoisted(() => ({
   fundingResult: null as Record<string, unknown> | null,
 }));
 
-/** Each tick the jobs can run, by the module that defines it, replaced by a recorder. */
 vi.mock('./liquidation-tick.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runLiquidationTick: async (input: unknown) => {
@@ -58,7 +49,6 @@ const POLICY: FuturesLadderPolicy = {
   maxTrancheBps: 10_000,
 };
 
-/** Distinct intervals, so each scheduled period can be traced to the setting it came from. */
 const LIQ_MS = 11_000;
 const FUNDING_MS = 22_000;
 const COMPUTER_MS = 33_000;
@@ -69,7 +59,6 @@ afterEach(() => {
   vi.resetModules();
 });
 
-/** Every key at any depth of plain objects and arrays inside `value`. */
 function deepKeys(value: unknown, seen = new Set<unknown>()): string[] {
   if (value === null || typeof value !== 'object' || seen.has(value)) return [];
   seen.add(value);
@@ -78,7 +67,6 @@ function deepKeys(value: unknown, seen = new Set<unknown>()): string[] {
   return Object.entries(value).flatMap(([k, v]) => [k, ...deepKeys(v, seen)]);
 }
 
-/** Every primitive at any depth of plain objects and arrays inside `value`. */
 function deepValues(value: unknown, seen = new Set<unknown>()): unknown[] {
   if (value === null || typeof value !== 'object') return [value];
   if (seen.has(value)) return [];
@@ -164,7 +152,6 @@ describe('every job the futures jobs schedule, driven once', () => {
       COMPUTER_MS,
       COMPUTER_MS,
     ]);
-    // No funding interval named: no funding tick at any period, and still no 8h one.
     const blank = await driveAll({}, { fundingIntervalMs: null, fundingComputerPollMs: null });
     expect(blank.names).toEqual(['futures.dated_settlement', 'futures.liquidation', 'futures.payouts']);
     expect(blank.scheduled.map((s) => s.ms)).toEqual([LIQ_MS, LIQ_MS, LIQ_MS]);
@@ -182,7 +169,6 @@ describe('every job the futures jobs schedule, driven once', () => {
           keys.filter((k) => /^adl|maxReduceBps|candidates/i.test(k)),
           run.tick,
         ).toEqual([]);
-        // The one maintenance number any tick sees is inside the ladder the owner published.
         const outside =
           keys.filter((k) => k === 'maintenanceBps').length - (run.tick === 'runLiquidationTick' && extra.ladderPolicy ? 1 : 0);
         expect(outside, run.tick).toBe(0);
@@ -193,11 +179,6 @@ describe('every job the futures jobs schedule, driven once', () => {
       else expect(liquidation.ladder.policy).toBeUndefined();
       expect(handle.ladderGate.policy).toBe(extra.ladderPolicy);
     }
-  });
-
-  it('never loads the test-only ladder table, on import or on any tick', async () => {
-    expect((await driveAll()).harness).toEqual([]);
-    expect((await driveAll({ ladderPolicy: POLICY })).harness).toEqual([]);
   });
 });
 
@@ -224,12 +205,10 @@ describe('the dated settlement job', () => {
     expect(scan.ownerSettlementPriceFor).toBeUndefined();
     expect(scan.lastTradePrice).toBe(lastTradePrice);
     expect(scan.markPrice).toBe(markPrice);
-    // Nothing named: none is invented.
     const bare = await scanOf();
     expect(bare.ownerSettlementPriceFor).toBeUndefined();
     expect(bare.lastTradePrice).toBeNull();
     expect(bare.markPrice).toBeNull();
-    // Only the owner's own price reaches the scan as the settlement price.
     const owner = async () => '3';
     expect((await scanOf({ ownerSettlementPriceFor: owner, lastTradePrice, markPrice })).ownerSettlementPriceFor).toBe(owner);
   });

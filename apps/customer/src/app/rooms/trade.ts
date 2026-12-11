@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The trade area's room labels, in English and as written in each other language: every title and description of a row
- * in `tradeRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const tradeCopy = areaCopy({
   en: {
     'Trading account': 'Trading account',
@@ -57,8 +53,6 @@ export const tradeCopy = areaCopy({
     'Apply to lead': 'Apply to lead',
     'Become a leader others can copy': 'Become a leader others can copy',
     'Market analytics': 'Market analytics',
-    'Data downloads': 'Data downloads',
-    'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
     Screener: 'Screener',
     'Screen the markets by your own rules, and save the screen': 'Screen the markets by your own rules, and save the screen',
     'Who took liquidity in a named window, from the public trades': 'Who took liquidity in a named window, from the public trades',
@@ -164,7 +158,6 @@ export const tradeCopy = areaCopy({
   },
 });
 
-/** The trade area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const tradeRooms = areaRooms('trade', tradeCopy, [
   { path: '/trade', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade', screen: 'trade/markets' },
   { path: '/exchange', title: 'Trade', description: 'Spot trading terminal', door: 'Trade', area: 'trade', alias: '/trade' },
@@ -237,7 +230,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
-    // A contract's own address (/trade/futures/BTC-PERP) opens the desk on that contract, as /trade/spot/:pair does for spot.
     path: '/trade/futures/:pair',
     title: 'Futures',
     description: 'Perpetual and dated contracts',
@@ -283,6 +275,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/analytics/:pair',
+    kit: true,
     title: 'Market analytics',
     description: 'Who took liquidity in a named window, from the public trades',
     door: 'Trade',
@@ -291,19 +284,19 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/screener',
-    kit: true,
     title: 'Screener',
     description: 'Screen the markets by your own rules, and save the screen',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=scanner',
   },
   {
     path: '/trade/markets/downloads',
-    kit: true,
     title: 'Data downloads',
     description: 'Historical tick, book and trade files with checksums',
     door: 'Trade',
     area: 'trade',
+    alias: '/developers/downloads',
   },
   {
     path: '/copy/lead/apply',
@@ -358,7 +351,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
-    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
@@ -400,6 +392,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/orders/:id',
+    kit: true,
     title: 'Order detail',
     description: 'One order’s fills, fees and changes',
     door: 'Trade',
@@ -463,8 +456,16 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
     screen: 'trade/otc',
   },
-  { path: '/otc/tradeInfo', title: 'Quoted order', description: 'Review a quoted trade', door: 'Trade', area: 'trade', hidden: true },
-  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true },
+  {
+    path: '/otc/tradeInfo',
+    title: 'Quoted order',
+    description: 'Review a quoted trade',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true, kit: true },
   {
     path: '/uc/entrust/current',
     title: 'Open orders',

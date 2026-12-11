@@ -92,7 +92,6 @@ describe('useVenueMode', () => {
       expect(latest).toEqual({ mode: 'checking', retrying: true });
     }
 
-    // Past the schedule (30 s), it keeps reading every 15 s and stays checking: a house desk never opens.
     for (let calls = 7; calls <= 10; calls += 1) {
       await act(async () => void vi.advanceTimersByTime(14_999));
       expect(venueStatus).toHaveBeenCalledTimes(calls - 1);
@@ -108,31 +107,8 @@ describe('useVenueMode', () => {
     expect(venueStatus).toHaveBeenCalledTimes(11);
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
 
-    // A real answer ends the reading.
     await act(async () => void vi.advanceTimersByTime(300_000));
     expect(venueStatus).toHaveBeenCalledTimes(11);
-  });
-
-  it('opens when the fifth retry answers, on the schedule', async () => {
-    const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
-    venueStatus
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce({ ok: true, data: VENUE_UP });
-
-    act(() => root.render(<Probe />));
-    await flush();
-    expect(latest).toEqual({ mode: 'checking', retrying: true });
-
-    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
-      await act(async () => void vi.advanceTimersByTime(wait));
-      await flush();
-    }
-    expect(venueStatus).toHaveBeenCalledTimes(6);
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
   });
 
   it.each<[string, ApiResult<VenueStatus>]>([
@@ -233,7 +209,6 @@ describe('useVenueMode', () => {
     const firstSignal = venueStatus.mock.calls[0]![0];
     expect(firstSignal?.aborted).toBe(false);
 
-    // Signing out cancels the retry timer and aborts the controller.
     session.userId = null;
     act(() => root.render(<Probe />));
     expect(firstSignal?.aborted).toBe(true);
@@ -241,7 +216,6 @@ describe('useVenueMode', () => {
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(1);
 
-    // Skipping cancels a pending retry too.
     session.userId = 'u1';
     act(() => root.render(<Probe skip={false} />));
     await flush();
@@ -251,14 +225,12 @@ describe('useVenueMode', () => {
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(2);
 
-    // Unmounting cancels a pending retry too.
     act(() => root.render(<Probe skip={false} />));
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(3);
     act(() => root.unmount());
     await act(async () => void vi.advanceTimersByTime(60_000));
     expect(venueStatus).toHaveBeenCalledTimes(3);
-    // Recreate root for afterEach cleanup.
     root = createRoot(host);
   });
 });

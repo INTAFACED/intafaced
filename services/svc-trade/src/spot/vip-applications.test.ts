@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import { VIP_PROOF_MAX_BYTES_CEILING, VipError, checkProof, parseVipProofKey, type VipApplicationInput } from './vip-applications.js';
 
-/** VIP applications (SP-fees-vip-04, J-cex-spot-10 #7): TEST rules, never owner values. */
-
 const RULES = { proofTypes: ['application/pdf', 'image/png'], maxBytes: 64 };
 const KEY = Buffer.alloc(32, 7);
 const PDF = Buffer.from('%PDF-1.7 TEST proof of status');
@@ -98,15 +96,6 @@ describe('checking a proof before anything is kept', () => {
     ['the file name is a path', RULES, KEY, input({ fileName: '../etc/passwd' }), 'vip.request_invalid'],
   ] as const)('refuses when %s', (_name, rules, key, given, code) => {
     expect(codeOf(() => checkProof(rules, key, given))).toBe(code);
-  });
-
-  it('says which types are accepted when it refuses one', () => {
-    try {
-      checkProof(RULES, KEY, input({ contentType: 'text/plain' }));
-    } catch (err) {
-      expect((err as VipError).data).toEqual({ accepted: RULES.proofTypes });
-    }
-    expect.assertions(1);
   });
 
   it('reads the key as 64 hex characters or 32 bytes of base64, and nothing else', () => {

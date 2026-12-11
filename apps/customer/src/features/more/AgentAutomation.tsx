@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { usePolled } from '../protocol';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
 import {
@@ -23,20 +23,11 @@ import {
 } from '@intafaced/contracts/agents-own-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Schedules and Triggers pages (AG-sessions-02). Every answer is svc-agents': a schedule's status, next
- * occurrence and recent occurrences (each at most one run, with how many workers woke for it), and a trigger's deliveries
- * and the runs they made. The pages re-read every few seconds, since occurrences and events arrive on their own. A
- * refusal is the service's, shown by name; a create whose answer was lost is sent again with its own key, so it can never
- * make two schedules.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const REFUSAL_REASONS: ReadonlySet<Failed['reason']> = new Set(['error', 'forbidden', 'not_mounted']);
 const refusalCode = (failed: Failed): string | null =>
   REFUSAL_REASONS.has(failed.reason) && /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : null;
 
-/** How often the pages re-read what svc-agents holds. */
 const POLL_MS = 3_000;
 
 function Answer({ failed }: { failed: Failed }) {
@@ -51,7 +42,6 @@ function Answer({ failed }: { failed: Failed }) {
   );
 }
 
-/** One create's key: a new one per press, kept while the answer is unknown so pressing again is the same request. */
 function useCreateKey(prefix: string) {
   const keys = useRef({ visit: Date.now().toString(36), presses: 0, pending: null as string | null });
   return {
@@ -68,7 +58,6 @@ function useCreateKey(prefix: string) {
   };
 }
 
-/** What happened to one occurrence or event, in words: ran, skipped with its reason, refused with its code, or running. */
 function Outcome({ run }: { run: OwnAgentAutoRun }) {
   const { t } = agentAutomationCopy.useCopy();
   if (run.state === 'skipped') {
@@ -161,7 +150,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
           void create();
         }}
       >
-        <h3>{t('newSchedule')}</h3>
+        <Text as="h3" variant="label">
+          {t('newSchedule')}
+        </Text>
         <Select
           id={`schedule-repeat-${agent.id}`}
           label={t('repeat')}
@@ -215,7 +206,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
         {refused ? <Answer failed={refused} /> : null}
       </form>
 
-      <h3>{t('schedulesTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('schedulesTitle')}
+      </Text>
       <DataTable
         label={t('schedulesTitle')}
         headers={[t('colCreated'), t('colRepeat'), t('colCap'), t('colAsk'), t('colStatus'), t('colNext'), t('colActions')]}
@@ -248,7 +241,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
 
       {shown ? (
         <section aria-label={t('occurrencesTitle')}>
-          <h3>{t('occurrencesTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('occurrencesTitle')}
+          </Text>
           <p className="lt-muted">{t('occurrencesIntro')}</p>
           <DataTable
             label={t('occurrencesTitle')}
@@ -312,7 +307,6 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
     onChanged();
   }
 
-  // Each delivery of an event, newest first: the first of an event id shows what its run did, a later one is ignored.
   const deliveries = held.flatMap((trigger) =>
     trigger.deliveries.map((delivery) => ({
       trigger,
@@ -329,7 +323,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
           void create();
         }}
       >
-        <h3>{t('newTrigger')}</h3>
+        <Text as="h3" variant="label">
+          {t('newTrigger')}
+        </Text>
         <Select
           id={`trigger-subject-${agent.id}`}
           label={t('when')}
@@ -370,7 +366,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
         {refused ? <Answer failed={refused} /> : null}
       </form>
 
-      <h3>{t('triggersTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('triggersTitle')}
+      </Text>
       <DataTable label={t('triggersTitle')} headers={[t('colAdded'), t('colWhen'), t('colCap'), t('colAsk'), t('colStatus')]}>
         {held.map((trigger) => (
           <tr key={trigger.id}>
@@ -384,7 +382,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
       </DataTable>
       {held.length === 0 ? <p className="lt-muted">{t('noTriggers')}</p> : null}
 
-      <h3>{t('triggerRunsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('triggerRunsTitle')}
+      </Text>
       <p className="lt-muted">{t('triggerRunsIntro')}</p>
       <DataTable label={t('triggerRunsTitle')} headers={[t('colReceived'), t('colEvent'), t('colOutcome'), t('colRuns'), t('colCost')]}>
         {deliveries.map(({ trigger, delivery, run }) => (

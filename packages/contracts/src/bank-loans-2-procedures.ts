@@ -4,9 +4,6 @@ import { amountString } from './bank-ops-2-procedures.js';
 import { signedAmountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `loans.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const projectionRow = z
@@ -19,10 +16,6 @@ export const projectionRow = z
   })
   .strict();
 
-/**
- * Collateral needed now for a target draw, the starting LTV and the liquidation price, from the marks `open` accepts.
- * A missing or stale mark refuses `bank.mark_missing`; the lending policy off refuses `bank.loans_disabled`.
- */
 export const BANK_LOANS_QUOTE = defineProcedure({
   ...base,
   name: 'bank.loans.quote',
@@ -54,11 +47,6 @@ export const BANK_LOANS_QUOTE = defineProcedure({
   ],
 });
 
-/**
- * The owner's fee table for a new loan: the origination fee, or not set (and `open` refuses `bank.loan_fee_unset`).
- * `collectable` is false when a non-zero fee is published, because no ledger leg collects it yet and `open` refuses
- * `bank.loan_fee_unwired`.
- */
 export const BANK_LOANS_FEES = defineProcedure({
   ...base,
   name: 'bank.loans.fees',
@@ -90,7 +78,6 @@ export const BANK_LOANS_FEES = defineProcedure({
   ],
 });
 
-/** The terms written on this loan at open: its rate and thresholds, never the product's current ones. Self-only. */
 export const BANK_LOANS_TERMS = defineProcedure({
   ...base,
   name: 'bank.loans.terms',
@@ -119,7 +106,6 @@ export const BANK_LOANS_TERMS = defineProcedure({
   ],
 });
 
-/** Interest through today, then principal, plus the published fee. Valid until the owner's window or the day's end. Not stored. */
 export const BANK_LOANS_PAYOFF_QUOTE = defineProcedure({
   ...base,
   name: 'bank.loans.payoffQuote',
@@ -146,7 +132,6 @@ export const BANK_LOANS_PAYOFF_QUOTE = defineProcedure({
   ],
 });
 
-/** Next UTC days of interest, using the accrual rule. Labelled a projection, not a schedule. */
 export const BANK_LOANS_PROJECTION = defineProcedure({
   ...base,
   name: 'bank.loans.projection',
@@ -180,10 +165,6 @@ export const BANK_LOANS_PROJECTION = defineProcedure({
   ],
 });
 
-/**
- * LOAN-05: the loan's interest as rows. Each accrual day as written (newest first, at most a year listed and the
- * rest counted), each approved correction with its reason, and the totals they add up to. Rows are append-only.
- */
 export const BANK_LOANS_INTEREST_ROWS = defineProcedure({
   ...base,
   name: 'bank.loans.interestRows',
@@ -211,10 +192,6 @@ export const BANK_LOANS_INTEREST_ROWS = defineProcedure({
   ],
 });
 
-/**
- * LOAN-05: this loan's settled draw, repayments and collateral movements against the ledger's own transactions,
- * leg by leg, and its collateral pot against them. A read; a difference is reported, never repaired here.
- */
 export const BANK_LOANS_LEDGER_CHECK = defineProcedure({
   ...base,
   name: 'bank.loans.ledgerCheck',
@@ -241,7 +218,6 @@ export const BANK_LOANS_LEDGER_CHECK = defineProcedure({
   ],
 });
 
-/** Signed CSV for one loan over a period. A month still in progress is marked provisional. */
 export const BANK_LOANS_STATEMENT = defineProcedure({
   ...base,
   name: 'bank.loans.statement',

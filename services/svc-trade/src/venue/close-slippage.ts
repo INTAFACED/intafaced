@@ -1,15 +1,6 @@
 import { div, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { TradeError } from '../spot/types.js';
 
-/**
- * THE CLOSE TOLERANCE: how far a protective close on the person's own venue account may cross the market.
- *
- * A stop's fired market exit, from its trigger, and a reduce-only close the desk sends, from the mark, are bounded by
- * the owner's `TRADE_CLOSE_SLIPPAGE_BPS` and by nothing else: this file is its one home. Blank, non-integer or outside
- * 1–5000 refuses `trade.close_slippage_unset`; never an invented tolerance. The browser reads the value from
- * `/venue/status` (`closeSlippageBps`) and never keeps its own.
- */
-
 export function requireCloseSlippageBps(bps: number | null | undefined): bigint {
   if (bps == null || !Number.isInteger(bps) || bps < 1 || bps > 5000) {
     throw new TradeError(
@@ -20,10 +11,6 @@ export function requireCloseSlippageBps(bps: number | null | undefined): bigint 
   return BigInt(bps);
 }
 
-/**
- * A close's worst price before rounding: `bps` past `from`, against the side that closes (a sell below, a buy above).
- * The caller puts it on the market's tick (and the venue's price rule).
- */
 export function closeTolerancePrice(side: 'buy' | 'sell', from: Amount, bps: number | null | undefined): Amount {
   const tolerance = requireCloseSlippageBps(bps);
   const tenThousand = parseAmount('10000');

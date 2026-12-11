@@ -85,7 +85,7 @@ export interface EmbeddedWalletDeps {
 }
 
 /** The provider the room names, or null while the owner's setting is blank. An unwired provider is named too. */
-export function providerInfo(setting: EmbeddedWalletSetting): ProtocolEmbeddedWalletProvider | null {
+function providerInfo(setting: EmbeddedWalletSetting): ProtocolEmbeddedWalletProvider | null {
   if (setting.kind === 'unset') return null;
   if (setting.kind === 'unwired')
     return { id: setting.id, displayName: 'your wallet provider', test: false, capabilities: { export: false, recovery: false } };

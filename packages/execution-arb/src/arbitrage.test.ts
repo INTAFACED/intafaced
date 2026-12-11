@@ -102,7 +102,6 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
       inventory: { prePositionedByVenue: { binance: true, bybit: true } },
     });
 
-    // buy binance @100 all-in 100.05; sell bybit @101 all-in 100.9495… → positive edge
     expect(result.opportunities.length).toBe(1);
     const opp = result.opportunities[0]!;
     expect(opp.buyVenueId).toBe('binance');
@@ -221,7 +220,6 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
   });
 
   it('refuses no_edge when all-in costs erase the spread', () => {
-    // raw 10 bps spread, 20 bps all-in each side → no edge
     const result = scanArb({
       symbol: 'BTC/USDT',
       amount: amt('1'),
@@ -235,10 +233,6 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
 
     expect(result.opportunities).toHaveLength(0);
     expect(result.refused.some((r) => r.reason === 'no_edge')).toBe(true);
-  });
-
-  it('pins CROSS_EXCHANGE_DEFAULT_SPREAD_BPS as null (no sneak-in default)', () => {
-    expect(CROSS_EXCHANGE_DEFAULT_SPREAD_BPS).toBeNull();
   });
 
   it('equal quotes refuse no_edge — default spread is not invented', () => {
@@ -492,13 +486,11 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
   });
 
   it('pins fail if house-prefer or invented mid/spread appears', () => {
-    // Typed `null`, not number or Amount: widening any of these three fails the package typecheck here.
     const housePreference: null = HOUSE_ARB_PREFERENCE_BPS;
     const defaultMid: null = CROSS_EXCHANGE_DEFAULT_MID;
     const defaultSpread: null = CROSS_EXCHANGE_DEFAULT_SPREAD_BPS;
     expect([housePreference, defaultMid, defaultSpread]).toEqual([null, null, null]);
 
-    // The house book is the 'internal' kind, and it is never a leg at any price: no house preference or tie-break.
     expect(isHouseBookKind('internal')).toBe(true);
     for (const housePrice of ['1', '99', '100', '100.5', '101', '200']) {
       const result = scanArb({
@@ -520,14 +512,12 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
         result.opportunities.map((o) => [o.buyVenueId, o.sellVenueId, o.buyKind, o.sellKind]),
         housePrice,
       ).toEqual([['a', 'b', 'external-cex', 'external-cex']]);
-      // Each leg is priced from its own quote, never a mid of bid and ask: zero costs leave the quoted prices as they are.
       expect([formatAmount(result.opportunities[0]!.buyAllIn), formatAmount(result.opportunities[0]!.sellAllIn)]).toEqual(['100', '101']);
       expect(result.refused.filter((r) => r.buyVenueId === 'house' || r.sellVenueId === 'house').map((r) => r.reason)).toEqual([
         'internal_venue',
       ]);
     }
 
-    // Ranking is by all-in edge alone, largest first: a tie keeps no venue ahead of another.
     const ranked = scanArb({
       symbol: 'BTC/USDT',
       amount: amt('1'),

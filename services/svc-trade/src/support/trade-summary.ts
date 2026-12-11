@@ -1,26 +1,3 @@
-/**
- * Support trade summary (D-ops-06): one customer's futures positions, liquidation rungs and orders, read for svc-support.
- *
- * The contract is `@intafaced/contracts` `support-trade-summary`. This file serves it and nothing else: it is a read, it
- * posts no entry and it holds no balance.
- *
- * WHO CHECKS WHAT. svc-support decides whether the agent has a case on the customer, before it calls. svc-trade proves the
- * caller (the router door) and writes the audit row. It cannot read the support tables and does not pretend to.
- *
- * WHOLE OR REFUSED. Every section is read in one repeatable-read transaction, so the three lists describe one moment. A
- * section that fails to read refuses the whole summary (`trade.support_summary_unavailable`); it never shows as an empty
- * list or a zero. The audit row is written in the same transaction after the reads and before anything is returned: when
- * it cannot be written the transaction rolls back and nothing is served (`trade.support_summary_audit_unavailable`).
- *
- * AUDIT. The row goes in `trade.operator_audit` (append-only): kind `support.trade_summary.read`, operator = agent id,
- * account = customer id, object = case id. Its id is `auditId`, a business key: a UUID derived from the case, agent,
- * customer, bound and `readAt`. It is not random, so the same read written twice (a retry inside one millisecond) is one
- * row, and a later read is its own row, which is what an audit of reads wants.
- *
- * NO NEW FIELDS. Positions are `presentPosition` (the customer's own position view) narrowed to the contract. Orders are
- * `presentCcxtOrder` narrowed. A rung is its kind, state and two timestamps; its plan, sizes and insurance amounts are never
- * selected.
- */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import type {
@@ -38,11 +15,10 @@ import { presentCcxtOrder } from '../private-rest.js';
 import { toOrder, type OrderRow } from '../spot/rows.js';
 import { writeOperatorAudit } from '../admin/common.js';
 
-export const SUPPORT_TRADE_SUMMARY_AUDIT_KIND = 'support.trade_summary.read' as const;
+const SUPPORT_TRADE_SUMMARY_AUDIT_KIND = 'support.trade_summary.read' as const;
 
 type RefusalCode = Exclude<SupportTradeSummaryErrorCode, 'scope.denied'>;
 
-/** A typed refusal. The router maps it to the wire; the code is one of `SUPPORT_TRADE_SUMMARY_ERROR_CODES`. */
 export class SupportTradeSummaryError extends Error {
   constructor(
     readonly code: RefusalCode,
@@ -54,11 +30,7 @@ export class SupportTradeSummaryError extends Error {
   }
 }
 
-/**
- * The audit id of one read: UUID-shaped, derived from what the read was. A hash of the business key, never `randomUUID()`.
- * `readAt` is the instant the read took, so each read is its own record and an identical write is the same row.
- */
-export function supportTradeSummaryAuditId(input: {
+function supportTradeSummaryAuditId(input: {
   readonly caseId: string;
   readonly agentId: string;
   readonly userId: string;
@@ -73,8 +45,7 @@ export function supportTradeSummaryAuditId(input: {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** The customer position view narrowed to the contract. A null figure carries its reason; no field is added. */
-export function toSupportPosition(row: PositionRow): SupportTradePosition {
+function toSupportPosition(row: PositionRow): SupportTradePosition {
   const view = presentPosition(row);
   const reasons: Record<string, string> = {};
   if (view.maintenanceMargin == null && view.fieldReasons?.maintenanceMargin)
@@ -106,14 +77,9 @@ export function toSupportPosition(row: PositionRow): SupportTradePosition {
 interface OrderReadRow extends OrderRow {
   symbol: string;
   has_stop_trigger: boolean;
-  /** The stored stop kind: `stop` for a stop-market, `stop_limit` otherwise; null with no stop. */
   stop_kind?: string | null;
 }
 
-/**
- * One customer's orders with their market and stop kind, newest first, at most `rows` of them: the rows this summary and the
- * console's customer record (`admin.customerOrders`) both narrow with `toSupportOrder`.
- */
 export async function selectCustomerOrders(sql: TransactionSql, userId: string, rows: number): Promise<OrderReadRow[]> {
   return sql<OrderReadRow[]>`
     SELECT o.*, m.symbol, (t.order_id IS NOT NULL) AS has_stop_trigger, t.kind AS stop_kind
@@ -125,7 +91,6 @@ export async function selectCustomerOrders(sql: TransactionSql, userId: string, 
      LIMIT ${rows}`;
 }
 
-/** The customer order view narrowed to the contract. A stop-limit or stop-market shows as one, as it does on the customer's own list. */
 export function toSupportOrder(row: OrderReadRow): SupportTradeOrder {
   const view = presentCcxtOrder(toOrder(row), row.symbol);
   return {
@@ -152,7 +117,7 @@ interface RungReadRow {
   updated_at: Date;
 }
 
-export function toSupportLiquidation(row: RungReadRow): SupportTradeLiquidation {
+function toSupportLiquidation(row: RungReadRow): SupportTradeLiquidation {
   return {
     rungId: row.rung_id,
     positionId: row.position_id,
@@ -163,7 +128,6 @@ export function toSupportLiquidation(row: RungReadRow): SupportTradeLiquidation 
   };
 }
 
-/** Cut a `limit + 1` fetch to `limit`. `truncated` is true only when the extra row existed. */
 function cut<T>(rows: readonly T[], limit: number): { items: T[]; truncated: boolean } {
   return { items: rows.slice(0, limit), truncated: rows.length > limit };
 }
@@ -180,10 +144,6 @@ export class SupportTradeSummaryReader {
     this.now = deps.now ?? (() => new Date());
   }
 
-  /**
-   * The door (`serviceProcedureFor(SUPPORT_TRADE_SUMMARY_CALLERS)`) has proven the caller before this runs; the audit row
-   * records the agent, case and customer the read was for. `limit` absent refuses: there is no default bound.
-   */
   async read(input: SupportTradeSummaryInput): Promise<SupportTradeSummary> {
     const limit = input.limit;
     if (limit === undefined) {

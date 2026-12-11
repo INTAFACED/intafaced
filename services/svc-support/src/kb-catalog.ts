@@ -1,19 +1,6 @@
-/**
- * Support Stage-2 — KB catalog (TRK-ops.support / ops.kb-workflow content).
- *
- * i18n-keyed articles only. No third-party product/vendor names in keys.
- * No money advice that invents rates or refund amounts.
- * No SLA timings.
- */
-
 import type { SupportKbArticle } from '@intafaced/contracts';
 import { en } from '@intafaced/i18n';
 
-/**
- * Day-one platform KB spine. Keys are catalog ids for @intafaced/i18n —
- * strings here are keys, not user-facing English copy. Search also matches the
- * English title a key shows (`publishedTitle`), so editing that copy changes hits.
- */
 export const PLATFORM_KB_SPINE: readonly SupportKbArticle[] = [
   {
     id: 'kb-account-access',
@@ -97,7 +84,6 @@ export const PLATFORM_KB_SPINE: readonly SupportKbArticle[] = [
   },
 ] as const;
 
-/** Identity stays `id`; content generations are integer versions ≥ 1. */
 export function kbVersionOf(article: Pick<SupportKbArticle, 'version' | 'revision'>): number {
   return article.version ?? article.revision ?? 1;
 }
@@ -106,9 +92,6 @@ function isPublished(article: SupportKbArticle): boolean {
   return article.published !== false;
 }
 
-/**
- * One row per id — the highest version. Search/list never duplicate identities.
- */
 function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   const best = new Map<string, SupportKbArticle>();
   const order: string[] = [];
@@ -120,15 +103,10 @@ function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   return order.map((id) => ({ ...best.get(id)! }));
 }
 
-/** Public doors: published === true only. Missing flag is not a public article. */
-export function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
+function publishedOnly(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   return latestById(catalog.filter((a) => a.published === true)).map(toPublicKb);
 }
 
-/**
- * Public wire: every article carries `version` (≥ 1). `revision` stays as the
- * operator CAS alias of the same integer. Store-only columns stay off the wire.
- */
 export function toPublicKb(article: SupportKbArticle): SupportKbArticle {
   const version = kbVersionOf(article);
   return {
@@ -140,9 +118,7 @@ export function toPublicKb(article: SupportKbArticle): SupportKbArticle {
     ...(article.published != null ? { published: article.published } : {}),
     ...(article.category != null && article.category !== '' ? { category: article.category } : {}),
     ...(article.tags != null && article.tags.length > 0 ? { tags: [...article.tags] } : {}),
-    // Public is the default and stays off the wire, so an article that was never restricted reads as it always did.
     ...(article.audience != null && article.audience !== 'public' ? { audience: article.audience } : {}),
-    // Text typed in the desk (SP-kb-01). A catalogue-keyed article carries none of these.
     ...(article.title != null && article.body != null && article.language != null
       ? { title: article.title, body: article.body, language: article.language }
       : {}),
@@ -150,12 +126,6 @@ export function toPublicKb(article: SupportKbArticle): SupportKbArticle {
   };
 }
 
-/**
- * Published articles that share a category or a tag with `id`.
- * The article itself is never included. Unpublished rows are not in
- * `publishedOnly`, so they cannot appear. No category and no tags → empty.
- * A missing or unpublished id is empty (the public door does not confirm it).
- */
 export function relatedPublished(id: string, catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   const published = publishedOnly(catalog);
   const source = published.find((article) => article.id === id);
@@ -171,9 +141,7 @@ export function relatedPublished(id: string, catalog: readonly SupportKbArticle[
   });
 }
 
-/** citedArticleIds max, reused so a tag list does not grow a new cap. */
 const KB_TAG_MAX = 20;
-/** publishKb titleKey / bodyKey input max. */
 const KB_TOPIC_LEN = 200;
 
 export function assertKbTopic(input: { category?: string | null; tags?: readonly string[] | null }): {
@@ -207,7 +175,6 @@ export function assertKbTopic(input: { category?: string | null; tags?: readonly
 
 const VENDOR_SMELL = /\b(binance|coinbase|kraken|okx|bybit|deriv|metatrader|tradingview)\b/i;
 
-/** Whether text a reader will see names a partner or vendor (the same list the keys are checked against). */
 export function namesVendor(text: string): boolean {
   return VENDOR_SMELL.test(text);
 }
@@ -231,7 +198,6 @@ function assertVersionNumber(value: number | undefined, label: string): void {
   }
 }
 
-/** Validate a single article shape — refuse empty keys and vendor smuggle in keys. */
 export function assertKbArticle(article: SupportKbArticle): SupportKbArticle {
   if (!article.id?.trim() || !article.titleKey?.trim() || !article.bodyKey?.trim()) {
     throw new KbCatalogError('KB article requires id, titleKey, bodyKey', 'support.kb_invalid');
@@ -248,16 +214,11 @@ export function assertKbArticle(article: SupportKbArticle): SupportKbArticle {
   return article;
 }
 
-/** List platform spine (immutable copy of latest published). */
 export function listPlatformKb(): readonly SupportKbArticle[] {
   return publishedOnly(PLATFORM_KB_SPINE).map((a) => assertKbArticle({ ...a }));
 }
 
 const shownTitles = new Map<string, string | null>();
-/**
- * The English title a key shows, lower-cased, or null when the catalogue has none. A template (`{name}`) is shown as
- * nothing by the apps, so it is never matched either. Fixed for the life of the process, so worked out once per key.
- */
 function publishedTitle(titleKey: string): string | null {
   if (!shownTitles.has(titleKey)) {
     const text = (en as Readonly<Record<string, unknown>>)[titleKey];
@@ -266,17 +227,11 @@ function publishedTitle(titleKey: string): string | null {
   return shownTitles.get(titleKey) ?? null;
 }
 
-/**
- * How closely one article matches a query. A label (tag or category) outranks
- * a title, which outranks the body. Zero means it is not a hit.
- */
 function kbSearchScore(article: SupportKbArticle, q: string): number {
   const labels = [...(article.tags ?? []), ...(article.category ? [article.category] : [])].map((label) => label.toLowerCase());
   let score = 0;
   if (labels.some((label) => label === q)) score += 300;
   else if (labels.some((label) => label.includes(q))) score += 200;
-  // A version typed in the desk is matched on its text, a catalogue-keyed one on its keys, and both on the catalogue
-  // title the apps show for the key (the header lists every article by that title).
   const title = article.title ?? article.titleKey;
   const body = article.body ?? article.bodyKey;
   const shown = publishedTitle(article.titleKey);
@@ -286,13 +241,6 @@ function kbSearchScore(article: SupportKbArticle, q: string): number {
   return score;
 }
 
-/**
- * Search by id, title, body, tag or category. Empty query → latest per id, in
- * catalog order. A non-empty query is ranked: a labelled article comes before
- * one that only mentions the word in the body. Ties keep catalog order.
- * Empty catalog and unknown queries stay empty — never a default article.
- * Duplicate ids collapse to the highest version (search is latest-only).
- */
 export function searchKb(query: string, catalog: readonly SupportKbArticle[] = PLATFORM_KB_SPINE): readonly SupportKbArticle[] {
   if (catalog.length === 0) return [];
   const unique = latestById(catalog);
@@ -305,11 +253,6 @@ export function searchKb(query: string, catalog: readonly SupportKbArticle[] = P
     .map((row) => ({ ...row.article }));
 }
 
-/**
- * Read one article.
- * - omitted version → latest published (null when missing / unpublished)
- * - explicit version → that immutable body, or named refuse (never a silent older body)
- */
 export function getKb(
   query: { id: string; version?: number },
   catalog: readonly SupportKbArticle[] = PLATFORM_KB_SPINE,

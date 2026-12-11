@@ -1,7 +1,3 @@
-/**
- * Unit tests for local-tester-founders (the tester compose stack's founder step): what it refuses before it reaches any
- * stack. No stack, no network.
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

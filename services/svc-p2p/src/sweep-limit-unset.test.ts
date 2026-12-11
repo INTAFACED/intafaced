@@ -3,13 +3,6 @@ import { P2pError, P2pService, assertSweepDeadlinesLimit, assertSweepSettlements
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * sweepSettlements / sweepDeadlines batch size is refuse-closed when unset.
- *
- * Both used `limit = 100`, so omit invented a 100-row operator batch.
- * Blank must refuse. Owner may pass 100 explicitly.
- */
-
 describe('sweep batch limit unset refuse', () => {
   it('assertSweepSettlementsLimit refuses blank / NaN / 0 — never invents 100', () => {
     expect(() => assertSweepSettlementsLimit(undefined)).toThrow(P2pError);

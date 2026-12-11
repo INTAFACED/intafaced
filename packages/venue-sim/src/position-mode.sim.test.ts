@@ -12,13 +12,6 @@ import {
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-/**
- * J-derivatives-05 #3 #7 at the venue: a TEST venue that declares hedge mode switches one perpetual at a time and refuses
- * a switch while a position or an order is open on it; one that moves positions moves the whole position with the margin
- * it holds between the owner's main account and a sub-account, once. A venue that declares neither refuses both. Every
- * figure is TEST.
- */
-
 const a = parseAmount;
 
 function testWallet(name: string) {
@@ -62,7 +55,6 @@ function accepted(outcome: VenueSubmitOutcome) {
   return outcome;
 }
 
-/** The person long 0.01 BTC-PERP at 60000 (margin 60 at 10x) on the main account, with one sub-account opened. */
 async function world(offers: { hedge: boolean; moves: boolean } = { hedge: true, moves: true }) {
   let now = Date.UTC(2026, 10, 23, 6, 0, 0);
   const sim = new TestVenueSimulator({
@@ -144,14 +136,12 @@ describe('TEST venue position mode (J-derivatives-05 #3)', () => {
     const w = await world();
     accepted((await w.run(w.person, w.main, w.mode('ETH-PERP'))).outcome);
     expect((await w.sim.positionMode(w.main, 'ETH-PERP')).value).toBe('hedge');
-    // The other perpetual and the sub-account keep their own mode.
     expect((await w.sim.positionMode(w.main, 'BTC-PERP')).value).toBe('one_way');
     expect((await w.sim.positionMode(w.sub, 'ETH-PERP')).value).toBe('one_way');
     expect(await w.refusal(w.mode('ETH-PERP'))).toMatchObject({
       code: 'venue_rejected',
       detail: 'ETH-PERP is already in hedge mode on this account',
     });
-    // In hedge mode an order names its position side; the order intent carries none, so the venue refuses it.
     expect(await w.refusal(w.order('ETH-PERP', 'buy', 'order:jd05-mode-person:eth', 'IOC'))).toMatchObject({
       code: 'venue_rejected',
       detail:
@@ -211,7 +201,6 @@ describe('TEST venue position move (J-derivatives-05 #7)', () => {
     expect(formatAmount(held!.margin)).toBe('60');
     const moved = await w.run(w.person, w.main, w.move('into_sub_account', 'one'));
     accepted(moved.outcome);
-    // The same signed move sent again is the same answer: nothing moves twice.
     expect(await w.sim.submit(moved.prepared, moved.signature)).toEqual(moved.outcome);
     expect((await w.sim.positions(w.main)).value).toEqual([]);
     const [there] = (await w.sim.positions(w.sub)).value;
@@ -227,9 +216,7 @@ describe('TEST venue position move (J-derivatives-05 #7)', () => {
     const after = { main: await w.usdc(w.main), sub: await w.usdc(w.sub) };
     expect(after.main).toEqual({ free: before.main.free, locked: formatAmount(a(before.main.locked) - held!.margin) });
     expect(after.sub).toEqual({ free: before.sub.free, locked: formatAmount(add(a(before.sub.locked), held!.margin)) });
-    // The sub-account trades it at the leverage it came with.
     expect((await w.sim.leverage(w.sub, 'BTC-PERP')).value).toMatchObject({ leverageBps: held!.leverageBps, marginMode: 'isolated' });
-    // And back, by a new signed move.
     accepted((await w.run(w.person, w.main, w.move('out_of_sub_account', 'two'))).outcome);
     expect((await w.sim.positions(w.sub)).value).toEqual([]);
     expect((await w.sim.positions(w.main)).value.map((p) => formatAmount(p.margin))).toEqual(['60']);
@@ -249,7 +236,6 @@ describe('TEST venue position move (J-derivatives-05 #7)', () => {
     expect(await w.refusal({ ...w.move('into_sub_account', 'other'), subAccount: '0xnot-mine' } as VenueIntent)).toMatchObject({
       code: 'unknown_sub_account',
     });
-    // Signed on the main account only, and by the owner only.
     expect(await w.refusal(w.move('out_of_sub_account', 'on-sub'), w.sub)).toMatchObject({ code: 'not_offered' });
     await expect(w.sim.prepare(w.main, { role: 'agent', address: w.maker.address }, w.move('into_sub_account', 'agent'))).rejects.toThrow(
       /only the account owner's wallet/,

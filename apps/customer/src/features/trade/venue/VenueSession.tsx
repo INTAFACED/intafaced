@@ -25,20 +25,12 @@ import { DeskSigningContext } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
-/**
- * The trading session on the desk (session-signer.ts): on a venue whose orders a session key signs, this sign-in's
- * session for the connected wallet, read every VENUE_POLL_MS from svc-trade's record (which reads the venue's own list of
- * agents), and the key this tab holds for it. `signing` is what `useVenueActions` signs with; nothing here signs an order.
- */
 export function useDeskSession(owner: string | null, status: VenueUp) {
   const { api, userId } = useSession();
   const tradesSignedBy = status.tradesSignedBy ?? 'owner_wallet';
   const on = tradesSignedBy === 'session_key' && owner !== null && userId !== null;
   const sessions = useMemo(() => createTradingSessionApi(api), [api]);
-  // The key this tab holds for the person, re-read from the tab's storage whenever this desk starts or ends a session.
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
-  // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
-  // too (the venue keeps one per account), so no tab needs its own approval.
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
@@ -56,16 +48,25 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const current = read.data?.current ?? null;
   const live = on && read.data && keyFor(current, held) === 'use' ? held : null;
   const signing: SessionSigning = useMemo(() => ({ tradesSignedBy, live }), [tradesSignedBy, live]);
-  return { on, read: read.data !== null, failure: read.failure, current, held, setHeld, reload: read.reload, signing, sessions, userId };
+  const replaces = read.data?.next?.replaces ?? null;
+  return {
+    on,
+    read: read.data !== null,
+    failure: read.failure,
+    current,
+    replaces,
+    held,
+    setHeld,
+    reload: read.reload,
+    signing,
+    sessions,
+    userId,
+  };
 }
 export type DeskSession = ReturnType<typeof useDeskSession>;
 
 const DeskSessionContext = createContext<{ session: DeskSession; owner: string | null; status: VenueUp } | null>(null);
 
-/**
- * A desk's trading session for every room inside it: what its actions sign with (DeskSigningContext, which
- * `useVenueActions` and `useSignPrepared` read) and the panel `DeskSessionLine` shows where the desk places it.
- */
 export function DeskSessionProvider({ owner, status, children }: { owner: string | null; status: VenueUp; children: ReactNode }) {
   const session = useDeskSession(owner, status);
   const value = useMemo(() => ({ session, owner, status }), [session, owner, status]);
@@ -76,13 +77,11 @@ export function DeskSessionProvider({ owner, status, children }: { owner: string
   );
 }
 
-/** The provided desk's session panel; nothing outside a `DeskSessionProvider`, with no wallet, or on a venue the wallet signs. */
 export function DeskSessionLine() {
   const desk = useContext(DeskSessionContext);
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
 }
 
-/** The one panel: why the session is needed, its state in words, and Start or End. Nothing on a venue the wallet signs. */
 export function VenueSessionPanel({ session, owner, status }: { session: DeskSession; owner: string; status: VenueUp }) {
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -96,6 +95,9 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   if (!session.on || !session.userId) return null;
   const userId = session.userId;
   const line = session.read ? sessionLine(session.current, session.held) : null;
+
+  const at = (iso: string) => stamp(iso, timeZone);
+  const replaces = line?.offer === 'start' ? session.replaces : null;
 
   const until = (iso: string | null) => {
     if (!iso) return t('Session line live open');
@@ -178,6 +180,13 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
           {lineText()}
         </p>
       ) : null}
+      {replaces ? (
+        <p role="status" data-testid="venue-session-replaces" data-started-in={replaces.startedIn}>
+          {t(replaces.startedIn === 'another_sign_in' ? 'Session start replaces other' : 'Session start replaces here', {
+            time: at(replaces.startedAt),
+          })}
+        </p>
+      ) : null}
       {said?.tone === 'alert' ? (
         <p role="alert" className="lt-refusal" data-testid="venue-session-said">
           {said.text}
@@ -205,7 +214,6 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   );
 }
 
-/** "Let the desk place your orders": the session's one approval, asked over the ticket at the person's first order. */
 export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
@@ -216,7 +224,6 @@ export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; 
   );
 }
 
-/** The words for a start's result. A start that reached the venue says nothing more: the re-read line says the state. */
 function startWords(
   result: SessionStartResult,
   t: ReturnType<typeof venueCopy.useCopy>['t'],

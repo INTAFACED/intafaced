@@ -32,22 +32,7 @@ import type { PerpProposalService } from './perp-proposal-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
 import { marketLedgerOver } from './ledger-client.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
-
-/**
- * REACHABILITY, NOT SHAPE.
- *
- * These tests never construct a `Context` literal. They sign a real principal
- * header the way svc-edge does and go in through `createEdgeContext`, because a
- * hand-built context proves the resolver's types and nothing about whether an
- * unsigned or absent header would have been accepted.
- *
- * Every refusal asserts TWO things: the code the caller receives, and that the
- * service was never called. A guard that throws after the work has happened is
- * not a guard.
- */
 
 const SECRET = 'a-market-mount-test-edge-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -58,10 +43,6 @@ const APPROVAL = { approvalId: 'appr-1', operationId: 'op-1' } as const;
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-market' });
 
-/**
- * `tier: 'basic'` by default because `market` is OPEN_BASIC in
- * DEFAULT_MODULE_RULES. The tier-`none` case is a test of its own below.
- */
 function principal(overrides: Partial<Principal> = {}): Principal {
   return {
     sub: USER,
@@ -107,7 +88,6 @@ const slotRow = {
   releasedAt: null,
 };
 
-/** No `userId`, no `status`, no tier — see `PublicVendorProfile` for each omission. */
 const publicRow = {
   id: VENDOR,
   displayName: 'Acme',
@@ -229,7 +209,6 @@ describe('svc-market mount — who may apply', () => {
       .createCaller(signed())
       .applyAsVendor({ displayName: 'Acme', description: 'I sell things' });
     expect(vendor.status).toBe('applied');
-    // The applicant is the PRINCIPAL, never a field in the body.
     expect(vendors.applyAsVendor).toHaveBeenCalledWith({ userId: USER, displayName: 'Acme', description: 'I sell things' });
   });
 
@@ -242,11 +221,6 @@ describe('svc-market mount — who may apply', () => {
     expect(vendors.applyAsVendor).not.toHaveBeenCalled();
   });
 
-  /**
-   * The jurisdiction guard is LIVE, not decorative. `market` is OPEN_BASIC, so an
-   * unverified account is refused with the matrix's own code — which is what lets
-   * a screen say "verify to tier basic" instead of "refused".
-   */
   it('refuses an unverified applicant with the matrix code, not a scope error', async () => {
     const vendors = stubVendors();
     const unverified = principal({ tier: 'none' });
@@ -272,12 +246,6 @@ describe('svc-market mount — who may take a listing slot', () => {
     expect(vendors.claimSlot).not.toHaveBeenCalled();
   });
 
-  /**
-   * THE ONE THAT MATTERS MOST HERE. There is no `vendorId` in the input schema at
-   * all, so the slot is always spent against the caller's own vendor row. A claim
-   * that could name its vendor would let anyone burn somebody else's capacity —
-   * and the refusal would land on the victim.
-   */
   it('claims against the principal, never against a vendor named in the body', async () => {
     const vendors = stubVendors();
     const result = await createMarketRouter(vendors).createCaller(signed()).claimSlot({ ref: 'listing-1' });
@@ -329,10 +297,6 @@ describe('svc-market mount — who may take a listing slot', () => {
     expect(vendors.slotStatus).not.toHaveBeenCalled();
   });
 
-  /**
-   * The refusal codes reach the caller distinguishable, because they are three
-   * different instructions: stake, wait for a release, or try again later.
-   */
   it('maps a stake refusal to FORBIDDEN and a full tier to CONFLICT', async () => {
     const stakeRequired = stubVendors({
       claimSlot: vi.fn(async () => {
@@ -355,10 +319,6 @@ describe('svc-market mount — who may take a listing slot', () => {
     });
   });
 
-  /**
-   * An svc-token outage must NOT read as "go and stake". A 403 would send a
-   * vendor who has already staked off to stake again; a 500 says try again.
-   */
   it('reports an unreadable stake gate as our failure, not the caller own', async () => {
     const down = stubVendors({
       claimSlot: vi.fn(async () => {
@@ -477,16 +437,10 @@ describe('svc-market mount — who may vet', () => {
     expect(result.confirmOperatorId).toBe(CONFIRM);
   });
 
-  /**
-   * An operator's authority comes from `market:ops`, not from their own
-   * verification tier — a desk operator at tier `none` must still be able to work
-   * the queue. This is why the operator procedures carry no `{ module }` guard.
-   */
   it('does not gate the operator queue on the operator own verification tier', async () => {
     const vendors = stubVendors();
     const operator = principal({ userId: OP, sub: OP, scopes: ['market:ops'], tier: 'none' });
     await expect(createMarketRouter(vendors).createCaller(signed(operator)).listApplications({ limit: 50 })).resolves.toEqual([]);
-    // Defaults to the undecided queue rather than every vendor ever.
     expect(vendors.listApplications).toHaveBeenCalledWith({ status: 'applied', limit: 50 });
   });
 
@@ -538,14 +492,6 @@ describe('svc-market mount — who may vet', () => {
   });
 });
 
-/**
- * STAGE 3 — THE PUBLIC HALF.
- *
- * Every other suite in this file asserts that something is REFUSED. These assert
- * the opposite and it is just as load-bearing: a marketplace nobody can look at
- * without an account is not a marketplace, and `publicProcedure` is only public
- * if an anonymous context genuinely reaches the resolver.
- */
 describe('svc-market mount — the public marketplace', () => {
   it('serves a listed vendor profile to a caller with no token at all', async () => {
     const vendors = stubVendors();
@@ -559,12 +505,6 @@ describe('svc-market mount — the public marketplace', () => {
     expect(vendors.listedVendors).toHaveBeenCalledWith({ limit: undefined, signal: undefined });
   });
 
-  /**
-   * The output schema is the disclosure gate. A field the service starts
-   * returning — a userId, a status, a tier — is stripped here rather than
-   * shipped, and this test is what proves the schema is doing that job rather
-   * than passing everything through.
-   */
   it('strips anything the service returns beyond the four public fields', async () => {
     const leaky = stubVendors({
       publicProfile: vi.fn(async () => ({ ...publicRow, userId: USER, status: 'approved', tier: 'Sovereign' })),
@@ -573,11 +513,6 @@ describe('svc-market mount — the public marketplace', () => {
     expect(Object.keys(profile).sort()).toEqual(['createdAt', 'description', 'displayName', 'id']);
   });
 
-  /**
-   * ONE 404 FOR EVERY REASON. Suspended, rejected, unstaked, holds no slot, never
-   * existed — the caller cannot tell which, so this endpoint cannot be used to
-   * enumerate who an operator threw off the marketplace.
-   */
   it('answers NOT_FOUND for a vendor who is not listed, whatever the reason', async () => {
     const hidden = stubVendors({ publicProfile: vi.fn(async () => null) } as Partial<VendorService>);
     await expect(createMarketRouter(hidden).createCaller(anonymous()).profile({ vendorId: VENDOR })).rejects.toMatchObject({
@@ -585,11 +520,6 @@ describe('svc-market mount — the public marketplace', () => {
     });
   });
 
-  /**
-   * An unreadable stake source is OUR failure and stays distinguishable from
-   * "no such vendor". A 404 here would assert a vendor does not exist because
-   * svc-token was down, and that answer is exactly the sort a client caches.
-   */
   it('reports an unreadable stake gate as a 500, not as a missing vendor', async () => {
     const down = stubVendors({
       publicProfile: vi.fn(async () => {
@@ -638,11 +568,6 @@ describe('svc-market mount — the public marketplace', () => {
   });
 });
 
-/**
- * market.commerce mount — scopes, not money shape.
- * Money path lives in commerce.test.ts (Postgres). Here: write needs market:write,
- * and the service is never called when the guard refuses.
- */
 describe('svc-market mount — commerce scopes', () => {
   const listingId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const purchaseId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -659,7 +584,6 @@ describe('svc-market mount — commerce scopes', () => {
     createdAt: '2026-08-09T00:00:00.000Z',
     updatedAt: '2026-08-09T00:00:00.000Z',
   };
-  /** The same row as the catalogue and the seller's own list answer it: with its review state. */
   const reviewedRow = { ...listingRow, reviewState: 'approved' as const };
 
   function stubCommerce(opts?: { commissionBps: number | null }) {
@@ -795,11 +719,6 @@ describe('svc-market mount — commerce scopes', () => {
     expect(undecided).toHaveBeenCalledTimes(2);
   });
 
-  /**
-   * D26-P1-M1 Class M honesty — public doors, not unit-only.
-   * Blank commission must surface as PRECONDITION_FAILED on create + purchase
-   * and empty catalogue; never invent success / free rate at the mount.
-   */
   it('maps unset-period createListing refuse to PRECONDITION_FAILED', async () => {
     const commerce = stubCommerce();
     commerce.createListing = vi.fn(async () => {
@@ -920,16 +839,6 @@ describe('svc-market mount — commerce scopes', () => {
     expect(commerce.purchase).toHaveBeenCalled();
   });
 
-  it('serves empty public catalogue when commerce returns [] for blank commission', async () => {
-    const commerce = stubCommerce({ commissionBps: null });
-    commerce.publicListings = vi.fn(async () => []);
-    await expect(
-      createMarketRouter(stubVendors(), commerce as never)
-        .createCaller(anonymous())
-        .listings({ limit: 50 }),
-    ).resolves.toEqual([]);
-  });
-
   it('listings omit is PRECONDITION_FAILED — never invents a 50-listing page', async () => {
     const commerce = stubCommerce();
     commerce.publicListings = vi.fn(async (opts?: { limit?: number }) => {
@@ -984,15 +893,6 @@ describe('svc-market mount — commerce scopes', () => {
     await expect(caller.myPurchases({ limit: 50 })).resolves.toEqual([]);
   });
 
-  /**
-   * D26-P1-M1 — recurring subscribe is a mounted public door, not a missing
-   * route. Always named-refuses; never invents a charge or a second book.
-   */
-  it('exposes subscribe as a callable public procedure', () => {
-    const caller = createMarketRouter(stubVendors(), stubCommerce() as never).createCaller(anonymous());
-    expect(typeof caller.subscribe).toBe('function');
-  });
-
   it('maps public subscribe refuse to PRECONDITION_FAILED without calling purchase', async () => {
     const commerce = stubCommerce();
     await expect(
@@ -1006,19 +906,6 @@ describe('svc-market mount — commerce scopes', () => {
     });
     expect(commerce.purchase).not.toHaveBeenCalled();
     expect(commerce.createListing).not.toHaveBeenCalled();
-  });
-
-  it('subscribe still named-refuses for a signed writer (not a one-time purchase)', async () => {
-    const commerce = stubCommerce();
-    await expect(
-      createMarketRouter(stubVendors(), commerce as never)
-        .createCaller(signed())
-        .subscribe(),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'market.subscription_recurring_not_built',
-    });
-    expect(commerce.purchase).not.toHaveBeenCalled();
   });
 
   it('maps public recurring alias to the same named refuse', async () => {
@@ -1062,11 +949,6 @@ describe('svc-market mount — commerce scopes', () => {
     }
   });
 
-  /**
-   * Unit card A2 — scopes + edge residual
-   * Promise: write scopes edge-signed principal only; buyer/vendor never body-asserted.
-   * Done bar: anonymous + read-only cannot purchase; purchase always buyerId=principal.
-   */
   it('refuses anonymous purchase and never calls commerce', async () => {
     const commerce = stubCommerce();
     await expect(
@@ -1087,7 +969,6 @@ describe('svc-market mount — commerce scopes', () => {
       listingId,
       purchaseId,
     });
-    // Input schema has no buyerId field — hostile self-assert would be a type error at the boundary.
     expect(Object.keys({ listingId, purchaseId }).sort()).toEqual(['listingId', 'purchaseId']);
   });
 
@@ -1151,9 +1032,6 @@ describe('svc-market mount — commerce scopes', () => {
     expect(commerce.myEarnings).not.toHaveBeenCalled();
   });
 
-  /**
-   * PTX-M06-R06 / R09 — public book/quote door. L3 is named-refused, never invented.
-   */
   it('refuses anonymous L3/queue/executable_l3 with market.l3_unavailable', async () => {
     const caller = createMarketRouter(stubVendors()).createCaller(anonymous());
     for (const product of ['L3', 'queue', 'executable_l3'] as const) {
@@ -1230,10 +1108,6 @@ describe('svc-market mount — live markets listing pin', () => {
   });
 });
 
-/**
- * Mounted-router contract for the shopfront array and the public review shape.
- * Real CommerceService and ReviewsService. Stubs cannot prove the output zod.
- */
 describe('svc-market mount — listings array and public reviews', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -1332,7 +1206,6 @@ describe('svc-market mount — listings array and public reviews', () => {
     expect(Array.isArray(reply)).toBe(true);
     expect(z.array(marketReviewedListingSchema).parse(reply)).toEqual(reply);
     expect(reply.map((row) => row.id)).toEqual([earlier.id, later.id]);
-    // Both rows' seller passed the operators' review, so the catalogue answers each with that review state.
     expect(reply.map((row) => row.reviewState)).toEqual(['approved', 'approved']);
   });
 

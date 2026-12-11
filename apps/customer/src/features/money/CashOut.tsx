@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { cashOutCopy } from './cash-out-copy';
 import { date, funds, useBankRecord } from './components';
@@ -20,17 +21,7 @@ import { RefusalCode } from '../../shared/RefusalCode';
 import { shownCode } from '../../shared/reference';
 import { BANK_CURRENCIES_LIST } from '@intafaced/contracts/bank-currencies-procedures';
 
-/**
- * Cash out to a linked bank account (J-bank-03): the amount, one of the person's linked accounts, and what the bank
- * says stands in the way. While something does, the fee and the amount that arrives read "not set", never a guess.
- * Asking needs a fresh confirmation (`trade:withdraw`). A cash-out something stands in the way of is kept, refused, in
- * the list below with its reason, and nothing leaves the balance. One the bank's partner takes is held and tracked from
- * processing to completed, with a signed receipt once paid; a failed or returned one says why and what came back.
- * Every figure is the service's own string.
- */
-
 type Ask = { assetId: string; amount: string; linkedAccountId: string };
-/** The quote read's input while nothing is asked: the read is off then, so this is never sent. */
 const NO_ASK: Ask = { assetId: '', amount: '', linkedAccountId: '' };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Key = Parameters<ReturnType<typeof cashOutCopy.useCopy>['t']>[0];
@@ -47,7 +38,6 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-/** The bank's reason in the person's words, with the code to quote. */
 export function BlockerWords({ code, rail, coolingOffEndsAt }: { code: string; rail: string; coolingOffEndsAt?: string | null }) {
   const { t } = cashOutCopy.useCopy();
   const key = BLOCKER_KEYS[code] ?? 'why_other';
@@ -132,7 +122,6 @@ const STATUS_KEYS = {
 
 type LoadReceipt = (requestId: string) => Promise<ApiResult<CashOutReceipt>>;
 
-/** Hands the receipt to the browser as a file, named as the service named it. */
 function saveFile(receipt: CashOutReceipt) {
   const url = URL.createObjectURL(new Blob([receipt.text], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
@@ -142,7 +131,6 @@ function saveFile(receipt: CashOutReceipt) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** The signed receipt of a cash-out that was paid out: downloaded as a file, with its ledger record and hash beside it. */
 function ReceiptPanel({ requestId, load }: { requestId: string; load?: LoadReceipt }) {
   const { t } = cashOutCopy.useCopy();
   const [receipt, setReceipt] = useState<ApiResult<CashOutReceipt> | 'loading' | null>(null);
@@ -180,16 +168,11 @@ function ReceiptPanel({ requestId, load }: { requestId: string; load?: LoadRecei
   );
 }
 
-/**
- * What came back of a cash-out the bank did not pay: once, to the balance it left, or, when the partner bank never took
- * it (no move under its key), that nothing left the balance.
- */
 function backWords(row: CashOutRequest, amount: string, t: ReturnType<typeof cashOutCopy.useCopy>['t']): string {
   if (!row.heldAt) return t('failedBack', { amount });
   return row.partnerMoveId ? t('failedBackAt', { amount, label: row.heldAt }) : t('nothingTaken');
 }
 
-/** Where one cash-out stands: the tracker while the bank has it, then its receipt, or why it failed or came back. */
 function Progress({ row, load }: { row: CashOutRequest; load?: LoadReceipt }) {
   const { t } = cashOutCopy.useCopy();
   const amount = funds(row.amount, row.assetId);
@@ -208,7 +191,6 @@ function Progress({ row, load }: { row: CashOutRequest; load?: LoadReceipt }) {
   }
   const failed = row.status === 'failed';
   const cancelled = row.status === 'cancelled';
-  // Where the money comes back to: the partner bank's balance when it holds it, else the available balance.
   const at = row.heldAt;
   const steps = [t('status_processing'), t('status_completed')];
   const step = row.status === 'processing' ? 1 : 2;
@@ -327,7 +309,6 @@ function Requests() {
   );
 }
 
-/** `/bank/ramps/cash-out`: cash out to one of the person's linked bank accounts. */
 export function CashOut() {
   const { t } = cashOutCopy.useCopy();
   const { api, profiles } = useSession();
@@ -357,7 +338,6 @@ export function CashOut() {
     if (!asset || !account || !amountOk(amount)) return;
     setAsk({ assetId: asset, amount: amount.trim(), linkedAccountId: account });
     setOutcome(null);
-    // A new quote is a new request; a retry of the same confirmation keeps the id, so it is the same request.
     setRequestId(crypto.randomUUID());
   }
 
@@ -384,16 +364,13 @@ export function CashOut() {
           </div>
         ) : (
           <div className="lt-stack">
-            <label className="lt-field" htmlFor={assetField}>
-              <span>{t('asset')}</span>
-              <select id={assetField} value={asset} onChange={(event) => setAssetId(event.target.value)}>
-                {assets.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('asset')}
+              id={assetField}
+              value={asset}
+              onChange={setAssetId}
+              options={assets.map((id) => ({ value: id, label: id }))}
+            />
             <Field
               label={t('amount')}
               inputMode="decimal"
@@ -401,16 +378,13 @@ export function CashOut() {
               onChange={(event) => setAmount(event.target.value)}
               error={amountBad ? t('amountBad') : undefined}
             />
-            <label className="lt-field" htmlFor={accountField}>
-              <span>{t('account')}</span>
-              <select id={accountField} value={account} onChange={(event) => setAccountId(event.target.value)}>
-                {accounts.map((row) => (
-                  <option key={row.accountId} value={row.accountId}>
-                    {row.label} ({row.ibanMasked})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('account')}
+              id={accountField}
+              value={account}
+              onChange={setAccountId}
+              options={accounts.map((row) => ({ value: row.accountId, label: `${row.label} (${row.ibanMasked})` }))}
+            />
             <div className="lt-actions">
               <Button onClick={see}>{t('see')}</Button>
             </div>
@@ -427,7 +401,6 @@ export function CashOut() {
           ) : (
             <div className="lt-stack">
               <QuoteView quote={quote.resource.data} />
-              {/* A cash-out on its way closes this quote: another one starts from See, never from a stale price. */}
               {(!outcome || outcome.status === 'refused') && (
                 <div className="lt-actions">
                   <Button variant="primary" onClick={() => setConfirming(true)}>
@@ -469,7 +442,6 @@ export function CashOut() {
           }}
           onDone={() => {
             setConfirming(false);
-            // A final answer closes this request, so asking again is a new one.
             setRequestId(crypto.randomUUID());
             setRevision((n) => n + 1);
           }}
@@ -477,7 +449,6 @@ export function CashOut() {
         />
       )}
 
-      {/* A new request reads the list again. */}
       <Requests key={revision} />
       <p>
         <a className="lt-link" href="/bank/ramps">

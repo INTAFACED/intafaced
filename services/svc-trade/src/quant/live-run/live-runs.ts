@@ -28,6 +28,7 @@ import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreeze
 import type { HaltView, StrategyHaltRead } from './halts.js';
 import {
   liveApproveKey,
+  liveFundKey,
   liveLiquidateKey,
   liveOrderKey,
   liveStopKey,
@@ -42,35 +43,6 @@ import {
   type LiveRunStore,
 } from './store.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
-
-/**
- * STOP, LIQUIDATE OR RECOVER A LIVE STRATEGY (J-algo-dev-07; AL-live-03, AL-live-04).
- *
- * A live run trades one strategy version's order blocks on the person's own venue sub-account. The person's wallet signs
- * the venue's agent permission for a key INTAFACED holds for that run alone (agent-key.ts, derived from the run id); the
- * key can trade that sub-account and nothing else (the venue refuses it a withdrawal or an approval). Every order the key
- * signs is held first to the run's cap and the owner's drain bounds (`CappedAgentSigner`).
- *
- * MONEY. INTAFACED holds and moves nothing and the ledger posts nothing: the funds sit in the person's sub-account, which
- * their own wallet controls, and the venue is the record of cash, positions and fills; every figure shown is read from it
- * with its as-of time. Orders are ordinary venue orders under business keys: `algo:order:<run>:<seq>` for the strategy's
- * and the person's manual orders, `algo:liquidate:<run>:<seq>` for the one reduce-only close; the venue's client order id
- * derives from the key. A sequence number once taken is never taken again.
- *
- * Crash points (whose funds are stranded? none, ever):
- *   · an order row is written before the key signs; a crash before the signature leaves an order never sent, which the
- *     reconciler marks refused (its number is never reused); after the signature the door stores the bytes before they
- *     are sent, so the retry and the reconciler read the venue by the client order id and re-send only those bytes;
- *   · a Stop cancels the open orders first and writes `stopped` after; a crash between replays the same Stop (same key)
- *     and finishes it; the position stays in the person's sub-account throughout;
- *   · a dead process (no heartbeat for the owner's interval) leaves the run `unknown`: the reconciler reads every order
- *     by its key, and the supervisor restarts it within the person's attempt count, reloading open orders and positions
- *     from the venue, never from memory; with the attempts spent the run ends `attempts_exhausted` and places nothing.
- *
- * The account freeze (J-wallet-13) is svc-identity's: the supervisor reads it, and a frozen person's runs are stopped
- * (open orders cancelled, the position kept) and their agent permission revoked here, so INTAFACED's key for them signs
- * nothing more. A liquidation while frozen is refused with the freeze reason and the run stays as it is.
- */
 
 export type LiveRunCode =
   | 'quant.live_disabled'
@@ -102,7 +74,8 @@ export type LiveRunCode =
   | 'quant.stop_unavailable'
   | 'quant.strategy_halted'
   | 'quant.halt_unavailable'
-  | 'quant.live_test_only';
+  | 'quant.live_test_only'
+  | 'quant.live_fund_refused';
 
 export class LiveRunError extends Error {
   constructor(
@@ -121,16 +94,11 @@ function fail(code: LiveRunCode, message: string, status: number, detail: Readon
 }
 
 export interface LiveRunValues {
-  /** `TRADE_QUANT_LIVE`: on only where live strategies may run (a test stack today). Off, every start refuses. */
   readonly enabled: boolean;
-  /** `TRADE_QUANT_LIVE_HEARTBEAT_MS`: the owner's heartbeat interval. Blank refuses every start. */
   readonly heartbeatMs: number | null;
-  /** The asset a run's cap is counted in (`TRADE_AGENT_ACCOUNT_ASSET`) and the secret run keys derive from. */
   readonly asset: string | null;
   readonly keySeed: string | null;
-  /** The owner's drain bounds every agent order is held to (worst price, largest order, markets). */
   readonly bounds: AgentDrainBounds;
-  /** The raw APP_ENV is exactly dev or test: only then is the TEST process-kill control served at all. */
   readonly testControls: boolean;
 }
 
@@ -149,15 +117,7 @@ export interface LiveRunsDeps {
   readonly values: LiveRunValues;
   readonly strategies: StrategySource | null;
   readonly freeze: AccountFreezeRead | null;
-  /**
-   * The person's verification tier as identity holds it now, read on every supervisor pass: a run never trades on the
-   * tier it started with. Throws when identity can't be asked; null means not wired, and then no run trades.
-   */
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
-  /**
-   * The risk desk's halts (halts.ts, J-algo-dev-11): a halted strategy's runs place no new order and a new run of it is
-   * refused, while a reduce-only exit passes. A halt that can't be read is never read as no halt. Null: none wired.
-   */
   readonly halts?: StrategyHaltRead | null;
   readonly now: () => Date;
 }
@@ -190,11 +150,17 @@ export interface LiveRunView {
   readonly createdAt: Date;
   readonly startedAt: Date | null;
   readonly stoppedAt: Date | null;
-  /** What the wallet is asked to sign next (the run's agent permission), if anything. */
   readonly next: { readonly actionKey: string; readonly prepared: PreparedVenueAction; readonly signed: boolean } | null;
+  readonly funding?: LiveRunFunding | null;
   readonly test: boolean;
-  /** The risk desk's halt standing on this run's strategy (J-algo-dev-11), on the list and the run's own read. */
   readonly halt?: { readonly reason: string; readonly scope: 'one' | 'all'; readonly haltedAt: string } | null;
+}
+
+export interface LiveRunFunding {
+  readonly actionKey: string;
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly state: 'to_sign' | 'unknown' | 'moved' | 'refused';
 }
 
 export interface LiveOrderView {
@@ -208,13 +174,11 @@ export interface LiveOrderView {
   readonly price: Amount;
   readonly reduceOnly: boolean;
   readonly state: LiveOrderRecord['state'];
-  /** The venue's record of the order by its client order id, when it has one. */
   readonly order: UserVenueOrder | null;
 }
 
 export interface LiveRunDetail extends LiveRunView {
   readonly orders: readonly LiveOrderView[];
-  /** The sub-account as the venue reports it now: cash, positions, open orders and every fill since the run started. */
   readonly venue: {
     readonly asOf: Date;
     readonly balances: readonly UserVenueBalance[];
@@ -230,7 +194,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const TEN_THOUSAND = parseAmount('10000');
 const TWO = parseAmount('2');
-/** Where a run may still place or cancel (the strategy and the person), and where a stop still has work to do. */
 const STOPPABLE: readonly LiveRunState[] = ['running', 'unknown'];
 
 function uuid(raw: unknown, field: string): string {
@@ -266,11 +229,6 @@ function amountOf(raw: unknown, field: string, unset: LiveRunCode): Amount {
   return v;
 }
 
-/** The person this run belongs to, as the door knows them, for what the supervisor does with no request in hand. */
-/**
- * The supervisor's principal for one pass: the person's tier exactly as identity answered it for this pass
- * (`LiveRunsDeps.liveTier`), never a tier made up here. A cancel takes `none`: taking risk off asks no trading level.
- */
 function ownerPrincipal(userId: string, tier: Principal['tier']): Principal {
   return {
     sub: userId,
@@ -283,7 +241,6 @@ function ownerPrincipal(userId: string, tier: Principal['tier']): Principal {
   } as Principal;
 }
 
-/** Why `tier` may not trade from `region`, or null when it may (spot/place-eligibility.ts, as a signed-in order). */
 function eligibility(tier: Principal['tier'], region: string): string | null {
   try {
     assertPlaceEligible({ tier, region });
@@ -299,9 +256,7 @@ function eligibleOrFail(tier: Principal['tier'], region: string): void {
 }
 
 export class LiveRuns {
-  /** One capped signer per run key, so two orders of one run can't both fit in the same room. */
   private readonly signers = new Map<string, { signer: CappedAgentSigner; marks: Map<string, Amount | null> }>();
-  /** The runs this process is running now: a run whose entry is gone is a dead process to the supervisor. */
   private readonly workers = new Set<string>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private ticking = false;
@@ -312,7 +267,6 @@ export class LiveRuns {
     return `${r.userId}:${r.runId}`;
   }
 
-  /** One thing at a time per run: the process's step, a Stop, a liquidation, a manual order, a restart. */
   private async locked<T>(r: { userId: string; runId: string }, f: () => Promise<T>): Promise<T> {
     const k = this.id(r);
     const before = this.locks.get(k) ?? Promise.resolve();
@@ -347,7 +301,6 @@ export class LiveRuns {
   private async run(userId: string, runIdRaw: unknown): Promise<LiveRunRecord> {
     const runId = uuid(runIdRaw, 'runId');
     const r = await this.deps.store.find(userId, runId);
-    // Another person's run answers exactly as a missing one.
     if (!r) fail('quant.run_not_found', 'no live run with that id on this account', 404);
     return r;
   }
@@ -372,7 +325,6 @@ export class LiveRuns {
     }
   }
 
-  /** The halt standing on a strategy now. Throws `quant.halt_unavailable` when it can't be read. */
   private async haltOf(userId: string, strategyId: string): Promise<HaltView | null> {
     const halts = this.deps.halts;
     if (!halts) return null;
@@ -400,19 +352,9 @@ export class LiveRuns {
     return { ...view, halt: halt ? { reason: halt.reason, scope: halt.scope, haltedAt: halt.haltedAt } : null };
   }
 
-  /**
-   * Starts a live run of the person's own strategy version on their own venue sub-account. Refused, before anything is
-   * stored or asked of the wallet: live off, the owner's heartbeat interval blank, the restart attempts or the state
-   * policy blank (AL-live-03: a blank restart-attempt setting refuses the deploy), the cap blank, a strategy that does
-   * not trade by order blocks, or a sub-account the venue does not list under the wallet. Then the run is stored
-   * `signing` and the wallet is asked to sign the venue's agent permission for the run's key on that sub-account. The
-   * same run id again is the same run.
-   */
   async start(principal: Principal, forwarded: Record<string, string>, req: Record<string, unknown>, region: string): Promise<LiveRunView> {
     const v = this.deps.values;
-    // The same level and region check as a signed-in order (assertPlaceEligible), before anything is stored.
     eligibleOrFail(principal.tier, region);
-    // A frozen account starts nothing: INTAFACED takes no action for the person (J-wallet-13).
     await this.assertNotFrozen({ userId: principal.userId }, 'a live start');
     if (!v.enabled) fail('quant.live_disabled', 'live strategies are switched off on this deployment; nothing was stored', 409);
     if (v.heartbeatMs === null) {
@@ -428,7 +370,6 @@ export class LiveRuns {
         ? req.strategyId.trim()
         : fail('quant.live_request_invalid', 'strategyId is required', 400, { field: 'strategyId' });
     const strategyVersion = seqOf(req.strategyVersion);
-    // A halted strategy starts no new run (J-algo-dev-11), before anything is stored.
     await this.assertNotHalted(principal.userId, strategyId, 'a new live run');
     const attemptsRaw =
       typeof req.restartAttempts === 'string'
@@ -453,8 +394,18 @@ export class LiveRuns {
     const liveControl = req.liveControl === true;
     const owner = address(req.owner, 'owner');
     const subAccount = address(req.subAccount, 'subAccount');
+    const fund =
+      req.fund === undefined || req.fund === null || (typeof req.fund === 'string' && req.fund.trim() === '')
+        ? null
+        : amountOf(req.fund, 'fund', 'quant.live_request_invalid');
     if (v.asset === null) fail('quant.live_cap_unset', 'the owner has published no asset a run cap is counted in', 422);
     const seed = this.seed();
+    const fundKey = liveFundKey(strategyId, runId);
+    const storedFund = await this.deps.door.stored(principal, fundKey);
+    const storedAmount = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent.amount : null;
+    if (storedFund && storedAmount !== fund) {
+      fail('quant.live_run_reused', `run ${runId} was started with another funding move; a new run needs a new id`, 409);
+    }
 
     const existing = await this.deps.store.find(principal.userId, runId);
     if (existing) {
@@ -466,7 +417,8 @@ export class LiveRuns {
         existing.cap !== cap ||
         existing.restartAttempts !== restartAttempts ||
         existing.statePolicy !== statePolicy ||
-        existing.liveControl !== liveControl
+        existing.liveControl !== liveControl ||
+        storedAmount !== fund
       ) {
         fail('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
       }
@@ -483,8 +435,6 @@ export class LiveRuns {
       throw error;
     }
     if (!version) fail('quant.studio_not_found', 'no saved strategy with that id and version on this account', 404);
-    // The account's live approval policy (J-algo-dev-16 #4): a version a different member has not approved, or one whose
-    // rules or risk settings changed since, starts nothing.
     if (version.approvalRequired) {
       fail(
         'quant.approval_required',
@@ -507,6 +457,26 @@ export class LiveRuns {
     const listed = (await venue.subAccounts({ venueId: venue.venue.id, owner, subAccount: null })).value;
     if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
       fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
+    }
+    if (fund !== null && !storedFund) {
+      await this.deps.door.prepare(
+        principal,
+        {
+          owner,
+          subAccount: null,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'sub_account_transfer',
+            subAccount,
+            direction: 'into_sub_account',
+            asset: v.asset,
+            amount: fund,
+            moveKey: fundKey,
+          },
+          actionKey: fundKey,
+        },
+        { liveRun: true },
+      );
     }
     const now = this.deps.now();
     const stored = await this.deps.store.insertOnce({
@@ -541,15 +511,19 @@ export class LiveRuns {
     await this.log(
       stored,
       'deployed',
-      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}.`,
+      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}${fund === null ? '' : `, ${formatAmount(fund)} ${v.asset} to move into the sub-account`}.`,
     );
     return this.advance(principal, stored);
   }
 
-  /** A signing run is running once the venue lists its agent permission; until then the wallet is asked to sign it. */
   private async advance(principal: Principal, start: LiveRunRecord): Promise<LiveRunView> {
     let r = start;
     let next: LiveRunView['next'] = null;
+    const funded = await this.funding(principal, r);
+    if (funded.run) r = funded.run;
+    if (r.state === 'signing' && funded.next) {
+      return { ...this.view(r, funded.next, await this.isTest()), funding: funded.funding };
+    }
     if (r.state === 'signing') {
       const venue = await this.venue();
       const onVenue = (await venue.agents(this.sub(r))).value.some((x) => x.address.toLowerCase() === r.agentAddress);
@@ -587,25 +561,89 @@ export class LiveRuns {
         next = { actionKey: answer.actionKey, prepared: answer.prepared, signed: answer.signed };
       }
     }
-    return this.view(r, next, await this.isTest());
+    return { ...this.view(r, next, await this.isTest()), funding: funded.funding };
+  }
+
+  private async funding(
+    principal: Principal,
+    r: LiveRunRecord,
+  ): Promise<{ funding: LiveRunFunding | null; next: LiveRunView['next']; run: LiveRunRecord | null }> {
+    const key = liveFundKey(r.strategyId, r.runId);
+    const stored = await this.deps.door.stored(principal, key);
+    if (!stored || stored.prepared.intent.kind !== 'sub_account_transfer') return { funding: null, next: null, run: null };
+    const intent = stored.prepared.intent;
+    const base = { actionKey: key, asset: intent.asset, amount: intent.amount };
+    if (r.state !== 'signing' && r.state !== 'abandoned') return { funding: { ...base, state: 'moved' }, next: null, run: null };
+    if (!stored.signature) {
+      if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+      return { funding: { ...base, state: 'to_sign' }, next: { actionKey: key, prepared: stored.prepared, signed: false }, run: null };
+    }
+    const outcome = stored.lastOutcome;
+    if (outcome?.definite && !outcome.accepted) {
+      const moved = await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+      if (moved.moved) {
+        await this.log(moved.run, 'funding_refused', `The venue refused the funding move: ${outcome.refusal.detail}. Nothing ran.`);
+      }
+      return { funding: { ...base, state: 'refused' }, next: null, run: moved.run };
+    }
+    if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+    let listed = false;
+    try {
+      const venue = await this.venue();
+      listed =
+        hasSubAccountReads(venue) &&
+        (await venue.transfer({ venueId: r.venueId, owner: r.owner, subAccount: null }, stored.prepared.nonce)).value !== null;
+    } catch (error) {
+      if (!(error instanceof VenueRefusalError)) throw error;
+      listed = false;
+    }
+    if (!listed) {
+      return { funding: { ...base, state: 'unknown' }, next: { actionKey: key, prepared: stored.prepared, signed: true }, run: null };
+    }
+    const events = await this.deps.store.events(r.userId, r.runId);
+    if (!events.some((e) => e.kind === 'funded')) {
+      await this.log(
+        r,
+        'funded',
+        `Your wallet moved ${formatAmount(intent.amount)} ${intent.asset} into the sub-account; the venue lists the move.`,
+      );
+    }
+    return { funding: { ...base, state: 'moved' }, next: null, run: null };
   }
 
   private async isTest(): Promise<boolean> {
     return isTestVenue((await this.venue()).venue);
   }
 
-  /** The wallet's signature of the run's agent permission, sent once under its key. */
   async submit(principal: Principal, runIdRaw: unknown, actionKey: unknown, signature: VenueSignature): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
     const key = typeof actionKey === 'string' ? actionKey.trim() : '';
+    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature });
     if (key !== liveApproveKey(r.strategyId, r.runId))
       fail('quant.live_request_invalid', `${JSON.stringify(key)} is not this run's agent permission`, 404);
     if (r.state !== 'signing')
       fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its agent permission is no longer asked for`, 409);
-    // J-wallet-13 #2: no agent permission is signed while the owner's own freeze is on (an unreadable freeze refuses too).
     await this.assertNotFrozen(r, "signing this run's agent permission");
     await this.deps.door.submit(principal, key, signature, { liveRun: true });
     return this.advance(principal, (await this.deps.store.find(r.userId, r.runId))!);
+  }
+
+  private async submitFunding(
+    principal: Principal,
+    { r, key, signature }: { r: LiveRunRecord; key: string; signature: VenueSignature },
+  ): Promise<LiveRunView> {
+    if (r.state !== 'signing') fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its funding move is no longer asked for`, 409);
+    await this.assertNotFrozen(r, "signing this run's funding move");
+    try {
+      await this.deps.door.submit(principal, key, signature, { liveRun: true });
+    } catch (error) {
+      if (!(error instanceof VenueRefusalError && error.refusal.code === 'venue_down')) throw error;
+    }
+    const view = await this.advance(principal, await this.run(r.userId, r.runId));
+    if (view.funding?.state === 'refused') {
+      fail('quant.live_fund_refused', 'the venue refused the funding move; the run is abandoned and nothing moved', 422);
+    }
+    return view;
   }
 
   async list(principal: Principal): Promise<readonly LiveRunView[]> {
@@ -613,7 +651,6 @@ export class LiveRuns {
     return Promise.all((await this.deps.store.listForUser(principal.userId)).map((r) => this.withHalt(this.view(r, null, test), r.userId)));
   }
 
-  /** The run, its orders read back by key, the sub-account as the venue reports it now, and its log. Reads only, except a frozen person's permission. */
   async get(principal: Principal, runIdRaw: unknown): Promise<LiveRunDetail> {
     let r = await this.run(principal.userId, runIdRaw);
     if (r.state === 'signing')
@@ -624,10 +661,7 @@ export class LiveRuns {
         venueError: null,
         log: await this.deps.store.events(r.userId, r.runId),
       };
-    // A frozen person's stopped run keeps no permission either (J-wallet-13: every stored agent permission is revoked).
     if (r.permission === 'active' && !STOPPABLE.includes(r.state) && this.deps.freeze) {
-      // A freeze that can't be read is never read as not frozen: the permission stays as recorded, and the supervisor's
-      // pass holds the run and logs it (freeze_unread).
       const frozen = await this.deps.freeze.frozen(r.userId).catch(() => null);
       if (frozen === true) r = await this.revokePermission(r);
     }
@@ -664,6 +698,7 @@ export class LiveRuns {
     }
     return {
       ...(await this.withHalt(this.view(r, null, isTestVenue(venue.venue)), r.userId)),
+      funding: (await this.funding(principal, r)).funding,
       orders,
       venue: snapshot,
       venueError,
@@ -720,7 +755,6 @@ export class LiveRuns {
     return bid !== undefined && ask !== undefined ? div(add(bid, ask), TWO, 'half-up') : null;
   }
 
-  /** A market order's worst price: the book's mid moved by the owner's worst-price bound, on the market's tick. */
   private async worstPrice(venue: UserVenue, symbol: string, side: 'buy' | 'sell'): Promise<Amount> {
     const bps = this.deps.values.bounds.worstPriceBps;
     if (bps === null)
@@ -732,7 +766,6 @@ export class LiveRuns {
     const mid = await this.mid(venue, symbol);
     if (mid === null)
       fail('quant.order_rejected', `${symbol} has no two-sided book just now, so no worst price can be set; nothing was sent`, 422);
-    // On the venue's price rule, toward the mid: the tick and 5 significant figures.
     return side === 'buy'
       ? venueBoundPrice('buy', {
           moved: div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'),
@@ -746,10 +779,6 @@ export class LiveRuns {
         });
   }
 
-  /**
-   * Sends one order of the run, written first under its sequence number. The same key again reads the venue's record
-   * first and re-sends only the stored bytes; a number taken by another order refuses. Answers the order as recorded.
-   */
   private async place(
     principal: Principal,
     r: LiveRunRecord,
@@ -811,7 +840,6 @@ export class LiveRuns {
       await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'refused');
       throw this.named(error);
     }
-    // The invariant: the order names the run's sub-account and its key, nothing else.
     if (
       prepared.account.owner.toLowerCase() !== r.owner ||
       prepared.account.subAccount !== r.subAccount ||
@@ -886,11 +914,6 @@ export class LiveRuns {
     return error;
   }
 
-  /**
-   * #3: a manual order to a running strategy, under the run's next sequence number (`algo:order:<run>:<seq>`). Only with
-   * the live-control grant the person kept on this run (else `quant.permission_denied`), only while the run is running.
-   * The same number twice is one order.
-   */
   async manualOrder(
     principal: Principal,
     runIdRaw: unknown,
@@ -919,7 +942,6 @@ export class LiveRuns {
         : fail('quant.live_request_invalid', 'symbol is required', 400, { field: 'symbol' });
     const size = amountOf(req.size, 'size', 'quant.live_request_invalid');
     await this.assertNotFrozen(r0, 'a manual order');
-    // A manual order opens risk; a halted strategy takes none (J-algo-dev-11). Liquidate is the reduce-only exit.
     await this.assertNotHalted(r0.userId, r0.strategyId, 'a new order');
     return this.locked(r0, async () => {
       const r = (await this.deps.store.find(r0.userId, r0.runId))!;
@@ -945,7 +967,6 @@ export class LiveRuns {
     });
   }
 
-  /** Cancels every open order of the run on its sub-account, each under `algo:stop:<run>:<press>:<order seq>`. Answers how many. */
   private async cancelOpen(principal: Principal, r: LiveRunRecord, press: string): Promise<number> {
     const venue = await this.venue();
     const open = (await venue.openOrders(this.sub(r))).value;
@@ -982,11 +1003,6 @@ export class LiveRuns {
     return cancelled;
   }
 
-  /**
-   * #1: Stop. No new order; every open order of the run is cancelled, the position is kept, and the run reads stopped.
-   * The press carries its number (`algo:stop:<run>:<seq>`): the same Stop again, or any Stop of a run already stopped,
-   * changes nothing. The orders are cancelled before the state is written, so a crash between replays this Stop.
-   */
   async stop(principal: Principal, runIdRaw: unknown, req: Record<string, unknown>): Promise<LiveRunView> {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
@@ -1017,12 +1033,6 @@ export class LiveRuns {
     });
   }
 
-  /**
-   * #2: Liquidate. A Stop, then one reduce-only order per open position under `algo:liquidate:<run>:<seq>`, closing it;
-   * the run ends flat once the venue shows no position. Refused while the account freeze is on (#5), with the freeze
-   * reason, and the run stays as it is. The same press again reads the venue's record of that order and never sends a
-   * second one.
-   */
   async liquidate(
     principal: Principal,
     runIdRaw: unknown,
@@ -1064,7 +1074,6 @@ export class LiveRuns {
       if (positions.length === 0 && done.length === 0)
         fail('quant.nothing_to_liquidate', 'the venue shows no open position on this run’s sub-account; nothing was sent', 409);
       const sent: LiveOrderRecord[] = [...done];
-      // One press closes each position once: an order already written under this press is read back, never sent again.
       let n = r.nextSeq;
       for (const p of positions) {
         const side = p.side === 'long' ? 'sell' : 'buy';
@@ -1124,18 +1133,14 @@ export class LiveRuns {
     return moved.run;
   }
 
-  /** TEST stacks only: the process running the run dies (it stops at once and writes no more heartbeat). */
   async killProcess(principal: Principal, runIdRaw: unknown): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
-    // Both: the deployment says it is dev or test (APP_ENV), and the venue is the TEST simulator. Anywhere else the
-    // control is not there.
     if (!this.deps.values.testControls || !(await this.isTest()))
       fail('quant.live_test_only', 'a process is ended on purpose only on a dev or test deployment with a TEST venue', 404);
     this.workers.delete(this.id(r));
     return this.view(r, null, true);
   }
 
-  /** One supervisor pass: the freeze, each live process's step, and each dead process's recovery. One at a time. */
   async tick(): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
@@ -1151,17 +1156,12 @@ export class LiveRuns {
               frozen.set(run.userId, this.deps.freeze ? await this.deps.freeze.frozen(run.userId).catch(() => null) : null);
             const isFrozen = frozen.get(run.userId);
             if (isFrozen === true) return this.freezeStop(run);
-            // The freeze can't be read (identity down, refused, or not wired): this pass places nothing and restarts
-            // nothing for the run, and says so once per outage. A live process keeps its heartbeat, so the outage alone
-            // never spends a restart attempt.
             if (isFrozen !== false)
               return this.held(
                 run,
                 'freeze_unread',
                 'The account freeze could not be read, so the run places no order and restarts nothing until it can.',
               );
-            // The person's level and the region recorded at the start, checked again on every pass as a signed-in order
-            // is: a tier that can't be read, or that no longer clears trading here, places nothing and restarts nothing.
             if (!tiers.has(run.userId))
               tiers.set(run.userId, this.deps.liveTier ? await this.deps.liveTier(run.userId).catch(() => null) : null);
             const tier = tiers.get(run.userId) ?? null;
@@ -1173,8 +1173,6 @@ export class LiveRuns {
               );
             const refusal = eligibility(tier, run.region);
             if (refusal) return this.held(run, 'not_eligible', `${refusal}: the run places no order and restarts nothing while it stands.`);
-            // The risk desk's halt (J-algo-dev-11): no new order and no restart while it stands; one that can't be read
-            // holds the run too. A reduce-only exit (Liquidate) is the person's and still passes.
             let halt: HaltView | null;
             try {
               halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
@@ -1204,10 +1202,8 @@ export class LiveRuns {
     }
   }
 
-  /** Why each held run was last held, so a hold is logged once when it starts, not on every pass. */
   private readonly heldFor = new Map<string, string>();
 
-  /** A pass that may not act for the run: nothing placed, nothing restarted; a live process keeps its heartbeat. */
   private async held(r: LiveRunRecord, kind: string, message: string): Promise<void> {
     if (this.workers.has(this.id(r)) && r.state === 'running')
       await this.deps.store.beat(r.userId, r.runId, this.deps.now(), r.strategyState);
@@ -1217,15 +1213,12 @@ export class LiveRuns {
   }
 
   private async freezeStop(r: LiveRunRecord): Promise<void> {
-    // No new order from here on, whatever the venue answers.
     this.workers.delete(this.id(r));
     let n: number;
     try {
       n = await this.cancelOpen(ownerPrincipal(r.userId, 'none'), r, `algo:stop:${r.runId}:freeze`);
     } catch (error) {
       if (!(error instanceof VenueRefusalError)) throw error;
-      // The venue did not take the cancels: the run stays active, so the next pass tries again until the venue shows
-      // no open order of the run. Said once per outage.
       await this.held(
         r,
         'freeze_cancel_pending',
@@ -1248,15 +1241,6 @@ export class LiveRuns {
     await this.revokePermission(moved.run);
   }
 
-  /**
-   * J-wallet-13 #1: the owner froze their own account (the `selfFreezeApplied` event). At once, not on the next pass:
-   * every running or unknown run is stopped as the supervisor's freeze stop does (open orders cancelled once, position
-   * kept, permission revoked); a run still waiting for its signature ends, so a signature sent before the freeze never
-   * starts it; and every other run that still holds an active permission has it revoked. Safe to repeat: each step moves
-   * only from the state it expects, so a second delivery changes nothing. A run whose cancels the venue did not take
-   * stays held (`freeze_cancel_pending`) and places nothing; the supervisor's pass finishes it. Nothing is restored on
-   * the lift: the person signs a new permission.
-   */
   async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
     const runs = await this.deps.store.listForUser(userId);
     for (const r of runs) {
@@ -1286,7 +1270,6 @@ export class LiveRuns {
     return { runs: runs.length };
   }
 
-  /** The live process's step: its heartbeat, and the next order block of the plan not yet placed. */
   private async step(r: LiveRunRecord, tier: Principal['tier']): Promise<void> {
     const ticks = r.strategyState.ticks + 1;
     if (!(await this.deps.store.beat(r.userId, r.runId, this.deps.now(), { ticks }))) return;
@@ -1326,10 +1309,6 @@ export class LiveRuns {
     }
   }
 
-  /**
-   * A run no process here is running: once its heartbeat is older than the owner's interval it reads unknown; on the next
-   * pass the reconciler reads its orders from the venue and it is restarted, or ended once its attempts are spent.
-   */
   private async recover(r: LiveRunRecord, tier: Principal['tier']): Promise<void> {
     const interval = this.deps.values.heartbeatMs;
     if (interval === null) return;
@@ -1344,18 +1323,14 @@ export class LiveRuns {
         'unknown',
         `No heartbeat for ${Math.round((now.getTime() - last.getTime()) / 1000)} s: the run reads unknown until the venue is read.`,
       );
-      // The next pass reconciles it: the run reads unknown, as it is, until then.
       return;
     }
     const principal = ownerPrincipal(run.userId, tier);
-    // The reconciler: every order the run sent is read back from the venue by its original client order id, the
-    // venue's answer standing over what was recorded before the process died.
     let read = 0;
     for (const o of await this.deps.store.orders(run.userId, run.runId)) {
       if (o.state === 'refused') continue;
       const stored = await this.deps.door.stored(principal, o.actionKey);
       if (!stored?.signature) {
-        // Written and never signed: never sent, and its number is never used again.
         await this.deps.store.setOrderState(run.userId, run.runId, o.seq, 'refused');
         continue;
       }
@@ -1406,7 +1381,6 @@ export class LiveRuns {
     );
   }
 
-  /** Starts the supervisor: every half heartbeat interval. Answers the stop. */
   supervise(): () => void {
     const interval = this.deps.values.heartbeatMs;
     if (!this.deps.values.enabled || interval === null) return () => undefined;

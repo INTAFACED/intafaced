@@ -7,15 +7,10 @@ export {
   DATA_PRODUCTS,
   DATA_TERMS,
 } from '@intafaced/contracts/customer-developers-developers-model';
-/** Who a developer section is for. The home page groups the section index under these. */
 export type Audience = 'exchange' | 'institutional' | 'embedded' | 'broker' | 'practice';
 
 export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'embedded', 'broker', 'practice'];
 
-/**
- * A section either has its page in this build (`page`), links to a page published elsewhere (`published`), or waits for the
- * slice that builds it (`waitsFor`, a slice id from docs/roadmap/slices.json). Every section names one of the three.
- */
 const PAGE_SECTION_IDS = [
   'permissions',
   'rest',
@@ -37,7 +32,6 @@ const PAGE_SECTION_IDS = [
   'websocket',
   'support',
 ] as const;
-/** A section whose page is written in this portal. DevelopersRoutes keeps one component per id (a typed record). */
 export type PageSectionId = (typeof PAGE_SECTION_IDS)[number];
 
 export type Section =
@@ -45,11 +39,6 @@ export type Section =
   | { id: string; audience: Audience; page?: never; published: { href: string }; waitsFor?: never }
   | { id: string; audience: Audience; page?: never; published?: never; waitsFor: string };
 
-/**
- * Every section of the developer portal (the section routes listed in `developer-portal.md`). A section whose page is not
- * written stays visible, with its audience and the slice it waits for: no room is hidden. Merchant payments already
- * have documentation at `/pay/developer/*`, so those sections link to it.
- */
 export const SECTIONS: readonly Section[] = [
   { id: 'permissions', audience: 'exchange', page: true },
   { id: 'authentication', audience: 'exchange', page: true },
@@ -84,10 +73,6 @@ export const SECTIONS: readonly Section[] = [
 
 export const sectionById = (id: string): Section | undefined => SECTIONS.find((section) => section.id === id);
 
-/**
- * What the portal knows of a host: `{ state: 'set', host }` where svc-trade publishes it (developers-values.ts), else
- * `unset`, which the table shows as `host not set`; no address is written down or guessed.
- */
 export type HostCell = { state: 'unset' } | { state: 'set'; host: string };
 
 export function hostTable(read: (protocol: Protocol, environment: Environment) => string | null = () => null) {
@@ -102,22 +87,14 @@ export function hostTable(read: (protocol: Protocol, environment: Environment) =
 
 export type HostRow = ReturnType<typeof hostTable>[number];
 
-/** One row per host, in the order the base-address table shows them (hostTable's own order). The page and its markdown both draw this. */
 export const hostRows = (rows: readonly HostRow[] = hostTable()) => rows;
 
 export type ConnectivityOption = 'internet' | 'redundant' | 'low_latency' | 'colocation';
 export type ConnectivityState = 'available' | 'host_unset' | 'parked_hardware';
 
-/**
- * The connectivity options (RC-developer-04). Internet is available once every protocol's production host is set, the
- * redundant endpoint once every regional one is; until then each reads `host not set`, since its endpoint line names all
- * three protocols. A low-latency path and colocation need a physical
- * cross-connect and rack space we do not own, so they stay parked on the `hardware` blocker.
- */
 export function connectivityOptions(
   rows: readonly HostRow[] = hostTable(),
 ): { option: ConnectivityOption; state: ConnectivityState; hosts: HostRow[] }[] {
-  // The hosts an option's endpoint line names, one per protocol, in the base-address table's order.
   const hosts = (environment: Environment) =>
     PROTOCOLS.map(
       (protocol) =>
@@ -138,7 +115,6 @@ export function connectivityOptions(
   ];
 }
 
-/** What the address names: the home page, the hosts table, a section, or an address that is none of these. */
 export function developersRoute(
   path: string,
 ):
@@ -148,6 +124,7 @@ export function developersRoute(
   | { kind: 'changelog' }
   | { kind: 'upcoming' }
   | { kind: 'apps' }
+  | { kind: 'downloads' }
   | { kind: 'section'; id: string }
   | { kind: 'errors-auth' }
   | { kind: 'unknown' } {
@@ -162,5 +139,6 @@ export function developersRoute(
   if (id === 'status') return { kind: 'status' };
   if (id === 'changelog') return { kind: 'changelog' };
   if (id === 'apps') return { kind: 'apps' };
+  if (id === 'downloads') return { kind: 'downloads' };
   return sectionById(id) ? { kind: 'section', id } : { kind: 'unknown' };
 }

@@ -57,7 +57,6 @@ const OWNER: u32 = 1;
 const MEMBER: u32 = 2;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
-/// svc-ledger's posting freeze: open.
 struct Open;
 
 impl Freeze for Open {
@@ -76,8 +75,6 @@ struct Bank {
     approvals: Option<FakeIdentity>,
 }
 
-/// A door over the stand-ins: the TEST partner on, the ledger counting every post, and identity's approvals unwired
-/// (the TypeScript suite's router has none) or `approvals`.
 fn door_over(
     db: &TestDb,
     ledger: &Book,
@@ -146,8 +143,7 @@ fn door_over(
 }
 
 fn bank_with(approvals: Option<FakeIdentity>) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let people = People::default();
     for (n, handle) in [(OWNER, "owner"), (MEMBER, "member")] {
@@ -166,12 +162,10 @@ fn bank() -> Option<Bank> {
     bank_with(None)
 }
 
-/// One period, as `from` and `to` fields of a call's input.
 #[derive(Clone, Copy)]
 struct Period(i64, i64);
 
 impl Period {
-    /// `period()`: from the first of this month to a minute from now.
     fn this_month() -> Period {
         let now = door::system_now().0;
         let month = Instant(now).iso()[..7].to_owned();
@@ -190,7 +184,6 @@ impl Period {
     }
 }
 
-/// The owner's EUR business, as `business()` makes it.
 struct Business {
     account_id: String,
     card_id: String,
@@ -209,7 +202,6 @@ impl Bank {
         self.door.partner().partner.as_ref().unwrap()
     }
 
-    /// The ledger posted nothing (`ledger.journal()` is empty).
     fn ledger_untouched(&self) {
         assert_eq!(self.ledger.calls(), 0, "{:?}", self.ledger.keys());
     }
@@ -222,7 +214,6 @@ impl Bank {
             .get(0)
     }
 
-    /// The owner's EUR business with TEST 1000 at the partner, a viewer on the team, and a month of TEST card activity.
     fn business(&self) -> Business {
         self.ok(OWNER, "testPartner.set", r#"{"custody":"off"}"#);
         let account_id = uuid();
@@ -275,8 +266,6 @@ impl Bank {
         b
     }
 
-    /// A captured purchase on the owner's card, as `businessCards.testPurchase` leaves it: its row, and one move at
-    /// the partner from the business's own account to the TEST merchant under its capture key.
     fn buy(&self, b: &Business, merchant: &str, amount: &str) {
         let purchase_id = uuid();
         let key = svc_bank::business_spend::cards::service::card_capture_key(&purchase_id);
@@ -448,7 +437,6 @@ fn n2_a_rules_test_run_shows_its_3_matches_and_codes_nothing_saved_it_codes_them
         3
     );
 
-    // A new matching line is coded as it arrives.
     b.buy(&biz, "TESTSHOP Airport", "9.99");
     let lines = b.lines(a, p);
     has(
@@ -456,7 +444,6 @@ fn n2_a_rules_test_run_shows_its_3_matches_and_codes_nothing_saved_it_codes_them
         &format!(r#"{{"category":"Supplies","codedBy":"rule","ruleId":"{rule_id}"}}"#),
     );
 
-    // Bulk: the pay-in and the cafe line at once, with a GL code; a person's code stands over a rule's.
     let pay_in = s(find(&lines, "payee", "Pay-in"), "id");
     let cafe = s(find(&lines, "payee", "Other Cafe"), "id");
     let berlin = s(find(&lines, "payee", "TESTSHOP Berlin"), "id");
@@ -500,7 +487,6 @@ fn n2_a_rules_test_run_shows_its_3_matches_and_codes_nothing_saved_it_codes_them
     b.ledger_untouched();
 }
 
-/// Every `T<amount>` line of a QIF file, signed.
 fn qif_amounts(qif: &str) -> Vec<Amount> {
     qif.split("\r\n")
         .filter_map(|l| l.strip_prefix('T'))
@@ -569,10 +555,8 @@ fn n3_four_formats_carry_the_partner_statements_closing_balance_and_line_count_a
         parse_amount("946").unwrap()
     );
 
-    // A viewer exports nothing.
     b.export(MEMBER, a, p, "csv", "")
         .refused("bank.business_role_forbidden");
-    // The history window: 400 days at the TEST partner.
     let now = door::system_now().0;
     b.export(
         OWNER,
@@ -582,16 +566,12 @@ fn n3_four_formats_carry_the_partner_statements_closing_balance_and_line_count_a
         "",
     )
     .refused("bank.statement_history_window");
-    // Further back than 90 days needs a fresh strong customer authentication; identity is not wired, so it fails
-    // closed.
     let back = Period(now - 100 * DAY, p.1);
     b.export(OWNER, a, back, "csv", "")
         .refused("bank.step_up_required");
     b.export(OWNER, a, back, "csv", r#","stepUpApprovalId":"appr-1""#)
         .refused("bank.step_up_unavailable");
 
-    // A statement that disagrees with the partner's own gives no file: one line on the business's record at the
-    // partner that its statement of the account does not list.
     {
         let mut partner = b.partner().lock();
         let line = Move {

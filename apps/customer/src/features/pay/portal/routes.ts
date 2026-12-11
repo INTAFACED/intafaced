@@ -1,5 +1,4 @@
-/** Every page the portal renders. The registry test checks each one has exactly one owner. */
-export const PORTAL_ROOMS = [
+const PORTAL_ROOMS = [
   'conversion',
   'conversion-new',
   'conversion-order',
@@ -67,10 +66,6 @@ export type PortalRoom = (typeof PORTAL_ROOMS)[number];
 export type OnboardingStep = 'business' | 'verification' | 'go-live';
 export type PortalRoute = { room: PortalRoom; param?: string; step?: OnboardingStep };
 
-/**
- * Old addresses that now live somewhere else. The portal sends the browser there (replacing the history entry), so a
- * saved link or a bookmark keeps working and no page has two addresses. Anything after `?` is kept.
- */
 export function portalRedirect(path: string): string | null {
   const [pathname = '', query = ''] = path.split('?');
   const clean = pathname.replace(/\/+$/, '');
@@ -81,7 +76,6 @@ export function portalRedirect(path: string): string | null {
   return null;
 }
 
-/** The older sandbox tools (create, capture, refund, run a settlement, request a payout) stay reachable at `?view=tools`, by address only. */
 export function isLegacyTool(path: string): boolean {
   const [pathname = '', query = ''] = path.split('?');
   const a = pathname.split('/').filter(Boolean)[1];
@@ -90,7 +84,6 @@ export function isLegacyTool(path: string): boolean {
   );
 }
 
-/** The rooms W3a and W3b own. Detail rooms carry their id in the path, so a link can be shared and survives a reload. */
 export function parsePortalRoute(path: string): PortalRoute | null {
   const [pathname = ''] = path.split('?');
   const clean = pathname.replace(/\/+$/, '');
@@ -168,7 +161,6 @@ export function parsePortalRoute(path: string): PortalRoute | null {
   if (a === 'activity' && b === undefined) return { room: 'activity' };
   if (a === 'network') return b === undefined ? { room: 'network' } : { room: 'network-child', param: decode(b) };
   if (a === 'permissions' && b === undefined) return { room: 'permissions' };
-  // Without a token this is the merchant's checkout settings; with one the payer's hosted checkout answers first (PayRoutes).
   if (a === 'checkout' && b === undefined) return { room: 'checkout-settings' };
   if (a === 'payments') return b === undefined ? { room: 'payments' } : { room: 'payment', param: decode(b) };
   if (a === 'settlements') return b === undefined ? { room: 'settlements' } : { room: 'settlement', param: decode(b) };

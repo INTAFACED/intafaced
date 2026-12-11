@@ -8,17 +8,6 @@ import { KYB_REASON_MAX, KYB_REASON_MIN, reasonLength } from '@/lib/merchants/ky
 import { moduleDisabledResponse } from '@/lib/modules';
 import { PAY_KYB_DOCUMENTS_FILE, PAY_KYB_DOCUMENTS_REVIEW } from '@intafaced/contracts/pay-kyb-procedures';
 
-/**
- * Merchants panel BFF: business verification documents (compliance).
- *
- *   POST { action: 'review', applicationId, documentId, verdict: 'accepted' | 'rejected', reason? }   one verdict on a current upload
- *   POST { action: 'file',   applicationId, documentId }                                            the file's bytes, to open it
- *
- * Founder-only (`authorizeAdminRequest`: sealed cookie, exact origin, CSRF nonce, live founder entitlement). svc-pay checks
- * admin:compliance and the second factor on the founder's own token, records who gave each verdict and who opened each
- * file. The browser never names an actor. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const bad = () => new AdminSessionError('admin.merchants_input', 400);

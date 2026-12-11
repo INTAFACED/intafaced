@@ -3,9 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// Issue 11119: clicking Trade from another page left the Trade menu open over Markets until the pointer moved. Every move to
-// another page draws a new top bar (App.tsx keys the frame by path), and the browser sends mouseenter to the new tab under a
-// pointer that has not moved. A menu opens on the pointer's own movement only.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
@@ -42,7 +39,6 @@ const pointerMove = (target: Element, pointerType: string) =>
 
 it('a newly drawn Trade tab under a pointer that has not moved keeps its menu closed', () => {
   const item = tradeItem();
-  // What the browser sends a new element under a still pointer: mouseover into it (React's onMouseEnter listens to it).
   act(() => {
     item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: null }));
   });

@@ -90,7 +90,7 @@ export type EmbeddedWalletSetting =
 
 export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
 /** How long svc-protocol waits for the provider before it says the provider is down. */
-export const PROVIDER_TIMEOUT_MS = 8000;
+const PROVIDER_TIMEOUT_MS = 8000;
 
 /** How svc-protocol signs service-to-service `embeddedWallet.provision` calls to svc-identity. */
 export interface IdentityProvisionAuth {

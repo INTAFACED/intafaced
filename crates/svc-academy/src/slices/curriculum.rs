@@ -1,11 +1,3 @@
-//! The curriculum slice: the calls the door table gives `Slice::Curriculum`, answered as `router.ts` answers them.
-//!
-//! Most are pure reads of the embedded spine and never reach the service: they answer the same whatever the database
-//! does. The item reads (`curriculumItem`, `curriculumItemLocalized`, `publicCurriculumItem`) and `publicHub` call the
-//! service, so they first meet a refusing service ([`enter`]); then each checks what the TypeScript checks before its
-//! first query (the slug is on the spine) and only then reads the release rows, the access record and the featured
-//! slot.
-
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 
@@ -16,7 +8,6 @@ use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::slices::{Answer, not_ported};
 
-/// A call into `AcademyService`: a service that refuses every method refuses here, before anything else runs.
 fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     match ctx.store {
         Store::Refuses(r) => Err(r.clone()),
@@ -24,12 +15,10 @@ fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     }
 }
 
-/// A string field, when present.
 fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input.get(key).as_str()
 }
 
-/// A field the TypeScript reads as `input?.<key> ? ... : {}`: present only when truthy.
 fn truthy<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     text(input, key).filter(|s| !s.is_empty())
 }
@@ -42,7 +31,6 @@ fn guides(items: &[&spine::Item]) -> Json {
     Json::Array(items.iter().map(|i| i.study_guide_json()).collect())
 }
 
-/// `academy.readCurriculumItem({ userId, slug })`: the release decision and the access record first, then the body.
 fn read_item(ctx: &Ctx<'_>, slug: &str) -> Result<&'static spine::Item, Refusal> {
     enter(ctx)?;
     gates::require_slug(slug)?;

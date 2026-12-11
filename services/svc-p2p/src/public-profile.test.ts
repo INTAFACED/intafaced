@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createIdentityPublicProfile } from './public-profile.js';
 import { SECRET, keyCases } from './s2s-keys-fixture.js';
 
-/** J-p2p-02 #2, #5: the other side of an order by the handle identity holds, never a made-up one. */
-
 const USER = '22222222-2222-4222-8222-222222222222';
 const answer = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch;
@@ -45,7 +43,6 @@ describe('svc-p2p public profile from identity', () => {
 });
 
 keyCases('svc-p2p -> svc-identity public handle', 'svc-identity', async (fetchImpl, s2s) => {
-  // The recorder answers `{}`, which is not a handle: only the signed request matters here.
   await createIdentityPublicProfile('http://identity', SECRET, s2s, fetchImpl)
     .lookup(USER)
     .catch(() => undefined);

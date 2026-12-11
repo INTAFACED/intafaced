@@ -1,13 +1,3 @@
-//! The certs slice: the calls the door table gives `Slice::Certs`, answered as `router.ts` and `designs-router.ts`
-//! answer them.
-//!
-//! A call that reaches `AcademyService` first meets a refusing service ([`enter`]); the plane reads, the definitions and
-//! the paths are then answered from code, whatever the database does. Each other call checks what the TypeScript
-//! checks before its first query (an owner value, a placeholder path, an unknown certificate) and only then reads.
-//! `certVerify` checks its owner rate, the caller's address and the window before the service; `certPerkIntent` never
-//! reaches the service. `revokeCert` and `grantCertException` read the recorded answer before spending the two people's
-//! approval.
-
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 
@@ -22,7 +12,6 @@ use crate::errors::{AcademyError, Refusal};
 use crate::ports::ApprovalConsume;
 use crate::slices::{Answer, not_ported};
 
-/// A call into `AcademyService`: a service that refuses every method refuses here, before anything else runs.
 fn enter(ctx: &Ctx<'_>) -> Result<(), Refusal> {
     match ctx.store {
         Store::Refuses(r) => Err(r.clone()),
@@ -38,8 +27,6 @@ fn academy(message: &str, code: &str) -> Refusal {
     AcademyError::new(message, code).into()
 }
 
-/// `consumeApprovalPair`: the operator, two-factor and both ids, then identity's consume; a consume naming no approver
-/// is not two people.
 fn consume_pair(
     ctx: &Ctx<'_>,
     action: &str,
@@ -62,7 +49,6 @@ fn consume_pair(
     Ok((consumed.requester_id, approver))
 }
 
-/// The certificate design content of a save's input.
 fn content_of(input: &Value) -> Content {
     let s = |k: &str| text(input, k).unwrap_or_default().to_owned();
     let opt = |k: &str| text(input, k).map(str::to_owned);
@@ -97,7 +83,6 @@ fn whole(input: &Value, key: &str) -> Option<i64> {
     input.get(key).as_number().map(|n| n as i64)
 }
 
-/// The progress report and its issue, as `certProgressOut`.
 fn progress_json(p: &crate::certs::progress::Report, issue: &Issue) -> Json {
     Json::obj([
         ("userId", Json::str(p.user_id.clone())),
@@ -133,7 +118,6 @@ fn progress_json(p: &crate::certs::progress::Report, issue: &Issue) -> Json {
     ])
 }
 
-/// The calls that need the service's parts, with the database in hand.
 fn served(ctx: &Ctx<'_>, certs: &Certs<'_>) -> Answer {
     let input = &ctx.input;
     let user = ctx.user_id();
@@ -210,7 +194,6 @@ fn served(ctx: &Ctx<'_>, certs: &Certs<'_>) -> Answer {
         "admin.revokeCert" => {
             let public_id = text(input, "publicId").unwrap_or("");
             let reason = text(input, "reason").unwrap_or("");
-            // A repeat answers the first record, and an unknown code refuses, before the approval is spent.
             if let Some(recorded) = certs.cert_revocation(public_id)? {
                 certs.settle_revoked_xp(public_id);
                 return Ok(Some(recorded));
@@ -260,7 +243,6 @@ fn served(ctx: &Ctx<'_>, certs: &Certs<'_>) -> Answer {
     Ok(Some(out))
 }
 
-/// The design and issued-list calls, through the family's guard.
 fn designs_call(ctx: &Ctx<'_>, certs: &Certs<'_>) -> Answer {
     let input = &ctx.input;
     let d = certs.designs();
@@ -304,7 +286,6 @@ fn designs_call(ctx: &Ctx<'_>, certs: &Certs<'_>) -> Answer {
     designs::guard(out).map(Some)
 }
 
-/// `certVerify`'s checks before the service: the owner's rate, the caller's address, the window.
 fn verify_gate(ctx: &Ctx<'_>, owner: &Owner) -> Result<(), Refusal> {
     let Some(rate) = owner.verify_rate else {
         return Err(academy(
@@ -332,7 +313,6 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
     let settings = &ctx.settings.0;
     let owner = Owner::from_settings(settings);
     match ctx.call.path {
-        // Never reaches the service.
         "certPerkIntent" => {
             let d = perks::decide_invent(text(&ctx.input, "kind").unwrap_or(""));
             let Json::Object(fields) = d.clone() else {

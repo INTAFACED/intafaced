@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Select } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
 import { PayAmount, PayDetails, PayTime, ReviewedAction } from './volt/parts';
 import { payCopy } from './copy';
@@ -8,10 +8,6 @@ import { orderCopy } from './p2p-order-copy';
 import { P2P_BUYER_CANCEL_REASONS, P2P_SELLER_CANCEL_REASONS, type P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import type { Trade } from './schemas';
 
-/**
- * P-trade-orders-19 (1) / J-p2p-06 #1: before payment either side may cancel, choosing a reason from its own list. The
- * buyer is warned not to cancel an order already paid. svc-p2p refunds the escrow to the seller in full, once.
- */
 export function CancelOrder({
   trade,
   seller,
@@ -38,17 +34,12 @@ export function CancelOrder({
           <Copy k="paidWarning" />
         </p>
       )}
-      <label>
-        <Copy k="reasonLabel" />{' '}
-        <select value={code} onChange={(event) => setCode(event.target.value as P2pCancelReason | '')}>
-          <option value="">{t('reasonPick')}</option>
-          {reasons.map((reason) => (
-            <option key={reason} value={reason}>
-              {t(`reason_${reason}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={<Copy k="reasonLabel" />}
+        value={code}
+        onChange={(value) => setCode(value as P2pCancelReason | '')}
+        options={[{ value: '', label: t('reasonPick') }, ...reasons.map((reason) => ({ value: reason, label: t(`reason_${reason}`) }))]}
+      />
       <ReviewedAction
         title={payCopy.t('cancelOrder')}
         description={order.t('cancelBody')}
@@ -79,11 +70,6 @@ export function CancelOrder({
   );
 }
 
-/**
- * P-trade-orders-19 (2) / J-p2p-06 #3: on a paid order the seller sees "Request cancellation", parked until the founders
- * choose how a paid order may be cancelled (ENGINE-SPEC section 5). The control stays visible with that blocker named;
- * svc-p2p `trades.requestCancel` refuses `p2p.owner_decision_pending` and writes nothing.
- */
 export function RequestCancel() {
   const { Copy } = cancelCopy.useCopy();
   return (
@@ -98,10 +84,6 @@ export function RequestCancel() {
   );
 }
 
-/**
- * P-trade-orders-19 / J-p2p-06 #8: on a cancelled order, who cancelled it and why, and the escrow returned to the seller
- * with the ledger's posting time (the refund posts once, under `p2p:escrow-refund:<tradeId>`).
- */
 export function OrderRefund({ trade }: { trade: Trade }) {
   const { Copy, t } = cancelCopy.useCopy();
   const cancel = trade.cancelReason ?? null;

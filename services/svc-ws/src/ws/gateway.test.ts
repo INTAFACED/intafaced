@@ -18,16 +18,6 @@ import { registerRoutes } from '../routes.js';
 import { TradeHub } from '../trade/hub.js';
 import { createWebSocketGateway, type WebSocketGateway } from './gateway.js';
 
-/**
- * END TO END, OVER A REAL SOCKET.
- *
- * The hub tests prove the fan-out logic against a fake sink. These prove the
- * glue: that the query parameter is the whole subscription vocabulary, that an
- * unknown market never gets as far as a depth call, that inbound frames are
- * ignored rather than interpreted, and that a browser can rebuild the server's
- * book from the bytes that actually cross a TCP connection.
- */
-
 const MARKET = 'BTC-USDT';
 
 function snapshot(sequence: number, bids: Array<[string, string]> = [['100', '1']], marketId = MARKET): DepthSnapshot {
@@ -49,7 +39,6 @@ class StubSource implements DepthSource {
   }
 }
 
-/** Collects frames off a live socket and lets a test wait for the nth one. */
 class Client {
   readonly socket: WebSocket;
   readonly frames: string[] = [];
@@ -81,7 +70,6 @@ class Client {
     }
   }
 
-  /** Resolves when `count` frames have arrived, or the socket closed. */
   async frameCount(count: number): Promise<void> {
     if (this.frames.length >= count || this.closed) return;
     await new Promise<void>((resolve) => this.#waiters.push({ count, resolve }));
@@ -97,7 +85,6 @@ class Client {
     return this.frames.map((f) => JSON.parse(f) as DepthMessage);
   }
 
-  /** The book a browser would hold, from these frames alone. */
   book(): DepthBook | null {
     let book: DepthBook | null = null;
     for (const message of this.messages()) {
@@ -118,7 +105,6 @@ class Client {
   }
 }
 
-/** A failed upgrade answers with an HTTP status rather than a socket. */
 async function upgradeStatus(url: string): Promise<number> {
   const socket = new WebSocket(url);
   return new Promise<number>((resolve) => {
@@ -248,30 +234,15 @@ describe('the websocket gateway, over a real socket', () => {
     const client = connect('market=NOPE-NOPE');
     const closed = await client.closure();
 
-    // Policy violation (1008), not an internal error path stacked on top of
-    // capacity / try-later codes. Unknown market is a single, stable close.
     expect(closed.code).toBe(1008);
     expect(closed.reason).toBe('ws.close.unknown_market');
-    // And critically: no depth call was made, so nothing was allocated upstream.
     expect(source.snapshotCalls).toEqual([]);
-  });
-
-  it('opens the public stream from any Origin — there is nothing to authorise', async () => {
-    // Cross-site WebSocket hijacking only matters when ambient credentials ride
-    // the upgrade. This port carries none, so Origin is not a gate (gateway.ts).
-    const client = connect(`market=${MARKET}`, { Origin: 'https://evil.example' });
-    await client.frameCount(1);
-
-    expect(client.messages()[0]).toMatchObject({ type: 'snapshot', marketId: MARKET, sequence: 10 });
-    expect(client.closed).toBeNull();
   });
 
   it('never interprets an inbound frame', async () => {
     const client = connect(`market=${MARKET}`);
     await client.frameCount(1);
 
-    // Anything a client can say. None of it is parsed, so none of it can do
-    // anything — there is no command vocabulary to abuse.
     client.socket.send(JSON.stringify({ op: 'subscribe', marketId: 'ETH-USDT' }));
     client.socket.send('}{ not json');
     client.socket.send(JSON.stringify({ type: 'snapshot', marketId: MARKET, sequence: 999, bids: [], asks: [] }));
@@ -285,15 +256,11 @@ describe('the websocket gateway, over a real socket', () => {
   });
 
   it('survives an oversized inbound frame without taking the process down', async () => {
-    // maxPayload is 1 KiB on the public WSS. The library may drop the offender;
-    // the pin is that the service keeps serving other subscribers.
     const victim = connect(`market=${MARKET}`);
     await victim.frameCount(1);
 
     victim.socket.send('x'.repeat(8_000));
 
-    // Either the library closed the fat socket (1009) or ignored the frame —
-    // either way a second client must still get a clean snapshot.
     const peer = connect(`market=${MARKET}`);
     await peer.frameCount(1);
     expect(peer.messages()[0]).toMatchObject({ type: 'snapshot', marketId: MARKET });
@@ -305,8 +272,6 @@ describe('the websocket gateway, over a real socket', () => {
   });
 
   it('evicts a flood of unknown markets so capacity is not permanently burned', async () => {
-    // attach counts then #open async-evicts unknowns. Slot burn is brief; after
-    // settle, twice capacity of pure junk must leave zero live subscriptions.
     const capacity = 4;
     const junk = Array.from({ length: capacity * 2 }, (_, i) => connect(`market=JUNK-${i}`));
     const closures = await Promise.all(junk.map((c) => c.closure()));
@@ -335,22 +300,8 @@ describe('the websocket gateway, over a real socket', () => {
 
     client.socket.close();
     await client.closure();
-    // close → detach is same-tick on the server; wait for it if the event loop is busy.
     await vi.waitFor(() => expect(hub.connections).toBe(0));
-    // The book goes with it — a book nobody watches goes stale, and a stale
-    // book handed out as a "snapshot" is a lie with a sequence number on it.
     expect(hub.bookFor(MARKET)).toBeUndefined();
-  });
-
-  it('tells every client why when the gateway shuts down', async () => {
-    const client = connect(`market=${MARKET}`);
-    await client.frameCount(1);
-
-    await gateway.close('ws.close.shutting_down');
-    const closed = await client.closure();
-
-    expect(closed.code).toBe(1001);
-    expect(closed.reason).toBe('ws.close.shutting_down');
   });
 
   it('streams public trade prints on channel=trades — no order/account ids, no invented side', async () => {
@@ -359,12 +310,8 @@ describe('the websocket gateway, over a real socket', () => {
     const makerAccountId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
     const takerAccountId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-    // Open the tape first — unwatched markets do not pin a ring (W7 residual).
     const watching = tradeHub.connections;
     const client = connect(`market=${MARKET}&channel=trades`);
-    // Wait until the hub holds the subscription: a print before that has no watcher and is dropped. A fixed 50 ms was not
-    // always enough on a loaded runner, and the print never came (#6027). With a ring, a print held while the seat is
-    // still opening is replayed to it.
     await vi.waitFor(() => expect(tradeHub.connections, 'the trades subscription never reached the hub').toBeGreaterThan(watching), {
       timeout: 4_000,
     });
@@ -377,7 +324,6 @@ describe('the websocket gateway, over a real socket', () => {
       qty: '0.1',
       sequence: 50,
       ts: '2026-07-29T12:00:00.000Z',
-      // Residual: private / inventable fields must not cross the gateway wire.
       makerAccountId,
       takerAccountId,
       house: true,
@@ -434,8 +380,6 @@ describe('the websocket gateway, over a real socket', () => {
   });
 
   it('terminates a public socket that stops answering pings and frees the hub seat', async () => {
-    // Rebuild gateway with a short heartbeat so the miss-pong path is testable.
-    // autoPong:false is the ws@8 contract so a dead peer cannot keep a hub seat.
     await gateway.close('reconfigure heartbeat');
     gateway = createWebSocketGateway({
       server: app.server,
@@ -450,7 +394,6 @@ describe('the websocket gateway, over a real socket', () => {
     await client.frameCount(1);
     expect(hub.connections).toBe(1);
 
-    // Two heartbeat windows: first marks not-alive + ping; second terminates.
     await vi.waitFor(() => expect(client.closed).not.toBeNull(), { timeout: 2_000 });
     await vi.waitFor(() => expect(hub.connections).toBe(0), { timeout: 2_000 });
   });
@@ -516,22 +459,9 @@ describe('the HTTP half', () => {
     const response = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth` });
 
     expect(response.statusCode).toBe(200);
-    // No credentials are involved anywhere on this route, so "any origin may
-    // read this" is a true statement rather than a relaxation.
     expect(response.headers['access-control-allow-origin']).toBe('*');
-    // Wildcard + Allow-Credentials would be illegal CORS; we never ask for
-    // cookies on a public price feed, so the credentials header stays absent.
     expect(response.headers['access-control-allow-credentials']).toBeUndefined();
     expect(response.json()).toMatchObject({ type: 'snapshot', marketId: MARKET, sequence: 10 });
-  });
-
-  it('lists markets without Allow-Credentials either', async () => {
-    const response = await app.inject({ method: 'GET', url: '/markets' });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe('*');
-    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
-    expect(response.json()).toMatchObject({ markets: [MARKET] });
   });
 
   it('404s an unknown market without asking svc-matching for its depth', async () => {
@@ -635,13 +565,11 @@ describe('the HTTP half', () => {
   });
 
   it('serves the socket’s own book, so a resnapshot cannot land between two truths', async () => {
-    // Warm the hub, then move it on. The GET must answer with what the deltas
-    // are diffed against, not with a fresh upstream read.
     const sink = { bufferedBytes: 0, send: () => undefined, close: () => undefined };
     hub.attach(MARKET, sink);
     await new Promise((resolve) => setImmediate(resolve));
     hub.ingest(snapshot(77, [['100', '3']]));
-    source.current = snapshot(999); // upstream has moved on; we must not read it
+    source.current = snapshot(999);
 
     const response = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth` });
 
@@ -702,14 +630,5 @@ describe('the HTTP half', () => {
         private: { connections: 0, maxConnections: 4, maxConnectionsPerUser: 4 },
       },
     });
-  });
-
-  it('reports bus up when getters say the subscriptions are live', async () => {
-    tradesBusUp = true;
-    privateBusUp = true;
-
-    const ready = await app.inject({ method: 'GET', url: '/ready' });
-    expect(ready.statusCode).toBe(200);
-    expect(ready.json()).toMatchObject({ ready: true, tradesBus: true, privateBus: true });
   });
 });

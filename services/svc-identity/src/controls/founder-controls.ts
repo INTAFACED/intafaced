@@ -83,7 +83,6 @@ export class FounderControlError extends Error {
   }
 }
 
-/** Deployment configuration is a pair of UUIDs, never handles or display names. */
 export function parseFounderPair(first: unknown, second: unknown): readonly [string, string] | null {
   const a = z.string().trim().guid().safeParse(first);
   const b = z.string().trim().guid().safeParse(second);
@@ -104,15 +103,13 @@ type SessionRow = { id: string; user_id: string; revoked: boolean; mfa: boolean;
 type EntitlementRow = { user_id: string; enabled: boolean; version: string; changed_at: Date };
 export type FounderEntitlement = AccountOperatorEntitlement;
 
-export function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' | 'totp_secret' | 'webauthn_creds'>): boolean {
+function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' | 'totp_secret' | 'webauthn_creds'>): boolean {
   if (user.totp_enrolled_at instanceof Date && user.totp_secret) return true;
   return (
     Array.isArray(user.webauthn_creds) &&
     user.webauthn_creds.some((value: unknown) => {
       if (!value || typeof value !== 'object') return false;
       const credential = value as Record<string, unknown>;
-      // Both existing registration writers store this shape only after verified
-      // WebAuthn registration with user verification. First use may have counter 0.
       return (
         typeof credential.credentialId === 'string' &&
         credential.credentialId.length > 0 &&
@@ -128,7 +125,7 @@ export function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' |
   );
 }
 
-export function founderActorRefusal(
+function founderActorRefusal(
   context: Context,
   pair: readonly string[] | null,
   user?: UserRow,
@@ -166,10 +163,8 @@ export function founderActorRefusal(
   return null;
 }
 
-/** Services that gate an operator action on this read. A new reader is a reviewed change here, not a setting. */
-export const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-pay', 'svc-ops'];
+const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-pay', 'svc-ops'];
 
-/** The checks `founderActorRefusal` makes, minus the ones that need a forwarded principal (the caller made those). */
 function serviceOperatorLive(
   userId: string,
   user?: UserRow,
@@ -196,7 +191,7 @@ const version = z
   .string()
   .max(40)
   .regex(/^(?:0|[1-9]\d*)$/);
-// PostgreSQL UUIDs have one canonical spelling; normalize validated local inputs
+// External: PostgreSQL UUIDs have one canonical spelling; normalize validated local inputs
 // before equality checks, persisted JSON and idempotency fingerprints.
 const canonicalUuid = z
   .string()
@@ -231,13 +226,11 @@ function storageError(error: unknown): FounderControlError {
     : new FounderControlError('identity.controls_unavailable', 'Founder control storage is unavailable');
 }
 
-/** Canonical payload hash for `trading.restrict`. Same function the trade desk uses (`founderChangeHash`). */
 export function tradingRestrictPayloadHash(input: {
   readonly userId: string;
   readonly action: 'restrict' | 'restore';
   readonly reason: string;
   readonly expectedVersion: string;
-  /** The owner-listed reason code, when staff gave one; bound only when present, so a change without one hashes as before. */
   readonly reasonCode?: string;
 }): string {
   return founderChangeHash(
@@ -252,26 +245,14 @@ export function tradingRestrictPayloadHash(input: {
   );
 }
 
-/**
- * Canonical payload hash for `identity.account_unfreeze`: the account and the reason the approver read
- * (`identityActionPayloadHash`, `{ targetId, reason }`). The version is bound on the approval row, not in the hash.
- */
 export function identityUnfreezePayloadHash(input: { readonly userId: string; readonly reason: string }): string {
   return identityActionPayloadHash(input.userId.toLowerCase(), { reason: input.reason.trim() });
 }
 
-/**
- * Canonical payload hash for `identity.account_tier_move`: the account, the tier it moves onto and the reason the approver
- * read. The version is bound on the approval row, not in the hash.
- */
-export function identityTierPayloadHash(input: { readonly userId: string; readonly tierId: string; readonly reason: string }): string {
+function identityTierPayloadHash(input: { readonly userId: string; readonly tierId: string; readonly reason: string }): string {
   return identityActionPayloadHash(input.userId.toLowerCase(), { action: 'tier_move', tierId: input.tierId, reason: input.reason.trim() });
 }
 
-/**
- * Canonical payload hash for `identity.account_close` and `identity.account_reopen`: the account, the action, the reason
- * code (close only) and the reason the approver read. The version is bound on the approval row, not in the hash.
- */
 export function identityClosurePayloadHash(input: {
   readonly userId: string;
   readonly action: 'close' | 'reopen';
@@ -282,16 +263,11 @@ export function identityClosurePayloadHash(input: {
   return identityActionPayloadHash(input.userId.toLowerCase(), {
     action: input.action,
     ...(input.action === 'close' ? { reasonCode: input.reasonCode ?? '' } : {}),
-    // A grace close binds its days too, so an approval for a final close never spends on a grace close or the reverse.
     ...(input.action === 'close' && input.graceDays !== undefined ? { graceDays: String(input.graceDays) } : {}),
     reason: input.reason.trim(),
   });
 }
 
-/**
- * Canonical payload hash for `identity.account_archive`: the account, the reason code and the reason the approver read.
- * The version is bound on the approval row, not in the hash.
- */
 export function identityArchivePayloadHash(input: {
   readonly userId: string;
   readonly reasonCode: AccountArchiveReasonCode;
@@ -304,7 +280,6 @@ export function identityArchivePayloadHash(input: {
   });
 }
 
-/** The closure checks a close runs first (svc-bank, svc-trade, svc-p2p): open products and balances block it. */
 export type StaffClosureChecks = (input: {
   readonly userId: string;
   readonly subAccountIds: readonly string[];
@@ -316,7 +291,6 @@ type UnfreezeApproval =
   | { readonly approverId: string; readonly refusal: null }
   | { readonly approverId?: undefined; readonly refusal: 'restriction_approval_mismatch' | 'restriction_approval_consumed' };
 
-/** What a stored identity approval must be bound to before it is spent. */
 export interface IdentityApprovalWant {
   readonly approvalId: string;
   readonly actionType: string;
@@ -335,7 +309,6 @@ export class FounderControls {
     private readonly pair: readonly [string, string] | null,
     private readonly options: {
       readonly tradingRestrictRequiresApproval?: boolean;
-      /** The owner's trading restriction reason list (`IDENTITY_TRADING_RESTRICTION_REASONS`); empty when unset. */
       readonly tradingRestrictionReasons?: KycRejectReasons;
     } = {},
   ) {}
@@ -345,14 +318,11 @@ export class FounderControls {
   }
 
   private async lock(tx: Queryable): Promise<void> {
-    // All founder commands share this order. Existing refresh locks session then
-    // user, so we also lock affected sessions before sorted user rows.
     await lockFounderControls(tx);
   }
 
   private closureChecks: StaffClosureChecks | null = null;
 
-  /** Wired after the closure clients exist. Unset, every staff close refuses `identity.close_check_unavailable`. */
   useClosureChecks(checks: StaffClosureChecks): void {
     this.closureChecks = checks;
   }
@@ -361,12 +331,10 @@ export class FounderControls {
 
   private dormancyDays: number | null = null;
 
-  /** The `IDENTITY_DORMANCY_DAYS` owner setting, parsed. Unset, no customer is proposed for archive and the console says so. */
   useDormancyDays(days: number | null): void {
     this.dormancyDays = days;
   }
 
-  /** The `IDENTITY_ACCOUNT_TIERS` owner setting, parsed. Unset, the tier list says so and every tier move refuses. */
   useAccountTiers(tiers: readonly AccountTier[] | undefined): void {
     this.accountTiers = tiers;
   }
@@ -406,11 +374,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * One step of a founder door kept in its own file (customer details): the founder controls' lock, then the live-founder
-   * check of `context`, with the target's row locked too, in one read-committed transaction. `fn` decides what a refusal
-   * means; storage errors come back as typed founder control errors.
-   */
   async founderStep<T>(
     context: Context,
     targetId: string,
@@ -445,11 +408,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Spends a founder-level identity approval for a desk outside this class (the limit overrides), on that desk's
-   * transaction: bound to the action, account, payload and version, given by a different founder who is still a live
-   * founder now, and consumed once.
-   */
   async spendFounderApproval(
     tx: Queryable,
     want: IdentityApprovalWant,
@@ -460,10 +418,6 @@ export class FounderControls {
     return this.consumeIdentityApproval(tx, want);
   }
 
-  /**
-   * Who is acting, and may they. A command locks the rows it reads (`forUpdate`, the default), so nothing changes them
-   * before it writes. A pure read passes `forUpdate: false` and reads one snapshot without taking a lock.
-   */
   private async actor(
     tx: Queryable,
     context: Context,
@@ -580,7 +534,6 @@ export class FounderControls {
             await this.audit(tx, input.requestId, actorId, 'identity', hash, result, auditId, { fourEyes: false });
             return result;
           }
-          // Re-authenticate before looking up any original result, including retries.
           const previous = await this.replay(tx, input.requestId, hash);
           if (previous && !previous.conflict) return accountControlResultSchema.parse(previous.result);
           if (previous) {
@@ -594,7 +547,6 @@ export class FounderControls {
                 version: user.identity_control_version,
                 restricted: user.status !== 'active',
               };
-              // An archived record is read-only: no freeze, no unfreeze (J-ops-console-04 #10).
               if (user.archived_at) result = refused('identity.account_archived', before);
               else if (before.version !== input.expectedVersion)
                 result = accountControlResultSchema.parse({
@@ -634,7 +586,6 @@ export class FounderControls {
               }
             }
           }
-          // An approval is named in the audit only when it was looked at (a restore); a freeze ignores one.
           await this.audit(tx, input.requestId, actorId, 'identity', hash, result, auditId, {
             fourEyes: approverId !== null,
             ...(input.action === 'restore' && input.approvalId ? { approvalId: input.approvalId } : {}),
@@ -651,11 +602,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Trading restriction. The flag is off unless the lead turns it on: off keeps the old refusal
-   * (identity does not alter trading) and is handled in `change` before this method.
-   * On: a trade-ops operator applies the change only with a bound, unconsumed approval, in this transaction.
-   */
   private async changeTrading(context: Context, input: IdentityAccountControlInput): Promise<AccountControlResult> {
     if (input.target.area !== 'trading') throw new FounderControlError('operator.denied', 'Identity controls cannot alter another module');
     const principal = context.principal;
@@ -743,8 +689,6 @@ export class FounderControls {
             (input.action !== 'restrict' || !(this.options.tradingRestrictionReasons ?? new Map()).has(input.reasonCode))
           )
             result = refuse('restriction.reason_unlisted', before);
-          // A restriction keeps the reason it was set with: another code on one already in force would spend the approval
-          // and change nothing, so it refuses first (restore, then restrict with the new code).
           else if (input.reasonCode !== undefined && before.restricted && (stateRow?.reason_code ?? null) !== input.reasonCode)
             result = refuse('restriction.reason_in_force', before);
           else if (!input.approvalId) result = refuse('restriction_no_four_eyes', before);
@@ -782,8 +726,6 @@ export class FounderControls {
                   restricted,
                   version: changed ? (BigInt(before.version) + 1n).toString() : before.version,
                 };
-                // The code belongs to the restriction it came with: a restore clears it, and a no-op repeat keeps the
-                // restriction's own code, so the customer's reason never changes without a change.
                 const reasonCode = restricted ? (input.reasonCode ?? null) : null;
                 await tx`INSERT INTO trading_restrictions (user_id, restricted, version, reason_code)
                   VALUES (${targetId}, ${restricted}, ${after.version}::bigint, ${reasonCode})
@@ -824,13 +766,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Lifting an identity freeze takes a second person (J-ops-console-04 #6). The approval must be an approved,
-   * unexpired, unconsumed `identity.account_unfreeze` four-eyes row filed against svc-identity for this account,
-   * at the version the founder read, over the reason the approver read. The requester must be the founder restoring,
-   * the approver someone else, and neither may be the account being restored. It is spent in this transaction.
-   * Returns the approver, or the refusal when the row does not bind or was spent (the caller refuses and nothing changes).
-   */
   private async consumeUnfreezeApproval(
     tx: Queryable,
     input: IdentityAccountControlInput,
@@ -852,12 +787,6 @@ export class FounderControls {
     return { refusal: spent.refusal === 'mismatch' ? 'restriction_approval_mismatch' : 'restriction_approval_consumed' };
   }
 
-  /**
-   * One four-eyes approval filed at svc-identity for one account, checked and spent in the caller's transaction:
-   * approved, unexpired, unconsumed, of this action type, for this account, payload hash and version; the requester is
-   * the actor, the approver someone else, and neither is the account itself. `spend: false` checks it (row locked) and
-   * leaves it unspent, so a caller can refuse for its own reasons first.
-   */
   private async consumeIdentityApproval(
     tx: Queryable,
     want: IdentityApprovalWant,
@@ -940,19 +869,12 @@ export class FounderControls {
     }
   }
 
-  /** A delegated read validates the original signed user, not body-supplied MFA. */
   async operatorEntitlement(context: Context, userId: string): Promise<AccountOperatorEntitlement> {
     userId = canonicalUuid.parse(userId);
     if (!context.service || !context.principal || context.principal.userId !== userId) return { userId, status: 'not_operator' };
     return this.checkedOperator(context, userId);
   }
 
-  /**
-   * Is this user a founder right now? Pair membership, an enabled entitlement and an active account, read fresh
-   * (no cache). Used to re-check an approval's proposer and approver when it is consumed. Not a founder (or controls
-   * not configured) answers `false`. A storage failure THROWS, so the caller can tell "cannot tell" from "no" and
-   * still refuse closed.
-   */
   async isLiveFounder(userId: string, query?: Queryable): Promise<boolean> {
     const parsed = canonicalUuid.safeParse(userId);
     if (!parsed.success || !this.configured || !this.pair || !this.pair.includes(parsed.data)) return false;
@@ -963,13 +885,6 @@ export class FounderControls {
     return rows[0]?.enabled === true && rows[0].status === 'active';
   }
 
-  /**
-   * Service-only read for the services that gate an operator action (trade, pay, ops). The caller's service
-   * signature is the only credential; it names the user and the session it already authenticated at the edge.
-   * Pair membership, the revocable entitlement, an active account with a verified second factor, and a live,
-   * unexpired, MFA session of that same user are all read fresh. It carries no principal and grants no authority
-   * beyond answering the question, so a caller cannot mint a user by holding a key.
-   */
   async serviceOperatorEntitlement(context: Context, input: ServiceOperatorEntitlementInput): Promise<AccountOperatorEntitlement> {
     const userId = canonicalUuid.parse(input.userId);
     const sessionId = canonicalUuid.parse(input.sessionId);
@@ -1022,20 +937,12 @@ export class FounderControls {
     return this.checkedOperator(context, context.principal.userId);
   }
 
-  /**
-   * The founder console asks this on every page and every change. It is a read: one snapshot (repeatable read), with no
-   * founder-controls lock and no row locks, so a command or sign-in holding the lock or the founder's rows never stalls
-   * the console (#8299: this read waited 12.7 s on a lock, and the console's 5 s gate refused a founder's save). A change
-   * committed after the snapshot is seen by the next read; every command still re-checks its actor under the lock.
-   */
   private async checkedOperator(context: Context, userId: string): Promise<AccountOperatorEntitlement> {
     if (!this.configured) return { userId, status: 'unconfigured' };
     try {
       return await transaction(
         this.sql,
         async (tx) => {
-          // Only delegated reads accept a service with a separately verified user
-          // principal. Account-change commands never accept service authority.
           const actor = await this.actor(tx, { ...context, service: null }, undefined, { forUpdate: false });
           if (actor.refusal) {
             const [row] = await tx<
@@ -1118,14 +1025,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Staff close or reopen of one account (J-ops-console-04 #7). A live founder runs it with a four-eyes approval a second
-   * person gave, spent here. A close needs a reason code, refuses founders and the actor's own account, and refuses while
-   * the closure checks report open products or balances (they run before the approval is spent). It closes the account
-   * the way the closure job does (status closed, sessions, API keys and sub-accounts revoked). A reopen is allowed only
-   * for a customer-closed account. Each attempt, refused ones included, is in the closure history; a retry of the same
-   * request id returns the stored answer.
-   */
   async closure(context: Context, raw: AccountClosureInput): Promise<AccountClosureResult> {
     const input = accountClosureInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -1133,12 +1032,7 @@ export class FounderControls {
     const targetId = input.userId;
     const actorId = context.principal?.userId.toLowerCase() ?? null;
     const hash = fingerprint(actorId, { kind: 'closure', ...input });
-    // The closure checks call svc-bank, svc-trade and svc-p2p, so they run before the founder-controls lock is taken
-    // (that lock also serialises trade and pay admission). Only a close carrying an approval from a principal that can be
-    // a live founder gets this far; the transaction below re-checks everything else before it uses the answer.
     const principal = context.principal;
-    // A grace close (J-identity-14 #1) leaves the account open to withdraw what is left, so it runs no closure checks: the
-    // grace closure job runs them after the date, before it closes the account.
     const grace = input.action === 'close' ? (input.graceDays ?? null) : null;
     const mayCheck =
       input.action === 'close' &&
@@ -1200,7 +1094,6 @@ export class FounderControls {
           const user = actor.users.find((row) => row.id === targetId);
           if (!user) return finish(refused('target.not_found'), true);
           const before = (await this.closureStateOf(tx, targetId))!;
-          // An archived record stays closed for good (J-ops-console-04 #10).
           if (user.archived_at) return finish(refused('identity.account_archived', before), true);
           if (before.version !== input.expectedVersion)
             return finish(
@@ -1244,8 +1137,6 @@ export class FounderControls {
           const spent = await this.consumeIdentityApproval(tx, want);
           if (spent.refusal) return finish(approvalRefusal(spent.refusal), true);
           if (input.action === 'close' && grace !== null) {
-            // Sessions stay, so the person can sign in and withdraw until the date; `OperationIdentityDecisions.decide`
-            // refuses every fresh trade from now on. The date is the database clock at the close plus the days.
             await tx`UPDATE users SET closed_reason = ${input.reasonCode}, close_grace_until = ${clock!.at}::timestamptz + make_interval(days => ${grace}::int), identity_control_version = identity_control_version + 1, updated_at = now() WHERE id = ${targetId}`;
           } else if (input.action === 'close') {
             await tx`UPDATE users SET status = 'closed', closed_reason = ${input.reasonCode}, closed_from_frozen = (status = 'frozen'), identity_control_version = identity_control_version + 1, updated_at = now() WHERE id = ${targetId}`;
@@ -1254,7 +1145,6 @@ export class FounderControls {
             await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${targetId} AND revoked = false`;
             await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${targetId} AND status = 'open'`;
           } else {
-            // A freeze in force when it was closed comes back with it: lifting that needs its own unfreeze approval.
             const [flags] = await tx<Array<{ closed_from_frozen: boolean }>>`SELECT closed_from_frozen FROM users WHERE id = ${targetId}`;
             const reopened = flags?.closed_from_frozen ? 'frozen' : 'active';
             await tx`UPDATE users SET status = ${reopened}, closed_reason = NULL, closed_from_frozen = false, identity_control_version = identity_control_version + 1, updated_at = now() WHERE id = ${targetId}`;
@@ -1301,12 +1191,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * The grace closure job (J-identity-14 #1): closes each account whose staff close grace date has passed, as a final staff
-   * close does (status closed, sessions, API keys and sub-accounts revoked), once the closure checks report nothing open.
-   * While they report open products or balances, or cannot be read, the account stays in grace (it may still withdraw,
-   * and trading stays refused), so nothing is stranded; the next run tries again. Repeating a run changes nothing more.
-   */
   async finalizeGraceClosures(limit: number): Promise<{
     closed: string[];
     held: Array<{
@@ -1326,7 +1210,6 @@ export class FounderControls {
       blockers?: { code: string; count: number }[];
     }> = [];
     for (const { id } of due) {
-      // The checks call other services, so they run before the founder-controls lock, as a staff close's do.
       const checks = await this.runClosureChecks(id);
       if (!checks.ok) {
         held.push({ userId: id, code: 'identity.close_check_unavailable' });
@@ -1382,13 +1265,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Staff archive of one customer record (J-ops-console-04 #10). A live founder runs it with a four-eyes approval a second
-   * person gave, spent here. Only a closed account can be archived; founders and the actor's own record cannot. It sets
-   * `archived_at` and the reason code once and never clears them: afterwards freeze, unfreeze and reopen refuse
-   * `identity.account_archived`. Each attempt, refused ones included, is in the archive history; a retry of the same
-   * request id, or a new run of the same founder's spent approval, returns the stored answer.
-   */
   async archive(context: Context, raw: AccountArchiveInput): Promise<AccountArchiveResult> {
     const input = accountArchiveInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -1432,7 +1308,6 @@ export class FounderControls {
           if (!user) return finish(refused('target.not_found'), true);
           const before = (await this.archiveStateOf(tx, targetId))!;
           if (before.archivedAt !== null) {
-            // A run whose answer was lost: the same founder, approval and request archived it already, so answer as then.
             const [done] = input.approvalId
               ? await tx<Array<{ result: unknown }>>`
                   SELECT result FROM founder_control_audit
@@ -1444,7 +1319,6 @@ export class FounderControls {
             if (stored && stored.reasonCode === input.reasonCode && stored.reason === input.reason) return stored;
             return finish(refused('identity.account_archived', before), true);
           }
-          // Refusals no later version can lift come before the version check, so a stale request is not sent round again.
           if (this.pair?.includes(targetId)) return finish(refused('identity.archive_founder_forbidden', before), true);
           if (targetId === actorId) return finish(refused('identity.archive_self_forbidden', before), true);
           if (before.version !== input.expectedVersion)
@@ -1475,7 +1349,6 @@ export class FounderControls {
             refused(refusal === 'mismatch' ? 'identity.archive_approval_mismatch' : 'identity.archive_approval_consumed', before);
           const bound = await this.consumeIdentityApproval(tx, want, false);
           if (bound.refusal) return finish(approvalRefusal(bound.refusal), true);
-          // Founder-level: an archive cannot be undone, so the approver must be the other live founder, not any operator.
           if (!(await this.isLiveFounder(bound.approverId, tx))) return finish(approvalRefusal('mismatch'), true);
           const spent = await this.consumeIdentityApproval(tx, want);
           if (spent.refusal) return finish(approvalRefusal(spent.refusal), true);
@@ -1545,11 +1418,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Customers to propose for archive: closed, not archived, no change to the record and no new session for the owner's
-   * dormancy period. Read when asked, never acted on: a person archives each with a second approver. With the period unset
-   * the answer is `dormancyDays: null` and no proposal.
-   */
   async archiveProposals(context: Context): Promise<AccountArchiveProposals> {
     try {
       return await transaction(
@@ -1562,7 +1430,6 @@ export class FounderControls {
           const days = this.dormancyDays;
           if (days === null)
             return accountArchiveProposalsSchema.parse({ dormancyDays: null, proposals: [], asOf: clock!.at.toISOString() });
-          // Activity is the latest change to the record, sign-in, or customer closure (which does not touch updated_at).
           const rows = await tx<Array<{ id: string; last_activity_at: Date }>>`
             SELECT id, last_activity_at FROM (
               SELECT u.id, GREATEST(
@@ -1609,7 +1476,6 @@ export class FounderControls {
     };
   }
 
-  /** The tiers on offer, for a live founder. Unset is its own answer, never an empty list. */
   async tiers(context: Context): Promise<AccountTierList> {
     try {
       return await transaction(
@@ -1630,13 +1496,6 @@ export class FounderControls {
     }
   }
 
-  /**
-   * Move one account onto another product tier (J-ops-console-04 #11). A live founder runs it with a founder-level
-   * four-eyes approval a second live founder gave, spent here. Refused while the tiers are unset, for an unknown tier, a
-   * tier with any blank term (naming them), the tier the account is already on, the actor's own account or a closed
-   * account. Each attempt, refused ones included, is in the tier history; a retry of the same request id returns the
-   * stored answer. Nothing here moves money: the terms are the owner's record of the tier.
-   */
   async tierMove(context: Context, raw: AccountTierMoveInput): Promise<AccountTierResult> {
     const input = accountTierMoveInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -1722,7 +1581,6 @@ export class FounderControls {
             refused(refusal === 'mismatch' ? 'identity.tier_approval_mismatch' : 'identity.tier_approval_consumed', before);
           const bound = await this.consumeIdentityApproval(tx, want, false);
           if (bound.refusal) return finish(approvalRefusal(bound.refusal), true);
-          // Founder-level: the approver must still be a live founder now, not only when they approved.
           if (!(await this.isLiveFounder(bound.approverId, tx))) return finish(approvalRefusal('mismatch'), true);
           const spent = await this.consumeIdentityApproval(tx, want);
           if (spent.refusal) return finish(approvalRefusal(spent.refusal), true);
@@ -1794,7 +1652,6 @@ export class FounderControls {
     }
   }
 
-  /** No row: never put on a tier, version 0. */
   private async tierStateOf(tx: Queryable, userId: string): Promise<AccountTierState> {
     const [row] = await tx<
       Array<{ tier_id: string; version: string }>
@@ -1802,10 +1659,6 @@ export class FounderControls {
     return { userId, version: row?.version ?? '0', tierId: row?.tier_id ?? null };
   }
 
-  /**
-   * Account state as the closure desk reads it. Customer-closed: the customer finalised a closure (account_closures) and
-   * staff gave no other code, or staff closed it with `customer_request`. Only a customer-closed account can be reopened.
-   */
   private async closureStateOf(tx: Queryable, userId: string): Promise<AccountClosureState | null> {
     const [row] = await tx<
       Array<{
@@ -1822,7 +1675,6 @@ export class FounderControls {
        FROM users WHERE id = ${userId}`;
     if (!row) return null;
     const closed = row.status === 'closed';
-    // A staff close with a grace date not yet final: still open to sign in and withdraw, with its staff code on file.
     const closing = !closed && row.close_grace_until !== null;
     const customerClosed = closed && (row.closed_reason === 'customer_request' || (row.closed_reason === null && row.customer_closed));
     return {
@@ -1839,13 +1691,11 @@ export class FounderControls {
             : 'staff'
           : null,
       closeReasonCode: closed || closing ? row.closed_reason : null,
-      // An archived record is never reopened (identity.account_archived).
       reopenable: customerClosed && !row.archived,
       graceUntil: closing ? row.close_grace_until!.toISOString() : null,
     };
   }
 
-  /** A cheap read, outside the lock, so an approval that cannot bind does not cost three service calls. Not authority. */
   private async closeApprovalLooksBound(input: AccountClosureInput, actorId: string): Promise<boolean> {
     try {
       const approval = await sqlGetApprovalForUpdate(this.sql, input.approvalId!);

@@ -1,12 +1,3 @@
-/**
- * OMS venue-position observation door.
- *
- * A VenuePosition is a rumour with a timestamp — never a ledger input
- * (Doctrine §0.6). Missing credentials / throw is observe_failed, not [].
- * Empty [] is honest: the venue reported no positions. Internal venues refused.
- * Null mark / PnL / liq stay null — never rewritten to 0. Optional side
- * forwards long/short; omitted still observes both.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenuePosition } from '@intafaced/venue-contracts';
 
@@ -20,8 +11,8 @@ export type OmsPositionsInput = {
   readonly positionsByVenue?: Readonly<Record<string, OmsPositionsFn>>;
 };
 
-export type OmsPositionsOk = { readonly ok: true; readonly positions: VenuePosition[] };
-export type OmsPositionsRefuse =
+type OmsPositionsOk = { readonly ok: true; readonly positions: VenuePosition[] };
+type OmsPositionsRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

@@ -1,9 +1,3 @@
-/**
- * Chargebacks: open one, split and plan it, book the dispute outcome or reverse it, and the per-dispute outcome lock.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { testAcquirerSwitchesAllowed } from '../rails/posture.js';
@@ -76,7 +70,6 @@ function amountField(payload: Record<string, unknown> | null | undefined, key: s
   }
 }
 
-/** Who holds the payment's money. A row written before the column existed is ours (`platform`), as refunds read it. */
 async function paymentCustody(svc: PayServiceInternal, paymentId: string): Promise<PaymentCustody> {
   const rows = CustodyRow.array().parse(await svc.sql`SELECT custody FROM pay.payments WHERE id = ${paymentId}`);
   return rows[0]?.custody ?? 'platform';
@@ -92,10 +85,6 @@ interface ClearingDbState {
   unbookedClearingDisputeIds: string[];
 }
 
-/**
- * Replays the clearing-affecting events for one payment from `pay.payment_events`.
- * `excludeDisputeId` omits the caller's own dispute when computing what remains for it.
- */
 async function readClearingDbState(
   sql: Queryable,
   input: { paymentId: string; defaultAssetId: string; excludeDisputeId?: string },
@@ -227,12 +216,6 @@ async function readClearingDbState(
   };
 }
 
-/**
- * True while this payment has any booked, un-won chargeback opening with a positive clearing leg: checks recorded
- * `chargeback.ledger_effect` rows first, and for any live un-won clearing plan without an effect row also queries
- * the ledger by `chargebackKeys(disputeId).open` so a debit that booked before a crash or rollback is never settled
- * out from under it.
- */
 export async function hasBookedClearingChargeback(
   svc: Pick<PayServiceInternal, 'chargebackBookedTx'>,
   sql: Queryable,
@@ -248,15 +231,6 @@ export async function hasBookedClearingChargeback(
   return false;
 }
 
-/**
- * How much of THIS payment's captured money can still sit in the merchant's pooled clearing account.
- *
- * Clearing is pooled per merchant: taking more than this payment's remaining share debits other unsettled payments'
- * money and breaks their settlement posts. Once this payment has settled (a `settled` event, status `settled`, or an
- * unreleased `settlement.included` whose ledger post already booked), its share in clearing is 0. Otherwise it is its
- * captured total less clearing refunds (completed or in-flight) and less `fromClearing` taken by other un-won disputes
- * on the same payment.
- */
 async function paymentClearingCap(
   svc: PayServiceInternal,
   payment: Pick<PaymentView, 'id' | 'merchantId' | 'assetId' | 'status' | 'amount' | 'capturedAmount' | 'refundedAmount'>,
@@ -283,12 +257,6 @@ async function paymentClearingCap(
   return remaining > 0n ? remaining : 0n;
 }
 
-/**
- * Posts a chargeback opening with `fromClearing > 0` under a shared per-payment clearing lock
- * (`pay.payment.clearing:<paymentId>`). Settlement takes the same key exclusively before `lockPayment`,
- * keeping both paths in the same lock order (`clearing -> payment`) so `appendEvent`'s FK lock on
- * `pay.payments` cannot deadlock with settlement.
- */
 async function postClearingGuardedOpening(
   svc: PayServiceInternal,
   input: {
@@ -327,11 +295,6 @@ async function postClearingGuardedOpening(
   });
 }
 
-/**
- * Post the opening debit: clearing first, then the settled merchant pot,
- * then `chargebackShortfall` for what those two cannot cover. The recipe
- * owns the legs. No fee is added.
- */
 export async function openChargeback(
   svc: PayServiceInternal,
   input: {
@@ -340,7 +303,6 @@ export async function openChargeback(
     merchantId: string;
     amount: string;
     assetId: string;
-    /** A sandbox key cannot open a chargeback against live pots. */
     keyEnv?: 'sandbox';
   },
 ): Promise<{ txId: string; openingTxId: string | null; shortfallTxId: string | null }> {
@@ -350,8 +312,6 @@ export async function openChargeback(
   if (payment.assetId !== input.assetId) throw new PayError('Chargeback asset does not match payment', 'pay.invalid_amount');
   const amount = parseAmount(input.amount);
   if (amount <= 0n) throw new PayError('Chargeback amount must be positive', 'pay.invalid_amount');
-  // At launch our book holds only our own money: a payment to the business's own wallet or held by the partner never entered clearing.
-  // Clearing is pooled per merchant, so charging it back here would debit other payments' money. Refused before any post.
   if ((await paymentCustody(svc, input.paymentId)) !== 'platform') {
     throw new PayError(
       'This payment was paid to the business’s own wallet or the partner, so a chargeback is taken from there. Nothing was moved.',
@@ -359,7 +319,6 @@ export async function openChargeback(
     );
   }
   if (input.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(svc.sql, input.paymentId))) {
-    // Opening, shortfall, won, and recovery all name a live pot. Refuse before any of them post.
     svc.refuseSandboxLive(
       true,
       sandboxChargebackOpeningProbe({
@@ -374,15 +333,9 @@ export async function openChargeback(
       }),
     );
   }
-  // A payment that never captured holds no funds to take back. Clearing is pooled per merchant, so charging it
-  // back would debit other payments' money.
   if (payment.status === 'created' || payment.status === 'authorized' || payment.status === 'failed') {
     throw new PayError('Payment has no captured funds to charge back', 'pay.invalid_amount');
   }
-  // The split is frozen per dispute the first time it is computed. It depends on LIVE clearing and merchant
-  // balances, and the opening recipe's key is the dispute id: a redelivery after a crash (post committed, delivery
-  // marker not yet written) would otherwise re-split from balances the first post already moved, and book the same key
-  // with different amounts. Replays post the stored plan.
   const settledPot = await svc.chargebackSettledPot(payment.id, merchant.userId);
   const compute = async () => {
     const clearing = await svc.clearingBalance(input.merchantId, input.assetId);
@@ -397,11 +350,8 @@ export async function openChargeback(
     const fromMerchantBalance = rest < available ? rest : available;
     const shortfall = rest - fromMerchantBalance;
     if (shortfall > 0n) {
-      // Decided once, here, and frozen into the plan: a stored plan with a shortfall is one the house fund covers.
       const cover = shortfallCoverOf(svc, payment.railAdapter, input.merchantId);
       if (cover !== null) {
-        // The ledger never covers it: take back what the merchant holds, and leave the rest unbooked ("not yet
-        // taken" on the funds card) until the partner's terms say who covers it. With nothing to take back, refuse.
         if (fromClearing + fromMerchantBalance === 0n) {
           throw new PayError(unfundedMessage(cover), 'pay.chargeback_shortfall_unfunded', {
             disputeId: input.disputeId,
@@ -422,9 +372,6 @@ export async function openChargeback(
     }
     return { fromClearing, fromMerchantBalance, shortfall };
   };
-  // At most one re-plan: a STORED plan that the ledger refuses for funds is stale (money moved since it was planned and
-  // nothing was booked under the key), so it is retired and the split recomputed from live balances once. A plan computed
-  // in this very call that is still refused is a real shortfall: retire it and let the caller see the refusal.
   for (let attempt = 0; ; attempt += 1) {
     const plan = await svc.chargebackSplit(input.paymentId, input.disputeId, amount, settledPot, compute);
     const request: ChargebackPostInput = {
@@ -462,7 +409,6 @@ export async function openChargeback(
       if (plan.shortfall > 0n) {
         const shortfallBooked = await svc.chargebackBookedTx(chargebackKeys(input.disputeId).shortfall);
         if (!shortfallBooked) {
-          // A plan carries a shortfall only when the house fund was to cover it when the plan was made (above).
           const fund = (await svc.ledger.balance(insuranceFund(input.assetId))).amount;
           if (fund < plan.shortfall) {
             const openingKey = covered > 0n ? disputeOpeningKey(request) : chargebackKeys(input.disputeId).open;
@@ -511,7 +457,6 @@ export async function openChargeback(
           openingTxId = posted.txId;
         }
       }
-      // A concurrent delivery whose post was refused for funds may have voided this plan just before this post landed.
       await svc.ensureChargebackPlanLive(input.paymentId, input.disputeId, plan);
       let shortfallTxId: string | null = null;
       if (plan.shortfall > 0n) {
@@ -529,11 +474,6 @@ export async function openChargeback(
       }
       return { txId, openingTxId, shortfallTxId };
     } catch (e) {
-      // Insufficient funds on a first, single attempt proves the refused post did not commit under its key: both ledger
-      // engines resolve the idempotency key before they validate the body, so a key that had committed would have returned
-      // its transaction. A refusal of a retried post proves nothing (an earlier attempt may still commit), and neither does
-      // any other failure (a 5xx, a timeout): keep the plan and replay it. An opening that did commit, with the shortfall
-      // still refused, is recorded above.
       if (e instanceof PayError) throw e;
       if (!refusedWith(e, ['ledger.insufficient_funds'])) throw e;
       const openingKey = covered > 0n ? disputeOpeningKey(request) : chargebackKeys(input.disputeId).open;
@@ -546,7 +486,6 @@ export async function openChargeback(
         });
       }
       const booked = await svc.voidChargebackPlan(input.paymentId, input.disputeId, plan.planSeq, openingKey);
-      // Another delivery booked this very plan while ours was being refused: the book already has the opening.
       if (booked) {
         const shortfallTxId = plan.shortfall > 0n ? (await postDisputeShortfall(svc.ledger, shortfallRequest)).txId : null;
         await svc.recordChargebackLedgerEffect(input.paymentId, input.disputeId, {
@@ -563,12 +502,6 @@ export async function openChargeback(
   }
 }
 
-/**
- * The clearing-first split for one dispute, computed once and stored as a `chargeback.opening_planned` event (append-only,
- * no money moves). A plan that already exists wins: same amount replays it, a different amount is a conflict.
- * `replayed` says the plan was already stored, not computed by this call.
- * The balance reads (network) happen outside any transaction; only the insert-once is serialised, per dispute.
- */
 export async function chargebackSplit(
   svc: PayServiceInternal,
   paymentId: string,
@@ -598,16 +531,11 @@ export async function chargebackSplit(
   const existing = await readLivePlan(svc.sql, paymentId, disputeId);
   if (existing) return decode(existing, true);
 
-  // Pot reads sit outside the lock. Another delivery can commit the plan and post before
-  // `compute` runs, so the pots this split would use are already empty. That is the booked
-  // opening, not a shortfall: replay the stored plan. A real shortfall has no plan to replay.
   for (let round = 0; ; round += 1) {
     let split: { fromClearing: Amount; fromMerchantBalance: Amount; shortfall: Amount; uncovered?: Amount };
     try {
       split = await compute();
     } catch (e) {
-      // Empty pots after another delivery already posted are not a shortfall.
-      // A real unfunded shortfall has no plan to replay.
       const racedCode = e instanceof PayError && (e.code === 'pay.invalid_amount' || e.code === 'pay.chargeback_shortfall_unfunded');
       if (!racedCode) throw e;
       const raced = await readLivePlan(svc.sql, paymentId, disputeId);
@@ -642,7 +570,6 @@ export async function chargebackSplit(
         fromMerchantBalance: formatAmount(split.fromMerchantBalance),
         shortfall: formatAmount(split.shortfall),
         settledPot,
-        // What no one is known to cover: never booked, kept on the plan so the record says what was left (OWNER 226).
         ...(split.uncovered && split.uncovered > 0n ? { uncovered: formatAmount(split.uncovered) } : {}),
       };
       const [row] = await tx<Array<{ seq: string }>>`
@@ -665,12 +592,6 @@ export async function chargebackSplit(
   }
 }
 
-/**
- * Retire one plan (append-only: a `chargeback.opening_plan_voided` event, nothing is deleted). Only the plan the caller
- * posted is voided, and only if it is still the live one: a plan another delivery made after an earlier void is left alone.
- * Under the lock the ledger is asked whether the dispute key is booked after all (another delivery posted the same plan while
- * ours was refused); if so nothing is voided and that transaction is returned.
- */
 export async function voidChargebackPlan(
   svc: PayServiceInternal,
   paymentId: string,
@@ -680,9 +601,6 @@ export async function voidChargebackPlan(
 ): Promise<{ id: string } | null> {
   return transaction(svc.sql, async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.chargeback.plan:${disputeId}`}))`;
-    // The lookup only detects ANOTHER delivery's booking of this same plan. It goes over svc-ledger's txByKey door in
-    // production (#4696), and a failed lookup must not stop the void: our own refusal for funds already proves our post
-    // booked nothing, and a plan wrongly voided here is restored by `ensureChargebackPlanLive` once the other post returns.
     const booked = await svc.ledger.getTxByKey(idempotencyKey).catch(() => null);
     if (booked) return booked;
     const live = await readLivePlan(tx, paymentId, disputeId);
@@ -692,10 +610,6 @@ export async function voidChargebackPlan(
   });
 }
 
-/**
- * After a successful post: if the plan that was just booked is no longer the live one (a concurrent void landed between the
- * ledger commit and now), append it again so the stored plan matches the book. Takes the same per-dispute lock as the void.
- */
 export async function ensureChargebackPlanLive(
   svc: PayServiceInternal,
   paymentId: string,
@@ -717,11 +631,6 @@ export async function ensureChargebackPlanLive(
   });
 }
 
-/**
- * Lost and closed finalise the opening debit. Won reverses only a debit
- * that is already on the book. A ledger error is a typed refusal and does
- * not move the dispute row (the caller posts the case after this returns).
- */
 export async function bookDisputeResolution(
   svc: PayServiceInternal,
   input: {
@@ -731,13 +640,11 @@ export async function bookDisputeResolution(
     amount: string;
     assetId: string;
     outcome: 'won' | 'lost' | 'closed';
-    /** True when the rail event named an amount. Absent means return the stored plan in full. */
     amountExplicit?: boolean;
   },
 ): Promise<ChargebackLedgerEffect> {
   try {
     if (input.outcome === 'won') return await svc.reverseChargeback(input);
-    // Not our money: a lost or closed dispute books nothing here, and the rail's outcome still lands on the case.
     if ((await paymentCustody(svc, input.paymentId)) !== 'platform') {
       return chargebackLedgerEffect({ openingTxId: null, shortfallTxId: null, wonTxId: null, recoveredTxId: null });
     }
@@ -753,7 +660,6 @@ export async function bookDisputeResolution(
   }
 }
 
-/** Return booked chargeback value. A missing opening is not a credit. */
 export async function reverseChargeback(
   svc: PayServiceInternal,
   input: {
@@ -823,7 +729,6 @@ export async function reverseChargeback(
     rail: payment.railAdapter,
     amount: shortfall,
   };
-  // The fund is repaid before the merchant is. Each key replays the original.
   let recoveredTxId: string | null = null;
   if (shortfall > 0n && shortfallTx) {
     recoveredTxId = (await postDisputeShortfallRecovered(svc.ledger, shortfallLeg)).txId;
@@ -849,10 +754,6 @@ export function chargebackLedgerRefusal(svc: PayServiceInternal, e: unknown): Pa
   return new PayError(message, 'pay.chargeback_ledger_failed', ledgerCode ? { ledgerCode } : undefined);
 }
 
-/**
- * The fund cannot cover the shortfall. When the opening is already booked, record that
- * transaction before throwing so the case is not told that nothing moved.
- */
 export async function throwUnfundedChargebackShortfall(
   svc: PayServiceInternal,
   input: {
@@ -880,18 +781,10 @@ export async function throwUnfundedChargebackShortfall(
   throw new PayError(unfundedMessage(input.cover ?? null), 'pay.chargeback_shortfall_unfunded', detail);
 }
 
-/**
- * Who covers what a lost dispute takes beyond the merchant's funds, on an acquiring partner's rail (CUSTODY-DELTA §1.3;
- * J-merchant-18 #5; OWNER 226): `not_known` until the partner's terms say, else the partner's own answer. On such a rail
- * the ledger never covers a shortfall by default, so the house fund is never read and the shortfall is refused by name,
- * with the dispute still recorded. `null` keeps the house fund's cover as before: a rail that is not an acquiring partner
- * (no `partnerTerms`), or a partner whose terms say INTAFACED covers it (`who: 'house'`, the "Later (OWNER 226)" path).
- */
 export type ShortfallCover = 'not_known' | 'merchant' | 'partner';
-export function shortfallCoverOf(svc: Pick<PayServiceInternal, 'rails'>, railId: string, merchantId: string): ShortfallCover | null {
+function shortfallCoverOf(svc: Pick<PayServiceInternal, 'rails'>, railId: string, merchantId: string): ShortfallCover | null {
   const adapter = svc.rails.has(railId) ? svc.rails.get(railId) : null;
   if (!adapter?.partnerTerms) return null;
-  // Outside dev and test the TEST partner's terms are never an answer (`testAcquirerSwitchesAllowed`): not known.
   if (adapter.mode !== 'sandbox' || !testAcquirerSwitchesAllowed(process.env)) return 'not_known';
   const cover = adapter.partnerTerms(merchantId).shortfallCover;
   if (!cover.known) return 'not_known';
@@ -917,18 +810,10 @@ export async function recordChargebackLedgerEffect(
   });
 }
 
-/**
- * One outcome at a time per dispute. A second delivery of the same dispute waits in this
- * process and holds no connection. Distinct disputes share a slot count that stays below
- * the pool, so the lock connection is never the last one. The Postgres advisory lock still
- * serialises other processes. Taken before `pay.chargeback.plan:<disputeId>`, which the
- * booking transactions acquire on their own connection. Those transactions never take this key.
- */
 export async function withChargebackOutcomeLock<T>(svc: PayServiceInternal, disputeId: string, fn: () => Promise<T>): Promise<T> {
   return svc.enqueueChargebackOutcome(disputeId, () => svc.withChargebackOutcomeSlot(() => svc.lockChargebackOutcome(disputeId, fn)));
 }
 
-/** Same-dispute deliveries queue here. The tail is dropped once it settles and nothing newer replaced it. */
 export function enqueueChargebackOutcome<T>(svc: PayServiceInternal, disputeId: string, run: () => Promise<T>): Promise<T> {
   const previous = svc.chargebackOutcomeTails.get(disputeId) ?? Promise.resolve();
   const gate = previous.then(
@@ -947,7 +832,6 @@ export function enqueueChargebackOutcome<T>(svc: PayServiceInternal, disputeId: 
   return result;
 }
 
-/** Waiting for a slot holds no connection. */
 export async function withChargebackOutcomeSlot<T>(svc: PayServiceInternal, run: () => Promise<T>): Promise<T> {
   await svc.acquireChargebackOutcomeSlot();
   try {
@@ -995,10 +879,6 @@ export async function lockChargebackOutcome<T>(svc: PayServiceInternal, disputeI
   }
 }
 
-/**
- * Not-found is null. A transport or validation error is `pay.chargeback_ledger_failed`,
- * never "not booked", so a plan is not voided and a won credit is not skipped.
- */
 export async function chargebackBookedTx(svc: PayServiceInternal, key: string): Promise<LedgerTx | null> {
   try {
     return await svc.ledger.getTxByKey(key);
@@ -1007,10 +887,6 @@ export async function chargebackBookedTx(svc: PayServiceInternal, key: string): 
   }
 }
 
-/**
- * The rail named an amount the stored plan does not match. Post nothing, leave the case
- * where it is, and record the conflict so this delivery is not retried forever.
- */
 export async function recordChargebackPlanConflict(
   svc: PayServiceInternal,
   input: {
@@ -1057,12 +933,6 @@ export async function recordChargebackPlanConflict(
   });
 }
 
-/**
- * Webhook door: post the opening recipe or named refuse. An unfunded shortfall
- * is a named refuse so the dispute is recorded; a later lost or closed delivery
- * books it once the fund can cover. A funds refusal of the opening post itself
- * is still the named uncovered refuse.
- */
 export async function postChargebackOpenOrRefuse(
   svc: PayServiceInternal,
   input: {
@@ -1076,7 +946,6 @@ export async function postChargebackOpenOrRefuse(
   try {
     return { ledgerPost: await svc.openChargeback(input) };
   } catch (e) {
-    // The dispute is recorded and nothing is debited: the payer's money was never in our book.
     if (e instanceof PayError && e.code === 'pay.payment_not_in_our_custody') {
       return { ledgerRefuse: refuseChargebackNotInOurCustody({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }
@@ -1086,7 +955,6 @@ export async function postChargebackOpenOrRefuse(
     ) {
       return { ledgerRefuse: refuseChargebackUncovered({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }
-    // A redelivery that names another amount cannot be fixed by redelivering: record the case and name the conflict.
     if (e instanceof PayError && e.code === 'pay.chargeback_plan_conflict') {
       return { ledgerRefuse: refuseChargebackPlanConflict({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }

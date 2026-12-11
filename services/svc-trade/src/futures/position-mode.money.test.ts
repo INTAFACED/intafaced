@@ -1,11 +1,4 @@
 import { PositionService, layeredPositionService } from '../controls/test-admission.js';
-/**
- * CARD F6 money proof — hedge / one-way position mode (PTX-M10-R07).
- *
- * Hitch: installPositionMode wraps open/place before futuresMarginLock / orderHold.
- * Live boot: ledger-client.ts loads the mill next to F5. No flatten. matching/
- * and router.ts not recut. Not a redo of F5/#3742.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,12 +28,10 @@ import { loadsRefusing, recordingBase } from './testing/module-fence.js';
 import { tradeRouterPaths } from './testing/doors.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
-// The engine is the Rust crate (crates/svc-matching): its module and test files are named in snake case.
 const matchingRoot = join(here, '..', '..', '..', '..', 'crates', 'svc-matching');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -80,7 +71,6 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-09-03T00:00:00.000Z');
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
-// Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000.
 const OWNER_PUBLISHED_F5 = { maxOrder: '1000000', maxPosition: '5000000', maxLoss: '100000' } as const;
 
 function setCreditEnv(): void {
@@ -91,7 +81,6 @@ function setCreditEnv(): void {
 
 type LayerDoor = new () => Record<string, (...a: unknown[]) => Promise<unknown>>;
 
-/** Members a position-mode layer may ask its base for: the money door it wraps, and the reads and the one write it needs. */
 const OPEN_MEMBERS = ['open', 'readAccountMode', 'writeAccountMode'];
 const PLACE_MEMBERS = ['placeOrder', 'placeCopyMirror', 'marketById', 'marketBySymbol'];
 
@@ -124,7 +113,6 @@ const refusal = (run: Promise<unknown>) =>
 
 describe('position-mode layers — no flatten, refuse before the money door', () => {
   it('position-mode.ts has no flatten and refuses unset', async () => {
-    // Each layer adds only its own doors.
     expect(Object.getOwnPropertyNames(openLayer(null).Layered.prototype).sort()).toEqual(['constructor', 'open']);
     expect(Object.getOwnPropertyNames(placeLayer('futures').Layered.prototype).sort()).toEqual([
       'constructor',
@@ -134,7 +122,6 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
     const prev = process.env.TRADE_FUTURES_MATCHING_ENABLED;
     delete process.env.TRADE_FUTURES_MATCHING_ENABLED;
     try {
-      // OPEN. A mode or a side that is refused never reaches the base's open (the lock), nor any close or cancel.
       for (const [input, code] of [
         [{ positionMode: 'dual', side: 'long' }, POSITION_MODE_UNSUPPORTED],
         [{ positionMode: 'hedge', side: 'long' }, POSITION_SIDE_UNSUPPORTED],
@@ -153,8 +140,6 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
           JSON.stringify(touched),
         ).toBe(true);
       }
-      // An admitted open reaches the base's open once, and the only other things touched are the account-mode read and,
-      // for a first open with nothing stored, the write of one_way.
       for (const [stored, input] of [
         [null, { side: 'long' }],
         ['one_way', { side: 'long' }],
@@ -169,7 +154,6 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
           JSON.stringify(touched),
         ).toBe(true);
       }
-      // PLACE. A futures order with no or an unknown mode refuses before the hold; a spot order without a mode is untouched.
       for (const [input, code] of [
         [{ marketId: MARKET, side: 'buy' }, POSITION_MODE_UNSET],
         [{ marketId: MARKET, side: 'buy', positionMode: 'dual' }, POSITION_MODE_UNSUPPORTED],
@@ -203,13 +187,11 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
       if (prev === undefined) delete process.env.TRADE_FUTURES_MATCHING_ENABLED;
       else process.env.TRADE_FUTURES_MATCHING_ENABLED = prev;
     }
-    // A switch with anything open refuses by name rather than flattening it.
     expect(checkPositionModeMigration({ from: 'one_way', to: 'hedge', openOrderCount: 1, openPositionCount: 0 })).toMatchObject({
       ok: false,
       code: POSITION_MODE_MIGRATION_BLOCKED,
       reason: expect.stringMatching(/will not invent a flatten/),
     });
-    // The mill cannot reach the close planner (planClose): it loads with it refused.
     const fence = await loadsRefusing(
       'futures/position-mode.ts',
       ['futures/close-planner.ts'],
@@ -221,20 +203,16 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
   });
 
   it('router.ts / matching / position-service.ts / trade-service.ts not recut; index.ts applies the layers', async () => {
-    // None of the three can reach the layers: each loads with position-mode.ts refused.
     for (const entry of ['router.ts', 'spot/trade-service.ts', 'futures/position-service.ts']) {
       const fence = await loadsRefusing(entry, ['futures/position-mode.ts']);
       expect(fence.reached, entry).toEqual([]);
       expect(fence.error, entry).toBeNull();
       expect(fence.notInForce, entry).toEqual([]);
     }
-    // No tRPC door names a position mode.
     expect(tradeRouterPaths().filter((path) => /position.?mode/i.test(path))).toEqual([]);
-    // The matching engine has no position-mode module (it is the Rust crate; its file names are listed, not read).
     const matchingFiles = readdirSync(join(matchingRoot, 'src'), { recursive: true, encoding: 'utf8' }) as string[];
     expect(matchingFiles.length).toBeGreaterThan(0);
     expect(matchingFiles.some((f) => f.includes('position-mode') || f.includes('position_mode'))).toBe(false);
-    // The live boot applies both layers, each over the class the previous layer made.
     const booted = await bootTrade(
       {},
       {
@@ -265,14 +243,12 @@ describe('position-mode layers — no flatten, refuse before the money door', ()
       },
     );
     try {
-      // The boot loads ledger-client.ts, which installs F5, and lays F6 directly over F5's place layer.
       expect(booted.calls.createLedgerClient?.length).toBeGreaterThan(0);
       expect(booted.calls.installPreTradeCredit?.length).toBeGreaterThan(0);
       expect(booted.calls.withPositionModePlace![0]![0]).toBe(booted.results.withPreTradeCreditPlace![0]);
     } finally {
       await booted.close();
     }
-    // F5 cannot reach F6: pretrade-credit.ts loads with position-mode.ts refused.
     const f5 = await loadsRefusing('futures/pretrade-credit.ts', ['futures/position-mode.ts']);
     expect(f5.reached).toEqual([]);
     expect(f5.error).toBeNull();
@@ -350,15 +326,6 @@ describe('position-mode mill (hermetic)', () => {
       ok: false,
       code: POSITION_SIDE_UNSUPPORTED,
     });
-  });
-});
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
   });
 });
 

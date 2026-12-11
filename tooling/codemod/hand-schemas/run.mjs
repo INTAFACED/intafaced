@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-// Moves each hand-written copy of a wire schema in the customer app (`garden/no-hand-schema`) into packages/contracts,
-// and deletes the copy: the app imports the one schema from `@intafaced/contracts/<home>` under the name it had, and
-// re-exports it where the file exported it, so no importer changes (the move intafaced #9146 made by hand, as a script;
-// weed project-state#4190).
-//
-// What moves: each top-level `const` the rule finds, with every top-level declaration of the same file it reads (a
-// helper schema, a regex, a type), as long as all it reads is zod, a contracts module, a global, or a name another app
-// file holds that is itself moving or is contracts' own (`decimalSchema`, re-exported from `@intafaced/contracts/
-// wire-amount`). Its home is one contracts file per app file, named from its path (`features/pay/schemas.ts` →
-// `customer-pay-schemas.ts`). A site it cannot move safely (a schema built inside a function, or one reading app code)
-// is printed and left for a hand fix in the same change.
-//
-// Safe to rerun: a moved schema is no longer found, and a home that exists is added to, never rewritten.
-//
-//   node tooling/codemod/hand-schemas/run.mjs [--write] [file…]
-// Prints `moved <file>: <names> → <home>` and `left <file>:<line> <why>` lines; with --write it edits the files.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -35,11 +19,6 @@ const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const CONTRACTS = 'packages/contracts/src';
 const APP = 'apps/customer/src/';
 
-/**
- * The schemas the rule finds that read no service: what this browser keeps for itself (a journal row in localStorage, a
- * tab's sessionStorage choice, a BroadcastChannel message, a link's query). They are not a wire schema, so they do not go
- * to contracts: each moves to its file's sibling `<name>-stored.ts`, which holds zod alone and calls no service.
- */
 const BROWSER_HELD = {
   'features/more/more-action-journal.ts': ['pending'],
   'features/public/invitation-guards.ts': ['recordSchema'],
@@ -47,17 +26,15 @@ const BROWSER_HELD = {
   'features/account/verification-guards.ts': ['verificationOriginal'],
   'features/account/api-key-revoke-contract.ts': ['originalSchema'],
   'features/account/subaccount-guards.ts': ['subaccountRecord'],
-  'screens/trade/copybots/guard.ts': ['markerSchema'],
+  'features/trade/screen/copybots/guard.ts': ['markerSchema'],
   'features/more/Agents.tsx': ['inspectionSchema'],
   'features/session/session-restore.ts': ['channelMessage', 'tabChoice'],
   'features/more/blueprint-shared-card-contract.ts': ['sharedCardSelection'],
   'features/public/public-auth-guards.ts': ['recordSchema'],
-  // Built inside a function, so moved by hand (weed project-state#4190): the refund journal's original.
   'features/pay/merchant-refund-api.ts': ['refundOriginalSchema'],
 };
 const heldIn = (file) => BROWSER_HELD[relative(join(REPO, APP), file)] ?? [];
 
-/** The contracts file an app file's schemas move to: its path under src, `features/` dropped, joined by dashes. */
 export function homeOf(file) {
   const rel = relative(join(REPO, APP), resolve(REPO, file)).replace(/\.tsx?$/u, '');
   const parts = rel.split('/').filter((p) => p !== 'features');
@@ -67,7 +44,6 @@ export function homeOf(file) {
     .toLowerCase()}`;
 }
 
-/** The rule's findings: `{ file, offset, line }`, from oxlint with the root config. */
 function findings(paths = [APP], repo = REPO) {
   const run = spawnSync(join(repo, 'node_modules', '.bin', 'oxlint'), ['-c', '.oxlintrc.json', '--format', 'json', ...paths], {
     cwd: repo,
@@ -119,7 +95,6 @@ const GLOBALS = new Set([
   'Parameters',
 ]);
 
-/** The top-level statement holding a node, and whether a function stands between them. */
 function topOf(p, node) {
   let inFn = false;
   for (let n = p.parents.get(node), prev = node; n; prev = n, n = p.parents.get(n)) {
@@ -129,7 +104,6 @@ function topOf(p, node) {
   return { statement: null, inFn };
 }
 
-/** The export a module gives a name under: `{ kind: 'contracts', from, imported }`, `{ kind: 'decl', file, name }`, or null. */
 function exportOf(file, name, seen = new Set()) {
   if (!file || seen.has(`${file}#${name}`)) return null;
   seen.add(`${file}#${name}`);
@@ -177,10 +151,6 @@ const declNames = (stmt) => {
   return d.id?.name ? [d.id.name] : [];
 };
 
-/**
- * The plan: for each app file, the top-level statements that move and the names they need from elsewhere. Iterates
- * until stable, since a schema may read one another file moves.
- */
 function plan(found, stored = false) {
   const byFile = new Map();
   for (const f of found) {
@@ -188,13 +158,13 @@ function plan(found, stored = false) {
     if (!byFile.has(f.file)) byFile.set(f.file, []);
     byFile.get(f.file).push(f);
   }
-  const files = new Map(); // file -> { seeds:Set<stmt>, left:[], p }
+  const files = new Map();
   const fresh = (file) => ({ file, p: load(file), seeds: new Set(), found: new Set(), left: [] });
   for (const [file, list] of byFile) {
     const p = load(file);
     const entry = { file, p, seeds: new Set(), found: new Set(), left: [] };
     for (const f of list) {
-      // oxlint's offset counts UTF-8 bytes; the parser's, UTF-16 units.
+      // External: oxlint's offset counts UTF-8 bytes; the parser's, UTF-16 units.
       const at = Buffer.from(p.src, 'utf8').subarray(0, f.offset).toString('utf8').length;
       let call;
       walk(p.program, (n) => {
@@ -212,23 +182,21 @@ function plan(found, stored = false) {
     }
     files.set(file, entry);
   }
-  // Moving names, by file, for the cross-file pass.
   const moving = new Map();
   let changed = true;
   const result = new Map();
   for (let round = 0; changed && round < 10; round++) {
     changed = false;
     for (const [file, e] of Array.from(files)) {
-      // a snapshot: this round adds the files its schemas read
-      const closure = new Set(); // statements
-      const needs = new Map(); // name -> { from, imported } (outside imports)
+      const closure = new Set();
+      const needs = new Map();
       const bad = [];
       const visit = (stmt, seed) => {
         if (closure.has(stmt)) return true;
         closure.add(stmt);
         const d = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
         for (const [name, node] of freeNames(e.p, d)) {
-          if (declNames(stmt).includes(name) || name === 'const') continue; // `as const` reads no name
+          if (declNames(stmt).includes(name) || name === 'const') continue;
           const b = bindingOf(e.p, node, name);
           if (b.kind === 'global') {
             if (!GLOBALS.has(name) && !/^[A-Z]/u.test(name)) return bad.push(`${seed}: reads \`${name}\``) && false;
@@ -244,7 +212,6 @@ function plan(found, stored = false) {
               needs.set(name, { from: b.from, imported: b.imported, typeOnly: b.typeOnly });
               continue;
             }
-            // A -stored sibling is app code beside its file: it reads the same relative imports.
             if (stored && b.from.startsWith('.')) {
               needs.set(name, { from: b.from, imported: b.imported, typeOnly: b.typeOnly });
               continue;
@@ -258,7 +225,6 @@ function plan(found, stored = false) {
               needs.set(name, { from: `@intafaced/contracts/${homeOf(target.file)}`, imported: target.name, typeOnly: b.typeOnly });
               continue;
             }
-            // A schema another app file declares at its top level moves with this one, to that file's own home.
             if (!stored && target?.kind === 'decl' && target.file.startsWith(join(REPO, APP)) && !/\.test\.tsx?$/u.test(target.file)) {
               const other = files.get(target.file) ?? fresh(target.file);
               const stmt = other.p.program.body.find((s) => declNames(s).includes(target.name));
@@ -303,7 +269,6 @@ function plan(found, stored = false) {
   return result;
 }
 
-/** The names a parsed program reads, outside the declarations given. */
 function namesRead(p, skip) {
   const out = new Set();
   walk(p.program, (n, parent) => {
@@ -323,7 +288,6 @@ function namesRead(p, skip) {
 const importLine = (from, specs, typeOnly = false) => `import ${typeOnly ? 'type ' : ''}{ ${specs.join(', ')} } from '${from}';`;
 const spec = (imported, local) => (imported === local ? local : `${imported} as ${local}`);
 
-/** The edits for one file: its new text and its home's. */
 function rewrite(entry, stored = false) {
   const { file, p, moves, needs } = entry;
   const order = [...moves].sort((a, b) => a.start - b.start);
@@ -335,7 +299,6 @@ function rewrite(entry, stored = false) {
     .replace(/\.tsx?$/u, '')}-stored`;
   const homePath = stored ? file.replace(/\.tsx?$/u, '-stored.ts') : join(REPO, CONTRACTS, `${home}.ts`);
   const target = stored ? local : `@intafaced/contracts/${home}`;
-  // The home: the needs' imports (contracts paths made relative), then each moved statement, exported.
   const byFrom = new Map();
   for (const [local, n] of needs) {
     const from =
@@ -351,7 +314,6 @@ function rewrite(entry, stored = false) {
     if (!byFrom.has(key)) byFrom.set(key, new Set());
     byFrom.get(key).add(n.imported === '*' ? `* as ${local}` : spec(n.imported, local));
   }
-  // What the app file still reads of the moved names, once they are gone from it.
   const edits = order.map((stmt) => ({ start: statementStart(p, stmt), end: statementEnd(p, stmt), text: '' }));
   const read = namesRead(parseText(file, applyEdits(p.src, edits)), new Set());
   const used = movedNames.filter((n) => read.has(n));
@@ -360,7 +322,6 @@ function rewrite(entry, stored = false) {
       const start = statementStart(p, stmt);
       const raw = p.src.slice(start, stmt.end).trim();
       if (stmt.type === 'ExportNamedDeclaration') return raw;
-      // A -stored sibling is app code: it exports only what its file reads (knip's dead-code gate); contracts exports all.
       if (stored && !declNames(stmt).some((n) => used.includes(n))) return raw;
       return raw.replace(/^((?:\/\*\*[\s\S]*?\*\/\s*)?)/u, '$1export ');
     })
@@ -383,7 +344,6 @@ function rewrite(entry, stored = false) {
         ` * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.\n */\n` +
         `${imports.join('\n')}\n\n${body}\n`;
   }
-  // The app file: the moved statements deleted, the names it still reads imported, the exported ones re-exported.
   const lastImport = p.program.body.filter((s) => s.type === 'ImportDeclaration').at(-1);
   const at = lastImport ? statementEnd(p, lastImport) : 0;
   const typeNames = new Set(
@@ -412,11 +372,9 @@ function parseText(file, src) {
   return { file, src, program, parents };
 }
 
-/** The file with each import specifier nothing reads any more removed (a whole import when none is left). */
 function dropUnused(file, src) {
   const p = parseText(file, src);
   const read = namesRead(p, new Set());
-  // JSX names count as reads too.
   walk(p.program, (n) => {
     if (n.type === 'JSXIdentifier') read.add(n.name);
   });
@@ -450,7 +408,6 @@ function main(argv) {
   const paths = argv.filter((a) => !a.startsWith('--'));
   let moved = 0;
   const left = [];
-  // Wire schemas to contracts first; then what the browser keeps, whose helpers may by then be contracts'.
   for (const stored of [false, true]) {
     if (stored) for (const f of cachedFiles()) forget(f);
     moved += phase(paths, stored, write, left);

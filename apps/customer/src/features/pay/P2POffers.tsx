@@ -5,7 +5,7 @@ import { useResource } from '../../shared/resource';
 import { useFocusOn } from '../../shared/focus-on';
 import { useJournalRestore } from '../../shared/journal-restore';
 import { useLifetime } from '../../shared/lifetime';
-import { Button, Fold } from '@intafaced/ui/lit';
+import { Button, Fold, Select } from '@intafaced/ui/lit';
 import { Field } from './volt/parts';
 import { PAUSED_OFFERS_SHOWN, type PersonalPayApi } from './pay-api';
 import { id, type BoardQuery, type BoardSort, type Offer, type OfferPage } from './schemas';
@@ -23,10 +23,10 @@ import { MyAdsLifecycle, StateSince, closeRefusal } from './personal/p2p-my-ads'
 import { myAdsCopy } from './personal/p2p-my-ads-copy';
 import { OfferSharing } from './personal/p2p-share';
 import { BulkAds, MerchantPresence } from './personal/p2p-console';
+import { betaHidden, blockedFeatureFor } from '../../app/feature-registry';
+import { waitsForCopy } from '../../app/waits-for-copy';
 import { CounterpartyLink, offerReturn, p2pReturn, closeReturnedOffer, consumeMarketArrival, type P2PReturn } from './p2p-return';
 
-/** Only the owner-key/reference names are enumerated. Opaque originals are
- * left intact and the shared journal separately validates every admission. */
 function deviceOriginals(userId: string | null): { ids: string[]; failed: boolean } {
   if (!userId) return { ids: [], failed: false };
   try {
@@ -53,9 +53,42 @@ const offerMethods = (offer: Offer) =>
         ? [method.id]
         : [],
   );
-/** P-disputes-security-09: a details row for an ad's non-instant methods, or none when they are all instant. */
 const settlementRow = (offer: Offer): [string, ReactNode][] =>
   offer.nonInstantMethods?.length ? [[settlementCopy.t('label'), <OfferSettlement offer={offer} label={(methodId) => methodId} />]] : [];
+const BOARD_ASSETS = ['USDT', 'USDC'] as const;
+function boardAssetOptions(chosen: string, all: string): { value: string; label: string }[] {
+  const assets: string[] = [...BOARD_ASSETS];
+  if (chosen && !assets.includes(chosen)) assets.push(chosen);
+  return [{ value: '', label: all }, ...assets.map((asset) => ({ value: asset, label: asset }))];
+}
+
+const CREATE_OFFER = '/uc/ad/create';
+
+function EmptyBoard() {
+  const reasons = waitsForCopy.useCopy();
+  const postingWaits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
+  return (
+    <PayNotice title={p2pDepth.t('offersNoneBoardTitle')}>
+      {p2pDepth.t('offersNoneBoardBody')}
+      <span className="lt-stack" data-testid="p2p-empty-next">
+        {postingWaits ? (
+          <span>{p2pDepth.t('offersNonePostWaits', { reason: reasons.t(postingWaits) })}</span>
+        ) : (
+          <a className="lt-link" href={CREATE_OFFER}>
+            {p2pDepth.t('offersNonePost')}
+          </a>
+        )}
+        <a className="lt-link" href="/wallet/venue">
+          {p2pDepth.t('offersNoneDeposit')}
+        </a>
+        <a className="lt-link" href="/trade/convert">
+          {p2pDepth.t('offersNoneConvert')}
+        </a>
+      </span>
+    </PayNotice>
+  );
+}
+
 function OfferLimits({ offer }: { offer: Offer }) {
   return (
     <span>
@@ -65,7 +98,7 @@ function OfferLimits({ offer }: { offer: Offer }) {
     </span>
   );
 }
-export function OfferPrice({ offer }: { offer: Offer }) {
+function OfferPrice({ offer }: { offer: Offer }) {
   const { Copy, t } = offerCopy.useCopy();
   return (
     <div data-testid="p2p-offer-price">
@@ -107,18 +140,15 @@ export function OfferPrice({ offer }: { offer: Offer }) {
     </div>
   );
 }
-/** The side from the reader's own seat: what they would do on a stranger's offer, or what they are doing on their own. */
 function OfferSide({ offer, own }: { offer: Offer; own: boolean }) {
   const { t } = p2pDepth.useCopy();
   const key = own ? (offer.side === 'sell' ? 'ownSell' : 'ownBuy') : offer.side === 'sell' ? 'sideBuyFrom' : 'sideSellTo';
   return <>{t(key, { asset: offer.asset })}</>;
 }
-/** Board page size. Every further page continues the service's own keyset, so no row is missed or shown twice. */
 const PAGE = 50;
 const FIAT_AMOUNT = /^\d{1,18}(\.\d{1,18})?$/;
 
-/** The board's pages under one query: the first page from the read, then "Show more" continues with the cursor. */
-export function BoardPages({
+function BoardPages({
   pay,
   first,
   query,
@@ -128,7 +158,6 @@ export function BoardPages({
   pay: PersonalPayApi;
   first: OfferPage;
   query: BoardQuery & { makerId?: string };
-  /** Whose trading record each row shows, over every loaded page. */
   traderIds?: (rows: Offer[]) => string[];
   children: (rows: Offer[], traders: TraderRecords) => ReactNode;
 }) {
@@ -137,7 +166,6 @@ export function BoardPages({
   const [cursor, setCursor] = useState(first.nextCursor);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  // A reload or new filters unmount these pages: a page still in flight is cancelled and never lands.
   const inflight = useRef<AbortController | null>(null);
   useLifetime(() => inflight.current?.abort());
   const more = async () => {
@@ -175,7 +203,6 @@ export function BoardPages({
 export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: string | null; mine: boolean }) {
   const { Copy, t, languageFor, directionFor } = offerCopy.useCopy();
   const arrival = new URL(p2pReturn(location.pathname + location.search + location.hash).href, location.origin);
-  // P-ads-merchant-07: an ad opened from a share link carries its token; the ad's reads, quote and take send it.
   const sharedOfferId = new URLSearchParams(location.search).get('offerId');
   const sharedToken = new URLSearchParams(location.search).get('share');
   if (!mine && sharedOfferId && sharedToken) pay.rememberShare(sharedOfferId, sharedToken);
@@ -184,11 +211,9 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
     ...(arrival.searchParams.get('fiatCurrency') ? { fiatCurrency: arrival.searchParams.get('fiatCurrency')! } : {}),
     ...(arrival.searchParams.get('side') ? { side: arrival.searchParams.get('side') as 'buy' | 'sell' } : {}),
     ...(arrival.searchParams.get('methodId') ? { methodId: arrival.searchParams.get('methodId')! } : {}),
-    // An amount means something only in one currency, as on Apply.
     ...(arrival.searchParams.get('fiatCurrency') && FIAT_AMOUNT.test(arrival.searchParams.get('fiatAmount') ?? '')
       ? { fiatAmount: arrival.searchParams.get('fiatAmount')! }
       : {}),
-    // The default order is no parameter, as on Apply, so one query has one cache key.
     ...(arrival.searchParams.get('sort') === 'price_desc' ? { sort: 'price_desc' as const } : {}),
   };
   const [asset, setAsset] = useState(initialFilter.asset ?? ''),
@@ -199,7 +224,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
     [sort, setSort] = useState<BoardSort>(initialFilter.sort ?? 'price_asc');
   const [filter, setFilter] = useState<BoardQuery>(initialFilter);
   const [reference, setReference] = useState('');
-  // Offers from one person, from a counterparty page; your own offers on "Your offers". Both filtered by the service.
   const makerParam = arrival.searchParams.get('makerId');
   const maker = makerParam && id.safeParse(makerParam).success ? makerParam.toLowerCase() : '';
   const makerId = mine ? (userId ?? undefined) : maker || undefined;
@@ -321,7 +345,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                   setError('fiatAmountInvalid');
                   return;
                 }
-                // An amount means something only in one currency.
                 if (amount && !fiat) {
                   setError('fiatAmountNeedsCurrency');
                   return;
@@ -337,46 +360,46 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 });
               }}
             >
-              <Field
+              <Select
                 label={payCopy.t('asset')}
                 value={asset}
-                onChange={(event) => setAsset(event.target.value.toUpperCase())}
-                maxLength={16}
+                onChange={setAsset}
+                options={boardAssetOptions(asset, p2pDepth.t('anyAsset'))}
               />
-              <label className="lt-field">
-                <PayCopy k="fiatCurrency" />
-                <select value={fiat} onChange={(event) => setFiat(event.target.value)}>
-                  <option value="">{payCopy.t('allReturnedCurrencies')}</option>
-                  {currencies.resource.status === 'ready' &&
-                    currencies.resource.data.map((currency) => (
-                      <option key={currency.code} value={currency.code}>
-                        {currency.code} · {currency.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="lt-field">
-                <PayCopy k="makerSide" />
-                <select value={side} onChange={(event) => setSide(event.target.value)}>
-                  <option value="">{payCopy.t('buyAndSell')}</option>
-                  <option value="sell">{payCopy.t('sellingAsset')}</option>
-                  <option value="buy">{payCopy.t('buyingAsset')}</option>
-                </select>
-              </label>
-              <label className="lt-field">
-                {p2pDepth.t('filterMethod')}
-                <select value={method} onChange={(event) => setMethod(event.target.value)}>
-                  <option value="">{p2pDepth.t('anyMethod')}</option>
-                  {registeredMethods.resource.status === 'ready' &&
-                    [...new Map(registeredMethods.resource.data.map((entry) => [entry.methodId, entry.label])).entries()].map(
-                      ([methodId, label]) => (
-                        <option key={methodId} value={methodId}>
-                          {label}
-                        </option>
-                      ),
-                    )}
-                </select>
-              </label>
+              <Select
+                label={<PayCopy k="fiatCurrency" />}
+                value={fiat}
+                onChange={setFiat}
+                options={[
+                  { value: '', label: payCopy.t('allReturnedCurrencies') },
+                  ...(currencies.resource.status === 'ready'
+                    ? currencies.resource.data.map((currency) => ({ value: currency.code, label: `${currency.code} · ${currency.name}` }))
+                    : []),
+                ]}
+              />
+              <Select
+                label={<PayCopy k="makerSide" />}
+                value={side}
+                onChange={setSide}
+                options={[
+                  { value: '', label: payCopy.t('buyAndSell') },
+                  { value: 'sell', label: payCopy.t('sellingAsset') },
+                  { value: 'buy', label: payCopy.t('buyingAsset') },
+                ]}
+              />
+              <Select
+                label={p2pDepth.t('filterMethod')}
+                value={method}
+                onChange={setMethod}
+                options={[
+                  { value: '', label: p2pDepth.t('anyMethod') },
+                  ...(registeredMethods.resource.status === 'ready'
+                    ? [...new Map(registeredMethods.resource.data.map((entry) => [entry.methodId, entry.label])).entries()].map(
+                        ([methodId, label]) => ({ value: methodId, label }),
+                      )
+                    : []),
+                ]}
+              />
               <Field
                 label={t('fiatAmount')}
                 value={fiatAmount}
@@ -384,13 +407,15 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 onChange={(event) => setFiatAmount(event.target.value)}
                 maxLength={40}
               />
-              <label className="lt-field">
-                {t('sort')}
-                <select value={sort} onChange={(event) => setSort(event.target.value as BoardSort)}>
-                  <option value="price_asc">{t('sortPriceAsc')}</option>
-                  <option value="price_desc">{t('sortPriceDesc')}</option>
-                </select>
-              </label>
+              <Select
+                label={t('sort')}
+                value={sort}
+                onChange={(value) => setSort(value as BoardSort)}
+                options={[
+                  { value: 'price_asc', label: t('sortPriceAsc') },
+                  { value: 'price_desc', label: t('sortPriceDesc') },
+                ]}
+              />
               <Button type="submit" tone="secondary">
                 <PayCopy k="applyFilters" />
               </Button>
@@ -476,7 +501,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                         <PayCopy k="increaseTheWindowOrChooseFiltersTo" />
                       </PayNotice>
                     ) : (
-                      <PayNotice title={p2pDepth.t('offersNoneBoardTitle')}>{p2pDepth.t('offersNoneBoardBody')}</PayNotice>
+                      <EmptyBoard />
                     )}
                     {filter.fiatAmount ? <p className="lt-hint">{t('fiatAmountFloats')}</p> : null}
                   </>
@@ -754,7 +779,6 @@ function CurrentOffer({
     </div>
   );
   async function perform(action: 'pause' | 'resume' | 'close', reviewCurrent: () => boolean) {
-    // P-ads-merchant-06: a close refused for open orders says how many, in plain words.
     const result = closeRefusal(
       await pay.manageOffer(offer.id, action, {
         expected: offer,
@@ -839,10 +863,6 @@ function CurrentOffer({
   );
 }
 
-/**
- * P-ads-merchant-18: the board lists active ads only, so the person's paused ads are listed here, each with why it is
- * paused and the way back (open it to resume; add a method first when the last one was removed).
- */
 function PausedOffers({
   pay,
   userId,

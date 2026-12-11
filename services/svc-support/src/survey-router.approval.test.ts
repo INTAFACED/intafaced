@@ -3,15 +3,13 @@ import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { type ActionApproval, type ActionApprovalConsumeInput, type Context, type SupportSurveyConfigureInput } from '@intafaced/contracts';
 import { MemoryStaffBook } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
-import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
+import {} from './survey-approval.fixture.js';
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { MemorySurveyBook } from './survey-settings.js';
 import { FakeIdentityApprovals, FOUNDER } from './survey-approval.fixture.js';
 import { type ActionApprovalConsumer } from './action-approval-consume.js';
 import { SURVEY_CONFIGURE_ACTION, surveyConfigurePayloadHash } from './survey-router.js';
-
-/** SP-csat-02 Security row :58: configureSurvey consumes a founder action approval bound to the action and payload. */
 
 const authConfig = {
   secret: 'a-support-survey-router-test-secret-long-enough',

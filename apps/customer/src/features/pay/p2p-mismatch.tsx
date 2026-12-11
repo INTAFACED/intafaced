@@ -2,18 +2,13 @@ import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { displayAmount } from '../../shared/money';
 import { Field, PayFailure } from './volt/parts';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { PersonalPayApi } from './pay-api';
 import { mismatchCopy } from './p2p-mismatch-copy';
 import type { Trade, TradeMismatch } from './schemas';
 
 const KINDS = ['under', 'over', 'partial'] as const;
 
-/**
- * P-trade-orders-20 / J-p2p-02 #3: the seller of a paid order reports that the money in their own bank is not the
- * order's amount. svc-p2p classifies it by the owner's band; the order stays paid either way, and the dispute section
- * of this page is the way on when it is outside the band or no band is set.
- */
 export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: PersonalPayApi; onReported: () => void }) {
   const { t } = mismatchCopy.useCopy();
   const [kind, setKind] = useState<TradeMismatch['kind']>('under');
@@ -28,7 +23,6 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   }
   const report = answered ?? trade.mismatch ?? null;
   if (report) return <MismatchResult report={report} currency={trade.fiatCurrency} />;
-  // A decimal comma reads as the point svc-p2p takes; anything else that is not a plain decimal is refused here.
   const typed = amount.replace(',', '.');
   const wellFormed = /^\d+(\.\d+)?$/.test(typed);
   const refusal =
@@ -40,10 +34,9 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
       <fieldset>
         <legend>{t('kind')}</legend>
         {KINDS.map((option) => (
-          <label key={option}>
-            <input type="radio" name={`mismatch-${trade.id}`} checked={kind === option} onChange={() => setKind(option)} />
-            <span>{t(option)}</span>
-          </label>
+          <Radio key={option} name={`mismatch-${trade.id}`} checked={kind === option} onSelect={() => setKind(option)}>
+            {t(option)}
+          </Radio>
         ))}
       </fieldset>
       <Field
@@ -63,7 +56,6 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
           setSending(false);
           if (!result.ok) {
             setFailure(result);
-            // Another tab or an earlier press already reported: read the order again so its report shows.
             if (result.code === 'p2p.mismatch_report_exists') onReported();
             return;
           }
@@ -85,7 +77,6 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   );
 }
 
-/** The report and what it means for the seller, in the words of its classification. */
 function MismatchResult({ report, currency }: { report: TradeMismatch; currency: string }) {
   const { t } = mismatchCopy.useCopy();
   return (
@@ -102,7 +93,6 @@ function MismatchResult({ report, currency }: { report: TradeMismatch; currency:
   );
 }
 
-/** The buyer's side: the seller's amount report on a paid order, and what it means for the buyer. */
 export function BuyerMismatch({ trade }: { trade: Trade }) {
   const { t } = mismatchCopy.useCopy();
   const report = trade.mismatch;

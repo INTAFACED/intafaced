@@ -1,11 +1,3 @@
-//! Capture, reversal and their recovery (`card-service.ts`: `capture`, `reverse`, `requireOpenAuthorization`,
-//! `settlement`, `resumeSettlements`, `heldFor`, `closeWhenUsedUp`, `reverseOpenHolds`, `releaseClaimed`).
-//!
-//! IF THIS CRASHES EXACTLY HERE, WHOSE FUNDS ARE STRANDED? None. Each settlement row is claimed before its post, under a
-//! key that is the authorisation (`withdraw.settle:<id>`, `withdraw.reverse:<id>`), so a process that dies between them
-//! leaves a `pending` row that `resumeSettlements` re-drives for the amount it was claimed with. Only a definite ledger
-//! refusal marks a row `rejected`; anything else may follow a commit whose reply was lost, and stays `pending`.
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
@@ -20,14 +12,12 @@ use crate::partner::refuse;
 use crate::spaces::ports::LedgerAccount;
 use crate::spaces::space::{in_tx, pg, with};
 
-/// The partner's side of a capture.
 pub struct PartnerCapture {
     pub capture_ref: String,
     pub release_ref: Option<String>,
     pub figures: Option<Figures>,
 }
 
-/// `CaptureResult`.
 pub struct Captured {
     pub captured: Amount,
     pub returned: Amount,
@@ -37,37 +27,31 @@ pub struct Captured {
     pub partner: Option<PartnerCapture>,
     pub cashback: Outcome,
     pub round_up: RoundUpOutcome,
-    /// The settlement asset, the merchant's amount and the frozen rate, on a converted card.
     pub settlement: Option<(String, Amount, Amount)>,
 }
 
-/// `reverse`'s answer: what went back, and on a partner-held one the release's reference, how, and the figures.
 pub struct Released {
     pub returned: Amount,
     pub ledger_tx_id: Option<String>,
     pub partner: Option<(String, &'static str, Option<Figures>)>,
 }
 
-/// One re-driven row.
 pub struct ResumedRow {
     pub sequence: i32,
     pub kind: String,
     pub amount: Amount,
-    /// `settled` or `failed`.
     pub outcome: &'static str,
     pub ledger_tx_id: Option<String>,
     pub partner_ref: Option<String>,
     pub reason: Option<String>,
 }
 
-/// `resumeSettlements`' answer.
 pub struct Resumed {
     pub authorization_id: String,
     pub resumed: Vec<ResumedRow>,
     pub held: Amount,
 }
 
-/// `withdrawalHoldAccount`: the hold account one authorisation names.
 pub fn hold_account(user_id: &str, asset_id: &str, authorization_id: &str) -> LedgerAccount {
     LedgerAccount {
         owner_type: "user",
@@ -78,7 +62,6 @@ pub fn hold_account(user_id: &str, asset_id: &str, authorization_id: &str) -> Le
     }
 }
 
-/// `heldFor`: what is still held against an authorisation, read from the ledger, never stored.
 pub fn held_for(
     m: &Moves<'_>,
     authorization_id: &str,
@@ -91,7 +74,6 @@ pub fn held_for(
         .map_err(Refusal::Other)
 }
 
-/// One of the three withdraw recipes, for this card and authorisation, under its business key.
 pub fn post_withdraw(
     m: &Moves<'_>,
     recipe: &str,
@@ -119,8 +101,6 @@ pub fn post_withdraw(
         .map_err(super::PostErr::Ledger)
 }
 
-/// `requireOpenAuthorization`: approved, its hold landed, and this kind may still move it. Only a SETTLED sequence-0 row
-/// closes it; a pending one of the other kind refuses.
 fn require_open(
     m: &Moves<'_>,
     card: &Card,
@@ -163,8 +143,6 @@ fn kind_conflict(sequence: i32, prior: &str, kind: &str) -> Refusal {
     )
 }
 
-/// `settlement`: claim the row, post, mark it. The claimed row is the record of what this sequence is for: a caller
-/// with a different kind or amount is refused by name, never handed another's transaction.
 pub fn settlement(
     m: &Moves<'_>,
     authorization: &Auth,
@@ -217,7 +195,6 @@ pub fn settlement(
             prior.get(4),
         );
         let prior_amount = parse_amount(&pamount).map_err(Refusal::Other)?;
-        // A rejected claim of the other kind for the same amount is retired and claimed again as the kind that is posting.
         if pkind != kind && pstatus == "rejected" && prior_amount == amount {
             let removed = tx
                 .query(
@@ -275,7 +252,6 @@ pub fn settlement(
     let posted = match post() {
         Ok(id) => id,
         Err(super::PostErr::Ledger(f)) => {
-            // Only a definite ledger refusal proves nothing committed under this key.
             if definite_refusal(&f) {
                 let code = f.code().unwrap_or_default().to_owned();
                 with(m.store(), |c| {
@@ -301,8 +277,6 @@ pub fn settlement(
     Ok(posted)
 }
 
-/// `capture`: the merchant took `amount` (in its own currency); the rest of the hold goes back. Two posts, each once on
-/// the authorisation, after which the hold account reads zero.
 pub fn capture(
     m: &Moves<'_>,
     card_id: &str,
@@ -326,7 +300,6 @@ pub fn capture(
             ),
         ));
     }
-    // The frozen rate, re-read, never re-quoted.
     let funding = match conversion {
         Some(c) => funding_for(amount, c.rate)?,
         None => amount,
@@ -373,7 +346,6 @@ pub fn capture(
     })
 }
 
-/// `reverse`: the authorisation expired or was voided; the whole hold goes back, on sequence 0.
 pub fn reverse(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Result<Released, Refusal> {
     let card = crate::cards::read_card(m.d, card_id)?;
     let authorization = require_open(m, &card, authorization_ref, "reversal")?;
@@ -403,8 +375,6 @@ pub fn reverse(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Result<
     })
 }
 
-/// `resumeSettlements`: re-drive every claimed row that never reached the ledger, each for the amount it was claimed
-/// with, then pending cashback, then cashback a settled capture never claimed; report what is still held.
 pub fn resume_settlements(
     m: &Moves<'_>,
     card_id: &str,
@@ -463,9 +433,6 @@ pub fn resume_settlements(
     }
     cashback::retry_pending(m, &card, &authorization.id)?;
     cashback::earn_missing(m, &card, &authorization)?;
-    // What `capture` does after its posts, which a lost reply skipped (#11887). The round-up only for the capture this
-    // resume settled, so a rule made since a finished capture never rounds that capture up; closing a card its
-    // captures have used up on every resume, a fact counted from the capture records.
     let settled_here = resumed
         .iter()
         .find(|r| r.sequence == 0 && r.kind == "capture" && r.outcome == "settled")
@@ -481,9 +448,6 @@ pub fn resume_settlements(
     })
 }
 
-/// `claimLostRemainder`: a partial capture whose reply was lost stopped before it claimed the reversal of the rest of
-/// the hold (#10220). Once its sequence-0 capture is settled and no sequence-1 row exists, the remainder is claimed and
-/// posted here, under the same business key `capture` would have used, so the hold reads zero.
 fn claim_lost_remainder(
     m: &Moves<'_>,
     card: &Card,
@@ -525,8 +489,6 @@ fn claim_lost_remainder(
     }))
 }
 
-/// `closeWhenUsedUp`: a single-use or n-use card closes itself once its captured payments reach its limit, counted from
-/// the capture records, never stored.
 pub fn close_when_used_up(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
     let Some(allowed) = card.uses_allowed else {
         return Ok(());
@@ -564,7 +526,6 @@ pub fn close_when_used_up(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
     })
 }
 
-/// `releaseClaimed`: whether a sequence-0 claim (any kind, any status) exists on this authorisation.
 fn release_claimed(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Result<bool, Refusal> {
     with(m.store(), |c| {
         let n: i64 = c
@@ -580,9 +541,6 @@ fn release_claimed(m: &Moves<'_>, card_id: &str, authorization_ref: &str) -> Res
     })
 }
 
-/// `reverseOpenHolds`: every hold still open on a lost or stolen card goes back through `reverse`, keyed on its
-/// authorisation. A partner-held release that was claimed never waits on the partner's answer; one that failed before
-/// its claim is rethrown, and the card stays frozen and open.
 pub fn reverse_open_holds(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
     let open: Vec<(String, String)> = with(m.store(), |c| {
         Ok(c.query(

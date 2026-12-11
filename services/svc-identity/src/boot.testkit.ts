@@ -4,27 +4,12 @@ import { issueAccessToken, verifyAccessToken, type Principal } from '@intafaced/
 import type { Context } from '@intafaced/contracts';
 import { productionPostureIssues } from '@intafaced/config/production-posture';
 
-/**
- * svc-identity as `index.ts` boots it, with only its three outside connections stood in: Postgres (every query answers
- * `answer(text, values)`, else no rows), the JetStream bus (publishes go nowhere) and the port (`listen` binds nothing).
- * Everything else is the production start: the real env.ts reading the given variables, every store, door, route and
- * router `index.ts` builds and mounts, in its order. A test asks the booted service, over Fastify's `inject` or its
- * merged tRPC router, what a caller gets; it never reads `index.ts`.
- *
- * Excluded from the production build (tsconfig.json), included in the test typecheck.
- */
-
-/**
- * How long a test that boots may take. The first start in a file imports and transforms the whole service (some two
- * hundred modules): seconds on an idle runner, over 30 s (the shared TEST_BUDGET) on a loaded one.
- */
 export const BOOT_TIMEOUT_MS = 120_000;
 
-export const BOOT_SECRET = 'b'.repeat(32);
+const BOOT_SECRET = 'b'.repeat(32);
 export const BOOT_INTERNAL_SECRET = 'i'.repeat(32);
 const BOOT_JWT_SECRET = 'j'.repeat(32);
 
-/** The fewest variables env.ts needs to load: secrets of the right length and a database address nothing dials. */
 const BASE_ENV: Record<string, string> = {
   NODE_ENV: 'test',
   APP_ENV: 'test',
@@ -35,11 +20,6 @@ const BASE_ENV: Record<string, string> = {
   JWT_ACCESS_SECRET: BOOT_JWT_SECRET,
 };
 
-/**
- * The service sees the base variables and `env`, and none of the host's development material: a runner that sets a
- * local chain URL or a published database password for other tests (CI's job env does) would otherwise make every
- * production-posture boot refuse on the host's value instead of the one the test is about.
- */
 function stubIdentityEnv(env: Record<string, string | undefined>): void {
   vi.unstubAllEnvs();
   const given = { ...BASE_ENV, ...env };
@@ -57,26 +37,17 @@ export interface SqlCall {
   readonly values: readonly unknown[];
 }
 
-/** The rows one query answers; `undefined` means no rows. */
 export type SqlAnswer = (call: SqlCall) => readonly unknown[] | undefined;
 
 export interface IdentityBoot {
-  /** The merged tRPC router `index.ts` exports. */
   readonly appRouter: (typeof import('./index.js'))['appRouter'];
-  /** The Fastify app `index.ts` listened with: inject requests into it. */
   readonly app: FastifyInstance;
-  /** Every query the service ran, in order. */
   readonly queries: SqlCall[];
 }
 
 const isFunction = (a: unknown): a is (tx: unknown) => unknown => typeof a === 'function';
 const isListener = (a: unknown): a is (...args: unknown[]) => void => typeof a === 'function';
 
-/**
- * A postgres.js stand-in: every query is recorded and answers `answer(call)` (else no rows); `begin` runs its body on
- * the same stand-in. `unsafe(text, values)` is a query of its own when awaited; written into another query it is a
- * fragment: its text takes its place there, and it is not recorded as a statement.
- */
 export function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknown; queries: SqlCall[] } {
   const queries: SqlCall[] = [];
   const fragments = new WeakMap<object, { call: SqlCall; text: string }>();
@@ -88,7 +59,6 @@ export function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknow
     const query = Object.assign(Promise.resolve(rows), { values: self, raw: self, execute: self, simple: self, describe: self });
     return { call, query };
   };
-  /** A tagged template: each value binds as `?`, except a fragment, whose text is written in its place. */
   const template = (strings: readonly unknown[], values: unknown[]) => {
     let text = String(strings[0] ?? '');
     const bound: unknown[] = [];
@@ -134,7 +104,6 @@ export function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknow
   return { sql, queries };
 }
 
-/** What the last `bootIdentity` start reached, kept when the start throws: database pools opened, servers made, listens. */
 export interface BootTrace {
   connections: number;
   servers: number;
@@ -143,15 +112,10 @@ export interface BootTrace {
 }
 let lastTrace: BootTrace | null = null;
 
-/** The trace of the most recent `bootIdentity` call (null before the first). */
 export function lastBootTrace(): BootTrace | null {
   return lastTrace;
 }
 
-/**
- * Boots `index.ts` with `env` over the base variables. Each call is a fresh start: modules are reset, so two boots in
- * one file are two services.
- */
 export async function bootIdentity(
   env: Record<string, string | undefined> = {},
   answer: SqlAnswer = () => undefined,
@@ -198,7 +162,6 @@ export async function bootIdentity(
     };
     return { ...real, default: factory };
   });
-  // The start hooks the process's signals and error events; a test boots many times, so those hooks are taken off again.
   const emitter: NodeJS.EventEmitter = process;
   const before = new Map(PROCESS_EVENTS.map((event) => [event, new Set(emitter.listeners(event))]));
   try {
@@ -217,14 +180,12 @@ export async function bootIdentity(
   }
 }
 
-/** env.ts as the start loads it, from the base variables and `env` (a key set to undefined is unset). */
 export async function loadIdentityEnv(env: Record<string, string | undefined> = {}): Promise<(typeof import('./env.js'))['env']> {
   vi.resetModules();
   stubIdentityEnv(env);
   return (await import('./env.js')).env;
 }
 
-/** A signed-in person's principal with these scopes, as the router reads it. */
 export async function principalWith(
   scopes: readonly string[],
   opts: { userId?: string; mfa?: boolean; apiKeyId?: string } = {},
@@ -244,7 +205,6 @@ export async function principalWith(
   return verifyAccessToken(token, config);
 }
 
-/** A tRPC context: a person with `scopes`, or (no scopes) a named service, or nobody. */
 export async function contextWith(
   scopes: readonly string[],
   opts: { userId?: string; mfa?: boolean; service?: string } = {},

@@ -1,19 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from './scripts/clock-readers.mjs';
+import { copyLanguages } from './scripts/copy-languages.mjs';
 
-/**
- * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
- * which customer rooms open: no build hides or redirects a room, so the Docker image, `pnpm local:stack` and `vite dev` agree.
- * A build in production mode refuses it unless `INTAFACED_LOCAL_STACK_BUILD=1` is also set, so a stray
- * variable (CI, a Dockerfile, a .env file) can never ship those screens to customers.
- * A bundle that wants the dev screens: `INTAFACED_LOCAL_STACK_BUILD=1 VITE_LOCAL_TEST=1 vite build --outDir <dir>`
- * (`pnpm local:stack` does not set either variable today).
- */
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
   if (!env.VITE_LOCAL_TEST) return;
@@ -27,7 +23,7 @@ export function assertLocalTestBuildAllowed(mode: string, env: Record<string, st
 const FONT_FILE = /\.(woff2?|ttf|otf)$/i;
 
 /**
- * Keep font files as real files instead of data: URIs. The Docker image's nginx CSP sets `font-src 'self'`, which blocks
+ * External: Keep font files as real files instead of data: URIs. The Docker image's nginx CSP sets `font-src 'self'`, which blocks
  * data: fonts. Returning undefined keeps Vite's default inline limit for every other asset.
  */
 export function assetsInlineLimit(filePath: string): boolean | undefined {
@@ -42,11 +38,6 @@ function isLocalTestReceipt(source: string): boolean {
   }
 }
 
-/**
- * Publishes the host dispatch receipt (`deployment/host-dispatch.json`, written by `deployment/host-dispatch.mjs`) at
- * `/host-dispatch.json`, beside `customer-deployment.json`, when the check has been run before the build. The Help room
- * reads it; with no receipt it shows every host as `host.receipt_missing`, never as served.
- */
 export function hostDispatchReceipt(file = new URL('./deployment/host-dispatch.json', import.meta.url)): Plugin {
   return {
     name: 'intafaced-host-dispatch-receipt',
@@ -54,9 +45,25 @@ export function hostDispatchReceipt(file = new URL('./deployment/host-dispatch.j
     generateBundle() {
       if (!existsSync(file)) return;
       const source = readFileSync(file, 'utf8');
-      // A LOCAL TEST receipt (loopback hosts, `test: true`) is served by the local stack itself and never built in.
       if (isLocalTestReceipt(source)) this.error('deployment/host-dispatch.json is a LOCAL TEST receipt; a build never publishes one');
       this.emitFile({ type: 'asset', fileName: 'host-dispatch.json', source });
+    },
+  };
+}
+
+export function noNodeBuiltins(): Plugin {
+  return {
+    name: 'intafaced-no-node-builtins',
+    apply: 'build',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!isBuiltin(source) || this.environment?.config.consumer === 'server') return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (resolved && !resolved.external && isAbsolute(resolved.id) && existsSync(resolved.id)) return null;
+      this.error(
+        `"${source}" is a Node built-in, imported by "${importer ?? '(entry)'}"; the browser has none, so the app would fail at load. ` +
+          'Keep Node-only code out of what the customer app imports (a separate export path), or use a browser API (crypto.subtle, @noble/hashes).',
+      );
     },
   };
 }
@@ -67,18 +74,21 @@ const DEVELOPER_TYPE: Record<string, string> = { md: 'text/markdown', txt: 'text
 
 type DeveloperFilesModule = typeof import('./src/features/developers/developers-files');
 
-/**
- * The developer docs' static files (`/developers/<page>.md`, `llms.txt`, `openapi.json`, `collection.json`), generated
- * from the portal's own copy and route tables (`developers-files.ts`) instead of committed: a build writes them into
- * `dist/developers/`, where nginx serves them, and `vite dev` answers them from the source as it is now. A name the
- * generator does not make falls through, so nginx and the dev server both answer it 404 or with the app as before.
- */
+const RUNNER_NO_STYLE = '\0runner-no-style';
+const runnerNoStyles: Plugin = {
+  name: 'intafaced-runner-no-styles',
+  enforce: 'pre',
+  resolveId: (source) => (/\.css(?:\?|$)/u.test(source) ? RUNNER_NO_STYLE : null),
+  load: (id) => (id === RUNNER_NO_STYLE ? 'export {};' : null),
+};
+
 export function developerDocs(): Plugin {
   return {
     name: 'intafaced-developer-docs',
     async generateBundle() {
       const { module } = await runnerImport<DeveloperFilesModule>(DEVELOPER_FILES, {
         configFile: false,
+        plugins: [runnerNoStyles],
         root: fileURLToPath(new URL('.', import.meta.url)),
         logLevel: 'error',
       });
@@ -104,10 +114,6 @@ export function developerDocs(): Plugin {
   };
 }
 
-/**
- * The separate signing page (sign.html, J-wallet-27), built on its own after the app and into the same folder, so it shares no
- * file with the app: only what the page itself imports runs where a person's post-quantum keys are made.
- */
 export function signingPage(env: Record<string, string | undefined>): Plugin {
   return {
     name: 'intafaced-signing-page',
@@ -119,7 +125,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [tailwindcss(), testBanner(env)],
+        plugins: [copyLanguages(), noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -130,19 +136,12 @@ const BETA_SCREENS = fileURLToPath(new URL('./src/app/beta-screens.json', import
 const BETA_VOLT = fileURLToPath(new URL('./src/app/beta-volt.ts', import.meta.url));
 const NAVIGATION = fileURLToPath(new URL('./src/app/navigation.ts', import.meta.url));
 
-/**
- * The beta's switch (`INTAFACED_BETA_VOLT_ONLY=1`, set only by tooling/beta/beta-host.mjs): the build reads the rooms
- * Order 1's journey steps showed (src/app/beta-screens.json) and gives the app `__BETA_VOLT_ROOMS__`, so the menus and
- * links hide every other room (src/app/beta-volt.ts). Off, nothing is defined and every room shows, as on the test stack and in CI.
- */
 export function betaVolt(env: Record<string, string | undefined> = process.env): Plugin {
   const on = env.INTAFACED_BETA_VOLT_ONLY === '1';
   return {
     name: 'intafaced-beta-volt',
     enforce: 'pre',
     config: async () => ({ define: await betaVoltDefine(env) }),
-    // On, every module's JSX (the rooms' and the kit's) gets the beta's runtime, which draws no link to a hidden room
-    // (src/app/beta-links.ts); that runtime alone reaches React's own. Off, nothing is swapped.
     resolveId: (source, importer) => (on && JSX_RUNTIMES.includes(source) && !importer?.startsWith(BETA_JSX) ? BETA_JSX + source : null),
     load: (id) => (id.startsWith(BETA_JSX) ? betaJsxSource(id.slice(BETA_JSX.length)) : null),
   };
@@ -163,17 +162,17 @@ export function betaJsxSource(runtime: string): string {
 export async function betaVoltDefine(env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
   if (env.INTAFACED_BETA_VOLT_ONLY !== '1') return {};
   const load = <T>(file: string) =>
-    runnerImport<T>(file, { configFile: false, root: fileURLToPath(new URL('.', import.meta.url)), logLevel: 'error' });
+    runnerImport<T>(file, {
+      configFile: false,
+      plugins: [runnerNoStyles],
+      root: fileURLToPath(new URL('.', import.meta.url)),
+      logLevel: 'error',
+    });
   const { module: beta } = await load<typeof import('./src/app/beta-volt')>(BETA_VOLT);
   const { module: navigation } = await load<typeof import('./src/app/navigation')>(NAVIGATION);
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
 
-/**
- * A feature's entry (src/features/<area>/index.ts) only re-exports (garden/entry-only-reexports), so the build treats it
- * as free of side effects: a page that imports one name through an entry loads the file that name comes from, not every
- * file the entry names. Every other module keeps the build's default (undefined).
- */
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
 
 export default defineConfig(({ mode }) => {
@@ -181,24 +180,34 @@ export default defineConfig(({ mode }) => {
   assertLocalTestBuildAllowed(mode, env);
   return {
     esbuild: { jsx: 'automatic' },
-    plugins: [tailwindcss(), homeBoot(), testBanner(env), hostDispatchReceipt(), developerDocs(), betaVolt(), signingPage(env)],
+    plugins: [
+      copyLanguages(),
+      noNodeBuiltins(),
+      tailwindcss(),
+      homeBoot(),
+      testBanner(env),
+      hostDispatchReceipt(),
+      developerDocs(),
+      betaVolt(),
+      signingPage(env),
+    ],
+    worker: { plugins: () => [noNodeBuiltins()] },
     server: {
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
         '/ws': { target: process.env.CUSTOMER_WS_URL ?? 'ws://127.0.0.1:4014', ws: true, rewrite: (path) => path.replace(/^\/ws/, '') },
       },
     },
-    // Hidden source maps (no sourceMappingURL in the scripts, so the scripts are byte for byte the same) only when the
-    // local test stack asks: the journeys' reach recorder maps the functions a page ran back to source lines with them
-    // (tooling/scripts/journey-reach.mjs). Every other build has none.
     build: {
       target: 'es2022',
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
       rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
     },
-    // vitest reads this config too, so its tests take the one shared budget here (tooling/vitest/budget.mjs).
-    // vitest.render.config.ts merges this, its own execArgv added after.
-    test: { ...TEST_BUDGET },
+    test: {
+      ...TEST_BUDGET,
+      ...clockTests('app'),
+      pool: workerPool(),
+    },
   };
 });

@@ -32,17 +32,10 @@ const LOG_SHOWN = 20;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HANDLE = /^@?[a-zA-Z0-9_]{3,32}$/;
 
-/**
- * Shared pots on the Spaces page (BK-acct-09, J-bank-07 #6): the bank's two values, a door to share one of the
- * person's pots by handle or email, invites to them with their lifetime, pots shared with them and pots they share,
- * each with its people, its linked card and its log. Every name, amount and time is the bank's answer; the page only
- * sends the asks.
- */
 export function SharedPots({ spaces, open }: { spaces: Space[]; open: (spec: ActionSpec) => void }) {
   const { t } = sharedPotsCopy.useCopy();
   const read = useBankRecord(BANK_SHARED_POTS_LIST, { limit: LIMIT });
   const pots = spaces.filter((space) => space.kind === 'named');
-  // `bank` is the log's word for a change the bank's own staff made, never a person.
   const name = (person: Person) => (person.userId === 'bank' ? t('theBank') : person.handle ? `@${person.handle}` : t('someone'));
   const roleName = (role: Role) => (role === 'viewer' ? t('roleViewer') : t('roleContributor'));
 
@@ -119,7 +112,6 @@ export function SharedPots({ spaces, open }: { spaces: Space[]; open: (spec: Act
 type Named = { name: (person: Person) => string; roleName: (role: Role) => string };
 type PotCard = z.infer<typeof sharedPotCardSchema>;
 
-/** The card linked to a pot as its people see it: its last four digits and whether it pays. */
 function CardLine({ card }: { card: PotCard }) {
   const { t } = sharedPotsCopy.useCopy();
   const state = card.status === 'frozen' ? t('cardFrozen') : card.status === 'closed' ? t('cardClosed') : t('cardActive');
@@ -317,7 +309,6 @@ function SharedWithMe({
 
 function IShare({ rows, open, name, roleName }: { rows: SharedPots['owned']; open: (spec: ActionSpec) => void } & Named) {
   const { t } = sharedPotsCopy.useCopy();
-  // The person's own cards, read only when they share a pot, to offer one to link.
   const cards = useBankRecord(BANK_CARDS_LIST, { limit: LIMIT }, rows.length > 0);
   if (!rows.length) return null;
   const linkable = cards.resource.status === 'ready' ? cards.resource.data.filter((card) => card.status !== 'closed') : [];
@@ -467,7 +458,6 @@ function People({ members, name, roleName }: { members: SharedPots['shared'][num
 
 type Entry = z.infer<typeof sharedPotActivitySchema>;
 
-/** The pot's log, read from the bank only once the person opens it. */
 function Log({ spaceId, name, roleName }: { spaceId: string } & Named) {
   const { t } = sharedPotsCopy.useCopy();
   const [opened, setOpened] = useState(false);

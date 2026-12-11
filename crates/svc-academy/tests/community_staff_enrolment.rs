@@ -1,10 +1,3 @@
-//! J-academy-15: staff enrolment, invitations, course email and learner exports, against a real database
-//! (`learners/staff-enrolment.db.test.ts`). Figures are TEST values, not owner settings.
-//!
-//! Every call runs through the door as the TypeScript test drives the router, except the learner export, whose
-//! background job the TypeScript test runs by hand: here `request_learner_export` is handed a schedule that keeps the
-//! task's id, and `run_export` is run on it. Enrolling oneself (`enrolCourse`) and the seat cap (`setCourseSeatCap`)
-//! belong to other slices and are seeded as the rows they leave.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -30,7 +23,6 @@ const C: &str = "55555555-5555-4555-8555-555555555555";
 const STAFF: &str = "33333333-3333-4333-8333-333333333333";
 const STAFF_SCOPES: [&str; 2] = ["admin:read", "admin:write"];
 
-/// `TEST_LIMITS`, less the keys named.
 fn limits(without: &[&str]) -> Json {
     let all = [
         ("ACADEMY_BULK_ENROL_ROWS", 5),
@@ -50,7 +42,6 @@ fn staff_door(db: &TestDb, settings: Json) -> AcademyDoor {
     door(Store::Pool(db.pool()), settings)
 }
 
-/// What `enrolCourse` (the learner slice) leaves: an open enrolment, now.
 fn enrolled(db: &TestDb, user: &str, path: &str) {
     db.client()
         .execute(
@@ -74,12 +65,10 @@ fn count(db: &TestDb, sql: &str) -> usize {
     db.client().query(sql, &[]).unwrap().len()
 }
 
-/// A staff mutation's data.
 fn staff(d: &AcademyDoor, path: &str, input: &Json) -> Json {
     data(&mutate(d, STAFF, &STAFF_SCOPES, path, input))
 }
 
-/// A staff mutation's refusal code (`e.cause?.code`).
 fn staff_code(d: &AcademyDoor, path: &str, input: &Json) -> String {
     refused(&mutate(d, STAFF, &STAFF_SCOPES, path, input)).2
 }
@@ -201,7 +190,6 @@ fn staff_enrolment_past_a_full_course_enrols_and_the_event_records_the_bypass_an
     let Some((db, _store)) = setup() else { return };
     let d = staff_door(&db, limits(&[]));
     enrolled(&db, A, "foundations");
-    // What `setCourseSeatCap` (another slice) leaves: a cap of one.
     db.client()
         .execute(
             "INSERT INTO academy.course_enrolment_terms (path, seat_cap, visibility, reason, set_by, set_at)
@@ -209,7 +197,6 @@ fn staff_enrolment_past_a_full_course_enrols_and_the_event_records_the_bypass_an
             &[&STAFF],
         )
         .unwrap();
-    // A learner enrolling themselves is refused for the full course (`enrolCourse` reads the same closing reasons).
     let terms = staff_enrolment::Terms {
         seat_cap: Some(1),
         opens_at: None,
@@ -242,7 +229,6 @@ fn staff_enrolment_past_a_full_course_enrols_and_the_event_records_the_bypass_an
     let by_path = Json::obj([("path", Json::str("foundations"))]);
     let listed = staff_read(&d, "admin.staffEnrolments", Some(&by_path));
     assert_eq!(&items(&listed)[0], event);
-    // The console reads the whole list with no filter, which sends no input at all.
     assert_eq!(staff_read(&d, "admin.staffEnrolments", None), listed);
     assert_eq!(
         staff_read(&d, "admin.courseInvitations", None),
@@ -441,7 +427,6 @@ fn a_learner_export_finishes_with_only_the_tagged_learners_its_time_and_the_hash
             ("reason", Json::str("TEST")),
         ]),
     );
-    // Run the background job by hand, so the test sees queued and then done.
     let job: RefCell<Option<String>> = RefCell::new(None);
     let schedule = |id: String| *job.borrow_mut() = Some(id);
     let set = staff_enrolment::Limits {
@@ -497,11 +482,9 @@ fn a_learner_export_finishes_with_only_the_tagged_learners_its_time_and_the_hash
     assert_eq!(s(&retry, "id"), id);
     assert!(b(&retry, "replayed"));
     assert!(job.borrow().is_none(), "a retry schedules nothing");
-    // The tag was written through the desk the export reads.
     assert_eq!(items(&learner_desk::tags(&desk).unwrap()).len(), 1);
 }
 
-/// `admin.reportFile({ id })` as staff.
 fn mutate_or_query_file(d: &AcademyDoor, id: &str) -> (u16, Json) {
     query(
         d,

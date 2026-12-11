@@ -1,12 +1,3 @@
-//! The support desk as an own agent's tools reach it: the port (`support-agent/desk-port.ts`, `SupportDeskPort`) and
-//! its HTTP client, the comment's own limits (`support-agent/comment-draft.ts`) and the help search as
-//! `invokeSupportDataTool` (`support-agent/data-tools.ts`) runs it for `support.kb.search`.
-//!
-//! Only what the own agent's doors call is here: the help search, the comment on the person's own request and the
-//! owner's account read. The ticket and article reads (`readTicket`, `getKb`) are the support agent's, ported with
-//! the factories. Nothing is invented: a desk that cannot be reached, or answers outside its record, reads as
-//! unreachable or unread, never as an empty result or an active account.
-
 use std::sync::Arc;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -18,7 +9,6 @@ use service_kit::tokens::is_guid;
 
 use crate::runtime::eligibility::Law;
 
-/// A KB article as the desk stores it: i18n keys, never prose (`KbArticleFixture`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Article {
     pub article_key: String,
@@ -36,16 +26,13 @@ impl Article {
     }
 }
 
-/// `DeskSearchResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeskSearch {
     Ok(Vec<Article>),
     Unreachable,
-    /// `kb_search_limit_unset`.
     LimitUnset,
 }
 
-/// `DeskAccountResult`: the owner's account projection, status and KYC tier only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeskAccount {
     Ok {
@@ -57,7 +44,6 @@ pub enum DeskAccount {
     Unreachable,
 }
 
-/// `DeskCommentResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeskComment {
     Ok { id: String, ticket_id: String },
@@ -66,7 +52,6 @@ pub enum DeskComment {
     Unreachable,
 }
 
-/// One comment asked of the desk, on the request's own key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommentInput {
     pub ticket_id: String,
@@ -74,34 +59,23 @@ pub struct CommentInput {
     pub client_request_id: String,
 }
 
-/// `SupportDeskPort`, as far as the own agent's doors call it.
 pub trait SupportDesk: Send + Sync {
-    /// `searchKb(query, limit)`: a missing page size refuses, never 100.
     fn search_kb(&self, query: &str, limit: Option<i64>) -> DeskSearch;
-    /// `readAccount(userId)`: identity's projection of the account.
     fn read_account(&self, user_id: &str) -> DeskAccount;
-    /// Whether `commentTicket` is wired: without it the comment's door is not.
     fn comments(&self) -> bool {
         true
     }
-    /// `commentTicket(input, headers)`, as the person (their forwarded principal), on `clientRequestId`.
     fn comment_ticket(&self, input: &CommentInput, headers: &[(String, String)]) -> DeskComment;
 }
 
-/// `assertKbSearchPageLimit`: a finite number of at least 1, floored and held to 500; anything else is unset.
 pub fn kb_search_page(limit: Option<i64>) -> Option<i64> {
     limit.filter(|n| *n >= 1).map(|n| n.min(500))
 }
 
-// ── The comment's own limits (`draftTicketComment`) ──────────────────────────
-
 const MAX_BODY: usize = 4_000;
 
-/// `MONEY_INVENT`, `i`-flagged in the TypeScript: matched over the ASCII-lowercased text, which is what the flag reads
-/// without `u` (no character above 127 folds to one below it).
 const MONEY_INVENT: &str = r"/\b(i (have )?refunded|balance (is|now) \d+|credited \$?\d+|wired \$?\d+|sent you \$?\d+|payout of)\b/";
 
-/// `CommentDraftResult`: the trimmed ticket and body, or the refusal's reason.
 pub fn draft_ticket_comment(
     ticket_id: Option<&str>,
     body: Option<&str>,
@@ -124,12 +98,8 @@ pub fn draft_ticket_comment(
     Ok((ticket.to_owned(), body.to_owned()))
 }
 
-// ── The help search (`invokeSupportDataTool` for `support.kb.search`) ───────
-
-/// `SupportDataToolResult` for the help search: the articles, or the refusal's reason.
 pub type KbSearch = Result<Vec<Article>, &'static str>;
 
-/// The answer the tool's call records: `{ status: 'ok', tool, articles }`.
 pub fn kb_result_json(articles: &[Article]) -> Json {
     Json::obj([
         ("status", Json::str("ok")),
@@ -141,13 +111,11 @@ pub fn kb_result_json(articles: &[Article]) -> Json {
     ])
 }
 
-/// `isKeyLike`: an i18n key, not a sentence someone typed.
 fn is_key_like(value: &str) -> bool {
     Regex::new(r"/^[a-z0-9]+(?:[._-][a-z0-9]+)+$/")
         .is_ok_and(|r| r.test(&js_trim(value).to_ascii_lowercase()))
 }
 
-/// `supportTierGate`: the tools the person's tier is granted, or why none are.
 fn tier_tools<'a>(law: Option<&'a Law>, tier: &str) -> Result<&'a [String], &'static str> {
     let Some(Law::Published(matrix)) = law else {
         return Err("tier_law_blank");
@@ -166,8 +134,6 @@ fn tier_tools<'a>(law: Option<&'a Law>, tier: &str) -> Result<&'a [String], &'st
         .ok_or("tier_not_granted")
 }
 
-/// `invokeSupportDataTool({ tool: 'support.kb.search', plane: desk ? 'live' : 'dark', ... })`: the plane, the tier
-/// law, the tier's grant, the requester, then the desk's search with the owner's page size.
 pub fn kb_search(
     desk: Option<&dyn SupportDesk>,
     law: Option<&Law>,
@@ -177,7 +143,6 @@ pub fn kb_search(
     limit: Option<i64>,
 ) -> KbSearch {
     const TOOL: &str = "support.kb.search";
-    // `supportGrounded({ plane })`: no desk is the dark plane.
     let Some(desk) = desk else {
         return Err("desk_plane_dark");
     };
@@ -210,9 +175,6 @@ pub fn kb_search(
     }
 }
 
-// ── The HTTP desk (`createHttpSupportDeskPort`) ──────────────────────────────
-
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -225,7 +187,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// `unwrapTrpc`: `result.data`, or its `json` when the reply is superjson's.
 fn unwrap_trpc(body: Json) -> Json {
     match body.get("result").and_then(|r| r.get("data")) {
         Some(data) => match data.get("json") {
@@ -255,8 +216,6 @@ fn positive_int(v: &Json) -> bool {
     matches!(v, Json::Number(n) if n.fract() == 0.0 && *n > 0.0)
 }
 
-/// `supportKbArticleSchema.safeParse`, as far as its fields are typed: the three keys present and non-empty, and
-/// every optional field present only with its type.
 fn article_of(v: &Json) -> Option<Article> {
     if !matches!(v, Json::Object(_)) {
         return None;
@@ -284,12 +243,9 @@ fn article_of(v: &Json) -> Option<Article> {
     })
 }
 
-/// svc-support's desk and identity's account read, signed as svc-agents.
 pub struct SupportDeskHttp {
     pub support_url: String,
-    /// `IDENTITY_URL`; blank reads every account as unread.
     pub identity_url: Option<String>,
-    /// Signs the identity account read for svc-identity.
     pub identity_signer: CallSigner,
     pub fetch: Arc<dyn Fetch>,
 }
@@ -366,7 +322,6 @@ impl SupportDesk for SupportDeskHttp {
         if !res.ok() {
             return DeskAccount::Unread;
         }
-        // `accountStateSchema`: a guid, one of three states, one of four tiers, and `archived` a boolean if sent.
         let body = json::parse(&res.body).unwrap_or(Json::Null);
         let (Some(id), Some(status), Some(tier)) = (
             str_field(&body, "userId"),
@@ -424,7 +379,6 @@ impl SupportDesk for SupportDeskHttp {
                 DeskComment::Unreachable
             };
         }
-        // `supportCommentSchema`, as far as the answer reads it: its id and ticket are guids, and the ticket is ours.
         let reply = unwrap_trpc(json::parse(&res.body).unwrap_or(Json::Null));
         let shaped = ["id", "ticketId", "authorId"]
             .iter()

@@ -4,24 +4,16 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineSubmitResult } from './matching-client.js';
 import type { Market } from './types.js';
 
-/**
- * Matching operator halt of ALL markets (`venue_halted`). New submits refuse.
- * Resting stays. Cancel still works. Distinct from one-market `market_halted`.
- * Trade does not swallow the refuse as a fill.
- */
-
-export const VENUE_HALTED = 'venue_halted' as const;
+const VENUE_HALTED = 'venue_halted' as const;
 
 const VENUE_HALTED_MESSAGE = 'all markets are halted — new submits are refused; trade does not swallow this as a fill';
 
-export function matchingVenueHaltedRefuse(
-  rejected: { readonly code: string; readonly message?: string } | null | undefined,
-): TradeError | null {
+function matchingVenueHaltedRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
   if (rejected?.code !== VENUE_HALTED) return null;
   return new TradeError(rejected.message && rejected.message.length > 0 ? rejected.message : VENUE_HALTED_MESSAGE, 'trade.venue_halted');
 }
 
-export function matchingSubmitVenueHaltedRefuse(
+function matchingSubmitVenueHaltedRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;

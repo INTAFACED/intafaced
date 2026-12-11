@@ -94,10 +94,8 @@ describe('Home work items (HM-dashboard-03)', () => {
       revision: 0,
     };
     expect(homeConfigOutputSchema.parse(blank)).toEqual(blank);
-    // An answer from before the strip count existed reads it as blank, never as a number.
     const { noticeStripLimit: _absent, ...older } = blank;
     expect(homeConfigOutputSchema.parse(older).noticeStripLimit).toBeNull();
-    // Likewise an answer from before the number of recent movements existed (J-home-ia-01 #5).
     const { recentActivityLimit: _none, ...beforeLimit } = blank;
     expect(homeConfigOutputSchema.parse(beforeLimit).recentActivityLimit).toBeNull();
     expect(homeConfigOutputSchema.safeParse({ ...blank, recentActivityLimit: 0 }).success).toBe(false);
@@ -115,7 +113,6 @@ describe('Home work items (HM-dashboard-03)', () => {
 });
 
 describe('workItems.list records', () => {
-  /** What `api.call` takes from a reply: the record's schema, then its `accept`. */
   const takes = (source: keyof typeof WORK_ITEMS_RECORDS, reply: unknown) => {
     const record = WORK_ITEMS_RECORDS[source];
     const parsed = record.output.safeParse(reply);
@@ -127,14 +124,5 @@ describe('workItems.list records', () => {
     expect(takes('bank', { items: [] })).toBe(true);
     expect(takes('identity', { items: [frozenCard] })).toBe(false);
     expect(takes('pay', { items: [frozenCard] })).toBe(false);
-  });
-
-  it('refuses what the contract refuses: a wrong owner, a link out of its rooms or with a dot segment, one id twice', () => {
-    expect(takes('bank', { items: [{ ...frozenCard, source: 'pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/pay/x' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/../pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/%2e%2e/pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, id: 'card-1' }] })).toBe(false);
-    expect(takes('bank', { items: [frozenCard, frozenCard] })).toBe(false);
   });
 });

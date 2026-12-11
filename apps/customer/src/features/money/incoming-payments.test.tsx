@@ -7,8 +7,6 @@ vi.mock('../../shared/preferences', async (original) => {
 import { IncomingRows, IncomingRules } from './IncomingPayments';
 import { incomingPageSchema, type IncomingLine } from './contracts';
 
-/** BK-acct-02 incoming half (J-bank-02 #7): money that came in, with timing, availability, returns and refusals in plain words. */
-
 const line = (patch: Partial<IncomingLine> = {}): IncomingLine => ({
   id: 'line-1',
   kind: 'welcome_funds',

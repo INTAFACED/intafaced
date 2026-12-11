@@ -1,14 +1,3 @@
-/**
- * Submit one child slice of a live TWAP/VWAP/POV parent.
- *
- * Uses the existing trade-submit bridge. Qty, venue, symbol, side, and
- * limit price and parentCap must already be on the request — this door
- * never invents them from duration, slicesPlanned, ticks, or a venue
- * book, and does not touch matching. A child limit worse than parentCap
- * refuses. Paper and non-live parents refuse. Remaining on the parent
- * must already be a ledger amount; a successful slice subtracts the
- * submitted qty and never invents leftover.
- */
 import { add, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { OmsVenueExecution as VenueExecution } from './oms-trade-submit.js';
 import { childIds } from './oms-execute.js';
@@ -76,7 +65,6 @@ function liveStatus(status: string): boolean {
   return status === 'approved' || status === 'running';
 }
 
-/** A reject restores the reservation except size the venue already traded. A missing or non-positive fill is not invented. */
 function leftoverAfterRejectedFill(priorRemaining: string, filledAmount: Amount | undefined): string {
   if (typeof filledAmount !== 'bigint' || filledAmount <= ZERO) return priorRemaining;
   return formatAmount(sub(parseAmount(priorRemaining), filledAmount));
@@ -88,11 +76,6 @@ function storedRemaining(parentStore: ApprovedAlgoParentStore, parentClientOrder
   return retainedRemaining(row);
 }
 
-/**
- * Credit this reservation's unfilled size onto the leftover stored now.
- * A sibling may already have consumed some of the post-reserve leftover, so
- * the credit is compare-and-swapped onto that current value.
- */
 function restoreUnfilledReservation(
   parentStore: ApprovedAlgoParentStore,
   parentClientOrderId: string,
@@ -236,8 +219,6 @@ export async function sliceLiveAlgoParent(input: {
   const occurrence = taken.length;
   const ids = childIds({ parentClientOrderId, executionGroupId: parentClientOrderId }, occurrence, occurrence, venueId);
 
-  // Commit the original identity before the remote effect. A lost acknowledgement
-  // keeps both the intent and its size reservation until the existing lookup reconciles it.
   const intent = {
     requestFingerprint: JSON.stringify({
       kind: 'slice',
@@ -294,8 +275,6 @@ export async function sliceLiveAlgoParent(input: {
       reconciliationKey: null,
     });
   } else if (current.execution !== null) {
-    // A bound lookup/cancel may have resolved the child while submit awaited its
-    // ACK. That observed outcome owns the row; a later ACK cannot replace it.
     execution = current.execution;
   }
 

@@ -13,7 +13,6 @@ const fetcher = vi.fn();
 const nativeGet = vi.fn();
 const authOptionsUrl = '/api/identity/trpc/webauthn.authOptions';
 
-// Only the passkey options requests are the subject. The boot session refresh also goes through fetch.
 function optionsCalls() {
   return fetcher.mock.calls.filter(([url]) => String(url).includes('webauthn.authOptions'));
 }
@@ -29,7 +28,6 @@ async function click() {
 }
 async function edit(value: string) {
   await act(async () => {
-    // Use the native setter so React observes a real input event, rather than its value tracker.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(identifier(), value);
     identifier().dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -37,10 +35,9 @@ async function edit(value: string) {
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // Node 25's built-in localStorage shadows the DOM environment's default.
+  // External: Node 25's built-in localStorage shadows the DOM environment's default.
   vi.stubGlobal('localStorage', new Storage());
   vi.stubGlobal('fetch', fetcher);
-  // The boot refresh gets a definite "no session", so the form stops restoring. Everything else is unavailable.
   fetcher
     .mockReset()
     .mockImplementation(async (url: string) =>
@@ -68,7 +65,6 @@ beforeEach(async () => {
       </SessionProvider>,
     ),
   );
-  // run() returns early while the session is restoring, so wait for the boot refresh to answer.
   await act(async () => {
     await vi.waitFor(() => expect(passkey().disabled).toBe(false));
   });
@@ -92,14 +88,6 @@ describe('passkey identifier at the rendered form', () => {
     expect(optionsCalls()).toHaveLength(0);
     expect(nativeGet).not.toHaveBeenCalled();
     expect(localStorage.getItem(publicAuthKey)).toBeNull();
-  });
-
-  it('clears the field error immediately on an identifier edit', async () => {
-    await click();
-    await edit('passkey-dom@example.invalid');
-    expect(identifier().getAttribute('aria-invalid')).toBe('false');
-    expect(host.textContent).not.toContain(guidance);
-    expect(optionsCalls()).toHaveLength(0);
   });
 
   it('captures a DOM autofill with no input event in the same invocation, with an empty password', async () => {

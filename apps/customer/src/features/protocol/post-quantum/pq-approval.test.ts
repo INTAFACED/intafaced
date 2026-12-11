@@ -12,8 +12,6 @@ import {
   type PqApproval,
 } from './pq-approval';
 
-// J-wallet-27 #4: the room asks the signing page for one approval by address only, and gets back only a signature and
-// which passkey made it; the page signs the bytes it works out itself from what it shows.
 const VISIT = 'ab'.repeat(16);
 const APPROVAL: PqApproval = {
   account: '0x00000000000000000000000000000000000c0de1',

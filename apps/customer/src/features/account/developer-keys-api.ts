@@ -44,7 +44,6 @@ import {
 } from '@intafaced/contracts/identity-developer-keys-records';
 import { orgsOut } from '@intafaced/contracts/customer-account-developer-keys-api';
 
-/** The most keys the room reads at once; the owner's cap is far below it. */
 const LIST_LIMIT = 200;
 
 export function readDeveloperKeys(api: ApiClient, signal: AbortSignal): Promise<ApiResult<ApiKeyList>> {
@@ -60,13 +59,8 @@ export function readKeyScopes(api: ApiClient, signal: AbortSignal): Promise<ApiR
   return api.call(IDENTITY_DEVELOPER_KEYS_SCOPES, undefined, { signal });
 }
 
-/** The most sub-accounts the key form offers at once; the owner's sub-account cap is far below it. */
 const SUBACCOUNT_LIMIT = 50;
 
-/**
- * The master's live sub-accounts, offered on the create form so a key can be bound to one (DV-sub-accounts-01). A
- * revoked one is left out: identity refuses a key for it (`identity.key_account_denied`).
- */
 export async function readKeySubaccounts(api: ApiClient, signal: AbortSignal): Promise<ApiResult<Subaccount[]>> {
   const rows = await callAs(api, IDENTITY_SUB_ACCOUNTS_LIST, { limit: SUBACCOUNT_LIMIT }, subaccountsIn(SUBACCOUNT_LIMIT), { signal });
   return rows.ok ? { ok: true, data: rows.data.filter((row) => !row.revoked) } : rows;
@@ -81,17 +75,10 @@ export function readMyOrgs(api: ApiClient, signal: AbortSignal): Promise<ApiResu
   return callAs(api, IDENTITY_LIST_ORGS, undefined, orgsOut, { signal });
 }
 
-/** One organisation's developer area as the person sees it: their role, why they may not manage keys, and its keys. */
 export function readDeveloperTeam(api: ApiClient, orgId: string, signal: AbortSignal): Promise<ApiResult<DeveloperTeam>> {
   return api.call(IDENTITY_DEVELOPER_KEYS_TEAM, { orgId }, { signal });
 }
 
-/** The owner gives a member a developer role, or takes it away. The request id is new per press; a repeat changes nothing. */
-/**
- * A role change's request id is a business key: the organisation, the member, how many changes the page saw, and the
- * role asked. Pressing again after a lost answer repeats it (the service answers `changed: false`); a change made from
- * a stale page names an old version, and a different role at that version refuses.
- */
 export function developerRoleRequestId(orgId: string, userId: string, roleVersion: number, role: DeveloperRole | null): string {
   return `dev-role:${orgId}:${userId}:v${roleVersion}:${role ?? 'none'}`;
 }
@@ -100,7 +87,6 @@ export function setDeveloperRole(api: ApiClient, orgId: string, userId: string, 
   return api.call(IDENTITY_DEVELOPER_KEYS_SET_TEAM_ROLE, { orgId, userId, role, requestId });
 }
 
-/** Revokes an organisation's key; only its owner or a key admin may, and the service decides. */
 export function revokeOrgKey(api: ApiClient, orgId: string, keyId: string, reason: string): Promise<ApiResult<ApiKeyRevokeOutput>> {
   const trimmed = reason.trim();
   if ([...trimmed].length > API_KEY_REVOKE_REASON_MAX) {
@@ -112,25 +98,21 @@ export function revokeOrgKey(api: ApiClient, orgId: string, keyId: string, reaso
 
 export type Preset = 'read' | 'trade' | 'lead' | 'copy' | 'custom';
 
-/** The scopes a preset ticks, from those this sign-in may put on a key. */
 export function presetScopes(preset: Exclude<Preset, 'custom'>, offered: readonly ApiKeyScopeEntry[]): string[] {
   const allowed = offered.filter((entry) => entry.onKey);
   if (preset === 'read') return allowed.filter((entry) => entry.access === 'read').map((entry) => entry.scope);
-  // A lead key and a copier key (J-copy-bots-otc-07) also place orders, so each carries trade:read and trade:write.
   const extra = preset === 'lead' ? 'copy:lead' : preset === 'copy' ? 'copy:follow' : null;
   return allowed
     .filter((entry) => entry.scope === 'trade:read' || entry.scope === 'trade:write' || entry.scope === extra)
     .map((entry) => entry.scope);
 }
 
-/** One address per line; blank lines dropped. The service checks each one. */
 export const ipLines = (text: string): string[] =>
   text
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** A chosen calendar day (`YYYY-MM-DD`) becomes the first instant of the next day, UTC: the key works through that day. */
 export function endOfDayUtc(day: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
   const start = Date.parse(`${day}T00:00:00.000Z`);
@@ -150,15 +132,10 @@ async function proofFor(api: ApiClient, factor: Factor, signal?: AbortSignal) {
   return { ok: true as const, proof: undefined };
 }
 
-/** One key with its IP policy and the owner's idle period (`/uc/safe/api-keys/:keyId`). */
 export function readDeveloperKey(api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<ApiKeyDetail>> {
   return api.call(IDENTITY_DEVELOPER_KEYS_GET, { keyId }, { signal });
 }
 
-/**
- * The person's own revoke: never a second factor, so a key can always be switched off. A blank reason is none; one over
- * the limit in code points (as the service counts) answers the service's typed refusal without sending anything.
- */
 export function revokeDeveloperKey(
   api: ApiClient,
   keyId: string,
@@ -173,10 +150,6 @@ export function revokeDeveloperKey(
   return api.call(IDENTITY_DEVELOPER_KEYS_REVOKE, { keyId, ...(trimmed ? { reason: trimmed } : {}) }, { signal });
 }
 
-/**
- * A new end date. Without a factor the service takes only an earlier one (or a first one); a later one answers
- * `auth.step_up_required` until it is sent again with a passkey or a code.
- */
 export async function setDeveloperKeyExpiry(
   api: ApiClient,
   keyId: string,
@@ -195,7 +168,6 @@ export async function setDeveloperKeyExpiry(
   );
 }
 
-/** The last calendar day (UTC, `YYYY-MM-DD`) a key with this end instant works on: an end at midnight is the day before. */
 export function lastDayUtc(expiresAt: string): string {
   return new Date(Date.parse(expiresAt) - 1).toISOString().slice(0, 10);
 }
@@ -206,10 +178,6 @@ export type IdlePeriod =
   | { key: 'idleHours'; params: { hours: number } }
   | { key: 'idleSeconds'; params: { seconds: number } };
 
-/**
- * The owner's idle period in the largest unit that states it exactly: whole days, else whole hours, else seconds.
- * Never rounded, so 90 minutes reads as 5400 seconds rather than "0 days" or "1 hour".
- */
 export function idlePeriod(seconds: number): IdlePeriod {
   if (seconds % 86_400 === 0) {
     const days = seconds / 86_400;
@@ -222,10 +190,6 @@ export function idlePeriod(seconds: number): IdlePeriod {
   return seconds === 1 ? { key: 'idleSecond' } : { key: 'idleSeconds', params: { seconds } };
 }
 
-/**
- * Sends one create. The request id comes from the list this form read and the key asked for, so pressing Create again
- * after a lost reply returns the key that request made. With no factor the service answers `auth.step_up_required`.
- */
 export async function createDeveloperKey(
   api: ApiClient,
   userId: string,
@@ -277,7 +241,6 @@ const REFUSALS = new Set<string>([
   'identity.developer_role_read_only',
   'identity.developer_role_none',
   'identity.delegated_refused',
-  // The owner's own freeze (J-wallet-13 #2).
   'identity.account_frozen_self',
   'auth.passkey_missing',
   'auth.passkey_verify_unavailable',
@@ -285,7 +248,6 @@ const REFUSALS = new Set<string>([
 
 const CHANGE_REFUSALS = new Set<string>(API_KEY_CHANGE_REFUSALS);
 
-/** The detail page's and the revoke dialog's sentence for a typed refusal, or null for the shared failure panel. */
 export function changeRefusal(
   result: Extract<ApiResult<unknown>, { ok: false }>,
 ): Extract<ApiKeysCopyKey, `changeRefused.${string}`> | null {
@@ -294,21 +256,15 @@ export function changeRefusal(
     : null;
 }
 
-/** The room's own sentence for a typed refusal, or null for anything else (shown by the shared failure panel). */
 export function createRefusal(result: Extract<ApiResult<unknown>, { ok: false }>): Extract<ApiKeysCopyKey, `refused.${string}`> | null {
   return result.code && REFUSALS.has(result.code) ? (`refused.${result.code}` as Extract<ApiKeysCopyKey, `refused.${string}`>) : null;
 }
 
-/** A small text file a program can load, built in the browser from the reply and never stored. */
 export function environmentFile(key: string, signingSecret?: string | null): string {
   const signing = signingSecret ? `INTAFACED_API_SIGNING_SECRET=${signingSecret}\n` : '';
   return `# API key for your program. Keep this file out of source control.\nINTAFACED_API_KEY=${key}\n${signing}`;
 }
 
-/**
- * Rotate a key with an overlap (J-developer-07 #1 #2): always with a passkey. A repeat after a lost reply answers with the
- * replacement already made (`replayed`, no secret), so retrying never makes a second key.
- */
 export async function rotateDeveloperKey(
   api: ApiClient,
   keyId: string,
@@ -328,12 +284,10 @@ export async function rotateDeveloperKey(
 
 export type RotationRequestRead = ProcedureOutput<typeof IDENTITY_DEVELOPER_KEYS_ROTATION_REQUEST>;
 
-/** The rotation a key asked for itself, waiting for its owner (DV-keys-04, J-developer-07 #3), or none. */
 export function readRotationRequest(api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<RotationRequestRead>> {
   return api.call(IDENTITY_DEVELOPER_KEYS_ROTATION_REQUEST, { keyId }, { signal });
 }
 
-/** The owner approves a key's own rotation request with a fresh passkey: one replacement, shown once. */
 export async function approveRotationRequest(
   api: ApiClient,
   requestId: string,

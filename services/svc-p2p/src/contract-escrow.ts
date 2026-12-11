@@ -1,19 +1,3 @@
-/**
- * RC-p2p-02: the contract escrow beside the ledger escrow.
- *
- * Two facts are not this service's and are read, never copied:
- *   · whether the SovereignEscrow contract is deployed on the configured chain, and that chain (svc-protocol
- *     `escrow.status`);
- *   · one deal's state (svc-protocol `escrow.deal`), read from the chain when a party attaches or syncs it.
- * Both are asked under the edge-signed principal of the request itself (`forwardedPrincipalHeaders`), the same way the
- * take gate asks identity. svc-p2p calls svc-protocol only through the published contract and never reads its tables.
- *
- * Two facts are the owner's and stay blank until set, refusing by name:
- *   · `P2P_CONTRACT_ESCROW_TOKENS`: which token on that chain carries each P2P asset (JSON `{ "USDC": { "address":
- *     "0x…", "decimals": 6 } }`);
- *   · `P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS`: how long a contract dispute runs before anyone may settle it by the
- *     refund both parties agreed when the deal opened.
- */
 import type { Context } from '@intafaced/contracts';
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
@@ -27,7 +11,6 @@ const tokensSchema = z.record(z.string().min(1), z.object({ address, decimals: z
 
 export type ContractEscrowTokens = z.infer<typeof tokensSchema>;
 
-/** `P2P_CONTRACT_ESCROW_TOKENS`: blank is null (not offered); anything that is not the published shape refuses boot. */
 export function parseContractEscrowTokens(raw: string | undefined): ContractEscrowTokens | null {
   if (raw === undefined || raw.trim() === '') return null;
   const parsed = tokensSchema.safeParse(JSON.parse(raw));
@@ -38,7 +21,6 @@ export function parseContractEscrowTokens(raw: string | undefined): ContractEscr
 
 export type ProtocolEscrowStatus = EscrowStatusReply;
 
-/** svc-protocol's escrow reads, for the person of the request. Every failure is a typed refusal, never a guess. */
 export interface ProtocolEscrowReader {
   status(ctx: Pick<Context, 'forwardedPrincipal'>): Promise<ProtocolEscrowStatus>;
   deal(ctx: Pick<Context, 'forwardedPrincipal'>, dealId: string): Promise<ContractDealRead>;
@@ -84,7 +66,6 @@ export function createProtocolEscrowReader(options: {
         if (err instanceof P2pError) throw err;
         throw unavailable('svc-protocol could not be reached');
       }
-      // On a mainnet chain svc-protocol refuses `audit.external`; its message names the blocker.
       if (!res.ok) throw unavailable(res.message);
       const status = trpcRecordReply(PROTOCOL_ESCROW_STATUS, res.body);
       if (status === null) throw unavailable('svc-protocol answered a status that is not the published shape');
@@ -112,10 +93,8 @@ export function createProtocolEscrowReader(options: {
   };
 }
 
-/** What a person choosing the escrow sees for one asset: offered or not, and why not. */
 export interface ContractEscrowOffer {
   available: boolean;
-  /** The refusal code when not available (`p2p.contract_escrow_unavailable` carrying the protocol blocker). */
   blocker: string | null;
   reason: string | null;
   network: { chainId: number; label: string; escrow: string } | null;
@@ -126,10 +105,6 @@ export interface ContractEscrowOffer {
   audited: false;
 }
 
-/**
- * The contract terms for an order in `asset`, or a refusal naming the blocker: the owner's token or window is blank, the
- * contract is not deployed, the chain is mainnet (`audit.external`), or svc-protocol cannot be read.
- */
 export async function contractTermsFor(
   setting: ContractEscrowSetting,
   ctx: Pick<Context, 'forwardedPrincipal'>,

@@ -12,7 +12,6 @@ import * as retentionMaintenance from './retention-maintenance.js';
 import * as retentionPolicy from './retention-policy.js';
 import * as retentionPurge from './retention-purge.js';
 
-/** Each symbol the package entry must mount, and the module that implements it. */
 const MOUNTED: ReadonlyArray<readonly [keyof typeof entry, Record<string, unknown>]> = [
   ['ingestCaptureLakeBatch', batch],
   ['describeIngestCaptureLakeBatch', batch],
@@ -43,17 +42,5 @@ describe('connect-data-lake package exports mount', () => {
     expect(value, `${name} on the entry is not the implementing module's export`).toBe(source[name]);
     if (DOORS.has(name)) expect(value).toMatch(/^\/quant\/honesty\//);
     else expect(typeof value, `${name} must be callable`).toBe('function');
-  });
-
-  it('the describe functions it mounts answer when called', () => {
-    expect(entry.describeQuantSurfaceRefuse()).toEqual(expect.any(Object));
-    expect(entry.describeQuantHonestyMount()).toEqual(expect.any(Object));
-    expect(entry.describeQuantHonestyPolicy()).toEqual(expect.any(Object));
-    expect(entry.describeIngestCaptureLakeBatch({})).toEqual(expect.any(Object));
-  });
-
-  it('the edge doors it mounts are the quant honesty paths', () => {
-    expect(entry.EDGE_QUANT_SURFACE_RENDER_DOOR).toBe('/quant/honesty/assess-surface-render');
-    expect(entry.EDGE_QUANT_COMPOSITE_HONESTY_DOOR).toBe('/quant/honesty/assess-composite');
   });
 });

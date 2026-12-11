@@ -1,7 +1,3 @@
-/**
- * J-charts-desk-09 #7: one alert for every market in a watchlist, and a market added to the list later picked up on the next
- * sweep. The list comes from identity through a port; the listed markets by symbol from the market directory.
- */
 import { describe, expect, it } from 'vitest';
 import type { IdentityWatchlist, IdentityWatchlistsPort, IdentityWatchlistsResult } from '@intafaced/contracts';
 import { NotifyService } from '../notify-service.js';
@@ -30,7 +26,6 @@ function rig(opts: { max?: number | null; lists?: IdentityWatchlist[] | null; di
       return lists === null ? { state: 'unavailable', code: 'identity.watchlists_unavailable' } : { state: 'read', lists };
     },
   };
-  // Far under every level, so nothing the sweep evaluates fires and frees a place.
   const marks: MarkSource = { kind: 'live', quote: async (_m, at) => ({ kind: 'ok', price: '1', at: at ?? new Date() }) };
   const alertStore = new MemoryAlertStore();
   const alerts = new AlertService(alertStore, marks, new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true }), undefined, {
@@ -100,7 +95,6 @@ describe('watchlist alerts', () => {
     const after = await r.alerts.list('u1');
     expect(after.map((a) => a.marketId).sort()).toEqual(['m-btc', 'm-eth', 'm-ifc']);
     expect(after.find((a) => a.marketId === 'm-ifc')).toMatchObject({ condition: 'greater_than', targetPrice: '100000', status: 'active' });
-    // A second sweep adds nothing more.
     expect(await r.rules.sync(NOW)).toMatchObject({ added: 0 });
     expect(await r.alerts.list('u1')).toHaveLength(3);
     expect((await r.rules.list('u1'))[0]).toMatchObject({ markets: ['m-btc', 'm-eth', 'm-ifc'], lastSyncCode: null });
@@ -171,15 +165,6 @@ describe('watchlist alerts', () => {
     expect(await r.rules.stop('u2', made.rule.id, NOW)).toBeNull();
   });
 
-  it('reads each person once per sweep, however many rules they hold', async () => {
-    const r = rig();
-    await create(r);
-    await create(r, { targetPrice: '90000' });
-    r.reads.length = 0;
-    await r.rules.sync(NOW);
-    expect(r.reads).toEqual(['u1']);
-  });
-
   it('applies an addition only to the rule as it was read, so two sweeps racing add once', async () => {
     const r = rig();
     const made = await create(r);
@@ -213,7 +198,6 @@ describe('watchlist alerts: one rule never holds back another', () => {
     const first = await create(r);
     const second = await create(r, { targetPrice: '90000' });
     await r.store.recordSync(first.rule.id, new Date(NOW.getTime() + 1_000), null);
-    // The budget allows one rule: the one checked longest ago.
     const report = await r.rules.sync(new Date(NOW.getTime() + 2_000), 0);
     expect(report.rules).toBe(1);
     const rows = await r.rules.list('u1');

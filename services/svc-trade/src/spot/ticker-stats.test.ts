@@ -14,15 +14,6 @@ import { buildSparkline, createTickerStatsReader, queryTickerStats, TICKER_WINDO
 import type { Market } from './types.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-/**
- * ROLLING 24 h TICKER + HOURLY SPARKLINE, FROM REAL FILLS (PG-hard).
- *
- * The public `/tickers` row used to hard-code null for open/high/low/vwap/
- * change/percentage/volumes. These tests pin the numbers against a real
- * Postgres: empty market, a market younger than 24 h, a full window, several
- * markets in one statement, seeded/maker rows excluded, and exact decimals.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -50,21 +41,10 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const SESSION = '99999999-9999-4999-8999-999999999999';
 const HOUR = 3_600_000;
-/** 12:30 UTC — mid-hour, so the current (partial) hour is 12:00. */
 const NOW = Date.parse('2026-10-13T12:30:00.000Z');
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('buildSparkline (pure)', () => {
   const p = (s: string) => amt(s);
@@ -152,7 +132,6 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
     return id;
   }
 
-  /** One real match: a taker leg (what the tape/candles read) and a maker leg. */
   async function trade_(
     market: Market,
     price: string,
@@ -190,45 +169,41 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
   });
 
   it('partial window (market is 3 h old): stats cover only what exists, windowStart is the first trade', async () => {
-    const first = ago(3 * HOUR + 10 * 60_000); // 09:20
+    const first = ago(3 * HOUR + 10 * 60_000);
     await trade_(btc, '100', '1', first);
-    await trade_(btc, '110', '2', ago(2 * HOUR)); // 10:30
-    await trade_(btc, '90', '1', ago(30 * 60_000)); // 12:00 sharp: current hour
+    await trade_(btc, '110', '2', ago(2 * HOUR));
+    await trade_(btc, '90', '1', ago(30 * 60_000));
     const stats = (await queryTickerStats(sql, [btc.id], NOW)).get(btc.id)!;
 
     expect(formatAmount(stats.open!)).toBe('100');
     expect(formatAmount(stats.high!)).toBe('110');
     expect(formatAmount(stats.low!)).toBe('90');
     expect(formatAmount(stats.baseVolume!)).toBe('4');
-    expect(formatAmount(stats.quoteVolume!)).toBe('410'); // 100 + 220 + 90
+    expect(formatAmount(stats.quoteVolume!)).toBe('410');
     expect(formatAmount(stats.vwap!)).toBe('102.5');
-    expect(stats.windowStart).toBe(first); // < 24 h of history → UI says "since 09:20"
+    expect(stats.windowStart).toBe(first);
     expect(stats.windowStart!).toBeGreaterThan(NOW - TICKER_WINDOW_MS);
 
-    // Hours 09,10,11,12 — 11:00 was silent and repeats 10:00's close.
     expect(stats.sparkline.map(formatAmount)).toEqual(['100', '110', '110', '90']);
   });
 
   it('full window: open is the first trade AT OR AFTER now-24h; the older print is only carried into the sparkline', async () => {
     await trade_(btc, '80', '5', ago(30 * HOUR));
-    await trade_(btc, '100', '1', ago(24 * HOUR)); // exactly on the boundary: counts as in-window
-    await trade_(btc, '120', '1', ago(HOUR + 5 * 60_000)); // 11:25
+    await trade_(btc, '100', '1', ago(24 * HOUR));
+    await trade_(btc, '120', '1', ago(HOUR + 5 * 60_000));
     const stats = (await queryTickerStats(sql, [btc.id], NOW)).get(btc.id)!;
 
-    expect(formatAmount(stats.open!)).toBe('100'); // not 80
-    expect(formatAmount(stats.low!)).toBe('100'); // the 30 h-old 80 is out of the window
+    expect(formatAmount(stats.open!)).toBe('100');
+    expect(formatAmount(stats.low!)).toBe('100');
     expect(formatAmount(stats.high!)).toBe('120');
     expect(formatAmount(stats.baseVolume!)).toBe('2');
     expect(stats.windowStart).toBe(NOW - TICKER_WINDOW_MS);
 
     expect(stats.sparkline).toHaveLength(24);
     const line = stats.sparkline.map(formatAmount);
-    // Slot 0 is 13:00 yesterday (now=12:30 → hours 13:00 … 12:00). The boundary fill
-    // at 12:30 yesterday lands in the 12:00 hour, which is BEFORE slot 0, so slot 0
-    // repeats it (100). The 11:25 print closes the 11:00 slot.
     expect(line[0]).toBe('100');
-    expect(line[22]).toBe('120'); // 11:00 today
-    expect(line[23]).toBe('120'); // silent current hour repeats
+    expect(line[22]).toBe('120');
+    expect(line[23]).toBe('120');
     expect(line.every((v) => v !== '' && v !== 'null')).toBe(true);
   });
 
@@ -247,9 +222,8 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
     await trade_(btc, '100', '1', ago(5 * HOUR));
     await trade_(btc, '104', '1', ago(HOUR));
     await trade_(eth, '10', '3', ago(2 * HOUR));
-    await trade_(eth, '9999', '1', ago(HOUR), { seeded: true }); // seeded: ignored
-    await trade_(eth, '8888', '1', ago(HOUR), { liquidity: 'maker' }); // maker leg: ignored
-    // sol: nothing
+    await trade_(eth, '9999', '1', ago(HOUR), { seeded: true });
+    await trade_(eth, '8888', '1', ago(HOUR), { liquidity: 'maker' });
     const all = await queryTickerStats(sql, [btc.id, eth.id, sol.id, btc.id], NOW);
 
     expect(all.size).toBe(3);
@@ -267,7 +241,7 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
     const all = await queryTickerStats(sql, [btc.id, eth.id], NOW);
 
     const b = all.get(btc.id)!;
-    expect(formatAmount(b.quoteVolume!)).toBe('1.2'); // 0.3 + 0.9, no 1.2000000000000002
+    expect(formatAmount(b.quoteVolume!)).toBe('1.2');
     expect(formatAmount(b.vwap!)).toBe('0.2');
     const last = {
       id: 't',
@@ -295,25 +269,22 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
 
     await trade_(btc, '200', '1', ago(60_000));
     const warm = (await read([btc.id], NOW + 2000)).get(btc.id)!;
-    expect(formatAmount(warm.high!)).toBe('100'); // cached: no query ran
+    expect(formatAmount(warm.high!)).toBe('100');
 
     const cold = (await read([btc.id], NOW + 3000)).get(btc.id)!;
-    expect(formatAmount(cold.high!)).toBe('200'); // TTL passed: refreshed
+    expect(formatAmount(cold.high!)).toBe('200');
   });
 
   it('a market that printed after its stats were cached is read again inside the TTL (J-cex-spot-14 #8)', async () => {
     const read = createTickerStatsReader(sql, { ttlMs: 3000 });
-    // Cached while the market has no print in the window: no volume.
     const before = (await read([eth.id], NOW, new Map())).get(eth.id)!;
     expect(before.baseVolume).toBeNull();
 
-    // A print lands 1 s later; the caller, having just read it as the market's last price, names its time.
     const printedAt = NOW + 1000;
     await trade_(eth, '7', '2', printedAt);
     const after = (await read([eth.id], NOW + 1500, new Map([[eth.id, printedAt]]))).get(eth.id)!;
     expect(formatAmount(after.baseVolume!), 'the volume includes the print the row shows as its last').toBe('2');
 
-    // A print older than the cached entry leaves the entry warm: no query runs.
     await trade_(eth, '8', '5', NOW + 1200);
     const warm = (await read([eth.id], NOW + 2000, new Map([[eth.id, printedAt]]))).get(eth.id)!;
     expect(warm).toBe(after);

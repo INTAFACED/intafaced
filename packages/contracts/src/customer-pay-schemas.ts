@@ -1,7 +1,3 @@
-/**
- * What the customer app's `features/pay/schemas.ts` reads from the services, held once here so the app parses each
- * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
- */
 import { z } from 'zod';
 import { amount, asset } from './pay-merchant-ops-procedures.js';
 
@@ -12,17 +8,10 @@ export const sendInput = z.object({
   fromSpaceId: id,
   toUserId: z.string().min(1).max(64),
   amount: positiveAmount,
-  /** Shown to the recipient as well as the sender. Omitted means no note. */
   note: z.string().min(1).max(140).optional(),
-  /** The open payment request this send settles; its transfer id is then `request:<requestId>`. */
   requestId: id.optional(),
-  /** The single-use fresh confirmation for exactly this send, when the bank's money-out rule asks for one. */
   stepUpApprovalId: z.string().min(1).max(64).optional(),
 });
-/**
- * A send's answer: the ledger transaction of a send on the custodial layer, or the partner bank's move of a send it holds
- * the money for (J-pay-01 #5), exactly one of them. Read as `ledgerTxId`, the payment's reference the receipt names.
- */
 export const sendOutput = z
   .object({
     ledgerTxId: z.string().min(1).nullable(),
@@ -73,7 +62,6 @@ export const newLinkSchema = z.object({
   label: z.string(),
   expiresAt: z.string().datetime({ offset: true }),
   maxUses: z.number().int().nullable(),
-  /** The service's own checkout address: a path from its public base, or a full web address. Older services omit it. */
   checkoutUrl: z.string().min(1).max(2048).nullish(),
 });
 export const resolvedLinkSchema = z.object({
@@ -113,11 +101,6 @@ export const paymentSchema = z.object({
   refundedAmount: amount,
   createdAt: z.string().datetime({ offset: true }),
 });
-/**
- * Event times as Zod 3 read them: any two-digit offset, colon optional. Zod 4's
- * datetime refuses `+24:00` or `+0530`, and one such row would fail the whole
- * history read; the row parses here and the renderer leaves it unresolved.
- */
 export const eventTs = z
   .string()
   .regex(
@@ -131,7 +114,6 @@ export const paymentEventOwnerSchema = z.object({
   railEventId: z.string().nullable(),
   ts: eventTs,
 });
-/** Team reads. Amount and a catalog failure. No raw payload. */
 export const paymentEventTeamSchema = z
   .object({
     id,
@@ -186,7 +168,6 @@ export const subscriptionSchema = z.object({
   resumedAt: z.string().nullable(),
   stalledAt: z.string().nullable(),
   stallReason: z.enum(['operator_pause', 'runner_outage', 'arrears', 'fee_unpublished', 'window_exhausted', 'due_pass_fault']).nullable(),
-  /** The catalogue price it was started on; absent or null when it was started from a mandate alone. */
   priceId: id.nullish(),
 });
 export const executionSchema = z.object({
@@ -239,15 +220,12 @@ export const webhookDeliverySchema = z.object({
   createdAt: z.string(),
   deliveredAt: z.string().nullable(),
 });
-/** A subscription create as the portal sends it (`subscription.create`): the mandate, a named charge path, a catalogue price. */
 export const subscriptionCreateInputSchema = z.object({
   mandateId: id,
   path: z.enum(['crypto_invoice', 'card', 'card_mandate']),
   priceId: id.optional(),
 });
-/** A refund as the merchant sends it (`payment.refund`): an amount above zero, under the caller's own refund id. */
 export const refundInputSchema = z.object({ paymentId: id, amount: positiveAmount, refundId: z.string().min(1).max(200) });
-/** A payment link as the portal asks for one (`merchant.createLink`). */
 export const linkCreateInputSchema = z.object({
   merchantId: id,
   label: z.string().min(1).max(120),
@@ -256,13 +234,9 @@ export const linkCreateInputSchema = z.object({
   profileId: id.optional(),
   expiresAt: z.string().datetime({ offset: true }).optional(),
 });
-/** One settlement window run for one asset (`settlement.run`). */
 export const settlementRunInputSchema = z.object({ merchantId: id, window: z.string().min(1), assetId: asset });
-/** A settlement paid out on a rail to the account's saved destination (`settlement.payout`). */
 export const settlementPayoutInputSchema = z.object({ settlementId: id, railId: z.string().min(1) });
-/** A webhook endpoint's answer once it is turned off. */
 export const webhookDisabledSchema = z.object({ disabled: z.boolean() });
-/** What a checkout opens with: the link's token, the payer's country and method, and the amount or asset a link leaves open. */
 export const checkoutOpenInputSchema = z.object({
   token: z.string().min(8).max(200),
   geoCountry: z.string().length(2),

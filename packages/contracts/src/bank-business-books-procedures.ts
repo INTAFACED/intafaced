@@ -11,12 +11,8 @@ import {
 import { accountId, period } from './bank-call-schemas.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `businessBooks.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/** Asks to connect accounting software: `vendor.accounting` is switched off, so the record is kept and nothing connects. */
 export const BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING = defineProcedure({
   ...base,
   name: 'bank.businessBooks.connectAccounting',
@@ -32,10 +28,6 @@ export const BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING = defineProcedure({
   ],
 });
 
-/**
- * One period's statement in one format, checked against the partner's own. A period reaching back past the partner's
- * strong customer authentication age needs a fresh confirmation bound to `exportId` and the exact period.
- */
 export const BANK_BUSINESS_BOOKS_EXPORT_STATEMENT = defineProcedure({
   ...base,
   name: 'bank.businessBooks.exportStatement',
@@ -99,7 +91,6 @@ export const BANK_BUSINESS_BOOKS_SAVE_RULE = defineProcedure({
   ],
 });
 
-/** The lines a rule would code, before it is saved. Changes nothing. */
 export const BANK_BUSINESS_BOOKS_TEST_RULE = defineProcedure({
   ...base,
   name: 'bank.businessBooks.testRule',
@@ -123,7 +114,6 @@ export const BANK_BUSINESS_BOOKS_TEST_RULE = defineProcedure({
   ],
 });
 
-/** One line or many at once: a category, a GL code or both. */
 export const BANK_BUSINESS_BOOKS_CODE_LINES = defineProcedure({
   ...base,
   name: 'bank.businessBooks.codeLines',

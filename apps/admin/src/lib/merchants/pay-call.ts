@@ -9,28 +9,13 @@ import {
 } from '@intafaced/contracts/procedure';
 import type { AdminSessionConfig, FounderSession } from '@/lib/founder-session';
 
-/**
- * Server-side hop from the Merchants panel to svc-pay (and identity, for the
- * second-founder approval) through svc-edge, always as the signed-in founder.
- *
- * It exists next to `founderEdgeCall` because that helper throws away the
- * upstream error body, and this panel needs two things from it: `pay.not_built`
- * (a procedure that is stubbed on main) and the typed refusal code (so a
- * refusal is explained in plain English, never shown as a status number).
- *
- * Nothing here caches. Nothing here invents data: every non-ok outcome is a
- * named kind, and the pages render each one.
- */
-
 export interface PayCallContext {
   readonly session: FounderSession;
   readonly config: AdminSessionConfig;
 }
 
-export interface PayRefusal {
-  /** Typed code from `error.data.cause.code`, or null when the service named none. */
+interface PayRefusal {
   readonly code: string | null;
-  /** The service's own sentence. Never shown without going through the plain-English map. */
   readonly message: string;
   readonly status: number;
 }
@@ -40,10 +25,6 @@ export type PayFailure =
   | { readonly kind: 'forbidden'; readonly requestId: string | null }
   | { readonly kind: 'not_found'; readonly requestId: string | null }
   | { readonly kind: 'refused'; readonly refusal: PayRefusal; readonly requestId: string | null }
-  /**
-   * The service gave no usable answer. `uncertain` is true for a write: the request may have arrived and been applied,
-   * so its outcome is unknown and the operator checks before sending it again. A read saves nothing, so it is false.
-   */
   | { readonly kind: 'unavailable'; readonly uncertain: boolean; readonly requestId: string | null }
   | { readonly kind: 'invalid'; readonly requestId: string | null };
 
@@ -135,7 +116,6 @@ export async function payCall<T>(
     if (notBuilt) return { kind: 'not_built', procedure, requestId };
     if (code === 'pay.merchant_not_found') return { kind: 'not_found', requestId };
     if (response.status === 401 || response.status === 403) {
-      // A typed refusal (for example a live-mode registry write) is explained; a bare 401/403 is the founder gate.
       return code !== null && !code.startsWith('operator.') && code !== 'mfa.required'
         ? { kind: 'refused', refusal: { code, message, status: response.status }, requestId }
         : { kind: 'forbidden', requestId };
@@ -152,11 +132,6 @@ export async function payCall<T>(
 
 type PayRecord = ProcedureRecord & TrpcTransport & { readonly module: 'pay' | 'identity' };
 
-/**
- * `payCall` through the call's record: the path and method come from the record, the input is checked by it before it
- * leaves, and the answer is parsed by `record.output` and the record's `accept` checks. An input the record refuses is
- * never sent: it is refused here as the service refuses it, a 400 with no code.
- */
 export async function payRecordCall<R extends PayRecord>(
   ctx: PayCallContext,
   record: R,
@@ -168,7 +143,6 @@ export async function payRecordCall<R extends PayRecord>(
     if (!parsed.success) return { kind: 'refused', refusal: { code: null, message: parsed.error.message, status: 400 }, requestId: null };
     checked = parsed.data;
   }
-  // A null answer reads as unreadable, as `payCall` by name read it.
   return payCall(
     ctx,
     record.path,
@@ -182,10 +156,6 @@ export async function payRecordCall<R extends PayRecord>(
   );
 }
 
-/**
- * `payRecordCall` whose page reads the record's answer into its own view: `read` gets the answer the record already
- * parsed, and its null reads as unreadable, as it did when the page called by name.
- */
 export async function payRecordRead<R extends PayRecord, T>(
   ctx: PayCallContext,
   record: R,

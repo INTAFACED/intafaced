@@ -1,11 +1,3 @@
-/**
- * Live HTTP doors hitch kill / drain / cancel-on-disconnect mill helpers.
- * Unset COD refuses (`cod_unset`). Session drop cancels in-scope opens via
- * `killInFlightExecution` when COD is set — never invents a flatten.
- * Matching halt is consumed (GET /markets venueHalted) — never POST /halt-all,
- * never recut matching (D-halt). oms-kill-live.ts is EXTRA. Mill files and
- * router.ts are not recut. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetCancelOnDisconnect, type OmsCodRefusal } from './oms-cod-refuse.js';
 import { killInFlightExecution, type OmsKillResult } from './oms-kill.js';
@@ -19,7 +11,7 @@ import {
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsKillDoorBody = {
+type OmsKillDoorBody = {
   readonly account?: string;
   readonly session?: string;
   readonly parentClientOrderId?: string;
@@ -39,13 +31,12 @@ export type OmsKillDoorDeps = {
   readonly s2s?: OmsWriteS2s;
 };
 
-export type OmsVenueHaltDoorOk = {
+type OmsVenueHaltDoorOk = {
   readonly ok: true;
   readonly venueHalted: false;
 };
 
-/** Pure door — tests call this. Account XOR session. Never flatten inventively. */
-export function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
+function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
   return killInFlightExecution({
     account: body.account,
     session: body.session,
@@ -53,8 +44,7 @@ export function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult>
   });
 }
 
-/** Pure door — parent XOR group. Never invent a canceled child. */
-export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
+function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
   return drainInFlightAlgo({
     parentClientOrderId: body.parentClientOrderId,
     executionGroupId: body.executionGroupId,
@@ -62,11 +52,7 @@ export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResul
   });
 }
 
-/**
- * Dead-man / COD. Unset refuses. Set + session hitches live kill mill.
- * Never invents an account flatten.
- */
-export async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | OmsKillResult> {
+async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRefusal | OmsKillResult> {
   const policy = refuseUnsetCancelOnDisconnect(body.cancelOnDisconnect ?? body.cod);
   if (!policy.ok) return policy;
   const session = body.session?.trim() ?? '';
@@ -83,8 +69,7 @@ export async function handleOmsCodDoor(body: OmsKillDoorBody): Promise<OmsCodRef
   });
 }
 
-/** Consume matching halt-all. Missing source refuses — never invent live or a halt. */
-export async function handleOmsVenueHaltDoor(port: MatchingVenueHaltPort): Promise<MatchingVenueHaltRefuse | OmsVenueHaltDoorOk> {
+async function handleOmsVenueHaltDoor(port: MatchingVenueHaltPort): Promise<MatchingVenueHaltRefuse | OmsVenueHaltDoorOk> {
   const source = await resolveMatchingVenueHalt(port);
   const refused = matchingVenueHaltRefuse(source);
   if (refused) return refused;

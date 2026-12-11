@@ -20,8 +20,6 @@ describe('the deposit route a move sends to', () => {
     expect(routeOf(null)).toBeNull();
   });
 
-  // J-derivatives-25 #2 on main (run 44987186342): the room's first status read came while the venue was not up yet,
-  // so the polled route was null when the partner leg finished, and the move was refused "publishes no deposit address".
   it('reads the venue again when the deposit starts, so a stale polled read never refuses a move the venue takes', async () => {
     expect(await depositRoute(null, async () => ({ ok: true, data: up }))).toEqual(route);
   });
@@ -45,8 +43,12 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     heldAt: { label: 'TEST partner bank', figure: { state } },
   });
   it('reads the partner’s own figure for the move’s asset, and none when it holds the person’s money in another asset only', () => {
-    expect(partnerFreeOf([held('primary', 'USDC', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: '1000' });
-    expect(partnerFreeOf([held('primary', 'USDT', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: null });
+    expect(partnerFreeOf([held('primary', 'USDC', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: '1000', others: [] });
+    expect(partnerFreeOf([held('primary', 'USDT', '1000')], 'USDC')).toEqual({
+      partner: 'TEST partner bank',
+      free: null,
+      others: ['USDT'],
+    });
   });
   it('leaves the bank to decide when the read is not in, the money is not at a partner, or the figure is stale', () => {
     expect(partnerFreeOf(undefined, 'USDC')).toBeNull();
@@ -58,6 +60,8 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     expect(moveInRefusal('1000.000001', { free: '1000' })).toBe('above');
     expect(moveInRefusal('5000', { free: '1000' })).toBe('above');
     expect(moveInRefusal('1', { free: null })).toBe('unreported');
+    expect(moveInRefusal('1', { free: null, others: [] })).toBe('unreported');
+    expect(moveInRefusal('100', { free: null, others: ['USDT'] })).toBe('other_asset');
     expect(moveInRefusal('5000', null)).toBeNull();
   });
 });

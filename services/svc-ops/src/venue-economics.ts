@@ -5,10 +5,6 @@ import type { FeeRevenueRead } from './fee-revenue-client.js';
 import type { RevenueResult } from './ops-service.js';
 import { trimDecimal, type VenueCostFields } from './venue-cost-store.js';
 
-/**
- * Exact sum of two non-negative decimal strings, digit by digit, so no cost passes through a JS number. svc-ops does not
- * depend on ledger-client, whose money.ts is the canonical decimal arithmetic; swap this for it when it may.
- */
 export function addDecimalStrings(a: string, b: string): string {
   const [aWhole = '0', aFrac = ''] = a.split('.');
   const [bWhole = '0', bFrac = ''] = b.split('.');
@@ -41,7 +37,6 @@ function aligned(a: string, b: string): { left: string; right: string; fracLen: 
   };
 }
 
-/** `a` minus `b` for non-negative decimal strings with `a` not below `b`, digit by digit. */
 function subtractNonNegative(a: string, b: string): string {
   const { left, right, fracLen } = aligned(a, b);
   let borrow = 0;
@@ -62,28 +57,24 @@ function atLeast(a: string, b: string): boolean {
   return left >= right;
 }
 
-/** `revenue` (may be negative) minus `costs` (not negative), exact. A zero result carries no sign. */
 export function subtractCosts(revenue: string, costs: string): string {
   if (revenue.startsWith('-')) return `-${addDecimalStrings(revenue.slice(1), costs)}`;
   if (atLeast(revenue, costs)) return subtractNonNegative(revenue, costs);
   return `-${subtractNonNegative(costs, revenue)}`;
 }
 
-/** Exact sum of two signed decimal strings (a fee net may be negative). A zero result carries no sign. */
 export function addSignedDecimals(a: string, b: string): string {
   if (b.startsWith('-')) return subtractCosts(a, b.slice(1));
   if (a.startsWith('-')) return subtractCosts(b, a.slice(1));
   return addDecimalStrings(a, b);
 }
 
-/** The calendar month in UTC as the half-open window the ledger is asked about: first of the month, first of the next. */
 export function periodWindow(period: string): { from: Date; to: Date } {
   const [year, month] = period.split('-').map(Number) as [number, number];
   return { from: new Date(Date.UTC(year, month - 1, 1)), to: new Date(Date.UTC(year, month, 1)) };
 }
 
-/** Whole part `0` or no leading zero and up to 20 digits; up to 18 decimals. */
-export const COST_AMOUNT_STORABLE = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
+const COST_AMOUNT_STORABLE = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 
 export function parseCostPeriod(period: string): string {
   if (!opsCostPeriodSchema.safeParse(period).success) {
@@ -92,15 +83,12 @@ export function parseCostPeriod(period: string): string {
   return period;
 }
 
-/** Validates what the operator typed. Each failure is its own typed code, before any approval is spent. */
 export function parseCostEntry(input: Pick<OpsCostEntryInput, 'period' | 'category' | 'amount' | 'asset' | 'sourceNote'>): VenueCostFields {
   parseCostPeriod(input.period);
   const category = OPS_COST_CATEGORIES.find((c) => c === input.category);
   if (!category) {
     throw new OpsError(OPS_COST_CATEGORY_INVALID, `category is one of ${OPS_COST_CATEGORIES.join(', ')}`);
   }
-  // Stricter than the wire schema: no leading zeros (the stored form would differ from what the approver signed) and at most 20
-  // whole digits (numeric(38,18)), so a value the column cannot hold is refused before the approval is spent.
   const amount = opsCostAmountSchema.safeParse(input.amount);
   if (!amount.success || !COST_AMOUNT_STORABLE.test(input.amount)) {
     throw new OpsError(
@@ -118,7 +106,6 @@ export function parseCostEntry(input: Pick<OpsCostEntryInput, 'period' | 'catego
   return { period: input.period, category, amount: trimDecimal(input.amount), asset: input.asset, sourceNote };
 }
 
-/** Revenue as the warehouse read answered, or the typed code it refused with. */
 export type RevenueRead = { ok: true; value: RevenueResult } | { ok: false; code: string; message: string };
 
 export async function readRevenue(read: () => Promise<RevenueResult>): Promise<RevenueRead> {
@@ -130,15 +117,6 @@ export async function readRevenue(read: () => Promise<RevenueResult>): Promise<R
   }
 }
 
-/**
- * The cost side is whatever was entered. A category with no entry is `not_entered`, never zero; the
- * latest version of an entered category is current and every version stays in its history.
- *
- * Net comes from the ledger's fee revenue, per asset, never from the warehouse points (they carry no asset). It is given
- * only when the ledger answered and every cost line is entered; otherwise it says which is missing. An asset with revenue
- * and no cost in it has a truthful cost of zero once all seven lines are in; an asset with costs and no fee movement has
- * revenue zero for the same reason: the ledger answered and booked none.
- */
 export function composeVenueEconomics(
   asOf: string,
   period: string,
@@ -189,7 +167,6 @@ function composeNet(fees: FeeRevenueRead | undefined, missing: number, costs: Re
   if (!fees) return { status: 'unavailable', reason: 'revenue_asset_unknown' };
   if (!fees.ok) return { status: 'unavailable', reason: 'revenue_unavailable' };
   if (missing > 0) return { status: 'unavailable', reason: 'costs_incomplete' };
-  // The ledger answers per venue and asset; the month's revenue in an asset is the kept fee over every venue's row and ours.
   const revenue = new Map<string, string>();
   for (const a of fees.value.assets) revenue.set(a.assetId, addSignedDecimals(revenue.get(a.assetId) ?? '0', a.net));
   const assets = [...new Set([...revenue.keys(), ...costs.keys()])].sort((a, b) => a.localeCompare(b));

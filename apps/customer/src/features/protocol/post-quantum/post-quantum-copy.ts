@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** The Post-quantum account room and its signing page (J-wallet-27). Says only what the account does, never more. */
 export const postQuantumCopy = defineCopy('post-quantum', {
   title: 'Post-quantum account',
   description: 'An account of your own for trading, where moving money out needs a post-quantum signature from your passkey.',
@@ -66,6 +65,9 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   sendTitle: 'It was not moved',
   sendUnknownTitle: 'Not confirmed yet',
   sendUnknownBody: 'The venue has not said whether it moved. Press Move into it again: it is the same move, never a second one.',
+  keyUnkeptTitle: 'Not sent',
+  keyUnkeptBody:
+    'This browser could not keep a note of the move, so a retry could not be matched to it. Nothing moved. Allow this site to store data and try again.',
   signTitle: 'Signing page',
   signDescription: 'This page is separate from the app. Your private post-quantum keys are made here, on your device, and never leave it.',
   signWhat: 'You are turning on your post-quantum account. Nothing moves.',
@@ -149,6 +151,85 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   cancelAddressWhat: 'Your post-quantum account takes this address off its list. No money can be sent to it after this.',
   withdrawalAddress: 'Withdrawal address',
   addressWait: 'Usable after',
+  withdrawTitle: 'Withdraw',
+  withdrawAbout:
+    'Send USDC from this account to one of your withdrawal addresses whose wait is over, within the day’s limit. Your passkey approves each one.',
+  dayLimit: 'The day’s limit',
+  leftToday: 'Left today',
+  withdrawAmount: 'Amount to withdraw (USDC)',
+  withdrawDoorOff: 'Trading is not open on this network, so no money can leave the account from here.',
+  withdrawNoUsable: 'No withdrawal address has finished its wait yet.',
+  withdrawTo: 'Withdraw to this address',
+  withdrawAmountTitle: 'Enter an amount',
+  withdrawAmountBody: 'Enter how much USDC to withdraw, above zero, to at most 8 decimals. Nothing was sent.',
+  withdrawRefusedTitle: 'Nothing was withdrawn',
+  withdrawOther: 'Another address',
+  withdrawToOther: 'Withdraw to another address',
+  withdrawNotListedBody:
+    'That address is not on your withdrawal list. Money leaves this account only to an address on it, once its wait is over. Nothing moved.',
+  withdrawWaitingBody: 'That address is still waiting out its delay. It can receive money once its wait is over. Nothing moved.',
+  withdrawOverLimitBody: 'That is more than is left of today’s limit ({left} left). Nothing moved.',
+  withdrawSignatureBody:
+    'The post-quantum signature is not one of your passkeys’ over this withdrawal, so your account refused it. Nothing moved.',
+  withdrawExpiredBody: 'The signature’s time passed before it reached your account. Withdraw again. Nothing moved.',
+  departuresUnread: 'The venue’s list of what left this account could not be read, so nothing was prepared. Try again.',
+  withdrawPending: 'Pending',
+  withdrawPendingBody: 'Your account asked the venue to send it, as the chain reports. Waiting for the venue to report it…',
+  withdrawUnreported:
+    'Your account asked the venue to send it, as the chain reports. The venue does not list the send, so it is not shown as done. Its list below is the venue’s own.',
+  withdrawDone: 'Done',
+  withdrawDoneBody: 'The venue reports it sent.',
+  chainTx: 'On the chain',
+  departuresTitle: 'Sent out, as the venue reports it',
+  sent: 'Sent',
+  sendFee: 'The venue’s one-time fee to open the receiving account, taken from this account',
+  sentAt: 'When',
+  withdrawSignTitle: 'Withdraw',
+  withdrawWhat: 'Your post-quantum account sends this amount of USDC from its venue account to this withdrawal address.',
+  withdrawAmountRow: 'Amount',
+  withdrawFrom: 'From',
+  fromVenue: 'Your account’s venue balance',
+  fromEvm: 'Your account’s HyperEVM side',
+  withdrawEvmSignTitle: 'Withdraw from the HyperEVM side',
+  withdrawEvmWhat: 'Your post-quantum account sends this amount of USDC from its HyperEVM side to this withdrawal address.',
+  toEvmSide: 'Your account’s HyperEVM side',
+  evmTitle: 'HyperEVM side',
+  evmAbout:
+    'Your account has the same address on the HyperEVM. Move USDC there from its venue balance, and send it out from there to a withdrawal address whose wait is over, within the same day’s limit. Your passkey approves each move.',
+  evmBalance: 'On the HyperEVM side, as the chain reports it',
+  evmMoveAmount: 'Amount to move to the HyperEVM side (USDC)',
+  evmMove: 'Move to the HyperEVM side',
+  evmMoveRefusedTitle: 'Nothing was moved',
+  evmUnitsBody: 'The HyperEVM side counts USDC to fewer decimals. Enter an amount it can hold whole. Nothing moved.',
+  evmShortBody: 'That is more than the HyperEVM side holds. Nothing moved.',
+  evmMovePending: 'Pending',
+  evmMovePendingBody: 'Your account asked the venue to move it, as the chain reports. Waiting for the venue and the HyperEVM to report it…',
+  evmMoveUnreported:
+    'Your account asked the venue to move it, as the chain reports. The venue or the HyperEVM does not list it now, so it is not shown as done.',
+  evmMoveDone: 'Done',
+  evmMoveDoneBody: 'The venue reports it sent, and the HyperEVM side holds it.',
+  evmMoved: 'Moved',
+  evmMoveSignTitle: 'Move to the HyperEVM side',
+  evmMoveWhat:
+    'Your post-quantum account moves this amount of USDC from its venue balance to its own address on the HyperEVM. It stays yours.',
+  evmWithdrawAmount: 'Amount to withdraw from the HyperEVM side (USDC)',
+  evmWithdrawTo: 'Withdraw from the HyperEVM side to this address',
+  evmWithdrawing: 'Your passkey approved it. Your account is sending it…',
+  evmWithdrawDone: 'Done',
+  evmWithdrawDoneBody: 'The chain reports it sent from the HyperEVM side, in this transaction.',
+  passkeyRemoved: 'Removed: it approves nothing now',
+  removePasskey: 'Remove this passkey',
+  removeAbout:
+    'Lost a device? Remove its passkey with your other one. The passkey you keep is then the only one that can approve, so keep it safe.',
+  removeRefusedTitle: 'The passkey was not removed',
+  removing: 'Your other passkey approved it. Your account is removing the passkey…',
+  removeSignTitle: 'Remove a passkey',
+  removeWhat:
+    'Your post-quantum account stops accepting this passkey for good. Your other passkey signs this, and is then the only one that can approve.',
+  removedPasskey: 'Passkey removed',
+  passkeyKey: 'Its post-quantum key',
+  selfRemoveTitle: 'Approve with your other passkey',
+  selfRemoveBody: 'A passkey can’t approve its own removal. Use your other passkey. Nothing was signed.',
   minute: '1 minute',
   minutes: '{n} minutes',
   hour: '1 hour',
@@ -157,7 +238,6 @@ export const postQuantumCopy = defineCopy('post-quantum', {
 
 type Copy = ReturnType<typeof postQuantumCopy.useCopy>['t'];
 
-/** A withdrawal address's wait, in words: whole hours when it is whole hours, else minutes. */
 export function waitText(seconds: string | number, t: Copy): string {
   const s = Number(seconds);
   if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('hour') : t('hours', { n: String(s / 3600) });

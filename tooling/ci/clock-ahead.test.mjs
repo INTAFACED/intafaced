@@ -1,5 +1,3 @@
-// CI runs the tests a year ahead too (clock-ahead.sh): a test that passes only until a literal date fails on the pull
-// request that adds it, not on main on that date (main went red on 1 Dec 2026 with no commit to blame).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -11,51 +9,57 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('./clock-ahead.sh', import.meta.url));
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
+const NIGHTLY = new URL('../../.github/workflows/year-ahead.yml', import.meta.url);
+const nightly = existsSync(NIGHTLY) ? readFileSync(NIGHTLY, 'utf8') : '';
+const jobIn = (text, id) => text.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
 
-test('the unit tests run a year ahead on the same shards as the Tests job, and the seal waits for them', () => {
-  const ahead = job('ahead');
-  assert.match(ahead, /name: Tests a year ahead \(\$\{\{ matrix\.shard \}\}\)/);
-  assert.match(ahead, /shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.shards\) \}\}/);
-  assert.match(ahead, /bash tooling\/ci\/clock-ahead\.sh pnpm test /);
-  assert.doesNotMatch(ahead, /continue-on-error/, 'no failure a year ahead is excused');
-  assert.match(ahead, /a year ahead passed the planted test dated a week ahead/, 'the first shard proves the check fails');
-  assert.match(
-    ahead,
-    /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
-    'the plant goes through turbo',
-  );
-  // The crates the `rust-parts` jobs test, part by part (#12185: the touched crates and their dependents, else the whole
-  // workspace; rust-scope.mjs PARTS).
-  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test \$RUST_PART --locked --no-fail-fast/);
-  for (const id of ['rust-parts', 'rust-ahead'])
-    assert.match(
-      job(id),
-      /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)\n\s+echo "RUST_PART=\$part" >> "\$GITHUB_ENV"/,
-      `${id} reads its crates`,
-    );
-  assert.match(job('rust-ahead'), /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
-  for (const id of ['ahead', 'rust-ahead'])
-    assert.match(job(id), /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, `${id} preloads the shift for every process`);
-  assert.match(ahead, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
-  assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
+test("a pull request's CI runs no test a year ahead, and its seal waits for none", () => {
+  assert.doesNotMatch(ci, /a year ahead|clock-ahead\.sh/, 'ci.yml holds no year-ahead job');
+  assert.doesNotMatch(jobIn(ci, 'seal-start'), /\bahead\b/);
 });
 
-test('turbo lets the preload through to every task, so the vitest workers read the clock ahead too', () => {
-  const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));
-  for (const name of [
-    'LD_PRELOAD',
-    'FAKETIME',
-    'FAKETIME_DONT_FAKE_MONOTONIC',
-    'FAKETIME_DISABLE_SHM',
-    'NO_FAKE_STAT',
-    'FAKETIME_SKIP_CMDS',
-  ])
-    assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
+test('the year-ahead run is daily on main and by dispatch, on every shard and Rust part, and keeps one bug issue', () => {
+  assert.ok(nightly, 'year-ahead.yml runs the tests a year ahead');
+  const on = nightly.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.match(on, /(^|\n) {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \*'\n/, 'once a day');
+  assert.match(on, /\n {2}workflow_dispatch:\n/);
+  const tests = jobIn(nightly, 'tests');
+  assert.match(tests, /name: Tests a year ahead \(\$\{\{ matrix\.shard \}\}\)/);
+  assert.match(tests, /shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.shards\) \}\}/);
+  assert.match(jobIn(nightly, 'plan'), /shardMatrix\(\{ full: true \}\)/, 'every shard a run-everything run takes');
+  assert.match(tests, /bash tooling\/ci\/clock-ahead\.sh pnpm test --log-prefix=task --continue /);
+  assert.doesNotMatch(nightly, /continue-on-error: true\n\s+run:|continue-on-error: true\n\s+env:/, 'no failure a year ahead is excused');
+  assert.match(tests, /a year ahead passed the planted test dated 200 days ahead/, 'the first shard proves the check fails');
+  assert.match(tests, /date -u -d '\+200 days'/);
+  assert.match(
+    tests,
+    /clock-ahead\.sh pnpm test --log-prefix=task --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
+    'the plant goes through turbo',
+  );
+  assert.match(
+    tests,
+    /year-ahead-issue\.mjs --result failure --failures "\$RUNNER_TEMP\/plant" --dry-run/,
+    'the plant is named by the issue script',
+  );
+  const rust = jobIn(nightly, 'rust');
+  assert.match(rust, /bash tooling\/ci\/clock-ahead\.sh cargo test \$RUST_PART --locked --no-fail-fast/);
+  assert.match(rust, /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
+  for (const job of [tests, rust])
+    assert.match(job, /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, 'the shift is preloaded for every process');
+  assert.match(
+    tests,
+    /INTAFACED_CLOCK_AHEAD: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh pnpm test --log-prefix=task --continue/,
+    'a package that lists its clock readers (apps/customer/scripts/clock-readers.mjs) runs only those a year ahead',
+  );
+  assert.match(tests, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
+  const issue = jobIn(nightly, 'issue');
+  assert.match(issue, /needs: \[plan, tests, rust\]/);
+  assert.match(issue, /github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/, 'only main keeps the issue');
+  assert.match(issue, /issues: write/);
+  assert.match(issue, /node tooling\/ci\/year-ahead-issue\.mjs --result "\$RESULT" --failures /);
 });
 
 test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
-  // Under the shift systemd-tmpfiles-clean reads every file in /tmp as a year old and deletes it mid-run (job 142460712138).
   const script = readFileSync(SCRIPT, 'utf8');
   assert.match(script, /^timer=systemd-tmpfiles-clean\.timer$/m);
   const hold = script.search(/^  sudo systemctl stop "\$timer"$/m);
@@ -71,7 +75,11 @@ const SHIFT_LIB = join(mkdtempSync(join(tmpdir(), 'clock-shift-')), 'clock-shift
 
 for (const [mode, extra, skip] of [
   ['libfaketime', { CLOCK_AHEAD_LIB: LIB }, !existsSync(LIB) && 'libfaketime is not installed here'],
-  ['shift', { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB }, !hasCc && 'no C compiler here'],
+  [
+    'shift',
+    { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB },
+    (process.platform !== 'linux' && 'clock-shift.c builds only on Linux') || (!hasCc && 'no C compiler here'),
+  ],
 ]) {
   const run = (code) =>
     spawnSync('bash', [SCRIPT, process.execPath, '-e', code], { cwd: ROOT, env: { ...process.env, ...extra }, encoding: 'utf8' });

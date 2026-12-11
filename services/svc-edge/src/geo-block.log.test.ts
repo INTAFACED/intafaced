@@ -7,12 +7,6 @@ import { GEO_BLOCK_HIT_CODE } from './geo-block.js';
 
 vi.stubEnv('APP_ENV', 'test');
 
-/**
- * A geo-block refusal's log line carries the reason code and a count, never
- * the caller's region: on a hit, that region is one entry of the
- * `INTAFACED_SANCTIONS_REGIONS` secret, and Edge's log reaches public CI job
- * logs. QZ is an ISO user-assigned code; the other stand-ins say TEST.
- */
 const REGION = 'QZ';
 const REASON = 'TEST-REASON-2d8f-stand-in';
 const SOURCE = 'TEST-SOURCE-6a1c-stand-in';

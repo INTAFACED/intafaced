@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { formatWhen } from '@/lib/as-of';
 
-/** The invited person sets their own password. The password goes only to this console's own route, once. */
 export function StaffWelcomeForm({
   token,
   email,

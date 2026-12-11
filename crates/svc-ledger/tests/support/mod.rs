@@ -11,8 +11,11 @@
 
 pub mod door;
 pub mod operator;
+#[path = "../../../service-kit/tests/support/pg_template.rs"]
+pub mod pg_template;
 
 use std::process::Command;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
@@ -54,8 +57,41 @@ pub struct TestDb {
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"";
+
+pub fn template(admin: &str) -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        pg_template::template(
+            admin,
+            "ledger",
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations"),
+            env!("CARGO_BIN_EXE_svc-ledger"),
+            BOOTSTRAP,
+        )
+    })
+}
+
 impl TestDb {
     pub fn new() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        let mut a = Client::connect(&db.admin, NoTls).expect("the admin database answers");
+        a.batch_execute(&format!("CREATE DATABASE \"{}\"", db.name))
+            .unwrap();
+        let mut c = db.client();
+        assert_test_database(&mut c);
+        c.batch_execute(BOOTSTRAP).unwrap();
+        Some(db)
+    }
+
+    pub fn new_migrated() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        pg_template::copy(&db.admin, &db.name, template(&db.admin));
+        assert_test_database(&mut db.client());
+        Some(db)
+    }
+
+    fn named() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
         assert_test_database(&mut a);
@@ -67,37 +103,25 @@ impl TestDb {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         );
-        a.batch_execute(&format!("CREATE DATABASE \"{name}\""))
-            .unwrap();
         let mut parsed = url::Url::parse(&admin).unwrap();
         parsed.set_path(&format!("/{name}"));
-        let db = TestDb {
+        Some(TestDb {
             admin,
             name,
             url: parsed.to_string(),
-        };
-        let mut c = db.client();
-        assert_test_database(&mut c);
-        // The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
-        c.batch_execute(
-            "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"",
-        )
-        .unwrap();
-        Some(db)
+        })
     }
 
     pub fn client(&self) -> Client {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    /// `runMigrations(sql, { migrationsDir, down })` over these files.
     pub fn migrate(&self, files: &[(&str, &str)], down: bool) -> Result<String, String> {
         let mut out = Vec::new();
         migrate::apply(&mut self.client(), files, down, &mut out)
             .map(|()| String::from_utf8(out).unwrap())
     }
 
-    /// `svc-ledger migrate [--down]`, the binary itself: its exit code and what it printed.
     pub fn binary(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-ledger"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
@@ -151,7 +175,6 @@ impl Drop for TestDb {
     }
 }
 
-/// The `posting` slice for a door whose test posts nothing: custody off, refuse mode, its own empty bus.
 pub fn idle_posting() -> svc_ledger::posting::Posting {
     svc_ledger::posting::Posting::new(
         std::sync::Arc::new(svc_ledger::freeze::MemoryBus::default()),

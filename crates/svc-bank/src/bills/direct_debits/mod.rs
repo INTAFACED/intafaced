@@ -1,15 +1,3 @@
-//! Part `direct_debits` of the bills slice: Direct Debit mandates and their collections (`direct-debits/`), the scheme's
-//! job doors (`index.ts`: `/internal/jobs/dd-sim/mandate`, `/internal/jobs/dd-sim/collection`,
-//! `/internal/jobs/run-due-direct-debits`) and the finance desk's partner read (`ops/direct-debit-mandates.ts`,
-//! `ops.directDebitMandates`).
-//!
-//! - `scheme`: who speaks for the scheme (`scheme.ts`): unset, or the TEST stand-in.
-//! - `service`: the person's reads and controls, the scheme's side and the collection run (`direct-debits.ts`).
-//! - `desk`: the finance desk's view of the partner's report.
-//!
-//! Money moves only through svc-ledger's `bankTransfer` recipe (`transfers::moves::post_bank_transfer`, key space
-//! `rail`), or as ONE partner move when the partner bank holds the money; never by entries assembled here.
-
 pub mod desk;
 pub mod scheme;
 pub mod service;
@@ -25,18 +13,12 @@ use crate::door::jobs::{job_failed, ok};
 use crate::door::rest::reply;
 use crate::errors::{Refusal, to_trpc};
 
-/// `/internal/jobs/dd-sim/mandate`.
 pub const DD_SIM_MANDATE: &str = "/internal/jobs/dd-sim/mandate";
-/// `/internal/jobs/dd-sim/collection`.
 pub const DD_SIM_COLLECTION: &str = "/internal/jobs/dd-sim/collection";
-/// `/internal/jobs/run-due-direct-debits`.
 pub const RUN_DUE_DIRECT_DEBITS: &str = "/internal/jobs/run-due-direct-debits";
 
-/// What the binary hands this part.
 pub struct Wiring {
-    /// `directDebitSchemeFor(BANK_DD_SCHEME, BANK_DD_SIM_JSON, raw env)`.
     pub scheme: scheme::Scheme,
-    /// `BANK_DD_COLLECTIONS_ENABLED` (on unless the owner turns it off, as `env.ts` defaults it).
     pub collections_enabled: bool,
 }
 
@@ -50,7 +32,6 @@ impl Default for Wiring {
 }
 
 impl Wiring {
-    /// No scheme: every control refuses `rail.bank`.
     pub fn none() -> Wiring {
         Wiring::default()
     }
@@ -66,7 +47,6 @@ fn text<'v>(input: &'v Value, key: &str) -> &'v str {
     input.get(key).as_str().unwrap_or_default()
 }
 
-/// This part's calls; `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let input = &ctx.input;
     let out = match ctx.call.path {
@@ -117,14 +97,12 @@ fn fields(body: &Value) -> Option<&[(String, Value)]> {
     }
 }
 
-/// `schemeId`: `/^[A-Za-z0-9._-]{1,64}$/`, no ':' so a collection's ledger key never reads as another's.
 fn scheme_id(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-/// `/^\d+(\.\d{1,18})?$/`.
 fn amount_text(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     !whole.is_empty()
@@ -132,7 +110,6 @@ fn amount_text(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `ddSimMandateBody` (strict): the scheme's references, never generated here; the reference is trimmed.
 pub fn mandate_body(body: &Value) -> Option<service::NewMandate> {
     let mut m = service::NewMandate {
         mandate_id: String::new(),
@@ -169,7 +146,6 @@ pub fn mandate_body(body: &Value) -> Option<service::NewMandate> {
     (seen == 5).then_some(m)
 }
 
-/// `ddSimCollectionBody` (strict).
 pub struct Presented {
     pub mandate_id: String,
     pub collection_id: String,
@@ -199,7 +175,6 @@ pub fn collection_body(body: &Value) -> Option<Presented> {
     (seen == 4).then_some(p)
 }
 
-/// `ddRunBody` (strict): the batch is the caller's to name; an omitted one refuses, never a borrowed default.
 pub fn run_body(body: &Value) -> Option<i64> {
     let mut limit = None;
     for (k, v) in fields(body)? {
@@ -219,8 +194,6 @@ fn not_in_shape() -> Response {
     reply(400, "body not in shape", "bank.validation_failed")
 }
 
-/// This part's job doors past the signature; `None` for any other path. The two scheme doors are `jobDoor`'s shape (the
-/// body, then the work, a `BankError` as 400); the run checks its switch (503) before its body.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     Some(match path {
         DD_SIM_MANDATE => match mandate_body(body) {

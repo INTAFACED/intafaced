@@ -1,5 +1,5 @@
 /**
- * WCAG 2.2 contrast, measured at the worst pixel.
+ * External: WCAG 2.2 contrast, measured at the worst pixel.
  *
  * axe-core does not sample backgrounds behind blur or images (it reports them
  * "incomplete"), and glass is exactly that: on the take-four prototype the
@@ -19,38 +19,29 @@ export interface Rgb {
 }
 
 export interface Rgba extends Rgb {
-  /** 0 to 1. */
   readonly a: number;
 }
 
-/** Minimum ratios, by what the colour is used for. */
 export const CONTRAST_MIN = {
-  /** SC 1.4.3, text under 24 px (18.67 px bold). */
   text: 4.5,
-  /** SC 1.4.3, text at 24 px or more (18.67 px bold). */
   largeText: 3,
-  /** SC 1.4.11, a control's boundary, a focus ring, an icon that carries meaning. */
   nonText: 3,
 } as const;
 
 export type ContrastUse = keyof typeof CONTRAST_MIN;
 
-/** Large text by SC 1.4.3: 18 pt (24 px), or 14 pt (18.67 px) at weight 700 or more. */
 export function isLargeText(fontSizePx: number, fontWeight: number): boolean {
   return fontSizePx >= 24 || (fontSizePx >= 56 / 3 && fontWeight >= 700);
 }
 
-/** A CSS number such as "245" or "0.64", read digit by digit: the kit keeps parseFloat out of its source. */
 function cssNumber(text: string): number {
   const [whole = '', frac = ''] = text.split('.');
   return parseInt(whole || '0', 10) + (frac ? parseInt(frac, 10) / 10 ** frac.length : 0);
 }
 
-/** A CSS number ("245", "0.64", ".5"); "." and "1.2.3" don't match, so they reach the one refusal below. */
 const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
 const RGB_FUNCTION = new RegExp(String.raw`^rgba?\(\s*(${NUMBER})[\s,]+(${NUMBER})[\s,]+(${NUMBER})(?:\s*[,/]\s*(${NUMBER}%?))?\s*\)$`);
 
-/** `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()` (comma or space syntax). Throws on anything else, out-of-range channels included. */
 export function parseColor(input: string): Rgba {
   const text = input.trim().toLowerCase();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(text);
@@ -71,7 +62,6 @@ export function parseColor(input: string): Rgba {
   throw new Error(`Not a colour this check reads: "${input}"`);
 }
 
-/** A translucent colour over an opaque one, in sRGB (what the browser paints). */
 export function composite(top: Rgba, under: Rgb): Rgb {
   const mix = (t: number, u: number): number => t * top.a + u * (1 - top.a);
   return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b) };
@@ -82,12 +72,10 @@ function linear(channel: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-/** WCAG relative luminance. */
 export function luminance(color: Rgb): number {
   return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
 }
 
-/** WCAG contrast ratio, 1 to 21. */
 export function contrastRatio(a: Rgb, b: Rgb): number {
   const la = luminance(a);
   const lb = luminance(b);
@@ -99,21 +87,16 @@ export function meetsContrast(ratio: number, use: ContrastUse): boolean {
 }
 
 export interface WorstPixel {
-  /** The lowest ratio found. */
   readonly ratio: number;
-  /** Where, in the image's own pixels. */
   readonly x: number;
   readonly y: number;
-  /** The backdrop colour there. */
   readonly backdrop: Rgb;
-  /** Pixels read. */
   readonly sampled: number;
 }
 
 export interface PixelImage {
   readonly width: number;
   readonly height: number;
-  /** RGBA, 4 bytes a pixel, row by row (what a canvas or a decoded PNG gives). */
   readonly data: Uint8ClampedArray | Uint8Array;
 }
 
@@ -124,14 +107,6 @@ export interface Box {
   readonly height: number;
 }
 
-/**
- * The lowest contrast any backdrop pixel inside `box` gives against `text`.
- *
- * `image` is a screenshot taken with the text hidden (`color: transparent`)
- * so only what sits behind the glyphs is read. A translucent `text` colour is
- * composited over each pixel first, as the browser would paint it. Every
- * pixel counts: one bright glow behind one word fails the whole box.
- */
 export function worstPixelContrast(text: Rgba, image: PixelImage, box?: Box): WorstPixel {
   if (box && ![box.x, box.y, box.width, box.height].every(Number.isFinite))
     throw new Error('The box has a measurement that is not a number');

@@ -1,8 +1,3 @@
-//! The account home and the owner's tables (`account-home/`, `plans/`, `dormancy/`, `assets/`, and the partner's
-//! limits and holds of `router/limits.router.ts`): which profile a call is for, the published account terms, the
-//! currencies on an account, the plans and fee table, the dormancy fee, the supported asset list, and what the partner
-//! reports it holds back. Every owner value is read as published and has no default: blank refuses by its own code.
-
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
@@ -14,10 +9,6 @@ use crate::errors::Refusal;
 use crate::partner::custody::Held;
 use crate::partner::{AccountRef, MoveRequest, MovesQuery, STALE_AFTER_MS, fees_account, refuse};
 
-// ---------------------------------------------------------------------------------------------------------------
-// Profiles (`account-home/profile.ts`)
-
-/// The profile a call is made for: personal, or a business the caller belongs to.
 pub enum Profile {
     Personal,
     Business {
@@ -32,7 +23,6 @@ fn not_held() -> Refusal {
     refuse("bank.profile_not_held", "This profile is not one you hold")
 }
 
-/// `BUSINESS_PROFILE`: `business:<lowercase uuid>`.
 fn business_id(profile: &str) -> Option<&str> {
     let id = profile.strip_prefix("business:")?;
     let groups: Vec<&str> = id.split('-').collect();
@@ -45,7 +35,6 @@ fn business_id(profile: &str) -> Option<&str> {
     ok.then_some(id)
 }
 
-/// `ProfileService.resolve`: the profile, proved held by this caller, or `bank.profile_not_held`. Reads only.
 pub fn resolve(pool: &Store, user_id: &str, profile: Option<&str>) -> Result<Profile, Refusal> {
     let Some(profile) = profile.filter(|p| *p != "personal") else {
         return Ok(Profile::Personal);
@@ -73,7 +62,6 @@ pub fn resolve(pool: &Store, user_id: &str, profile: Option<&str>) -> Result<Pro
     })
 }
 
-/// `personalOnly`: a held business refuses the personal-account parts, an unheld one too.
 pub fn personal_only(pool: &Store, user_id: &str, profile: Option<&str>) -> Result<(), Refusal> {
     match resolve(pool, user_id, profile)? {
         Profile::Personal => Ok(()),
@@ -84,7 +72,6 @@ pub fn personal_only(pool: &Store, user_id: &str, profile: Option<&str>) -> Resu
     }
 }
 
-/// `profileView`.
 pub fn profile_view(held: &Profile) -> Json {
     match held {
         Profile::Personal => Json::obj([
@@ -112,14 +99,10 @@ pub fn profile_view(held: &Profile) -> Json {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Owner tables
-
 fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `/^\d+(\.\d{1,18})?$/`.
 pub fn is_decimal(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -130,7 +113,6 @@ pub fn is_decimal(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `[A-Z0-9]{2,16}`.
 fn is_asset_code(s: &str) -> bool {
     (2..=16).contains(&s.len())
         && s.bytes()
@@ -145,7 +127,6 @@ fn parse_json(raw: Option<&str>) -> Option<Json> {
     json::parse(t).ok()
 }
 
-/// `parseAccountTerms` and `accountFeatures`: the owner's terms as published, with whether their overdraft can be used.
 pub fn account_features(raw: Option<&str>) -> Result<Json, Refusal> {
     let unset = || {
         refuse(
@@ -235,7 +216,6 @@ pub fn account_features(raw: Option<&str>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `text(v, max)` of `plans.ts`: a string not blank once trimmed, at most `max` units as given.
 fn plan_text(v: Option<&Json>, max: usize) -> Option<String> {
     match v {
         Some(Json::String(s)) if !service_kit::money::js_trim(s).is_empty() && units(s) <= max => {
@@ -252,7 +232,6 @@ fn plan_amount(v: Option<&Json>) -> Option<String> {
     }
 }
 
-/// `ID`: `^[a-z][a-z0-9-]{0,31}$`.
 fn is_plan_id(s: &str) -> bool {
     let b = s.as_bytes();
     (1..=32).contains(&b.len())
@@ -261,7 +240,6 @@ fn is_plan_id(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-/// One plan as `plans.list` shows it.
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub id: String,
@@ -284,7 +262,6 @@ impl Plan {
     }
 }
 
-/// `parsePlans`: the owner's plan table, or none when blank or not in shape.
 pub fn parse_plans(raw: Option<&str>) -> Option<(String, Vec<Plan>)> {
     if raw.is_none_or(|r| service_kit::money::js_trim(r).is_empty()) {
         return None;
@@ -333,7 +310,6 @@ pub fn parse_plans(raw: Option<&str>) -> Option<(String, Vec<Plan>)> {
     Some((default.clone(), plans))
 }
 
-/// `planView`: the plans on offer and the person's own, the default; a paid plan names `bank.plan_fee_unwired`.
 pub fn plans_list(raw: Option<&str>) -> Result<Json, Refusal> {
     let Some((default, plans)) = parse_plans(raw) else {
         return Err(refuse(
@@ -408,10 +384,6 @@ pub fn account_fees(raw: Option<&str>) -> Json {
     ])
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Currencies (`account-home/currencies.ts`)
-
-/// `allowed`: the owner's list (`BANK_ACCOUNT_CURRENCIES`), in order, without repeats; blank refuses.
 fn allowed(raw: Option<&str>) -> Result<Vec<String>, Refusal> {
     let t = raw.map(service_kit::money::js_trim).unwrap_or_default();
     let mut ids: Vec<String> = Vec::new();
@@ -440,7 +412,6 @@ fn currency(asset_id: &str, space_id: &str, balance: Amount) -> Json {
     ])
 }
 
-/// `CurrencyService.list`.
 pub fn currencies_list(
     pool: &Store,
     money: &Money<'_>,
@@ -516,7 +487,6 @@ fn asset_unknown(id: &str) -> Refusal {
     )
 }
 
-/// `CurrencyService.add`: the same currency again is the same space.
 pub fn currencies_add(
     pool: &Store,
     money: &Money<'_>,
@@ -528,8 +498,6 @@ pub fn currencies_add(
     if !allowed(owner_list)?.contains(&id) {
         return Err(asset_unknown(&id));
     }
-    // For a person the partner holds money for, the currency account is the partner's: it opens it first (once, however
-    // often asked), so a refusal there leaves no label here (J-bank-01 #3).
     if let Some(p) = money.held(user_id) {
         p.open_currency(user_id, &id, money.now)?;
     }
@@ -550,13 +518,8 @@ fn in_use(asset: &str) -> Refusal {
     )
 }
 
-/// Slice `cards`' partner figure of what is held on a person's card in one asset (`cardHolds.figures(...).held`), by
-/// person and asset; `None` when the card partner gives none.
 pub type CardHeld<'a> = dyn Fn(&str, &str) -> Result<Option<String>, Refusal> + 'a;
 
-/// `partnerCommits`: whether the partner reports anything else held in this asset: a card hold still open (slice
-/// `cards`' figure, `card_held`; a figure the card partner does not give is an asset it cannot hold in), a purchase
-/// hold not yet released, or an open order.
 fn partner_commits(
     p: &Held<'_>,
     card_held: &CardHeld<'_>,
@@ -580,7 +543,6 @@ fn partner_commits(
     Ok(p.open_orders(user_id).iter().any(|o| o.asset_id == asset))
 }
 
-/// `CurrencyService.remove`: refuses `bank.currency_in_use` while anything is held in it.
 pub fn currencies_remove(
     pool: &Store,
     money: &Money<'_>,
@@ -655,9 +617,6 @@ pub fn currencies_remove(
         ]))
     })
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The supported asset list (`assets/supported-assets.ts`)
 
 fn registry_unreadable() -> Refusal {
     refuse(
@@ -735,7 +694,6 @@ fn view_asset(a: &Json) -> Option<Json> {
     ]))
 }
 
-/// `listSupportedAssets`: every published row, any state; an unreadable registry refuses, never an empty list.
 pub fn assets_list(ledger: &dyn Ledger) -> Result<Json, Refusal> {
     let rows = ledger.assets().map_err(|_| registry_unreadable())?;
     let assets: Option<Vec<Json>> = rows.iter().map(view_asset).collect();
@@ -745,10 +703,6 @@ pub fn assets_list(ledger: &dyn Ledger) -> Result<Json, Refusal> {
     )]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The partner's limits and holds (`router/limits.router.ts`)
-
-/// `fees.partner`: the partner's send limit and fee for a partner-held person; `held: false` is our own terms.
 pub fn partner_limits(money: &Money<'_>, user_id: &str, asset: &str) -> Result<Json, Refusal> {
     let Some(p) = money.held(user_id) else {
         return Ok(Json::obj([("held", Json::Bool(false))]));
@@ -785,7 +739,6 @@ fn hold_view(h: &crate::partner::desks::PurchaseHold) -> Vec<(String, Json)> {
     ]
 }
 
-/// `partnerHolds`: what a partner-held person can withdraw from their main balance, and what the partner holds back.
 pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> {
     let Some(p) = money.held(user_id) else {
         return Ok(Json::obj([("held", Json::Bool(false))]));
@@ -871,10 +824,6 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The dormancy fee (`dormancy/dormancy.ts`)
-
-/// One owner rule (`DormancyRule`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub asset_id: String,
@@ -884,7 +833,6 @@ pub struct Rule {
     pub version: String,
 }
 
-/// `parseDormancyRules`: the owner's rules, or none when blank or not in shape.
 pub fn parse_dormancy_rules(raw: Option<&str>) -> Option<Vec<Rule>> {
     if raw.is_none_or(|r| service_kit::money::js_trim(r).is_empty()) {
         return None;
@@ -941,7 +889,6 @@ pub fn parse_dormancy_rules(raw: Option<&str>) -> Option<Vec<Rule>> {
     Some(out)
 }
 
-/// `published`.
 pub fn dormancy_rules(raw: Option<&str>) -> Result<Vec<Rule>, Refusal> {
     parse_dormancy_rules(raw).ok_or_else(|| {
         refuse(
@@ -961,7 +908,6 @@ pub fn rule_json(r: &Rule) -> Json {
     ])
 }
 
-/// `notices`: the person's own notices, newest first.
 pub fn dormancy_notices(pool: &Store, user_id: &str) -> Result<Json, Refusal> {
     let rows = with(pool, |c| {
         c.query(
@@ -1005,7 +951,6 @@ fn day(t: i64) -> String {
     Instant(t).iso().chars().take(10).collect()
 }
 
-/// `partnerMovesBetween` then `movedBetween`: a move in `[from, to)` that is not a dormancy fee.
 fn moved_between(
     p: &Held<'_>,
     user_id: &str,
@@ -1049,7 +994,6 @@ fn moved_between(
     ))
 }
 
-/// The partner's figure for the main balance, or none when not known or too old to decide on (`partnerFigure` known).
 fn main_balance(p: &Held<'_>, user_id: &str, asset: &str, now: Instant) -> Option<Amount> {
     let b = p.balance(&AccountRef::main(user_id, asset), now);
     let (amount, as_of) = (b.amount?, b.as_of?);
@@ -1059,7 +1003,6 @@ fn main_balance(p: &Held<'_>, user_id: &str, asset: &str, now: Instant) -> Optio
         .then_some(amount)
 }
 
-/// `run`: one dormancy run as of `at` for the accounts named.
 pub fn dormancy_run(
     pool: &Store,
     money: &Money<'_>,
@@ -1162,7 +1105,6 @@ pub fn dormancy_run(
     ]))
 }
 
-/// `settle`: one notice whose date has come, or none to leave it open while the partner's figure is not known.
 #[allow(
     clippy::too_many_arguments,
     reason = "the notice's own fields, as the TypeScript passes them"

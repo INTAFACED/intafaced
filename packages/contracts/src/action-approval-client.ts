@@ -8,7 +8,7 @@ import { serviceAuthHeadersForBody } from './service-auth.js';
 import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
 import type { ServiceName, ServiceSigner } from './service-keys.js';
 
-/** tRPC HTTP is `{ result: { data } }`; superjson may wrap `{ json }`. */
+/** External: tRPC HTTP is `{ result: { data } }`; superjson may wrap `{ json }`. */
 export function unwrapTrpcData(body: unknown): unknown {
   if (!body || typeof body !== 'object') return body;
   const envelope = body as { result?: { data?: unknown }; json?: unknown };
@@ -17,13 +17,8 @@ export function unwrapTrpcData(body: unknown): unknown {
   return data;
 }
 
-/** Longest refusal detail kept from identity's reply. */
 const REFUSAL_DETAIL_MAX = 300;
 
-/**
- * The part of a refused reply that is safe to pass on: tRPC's `error.message`, which carries the
- * `[action_approval.<code>]` tag callers read. Never the rest of the body: in dev mode it holds identity's stack.
- */
 export function refusalDetail(text: string): string {
   let message: unknown;
   try {
@@ -38,7 +33,6 @@ export function refusalDetail(text: string): string {
   return detail.length > REFUSAL_DETAIL_MAX ? `${detail.slice(0, REFUSAL_DETAIL_MAX)}…` : detail;
 }
 
-/** Fail closed, never hang a founder-gated door on identity: a timeout is "unavailable", and nothing posts. */
 export const IDENTITY_CONSUME_TIMEOUT_MS = 5000;
 
 export const ACTION_APPROVAL_CONSUME_FAILED = 'action_approval.consume_failed' as const;
@@ -47,22 +41,11 @@ export interface IdentityApprovalClientOptions {
   readonly service: string;
   readonly baseUrl: string;
   readonly internalSecret: string;
-  /** Builds the calling service's own error type. */
   readonly fail: (message: string, code: typeof ACTION_APPROVAL_CONSUME_FAILED) => Error;
   readonly timeoutMs?: number;
-  /**
-   * Present once the service has a signing key and S2S is on; undefined keeps the call on the shared secret alone.
-   * Required so every caller passes its key: a client built without it is refused by identity's keypair door.
-   */
   readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
-/**
- * The one client every service uses to consume an identity-issued approval.
- * It sends one signed request, bounds it with a timeout, and accepts the reply
- * only when it is CONSUMED and echoes the request (approval, operation,
- * payload hash, target, version).
- */
 export function createIdentityApprovalClient(opts: IdentityApprovalClientOptions): {
   consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
 } {
