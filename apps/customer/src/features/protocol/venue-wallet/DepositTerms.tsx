@@ -1,11 +1,11 @@
 import { networkLabel } from '../blockers';
 import { nativeCurrency } from '../wallet/transfer';
-import { plainDecimal, type VenueDepositRoute } from './venue-account-api';
+import { depositCoin, plainDecimal, type VenueDepositRoute } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 
-const routeNetwork = (route: VenueDepositRoute) => networkLabel(route.chainId).name;
+export const routeNetwork = (route: VenueDepositRoute) => networkLabel(route.chainId).name;
 
 export const withdrawNetwork = (route: VenueDepositRoute) => route.network ?? routeNetwork(route);
 
@@ -27,7 +27,7 @@ export function DepositTerms({ route, t }: { route: VenueDepositRoute; t: T }) {
       ) : null}
       <div>
         <dt>{t('termsAsset')}</dt>
-        <dd>{route.asset}</dd>
+        <dd>{depositCoin(route)}</dd>
       </div>
       <div>
         <dt>{t('termsMinimum')}</dt>
