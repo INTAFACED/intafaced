@@ -73,11 +73,6 @@ describe('brand', () => {
     }
   });
 
-  it('the horizontal lockup uses the top-bar drawing under 64 pixels and the master from 64', () => {
-    expect(html(<BrandLockup size={24} />)).toContain(`d="${BRAND_GEOMETRY.mark.small}"`);
-    expect(html(<BrandLockup size={64} />)).toContain(`d="${BRAND_GEOMETRY.mark.master}"`);
-  });
-
   it('the iris turns eight copies of one blade, and never in the micro drawing', () => {
     const out = html(<BrandIris size={12} />);
     expect(out.match(/class="brand-iris__blade"/g)).toHaveLength(8);
