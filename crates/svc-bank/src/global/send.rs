@@ -727,15 +727,10 @@ pub fn remove_recipient(
     key: &str,
 ) -> Result<Json, Refusal> {
     require_text(key, 128)?;
-    let row = recipients_where(
-        d,
-        "id = $1::text::uuid AND user_id = $2",
-        &[&recipient_id, &user_id],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))?;
-    if row.removed_at.is_none() {
+    if own_recipient(d, user_id, recipient_id)?
+        .removed_at
+        .is_none()
+    {
         d.store.exec(
             "UPDATE bank.global_recipients SET removed_at = now() \
                  WHERE id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL",
@@ -745,40 +740,32 @@ pub fn remove_recipient(
     Ok(Json::obj([("removed", Json::Bool(true))]))
 }
 
+fn recipient(
+    d: &Deps<'_>,
+    clause: &str,
+    params: &[&(dyn postgres::types::ToSql + Sync)],
+) -> Result<RecipientRow, Refusal> {
+    recipients_where(d, clause, params)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+}
+
 fn live_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(
-        d,
-        "id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL",
-        &[&id, &user_id],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    let clause = "id = $1::text::uuid AND user_id = $2 AND removed_at IS NULL";
+    recipient(d, clause, &[&id, &user_id])
 }
 
 fn own_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])?
-        .into_iter()
-        .next()
-        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
-}
-
-fn recipient_by_id(d: &Deps<'_>, id: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(d, "id = $1::text::uuid", &[&id])?
-        .into_iter()
-        .next()
-        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    recipient(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])
 }
 
 fn recipient_by_key(d: &Deps<'_>, user_id: &str, key: &str) -> Result<RecipientRow, Refusal> {
-    recipients_where(
+    recipient(
         d,
         "user_id = $1 AND idempotency_key = $2",
         &[&user_id, &key],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+    )
 }
 
 fn checked_quote(
@@ -1310,7 +1297,7 @@ fn drive_locked(
     let Some(controls) = rules::payee_controls(settings.payee_controls.as_deref()) else {
         return Err(definite(d, &row, "bank.payee_controls_unset", None));
     };
-    let payee = recipient_by_id(d, &row.recipient_id)?;
+    let payee = recipient(d, "id = $1::text::uuid", &[&row.recipient_id])?;
     let payee_account = rules::normalize_account(&payee.account);
     if controls.blocked.contains(&payee_account) {
         return Err(definite(d, &row, "bank.payee_blocked", None));
@@ -1614,7 +1601,7 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
     if secret.is_empty() {
         return Err(refuse("bank.receipt_signing_unset"));
     }
-    let to = recipient_by_id(d, &row.recipient_id)?;
+    let to = recipient(d, "id = $1::text::uuid", &[&row.recipient_id])?;
     let last4: String = {
         let units: Vec<u16> = to.account.encode_utf16().collect();
         String::from_utf16_lossy(
