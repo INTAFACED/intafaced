@@ -579,6 +579,7 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
     }
   });
 
+  // Catches: restRefundId's paymentId/Idempotency-Key separator changing (NUL to space or none), which gives every in-flight REST refund a new ledger key and lets a retry across a deploy refund twice; the other refund tests only match the key's shape, not its value.
   it('a REST refund with no body refundId keeps the exact ledger key main computed: NUL-separated digest', async () => {
     const pay = stubPay();
     app = await build(pay);
