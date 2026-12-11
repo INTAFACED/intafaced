@@ -534,12 +534,7 @@ function queueLines(slices, analysis) {
   });
 }
 
-/**
- * External: Journey steps that passed in a Playwright JSON report, as "J-<module>-NN#<step>". Test titles start "J-x-NN #n".
- * A step passes only when every test under every spec with its key ran and ended expected: Playwright marks a skipped
- * spec `ok`, a failing duplicate title must not hide behind a passing one, and a test that passed only on its retry
- * ("flaky", on main since JOURNEY_RETRIES) is not a pass (CI review on #7363, 1fbf031).
- */
+/** External: Playwright's JSON report marks a skipped spec `ok`. */
 export function passedSteps(report) {
   const seen = new Set();
   const failed = new Set();

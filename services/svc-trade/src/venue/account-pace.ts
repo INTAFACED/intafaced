@@ -1,13 +1,3 @@
-/**
- * External: THE ACCOUNT PACE: how many accounts a background reader reads a minute, so what it spends at a venue that
- * limits each IP by weight a minute (Hyperliquid: 1,200, shared by everything on the box) stays the same however many
- * accounts there are. With more accounts each one is read less often; the box's weight does not grow.
- *
- * Each `take` hands out the accounts that are due, in a fixed order (by key) that carries on from the last account read,
- * and says when it came back round to the start: a full round reads every account once. Reads earn credit at `perMinute`
- * accounts a minute, held up to one minute's worth, so a reader that ticks often reads a few accounts each tick and a
- * quiet minute does not turn into a burst. `perMinute` null reads every account on every take, as before.
- */
 export class AccountPace {
   private credit: number;
   private lastMs: number | null = null;

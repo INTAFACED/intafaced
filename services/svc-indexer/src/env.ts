@@ -27,14 +27,6 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
         .positive(),
     ),
 
-    /**
-     * EVM JSON-RPC endpoint. No default.
-     *
-     * Compose used to interpolate `:-http://evm:8545` while this schema
-     * defaulted empty (`NullChainSource`) — a blank host looked live.
-     * Blank/unset refuse boot. Owner may set `http://evm:8545` (or any RPC)
-     * explicitly. This mill does not invent an endpoint.
-     */
     INDEXER_RPC_URL: z.preprocess(
       (value) => {
         if (value === undefined || value === null) return undefined;

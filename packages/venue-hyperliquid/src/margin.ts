@@ -8,11 +8,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { BPS_PER_X, amt, arr, int, obj, type Json } from './core.js';
 
-/**
- * Hyperliquid's margin tiers, and the price it would liquidate a position at once an order fills. Its rules: the
- * margin-tiers and liquidations pages (https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers, read 5 Dec
- * 2026), checked against the positions it reports on the test network (`margin.recorded.test.ts`).
- */
+/** https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers */
 export type HlMarginTier = UserVenueMarginTier & DeductedMarginTier;
 
 type MarginTables = ReadonlyMap<number, readonly { readonly from: Amount; readonly maxLeverage: number }[]>;

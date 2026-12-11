@@ -3,8 +3,7 @@
 /*
  * Structure adapted from shadcn/ui (Base UI flavour) `dialog.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/dialog.tsx
- * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); centred panel on a scrim; the new look's 12 px corners, 20 px padding, 16/13 px type, 28 px close and a plain fade (redesign, 1 Dec).
+ * Licence: MIT
  */
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';

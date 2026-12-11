@@ -2,20 +2,7 @@ import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema } from '@intafaced/config';
 import { assertProdEngine } from './prod-engine.js';
 
-/**
- * External: An optional URL where the EMPTY STRING means "not set".
- *
- * `loadEnv` hands `process.env` to zod untouched, and compose's usual way of
- * declaring an optional knob — `FOO: ${FOO:-}` — sets the variable to `''`
- * rather than leaving it absent. Against a plain `z.string().url().optional()`
- * that is a validation failure, and because this schema is evaluated at import
- * time the symptom is the whole service refusing to boot over a rail it does
- * not even need.
- *
- * So `''` is normalised to `undefined` before validation. A non-empty value is
- * still required to be a real URL: a typo'd host must fail loudly at startup,
- * which is the case this must not swallow.
- */
+/** External: compose's `FOO: ${FOO:-}` sets the variable to `''` rather than leaving it absent. */
 export const optionalUrl = z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional());
 
 function unpublishedInt(min: number, max?: number) {
@@ -42,16 +29,6 @@ const schema = serviceEnvSchema
       SERVICE_NAME: z.string().default('svc-blueprint'),
       HTTP_PORT: z.coerce.number().int().default(4008),
 
-      /**
-       * The Neural Engine's HTTP contract (§7.1). The engine is an external
-       * deployment; this service owns the `NeuralEngineClient` interface in front
-       * of it and nothing behind it.
-       *
-       * Blank / unset is unpublished. `http` mode refuses boot rather than
-       * inventing `http://localhost:4108` or `http://host.docker.internal:4108`.
-       * Owner may set that URL explicitly. `mock` mode does not need a URL.
-       * `assertProdEngine` still refuses loopback when APP_ENV=prod.
-       */
       BLUEPRINT_ENGINE_URL: unpublishedUrl(),
 
       BLUEPRINT_ENGINE_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
@@ -100,12 +77,6 @@ const schema = serviceEnvSchema
 
       BLUEPRINT_CARD_RENDERER_URL: optionalUrl,
 
-      /**
-       * Shorter than the engine's 20s, on purpose. The engine call is the step a
-       * user sits through during onboarding; the card is composed instantly and
-       * only the hosted PNG is outstanding, so a slow renderer should give up
-       * quickly and report `unavailable` rather than hold a share sheet open.
-       */
       BLUEPRINT_CARD_RENDERER_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
 
       BLUEPRINT_CARD_RENDERER_API_KEY: z.string().min(1).optional(),

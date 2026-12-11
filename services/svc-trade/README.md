@@ -4,16 +4,14 @@ Listings, the order lifecycle and fees (§5.2); no matching, no balances.
 
 ## The one thing that matters
 
-Every order reaching svc-matching must already be funded: `ledger.post(orderHold)` comes before engine submission; a printed fill cannot be un-printed. Crash order, do not reorder: intent row before the hold; a submit transport failure keeps the hold and recovery is a cancel; fill row before the `tradeFill` post; release posts before the terminal status.
+Every order reaching svc-matching must already be funded: `ledger.post(orderHold)` comes before engine submission. Crash order, do not reorder: intent row before the hold; a submit transport failure keeps the hold and recovery is a cancel; fill row before the `tradeFill` post; release posts before the terminal status.
 
 ## API
 
 Amounts are decimal strings.
 
-- `trade:withdraw` is an `INTERACTIVE_ONLY_SCOPE` no API key may hold.
-- Cancelling is never gated on market status or any kill-switch.
-- `listMarket()`/`setMarketStatus()` have no user route.
-- Dead-man switch: blank `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` refuses `trade.cancel_all_after_unset`. Batch cancel is per item, never atomic.
+- `trade:withdraw` is an `INTERACTIVE_ONLY_SCOPE` no API key may hold. Cancelling is never gated on market status or any kill-switch. `listMarket()`/`setMarketStatus()` have no user route.
+- Blank `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` refuses `trade.cancel_all_after_unset`. Batch cancel is per item, never atomic.
 - Futures: `linear` only; blank pre-market params refuse `trade.premarket_params_unset`; `admin.*` writes need `admin:write` and a second operator's `approvalId`.
 - Derivatives access (D-account-07): no agreement, quiz or ADL gate an open or copy (owner decision 2026-10-27, until launch prep).
 - Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115). Migration `0098_chart_owner_values.down.sql` drops both tables.
@@ -25,23 +23,23 @@ Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
-Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice (OWNER 288). Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide (OWNER 288 change 1e); unknown totals read `totals_unknown`, never matched. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
+Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice (OWNER 288). Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide (OWNER 288 change 1e); unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
 
 ## Events
 
-Publishes `intafaced.identity.xp.earned`; no `intafaced.trade.*` subject. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
+Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.filled` (`trade-fills`) and `intafaced.matching.order.cancelled` (`trade-cancels`), both idempotent. A cancel arriving before its fill refuses `trade.cancel_ahead_of_fill` and is redelivered; after `POST_IN_FLIGHT_BOUND_SECONDS` a person's cancel moves the order to `recovery_required` with its hold.
 
 ## Ledger
 
-Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`; one release per order. Send a unique `clientOrderId` per intent and reuse it on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Token buyback door (svc-token only) is not live; buying against the house maker refuses `trade.buyback_house_maker`.
+Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`.
 
 ## Operations
 
 - Reconcile, candle, mark pump and futures jobs and `TRADE_OPERATOR_SWEEP_ENABLED` are OFF by default; enable on one process. `admin.orders.bust` spends its approval then refuses `trade_bust_recipe_missing`.
-- Funding: blank `admin.fundingParams` refuses `trade.funding_rate_unset`.
-- `TRADE_SPOT_ENABLED=false` refuses new orders only; it follows custody (OWNER 288): unset is on only with `LEDGER_CUSTODY_LAYER=on`. Futures (`TRADE_FUTURES_ENABLED`) is separate; leverage and margin defaults are owner-only (§8 item 8); funding is the owner's (docs/adr/2026-08-05-futures-risk-and-mark-law.md); `TRADE_FUTURES_PROFIT_SOURCE` has no default (docs/adr/2026-10-20-futures-matched-traders.md).
+- Blank `admin.fundingParams` refuses `trade.funding_rate_unset`.
+- `TRADE_SPOT_ENABLED=false` refuses new orders only; unset is on only with `LEDGER_CUSTODY_LAYER=on` (OWNER 288). Futures (`TRADE_FUTURES_ENABLED`) is separate; leverage and margin defaults are owner-only (§8 item 8); funding is the owner's (docs/adr/2026-08-05-futures-risk-and-mark-law.md); `TRADE_FUTURES_PROFIT_SOURCE` has no default (docs/adr/2026-10-20-futures-matched-traders.md).
 - Stop and take-profit orders refuse `trade.order_type_unsupported` (SOCKET §13).
-- Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); jurisdiction (D26-P0-15) is refuse-closed under the 2026-08-15 ADR: blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes. The path is custodial.
+- Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15, 2026-08-15 ADR).
 - Founder restrictions need migration `0048_account_controls.sql`; `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
 - Posting freeze: 400 `posting_frozen` before the engine, 503 `trade.settlement_pending` after (read the order before resending).

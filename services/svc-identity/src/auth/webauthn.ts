@@ -5,24 +5,12 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { decodeCbor, decodeCborItem, encodeCbor, mapGet, type CborValue } from './cbor.js';
 
 /**
- * External: WebAuthn (W3C Level 2) — registration + assertion, ML-DSA-65 first and ES256 as fallback.
- *
- * Registration is parsed here (attestation `none`). Registration offers ML-DSA-65 (COSE -49, RFC 9964), a post-quantum
- * signature, then ES256 (P-256) for authenticators that cannot make one; every other algorithm is refused, deliberately.
- * An ES256 assertion — ASN.1 DER signature decoding, RP ID hash, origin, user presence/verification flags and the
- * signature counter — is delegated to the maintained `@simplewebauthn/server` library. The earlier hand-rolled verifier
- * read the signature as raw r||s (IEEE P1363), but every real authenticator emits ASN.1 DER for ES256, so it refused real
- * passkeys. We keep strict pre-checks (typed error codes, key policy) in front of the library. The library verifies
- * ML-DSA only through WebCrypto, which Node 22 lacks, so an ML-DSA-65 assertion is verified here with
- * `@noble/post-quantum` after the same pre-checks (which cover everything the library checks for it).
- *
- * §9: TOTP + WebAuthn are both required. This is the WebAuthn half.
+ * External: `@simplewebauthn/server` verifies ML-DSA only through WebCrypto, which Node 22 lacks.
  */
 
 export interface WebAuthnConfig {
   rpID: string;
   rpName: string;
-  /** Expected origin(s) on clientDataJSON, e.g. `https://app.intafaced.com`. */
   origin: string | readonly string[];
   challengeTtlMs?: number;
 }
@@ -217,7 +205,7 @@ export function createRegistrationOptions(
     challenge,
     rp: { name: config.rpName, id: config.rpID },
     user: {
-      // External: WebAuthn wants an opaque user handle — we use the uuid as utf8 bytes, base64url'd.
+      // External: WebAuthn user.id is an opaque handle.
       id: b64urlEncode(Buffer.from(user.id, 'utf8')),
       name: user.name,
       displayName: user.displayName,

@@ -1,10 +1,4 @@
-// External: A run's jobs, read in pages of JOBS_PAGE and followed to the last page: the one way to read a run's jobs list.
-//
-// GitHub's jobs page costs it about 0.2 s a job on a run that has been re-run, and its gateway answers 502 at about 10 s.
-// Measured 22 Nov 2026 on re-run runs 44481200108 (97 jobs) and 44473256197 (71 jobs): per_page=100 was 502 at 11.1 s
-// on every try, per_page=50 took 9.4 to 10.0 s, per_page=30 took 5.6 to 6.0 s (project-state#3258). One page of 100
-// made every reader fail closed after any re-run, the merge seal among them (intafaced#8984, job 135427222376).
-// tooling/ci/run-jobs.test.mjs fails on any reader that asks a run's jobs list by itself.
+// External: GitHub's jobs list answers 502 at about 10 s on a re-run run with per_page=100; per_page=30 stays under it (project-state#3258).
 
 export const JOBS_PAGE = 30;
 const MAX_PAGES = 20;
