@@ -1177,7 +1177,7 @@ console.log('local-test-stack: customer folder override checks passed');
   );
   assert.match(
     source,
-    /const order = \[\s*\/\/[^\n]*\n\s*MAKER_RECORD,\s*'team-tls',\s*'admin',\s*'apex',\s*'invitation',\s*'customer',\s*\.\.\.serviceNames\(\)\.map\(\(name\) => `\$\{name\}-2`\),\s*\.\.\.serviceNames\(\)\.reverse\(\),\s*'chain',\s*'video-store',\s*'rail-statements',\s*'test-venue',\s*'test-venue-b',\s*'test-wallet-provider',\s*'nats',?\s*\];/,
+    /const order = \[\s*(?:\/\/[^\n]*\n\s*)?MAKER_RECORD,\s*'team-tls',\s*'admin',\s*'apex',\s*'invitation',\s*'customer',\s*\.\.\.serviceNames\(\)\.map\(\(name\) => `\$\{name\}-2`\),\s*\.\.\.serviceNames\(\)\.reverse\(\),\s*'chain',\s*'video-store',\s*'rail-statements',\s*'test-venue',\s*'test-venue-b',\s*'test-wallet-provider',\s*'nats',?\s*\];/,
   );
   {
     const { mintLocalTestSecret } = await import('./local-test-stack.mjs');
@@ -2428,7 +2428,11 @@ console.log('local-test-stack: customer folder override checks passed');
     'a stack whose maker record predates the move reads the same',
   );
   rmSync(join(state, 'run', 'market.json'));
-  assert.match(source, /if \(name === MAKER_RECORD\) \{\n[^\n]*\n\s+const r = marketTool\('stop'\);/, "the maker's own stop does it");
+  assert.match(
+    source,
+    /if \(name === MAKER_RECORD\) \{\n(?:\s*\/\/[^\n]*\n)?\s+const r = marketTool\('stop'\);/,
+    "the maker's own stop does it",
+  );
   const { agentOwner } = await import('./local-test-stack.mjs');
   const chain = () =>
     new Map([
