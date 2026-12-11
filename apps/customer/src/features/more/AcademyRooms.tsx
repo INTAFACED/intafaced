@@ -26,6 +26,7 @@ import { KitLimit, KitRead, Section } from './volt-parts';
 import { SessionMedia } from './SessionMedia';
 import { RoomNotes } from './AcademyRoomNotes';
 import { ROOM_KINDS, RoomCalendar, RoomKindFilter, RoomPinnedLessons } from './AcademyRoomPage';
+import { Stamp } from '../../shared/Stamp';
 export function AcademyRooms({ action }: { action: ActionControls }) {
   const api = useApi(),
     { userId } = useSession();
@@ -129,8 +130,7 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                       <p>
                         {s.status}
                         <Text k="academyrooms.starts" />
-                        {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                        {s.startsAt}
+                        <Stamp at={s.startsAt} />
                       </p>
                       <div className="lt-actions">
                         <Button

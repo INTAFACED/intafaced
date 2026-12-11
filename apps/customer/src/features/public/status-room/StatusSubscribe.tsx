@@ -14,6 +14,7 @@ import type { ApiResult } from '../../../shared/api';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { solveStatusChallenge, type StatusPage } from '../status';
 import { statusSubscribeCopy } from '../status-subscribe-copy';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type Policy = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -162,8 +163,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       ) : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-testid="status-subscribe-refused">
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <small lang="zxx">{outcome.refusal.code}</small> : null}
+          {refusalText(outcome.refusal.code, t)} {outcome.refusal.code ? <RefusalReference code={outcome.refusal.code} /> : null}
         </p>
       ) : null}
     </section>

@@ -18,6 +18,7 @@ import {
   ordersSchema,
 } from '@intafaced/contracts/customer-more-agentallowance';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Allowance = z.infer<typeof allowanceSchema>;
 type Preview = z.infer<typeof previewSchema>;
@@ -55,8 +56,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
   return (
     <p role="alert">
       {KNOWN.has(refusal.code) ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other') : t('code_other')}{' '}
-      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-      <code lang="zxx">{refusal.code}</code>
+      <RefusalReference code={refusal.code} />
     </p>
   );
 }

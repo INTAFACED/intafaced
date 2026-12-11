@@ -26,6 +26,8 @@ import {
   NOTIFY_CANCEL_ALERT,
   NOTIFY_EVALUATE_ALERT,
 } from '@intafaced/contracts/notify-notify-procedures';
+import { Stamp } from '../../shared/Stamp';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const validPrice = (value: string) => /^\+?\d+(?:\.\d+)?$/.test(value.trim()) && /[1-9]/.test(value.trim());
 const positive = priceAlertSchema.shape.targetPrice.refine(validPrice);
@@ -452,8 +454,7 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <Copy k="unit" params={{ quote: market.quote, base: market.base }} />
               </p>
             )}
-            {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-            {result.code && <code lang="">{result.code}</code>}
+            {result.code && <RefusalReference code={result.code} />}
           </section>
         )}
         {review && !stored.marker ? (
@@ -629,16 +630,14 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
                 <p>
                   <Copy k="created" />:{' '}
                   <time lang="" dateTime={selected.createdAt}>
-                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                    {selected.createdAt}
+                    <Stamp at={selected.createdAt} />
                   </time>
                 </p>
                 {selected.firedAt && (
                   <p>
                     <Copy k="firedAt" />:{' '}
                     <time lang="" dateTime={selected.firedAt}>
-                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                      {selected.firedAt}
+                      <Stamp at={selected.firedAt} />
                     </time>
                   </p>
                 )}

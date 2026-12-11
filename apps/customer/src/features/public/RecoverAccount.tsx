@@ -9,6 +9,7 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { supportRecoveryCopy } from './support-recovery-copy';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -63,13 +64,11 @@ export function RecoverAccount() {
             </div>
             {refusal?.code === 'identity.security_locked' ? (
               <p className="lt-refusal" role="alert">
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                {t('locked')} <small lang="zxx">{refusal.code}</small>
+                {t('locked')} <RefusalReference code={refusal.code} />
               </p>
             ) : refusal?.code === 'auth.codes_unwired' ? (
               <p className="lt-refusal" role="alert">
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                {t('unwired')} <small lang="zxx">{refusal.code}</small>
+                {t('unwired')} <RefusalReference code={refusal.code} />
               </p>
             ) : (
               refusal && <FailureNote result={refusal} />

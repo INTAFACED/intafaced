@@ -1,6 +1,7 @@
 import type { ApiResult } from '../../../shared/api';
 import { sandboxCopy, sandboxRefusalKey } from './sandbox-copy';
 import { Failure } from './kit-parts';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export type T = ReturnType<typeof sandboxCopy.useCopy>['t'];
 export type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -13,8 +14,7 @@ export function Refused({ failure, t }: { failure: Refusal; t: T }) {
       <strong className="lt-refusal-title">{t('refusedHeading')}</strong>
       <p className="lt-refusal-body">{key ? t(key) : t('otherRefusal')}</p>
       <p className="lt-ref">
-        {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-        {t('codeLabel')}: <code lang="und">{failure.code}</code>
+        {t('codeLabel')}: <RefusalReference code={failure.code} />
       </p>
     </div>
   );

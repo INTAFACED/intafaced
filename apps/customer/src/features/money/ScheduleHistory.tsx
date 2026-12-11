@@ -5,6 +5,7 @@ import type { scheduleSchema } from './contracts';
 import { standingCopy } from './standing-copy';
 import { ReportedTime, currentOwnerRecord, useBankView } from './bank-context';
 import { BANK_TRANSFERS_EXECUTIONS } from '@intafaced/contracts/bank-transfers-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type StandingInstruction = z.infer<typeof scheduleSchema>;
 
@@ -130,10 +131,7 @@ function ExecutionRead({ id, asset, refreshInstructions }: { id: string; asset: 
             <p lang="und" dir="auto">
               {failure.message}
             </p>
-            <code lang="zxx" dir="ltr">
-              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-              {failure.code}
-            </code>
+            <RefusalReference code={failure.code} />
           </details>
           {refreshInstructions && (
             <Button

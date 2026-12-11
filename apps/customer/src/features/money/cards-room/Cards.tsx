@@ -21,6 +21,7 @@ import { useSession } from '../../session';
 import { CardCashback, CardJourney, CardPayFrom } from './CardJourney';
 import { cardOrderCopy } from '../card-order-copy';
 import { cardFeedCopy } from '../card-feed-copy';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type CardRecord = z.infer<typeof cardSchema>;
 type CardDecision = ProcedureOutput<typeof BANK_CARDS_AUTHORIZATIONS>[number];
@@ -456,10 +457,7 @@ function CardRead({
               <p lang="und" dir="auto">
                 {failure.message}
               </p>
-              <code lang="zxx" dir="ltr">
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                {failure.code}
-              </code>
+              <RefusalReference code={failure.code} />
             </details>
           </div>
         ) : (

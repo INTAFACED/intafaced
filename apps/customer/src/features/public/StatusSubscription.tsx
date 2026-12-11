@@ -12,6 +12,7 @@ import { useDataEnv } from '../../data/hooks';
 import type { ApiResult } from '../../shared/api';
 import { DEAD, ManageSubscription, StatusManageRoom, type View } from './StatusManage';
 import { statusSubscribeCopy } from './status-subscribe-copy';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -69,12 +70,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
           {dead ? (
             <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
               <p className="lt-refusal-body">{t('deadBody')}</p>
-              {refusal?.code ? (
-                <small className="lt-ref" lang="zxx">
-                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                  {refusal.code}
-                </small>
-              ) : null}
+              {refusal?.code ? <RefusalReference code={refusal.code} /> : null}
             </div>
           ) : mode === 'unsubscribe' && view ? (
             <p role="status" data-testid="status-subscription-left">
@@ -90,8 +86,7 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
               </div>
               {refusal ? (
                 <p role="alert">
-                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                  {t('failed')} <small lang="zxx">{refusal.code}</small>
+                  {t('failed')} <RefusalReference code={refusal.code} />
                 </p>
               ) : null}
             </>

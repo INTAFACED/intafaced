@@ -22,6 +22,7 @@ import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import { reviewablePurchase, reviewKey } from './market-listing';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const SCORES = [5, 4, 3, 2, 1] as const;
 const PURCHASES_READ = 50;
@@ -318,8 +319,7 @@ function WriteReview({ listingId, onPosted }: { listingId: string; onPosted: () 
       {outcome?.kind === 'posted' ? <p role="status">{t('reviewPosted')}</p> : null}
       {outcome?.kind === 'refused' ? (
         <p role="alert" data-code={outcome.code}>
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          {outcome.text} <code lang="zxx">{outcome.code}</code>
+          {outcome.text} <RefusalReference code={outcome.code} />
         </p>
       ) : null}
       {outcome?.kind === 'unseen' ? <p role="status">{t('reviewUnseen', { count: PURCHASES_READ })}</p> : null}

@@ -17,6 +17,7 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { walletCannotSignFor } from '../venue/VenueKit';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { Stamp } from '../../../shared/Stamp';
 
 type View = z.output<typeof autoTopUpViewSchema>;
 
@@ -246,8 +247,7 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
                       {u.amount}
                     </td>
                     <td className="lt-mono" data-cell="margin-at">
-                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                      {u.marginAt}
+                      <Stamp at={u.marginAt} />
                     </td>
                     <td data-cell="state">
                       {u.state === 'added'

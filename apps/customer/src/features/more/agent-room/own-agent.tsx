@@ -64,6 +64,7 @@ import {
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../shared/Stamp';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
@@ -1352,9 +1353,10 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
             {publication.versions.map((version) => (
               <li key={version.version}>
                 <strong>{t('surfaceCarries', { version: String(version.version) })}</strong> ·{' '}
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                <time dateTime={version.publishedAt}>{version.publishedAt}</time> ·{' '}
-                <q data-testid="version-instructions">{version.instructions}</q>
+                <time dateTime={version.publishedAt}>
+                  <Stamp at={version.publishedAt} />
+                </time>{' '}
+                · <q data-testid="version-instructions">{version.instructions}</q>
               </li>
             ))}
           </ul>

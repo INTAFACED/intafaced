@@ -7,6 +7,7 @@ import { useSession } from '../session';
 import { type ShareSurface as Surface } from '../public';
 import { shareSheetCopy as copy } from './share-sheet-copy';
 import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '@intafaced/contracts/identity-affiliates-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -90,8 +91,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           </p>
           {refused.code && (
             <p lang="zxx">
-              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-              HTTP {refused.status} · {refused.code}
+              HTTP {refused.status} · <RefusalReference code={refused.code} />
             </p>
           )}
         </div>
@@ -118,8 +118,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
         </p>
       ) : (
         <p role="alert">
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          <Copy k="statsFailed" /> {resource.failure.code && <span lang="zxx">{resource.failure.code}</span>}
+          <Copy k="statsFailed" /> {resource.failure.code && <RefusalReference code={resource.failure.code} />}
         </p>
       )}
       <Button tone="secondary" onClick={reload}>

@@ -33,6 +33,7 @@ import {
   type UncertainOrder,
 } from './trading-session';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -637,8 +638,12 @@ export function TradingSession(props: {
         <h2>{t('sessionTitle')}</h2>
         <p role="alert">
           {t('sessionReadFailed', { reason: failure.message || t('otherBody') })}
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          {failure.code ? <> ({failure.code})</> : null}
+          {failure.code ? (
+            <>
+              {' '}
+              <RefusalReference code={failure.code} />
+            </>
+          ) : null}
         </p>
       </section>
     );
@@ -800,8 +805,12 @@ export function TradingSession(props: {
       {said ? (
         <p role={said.tone === 'alert' ? 'alert' : 'status'} data-session-said>
           {said.text}
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          {said.code ? <> ({said.code})</> : null}
+          {said.code ? (
+            <>
+              {' '}
+              <RefusalReference code={said.code} />
+            </>
+          ) : null}
         </p>
       ) : null}
     </section>

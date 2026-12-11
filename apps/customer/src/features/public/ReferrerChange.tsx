@@ -16,6 +16,7 @@ import {
 } from '@intafaced/contracts/identity-affiliates-procedures';
 import { callAs } from '../../shared/api';
 import { rebindSchema } from '@intafaced/contracts/customer-public-referrerchange';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Rebind = z.infer<typeof rebindSchema>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -133,8 +134,7 @@ export function ReferrerChange({ offerToken }: { offerToken: string | null }) {
           <div role="alert">
             <p>{t(REFUSAL_COPY[refused.code] ?? 'refused')}</p>
             <p lang="zxx">
-              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-              HTTP {refused.status} · {refused.code}
+              HTTP {refused.status} · <RefusalReference code={refused.code} />
             </p>
           </div>
         ) : (

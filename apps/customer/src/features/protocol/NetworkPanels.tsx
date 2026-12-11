@@ -10,6 +10,7 @@ import { createProtocolApi, type Deployments, type ProtocolApi } from './api';
 import { protocolCopy as copy } from './copy';
 import { ContractLookup } from './contracts/ContractLookup';
 import { toHexChainId } from './wallet/eip1193';
+import { Stamp } from '../../shared/Stamp';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
@@ -315,8 +316,7 @@ export function SupportedNetworksPanel({ t, chain, now = new Date() }: { t: Tran
                   <td>{label}</td>
                   <td className="lt-mono">{router.address}</td>
                   <td>{router.version}</td>
-                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                  <td>{routerIsSunset(router, now) ? t('sunsetNow') : (router.sunsetAt ?? t('noSunset'))}</td>
+                  <td>{routerIsSunset(router, now) ? t('sunsetNow') : router.sunsetAt ? <Stamp at={router.sunsetAt} /> : t('noSunset')}</td>
                   <td>{router.verified ? t('yes') : t('no')}</td>
                   {fast}
                 </tr>

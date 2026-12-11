@@ -11,6 +11,7 @@ import type { PublishedOutcome } from '../prediction-catalogue';
 import { predictionCatalogueCopy } from '../prediction-catalogue-copy';
 import { ticketCopy } from '../prediction-ticket-copy';
 import { EmptyNote, KitRead, ScrollTable, Section } from '../volt-parts';
+import { Stamp } from '../../../shared/Stamp';
 
 export function PredictRoom() {
   const { t } = predictionCatalogueCopy.useCopy();
@@ -202,8 +203,7 @@ function Questions({
                   <p className="lt-hint">
                     <Copy k="closes" />{' '}
                     <time lang="und" dir="ltr" dateTime={m.closeAt}>
-                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                      {m.closeAt}
+                      <Stamp at={m.closeAt} />
                     </time>
                   </p>
                   <p className="lt-hint">

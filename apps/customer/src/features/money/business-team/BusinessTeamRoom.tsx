@@ -59,6 +59,7 @@ import {
 } from '@intafaced/contracts/bank-business-team-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const copy = defineCopy('money.business-team', {
   title: 'Team and approvals',
@@ -1010,8 +1011,12 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
             <Section id="result" title={t('result')}>
               <p data-testid="team-payment-result" data-status={p.status} data-move={p.partnerMoveId ?? ''}>
                 {paymentStatus(p, label, t)}
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                {p.refusalCode ? ` (${p.refusalCode})` : ''}
+                {p.refusalCode ? (
+                  <>
+                    {' '}
+                    <RefusalReference code={p.refusalCode} />
+                  </>
+                ) : null}
               </p>
               {p.partnerMoveId ? (
                 <p>

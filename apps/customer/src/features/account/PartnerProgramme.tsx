@@ -12,6 +12,7 @@ import {
   IDENTITY_AFFILIATES_MY_SUB_TREE,
 } from '@intafaced/contracts/identity-affiliates-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Application = ProcedureOutput<typeof IDENTITY_AFFILIATES_APPLY_PARTNER>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -47,8 +48,7 @@ function RefusalNote({ refusal }: { refusal: Refusal }) {
       </p>
       {refusal.code && (
         <p lang="zxx">
-          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-          HTTP {refusal.status} · {refusal.code}
+          HTTP {refusal.status} · <RefusalReference code={refusal.code} />
         </p>
       )}
     </div>

@@ -28,6 +28,7 @@ import {
   AGENTS_OWN_TOOL_TRY,
 } from '@intafaced/contracts/agents-own-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Words = ReturnType<typeof agentGuardrailsCopy.useCopy>['t'];
@@ -68,8 +69,7 @@ export function Answer({ failed }: { failed: Failed }) {
   if (!refusal) return <Failure result={failed} />;
   return (
     <p role="alert">
-      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalReference code={refusal.code} />
     </p>
   );
 }

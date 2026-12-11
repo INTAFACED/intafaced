@@ -20,6 +20,7 @@ import {
   PAY_SUBMERCHANT_PERMISSION_LIST,
   PAY_SUBMERCHANT_PERMISSION_HISTORY,
 } from '@intafaced/contracts/pay-submerchant-permission-procedures';
+import { Stamp } from '../../shared/Stamp';
 
 export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
   const merchantId = pay.authority!.merchantId;
@@ -248,8 +249,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{grant.reason}</td>
                     <td>
                       {grant.actorId}
-                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                      <small className="lt-hint">{grant.grantedAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={grant.grantedAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -342,8 +344,9 @@ export function MerchantPermissions({ pay }: { pay: BusinessPayApi }) {
                     <td>{event.reason}</td>
                     <td>
                       {event.actorId}
-                      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                      <small className="lt-hint">{event.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={event.createdAt} />
+                      </small>
                     </td>
                   </tr>
                 ))}
@@ -456,8 +459,7 @@ function SandboxKeys({ pay, formOnly = false }: { pay: BusinessPayApi; formOnly?
                             <PayCopy k="sandbox2" />
                             <small className="lt-hint">{key.scopes.join(', ')}</small>
                           </td>
-                          {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                          <td>{key.lastUsedAt ?? payCopy.t('notUsed')}</td>
+                          <td>{key.lastUsedAt ? <Stamp at={key.lastUsedAt} /> : payCopy.t('notUsed')}</td>
                           <td>{key.revoked ? payCopy.t('revoked') : payCopy.t('active')}</td>
                           <td>
                             {!key.revoked && (
@@ -512,8 +514,9 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       <small className="lt-hint">{endpoint.disabledReason ?? ''}</small>
                     </td>
                     <td>{endpoint.consecutiveFailures}</td>
-                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                    <td>{endpoint.updatedAt}</td>
+                    <td>
+                      <Stamp at={endpoint.updatedAt} />
+                    </td>
                     <td>
                       <WebhookToggle key={endpoint.id} endpoint={endpoint} pay={pay} reload={endpoints.reload} />
                     </td>
@@ -551,8 +554,9 @@ function MerchantWebhooks({ pay }: { pay: BusinessPayApi }) {
                       {delivery.lastStatusCode ?? payCopy.t('noResponse')}
                       <small className="lt-hint">{delivery.lastError ?? ''}</small>
                     </td>
-                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                    <td>{delivery.nextAttemptAt}</td>
+                    <td>
+                      <Stamp at={delivery.nextAttemptAt} />
+                    </td>
                   </tr>
                 ))}
               </Grid>

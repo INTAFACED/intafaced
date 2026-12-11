@@ -35,6 +35,7 @@ import {
 } from '@intafaced/contracts/bank-business-cards-procedures';
 import { BANK_BUSINESS_TEAM_OVERVIEW, BANK_BUSINESS_TEAM_MEMBERS } from '@intafaced/contracts/bank-business-team-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const copy = defineCopy('money.business-cards', {
   title: 'Team cards and expenses',
@@ -644,8 +645,12 @@ function ClaimRow({
     >
       <span>{t('claim', { amount: c.amount, asset: c.assetId, description: c.description })}</span>{' '}
       <span data-testid="claim-state">{c.status === 'paid' ? t('c_paid', { label }) : t(`c_${c.status}`)}</span>
-      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-      {c.refusalCode ? <span data-testid="claim-refusal"> ({c.refusalCode})</span> : null}
+      {c.refusalCode ? (
+        <span data-testid="claim-refusal">
+          {' '}
+          <RefusalReference code={c.refusalCode} />
+        </span>
+      ) : null}
       {c.partnerMoveId ? (
         <p>
           {t('partnerRef')}: <code data-testid="claim-partner-ref">{c.partnerMoveId}</code>

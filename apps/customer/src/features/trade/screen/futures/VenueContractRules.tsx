@@ -13,6 +13,7 @@ import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
 import { stepAt } from '../perps/price-step';
 import { localeTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../../../shared/Stamp';
 
 function builderDeployed(market: VenueMarket): boolean {
   return market.listedBy.known && market.listedBy.value.kind === 'hip3';
@@ -168,8 +169,7 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
               <>
                 {t(feed.state === 'stale' ? 'feed_stale' : 'feed_live')}{' '}
                 <time dateTime={feed.lastOracleUpdateAt} data-testid="venue-feed-updated">
-                  {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                  {feed.lastOracleUpdateAt}
+                  <Stamp at={feed.lastOracleUpdateAt} />
                 </time>
               </>
             ) : (

@@ -10,6 +10,7 @@ import { NewSandboxKey } from './NewSandboxKey';
 import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
 import { createSandbox, readSandboxes, sandboxRoute } from './sandbox-api';
 import '../apps/apps.css';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const day = (iso: string) => <time dateTime={iso}>{iso.slice(0, 10)}</time>;
 
@@ -157,8 +158,7 @@ function TestValues() {
                 {value.failureCode ? (
                   <>
                     {' '}
-                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                    <code lang="und">{value.failureCode}</code>
+                    <RefusalReference code={value.failureCode} />
                   </>
                 ) : null}
               </td>

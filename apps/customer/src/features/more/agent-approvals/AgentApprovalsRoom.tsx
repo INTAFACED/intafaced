@@ -10,6 +10,7 @@ import { refusalWords, requestStateWords, toolWords, type Failed } from '../Agen
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export function AgentApprovalsRoom() {
   const { t } = agentApprovalsCopy.useCopy();
@@ -69,13 +70,11 @@ export function AgentApprovalsRoom() {
                             {row.refusalCode ? (
                               <>
                                 {' '}
-                                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                                <code lang="zxx">{row.refusalCode}</code>
+                                <RefusalReference code={row.refusalCode} />
                                 {row.failureCode ? (
                                   <>
                                     {' '}
-                                    {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                                    <code lang="zxx">{row.failureCode}</code>
+                                    <RefusalReference code={row.failureCode} />
                                   </>
                                 ) : null}
                               </>
@@ -126,8 +125,7 @@ function AnswerLine({ failed }: { failed: Failed }) {
   if (!refusal) return <FailureBox result={failed} />;
   return (
     <p role="alert">
-      {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalReference code={refusal.code} />
     </p>
   );
 }

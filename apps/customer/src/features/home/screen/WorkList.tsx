@@ -10,6 +10,7 @@ import { HOME_CONFIG_UNWIRED, needsYouShown, ratioPercent, rowsShown, type Needs
 import { useWorkList } from './work-list-data';
 import { usePreferences } from '../../../shared/preferences';
 import { useWhenSet } from '../../../shared/outside';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 const TITLE = {
   'identity.verification.start': 'Work verification start',
@@ -179,12 +180,7 @@ function Row({ item, hidden }: { item: WorkItem; hidden: boolean }) {
               </span>
             ) : null}
             {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
-            {item.reasonCode ? (
-              <span className="lt-mono" dir="ltr">
-                {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                {item.reasonCode}
-              </span>
-            ) : null}
+            {item.reasonCode ? <RefusalReference code={item.reasonCode} /> : null}
           </span>
         </span>
         <StatusTag status={severity.status} label={t(severity.label)} />

@@ -23,6 +23,7 @@ import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/cont
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { useMounted } from '../../shared/outside';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const notification = accountNotificationSchema;
 const outOfApp = accountNotifyOutOfAppSchema;
@@ -279,8 +280,7 @@ function DeliveryDetails({ item }: { item: Notification }) {
                     )}
                     {row.refusalCode && (
                       <span className="notifications-reason">
-                        {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-                        <Copy k="reason" />: <span lang="zxx">{row.refusalCode}</span>
+                        <Copy k="reason" />: <RefusalReference code={row.refusalCode} />
                       </span>
                     )}
                   </div>

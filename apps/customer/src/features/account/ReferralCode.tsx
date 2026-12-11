@@ -7,6 +7,7 @@ import { useSession } from '../session';
 import { referralCodeCopy as copy } from './referral-code-copy';
 import { IDENTITY_AFFILIATES_MY_CODE, IDENTITY_AFFILIATES_CREATE_CODE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export function ReferralCode() {
   const { userId } = useSession();
@@ -91,8 +92,7 @@ function OwnerCode() {
           </p>
           {refused.code && (
             <p lang="zxx">
-              {/* oxlint-disable-next-line garden/no-raw-code-on-screen -- printed raw before this rule landed; its fix is intafaced issue 14916 */}
-              HTTP {refused.status} · {refused.code}
+              HTTP {refused.status} · <RefusalReference code={refused.code} />
             </p>
           )}
         </div>
