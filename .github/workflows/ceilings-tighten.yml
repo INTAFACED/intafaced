@@ -56,7 +56,6 @@ jobs:
           node tooling/ci/ceilings.mjs --tighten
           if git diff --quiet -- tooling/ci/ceilings.json; then echo "every ceiling is at its count + room"; exit 0; fi
           git diff -- tooling/ci/ceilings.json
-          node tooling/ci/ceilings.mjs
           branch=ceilings/tighten
           sha=$(git rev-parse --short=10 HEAD)
           git config user.name 'intafaced-ceilings'
@@ -67,7 +66,9 @@ jobs:
           {
             echo "Each ceiling lowered to its count + room on main $sha, so the cuts that landed can't drift back (tooling/ci/ceilings.mjs --tighten). Tightened by $RUN_URL"
             echo
-            node tooling/ci/ceilings.mjs | sed 's/^/- /'
+            # --json, not a judgement: a number main is already over keeps its ceiling and would fail the run.
+            node tooling/ci/ceilings.mjs --json | node -e 'const j = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              for (const [k, c] of Object.entries(j.ceilings)) console.log(`- ${k}: ${j.counts[k].toLocaleString("en")} of ceiling ${c.max.toLocaleString("en")}`)'
           } > "$RUNNER_TEMP/body.md"
           url=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url')
           if [ -n "$url" ]; then
