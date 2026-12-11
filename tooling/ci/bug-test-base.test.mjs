@@ -190,6 +190,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
+    'tooling/ci/test-catches.json',
     'apps/customer/src/features/trade/screen/perps/testing/desk-render.test-util.tsx',
     'apps/customer/src/features/trade/screen/perps/testing/desk-fit.test-util.mjs',
     'apps/customer/src/shared/recorded-venue.testkit.ts',
@@ -203,6 +204,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-identity/src/ledger-door-fake.ts',
     'packages/a/src/testkit.ts',
     '.github/workflows/ci.yml',
+    'tooling/ci/test-catches.mjs',
   ])
     assert.equal(isTestPath(p), false, p);
 });

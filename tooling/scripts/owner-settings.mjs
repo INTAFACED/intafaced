@@ -40,7 +40,6 @@ const CODE_IN_TEXT = /\b([a-z][a-z0-9_-]*\.[a-z0-9_.-]*_unset)\b/g;
 const OWNER_MARK = /NO DEFAULT|Never invent|_unset/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'build']);
 
-/** Which customer room a code's area blocks. Areas not listed show as the area name. */
 const ROOM = {
   trade: 'Trade desk',
   matching: 'Trade desk',
@@ -67,7 +66,6 @@ const ROOM = {
   ws: 'Live data',
 };
 
-/** The journeys in `apps/customer/tests/journeys` a code area can stop. */
 const JOURNEY = {
   trade: 'trade-*',
   matching: 'trade-*',
@@ -87,7 +85,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** Plain words for the first sentence of a comment block. */
 function firstSentence(text) {
   const lines = text
     .split('\n')
@@ -102,7 +99,6 @@ function firstSentence(text) {
   return body.join(' ').replace(/\s+/g, ' ').replace(/`/g, '').trim();
 }
 
-/** Owner settings in one env.ts: the env name, what it is, and the refusal codes its comment names. */
 export function scanEnvFile(src, service) {
   const found = [];
   const re = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/g;
@@ -111,13 +107,12 @@ export function scanEnvFile(src, service) {
     const [, comment, name] = m;
     if (!OWNER_MARK.test(comment)) continue;
     const codes = [...new Set([...comment.matchAll(CODE_IN_TEXT)].map((c) => c[1]))].sort();
-    if (codes.length === 0 && /(_URL|_URI|_SECRET|_KEY|_TOKEN|_DSN|_PASSWORD|_HOST|_PORT)$/.test(name)) continue; // wiring, not an owner value
+    if (codes.length === 0 && /(_URL|_URI|_SECRET|_KEY|_TOKEN|_DSN|_PASSWORD|_HOST|_PORT)$/.test(name)) continue;
     found.push({ service, env: name, what: firstSentence(comment), codes });
   }
   return found;
 }
 
-/** Every `_unset` code string in non-test source: code -> sorted files. */
 function scanCodes(files) {
   const byCode = new Map();
   for (const f of files) {
@@ -133,10 +128,6 @@ function scanCodes(files) {
 
 const isPageSize = (code) => /(^|[._])(limit|window|page|cursor)([._]|$)/.test(code.replace(/_unset$/, ''));
 
-/**
- * The TEST profile, merged from one file per service. Each file carries the same TEST label, and each value sits in
- * the file named for its `service`; a value named twice refuses rather than letting one file silently win.
- */
 export function loadProfile(dir = PROFILE_DIR) {
   const profile = { label: '', values: {} };
   if (!existsSync(dir)) return profile;
@@ -239,7 +230,6 @@ function renderRaw({ settings, loose, profile, totalCodes }) {
   return out.join('\n');
 }
 
-/** The TEST values for one service, as env entries. Refuses outside dev and test, so a real environment cannot load them. */
 export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = loadProfile()) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);
@@ -251,14 +241,12 @@ export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = l
   );
 }
 
-/** The file text, in the repo's prettier format. */
 export async function render(data) {
   const prettier = await import('prettier');
   const config = (await prettier.resolveConfig(OUTPUT)) ?? {};
   return prettier.format(renderRaw(data), { ...config, parser: 'markdown' });
 }
 
-/** Shell exports for the TEST profile. Refuses outside dev and test. */
 export function profileExports(profile, appEnv = process.env.APP_ENV) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);
