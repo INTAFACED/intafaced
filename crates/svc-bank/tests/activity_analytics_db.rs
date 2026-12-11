@@ -1,21 +1,3 @@
-//! Part `analytics` of slice `activity` against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `analytics/budgets.db.test.ts`, `analytics/spend-archived-pot.test.ts`, `analytics/spend-partner.test.ts` ("spend for
-//! a person the partner holds money for") and `bank-service.test.ts` ("spend analytics are computed, not accumulated"),
-//! each test named after the TypeScript test's words. Every call enters through the door, as the TypeScript's enter
-//! through the router, except a refusal the call's input schema already stops at the door: that one is asked of the
-//! part's own function, as the TypeScript asks `BudgetService` directly.
-//!
-//! svc-ledger's book is a stand-in journal (`MemoryLedger` and `memoryLedgerHistory`): each test books the entries the
-//! recipe would book (`deposit.credited`, `bank.transfer.manual`, `fee.charged`). `budgets.db.test.ts` folds a stand-in
-//! spend; here the real fold runs over that journal, so each case books the month's outflow it reads.
-//!
-//! Not ported, and why:
-//! - `spend-categorise.test.ts` and `ledger-history.socket.test.ts`: pure, ported as unit tests in
-//!   `src/activity/analytics.rs`, with `ledger-client.test.ts`'s `entriesFor` case.
-//! - `spend-partner.test.ts`, "the TEST partner record" (two tests): they check the TEST partner's own `moves` and
-//!   `limits`, not an analytics call; they belong to the partner slice.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

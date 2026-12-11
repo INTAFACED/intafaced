@@ -1,22 +1,3 @@
-//! Slice `business`'s database guards and its approver read, against the Rust door on a real Postgres. Ports four
-//! TypeScript files under `services/svc-bank/src/business/`, each test named after the TypeScript test's words:
-//! `approved-checker-distinct.test.ts` (0029: an approved row needs a checker who is not the maker),
-//! `approver-eligibility.db.test.ts` (svc-pay's approver check), `approval-asset-and-space.db.test.ts` (an approval keeps
-//! the account's asset and changes space) and `business-create-race.db.test.ts` (racing creates of one account).
-//! A direct call on `bank.business.*` is the Rust function in `svc_bank::business::service` with the door's own dependencies
-//! (`Bank::deps`); the router's caller is a door call. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `approved-checker-distinct` migrates the shared `TEST_DATABASE_URL` database itself and then re-applies 0029 so a stale
-//!   function body is replaced. Here each test has its own freshly migrated database (`svc-bank migrate`); 0029 is still
-//!   re-applied, as written. Each test still runs in one transaction that rolls back, with a savepoint per refused write.
-//! - `approval-asset-and-space` shares one database across its tests (`beforeAll`); here each test has its own, with
-//!   the same account inserted first.
-//! - The racing creates are threads, each on its own door over the one database (its own connection pool), where the
-//!   TypeScript races promises on one pool.
-//! - The router's caller with `service: null` is a `/trpc` call signed by nobody; `svc-pay` and `svc-trade` are calls signed
-//!   as that service. The tRPC code is read from `error.data.code`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

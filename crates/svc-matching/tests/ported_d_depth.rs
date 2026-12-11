@@ -1,26 +1,3 @@
-//! The public depth doors' tests of the TypeScript service, ported test for test against the real door over a real
-//! engine (`MatchingDoor::decide`, as `tests/door_auth.rs` drives it):
-//!
-//! - `l3.router.test.ts`: `GET /markets/:marketId/depth/l3` reads the engine's native queue, `/depth` stays L2 tuples.
-//! - `l3-limit-unset-refuse.test.ts`: the L3 door refuses `matching.l3_depth_limit_unset` without a published window.
-//! - `sbe.router.test.ts` and `sbe-l2.test.ts`: `?format=sbe` and `/depth/sbe` never answer the JSON ladder as SBE.
-//!
-//! Not ported, because the Rust has no such path:
-//!
-//! - `l3.router`'s "missing l3Queue hitch refuses l3_unavailable": it mounts an engine stub without `l3Queue`. Here
-//!   `MatchingEngine::l3_queue` is a method of the one engine the door is built over, so no door can lack it.
-//! - The halves of `l3.router`'s and `l3-limit-unset-refuse`'s stub tests that set L2 and L3 apart (a stub's `depth`
-//!   full while its `l3Queue` is empty) and "does not call the engine" (a read the stub counted): a real engine's L2
-//!   and L3 are read from the same book, and a read leaves no record. What is ported is the answer: a traded-out book's
-//!   L3 is 200 and empty, and a refused window answers its code alone, before any level is read.
-//! - `l3-limit-unset-refuse`'s "router.ts does not invent 50": a text search of `router.ts`, which is deleted. Its
-//!   promise is the behaviour below: every unpublished window refuses.
-//! - `sbe.router`'s and `sbe-l2`'s "linked Real Logic codec" tests (they skipped themselves without the Java bridge),
-//!   `sbe-l2`'s utf8 stub and IEEE input to `encodeMatchingL2Sbe`: this port links no SBE encoder (PORT.md), so there is
-//!   no encoder to hand a stub, a float or a frame; every SBE ask refuses, which the tests below hold. An amount on
-//!   the book is a scaled integer (`service_kit::money`), so a float has no way in.
-//! - "content-type is JSON": the door answers a body, and the server writes every door answer as JSON; the tests read
-//!   that the body parses as JSON.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -511,7 +488,6 @@ fn sbe_router_format_sbe_without_an_encoder_refuses_and_serves_no_json_bids() {
     );
     refuses_sbe(&res);
     let copy = user_copy("matching.sbe_unavailable");
-    // `expect(userCopy('matching.sbe_unavailable')).toBeTruthy()`: the copy the TypeScript catalog resolves to.
     assert!(!copy.is_empty());
     assert_eq!(res.text("message"), copy);
 }

@@ -185,8 +185,6 @@ pub struct PostRequest {
     pub entries: Vec<Entry>,
     pub meta: Option<Vec<(String, Json)>>,
     pub correlation_id: Option<String>,
-    /// When the caller signed the call that carried this post, in seconds on its clock, once the door verified that
-    /// signature; none for a post with no signed caller (an operator's reversal, a direct call).
     pub signed_at_s: Option<i64>,
 }
 
@@ -289,7 +287,6 @@ fn assert_owner_identifier_space(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertBalanced`: two legs at least, each above zero, summing to zero per asset.
 pub fn assert_balanced(entries: &[Entry]) -> Result<(), Failure> {
     if entries.len() < 2 {
         return Err(invalid(
@@ -336,7 +333,6 @@ pub fn assert_balanced(entries: &[Entry]) -> Result<(), Failure> {
 
 const LOCK_KINDS: [&str; 4] = ["hold", "escrow", "stake", "collateral"];
 
-/// `assertPairedLocks`: a lock grows only by what the same owner's available gives up in the same post.
 fn assert_paired_locks(entries: &[Entry]) -> Result<(), Failure> {
     let mut gain: Vec<(String, Wide)> = Vec::new();
     let mut given: Vec<(String, Wide)> = Vec::new();
@@ -428,8 +424,6 @@ fn assert_available_unpurposed(entries: &[Entry]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `assertValidPost`, in its order: the key, the owners' identifier spaces, the balance, the paired locks, the
-/// purposed locks, the unpurposed available pots.
 pub fn assert_valid_post(r: &PostRequest) -> Result<(), Failure> {
     assert_idempotency_key(&r.idempotency_key)?;
     assert_owner_identifier_space(&r.entries)?;

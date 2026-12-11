@@ -1,13 +1,3 @@
-//! Slice `cards`' core doors (programme, list, issue, status, limits, channels, controls, replace) against the Rust door
-//! on a real Postgres. Ports the checks of `cards/cards.test.ts`, `cards/cards-procedures.test.ts`,
-//! `cards/cards-auth-product.test.ts`, `cards/card-sim-not-issuer.money.test.ts`, `cards/card-simulated-true.test.ts`,
-//! the cards doors of `step-up/step-up-money-out.test.ts` and the same-id replace race of
-//! `cards/card-orders.money.test.ts` that fall on this slice's own calls, each test named after the TypeScript test's
-//! words. Every call enters through the door, as the TypeScript's enter through the router.
-//!
-//! The halves that authorise a purchase (`ops.cardAuthorize`) are slice `card-ops`'s and stay there. Identity is a
-//! faithful stand-in for its same-person consume (CAS once; user, session, hash and expiry). Without
-//! `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

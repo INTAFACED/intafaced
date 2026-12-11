@@ -169,8 +169,6 @@ fn ioc_gtc_still_rests_on_an_empty_book() {
     assert_eq!(text(at(resting, "remaining")), "1");
 }
 
-// ── min-qty.router.test.ts: no fill below the floor, no invented default ─
-
 fn min_qty() -> Body {
     Body::order().s("qty", "10").s("minQty", "5")
 }
@@ -225,8 +223,6 @@ fn min_qty_above_remaining_refuses_no_invented_fill() {
     no_fills(&res);
     assert_eq!(levels(&door, "bids"), 0);
 }
-
-// ── min-notional.router.test.ts: the caller's floor, no invented last ───
 
 fn notional() -> Body {
     Body::order().s("qty", "10")
@@ -441,8 +437,6 @@ fn self_trade_crossing_a_different_account_still_fills() {
     assert_eq!(text(at(fill, "takerAccountId")), "desk");
     assert_eq!(text(at(fill, "qty")), "1");
 }
-
-// ── collar.router.test.ts: the caller's band, no invented last or mid ───
 
 #[test]
 fn collar_missing_flags_are_a_normal_order_no_invented_band() {

@@ -1,33 +1,3 @@
-//! Slice `loans` against Postgres: collateral in and out, and the public doors that open, top up, release and seize.
-//! Ports of these TypeScript suites in `services/svc-bank/src/loans/`, each test named after the TypeScript test's
-//! words:
-//!
-//! - `add-collateral-public-door.test.ts`
-//! - `add-collateral-race.db.test.ts`
-//! - `add-collateral-retry-id.test.ts`
-//! - `releasable.test.ts`
-//! - `release-excess-once.test.ts`
-//! - `release-excess-public-door.test.ts`
-//! - `seize-public-door.test.ts`
-//! - `originate-public-door.test.ts`
-//!
-//! A `LoanService` call is the Rust function it became; a router call (`caller(bank)` or HTTP `/trpc/...`) goes
-//! through the bank's door, where both TypeScript routes are one. A `ledger.post` wrapped to time out after it books
-//! is `Book::lose_reply`; one wrapped to hold a post until released is this file's `Gate`. TypeScript's
-//! `Promise.allSettled` is one thread per call, each on its own pooled connection.
-//!
-//! Skipped, because each reads TypeScript source text rather than running the code:
-//! - add-collateral-public-door: "addCollateral loads the loan, then marks, then lockCollateral".
-//! - add-collateral-retry-id: "addCollateral resolves the client event id before nextCollateralSequence and does not
-//!   mint", "lockCollateral re-reads by id and takes MAX+1 under the loan lock, and posts the claimed row sequence",
-//!   "public door requires eventId so omit is not a second loanCollateralLock".
-//! - release-excess-public-door: "releaseExcess loads the loan, then marks, then releaseCollateral".
-//! - seize-public-door: "seize asks for marks before loanLiquidate", "operator door is ops.seizeLoan, not a user
-//!   liquidate".
-//! - originate-public-door: "open asks for marks before loanCollateralLock / loanDraw".
-//!
-//! The behaviour those pins guard is run here instead: no post before the loan and the marks are read (the
-//! `mark_missing` and `loan_not_found` tests), and no second lock when the event id is omitted (the 400 tests).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -179,8 +149,6 @@ fn deps_on<T>(
     })
 }
 
-/// `seedOpenLoan`: a 100000 USDT reserve from the payer, `btc` on the borrower, the default product with `f`
-/// applied, and a loan of `collateral` BTC for `principal` USDT opened at `now`.
 fn seed_open_with(
     k: &Kit,
     now: Instant,
@@ -215,8 +183,6 @@ fn seed_open(k: &Kit, now: Instant, btc: &str, collateral: &str) -> service::Ope
     seed_open_with(k, now, btc, collateral, "5000", |_| {}).1
 }
 
-/// The wall clock, with the marks stamped at it: `fixedPriceSource(prices)` with no clock of its own, as the door
-/// tests use (the door reads the wall clock).
 fn live(k: &Kit) -> Instant {
     let now = door::system_now();
     k.prices.stamp(now);
@@ -271,7 +237,6 @@ fn decimal(v: &str) -> bool {
         && frac.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// An operator's approval of `ops.seizeLoan` on this loan, as the door hashes it.
 fn seize_body(k: &Kit, loan: &str) -> Json {
     let approval = k
         .desk
@@ -879,7 +844,6 @@ fn seize_seed(k: &Kit, now: Instant) -> service::Opened {
     seed_open(k, now, "1", "1")
 }
 
-/// The operator door: `ops.seizeLoan` as an `admin:treasury` caller, the risk sweep on.
 fn seize_door(k: &Kit, loan: &str) -> Answer {
     live(k);
     call(

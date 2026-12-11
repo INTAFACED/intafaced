@@ -1,21 +1,3 @@
-//! The posting door's bookings for a key-proven caller, on a real Postgres, through the Rust door, each case in its own
-//! throwaway database (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proved these at the door over a stand-in ledger (or as the caller binding's verdict alone); here each
-//! is a booking on the book, or a refusal that books nothing, case for case:
-//! - `buyback-grant.test.ts`: "a key-proven svc-trade may post %s" and "a key-proven svc-token or svc-pay may not post
-//!   %s" (`buyback_*`); its grant rows are `posting_parity.rs`'s;
-//! - `staff-hold-grant.test.ts`: "on its own key: a staff hold posts, its key reads back, a deposit is refused, and
-//!   balance and history refuse it" (`staff_hold_*`); its grant rows are `posting_parity.rs`'s;
-//! - `caller-binding.test.ts`, "POST /trpc/post caller binding" (`binding_*`): every case, the off-list key-signed
-//!   post counted and logged, the three legacy posts warned once and counted, svc-bank's interest-only loan repayment
-//!   booked and svc-pay's refused, svc-agents' fee in its own module booked and in another refused, and its signature
-//!   cases (no fallback to the shared secret, a replayed signed post, another audience); and "the token buyback recipes
-//!   need a key once keys exist" (`key_required_*`).
-//!
-//! Each body is the TypeScript recipe's own, recorded by `scripts/record-door-books.mjs`; what a body needs on the book
-//! first (funds, an order's hold, a maker's ask) is posted through the engine. `callerBindingCounts()` is
-//! `Posting::binding_counts`, the warning lines the posting slice's log.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

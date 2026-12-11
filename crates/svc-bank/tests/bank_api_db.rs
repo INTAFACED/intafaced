@@ -1,14 +1,3 @@
-//! Slice `bank-api` against the Rust door on a real Postgres. Ports `developer-api/bank-api.db.test.ts` (J-bank-24 through the
-//! real router, BK-bdev-01, BK-bdev-02), each test named after the TypeScript test's words: accounts with the partner's
-//! figures and a typed filter, a locked pot refusing a move, a move on the partner's quote made once per dedupe id and
-//! retried after a lost answer on the same key, a payment out refused `rail.bank` with its intent row kept and then made once per
-//! idempotency key, and each reported state change one signed webhook delivery while a replayed report delivers
-//! nothing. Every call enters through the door, as the TypeScript's enter through the router; the TEST partner's book is
-//! read for what it holds, and the ledger stand-in counts every post, of which there must be none.
-//!
-//! The receiver is a loopback HTTP server (the dev/test hatch, `allow_local_http`). The TypeScript's `bank.bankApi.drain()` is
-//! the slice's own `drain`, given the dependencies the door gives it. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

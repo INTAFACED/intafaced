@@ -1,11 +1,3 @@
-//! Slice `partner-account`: the person's account at the partner bank and the money that comes in and goes out of it
-//! (`PORT.md`): account details and the eligibility statement, linked bank accounts, cash-outs and their partner's
-//! job doors, deposit addresses, salary paid in by direct deposit, the bank account's onboarding and closing,
-//! recovery claims, and svc-identity's closure check.
-//!
-//! Each part is its own module, built once from the environment ([`Wiring`]) and handed what the door holds
-//! ([`Deps`]).
-
 pub mod account_details;
 pub mod bank_account;
 pub mod cash_out;

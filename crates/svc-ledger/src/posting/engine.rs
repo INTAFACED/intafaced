@@ -1,13 +1,3 @@
-//! THE LEDGER, on Postgres: `PostgresLedger.post` (`services/svc-ledger/src/ledger/postgres-ledger.ts`) and the reads
-//! the posting slice needs (`getTxByKey`, `balance`, the outbox).
-//!
-//! Every post takes `FOR UPDATE` on the singleton chain-tip row before it reads anything it will write. That lock, not
-//! the isolation level, totally orders posts, makes the hash chain a chain, and makes concurrent spends impossible to
-//! interleave into an overdraft; READ COMMITTED is therefore enough, and a serialization failure or deadlock is retried
-//! (`transaction(..., { maxAttempts: 10 })`). The freeze and the clock-skew bound are read under that same lock, after
-//! the key: a retry of a post that already committed gets the original back even while frozen. The freeze row is read `FOR SHARE`,
-//! so a freeze (which takes it `FOR UPDATE`) waits for every post that passed its check, and stops every post after.
-
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};

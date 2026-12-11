@@ -110,7 +110,6 @@ impl MatchingEngine {
         self.admission_closed = Some(reason.to_owned());
     }
 
-    /// `holdHalt`: one market stays halted because a resting hold could not be pulled. Not an operator halt.
     pub fn hold_halt(&mut self, market_id: &str, reason: &str) {
         self.hold_halted
             .insert(market_id.to_owned(), reason.to_owned());
