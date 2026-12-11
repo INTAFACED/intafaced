@@ -5,7 +5,7 @@
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell, .app-bare) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;

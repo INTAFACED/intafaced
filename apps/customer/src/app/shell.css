@@ -845,12 +845,56 @@
   .app-topbar-p .tb-search {
     flex: 1;
   }
-  .app-room {
+  .app-room,
+  .app-bare > main {
     min-inline-size: 0;
   }
   .app-main:focus,
   .app-bare > main:focus {
     /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
     outline: none;
+  }
+}
+
+/* The desk keeps the dock it was built around: the app's four tabs in the desk's own glass pill, on a phone only, where
+   its frame and ticket leave room for it (--lit-dock-h). Unlayered, as the kit's tab bar is. */
+:root .app-bare > .app-tabbar {
+  display: none;
+}
+@media (max-width: 47.9375rem) {
+  :root .app-bare > .app-tabbar {
+    display: flex;
+    position: fixed;
+    inset-block-start: auto;
+    inset-inline: var(--if-space-3-5);
+    inset-block-end: max(var(--if-space-3-5), env(safe-area-inset-bottom));
+    z-index: 40;
+    block-size: auto;
+    gap: var(--if-space-0-5);
+    padding: var(--if-space-1-5);
+    border: 1px solid var(--lit-glass-rim-dim);
+    border-radius: var(--lit-radius-key);
+    background: var(--lit-glass-bg);
+    -webkit-backdrop-filter: var(--lit-glass-blur);
+    backdrop-filter: var(--lit-glass-blur);
+    box-shadow: var(--lit-glass-shadow);
+  }
+  :root .app-bare > .app-tabbar a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--if-space-0-5);
+    min-block-size: calc(var(--if-space-1) * 13);
+    border-radius: var(--lit-radius-key);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    font-weight: var(--lit-type-label-weight);
+  }
+  :root .app-bare > .app-tabbar a[aria-current] {
+    background: var(--lit-text-1);
+    color: var(--lit-page);
   }
 }

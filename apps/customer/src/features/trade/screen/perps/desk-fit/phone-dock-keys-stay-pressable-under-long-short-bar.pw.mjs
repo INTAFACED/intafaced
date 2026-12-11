@@ -39,7 +39,7 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
       return out;
     });
   const doorNames = (await dock.getByRole('link').allTextContents()).map((name) => name.trim());
-  expect(doorNames).toEqual(['Home', 'Money', 'Trade', 'Pay', 'More']);
+  expect(doorNames).toEqual(['Home', 'Trade', 'Money', 'Account']);
   const allOwn = (withBar) => ({
     ...Object.fromEntries(doorNames.map((name) => [name, 'its own'])),
     ...(withBar ? { bar: 'above the dock', Long: 'its own', Short: 'its own' } : {}),
