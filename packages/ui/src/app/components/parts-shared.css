@@ -419,7 +419,7 @@ select.app-field__in {
   transform: translateX(16px);
   background: var(--app-page);
 }
-.app-switch[aria-checked='true']:dir(rtl)::before {
+[dir='rtl'] .app-switch[aria-checked='true']::before {
   transform: translateX(-16px);
 }
 .app-switch[aria-disabled='true'] {
@@ -540,6 +540,10 @@ select.app-field__in {
   scrollbar-width: none;
   padding: var(--app-sp-2) 0;
   margin-block: calc(var(--app-sp-2) * -1);
+}
+.app-panel:has(.app-chips--scroll, .app-actchips) {
+  min-inline-size: 0;
+  overflow: visible;
 }
 .app-chips--scroll::-webkit-scrollbar {
   display: none;
@@ -922,27 +926,18 @@ select.app-field__in {
 .app-switch::after {
   content: '';
   position: absolute;
-  inset-inline-start: 50%;
-  inset-block-start: 50%;
-  transform: translate(-50%, -50%);
+  inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
   inline-size: max(100%, var(--app-hit));
   block-size: max(100%, var(--app-hit));
 }
 .app-tick::after {
   content: '';
   position: absolute;
-  inset-inline-start: 50%;
-  inset-block-start: 50%;
-  transform: translate(-50%, -50%);
+  inset-inline-start: calc(50% - var(--app-hit) / 2);
+  inset-block-start: calc(50% - var(--app-hit) / 2);
   inline-size: var(--app-hit);
   block-size: var(--app-hit);
-}
-/* right to left, the start side is the right: the hit area moves back right by half itself, so it stays centred */
-.app-link:dir(rtl)::after,
-.app-seg a:dir(rtl)::after,
-.app-switch:dir(rtl)::after,
-.app-tick:dir(rtl)::after {
-  transform: translate(50%, -50%);
 }
 
 /* ══ phone ══ */

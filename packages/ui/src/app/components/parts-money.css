@@ -817,7 +817,7 @@
   transform: translateX(16px);
   background: var(--app-page);
 }
-.app-acttaxkey .app-switch[data-on='true']:dir(rtl)::before {
+[dir='rtl'] .app-acttaxkey .app-switch[data-on='true']::before {
   transform: translateX(-16px);
 }
 /* your note: its field and its key on one line */
@@ -1181,6 +1181,11 @@ dialog.app-sheet::backdrop {
   min-block-size: var(--app-row-1);
 }
 /* Activity's Trades and Orders tabs: the desk's table, its rows at the app table's one-line height */
-.app-tradetab tbody tr {
-  block-size: var(--app-row-1);
+.app-tradetab {
+  container: room / inline-size;
+}
+@container room (min-width: 600px) {
+  .app-tradetab tbody tr {
+    block-size: var(--app-row-1);
+  }
 }
