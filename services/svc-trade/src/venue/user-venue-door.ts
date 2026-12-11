@@ -482,8 +482,7 @@ function decodeCursor(cursor: string | undefined): { createdAt: Date; businessKe
     const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { t?: unknown; k?: unknown };
     const at = new Date(typeof v.t === 'string' ? v.t : '');
     if (typeof v.k === 'string' && v.k !== '' && !Number.isNaN(at.getTime())) return { createdAt: at, businessKey: v.k };
-  } catch {
-  }
+  } catch {}
   throw new UserVenueDoorError('cursor must be the nextCursor of the previous page', 'trade.invalid_cursor', 400);
 }
 
@@ -1530,6 +1529,7 @@ export class UserVenueDoor {
         minOrderNotional: m.minOrderNotional ?? null,
         status: m.status ?? null,
         listing: m.listing,
+        feed: m.feed.known ? { state: m.feed.value.state, lastUpdateAt: m.feed.value.lastOracleUpdateAt } : null,
       })),
     };
   }
