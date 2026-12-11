@@ -37,7 +37,6 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     const rows = s.parts.flatMap((part) => part.rows);
     expect(rows.map((row) => [row.asset, row.priceUsd, row.share])).toEqual([
       ['TESTUSD', null, null],
-      // 500.123456789012345678 / 550.123456789012345678 = 90.911 %; 50 / 550.12 = 9.089 %
       ['USDC', '1', '90.91'],
       ['USDT', '1', '9.09'],
     ]);
@@ -130,7 +129,6 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
       open: '100',
       windowStart: Date.parse('2026-11-24T10:00:00.000Z'),
     });
-    // Full 24h window: a candle before the 24h cutoff gives the 24h open price and windowStart is null.
     expect(
       quoteFromCandles(
         'DOWN-USDC',
@@ -146,7 +144,6 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
       open: '200',
       windowStart: null,
     });
-    // Only prints older than 24h: still priced at last trade, but no 24h move.
     expect(quoteFromCandles('OLD-USDC', [{ openAt: '2026-11-20T10:00:00.000Z', openPrice: '50', closePrice: '55' }], AS_OF)).toEqual({
       symbol: 'OLD-USDC',
       last: '55',
@@ -200,7 +197,6 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
       'USD',
       venueQuotes,
     );
-    // 100 USDC + 60 UP + 85 DOWN + 60.10 BTC + 10 OLD + 50 USDT = 365.10
     expect(s.totalUsd).toBe('365.10');
     expect(s.unpriced).toEqual(['TESTUSD', 'QUIET']);
     expect(s.valuation).not.toBeNull();
@@ -273,7 +269,6 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
 
 describe('the perp account’s USDC counts as USDC (#12908)', () => {
   it('the venue’s recorded USDC-PERP row is valued at 1.00, in the total, and nothing is left unpriced', async () => {
-    // The venue's own recorded answer, not a hand-written one: spot's 50 USDC and the perp account's 49.94879 `USDC-PERP`.
     const { balances } = await recordedVenueAccount('J-derivatives-01-hl-venue');
     const rows = venueRows(balances, []).map((row) => ({ asset: row.asset, amount: row.total }));
     expect(rows).toEqual([
@@ -287,7 +282,6 @@ describe('the perp account’s USDC counts as USDC (#12908)', () => {
       ['USDC-PERP', '1', '49.94879'],
     ]);
     expect(s.totalUsd).toBe('99.95');
-    // One USDC holding, cash, whichever account holds it.
     expect(s.valuation?.rows.map((row) => [row.asset, row.class, row.amount, row.usdValue])).toEqual([
       ['USDC', 'cash', '99.94879', '99.94879'],
     ]);

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of the Approvals inbox (/agents/approvals, AG-approvals-01). */
 const en = {
   title: 'Approvals',
   description: 'What your agents want to do, held until you decide',
@@ -86,6 +85,5 @@ const fr = {
 } satisfies Record<keyof typeof en, string>;
 
 export const agentApprovalsCopy = defineCopy('more.agents.approvals', en, { es, fr });
-/** Whether a key has words, so a field the copy does not name shows by its own name. */
 type FieldKey = Extract<keyof typeof en, `field_${string}`>;
 export const hasApprovalsWords = (key: string): key is FieldKey => key.startsWith('field_') && Object.hasOwn(en, key);

@@ -28,13 +28,8 @@ const CAUSE_KEY = {
   private_address: 'causePrivate',
 } as const satisfies Record<WebhookCause, string>;
 
-/** How often the history is read again while a webhook is still being sent, so each resend shows as it happens. */
 const PENDING_REFRESH_MS = 2_000;
 
-/**
- * Where one firing went: the in-app row, each out-of-app channel from the service's own delivery rows, and the webhook with every
- * attempt. A channel is never shown as sent unless its row says a delivery service took it.
- */
 function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typeof usePreferences>['timeZone'] }) {
   const copy = alertsCopy.useCopy();
   const channels = sortDeliveries(row.deliveries ?? []);
@@ -103,10 +98,6 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
   );
 }
 
-/**
- * Every time one of the person's alerts triggered, with the price that triggered it, newest first. The history is the platform's
- * record, so an alert deleted since still shows here until the platform's own retention removes the row.
- */
 export function TriggerLog({
   state,
   onRetry,
@@ -118,9 +109,7 @@ export function TriggerLog({
 }) {
   const copy = alertsCopy.useCopy();
   const { timeZone } = usePreferences();
-  // While a webhook is still being sent, read the history again so its resends and their outcome appear without a reload.
   const sending = state.status === 'ready' && state.page.items.some((row) => row.webhook?.status === 'pending');
-  // Counted from each new answer, so the next read starts two seconds after the last one landed.
   useTimeout(onRetry, sending ? PENDING_REFRESH_MS : null, state);
   return (
     <section aria-label={copy.t('logTitle')} aria-busy={state.status === 'loading' || undefined} data-testid="alerts-log">

@@ -28,7 +28,6 @@ export const analyticsApi = ({ queryRecord }: SettingsBTools) => ({
       { merchantId: q.merchantId, from: q.from, to: q.to, ...(q.assetId ? { assetId: q.assetId } : {}) },
       signal,
     ),
-  /** Used only where merchantAnalytics.volume is not available: the daily capture totals the account already reads. */
   analyticsDailySeries: (merchantId: string, from: string, to: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_METRICS_SERIES, { merchantId, from, to, bucket: 'day' }, signal),
 });

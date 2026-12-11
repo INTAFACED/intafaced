@@ -30,17 +30,11 @@ import { PAY_MERCHANT_OPS_ACTIVITY_LIST, PAY_MERCHANT_OPS_TEAM_LIST } from '@int
 
 const cursorPart = (cursor: string | undefined) => (cursor ? { cursor } : {});
 
-/**
- * The calls the account pages make that no shared client has: the business profile, setup progress, the activity
- * feed, the filtered team list and the platform network. The business is always passed by the page from the
- * resolved access; the service checks it against the signed session again.
- */
 type TeamListInput = ProcedureInput<typeof PAY_MERCHANT_OPS_TEAM_LIST>;
 
 type PermissionChange = { granteeMerchantId: string; subjectMerchantId: string; area: string; reason: string };
 
 export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTools) => {
-  /** A grant or revoke, sent only for an area the service lists: any other is refused here, as the service would. */
   const permissionChange = async (
     record: typeof PAY_SUBMERCHANT_PERMISSION_GRANT | typeof PAY_SUBMERCHANT_PERMISSION_REVOKE,
     input: PermissionChange,
@@ -71,7 +65,6 @@ export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTool
         PAY_MERCHANT_OPS_TEAM_LIST,
         {
           ...cursorPart(cursor),
-          // The page's filter text is sent as before; the service checks it against its own lists and refuses any other.
           ...(filters.status ? { status: filters.status as TeamListInput['status'] } : {}),
           ...(filters.role ? { role: filters.role as TeamListInput['role'] } : {}),
           ...(filters.search ? { search: filters.search } : {}),

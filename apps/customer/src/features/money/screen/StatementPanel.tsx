@@ -12,10 +12,6 @@ import { BANK_STATEMENTS_EXPORT } from '@intafaced/contracts/bank-statements-pro
 
 type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: string } | { kind: 'error'; words: string } | null;
 
-/**
- * A statement from the bank: the month's posted lines as a signed PDF or CSV, with a fingerprint that support can check.
- * It lists lines; it does not state a balance. Only a finished month is offered, so the file is never half a month.
- */
 export function StatementPanel() {
   const { t } = moneyCopy.useCopy();
   const centre = statementCentreCopy.useCopy();

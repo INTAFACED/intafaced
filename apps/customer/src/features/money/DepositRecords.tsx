@@ -20,7 +20,6 @@ import {
 
 const UNSET = 'bank.deposit_custody_unset';
 
-/** Deposits seen on the network and not yet credited, each with its confirmation counter. Custody off is named, never an empty list. */
 export function DepositPendingPanel() {
   const pending = useDepositPending();
   return <DepositPendingView resource={pending.resource} reload={pending.reload} />;

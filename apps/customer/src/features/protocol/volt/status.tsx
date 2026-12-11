@@ -7,10 +7,6 @@ import { Panel } from './parts';
 type Translate = ReturnType<typeof protocolCopy.forLocale>['t'];
 type Reads = ReturnType<typeof useProtocolTab>['reads'];
 
-/**
- * The chain's status as svc-protocol answers it, drawn only from the Volt kit, for /chain and /protocol: the network it is
- * configured for, what it observes and whether the suite is deployed. Base is named as Base, never INTACHAIN mainnet.
- */
 export function ChainStatusPanel({ chain, t }: { chain: Reads['chain']; t: Translate }) {
   const label =
     chain.resource.status === 'loading'

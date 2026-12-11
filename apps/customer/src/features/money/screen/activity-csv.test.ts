@@ -30,7 +30,6 @@ describe('the trades file', () => {
     expect(head).toBe('Time (UTC),Market,Side,Price,Size,Venue fee,Builder fee,Fee asset,Realised PnL,Role,Fill');
     expect(lines).toEqual([
       '2026-11-30T10:00:00.000Z,BTC-USDC,sell,60100.5,0.000500000000000001,-0.000000175,0.01,USDC,-1.25,maker,f-1',
-      // A text cell a spreadsheet would run as a formula is kept as text; no realised PnL reads blank, never 0.
       "2026-11-30T10:00:00.000Z,BTC-USDC,buy,60100.5,0.000500000000000001,-0.000000175,0.01,USDC,,maker,'=cmd",
     ]);
   });
@@ -76,7 +75,6 @@ describe('the launch model activity file', () => {
     ]);
   });
 
-  // J-portfolio-03 #5: a trader hands the year's file to an accountant, so a trade row carries the trade itself.
   it('writes each trade as one line per fill with its market, side, price, size, fees and realised result', () => {
     const read = (id: string, at: string, over: object = {}) => ({
       fillId: id,

@@ -2,17 +2,6 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore, type KeyStore } from '../../../shared/device-session-key';
 
-/**
- * The post-quantum account's trading key on this device (J-wallet-27 #4): made here, its address approved by the account
- * after one of the person's passkeys signs on the separate signing page, and then it signs the account's orders and
- * cancels with no prompt. The venue refuses it every withdrawal and transfer.
- *
- * Once approved it lives in this tab's memory beside the trading session's key (shared/device-session-key.ts), so a
- * sign-out drops it at once and a reload loses it. Approval leaves the tab for the signing page and comes back to a new
- * page, so for that round trip alone the new key waits in this tab's sessionStorage (`TRIP_KEY`), with the visit it
- * belongs to; it is taken out once the page that comes back has used it, whatever the answer. A key that waited there and was never approved
- * signs nothing anywhere: the venue knows only approved keys.
- */
 const TRIP_KEY = 'intafaced.pq-trading-trip';
 const liveKeyName = (userId: string) => `${DEVICE_SESSION_KEY_PREFIX}pq:${userId}`;
 
@@ -25,7 +14,6 @@ const tripSchema = z.object({
   privateKey: hex,
   name: z.string(),
   deadline: z.string(),
-  /** The key this tab traded with before, if any: shown as replaced once the venue lists the new one. */
   previous: z.string().nullable(),
 });
 export type PqTrip = z.infer<typeof tripSchema>;
@@ -49,7 +37,6 @@ const session = (): Storage | null => {
   }
 };
 
-/** A fresh trading key: its private half stays in this tab. */
 export function freshTradingKey(): { address: string; privateKey: `0x${string}` } {
   const privateKey = generatePrivateKey();
   return { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey };
@@ -59,11 +46,9 @@ export function keepTrip(trip: PqTrip, store: Storage | null = session()): void 
   try {
     store?.setItem(TRIP_KEY, JSON.stringify(trip));
   } catch {
-    /* a tab that cannot keep it starts trading again after the signing page */
   }
 }
 
-/** The round trip's key, if this tab has one waiting. */
 export function readTrip(store: Storage | null = session()): PqTrip | null {
   try {
     const raw = store?.getItem(TRIP_KEY) ?? null;
@@ -74,12 +59,10 @@ export function readTrip(store: Storage | null = session()): PqTrip | null {
   }
 }
 
-/** Takes the round trip's key out of storage, once the page that came back has used it (or found it is not for it). */
 export function dropTrip(store: Storage | null = session()): void {
   try {
     store?.removeItem(TRIP_KEY);
   } catch {
-    /* nothing kept */
   }
 }
 
@@ -98,6 +81,5 @@ export function keepLiveKey(userId: string, key: PqLiveKey, store: KeyStore = ta
   return key;
 }
 
-/** One order's business key: the person, the account's trading key and the key's own count, never a random id. */
 export const pqOrderKey = (userId: string, key: Pick<PqLiveKey, 'address' | 'nextTicket'>) =>
   `order:${userId}:pq:${key.address}:${key.nextTicket}`;

@@ -7,7 +7,6 @@ import { ResearchProvenance, ResearchReply } from './ResearchProvenance';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** RC-agents-09 (J-agents-10 #4): the block shows every part of the provenance svc-agents built, and nothing else. */
 const PROVENANCE: Provenance = researchProvenanceSchema.parse({
   sources: [{ id: 'S1', market: 'BTC/USDT', measure: 'last_price', value: '64000.5', observedAt: '2026-11-14T08:00:00.000Z' }],
   observedAt: '2026-11-14T08:00:00.000Z',

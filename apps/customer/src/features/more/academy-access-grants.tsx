@@ -17,7 +17,6 @@ const SOURCE_KEYS = {
   invitation: 'accessSourceInvitation',
 } as const satisfies Record<AcademyAccessGrant['source'], string>;
 
-/** The access records on /academy/progress (AC-access-grants-01): one per course, with source and expiry. */
 export function AcademyAccessGrants() {
   const api = useApi();
   const { userId } = useSession();

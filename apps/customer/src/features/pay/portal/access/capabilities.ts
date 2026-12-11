@@ -1,6 +1,5 @@
 import type { MemberRole } from '../schemas';
 
-/** One key per permission the service checks. `owner` is not a permission: it is the person the merchant record names. */
 export const CAPABILITIES = [
   'team.read',
   'team.manage',
@@ -32,11 +31,6 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number];
 export type Need = Capability | 'owner';
 
-/**
- * A copy of `ROLE_PERMISSIONS` in services/svc-pay/src/merchant-ops/roles.ts on main. It is used only when the
- * service cannot say what a team member may do (`merchant.myAccess` is not live). `roles.pin.test.ts` fails if the
- * two ever differ.
- */
 const READS: readonly Capability[] = [
   'team.read',
   'disputes.read',

@@ -27,7 +27,6 @@ export function codeOf(failure: Failed): string | undefined {
 
 export const providerName = (provider: ProtocolEmbeddedWalletProvider | null, t: T) => provider?.displayName ?? t('walletProvider');
 
-/** A service refusal in the room's own words. */
 export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalletProvider | null, t: T): Refusal {
   const code = codeOf(failure);
   const reference = code ?? failure.reason;
@@ -58,10 +57,6 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
   }
 }
 
-/**
- * A failure at the provider or the passkey, on this device, in the room's words. The provider is named. A provider that
- * stopped answering is said to have done nothing only when that is known (`nothingSent`).
- */
 export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbeddedWalletProvider | null, t: T, nothingSent = false): Refusal {
   const name = providerName(provider, t);
   switch (failure) {
@@ -94,10 +89,6 @@ export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbedded
   }
 }
 
-/**
- * The signed-in person's own wallet (J-wallet-22): read, made with a passkey, and connected to the venue account. The
- * wallet room and the sign-up sheet's "Your wallet" card both use it, so there is one way to make the one wallet.
- */
 export function useEmbeddedWallet() {
   const { t } = embeddedWalletCopy.useCopy();
   const venueCopy = venueWalletCopy.useCopy();
@@ -118,35 +109,27 @@ export function useEmbeddedWallet() {
     (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `embedded-wallet-venue:${userId ?? 'out'}`,
   );
-  // The wallet made or found on a press, with the provider svc-protocol names as keeping it: the status read before the
-  // wallet existed names the setting's provider, which need not be the one that made it.
   const [made, setMade] = useState<{ wallet: ProtocolEmbeddedWalletRecord; provider: ProtocolEmbeddedWalletProvider | null } | null>(null);
   const [opened, setOpened] = useState<VenueConnection | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  // The passkey made on this device for a create that was then refused (provider down): a retry uses it again, so no
-  // second passkey is left on the device for one wallet.
   const pendingPasskey = useRef<EmbeddedWalletPasskey | null>(null);
 
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const provider = made?.provider ?? read?.provider ?? null;
   const wallet = made?.wallet ?? read?.wallet ?? null;
-  // Never a signing client at a provider that does not keep the wallet: it holds no key for it and refuses every press.
   const client = wallet && provider?.id !== wallet.provider ? null : embeddedWalletClient(provider, wallet);
   const listed = connections.resource.status === 'ready' ? connections.resource.data.connections : [];
   const fromServer = wallet ? listed.find((c) => c.address.toLowerCase() === wallet.address.toLowerCase()) : undefined;
   const connection = opened && wallet && opened.address === wallet.address ? opened : (fromServer ?? null);
-  // The page's clock moves on when the connection's expiry passes, so the room shows it expired and offers Sign again;
-  // the service refuses on its own either way.
   const [clock, setClock] = useState(() => Date.now());
   const expiresAt = connection ? Date.parse(connection.expiresAt) : null;
   const left = expiresAt === null ? 0 : expiresAt - clock;
   useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${expiresAt}:${clock}`);
   const live = connection !== null && connection.status === 'live' && expiresAt !== null && expiresAt > clock;
 
-  /** One flight at a time: a second press while the first has no answer does nothing. */
   async function once(work: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -165,7 +148,6 @@ export function useEmbeddedWallet() {
 
   const create = () =>
     once(async () => {
-      // The wallet this person already has comes back first, before any passkey is made.
       const latest = await embedded.status();
       if (!latest.ok) return setRefusal(embeddedRefusal(latest, provider, t));
       if (latest.data.wallet) return setMade({ wallet: latest.data.wallet, provider: latest.data.provider });
@@ -194,12 +176,10 @@ export function useEmbeddedWallet() {
       }
       const result = await embedded.create(passkey);
       if (!result.ok) {
-        // A passkey the provider would not take is never offered again; any other refusal keeps it for the retry.
         if (codeOf(result) === 'wallet.embedded_wallet_mismatch') pendingPasskey.current = null;
         return setRefusal(embeddedRefusal(result, latest.data.provider, t));
       }
       pendingPasskey.current = null;
-      // svc-identity may route this person to the TEST provider whatever the setting names: read back where it is kept.
       const kept = await embedded.status();
       const keptAt = kept.ok && kept.data.wallet?.address === result.data.wallet.address ? kept.data.provider : null;
       setMade({ wallet: result.data.wallet, provider: keptAt });

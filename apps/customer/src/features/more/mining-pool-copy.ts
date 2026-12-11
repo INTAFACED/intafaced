@@ -1,6 +1,4 @@
 import { defineCopy } from '../../shared/i18n';
-// The pool overview, the connection lines a miner copies and the reachability test. Every value shown comes from the
-// pool's own reads; a section the owner has not published says "Not set" and nothing else.
 const en = {
   overviewTitle: 'The pool',
   coin: 'Coin',

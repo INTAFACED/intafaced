@@ -15,7 +15,6 @@ import { useRequestId } from '../payments/invoice-model';
 import { SaveReview, normaliseReference, referenceProblem, saveBlock } from './Destinations';
 import { payoutProblem, submitPayout, type PayoutOutcome } from './PayoutNew';
 
-// Everything here is TEST DATA written for these tests.
 const t = mc.t;
 const SETTLEMENT = { id: 'bb000002-0000-4000-8000-000000000002' };
 const DEST = { railId: 'crypto-native' };
@@ -130,7 +129,6 @@ describe('what blocks the payout form', () => {
     expect(payoutProblem(t, { ...base, sending: true, maySend: false })).toBe(
       'Only the account owner can send a payout. Ask them to send it.',
     );
-    // Asking for approval stays open to them.
     expect(payoutProblem(t, { ...base, sending: false, maySend: false })).toBeNull();
     expect(payoutProblem(t, { ...base, stepReason: 'Only the account owner can send payouts.' })).toBe(
       'Only the account owner can send payouts.',
@@ -148,7 +146,6 @@ describe('the done messages', () => {
 describe('saving a destination', () => {
   it('shows the value that is sent: every space removed', () => {
     expect(normaliseReference(' 0x7a3f 1111\n2222 ')).toBe('0x7a3f11112222');
-    // The shape check reads the same value that is sent: a pasted address with spaces passes, a short one does not.
     expect(referenceProblem('crypto', ` 0x${'a'.repeat(20)} ${'b'.repeat(20)} `)).toBeNull();
     expect(referenceProblem('crypto', '0x7a3f 4421')).toBe('crypto');
   });
@@ -219,7 +216,6 @@ describe('a conversion keeps its request id across a reload', () => {
       const first = mount();
       const reloaded = mount();
       expect(reloaded.id).toBe(first.id);
-      // The key names the settlement only: no amount or address.
       expect([...values.keys()]).toEqual([`portal:request:conversion:${SETTLEMENT_ID}`]);
       reloaded.renew();
       expect(mount().id).not.toBe(first.id);

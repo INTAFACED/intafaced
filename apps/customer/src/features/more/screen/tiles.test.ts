@@ -105,11 +105,9 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     const reachable = (path: string): boolean => {
       if (linked.includes(path) || linked.some((room) => path.startsWith(`${room}/`))) return true;
       const room = rooms.find((candidate) => candidate.path === path);
-      // An old address redirects to a room that is reachable; a flow page (consent, claim) is opened by a redirect, not a link.
       return room?.alias ? reachable(room.alias) : room?.hidden === true;
     };
     for (const feature of features) {
-      // A hidden row is the one status that leaves More; none is hidden today (owner order 2026-10-17: nothing is hidden).
       expect(feature.status, `${feature.id} is hidden, so More leaves it out`).not.toBe('hidden');
       for (const path of feature.paths.filter((candidate) => !/[:*]/.test(candidate))) {
         expect(reachable(path), `${feature.id}: ${path} is not reachable from More`).toBe(true);
@@ -121,7 +119,6 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     const shown = visibleSections().flatMap((group) => group.tiles);
     expect(shown.length).toBe(TILES.length);
     for (const tile of shown) {
-      // A tile may ask its room for a part (`/trade/futures?open=account`): the room is its address's path.
       const path = tile.href.split('?')[0] ?? '';
       const room = findRoom(path);
       expect(room, tile.href).toBeDefined();

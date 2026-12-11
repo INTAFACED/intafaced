@@ -1,9 +1,3 @@
-/**
- * Home's own figures and states, drawn only from the kit (`@intafaced/ui/lit`, its templates and their `lt-` classes). Each
- * keeps the data marks, roles and names of the old part it stands in for (`data-slot="money"`, `"hero-number"`,
- * `"state-block"` and the rest), so the journeys that read Home read it the same way. Figures arrive formatted, as
- * decimal strings: nothing here parses, rounds or formats money.
- */
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
@@ -11,12 +5,10 @@ import { numberFormatter } from '@intafaced/i18n/display';
 
 const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
-/** The accessible name of a masked figure, as the old kit's number parts gave it; journeys find a hidden total by it. */
 const HIDDEN_NAME = 'Hidden'; // literal-text-ok: a fixed accessible name the app's tests read, not a sentence
 
 export type Direction = 'up' | 'down' | 'flat';
 
-/** The direction a signed, formatted change reads ("+$1.20", "−0.3%"); all zeros is flat. */
 function signDirection(text: string | null | undefined): Direction {
   if (!text) return 'flat';
   const digits = text.replace(/[^0-9]/g, '');
@@ -25,7 +17,6 @@ function signDirection(text: string | null | undefined): Direction {
   return first === '+' ? 'up' : first === '−' || first === '-' ? 'down' : 'flat';
 }
 
-// Up and down are drawn (the kit's lt-arrow-up / lt-arrow-down), never typed: Volt's faces carry no ▲ ▼ glyphs.
 const GLYPH: Record<Direction, boolean> = { up: true, down: true, flat: false };
 const dirOf = (d: Direction) => (d === 'flat' ? undefined : d);
 
@@ -54,17 +45,14 @@ function Figure({
   );
 }
 
-/** A balance in money ("$1,204.50"). Masked when balances are hidden. */
 export const Money = ({ value, hidden, testId }: { value: string | null | undefined; hidden: boolean; testId?: string }) => (
   <Figure slot="money" value={value} masked={hidden} testId={testId} />
 );
 
-/** An asset quantity ("0.0420 BTC"). Masked when balances are hidden. */
 export const Amount = ({ value, hidden, testId }: { value: string | null | undefined; hidden: boolean; testId?: string }) => (
   <Figure slot="amount" value={value} masked={hidden} testId={testId} />
 );
 
-/** A signed percent, up or down by its sign as well as its colour. A price move: never masked. */
 export function Pct({ value, arrow = false }: { value: string | null | undefined; arrow?: boolean }) {
   const dir = value == null ? 'flat' : signDirection(value);
   return (
@@ -79,7 +67,6 @@ export function Pct({ value, arrow = false }: { value: string | null | undefined
   );
 }
 
-/** Today's change line: the arrow and signed figure, then its words. A portfolio figure, so masked when balances are hidden. */
 export function ChangeText({ value, hidden, suffix }: { value: string | null | undefined; hidden: boolean; suffix?: ReactNode }) {
   const dir = value == null ? 'flat' : signDirection(value);
   return (
@@ -97,16 +84,11 @@ export function ChangeText({ value, hidden, suffix }: { value: string | null | u
   );
 }
 
-/** "$12,481.29" as a person reads it: the figure is one image whose name is the whole value. */
 function spoken(value: string, decimals: number, prefix: string): string {
   const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, 'en-US');
   return `${prefix}${format.format(value as Intl.StringNumericLiteral)}`;
 }
 
-/**
- * The total, Home's one big figure. `value` is a decimal string already rounded to `decimals` (`null` draws "—"); Intl
- * formats the string exactly, never through a float.
- */
 export function HeroFigure({
   value,
   decimals,
@@ -163,7 +145,6 @@ export type StateBlockProps =
   | { kind: 'error'; title: string; onRetry: () => void; retryLabel: string }
   | { kind: 'refused'; title: string; body: ReactNode; code?: string; action?: StateAction };
 
-/** A part of Home that has nothing to show, could not load, or was refused: said in words in its own place. */
 export function StateBlock(props: StateBlockProps) {
   if (props.kind === 'empty')
     return (
@@ -194,7 +175,6 @@ export function StateBlock(props: StateBlockProps) {
 
 const CHIP = { filled: 'done', working: 'unknown', pending: 'pending', failed: 'failed' } as const;
 
-/** A status in words with a shape mark, never colour alone (`data-slot="status-tag"`, its status kept as before). */
 export function StatusTag({ status, label, testId, test }: { status: keyof typeof CHIP; label: string; testId?: string; test?: boolean }) {
   return (
     <span className="lt-chip" data-slot="status-tag" data-testid={testId} data-status={test ? 'test' : CHIP[status]} data-tag={status}>
@@ -204,5 +184,4 @@ export function StatusTag({ status, label, testId, test }: { status: keyof typeo
   );
 }
 
-/** A placeholder in the final shape of what it stands for. */
 export const Ghost = Skeleton;

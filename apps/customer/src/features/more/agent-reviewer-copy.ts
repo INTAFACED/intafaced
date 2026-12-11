@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-/** Words of an own agent's automatic reviewer on its Rules page (AG-approvals-02; J-agents-05 #7). */
 const en = {
   title: 'Automatic reviewer',
   intro:

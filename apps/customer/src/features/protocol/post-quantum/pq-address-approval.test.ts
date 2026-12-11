@@ -9,8 +9,6 @@ import {
   type PqAddressApproval,
 } from './pq-address-approval';
 
-// J-wallet-27 #5: the room asks the signing page to approve adding or cancelling a withdrawal address by address only; the
-// page signs the bytes it works out itself from what it shows, the account's own encoding.
 const VISIT = 'cd'.repeat(16);
 const ADD: PqAddressApproval = {
   account: '0x00000000000000000000000000000000000c0de1',

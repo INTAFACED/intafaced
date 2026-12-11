@@ -1,7 +1,6 @@
 import { registerRefusals } from '../../refusal';
 import { accountCopy } from './copy';
 
-/** Plain words for the refusals the account pages can meet. The codes never reach the screen. */
 registerRefusals({
   'pay.profile_interactive_only': () => accountCopy.t('rProfileInteractive'),
   'pay.profile_version_conflict': () => accountCopy.t('rProfileConflict'),

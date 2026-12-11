@@ -1,10 +1,6 @@
 import { bankAccountOnboardingSchema as onboardingSchema } from '@intafaced/contracts/bank-money-room';
 import { bankAccountCopy, useAccountRead } from '../bank-account/BankAccountRoom';
 
-/**
- * The onboarding banner on the Bank's first page (J-bank-17 #1): shown while the partner's onboarding has an open step,
- * request or review. A person whose bank account the partner does not hold sees nothing.
- */
 export function OnboardingBanner() {
   const { t } = bankAccountCopy.useCopy();
   const read = useAccountRead('onboarding', onboardingSchema, 0);

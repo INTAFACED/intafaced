@@ -67,7 +67,6 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(tiles.locked).toEqual({ known: true, valueUsd: null, unpriced: ['NOPRICE'], any: true });
   });
 
-  // The tile at the top of Money and the partner's Withdraw dialog name one figure.
   it('adds what the partner says can be withdrawn now, the same figure its Withdraw shows', () => {
     const tiles = tilesOf({ venue: [], wallet: null, partner: [{ asset: 'USDT', amount: '1000' }], moving: null, priceOf });
     expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '1000', unpriced: [], any: true, missing: ['wallet'] });

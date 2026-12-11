@@ -11,7 +11,6 @@ import { useTokenBurned, type TokenTab } from '../Token';
 import { preservePaperHref } from '../trade-context';
 import { KitRead, Section } from '../volt-parts';
 
-/** Each section's own address; /token itself is staking. */
 const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Staking: '/token',
   Governance: '/token/governance',
@@ -19,10 +18,6 @@ const SECTION_PATHS: Readonly<Record<TokenTab, string>> = {
   Burn: '/token/burn',
 };
 
-/**
- * `/token/burn` on the record-list template (J-more-catalogue-20 #3, J-dex-protocol-17 #9): recorded burned supply and
- * the settled buyback and burn runs log, with its job state and rate disclosure.
- */
 export function TokenBurnRoom({ paper }: { paper: boolean }) {
   const routes = moreRoomRoutesCopy.useCopy();
   const burned = useTokenBurned();
