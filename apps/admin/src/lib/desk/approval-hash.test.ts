@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { edgeActionPayloadHash } from '../../../../../services/svc-edge/src/action-approval-consume';
 import { marketActionPayloadHash } from '../../../../../services/svc-market/src/action-approval-consume';
+import { listingReviewPayloadHash } from '../../../../../services/svc-market/src/commerce/listing-review';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { identityActionPayloadHash } from '../../../../../services/svc-identity/src/auth/privileged-dual-control';
@@ -315,6 +316,33 @@ describe('card freeze and listing takedown hashes equal the services’ own func
     expect(payloadHashFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product' })).not.toBe(
       payloadHashFor({ kind: 'market.listing.takedown', listingId, reason: 'sells a forbidden product!' }),
     );
+  });
+  it('J-more-catalogue-04 #3 a listing review decision hashes as svc-market recomputes it: listing, round, decision and reason', () => {
+    const request = {
+      kind: 'market.listing.review',
+      listingId,
+      round: 1,
+      decision: 'approved',
+      reason: 'meets every review criterion',
+    } as const;
+    expect(payloadHashFor(request)).toBe(
+      listingReviewPayloadHash({ listingId, round: 1, decision: 'approved', reason: 'meets every review criterion' }),
+    );
+    for (const other of [{ round: 2 }, { decision: 'rejected' as const }, { reason: 'meets every review criterion!' }]) {
+      expect(payloadHashFor({ ...request, ...other })).not.toBe(payloadHashFor(request));
+    }
+    expect(proposeInputFor(request)).toMatchObject({
+      actionType: 'market.listing.review',
+      targetService: 'svc-market',
+      targetId: listingId,
+      expectedVersion: '1',
+    });
+    // The packet reads back exactly; a round that is not a whole number above zero, or another decision, is no request.
+    expect(readDeskRequest({ ...request })).toEqual(request);
+    expect(readDeskRequest({ ...request, round: 0 })).toBeNull();
+    expect(readDeskRequest({ ...request, round: '1' })).toBeNull();
+    expect(readDeskRequest({ ...request, decision: 'suspended' })).toBeNull();
+    expect(readDeskRequest({ ...request, extra: 'x' })).toBeNull();
   });
   it('are proposed against the target each service consumes: svc-bank by verb, svc-market by listing id', () => {
     expect(proposeInputFor({ kind: 'bank.card.status', cardId, status: 'frozen', reason: 'owner reported the card stolen' })).toMatchObject(

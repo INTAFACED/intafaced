@@ -57,6 +57,12 @@ const STATUS = {
   'market.listing_not_owned': 'CONFLICT',
   'market.listing_taken_down': 'PRECONDITION_FAILED',
   'market.takedown_approval_mismatch': 'PRECONDITION_FAILED',
+  /** The listing review criteria are blank (an owner setting): the queue waits and no listing is approved. */
+  'market.review_criteria_unset': 'PRECONDITION_FAILED',
+  'market.listing_not_in_review': 'CONFLICT',
+  'market.listing_review_reason_short': 'BAD_REQUEST',
+  /** The identity approval is not two different operators' approval of this listing, round, decision and reason. */
+  'market.listing_review_approval_mismatch': 'PRECONDITION_FAILED',
   'market.purchase_not_found': 'NOT_FOUND',
   'market.purchase_id_required': 'BAD_REQUEST',
   'market.purchase_conflict': 'CONFLICT',
@@ -143,13 +149,20 @@ export const marketListingSchema = z.object({
   assetId: assetIdSchema,
   price: z.string(),
   periodSeconds: z.number().int().positive().nullable(),
-  status: z.enum(['active', 'archived', 'taken_down']),
+  /**
+   * `in_review`: submitted for the founders' listing review and not public; `rejected`: refused there, with its reason;
+   * `active`: on sale; `archived`: withdrawn by its seller; `taken_down`: removed by two operators.
+   */
+  status: z.enum(['in_review', 'rejected', 'active', 'archived', 'taken_down']),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
 export type MarketListing = z.output<typeof marketListingSchema>;
 
-export const marketReviewedListingSchema = marketListingSchema.extend({ reviewState: z.enum(LISTING_REVIEW_STATES) });
+export const marketReviewedListingSchema = marketListingSchema.extend({
+  reviewState: z.enum(LISTING_REVIEW_STATES),
+  reviewReason: z.string().nullable(),
+});
 export type MarketReviewedListing = z.output<typeof marketReviewedListingSchema>;
 
 export const REVIEW_MEAN_ROUNDING = 'half-up-scale-18' as const;
@@ -496,6 +509,46 @@ export const MARKET_CREATE_STRATEGY_LISTING = defineProcedure({
   samples: [
     { verdict: 'accept', input: { title: 'Grid', description: 'A grid', assetId: 'USDC', price: '10', periodSeconds: 2_592_000 } },
     { verdict: 'refuse', input: { title: 'Grid', description: 'A grid', assetId: 'USDC', price: '10' } },
+  ],
+});
+
+/**
+ * A seller submits a strategy listing for the founders' listing review (MC-market-03): the same terms as
+ * `createStrategyListing`, written `in_review`, holding its slot and absent from every public list until two founders
+ * approve it (`ops.listingReview.decide`).
+ */
+export const MARKET_SUBMIT_STRATEGY_LISTING = defineProcedure({
+  ...base,
+  name: 'market.submitStrategyListing',
+  kind: 'mutation',
+  path: 'submitStrategyListing',
+  access: WRITE,
+  refusals: refuse(...LISTING_WRITE, 'market.subscription_period_unset'),
+  input: z
+    .object({
+      title: z.string().min(1).max(120),
+      description: z.string().min(1).max(4_000),
+      assetId: assetIdSchema.min(1).max(32),
+      /** Decimal string — never a number. */
+      price: z.string().min(1).max(64),
+      /** Whole seconds. Required. No default month. */
+      periodSeconds: z.number().int().positive(),
+    })
+    .strict(),
+  output: marketReviewedListingSchema,
+  accept: {
+    ...listing,
+    inReview: {
+      says: 'a submitted listing is in review and not on sale',
+      holds: holdsOn(marketReviewedListingSchema, (row) => row.status === 'in_review' && row.reviewState === 'in_review'),
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { title: 'Grid', description: 'A grid', assetId: 'USDC', price: '10', periodSeconds: 2_592_000 } },
+    {
+      verdict: 'refuse',
+      input: { title: 'Grid', description: 'A grid', assetId: 'USDC', price: '10', periodSeconds: 2_592_000, profitShareBps: 10 },
+    },
   ],
 });
 
@@ -1033,6 +1086,129 @@ export const MARKET_OPS_TAKEDOWN_LISTING = defineProcedure({
   ],
 });
 
+/** Where a listing stands in the founders' listing review queue, as the queue filters it. */
+export const LISTING_REVIEW_QUEUE_STATES = ['in_review', 'approved', 'rejected', 'taken_down'] as const;
+export type ListingReviewQueueState = (typeof LISTING_REVIEW_QUEUE_STATES)[number];
+
+/** One row of a listing's review audit: a founders' decision, or a takedown, each with who and why. */
+export const marketListingReviewAuditSchema = z.object({
+  action: z.enum(['approved', 'rejected', 'taken_down']),
+  round: z.number().int().positive().nullable(),
+  reason: z.string(),
+  actorId: z.string().guid(),
+  /** The second founder who approved the request at identity; null on a takedown, whose approver svc-market does not keep. */
+  approverId: z.string().min(1).nullable(),
+  at: z.string().datetime(),
+});
+export type MarketListingReviewAudit = z.output<typeof marketListingReviewAuditSchema>;
+
+export const marketListingReviewEntrySchema = z.object({
+  listingId: z.string().guid(),
+  title: z.string(),
+  description: z.string(),
+  offerType: z.enum(['one_time', 'subscription']),
+  assetId: assetIdSchema,
+  price: z.string(),
+  periodSeconds: z.number().int().positive().nullable(),
+  /** The listing's own status (`marketListingSchema`). */
+  status: z.enum(['in_review', 'rejected', 'active', 'archived', 'taken_down']),
+  state: z.enum(LISTING_REVIEW_QUEUE_STATES),
+  /** Which submission this is: a decision names it, so the same request cannot decide a later resubmission. */
+  round: z.number().int().positive(),
+  seller: z.object({ vendorId: z.string().guid(), userId: z.string().guid(), displayName: z.string() }),
+  submittedAt: z.string().datetime(),
+  audit: z.array(marketListingReviewAuditSchema),
+});
+export type MarketListingReviewEntry = z.output<typeof marketListingReviewEntrySchema>;
+
+/**
+ * The founders' listing review queue (MC-market-03): listings in one review state, oldest submission first, each with its
+ * seller, terms and audit, beside the owner's review criteria. `criteria: null` is the owner's blank setting: the queue
+ * waits and every approval refuses `market.review_criteria_unset`.
+ */
+export const MARKET_OPS_LISTING_REVIEW_LIST = defineProcedure({
+  ...base,
+  name: 'market.ops.listingReview.list',
+  kind: 'query',
+  path: 'ops.listingReview.list',
+  access: OPS,
+  refusals: refuse(),
+  input: z.object({ state: z.enum(LISTING_REVIEW_QUEUE_STATES), limit: z.number().int().positive().max(100) }),
+  output: z.object({
+    criteria: z.array(z.string()).nullable(),
+    entries: z.array(marketListingReviewEntrySchema),
+  }),
+  accept: {
+    listingTerms: {
+      says: LISTING_SAYS,
+      holds: holdsOn(z.object({ entries: z.array(marketListingReviewEntrySchema) }), ({ entries }) => entries.every(listingHolds)),
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { state: 'in_review', limit: 50 } },
+    { verdict: 'refuse', input: { state: 'applied', limit: 50 } },
+  ],
+});
+
+/**
+ * Two founders approve or reject one submitted listing (MC-market-03): a second factor and an identity-issued
+ * `market.listing.review` approval from a different operator, bound to the listing, its round, the decision and the
+ * reason. A blank criteria setting refuses an approval before any approval is spent. Deciding the same round again with
+ * the same decision returns the stored decision.
+ */
+export const MARKET_OPS_LISTING_REVIEW_DECIDE = defineProcedure({
+  ...base,
+  name: 'market.ops.listingReview.decide',
+  kind: 'mutation',
+  path: 'ops.listingReview.decide',
+  access: OPS,
+  refusals: refuse(
+    'mfa.required',
+    'action_approval.identity_unwired',
+    'action_approval.missing',
+    'action_approval.consume_failed',
+    'market.listing_not_found',
+    'market.listing_not_in_review',
+    'market.listing_review_reason_short',
+    'market.listing_review_approval_mismatch',
+    'market.review_criteria_unset',
+  ),
+  input: z.object({
+    listingId: z.string().guid(),
+    round: z.number().int().positive(),
+    decision: z.enum(['approved', 'rejected']),
+    reason: z.string().max(2_000),
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
+  }),
+  output: z.object({
+    listingId: z.string().guid(),
+    round: z.number().int().positive(),
+    decision: z.enum(['approved', 'rejected']),
+    reason: z.string(),
+    actorId: z.string().guid(),
+    approverId: z.string().min(1),
+    decidedAt: z.string().datetime(),
+    status: z.enum(['active', 'rejected']),
+  }),
+  accept: {
+    decided: {
+      says: 'an approved listing is on sale and a rejected one is not',
+      holds: holdsOn(
+        z.object({ decision: z.enum(['approved', 'rejected']), status: z.enum(['active', 'rejected']) }),
+        (row) => (row.decision === 'approved') === (row.status === 'active'),
+      ),
+    },
+  },
+  samples: [
+    {
+      verdict: 'accept',
+      input: { listingId: ID, round: 1, decision: 'approved', reason: 'Meets every criterion', approvalId: 'a-1', operationId: 'op-1' },
+    },
+    { verdict: 'refuse', input: { listingId: ID, round: 0, decision: 'approved', reason: 'Meets every criterion' } },
+  ],
+});
+
 export const MARKET_PROCEDURES = [
   MARKET_APPLY_AS_VENDOR,
   MARKET_MINE,
@@ -1043,6 +1219,7 @@ export const MARKET_PROCEDURES = [
   MARKET_COMMERCE_PROGRAMME,
   MARKET_CREATE_LISTING,
   MARKET_CREATE_STRATEGY_LISTING,
+  MARKET_SUBMIT_STRATEGY_LISTING,
   MARKET_ARCHIVE_LISTING,
   MARKET_MY_LISTINGS,
   MARKET_LISTING,
@@ -1068,4 +1245,6 @@ export const MARKET_PROCEDURES = [
   MARKET_VET,
   MARKET_OPS_SALES,
   MARKET_OPS_TAKEDOWN_LISTING,
+  MARKET_OPS_LISTING_REVIEW_LIST,
+  MARKET_OPS_LISTING_REVIEW_DECIDE,
 ] as const;

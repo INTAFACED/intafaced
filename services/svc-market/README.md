@@ -15,6 +15,12 @@ tRPC under `/trpc` (edge mounts `/api/market`); routes are in the source. `profi
 - There are no stake numbers here. Slot capacity (`AccessTier.vendorSlots`) is read from svc-token's `GET /internal/stake/:userId`, never stored.
 - There is no suspension policy and no transition map: any transition between decided states is permitted. Leaving `approved` releases the vendor's slots in the same transaction.
 
+## The founders' listing review
+
+- `submitStrategyListing` writes a listing `in_review`: it holds its slot and is on no public list, since every public read takes `status = 'active'` only. `createListing` and `createStrategyListing` still go live at once and are not reviewed.
+- `ops.listingReview.decide` needs a second factor and an identity `market.listing.review` approval from a different operator, bound to the listing, its review round, the decision and the reason. Approve makes the listing `active`; reject makes it `rejected`, keeps the reason for the seller (`myListings.reviewReason`) and releases the slot. One append-only row per decision, keyed `market:review:<listing>:<round>`.
+- The criteria are the owner's `MARKET_LISTING_REVIEW_CRITERIA` (items separated by `|`); blank, the queue waits and every decision refuses `market.review_criteria_unset` before an approval is spent. A takedown is `ops.takedownListing`; its reason shows in `ops.listingReview.list`'s audit.
+
 ## Slots and listing eligibility
 
 - The stake read fails closed: any failure refuses `market.stake_unavailable`, including on `slots`. It is thrown, never recorded as a finding about the vendor.

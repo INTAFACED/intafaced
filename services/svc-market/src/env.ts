@@ -60,6 +60,13 @@ const schema = serviceEnvSchema
        */
       MARKET_SIGNAL_PROVIDER_MIN_TIER: blankAsAbsent(z.enum(['basic', 'full', 'institutional']).optional()),
       MARKET_SIGNAL_PROVIDER_MIN_FILLS: blankAsAbsent(z.coerce.number().int().min(1).max(1_000_000).optional()),
+
+      /**
+       * MC-market-03, the owner's listing review criteria, with no default: free-text items separated by `|`, shown to
+       * the founders beside the review queue. Blank, the queue waits and every review decision refuses
+       * `market.review_criteria_unset`. No criterion here may rank or admit a listing by returns.
+       */
+      MARKET_LISTING_REVIEW_CRITERIA: blankAsAbsent(z.string().max(4_000).optional()),
     }),
   );
 

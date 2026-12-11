@@ -13,6 +13,7 @@ import { createMarketRouter, type MarketRouter } from './router.js';
 import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-approval-consume.js';
 import { CommerceService } from './commerce/commerce-service.js';
 import { ReviewsService } from './reviews/reviews-service.js';
+import { ListingReviewService, reviewCriteriaFromEnv } from './commerce/listing-review.js';
 import { createLedgerClient } from './ledger-client.js';
 import { createAffiliateAccrueClient } from './affiliate-accrue.js';
 import { createAffiliatePayoutClient } from './affiliate-payout.js';
@@ -65,6 +66,9 @@ await sql`SELECT 1 FROM market.reviews LIMIT 1`.catch(() => {
 await sql`SELECT 1 FROM market.listing_category_events LIMIT 1`.catch(() => {
   throw new Error('market.listing_category_events is missing — run migrations before starting svc-market');
 });
+await sql`SELECT 1 FROM market.listing_review_decisions LIMIT 1`.catch(() => {
+  throw new Error('market.listing_review_decisions is missing — run migrations before starting svc-market');
+});
 
 const s2s = s2sFromEnv(env, 'svc-market');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
@@ -95,7 +99,11 @@ const signals = new SignalPublisher({
   criteria: providerCriteriaFromEnv(env),
   trackRecord,
 });
-const appRouter = createMarketRouter(vendors, commerce, perpProposals, actionApprovals, reviews, signals, trackRecord);
+// The founders' listing review (MC-market-03): the owner's criteria, blank refusing every decision.
+const listingReview = new ListingReviewService(sql, actionApprovals, {
+  criteria: reviewCriteriaFromEnv(env.MARKET_LISTING_REVIEW_CRITERIA),
+});
+const appRouter = createMarketRouter(vendors, commerce, perpProposals, actionApprovals, reviews, signals, trackRecord, listingReview);
 
 const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 
@@ -146,6 +154,7 @@ app.log.info(
     refundWindowConfigured: env.MARKET_REFUND_WINDOW_SECONDS !== undefined,
     releaseSweep: Boolean(releaseSweep),
     refundPolicyConfigured: env.MARKET_REFUND_POLICY !== undefined,
+    listingReviewCriteriaConfigured: reviewCriteriaFromEnv(env.MARKET_LISTING_REVIEW_CRITERIA) !== null,
     trpc: true,
   },
   'svc-market ready',

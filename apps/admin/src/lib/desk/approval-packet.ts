@@ -85,6 +85,17 @@ export type DeskRequest =
       readonly reason: string;
     }
   | { readonly kind: 'market.listing.takedown'; readonly listingId: string; readonly reason: string }
+  /**
+   * Approve or reject one listing submitted to the founders' listing review (svc-market `ops.listingReview.decide`,
+   * J-more-catalogue-04), at the review round the founder read, with the reason its seller and the audit keep.
+   */
+  | {
+      readonly kind: 'market.listing.review';
+      readonly listingId: string;
+      readonly round: number;
+      readonly decision: ListingReviewDecision;
+      readonly reason: string;
+    }
   | { readonly kind: 'identity.auth_key.rotate'; readonly keyId: string }
   | { readonly kind: 'identity.auth_key.remove_old'; readonly keyIds: string }
   | {
@@ -214,6 +225,8 @@ export type DeskRequest =
 
 const VENDOR_DECISIONS = ['approved', 'rejected', 'suspended'] as const;
 export type VendorDecision = (typeof VENDOR_DECISIONS)[number];
+const LISTING_REVIEW_DECISIONS = ['approved', 'rejected'] as const;
+export type ListingReviewDecision = (typeof LISTING_REVIEW_DECISIONS)[number];
 const CARD_STATUSES = ['frozen', 'active'] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
 const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
@@ -518,6 +531,19 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.listingId !== 'string' || !UUID.test(raw.listingId) || !validReason(raw.reason)) return null;
     return { kind: 'market.listing.takedown', listingId: raw.listingId, reason: raw.reason };
   }
+  if (raw.kind === 'market.listing.review') {
+    if (keys !== 'decision,kind,listingId,reason,round') return null;
+    if (typeof raw.listingId !== 'string' || !UUID.test(raw.listingId) || !validReason(raw.reason)) return null;
+    if (typeof raw.round !== 'number' || !Number.isSafeInteger(raw.round) || raw.round < 1) return null;
+    if (typeof raw.decision !== 'string' || !(LISTING_REVIEW_DECISIONS as readonly string[]).includes(raw.decision)) return null;
+    return {
+      kind: 'market.listing.review',
+      listingId: raw.listingId,
+      round: raw.round,
+      decision: raw.decision as ListingReviewDecision,
+      reason: raw.reason,
+    };
+  }
   if (raw.kind === 'identity.auth_key.rotate') {
     if (keys !== 'keyId,kind') return null;
     if (typeof raw.keyId !== 'string' || !AUTH_KEY_ID.test(raw.keyId) || raw.keyId === 'legacy') return null;
@@ -781,6 +807,8 @@ export function confirmPhrase(request: DeskRequest): string {
       return `${request.fundingKind === 'auto_reload' ? 'AUTO RELOAD' : request.fundingKind.toUpperCase()} CARD PROGRAMME ${request.amount}`;
     case 'market.listing.takedown':
       return `TAKE DOWN LISTING ${request.listingId.slice(0, 8)}`;
+    case 'market.listing.review':
+      return `${request.decision === 'approved' ? 'APPROVE' : 'REJECT'} LISTING ${request.listingId.slice(0, 8)}`;
     case 'identity.auth_key.rotate':
       return `ROTATE KEY ${request.keyId}`;
     case 'identity.auth_key.remove_old':
@@ -902,6 +930,10 @@ export function describeRequest(request: DeskRequest): string {
       return request.fundingKind === 'auto_reload'
         ? `Set auto reload at the card partner: when the programme falls below ${request.threshold}, the partner tops it up by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`
         : `${request.fundingKind === 'fund' ? 'Fund' : 'Defund'} the card programme at the partner by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`;
+    case 'market.listing.review':
+      return request.decision === 'approved'
+        ? `Approve market listing ${request.listingId} (review round ${request.round}, "${request.reason}"): it goes on sale in the public list, and the decision is kept in its audit with who asked and who approved.`
+        : `Reject market listing ${request.listingId} (review round ${request.round}, "${request.reason}"): it stays off the public list, its seller reads this reason, and its slot is given back. The decision is kept in its audit with who asked and who approved.`;
     case 'market.listing.takedown':
       return `Take down market listing ${request.listingId}: it leaves the market for good. Nobody can set it active again, and the vendor cannot restore it. Purchases already settled keep their access, and nothing is refunded.`;
     case 'identity.auth_key.rotate':

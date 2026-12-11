@@ -1,6 +1,6 @@
 import { MarketError } from '../vendor-service.js';
 import { MARKET_PROFIT_SHARE_KEYS, MARKET_RETURN_RANK_KEYS } from '@intafaced/contracts/market-procedures';
-import type { CommerceService, ListingRecord } from '../commerce/commerce-service.js';
+import type { CommerceService, ListingRecord, ReviewedListingRecord } from '../commerce/commerce-service.js';
 
 export type StrategyListingInput = {
   userId: string;
@@ -57,6 +57,18 @@ export async function createStrategyListing(
   input: StrategyListingInput & Record<string, unknown>,
 ): Promise<ListingRecord> {
   return commerce.createListing(toStrategyCreateListingInput(input));
+}
+
+/**
+ * The same strategy listing, submitted for the founders' listing review (MC-market-03): written `in_review` and on no
+ * public list until two founders approve it (`listing-review.ts`).
+ */
+export async function submitStrategyListing(
+  commerce: Pick<CommerceService, 'createListing'>,
+  input: StrategyListingInput & Record<string, unknown>,
+): Promise<ReviewedListingRecord> {
+  const row = await commerce.createListing({ ...toStrategyCreateListingInput(input), submitForReview: true });
+  return { ...row, reviewState: 'in_review', reviewReason: null };
 }
 
 export type StrategyCatalogueRow = {

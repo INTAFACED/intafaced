@@ -19,6 +19,7 @@ import { createMarketRouter } from './router.js';
 import { stubApprovalConsumer, unwiredApprovalConsumer } from './action-approval-consume.js';
 import { CommerceService } from './commerce/commerce-service.js';
 import { ReviewsService } from './reviews/reviews-service.js';
+import { ListingReviewService } from './commerce/listing-review.js';
 import { PerpProposalService } from './perp-proposal-service.js';
 import { SignalPublisher } from './signals/signal-publisher.js';
 import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement } from './stake-source.js';
@@ -81,6 +82,8 @@ interface Seed {
   vendorId: string;
   oneTimeListing: string;
   subscriptionListing: string;
+  /** A strategy listing submitted for the founders' listing review (MC-market-03), waiting in review. */
+  reviewListing: string;
 }
 
 type Built = { router: ReturnType<typeof createMarketRouter>; seed: Seed };
@@ -106,8 +109,10 @@ async function blank(sql: TestDatabase['sql']): Promise<Built> {
     unwiredApprovalConsumer(),
     new ReviewsService(sql),
     signals,
+    null,
+    new ListingReviewService(sql, unwiredApprovalConsumer(), { criteria: null }),
   );
-  return { router, seed: { vendorId: MISSING, oneTimeListing: MISSING, subscriptionListing: MISSING } };
+  return { router, seed: { vendorId: MISSING, oneTimeListing: MISSING, subscriptionListing: MISSING, reviewListing: MISSING } };
 }
 
 async function set(sql: TestDatabase['sql']): Promise<Built> {
@@ -144,6 +149,13 @@ async function set(sql: TestDatabase['sql']): Promise<Built> {
     price: '5',
     periodSeconds: 2_592_000,
   });
+  // A listing waiting in the founders' review, written without a slot so the seller's capacity stays as recorded before.
+  const [inReview] = await sql<Array<{ id: string }>>`
+    INSERT INTO market.listings (vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, review_submitted_at)
+    VALUES (${vendor.id}, 'Replay review', 'A strategy waiting for the founders', 'subscription', 'USDT', '6', 2592000, 'in_review', now())
+    RETURNING id
+  `;
+  if (!inReview) throw new Error('the replay review listing was not written');
   await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'replay-buyer' }));
   const router = createMarketRouter(
     vendors,
@@ -152,8 +164,13 @@ async function set(sql: TestDatabase['sql']): Promise<Built> {
     stubApprovalConsumer(CONFIRM),
     new ReviewsService(sql),
     signals,
+    null,
+    new ListingReviewService(sql, stubApprovalConsumer(CONFIRM), { criteria: ['Replay criterion'] }),
   );
-  return { router, seed: { vendorId: vendor.id, oneTimeListing: oneTime.id, subscriptionListing: subscription.id } };
+  return {
+    router,
+    seed: { vendorId: vendor.id, oneTimeListing: oneTime.id, subscriptionListing: subscription.id, reviewListing: inReview.id },
+  };
 }
 
 const SETUPS: ReadonlyArray<[string, (sql: TestDatabase['sql']) => Promise<Built>]> = [
@@ -591,6 +608,46 @@ function calls(seed: Seed): Call[] {
       own: [
         ['valid', { signalId: MISSING }],
         ['bad-id', { signalId: 'nope' }],
+      ],
+    },
+    // The founders' listing review (MC-market-03), recorded last so its slot and rows change no earlier answer.
+    {
+      path: 'submitStrategyListing',
+      kind: 'mutation',
+      own: [
+        ['valid', { title: 'Caller review', description: 'A strategy', assetId: 'USDT', price: '4', periodSeconds: 2_592_000 }],
+        ['no-period', { title: 'Caller review', description: 'A strategy', assetId: 'USDT', price: '4' }],
+      ],
+    },
+    {
+      path: 'ops.listingReview.list',
+      kind: 'query',
+      own: [
+        ['valid', { state: 'in_review', limit: 10 }],
+        ['approved', { state: 'approved', limit: 10 }],
+        ['no-limit', { state: 'in_review' }],
+      ],
+    },
+    {
+      path: 'ops.listingReview.decide',
+      kind: 'mutation',
+      own: [
+        [
+          'valid',
+          {
+            listingId: seed.reviewListing,
+            round: 1,
+            decision: 'approved',
+            reason: 'replay review reason',
+            approvalId: 'appr-5',
+            operationId: 'op-5',
+          },
+        ],
+        ['no-approval', { listingId: seed.reviewListing, round: 1, decision: 'rejected', reason: 'replay review reason' }],
+        [
+          'short-reason',
+          { listingId: seed.reviewListing, round: 1, decision: 'rejected', reason: 'no', approvalId: 'appr-6', operationId: 'op-6' },
+        ],
       ],
     },
   ];

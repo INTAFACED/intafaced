@@ -72,11 +72,12 @@ export function assertMyPurchasesListLimit(limit: number | undefined): number {
 }
 
 export type OfferType = 'one_time' | 'subscription';
-export type ListingStatus = 'active' | 'archived' | 'taken_down';
+/** `in_review` and `rejected` are the founders' listing review (`listing-review.ts`): neither is on sale. */
+export type ListingStatus = 'in_review' | 'rejected' | 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
 
 const SellableStateRow = z.object({
-  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  listing_status: z.enum(['in_review', 'rejected', 'active', 'archived', 'taken_down']),
   vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
   vendor_has_slot: z.boolean(),
   listing_has_slot: z.boolean(),
@@ -87,10 +88,17 @@ export function listingReviewState(
   vendorStatus: 'applied' | 'approved' | 'rejected' | 'suspended',
 ): ListingReviewState {
   if (listingStatus === 'taken_down') return 'taken_down';
+  if (listingStatus === 'in_review' || listingStatus === 'rejected') return listingStatus;
   return vendorStatus === 'applied' ? 'in_review' : vendorStatus;
 }
 
-export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState };
+export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState; reviewReason: string | null };
+
+function listingReviewReason(row: { status: ListingStatus; review_reason?: string | null; taken_down_reason?: string | null }) {
+  if (row.status === 'rejected') return row.review_reason ?? null;
+  if (row.status === 'taken_down') return row.taken_down_reason ?? null;
+  return null;
+}
 
 const MARKET_LISTINGS_SORT_UNSET = 'market.listings_sort_unset' as const;
 const MARKET_LISTINGS_SORT_UNKNOWN = 'market.listings_sort_unknown' as const;
@@ -225,6 +233,8 @@ interface ListingRow {
   status: ListingStatus;
   created_at: Date;
   updated_at: Date;
+  review_reason?: string | null;
+  taken_down_reason?: string | null;
   vendor_listing_count?: string;
   created_us?: string;
 }
@@ -342,6 +352,11 @@ export class CommerceService {
     price: string;
     periodSeconds?: number | null;
     category?: string | null;
+    /**
+     * Written `in_review` for the founders' listing review (MC-market-03) instead of `active`: it holds its slot and is
+     * on no public list until two founders approve it.
+     */
+    submitForReview?: boolean;
   }): Promise<ListingRecord> {
     this.requireCommissionConfigured();
 
@@ -378,7 +393,7 @@ export class CommerceService {
 
     const inserted = await this.sql<ListingRow[]>`
       INSERT INTO market.listings (
-        vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, category
+        vendor_id, title, description, offer_type, asset_id, price, period_seconds, status, category, review_submitted_at
       )
       VALUES (
         ${vendor.id},
@@ -388,8 +403,9 @@ export class CommerceService {
         ${assetId},
         ${priceStr}::numeric,
         ${periodSeconds},
-        'active',
-        ${category}
+        ${input.submitForReview ? 'in_review' : 'active'},
+        ${category},
+        ${input.submitForReview ? new Date() : null}
       )
       RETURNING *
     `;
@@ -461,8 +477,7 @@ export class CommerceService {
     if (!row) throw new MarketError('No listing with that id', 'market.listing_not_found');
     try {
       await this.vendors.releaseSlot({ userId: input.userId, ref: input.listingId });
-    } catch {
-    }
+    } catch {}
     return toListing(row);
   }
 
@@ -476,7 +491,11 @@ export class CommerceService {
        ORDER BY created_at DESC
        LIMIT ${limit}
     `;
-    return rows.map((row) => ({ ...toListing(row), reviewState: listingReviewState(row.status, mine.status) }));
+    return rows.map((row) => ({
+      ...toListing(row),
+      reviewState: listingReviewState(row.status, mine.status),
+      reviewReason: listingReviewReason(row),
+    }));
   }
 
   async getListing(listingId: string): Promise<ListingRecord | null> {
@@ -538,7 +557,7 @@ export class CommerceService {
         if (!(await this.listingHoldsLiveSlot(row.id, row.vendor_id))) continue;
         const entitled = await this.vendors.entitledListingRefs(row.vendor_id);
         if (!entitled.has(row.id)) continue;
-        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved') });
+        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null });
       } catch (err) {
         if (err instanceof MarketError && err.code === 'market.stake_unavailable') continue;
         throw err;
@@ -572,7 +591,7 @@ export class CommerceService {
         if (!(await this.listingHoldsLiveSlot(row.id, row.vendor_id))) continue;
         const entitled = await this.vendors.entitledListingRefs(row.vendor_id);
         if (!entitled.has(row.id)) continue;
-        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), category });
+        out.push({ ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null, category });
       } catch (err) {
         if (err instanceof MarketError && err.code === 'market.stake_unavailable') continue;
         throw err;
@@ -1570,7 +1589,7 @@ function toPublicListing(row: ListingRow): PublicListingRecord {
   if (!Number.isInteger(count) || count < 0) {
     throw new MarketError('market.vendor_listing_count_unreadable', 'market.vendor_listing_count_unreadable');
   }
-  return { ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), vendorListingCount: count };
+  return { ...toListing(row), reviewState: listingReviewState(row.status, 'approved'), reviewReason: null, vendorListingCount: count };
 }
 
 function resolveListingSort(sort: string | undefined): ListingSort {

@@ -584,7 +584,7 @@ describe('svc-market mount — commerce scopes', () => {
     createdAt: '2026-08-09T00:00:00.000Z',
     updatedAt: '2026-08-09T00:00:00.000Z',
   };
-  const reviewedRow = { ...listingRow, reviewState: 'approved' as const };
+  const reviewedRow = { ...listingRow, reviewState: 'approved' as const, reviewReason: null };
 
   function stubCommerce(opts?: { commissionBps: number | null }) {
     const commissionBps = opts?.commissionBps === undefined ? 500 : opts.commissionBps;

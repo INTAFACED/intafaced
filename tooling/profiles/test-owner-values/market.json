@@ -35,6 +35,11 @@
       "service": "market",
       "value": "1",
       "note": "TEST signal provider criterion: a provider's track record is at least one fill of their own orders. The owner has not decided; blank refuses every signal publish (market.provider_criteria_not_set)."
+    },
+    "MARKET_LISTING_REVIEW_CRITERIA": {
+      "service": "market",
+      "value": "TEST the description says every figure is a historical simulation|TEST no claim of a guaranteed or ranked return",
+      "note": "TEST listing review criteria (MC-market-03), so a journey can see two founders approve, reject and take down a listing. The owner has not decided; blank, the founders' queue waits and every review decision refuses market.review_criteria_unset. No criterion ranks or admits a listing by returns."
     }
   }
 }

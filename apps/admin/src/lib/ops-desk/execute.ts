@@ -13,7 +13,7 @@ import {
 } from '@/lib/desk';
 import { treasuryWriteTransport } from '@/lib/ledger';
 import { marketTargetId, poolTargetId } from '@intafaced/contracts/protocol-ops';
-import { MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
+import { MARKET_OPS_LISTING_REVIEW_DECIDE, MARKET_OPS_TAKEDOWN_LISTING, MARKET_VET } from '@intafaced/contracts/market-procedures';
 import { normaliseCostAmount } from '@/lib/venue-economics';
 import { isRecord } from '@intafaced/contracts/guards';
 import { ACADEMY_ADMIN_GRANT_CERT_EXCEPTION, ACADEMY_ADMIN_REVOKE_CERT } from '@intafaced/contracts/academy-admin-records';
@@ -325,6 +325,25 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       const a = result.data;
       if (a.listingId !== request.listingId || a.status !== 'taken_down') return WRONG_STATE;
       return { ok: true, detail: 'svc-market answered and its returned listing is taken down.' };
+    }
+    if (request.kind === 'market.listing.review') {
+      const result = await founderRecordCall(ctx, MARKET_OPS_LISTING_REVIEW_DECIDE, {
+        listingId: request.listingId,
+        round: request.round,
+        decision: request.decision,
+        reason: request.reason,
+        ...ids,
+      });
+      if (result.kind !== 'ok') return failureRefusal('svc-market', 'market', result);
+      const a = result.data;
+      if (a.listingId !== request.listingId || a.round !== request.round || a.decision !== request.decision) return WRONG_STATE;
+      return {
+        ok: true,
+        detail:
+          a.status === 'active'
+            ? 'svc-market answered: the listing is approved and on sale in the public list.'
+            : 'svc-market answered: the listing is rejected; its seller reads the reason.',
+      };
     }
     if (request.kind === 'ops.capital.threshold.set') {
       const result = await founderRecordRead(

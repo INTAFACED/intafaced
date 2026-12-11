@@ -20,6 +20,8 @@ import {
   MARKET_MY_PURCHASES,
   MARKET_OPS_SALES,
   MARKET_OPS_TAKEDOWN_LISTING,
+  MARKET_OPS_LISTING_REVIEW_DECIDE,
+  MARKET_OPS_LISTING_REVIEW_LIST,
   MARKET_PROFILE,
   MARKET_PURCHASE,
   MARKET_REFUND,
@@ -35,6 +37,7 @@ import {
   MARKET_SIGNALS_MINE,
   MARKET_SIGNALS_PUBLISH,
   MARKET_SLOTS,
+  MARKET_SUBMIT_STRATEGY_LISTING,
   MARKET_SUBSCRIPTION_ACCESS,
   MARKET_VET,
   REVIEW_MEAN_ROUNDING,
@@ -67,7 +70,13 @@ import {
 } from './commerce/held-purchase.js';
 import type { ReviewsService } from './reviews/reviews-service.js';
 import { userCopy } from './user-copy.js';
-import { createStrategyListing } from './strategy/strategy-listing.js';
+import { createStrategyListing, submitStrategyListing } from './strategy/strategy-listing.js';
+import {
+  MARKET_LISTING_NOT_IN_REVIEW,
+  MARKET_LISTING_REVIEW_APPROVAL_MISMATCH,
+  MARKET_REVIEW_CRITERIA_UNSET,
+  type ListingReviewService,
+} from './commerce/listing-review.js';
 import {
   PRICE_NOT_SET,
   PROVIDER_CRITERIA_NOT_MET,
@@ -164,6 +173,12 @@ function mapError(err: unknown): never {
     }
     if (err.code === MARKET_REFUND_FORBIDDEN) throw new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     if (err.code === MARKET_REFUND_NOT_HELD) throw new TRPCError({ code: 'CONFLICT', message, cause: err });
+    // The founders' listing review (MC-market-03): a blank criteria setting or an approval that is not two operators'
+    // approval of this decision is a precondition; a listing no longer in review at that round is a conflict.
+    if (err.code === MARKET_REVIEW_CRITERIA_UNSET || err.code === MARKET_LISTING_REVIEW_APPROVAL_MISMATCH) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
+    }
+    if (err.code === MARKET_LISTING_NOT_IN_REVIEW) throw new TRPCError({ code: 'CONFLICT', message, cause: err });
     if (err.code === 'market.listing_not_found' || err.code === MARKET_PURCHASE_NOT_FOUND) {
       throw new TRPCError({ code: 'NOT_FOUND', message, cause: err });
     }
@@ -186,6 +201,11 @@ function mapError(err: unknown): never {
     throw new TRPCError({ code: 'BAD_REQUEST', message, cause: err });
   }
   throw err;
+}
+
+function requireListingReview(review: ListingReviewService | undefined): ListingReviewService {
+  if (!review) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'market.listing_review_not_wired' });
+  return review;
 }
 
 function requireSignals(signals: SignalPublisher | undefined): SignalPublisher {
@@ -225,6 +245,7 @@ export function createMarketRouter(
   reviews?: ReviewsService,
   signals?: SignalPublisher,
   trackRecord?: TrackRecordSource | null,
+  listingReview?: ListingReviewService,
 ) {
   return router({
     /**
@@ -345,6 +366,42 @@ export function createMarketRouter(
         },
         marketRefusal,
       ),
+
+      listingReview: router({
+        list: mountRecord(
+          MARKET_OPS_LISTING_REVIEW_LIST,
+          async ({ input }) => {
+            const review = requireListingReview(listingReview);
+            try {
+              return await review.queue({ state: input.state, limit: input.limit });
+            } catch (err) {
+              mapError(err);
+            }
+          },
+          marketRefusal,
+        ),
+        decide: mountRecord(
+          MARKET_OPS_LISTING_REVIEW_DECIDE,
+          async ({ ctx, input }) => {
+            const review = requireListingReview(listingReview);
+            try {
+              requireMfa(ctx.principal);
+              return await review.decide({
+                actorId: ctx.principal.userId,
+                listingId: input.listingId,
+                round: input.round,
+                decision: input.decision,
+                reason: input.reason,
+                approvalId: input.approvalId,
+                operationId: input.operationId,
+              });
+            } catch (err) {
+              mapError(err);
+            }
+          },
+          marketRefusal,
+        ),
+      }),
 
       setListingCategory: scopedProcedure(MARKET_OPS_SCOPE)
         .input(
@@ -527,6 +584,19 @@ export function createMarketRouter(
         requireCommerce(commerce);
         try {
           return await createStrategyListing(commerce, { userId: ctx.principal.userId, ...input });
+        } catch (err) {
+          mapError(err);
+        }
+      },
+      marketRefusal,
+    ),
+
+    submitStrategyListing: mountRecord(
+      MARKET_SUBMIT_STRATEGY_LISTING,
+      async ({ ctx, input }) => {
+        requireCommerce(commerce);
+        try {
+          return await submitStrategyListing(commerce, { userId: ctx.principal.userId, ...input });
         } catch (err) {
           mapError(err);
         }

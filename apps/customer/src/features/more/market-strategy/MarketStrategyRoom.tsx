@@ -310,6 +310,14 @@ export function MarketStrategyRoom() {
                                 <Text k={REVIEW_COPY[row.reviewState]} />
                               </dd>
                             </div>
+                            {row.reviewReason !== null && (
+                              <div>
+                                <dt>
+                                  <Text k="market.review.reason" />
+                                </dt>
+                                <dd data-testid="market-review-reason">{row.reviewReason}</dd>
+                              </div>
+                            )}
                             <div>
                               <dt>
                                 <Text k="market.price" />
