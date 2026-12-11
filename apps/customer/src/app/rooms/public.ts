@@ -453,6 +453,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Data downloads',
     description: 'Historical tick, book and trade files with checksums',
     area: 'public',
+    alias: '/developers?at=downloads',
+    inPlace: true,
   },
   {
     path: '/developers/sandbox/:sandboxId',
