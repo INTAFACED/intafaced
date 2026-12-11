@@ -61,10 +61,7 @@ export const offers = p2p.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    index('offers_book_idx').on(t.asset, t.fiatCurrency, t.side, t.status),
-    index('offers_maker_idx').on(t.makerId, t.status),
-  ],
+  (t) => [index('offers_book_idx').on(t.asset, t.fiatCurrency, t.side, t.status), index('offers_maker_idx').on(t.makerId, t.status)],
 );
 
 export const p2pTrades = p2p.table(
@@ -151,10 +148,7 @@ export const p2pDisputes = p2p.table(
     escalationReason: text('escalation_reason'),
     fourEyes: boolean('four_eyes'),
   },
-  (t) => [
-    uniqueIndex('p2p_disputes_trade_idx').on(t.tradeId),
-    index('p2p_disputes_open_idx').on(t.status, t.deadlineAt),
-  ],
+  (t) => [uniqueIndex('p2p_disputes_trade_idx').on(t.tradeId), index('p2p_disputes_open_idx').on(t.status, t.deadlineAt)],
 );
 
 export const p2pReputation = p2p.table(

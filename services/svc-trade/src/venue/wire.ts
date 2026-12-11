@@ -24,6 +24,8 @@ import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
+import { CoolDownGuard } from './cool-down.js';
+import { SqlCoolDownStore } from './cool-down-store.js';
 import {
   UserVenueDoor,
   UserVenueDoorError,
@@ -98,6 +100,8 @@ export function wireUserVenue(deps: {
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
   const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
+  const coolDownStore = new SqlCoolDownStore(sql);
+  const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
   const readCallers = new VenueReadCallers(
     () => new Date(),
     (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
@@ -136,6 +140,7 @@ export function wireUserVenue(deps: {
         listings: new StoreVenueRoutingGate(venueListings),
         maintenanceBoard,
         dailyLoss,
+        coolDown,
         tradingRestriction,
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
@@ -240,6 +245,7 @@ export function wireUserVenue(deps: {
     venueSellQuotes,
     venueConverts,
     dailyLossStore,
+    coolDownStore,
     startAtBoot,
   };
 }

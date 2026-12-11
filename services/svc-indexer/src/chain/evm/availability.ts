@@ -77,14 +77,6 @@ function shownMessageOf(value: unknown): string {
   return messageOf(value).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (url) => rpcUrlForShow(url));
 }
 
-/**
- * External: "There is no block at that height (yet)" — the one negative answer that is
- * information rather than a failure.
- *
- * Matched on the error name and on the message, because a node that does not
- * raise viem's own `BlockNotFoundError` still tends to answer JSON-RPC `null`,
- * which viem turns into a message saying exactly this.
- */
 export function isBlockNotFound(err: unknown): boolean {
   for (const link of causeChain(err)) {
     if (BLOCK_ABSENT_ERROR_NAMES.has(nameOf(link))) return true;

@@ -646,7 +646,15 @@
     "issues [{\"code\":\"too_big\",\"maximum\":9007199254740991,\"note\":\"Integers must be within the safe integer range.\",\"origin\":\"int\",\"inclusive\":true,\"path\":[\"limit\"],\"message\":\"Too big: expected int to be <=9007199254740991\"},{\"origin\":\"number\",\"code\":\"too_big\",\"maximum\":100,\"inclusive\":true,\"path\":[\"limit\"],\"message\":\"Too big: expected number to be <=100\"}]",
     "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"endpointId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"url\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
     "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"url\"],\"message\":\"Invalid input: expected string, received number\"}]",
-    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"endpointId\"],\"message\":\"Invalid input: expected string, received number\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"url\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"endpointId\"],\"message\":\"Invalid input: expected string, received number\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"url\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"question\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"requestId\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[A-Za-z0-9:_-]{8,200}$/\",\"path\":[\"requestId\"],\"message\":\"Invalid string: must match pattern /^[A-Za-z0-9:_-]{8,200}$/\"}]",
+    "ok {\"question\":\"a\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\"}",
+    "ok {\"question\":\"padded\",\"owner\":\"0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"requestId\":\"placeholder\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"owner\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":64,\"inclusive\":true,\"path\":[\"owner\"],\"message\":\"Too big: expected string to have <=64 characters\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received number\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"owner\"],\"message\":\"Invalid input: expected string, received undefined\"}]"
   ],
   "bases": [
     "{\"agentId\":\" \"}",

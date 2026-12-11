@@ -53,6 +53,8 @@ export interface StatusInputs {
   candles: Loadable<unknown>;
   lastTrade: Loadable<number | null>;
   lastTradeSeenMs?: number | null;
+  /** When the market's own price feed stopped, as its venue reports it (its last tick); null or absent while it runs. */
+  feedStoppedAtMs?: number | null;
   pollIntervalMs: number;
 }
 
@@ -68,6 +70,9 @@ export interface DataStatus {
   delayedBy: 'class' | 'age' | null;
   staleBy: 'feed' | 'age' | null;
   staleAgeSeconds: number | null;
+  /** The last tick of a price feed its venue reports stopped, and its age in seconds; null while it runs. */
+  feedStoppedAtMs: number | null;
+  stoppedAgeSeconds: number | null;
   orderEntry: 'open' | 'refused';
   test: boolean;
 }
@@ -103,11 +108,12 @@ function feedOf(candles: Loadable<unknown>, pollIntervalMs: number, now: number)
 
 export function dataStatus(input: StatusInputs): DataStatus {
   const { now, serverClock, owner, lifecycle, bookHalt, candles, lastTrade, pollIntervalMs } = input;
+  const stoppedAt = input.feedStoppedAtMs ?? null;
   const lastTradeMs = lastTrade.status === 'ready' ? lastTrade.data : (input.lastTradeSeenMs ?? null);
   const offsetMs = serverClock.status === 'ready' ? serverClock.data : null;
   const serverNow = offsetMs === null ? null : now + offsetMs;
   const ageSeconds = lastTradeMs === null || serverNow === null ? null : Math.max(0, Math.floor((serverNow - lastTradeMs) / 1000));
-  const feed = feedOf(candles, pollIntervalMs, now);
+  const feed = stoppedAt !== null ? 'down' : feedOf(candles, pollIntervalMs, now);
   const feedAgeSeconds = candles.status === 'ready' ? Math.max(0, Math.floor((now - candles.asOf) / 1000)) : null;
   const life = lifecycle.status === 'ready' ? lifecycle.data : null;
   const base = {
@@ -122,6 +128,8 @@ export function dataStatus(input: StatusInputs): DataStatus {
     test: life !== null && life.evidenceRefs.some((ref) => ref.startsWith(TEST_EVIDENCE_PREFIX)),
     delayedBy: null,
     staleBy: null,
+    feedStoppedAtMs: stoppedAt,
+    stoppedAgeSeconds: stoppedAt === null || serverNow === null ? null : Math.max(0, Math.floor((serverNow - stoppedAt) / 1000)),
   };
   const result = (value: ChartDataChip, orderEntry: 'open' | 'refused' = 'open'): DataStatus => ({ ...base, chip: value, orderEntry });
 

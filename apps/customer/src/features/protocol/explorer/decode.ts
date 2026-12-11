@@ -48,8 +48,7 @@ export function decodeInput(input: string, to: string | null): DecodedInput {
         method: functionName,
         args: inputs.map((param, i) => ({ name: param.name ?? `arg${i}`, type: param.type, value: show(args?.[i]) })),
       };
-    } catch {
-    }
+    } catch {}
   }
   return { kind: 'unknown', selector };
 }

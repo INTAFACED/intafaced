@@ -128,7 +128,7 @@ export const randomKeyBase64 = (rand = randomBytes) => rand(32).toString('base64
 export const randomKeyBase64url = (rand = randomBytes) => rand(32).toString('base64url');
 export const randomPassword = (rand = randomBytes) => rand(24).toString('base64url');
 
-// External: ── TOTP (RFC 6238, SHA-1, 6 digits, 30 s - what svc-identity verifies) ───────
+// External: TOTP per RFC 6238 (SHA-1, 6 digits, 30 s).
 
 export function hotp(secret, counter, digits = 6) {
   const buf = Buffer.alloc(8);

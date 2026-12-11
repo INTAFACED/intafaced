@@ -187,10 +187,7 @@ type Assertion = {
   response: AuthenticationResponseJSON;
 };
 
-/**
- * External: An ML-DSA-65 passkey's assertion, verified by webauthn.ts: the library verifies ML-DSA only through WebCrypto, which
- * Node 22 lacks. Same origin, RP, challenge, user-verification and counter checks as the library path.
- */
+/** External: the library verifies ML-DSA only through WebCrypto, which Node 22 lacks. */
 async function mlDsaAssertion({ rpId, origins, challenge, current, response }: Assertion): Promise<number> {
   try {
     const { newCounter } = await verifyAssertionHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, current, {

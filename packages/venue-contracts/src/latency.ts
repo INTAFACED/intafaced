@@ -86,10 +86,7 @@ export type LatencyMeasurement = 'rest-round-trip' | 'ws-round-trip';
 
 export type LatencyGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 
-export type ObservationOutcome =
-  | 'ok'
-  | 'reject'
-  | 'error';
+export type ObservationOutcome = 'ok' | 'reject' | 'error';
 
 export interface LatencyObservation {
   readonly roundTripMs: number;

@@ -37,7 +37,7 @@ export function createParticipantClient(
         return null;
       }
       const parsed = campaignParticipantSchema.safeParse(body);
-      // External: Postgres returns uuids lowercase; the principal's id may carry another case.
+      // External: Postgres returns uuids lowercase.
       if (!parsed.success || parsed.data.userId.toLowerCase() !== userId.toLowerCase()) return null;
       return parsed.data;
     },

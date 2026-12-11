@@ -32,8 +32,7 @@ async function loadProbes() {
       const probe = JSON.parse(readFileSync(join(dir, name), 'utf8'));
       if (runId && probe.runId !== runId) continue;
       out.push(probe);
-    } catch {
-    }
+    } catch {}
   }
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }

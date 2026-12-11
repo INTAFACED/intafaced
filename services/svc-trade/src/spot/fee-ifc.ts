@@ -9,11 +9,7 @@ import { TradeError, type OrderRecord } from './types.js';
 const IFC_FEE_REASON = 'trade.fill.fee_ifc';
 
 export type IfcFeeFallback =
-  | 'trade.fee_ifc_insufficient'
-  | 'trade.fee_ifc_rebate_fill'
-  | 'trade.fee_ifc_dust'
-  | 'trade.fee_ifc_index_unset'
-  | 'trade.fee_ifc_refused';
+  'trade.fee_ifc_insufficient' | 'trade.fee_ifc_rebate_fill' | 'trade.fee_ifc_dust' | 'trade.fee_ifc_index_unset' | 'trade.fee_ifc_refused';
 
 export interface IfcDiscountSource {
   discountBps(userId: string): Promise<number>;

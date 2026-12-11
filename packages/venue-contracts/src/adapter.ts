@@ -60,14 +60,7 @@ export interface TradeAdapter {
   placeOrder(request: PlaceOrderRequest): Promise<VenueOrder>;
   cancelOrder(symbol: string, clientOrderId: string): Promise<VenueOrder>;
   fetchOrder(symbol: string, clientOrderId: string): Promise<VenueOrder>;
-  /**
-   * External: A closed spot order, which some venues drop from the realtime list.
-   * Absent on venues whose `fetchOrder` already returns closed orders.
-   * `null` is a confirmed miss. Any other failure throws.
-   * `window` is the claim interval a history search must cover before a miss
-   * is real. Binance uses it for allOrders and myTrades. Bybit passes it as
-   * startTime/endTime on order history, which otherwise returns only 7 days.
-   */
+  /** External: Some venues drop closed spot orders from the realtime list; Bybit order history returns only 7 days without startTime/endTime. */
   fetchClosedOrder?(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null>;
   openOrders(symbol?: string): Promise<VenueOrder[]>;
 }

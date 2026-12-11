@@ -453,8 +453,7 @@ export class MuxSession {
     this.#releaseAll();
     try {
       this.#socket.close(code, reason);
-    } catch {
-    }
+    } catch {}
   }
 
   close(code: number, reason: string): void {

@@ -28,8 +28,7 @@ const KEYWORDS_BEFORE_REGEX = new Set([
 ]);
 const WORD = /[A-Za-z0-9_$#]/;
 
-/** External: A comment a bundler or runtime reads (a webpack or Vite hint, a pure mark, a source map line): kept as code, so a change
- *  to it is a code change (the CI review's note on #11098). */
+/** External: Bundlers and runtimes read webpack/Vite hints, pure marks and source map lines from comments. */
 export const BUILD_COMMENT =
   /webpack|@vite-|[#@]__(?:PURE|NO_SIDE_EFFECTS|INLINE|NOINLINE|KEY)__|[#@] source(?:Mapping)?URL|@jsx|@preserve|@license/i;
 

@@ -63,8 +63,7 @@ try {
     const parsed = schema.safeParse(JSON.parse(saved));
     if (parsed.success) snapshot = parsed.data;
   }
-} catch {
-}
+} catch {}
 setDisplayLocale(snapshot.language);
 const listeners = new Set<() => void>();
 let dailyEpoch = 0;
@@ -112,8 +111,7 @@ if (typeof window !== 'undefined') {
         try {
           const described = schema.safeParse(value === null ? {} : JSON.parse(value));
           if (described.success) observeDaily(described.data);
-        } catch {
-        }
+        } catch {}
       }
       const saved = localStorage.getItem(key);
       const parsed = schema.safeParse(saved === null ? {} : JSON.parse(saved));
@@ -143,8 +141,7 @@ export function savePreferences(patch: Partial<Preferences>): PreferencePersiste
     const raw = JSON.stringify(snapshot);
     localStorage.setItem(key, raw);
     if (localStorage.getItem(key) === raw) persistence = 'device';
-  } catch {
-  }
+  } catch {}
   notifyChanges();
   return persistence;
 }

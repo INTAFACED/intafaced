@@ -1,17 +1,4 @@
-/**
- * External: Solid surfaces: the switch that turns every glass and translucent surface
- * opaque and blur off (`data-surfaces="solid"` on the root, read by lit.css).
- *
- * Why an in-app switch: Safari never exposes Reduce Transparency to the web
- * (`prefers-reduced-transparency` is unsupported there, WebKit bug 175497), so
- * the iPhone users who most need it can't reach it from their settings. The
- * switch is "auto" by default and turns solid on its own whenever the system
- * asks for more contrast, forced colours or less transparency. A person can
- * turn it on; nobody can turn it off against their own system setting.
- *
- * The preference lives on this device. A failure to read or write storage
- * (private mode, blocked site data) leaves the switch on "auto", never broken.
- */
+/** External: Safari never exposes Reduce Transparency to the web (`prefers-reduced-transparency` is unsupported there, WebKit bug 175497). */
 
 export type SurfacesSetting = 'auto' | 'solid';
 export type SurfacesMode = 'glass' | 'solid';

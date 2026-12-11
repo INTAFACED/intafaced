@@ -229,8 +229,7 @@ async function post(edge, origin, p, body, token) {
   let parsed = text;
   try {
     parsed = JSON.parse(text);
-  } catch {
-  }
+  } catch {}
   return { status: res.status, body: parsed };
 }
 
@@ -324,8 +323,7 @@ async function meter(context, page) {
           try {
             const u = new URL(r.url);
             p = u.pathname;
-          } catch {
-          }
+          } catch {}
           return { kind: r.kind, bytes: r.bytes, path: p };
         }),
   };

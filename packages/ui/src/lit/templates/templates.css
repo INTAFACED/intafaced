@@ -2923,6 +2923,18 @@ button.lt-tab:focus-visible {
   background-color: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
 }
 
+/* A dialog or sheet is drawn in the raised colour a control takes, so a control there sits sunken with its edge shown:
+   else a text box there (Create space's name and target) is a label over a blank gap. Focus and a refusal keep their own
+   edge. */
+:where(.lt-dialog, .lt-sheet) .lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+  background-color: var(--lit-solid-bg-sunken);
+}
+:where(.lt-dialog, .lt-sheet)
+  .lt-field
+  :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):not(:focus, [aria-invalid='true']) {
+  border-color: var(--lit-line-strong);
+}
+
 /* A native select draws the kit's thin mark at its end, never the browser's own arrow and inner padding. */
 .lt-field select:not([multiple], [size]) {
   --lt-mark: calc(100% - 0.875rem);

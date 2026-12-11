@@ -67,8 +67,7 @@ async function voidStaleApprovalsBounded(pool: Sql, payload: PayoutPayload, curr
       await t`SET LOCAL lock_timeout = '2s'`;
       await voidStaleApprovals(t, payload, currentHash);
     });
-  } catch {
-  }
+  } catch {}
 }
 
 export async function voidStaleApprovals(pool: Queryable, payload: PayoutPayload, currentHash: string): Promise<string[]> {

@@ -1,15 +1,6 @@
 /**
- * External: CSV writing for the desk's Exports room, in plain words: turn rows of text into a file an auditor can open.
- *
- *   · RFC 4180: comma separated, CRLF line ends, a cell is wrapped in double quotes when it holds a comma, a quote,
- *     a line break or a leading/trailing space; a quote inside is doubled.
- *   · Spreadsheet formula injection: Excel, Sheets and Numbers run a cell that starts with = + - @ tab or CR as a
- *     formula. Such a cell gets a leading apostrophe so it is read as text. The one exception is a plain decimal
- *     such as -12.5 : money and quantities must reach the file exactly as the service sent them, so a string that is
- *     only digits with an optional sign and fraction is never touched.
- *   · Decimals are strings end to end: no Number(), no rounding, no exponent form.
- *   · A header row first, no footer or totals row (a footer would be read as data).
- * Pure logic, no browser or server APIs, so it runs and tests anywhere.
+ * External: RFC 4180 CSV (CRLF line ends, cells with a comma, quote, line break or edge space wrapped in double quotes, inner quotes doubled).
+ * Excel, Sheets and Numbers run a cell starting with = + - @ tab or CR as a formula, so such a cell gets a leading apostrophe.
  */
 
 import type { AdminOrderRow } from './reads';

@@ -1,36 +1,6 @@
 #!/usr/bin/env node
 /**
- * External: CONFLICT KEYS — an insert that names one unique key in ON CONFLICT while its table has another.
- *
- * Two requests that insert the same row at once both pass any read before the insert. Postgres then checks the table's
- * unique keys in its own order, and `ON CONFLICT (<columns>)` absorbs a clash only on the key those columns name. When
- * another unique key of the same row is checked first, the loser of the race gets `23505` instead of the winner's row.
- * It happened twice: Buy pressed several times at once (svc-academy, `purchase_key` beside `(course_id, user_id, n)`,
- * #8378 fixed by #8417) and two first deposit-address calls (svc-pay, `(network_id, lower(address))` beside the key
- * the insert named, #8526 fixed by #8792).
- *
- * The check reads every service's unique keys from its migrations (`services/<service>/drizzle/*.sql`, and a Rust
- * crate's `crates/<crate>/migrations/*.sql`, in the order they run) and every `INSERT … ON CONFLICT (<target>)` in that
- * service's code (TypeScript, or the SQL strings in the `.rs` files under the crate's `src/`), and fails an insert when its table has
- * another unique key that the statement does not absorb. A third case showed why both are read: #8907's race survived
- * svc-academy's port to Rust because the check read only `services/` (#11797). An insert absorbs a key when:
- *   - it has no conflict target (`ON CONFLICT DO NOTHING` absorbs every key);
- *   - its target is that key (Postgres uses every unique index the target matches);
- *   - the key holds a column the insert does not write that the database fills with a fresh value (a serial, an
- *     identity or a random uuid default), so two inserts cannot clash on it;
- *   - the file names the key's constraint or index in a string, the way svc-pay's deposits catch `23505` on
- *     `custody_deposit_addresses_network_address_uq` and return the row that won;
- *   - or the statement says why a clash cannot happen: `conflict-keys-ok: <key name> — <reason>` in the statement or
- *     on the line above `INSERT INTO`.
- * An insert whose table the check cannot name (an interpolated table) or cannot find is listed, not failed.
- *
- * The inserts on main when the check landed are listed, each with its verdict (safe and why, or a race with its bug
- * issue), in tooling/ci/conflict-keys-baseline.json. The check fails on a finding that list does not hold, and on an
- * entry no finding matches any more, so the list only shrinks.
- *
- *   node tooling/ci/conflict-keys.mjs            fail on a new unabsorbed key, or a stale baseline entry
- *   node tooling/ci/conflict-keys.mjs --list     also print every insert of this shape, absorbed or not, one per line
- *   node tooling/ci/conflict-keys.mjs --json     the findings as JSON
+ * External: Postgres checks a table's unique keys in its own order, and `ON CONFLICT (<columns>)` absorbs a clash only on the key those columns name, so a clash on another key raises `23505`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';

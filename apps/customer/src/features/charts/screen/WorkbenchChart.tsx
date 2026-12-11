@@ -1,12 +1,4 @@
-/**
- * External: WorkbenchChart: the chart workbench's own adapter to the vendored Lightweight Charts 5.2.1 (`features/trade/vendor`,
- * Apache-2.0, notice kept beside the file). The desk keeps `trade/chart/PriceChart`; this one draws every chart style,
- * the colour scheme, older history in front of the loaded bars, a moved view for "go to date", keyboard zoom and pan,
- * and hands a `ChartHost` to the add-ons drawn on top (studies, drawings).
- *
- * TradingView attribution stays on (`layout.attributionLogo: true`), as the licence asks. Colours come from the app's
- * role tokens (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
- */
+/** External: TradingView attribution stays on (`layout.attributionLogo: true`), as the Lightweight Charts licence asks. */
 import { useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCentredBar, useChartOptionsInPlace, useChartStage, useMainSeriesBars, useMainSeriesLines } from '../../../shared/chart-stage';
 import { chartValue } from '../../../shared/chart-value';

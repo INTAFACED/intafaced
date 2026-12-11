@@ -12,13 +12,7 @@ import {
   type ModuleId,
 } from '@intafaced/config';
 
-export type Provenance =
-  | 'kill-switch'
-  | 'override'
-  | 'env'
-  | 'drop'
-  | 'awaiting-drop'
-  | 'off-clock';
+export type Provenance = 'kill-switch' | 'override' | 'env' | 'drop' | 'awaiting-drop' | 'off-clock';
 
 export const PROVENANCE_LABEL: Readonly<Record<Provenance, string>> = {
   'kill-switch': 'Module kill-switch',
@@ -29,10 +23,7 @@ export const PROVENANCE_LABEL: Readonly<Record<Provenance, string>> = {
   'off-clock': 'Off the drop clock',
 };
 
-export type ControlEffect =
-  | 'live'
-  | 'restart'
-  | 'none';
+export type ControlEffect = 'live' | 'restart' | 'none';
 
 export const CONTROL_EFFECT_LABEL: Readonly<Record<ControlEffect, string>> = {
   live: 'Live control',
@@ -40,9 +31,7 @@ export const CONTROL_EFFECT_LABEL: Readonly<Record<ControlEffect, string>> = {
   none: 'Not a control',
 };
 
-export type StateAuthority =
-  | 'perimeter'
-  | 'registry';
+export type StateAuthority = 'perimeter' | 'registry';
 
 function controlEffect(enforcement: FlagEnforcement): ControlEffect {
   switch (enforcement.kind) {

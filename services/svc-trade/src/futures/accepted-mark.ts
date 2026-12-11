@@ -1,9 +1,7 @@
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 
-export type PreviousMark =
-  | { readonly kind: 'accepted'; readonly price: Amount; readonly at: Date }
-  | { readonly kind: 'first_valuation' };
+export type PreviousMark = { readonly kind: 'accepted'; readonly price: Amount; readonly at: Date } | { readonly kind: 'first_valuation' };
 
 const FIRST_VALUATION: PreviousMark = { kind: 'first_valuation' };
 
