@@ -55,7 +55,8 @@ const frameArb: fc.Arbitrary<CycleFrame> = fc
     anchorOccurrence: 0,
   }));
 
-const rejectedArb = (codes: fc.Arbitrary<string>): fc.Arbitrary<LastCycle> =>
+/** A period whose last attempt was refused with `code`, with attempts still left under the bound. */
+const rejectedArb = (codes: fc.Arbitrary<string>): fc.Arbitrary<{ last: LastCycle; code: string }> =>
   fc
     .record({
       occurrence: fc.integer({ min: 0, max: 36 }),
@@ -64,7 +65,7 @@ const rejectedArb = (codes: fc.Arbitrary<string>): fc.Arbitrary<LastCycle> =>
     })
     .map(({ occurrence, attemptCount, rejectionCode }) => {
       const last = { occurrence, status: 'rejected' as const, attemptCount, exhausted: false, lastAttemptAt: null, rejectionCode };
-      return last;
+      return { last, code: rejectionCode };
     });
 
 /** Any hour from the mandate's start to four years on: before, inside and long after the retry slots. */
@@ -78,9 +79,9 @@ describe('a retry never repeats a charge the issuer refused for good', () => {
     fc.assert(
       fc.property(
         frameArb.chain((frame) => fc.tuple(fc.constant(frame), rejectedArb(hardCode), nowArb(frame))),
-        ([frame, last, now]) => {
+        ([frame, { last, code }, now]) => {
           const plan = planChargeCycle({ frame, last, now });
-          expect(plan, `${String(last.rejectionCode)} after ${last.attemptCount} attempt(s)`).toMatchObject({
+          expect(plan, `${code} after ${last.attemptCount} attempt(s)`).toMatchObject({
             kind: 'blocked',
             occurrence: last.occurrence,
             reason: 'arrears',
@@ -95,7 +96,7 @@ describe('a retry never repeats a charge the issuer refused for good', () => {
     fc.assert(
       fc.property(
         frameArb.chain((frame) => fc.tuple(fc.constant(frame), rejectedArb(fc.constantFrom(...SOFT_FAILURES)), nowArb(frame))),
-        ([frame, last, now]) => {
+        ([frame, { last }, now]) => {
           const plan = planChargeCycle({ frame, last, now });
           expect(['retry', 'idle']).toContain(plan.kind);
           if (plan.kind === 'retry') {
