@@ -68,6 +68,16 @@ describe('Spendable now with a source that could not be read', () => {
     expect(spendable!.querySelector('[data-spendable="wallet"]')?.textContent).toContain('Couldn’t be read right now, so not counted.');
   });
 
+  it('names an unread partner "At your partner account" once, never "At At" (#15132)', async () => {
+    await render({ state: 'unread' }, { data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] }, failure: null });
+    const spendable = host.querySelector('[data-testid="spendable-now"]');
+    expect(spendable, host.innerHTML).not.toBeNull();
+    expect(spendable!.querySelector('[data-spendable="partner"] [data-part-name]')?.textContent).toBe('At your partner account');
+    expect(spendable!.querySelector('[data-testid="spendable-not-counted"]')?.textContent).toBe(
+      'Not counted, because it couldn’t be read: At your partner account, Stablecoins in your wallet.',
+    );
+  });
+
   it('shows the kit’s empty state with its reason when no source could be read', async () => {
     await render({ state: 'unread' }, { data: null, failure: { reason: 'unavailable' } });
     const spendable = host.querySelector('[data-testid="spendable-now"]');
