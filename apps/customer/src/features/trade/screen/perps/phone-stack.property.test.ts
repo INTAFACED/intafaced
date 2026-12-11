@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import { DESK_PERP_PRESETS, type DeskPanel, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 
 /** The desk's layout rules, wherever the desk keeps them (they moved from screens/trade to features/trade/screen). */
 const modules = import.meta.glob<{ stackOf: (desk: DeskWorkspaceV2, stepFirst?: boolean) => DeskPanel[] }>(
@@ -39,7 +39,7 @@ const desk = fc
         one.type === 'chart' && charts++ === 0 ? [cx, cy] : one.type === 'account' && accounts++ === 0 ? [ax, ay] : [one.x, one.y];
       return { id: `p${at}`, type: one.type, settings: {}, grid: { x: place[0]!, y: place[1]!, w: 1, h: 1 } };
     });
-    return { version: 2, panels } as unknown as DeskWorkspaceV2;
+    return { ...DESK_PERP_PRESETS.trade, panels };
   });
 
 describe('the phone stack keeps the next step in the first screen', () => {
