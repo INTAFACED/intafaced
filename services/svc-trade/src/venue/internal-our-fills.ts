@@ -38,7 +38,7 @@ export interface OurFillsDeps {
   readonly now: () => Date;
 }
 
-export async function readOurFills(deps: OurFillsDeps, userId: string, since: Date): Promise<OurFillsRead> {
+async function readOurFills(deps: OurFillsDeps, userId: string, since: Date): Promise<OurFillsRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   const accounts = await deps.store.ownerSignedAccounts(userId, venueId);

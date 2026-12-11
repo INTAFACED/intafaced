@@ -169,8 +169,6 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
 };
 
-export const PREFERENCE_NAMESPACES = Object.keys(NAMESPACES) as PreferenceNamespace[];
-
 function requireNamespace(namespace: string): PreferenceNamespace {
   if (!Object.prototype.hasOwnProperty.call(NAMESPACES, namespace)) {
     throw new PreferencesError(`${PREFERENCES_NAMESPACE_UNKNOWN}: ${namespace}`, PREFERENCES_NAMESPACE_UNKNOWN);

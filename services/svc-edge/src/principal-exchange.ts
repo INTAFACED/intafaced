@@ -392,7 +392,7 @@ export async function exchangePrincipal(
   };
 }
 
-export function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null {
+function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null {
   if (!data || typeof data !== 'object' || !('apiVersionDefault' in data)) return null;
   return parseApiVersion(data.apiVersionDefault);
 }

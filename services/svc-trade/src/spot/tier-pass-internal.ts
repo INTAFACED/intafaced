@@ -5,7 +5,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { OwnerFeeSchedule } from './fee-schedule.js';
 import { TIER_PASS_MAX_SECONDS, TIER_PASS_MIN_SECONDS, grantTierPass } from './tier-passes.js';
 
-export const TIER_PASS_PATH = '/internal/tier-pass';
+const TIER_PASS_PATH = '/internal/tier-pass';
 const TIER_PASS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

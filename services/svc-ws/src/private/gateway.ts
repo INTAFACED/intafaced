@@ -25,14 +25,14 @@ export const POSITIONS_SNAPSHOT_UNAVAILABLE = 'positions.snapshot_unavailable' a
 
 export const CLOSE_UNAUTHORIZED = 4003;
 
-export const TOKEN_EXPIRED_CODE = 'ws.token_expired' as const;
+const TOKEN_EXPIRED_CODE = 'ws.token_expired' as const;
 
 const EXPIRED_CLOSE_GRACE_MS = 1_000;
 
-export const PRIVATE_CHANNEL_NOT_OPEN = 'ws.private_channel_not_open' as const;
-export const PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED = 'ws.subscribe_channels_required' as const;
+const PRIVATE_CHANNEL_NOT_OPEN = 'ws.private_channel_not_open' as const;
+const PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED = 'ws.subscribe_channels_required' as const;
 
-export function privateSubscribeReply(
+function privateSubscribeReply(
   text: string,
   open: readonly PrivateStreamChannel[],
   times: { readonly receivedAt: number; readonly sentAt: number },
@@ -153,7 +153,7 @@ function closeExpired(socket: WebSocket): void {
 
 const isTokenExpired = (err: unknown): boolean => err instanceof AuthError && err.code === 'token.expired';
 
-export async function verifyStreamSeatToken(raw: string, tokens: TokenConfig): Promise<{ principal: Principal; stream: boolean }> {
+async function verifyStreamSeatToken(raw: string, tokens: TokenConfig): Promise<{ principal: Principal; stream: boolean }> {
   try {
     return { principal: await verifyAccessToken(raw, tokens), stream: false };
   } catch (err) {
@@ -302,7 +302,7 @@ function tokenFrom(url: URL, headers: IncomingMessage['headers']): string | null
   return m?.[1] ?? null;
 }
 
-export const STREAM_TOKEN_SNAPSHOT_UNAVAILABLE = 'ws.stream_token_snapshot_unavailable' as const;
+const STREAM_TOKEN_SNAPSHOT_UNAVAILABLE = 'ws.stream_token_snapshot_unavailable' as const;
 
 async function hydratePrivateBook(input: {
   hub: PrivateOrderHub;

@@ -8,9 +8,9 @@ import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
 import { LiveRunError, type LiveRuns } from './live-runs.js';
 
-export const LIVE_RUNS_PATH = '/api/v1/quant/live-runs';
+const LIVE_RUNS_PATH = '/api/v1/quant/live-runs';
 
-export const KEY_NO_DEPLOY = {
+const KEY_NO_DEPLOY = {
   code: 'NotFound',
   message: 'There is no endpoint to deploy a strategy with an API key; a strategy goes live only from the screen',
   intafacedCode: 'quant.key_no_such_endpoint',

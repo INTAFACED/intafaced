@@ -14,7 +14,7 @@ export type OtcMakerDirectory =
   | { readonly published: true; readonly makers: readonly OtcMakerEntry[]; readonly selectCap: number; readonly localTest?: true };
 
 export const UNPUBLISHED_OTC_MAKER_DIRECTORY: OtcMakerDirectory = { published: false };
-export const OTC_PROVIDER_SPREAD_UNSET_RESIDUAL = "This provider's spread is not set, so it cannot quote.";
+const OTC_PROVIDER_SPREAD_UNSET_RESIDUAL = "This provider's spread is not set, so it cannot quote.";
 const OTC_MAKERS_UNSET_RESIDUAL = 'No providers set';
 const MAKER_ID = /^[a-z0-9][a-z0-9._:-]{0,119}$/;
 
@@ -24,7 +24,7 @@ function refuseDirectory(message: string): never {
 
 const hasOtherKeys = (obj: object, keys: readonly string[]) => Object.keys(obj).some((key) => !keys.includes(key));
 
-export function parseOtcMakerDirectoryJson(raw: string | null | undefined, options: { localTest?: boolean } = {}): OtcMakerDirectory {
+function parseOtcMakerDirectoryJson(raw: string | null | undefined, options: { localTest?: boolean } = {}): OtcMakerDirectory {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_OTC_MAKER_DIRECTORY;
   let parsed: unknown;
