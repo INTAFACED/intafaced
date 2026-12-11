@@ -1,3 +1,4 @@
+import { Banner } from '@intafaced/ui/app';
 import { held, useResource } from '../../../shared/resource';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useSession } from '../../session';
@@ -30,31 +31,35 @@ export function DormancyNotice() {
       : null;
   if (refused)
     return (
-      <p role="status" className="lt-muted" data-testid="dormancy-notice" data-state="unread" data-code={refused}>
+      <p role="status" className="app-c12 app-pline" data-testid="dormancy-notice" data-state="unread" data-code={refused}>
         {t('unread')}
       </p>
     );
   if (!notice) return null;
   const words = { fee: notice.fee, asset: notice.assetId, date: notice.debitDate, days: String(notice.inactiveDays) };
   return (
-    <section
+    <div
       data-testid="dormancy-notice"
       data-state={notice.state}
       data-fee={notice.fee}
       data-debit-date={notice.debitDate}
-      role={notice.state === 'noticed' ? 'alert' : 'status'}
-      className="lt-callout lt-callout-warn"
+      role={notice.state === 'noticed' ? 'alert' : undefined}
+      className="app-c12"
     >
       {notice.state === 'noticed' ? (
-        <>
-          <p>{t('noticed', words)}</p>
-          <a className="lt-link" href={`/uc/withdraw?asset=${encodeURIComponent(notice.assetId)}`}>
-            {t('withdraw')}
-          </a>
-        </>
+        <Banner
+          icon="clock"
+          title={t('noticed', words)}
+          actions={
+            <a className="app-door" href={`/uc/withdraw?asset=${encodeURIComponent(notice.assetId)}`}>
+              {t('withdraw')}
+            </a>
+          }
+        />
       ) : (
-        <p>
-          {t(
+        <Banner
+          icon="clock"
+          title={t(
             notice.state === 'skipped_zero'
               ? 'skippedZero'
               : notice.state === 'skipped_insufficient'
@@ -64,8 +69,8 @@ export function DormancyNotice() {
                   : 'charged',
             words,
           )}
-        </p>
+        />
       )}
-    </section>
+    </div>
   );
 }

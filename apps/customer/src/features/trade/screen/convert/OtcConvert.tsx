@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { CircleSlash } from 'lucide-react';
-import { Button, Segmented, Tag } from '@intafaced/ui/lit';
-import { DecimalInput, KeyValue, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
+import { ChooseField, Key, Seg, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import { fmtAmount, fmtPrice, type Loadable } from '../../../../data';
 import { fractionDigits } from '../../../../data/decimal';
 import { usePreferences } from '../../../../shared/preferences';
-import { VerifyFirstNote } from '../../../../shared/verify-first';
+import { uiCopy } from '../../../../shared/ui-copy';
 import { dayTime } from '../desk/time';
-import { KitState } from '../kit-parts';
+import { typedDecimal } from '../kit-parts';
+import { SheetLine, SheetLines, SheetNotice, SheetState } from '../sheet-parts';
 import type { ConvertBounds, OtcConvertQuote, RfqFill, RoomApi } from '../rooms/api';
 import { compareDecimals } from '../rooms/math';
 import { ROOM_INTERVALS, useNow, usePrivateRead, useRoomApi } from '../rooms/read';
@@ -29,9 +28,30 @@ export const OTC_DESK_ID = 'cvt-otc';
 
 function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) {
   const { t } = convertCopy.useCopy();
-  if (words.verify) return <VerifyFirstNote />;
+  const ui = uiCopy.useCopy().t;
+  if (words.verify)
+    return (
+      <SheetNotice
+        role="status"
+        testId="failure"
+        marks={{ 'data-refusal': 'verify' }}
+        title={ui('verifyFirstTitle')}
+        keys={
+          <Key variant="line" href="/verification">
+            {ui('verifyNow')}
+          </Key>
+        }
+      >
+        {ui('verifyFirst')}
+      </SheetNotice>
+    );
   return (
-    <KitState kind="refused" title={words.title} body={words.body} action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined} />
+    <SheetState
+      kind="refused"
+      title={words.title}
+      body={words.body}
+      action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined}
+    />
   );
 }
 
@@ -40,35 +60,28 @@ function OtcWriteNotice({ writer, onCheck, done }: { writer: RoomWriter; onCheck
   const { outcome, note } = writer;
   const pendingId = note.state === 'pending' ? note.pending.id : outcome.kind === 'uncertain' ? outcome.id : null;
   return (
-    <div className="lt-stack" aria-live="polite">
-      {outcome.kind === 'done' && done ? <p>{done}</p> : null}
+    <div className="app-stack" aria-live="polite">
+      {outcome.kind === 'done' && done ? <SheetLine>{done}</SheetLine> : null}
       {outcome.kind === 'refused' ? <OtcRefusal words={outcome.words} /> : null}
-      {outcome.kind === 'blocked' ? (
-        <p role="alert" className="lt-refusal">
-          {BLOCK_WORDS[outcome.reason]}
-        </p>
-      ) : null}
+      {outcome.kind === 'blocked' ? <SheetNotice role="alert">{BLOCK_WORDS[outcome.reason]}</SheetNotice> : null}
       {outcome.kind === 'uncertain' ? (
-        <p role="alert" className="lt-refusal">
+        <SheetNotice role="alert">
           {outcome.words.title}. {outcome.words.body}
-        </p>
+        </SheetNotice>
       ) : null}
-      {note.state === 'unreadable' ? (
-        <p role="alert" className="lt-refusal">
-          {BLOCK_WORDS.unreadable}
-        </p>
-      ) : null}
+      {note.state === 'unreadable' ? <SheetNotice role="alert">{BLOCK_WORDS.unreadable}</SheetNotice> : null}
       {pendingId ? (
-        <div className="lt-toolbar">
-          <span className="lt-hint">
-            {t('OTC unconfirmed')} <span className="lt-mono">{pendingId}</span>. {t('OTC unconfirmed locked')}
-          </span>
-          {onCheck ? (
-            <Button tone="secondary" size="sm" onClick={() => onCheck(pendingId)}>
-              {t('OTC check status')}
-            </Button>
-          ) : null}
-        </div>
+        <SheetNotice
+          keys={
+            onCheck ? (
+              <Key variant="line" onClick={() => onCheck(pendingId)}>
+                {t('OTC check status')}
+              </Key>
+            ) : undefined
+          }
+        >
+          {t('OTC unconfirmed')} <span className="app-mono">{pendingId}</span>. {t('OTC unconfirmed locked')}
+        </SheetNotice>
       ) : null}
     </div>
   );
@@ -206,133 +219,131 @@ export function OtcConvert() {
       : t('OTC settles within', { seconds: String(Math.round(q.settleWindowMs / 1000)) });
 
   return (
-    <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="lt-stack">
-      <h2>{t('OTC title')}</h2>
-      <p className="lt-hint">{t('OTC lead')}</p>
-      <div data-testid="convert-otc-range" className="lt-toolbar">
-        {t('OTC range')}
-        {bounds.status === 'loading' ? <Skeleton shape="text" count={1} /> : null}
-        {bounds.status === 'refused' ? <OtcRefusal words={roomWords({ code: bounds.code })} /> : null}
-        {bounds.status === 'error' || bounds.status === 'empty' ? <span className="lt-hint">{t('OTC range unread')}</span> : null}
-        {bounds.status === 'ready' && range ? (
-          <span className="lt-num">
-            {t('OTC range value', { min: fmtAmount(range.minQty), max: fmtAmount(range.maxQty), asset: chosen?.base ?? '' })}
-          </span>
-        ) : null}
-        {bounds.status === 'ready' && !range ? (
-          <>
-            <Tag tone="warn">
-              <CircleSlash size={12} aria-hidden="true" />
-              {t('Not set')}
-            </Tag>
-            <span className="lt-hint">{t('OTC range not set')}</span>
-          </>
-        ) : null}
+    <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel">
+      <div className="app-panel__head">
+        <h2 className="app-head">{t('OTC title')}</h2>
       </div>
-      {bounds.status === 'ready' && !range ? <p data-testid="convert-otc-closed">{t('OTC closed')}</p> : null}
-      {pairs.status === 'loading' ? <Skeleton shape="form" count={1} /> : null}
-      {pairs.status === 'refused' ? <OtcRefusal words={roomWords({ code: pairs.code })} /> : null}
-      {pairs.status !== 'loading' && pairs.status !== 'refused' && options.length === 0 ? (
-        <p className="lt-hint">{t('OTC no pairs')}</p>
-      ) : null}
-      {options.length > 0 ? (
-        <div className="lt-stack">
-          <div className="lt-field">
-            <span className="lt-hint">{t('OTC pair')}</span>
-            <ListSelect label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
-          </div>
-          <Segmented
-            label={t('OTC side')}
-            value={side}
-            onChange={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
-            options={[
-              { value: 'buy', label: t('OTC buy') },
-              { value: 'sell', label: t('OTC sell') },
-            ]}
-          />
-          <DecimalInput
-            label={t('OTC quantity')}
-            hint={chosen ? t('OTC quantity hint', { asset: chosen.base }) : undefined}
-            value={qty}
-            onValueChange={setQty}
-            precision={fractionDigits(chosen?.lot) ?? 8}
-            unit={chosen?.base}
-            placeholder="0"
-          />
-          <Button
-            tone="secondary"
-            disabled={!canAsk || (writer.busy && !quote)}
-            aria-busy={(writer.busy && !quote) || undefined}
-            onClick={() => void ask()}
-          >
-            {t('OTC ask')}
-          </Button>
-        </div>
-      ) : null}
-      {mismatch ? (
-        <p role="alert" className="lt-refusal">
-          {t('OTC mismatch')}
-        </p>
-      ) : null}
-      {quote ? (
-        <div data-testid="convert-otc-price" className="lt-region lt-stack">
-          <p className="lt-num">
-            {t('OTC price')}:{' '}
-            <span data-testid="convert-otc-quoted">
-              {t('OTC price value', { price: fmtPrice(quote.quotedPrice, null), asset: quote.quoteAsset })}
+      <div className="app-panel__tools app-stack">
+        <p className="app-label app-t2">{t('OTC lead')}</p>
+        <p data-testid="convert-otc-range" className="app-label app-t2">
+          {t('OTC range')}{' '}
+          {bounds.status === 'ready' && range ? (
+            <span className="app-num">
+              {t('OTC range value', { min: fmtAmount(range.minQty), max: fmtAmount(range.maxQty), asset: chosen?.base ?? '' })}
             </span>
-          </p>
-          <p data-testid="convert-otc-settles">{settleWords(quote)}</p>
-          <KeyValue
-            label={t('OTC price')}
-            rows={[
-              { label: t('OTC quantity'), value: `${fmtAmount(quote.qty)} ${quote.baseAsset}` },
-              {
-                label: quote.side === 'buy' ? t('OTC you pay') : t('OTC you receive'),
-                value: `${fmtAmount(quote.userNotional)} ${quote.quoteAsset}`,
-                note: t('OTC spread included', { bps: String(quote.spreadBps) }),
-              },
-              { label: t('OTC firm until'), value: at(quote.expiresAt) ?? '—' },
-              { label: t('OTC quote id'), value: quote.quoteId, ltr: true },
-            ]}
-          />
-          {expired ? (
-            <p role="alert" className="lt-refusal">
-              {t('OTC expired')}
-            </p>
           ) : null}
-          <Button
-            tone="primary"
-            disabled={locked || writer.busy || expired}
-            aria-busy={writer.busy || undefined}
-            onClick={() => void confirm()}
-          >
-            {t('OTC confirm')}
-          </Button>
-        </div>
-      ) : null}
-      {checkNote ? (
-        <p role="status" className="lt-hint">
-          {checkNote}
+          {bounds.status === 'error' || bounds.status === 'empty' ? <span>{t('OTC range unread')}</span> : null}
+          {bounds.status === 'ready' && !range ? (
+            <>
+              <StatusWord tone="waiting">{t('Not set')}</StatusWord> <span>{t('OTC range not set')}</span>
+            </>
+          ) : null}
         </p>
-      ) : null}
-      <OtcWriteNotice
-        writer={shown}
-        onCheck={(id) => void check(id)}
-        done={
-          filled ? (
-            <span data-testid="convert-otc-done">
-              {t('OTC done', {
-                qty: fmtAmount(filled.qty),
-                base: filled.baseAsset,
-                notional: fmtAmount(filled.fillNotional),
-                quote: filled.quoteAsset,
-                price: fmtPrice(filled.fillPrice, null),
-              })}
-            </span>
-          ) : undefined
-        }
-      />
+        {bounds.status === 'loading' ? <Skel rows={1} /> : null}
+        {bounds.status === 'refused' ? <OtcRefusal words={roomWords({ code: bounds.code })} /> : null}
+        {bounds.status === 'ready' && !range ? <SheetLine testId="convert-otc-closed">{t('OTC closed')}</SheetLine> : null}
+        {pairs.status === 'loading' ? <Skel rows={1} /> : null}
+        {pairs.status === 'refused' ? <OtcRefusal words={roomWords({ code: pairs.code })} /> : null}
+        {pairs.status !== 'loading' && pairs.status !== 'refused' && options.length === 0 ? (
+          <SheetLine>{t('OTC no pairs')}</SheetLine>
+        ) : null}
+        {options.length > 0 ? (
+          <div className="app-stack">
+            <ChooseField label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
+            <Seg
+              label={t('OTC side')}
+              chosen={side}
+              onChoose={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
+              options={[
+                { id: 'buy', label: t('OTC buy') },
+                { id: 'sell', label: t('OTC sell') },
+              ]}
+            />
+            <TextField
+              label={chosen ? `${t('OTC quantity')} (${chosen.base})` : t('OTC quantity')}
+              name={t('OTC quantity')}
+              hint={chosen ? t('OTC quantity hint', { asset: chosen.base }) : undefined}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              value={qty}
+              onChange={(event) => {
+                const next = typedDecimal(event.target.value, fractionDigits(chosen?.lot) ?? 8);
+                if (next !== null) setQty(next);
+              }}
+            />
+            <Key
+              variant="line"
+              disabled={!canAsk || (writer.busy && !quote)}
+              aria-busy={(writer.busy && !quote) || undefined}
+              onClick={() => void ask()}
+            >
+              {t('OTC ask')}
+            </Key>
+          </div>
+        ) : null}
+        {mismatch ? <SheetNotice role="alert">{t('OTC mismatch')}</SheetNotice> : null}
+        {quote ? (
+          <div data-testid="convert-otc-price" className="app-stack">
+            <p className="app-label app-num">
+              {t('OTC price')}:{' '}
+              <span data-testid="convert-otc-quoted">
+                {t('OTC price value', { price: fmtPrice(quote.quotedPrice, null), asset: quote.quoteAsset })}
+              </span>
+            </p>
+            <SheetLine testId="convert-otc-settles">{settleWords(quote)}</SheetLine>
+            <div className="app-box">
+              <SheetLines
+                label={t('OTC price')}
+                lines={[
+                  { label: t('OTC quantity'), value: `${fmtAmount(quote.qty)} ${quote.baseAsset}` },
+                  {
+                    label: quote.side === 'buy' ? t('OTC you pay') : t('OTC you receive'),
+                    value: `${fmtAmount(quote.userNotional)} ${quote.quoteAsset}`,
+                    note: <> {t('OTC spread included', { bps: String(quote.spreadBps) })}</>,
+                  },
+                  { label: t('OTC firm until'), value: at(quote.expiresAt) ?? '—' },
+                  {
+                    label: t('OTC quote id'),
+                    value: (
+                      <span className="app-mono" dir="ltr">
+                        {quote.quoteId}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+            {expired ? <SheetNotice role="alert">{t('OTC expired')}</SheetNotice> : null}
+            <Key
+              variant="grey"
+              disabled={locked || writer.busy || expired}
+              aria-busy={writer.busy || undefined}
+              onClick={() => void confirm()}
+            >
+              {t('OTC confirm')}
+            </Key>
+          </div>
+        ) : null}
+        {checkNote ? <SheetLine role="status">{checkNote}</SheetLine> : null}
+        <OtcWriteNotice
+          writer={shown}
+          onCheck={(id) => void check(id)}
+          done={
+            filled ? (
+              <span data-testid="convert-otc-done">
+                {t('OTC done', {
+                  qty: fmtAmount(filled.qty),
+                  base: filled.baseAsset,
+                  notional: fmtAmount(filled.fillNotional),
+                  quote: filled.quoteAsset,
+                  price: fmtPrice(filled.fillPrice, null),
+                })}
+              </span>
+            ) : undefined
+          }
+        />
+      </div>
     </section>
   );
 }
