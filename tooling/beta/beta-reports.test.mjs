@@ -189,6 +189,8 @@ test('an idle tester is never an issue of their own: the idle testers of a day a
   assert.equal(gh.made.length, 2);
 });
 
+// Catches: an agents' walk that signs in through Access with its own email filed as an idle tester again (#14946); its
+// token has no agents' prefix, and the other report tests only plant prefixed walks.
 test('#14946: the real-path walker, signed up with its own Access email, is the agents’ walk: idle, it is never filed', () => {
   // Its viewer token ends in the first 10 hex of its Access email's SHA-256 (beta-invited.mjs AGENTS_ACCESS_EMAIL_SHA256).
   const walkerToken = 'walker-access-97b039f8f2';
