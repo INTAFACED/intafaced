@@ -37,7 +37,8 @@ const reads = fc.array(
 describe('the box venue weight budget, one person alone on the box', () => {
   // Catches: a per-account cap applied to the only account reading, so its own desk is refused at that cap while the box
   // still has room; the reads it refuses go out as venue_down. Types and lint see a number compared with a number, and
-  // the example cases each read below the cap or alongside a second account.
+  // the example cases fix one budget and one order of reads, so a share worked out wrong for another floor, another
+  // background spend or a read leaving the window passes them.
   it('refuses its reads only when the box has no room for them, never for an account share nobody else wants', async () => {
     await fc.assert(
       fc.asyncProperty(budgets, reads, async (budget, steps) => {
