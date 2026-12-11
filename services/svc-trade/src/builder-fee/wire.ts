@@ -18,6 +18,7 @@ import { builderFeeRecon, type BuilderFeeReconDeps } from './builder-fee-recon.j
 import { SqlBuilderFeeStore } from './builder-fee-store.js';
 import { checkBuilderModes, parseAlertContact, type BuilderModeDeps } from './builder-mode.js';
 import { SqlBuilderModeAlertStore } from './builder-mode-store.js';
+import { BuilderRecovery, SqlBuilderRecoveryStore } from './builder-recovery.js';
 import { BUILDER_MODE_ALERTS_LISTED } from '@intafaced/contracts/trade-builder-mode-procedures';
 
 export function wireBuilderFees(deps: {
@@ -62,7 +63,9 @@ export function wireBuilderFees(deps: {
       ),
     now: () => new Date(),
   };
+  const recovery = new BuilderRecovery({ builder: builderMode.builder, store: new SqlBuilderRecoveryStore(sql), now: () => new Date() });
   const builderFees = {
+    recovery,
     ofUser: (userId: string, account: UserVenueAccount, since: Date) => builderFeeStore.ofUser(userId, account, since),
     recon: (from: Date, to: Date, readPace?: AccountReadPace) =>
       builderFeeRecon(
