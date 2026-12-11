@@ -12,13 +12,13 @@ import { formatBytes } from '../reports/model';
 import { useUnsavedForm } from '../../useUnsavedForm';
 import { accountCopy } from '../account/copy';
 import { applicationCopy, keyWords } from './application-copy';
-import type { Answers, Application, ApplicationSection, Checklist, DocumentRow, EntityType } from './application-api';
+import type { Answers, Application, ApplicationSection, Checklist, DocumentRow, EntityKind, EntityType } from './application-api';
 
 type T = ReturnType<typeof applicationCopy.useCopy>['t'];
 type SectionRow = Application['sections'][number];
 
 /** The most people one application holds: five answers each, inside the service's 100 answers a section. */
-export const MAX_PEOPLE = 18;
+const MAX_PEOPLE = 18;
 const PERSON_FIELDS = ['role', 'name', 'birth_date', 'nationality', 'ownership'] as const;
 type Person = Record<(typeof PERSON_FIELDS)[number], string>;
 const emptyPerson = (role = ''): Person => ({ role, name: '', birth_date: '', nationality: '', ownership: '' });
@@ -203,9 +203,9 @@ function TypeAndCountry({
   onChange,
 }: {
   types: EntityType[];
-  entityType: string;
+  entityType: EntityKind;
   country: string;
-  onChange: (entityType: string, country: string) => void;
+  onChange: (entityType: EntityKind, country: string) => void;
 }) {
   const { t } = applicationCopy.useCopy();
   const [chosenType, chosenCountry] = offered(types, entityType, country);
@@ -215,7 +215,10 @@ function TypeAndCountry({
       <SelectField
         label={`${t('fEntityType')} *`}
         value={chosen.entityType}
-        onChange={(next) => onChange(next, types.find((type) => type.entityType === next)?.countries[0] ?? '')}
+        onChange={(next) => {
+          const picked = types.find((type) => type.entityType === next);
+          if (picked) onChange(picked.entityType, picked.countries[0] ?? '');
+        }}
         options={types.map((type) => [type.entityType, typeWord(type.entityType, t)] as const)}
         hint={t('hEntityType')}
       />
@@ -231,7 +234,7 @@ function TypeAndCountry({
 }
 
 /** The type and country as the selects show them: what was asked when it is offered, else the first offered. */
-function offered(types: EntityType[], entityType: string, country: string): [string, string] {
+function offered(types: EntityType[], entityType: EntityKind, country: string): [EntityKind, string] {
   const chosen = types.find((type) => type.entityType === entityType) ?? types[0];
   if (!chosen) return [entityType, country];
   return [chosen.entityType, chosen.countries.includes(country) ? country : (chosen.countries[0] ?? '')];
@@ -241,7 +244,7 @@ const typeWord = (entityType: string, t: T) => t(`type_${entityType}` as 'type_t
 
 function StartForm({ portal, merchant, types, onChanged }: Omit<ApplicationViewProps, 'types'> & { types: EntityType[] }) {
   const { t } = applicationCopy.useCopy();
-  const [entityType, setEntityType] = useState<string>(types[0]!.entityType);
+  const [entityType, setEntityType] = useState<EntityKind>(types[0]!.entityType);
   const [country, setCountry] = useState(types[0]!.countries[0] ?? '');
   const saver = useSaver();
   return (
@@ -705,7 +708,7 @@ function Submit({ portal, application, onChanged, onSubmitted }: Inner) {
 function ChangeType({ portal, application, types, onChanged }: Inner) {
   const { t } = applicationCopy.useCopy();
   const [initialType, initialCountry] = offered(types, application.entityType, application.country);
-  const [entityType, setEntityType] = useState<string>(initialType);
+  const [entityType, setEntityType] = useState<EntityKind>(initialType);
   const [country, setCountry] = useState(initialCountry);
   const [changed, setChanged] = useState(false);
   const same = entityType === application.entityType && country === application.country;
@@ -754,8 +757,6 @@ function ChangeType({ portal, application, types, onChanged }: Inner) {
     </section>
   );
 }
-
-// ---- one write at a time, with its outcome in words ------------------------------------------------------
 
 type SavedKey = 'saved' | 'savedDone' | 'uploaded';
 type Saver = ReturnType<typeof useSaver>;

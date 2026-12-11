@@ -1,7 +1,7 @@
 import { formatDay, formatDateTime } from './format';
 import { uiCopy } from './copy';
 
-export { formatDateTime, formatDay, UTC } from './format';
+export { formatDateTime, UTC } from './format';
 
 /**
  * Every timestamp in the portal, in one format with its zone named: "Oct 15, 2026, 10:40 PM GMT+8". The tooltip holds the

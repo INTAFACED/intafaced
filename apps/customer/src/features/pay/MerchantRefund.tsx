@@ -1,6 +1,8 @@
-import { useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useId, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiClient, ApiResult } from '../../shared/api';
+import { useLifetime } from '../../shared/lifetime';
+import { useEventListener, useWhenSet } from '../../shared/outside';
 import { parseAmount } from '../../shared/money';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -67,8 +69,9 @@ export function MerchantRefund({
   )
     version.current = { pay, api, userId, authority: signature(pay), paymentId, href: location.href, epoch: previous.epoch + 1 };
   const context = version.current;
-  const lifetime = useRef({ context, mounted: true });
+  const lifetime = useRef({ context });
   lifetime.current.context = context;
+  const mounted = useLifetime(() => clearPrivate());
   const [, invalidate] = useReducer((n) => n + 1, 0);
   const [view, setView] = useState<View | null>(null);
   const admitted = useRef<Review | null>(null);
@@ -80,7 +83,7 @@ export function MerchantRefund({
   const form = useRef<HTMLDivElement>(null);
   const { t, Copy, requestedLocale } = refundCopy.useCopy();
   const live = () =>
-    lifetime.current.mounted &&
+    mounted.current &&
     lifetime.current.context === context &&
     version.current === context &&
     location.href === context.href &&
@@ -149,55 +152,40 @@ export function MerchantRefund({
     draft.current = next;
     update({ loading: false, payment: result.ok ? result.data : null, draft: next, failure: result.ok ? null : result });
   }
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    const departed = () => {
-      if (version.current.href === location.href) return;
-      const next = { ...version.current, href: location.href, epoch: version.current.epoch + 1 };
-      version.current = next;
-      lifetime.current.context = next;
-      clearPrivate();
-      flushSync(() => {
-        setView(null);
-        invalidate();
-      });
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      lifetime.current.mounted = false;
-      clearPrivate();
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  const departed = () => {
+    if (version.current.href === location.href) return;
+    const next = { ...version.current, href: location.href, epoch: version.current.epoch + 1 };
+    version.current = next;
+    lifetime.current.context = next;
+    clearPrivate();
+    flushSync(() => {
+      setView(null);
+      invalidate();
+    });
+  };
+  useEventListener(window, 'popstate', departed);
+  useEventListener(window, 'hashchange', departed);
+  useWhenSet(context, () => {
     clearPrivate();
     setView(emptyView());
     void loadPayment();
-    const changed = (event: StorageEvent) => {
-      if ((event.key === `pay.unresolved:${userId}:payment:${paymentId}` || event.key === null) && live()) {
-        clearPrivate();
-        update({ review: null, draft: null, payment: null, count: null });
-        void loadPayment();
-      }
-    };
-    const returned = () => {
-      if (document.visibilityState === 'visible' && live()) {
-        invalidate();
-        if (!admitted.current && !operation.current) void loadPayment();
-      }
-    };
-    window.addEventListener('storage', changed);
-    window.addEventListener('focus', returned);
-    document.addEventListener('visibilitychange', returned);
-    return () => {
-      loading.current = null;
-      window.removeEventListener('storage', changed);
-      window.removeEventListener('focus', returned);
-      document.removeEventListener('visibilitychange', returned);
-    };
-  }, [context]);
+  });
+  const changed = (event: StorageEvent) => {
+    if ((event.key === `pay.unresolved:${userId}:payment:${paymentId}` || event.key === null) && live()) {
+      clearPrivate();
+      update({ review: null, draft: null, payment: null, count: null });
+      void loadPayment();
+    }
+  };
+  const returned = () => {
+    if (document.visibilityState === 'visible' && live()) {
+      invalidate();
+      if (!admitted.current && !operation.current) void loadPayment();
+    }
+  };
+  useEventListener<StorageEvent>(window, 'storage', changed);
+  useEventListener(window, 'focus', returned);
+  useEventListener(document, 'visibilitychange', returned);
   /** A refusal this screen writes itself when the confirmation step cannot be completed. Nothing was sent. */
   const stepFailure = (code: 'pay.refund_step_up_required' | 'pay.refund_step_up_expired'): Failure => ({
     ok: false,
@@ -489,7 +477,7 @@ export function MerchantRefund({
       )}
       {!receipt &&
         !recovery &&
-        (shown?.loading ? (
+        (shown === null || shown.loading ? (
           <p role="status">
             <Copy k="loading" />
           </p>

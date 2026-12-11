@@ -1,29 +1,44 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
-import { createLedgerClient } from './ledger-client.js';
-import { postPayLedger } from './ledger-receipt.js';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { createLedgerClient, type PayLedger } from './ledger-client.js';
+import { postPayRecipe } from './ledger-receipt.js';
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
-const request = recipes.withdrawHold({
-  userId: '11111111-1111-4111-8111-111111111111',
-  assetId: 'USDT',
-  amount: parseAmount('40'),
-  rail: 'card-sandbox',
-  withdrawalId: 'original-business-id:0',
-});
+const call: PostRecipeCall = {
+  recipe: 'withdrawHold',
+  input: {
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '40',
+    rail: 'card-sandbox',
+    withdrawalId: 'original-business-id:0',
+  },
+};
+const request = postRecipeRequest(call).request;
 describe('payment ledger receipt identity', () => {
   it('accepts request-linked compact HTTP ACKs and keeps unavailable receipt reads unavailable', async () => {
     let wire: unknown;
     globalThis.fetch = async (_url, init) => {
       wire = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ txId: 'tx-original', hash: 'hash-original', postedAt: '2026-10-11T00:00:00.000Z' }));
+      return new Response(
+        JSON.stringify({
+          txId: 'tx-original',
+          idempotencyKey: request.idempotencyKey,
+          module: request.module,
+          reason: request.reason,
+          hash: 'hash-original',
+          postedAt: '2026-10-11T00:00:00.000Z',
+          entries: [],
+        }),
+      );
     };
     const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars');
-    const ack = await postPayLedger(ledger, request);
+    const ack = await postPayRecipe(ledger, call);
     expect(ack.entries).toHaveLength(0);
-    expect(wire).toMatchObject({ idempotencyKey: request.idempotencyKey, entries: [{ amount: '40' }, { amount: '40' }] });
+    expect(wire).toEqual(call);
     // A lookup the ledger cannot answer stays a failure; it never reads as "not booked".
     globalThis.fetch = async () => new Response('down', { status: 503 });
     await expect(ledger.getTxByKey(request.idempotencyKey)).rejects.toThrow('/trpc/txByKey failed (503)');
@@ -32,7 +47,7 @@ describe('payment ledger receipt identity', () => {
     globalThis.fetch = async () => new Response(JSON.stringify({ txId: '', postedAt: 'invalid' }));
     const ledger = createLedgerClient('http://ledger.test', 'fixture-internal-service-secret-32-chars');
     // The shared client refuses it before the receipt check: a malformed acknowledgement is "outcome unknown", never a success.
-    await expect(postPayLedger(ledger, request)).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
+    await expect(postPayRecipe(ledger, call)).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
   });
   it('refuses rich receipts with changed original key or legs even when current balances differ', async () => {
     const book = new MemoryLedger();
@@ -46,8 +61,8 @@ describe('payment ledger receipt identity', () => {
       }),
     );
     const receipt = await book.post(request);
-    const readOnlyIdentity: LedgerClient = {
-      post: async () => ({
+    const readOnlyIdentity: PayLedger = {
+      postRecipe: async () => ({
         ...receipt,
         entries: receipt.entries.map((entry, index) => (index === 0 ? { ...entry, amount: parseAmount('41') } : entry)),
       }),
@@ -56,10 +71,10 @@ describe('payment ledger receipt identity', () => {
       getTx: book.getTx.bind(book),
       getTxByKey: book.getTxByKey.bind(book),
     };
-    await expect(postPayLedger(readOnlyIdentity, request)).rejects.toMatchObject({ code: 'pay.ledger_receipt_mismatch' });
+    await expect(postPayRecipe(readOnlyIdentity, call)).rejects.toMatchObject({ code: 'pay.ledger_receipt_mismatch' });
     await expect(
-      postPayLedger({ ...readOnlyIdentity, post: async () => ({ ...receipt, idempotencyKey: 'other-key' }) }, request),
+      postPayRecipe({ ...readOnlyIdentity, postRecipe: async () => ({ ...receipt, idempotencyKey: 'other-key' }) }, call),
     ).rejects.toMatchObject({ code: 'pay.ledger_receipt_mismatch' });
-    expect((await postPayLedger({ ...readOnlyIdentity, post: async () => receipt }, request)).id).toBe(receipt.id);
+    expect((await postPayRecipe({ ...readOnlyIdentity, postRecipe: async () => receipt }, call)).id).toBe(receipt.id);
   });
 });

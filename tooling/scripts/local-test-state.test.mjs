@@ -16,6 +16,8 @@ import {
   processRecordMatches,
   postgresProcessMatches,
   readKernelStart,
+  readPostgresMark,
+  writePostgresMark,
 } from './local-test-state.mjs';
 import { stackPaths as marketPaths } from './local-test-market.mjs';
 import { stackPaths as worldPaths } from './local-test-world.mjs';
@@ -295,6 +297,47 @@ if (process.platform === 'linux') {
   const mine = readKernelStart(process.pid);
   assert.match(mine ?? '', /^\d+$/, 'this process has a kernel birth mark');
   assert.equal(readKernelStart(process.pid), mine, 'and it does not move');
+}
+// #6418: on WSL ps's lstart reads 1 to 2 s off (one case 2.06 s), and Postgres was the one process still held to the
+// 2-second allowance (postmaster.pid's start against lstart), so the gates refused the stack's own database. The stack
+// now keeps Postgres's kernel birth mark too (run/postgres-mark.json, written when it is certainly the stack's own).
+{
+  const pgdata = '/fixture/fresh/data/postgres';
+  const pg = { command: `/bin/postgres -D ${pgdata} -p 15460`, startedAt: startedAt + 2060, kernelStart: '555' };
+  assert.equal(postgresProcessMatches(pgdata, startedAt, pg, '555'), true, 'Postgres: WSL-sized skew, same mark: passes');
+  assert.equal(postgresProcessMatches(pgdata, startedAt, { ...pg, kernelStart: '556' }, '555'), false, 'Postgres: reused PID');
+  assert.equal(
+    postgresProcessMatches(pgdata, startedAt, { ...pg, command: `/bin/postgres -D ${pgdata}-other -p 15460` }, '555'),
+    false,
+    'Postgres: the -D check still decides',
+  );
+  assert.equal(postgresProcessMatches(pgdata, startedAt, pg), false, 'Postgres without a mark keeps the allowance');
+  const skewed = fixture();
+  skewed.processes.get(10).startedAt += 2060;
+  skewed.processes.get(10).kernelStart = '555';
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, 'no mark recorded: the allowance refuses, as before');
+  skewed.postgresMark = { pid: 10, kernelStart: '555' };
+  assert.doesNotThrow(() => assertStackOwnership(skewed), 'ownership: Postgres with its mark passes a WSL-sized skew');
+  skewed.processes.get(10).kernelStart = '556';
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, 'ownership: another Postgres birth mark refuses');
+  skewed.processes.get(10).kernelStart = '555';
+  skewed.postgresMark = { pid: 11, kernelStart: '555' };
+  assert.throws(() => assertStackOwnership(skewed), /postgres process/, "ownership: another PID's mark is not Postgres's");
+}
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-mark-'));
+  try {
+    assert.equal(readPostgresMark(dir), null, 'no mark file');
+    writePostgresMark(dir, { pid: 10, kernelStart: '555' });
+    assert.deepEqual(readPostgresMark(dir), { pid: 10, kernelStart: '555' });
+    writePostgresMark(dir, null);
+    assert.equal(readPostgresMark(dir), null, 'a null mark removes the file');
+    fs.mkdirSync(path.join(dir, 'run'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'run', 'postgres-mark.json'), '{"pid":"10","kernelStart":555}');
+    assert.equal(readPostgresMark(dir), null, 'a malformed mark is no mark');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 console.log('local-test-state: kernel birth mark checks passed');
 

@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VENUE_WALLET_REFUSALS,
   type ProtocolVenueWalletConnection,
+  type ProtocolVenueWalletMade,
   type VenueWalletAction,
 } from '@intafaced/contracts/protocol-venue-wallet';
 import {
@@ -13,6 +14,8 @@ import {
 import type { ApiClient } from '../../../shared/api';
 
 export type VenueConnection = ProtocolVenueWalletConnection;
+/** The wallet the account made, with svc-protocol's verdict on it. */
+export type VenueMadeWallet = ProtocolVenueWalletMade;
 
 /**
  * svc-protocol's venue wallet connection (J-wallet-09), for the signed-in person. A refusal here is this call's own

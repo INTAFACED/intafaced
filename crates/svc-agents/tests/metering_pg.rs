@@ -715,12 +715,33 @@ fn a_lost_partner_answer_is_asked_again_under_the_same_key_one_payment_one_colle
 fn a_crash_after_the_collect_and_before_the_record_resumes_to_the_same_posts_nothing_twice() {
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
-    w.settle(&session, &window).unwrap();
+    // Fault the write that records `charge_tx_id` after earn + partner collect + ledger collect, simulating a real
+    // crash between collect and record without mutating an already-recorded charge receipt.
     w.db.client()
-        .execute(
-            "UPDATE agents.usage_windows SET charge_tx_id = NULL, paid_by = NULL, payment_ref = NULL, payment_label = NULL
-              WHERE session_id = $1::text::uuid",
-            &[&session],
+        .batch_execute(
+            "CREATE FUNCTION agents.test_fault_record_charge() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               IF OLD.charge_tx_id IS NULL AND NEW.charge_tx_id IS NOT NULL THEN
+                 RAISE EXCEPTION 'crash before recording charge receipt';
+               END IF;
+               RETURN NEW;
+             END $$;
+             CREATE TRIGGER test_fault_record_charge
+               BEFORE UPDATE ON agents.usage_windows
+               FOR EACH ROW EXECUTE FUNCTION agents.test_fault_record_charge();",
+        )
+        .unwrap();
+    let crashed = w.settle(&session, &window).unwrap_err();
+    assert!(
+        format!("{crashed:?}").contains("crash before recording charge receipt"),
+        "{crashed:?}"
+    );
+    assert_eq!(w.door.with(|s| s.payments.len()), 1);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
+    w.db.client()
+        .batch_execute(
+            "DROP TRIGGER test_fault_record_charge ON agents.usage_windows;
+             DROP FUNCTION agents.test_fault_record_charge();",
         )
         .unwrap();
     assert!(w.settle(&session, &window).unwrap().settled);
@@ -2049,4 +2070,170 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     let (subject, key, _) = w.bus.0.lock().unwrap()[0].clone();
     assert_eq!(subject, settle::USAGE_SETTLED);
     assert_eq!(key, charge_key_for(&session, &window));
+}
+
+/// #10105: a team window the business owes is the business's debt, never the member's own unpaid window.
+#[test]
+fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
+    let w = world_or_skip!(partner_world("10"));
+    let (team_session, window) = team(&w);
+    w.door.with(|s| s.refuse = Some("insufficient_funds"));
+    assert_eq!(
+        owed_reason(w.settle(&team_session, &window)),
+        "insufficient_funds"
+    );
+    let owed_by_business = w.pending(&team_session, &window);
+    assert_eq!(
+        (w.ledger.receivable(BUSINESS), w.ledger.receivable(USER)),
+        (-owed_by_business, Amount::ZERO)
+    );
+    assert_eq!(w.window_row(&team_session).4.as_deref(), Some(BUSINESS));
+    let mine = meter::unpaid_windows(w.pool(), USER).unwrap();
+    assert!(
+        mine.is_empty(),
+        "business-owed team window listed as the member's own unpaid window: {mine:?}"
+    );
+    let business_owes = meter::payer_unpaid_windows(w.pool(), USER, &team_session).unwrap();
+    assert_eq!(
+        business_owes,
+        vec![(team_session.clone(), window.clone(), owed_by_business)],
+        "a team run is still held back by what its business owes"
+    );
+}
+
+/// #10106: an own agent's session is `own.<agent id>`, so `usage.summary` names it by that id's agent.
+#[test]
+fn usage_summary_names_the_persons_own_agent() {
+    let w = world_or_skip!(custodial_world());
+    let mut c = w.db.client();
+    let own_id: String = c
+        .query_one(
+            "INSERT INTO agents.own_agents (owner_id, template, name, create_key)
+             VALUES ($1::text, 'blank', 'TEST helper', 'review:own-name')
+             RETURNING id::text",
+            &[&USER],
+        )
+        .unwrap()
+        .get(0);
+    let session_agent_id = format!("own.{own_id}");
+    let session: String = c
+        .query_one(
+            "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
+             VALUES ($1::text, $2::text, '{\"limits\":{}}'::jsonb, 1)
+             RETURNING id::text",
+            &[&USER, &session_agent_id],
+        )
+        .unwrap()
+        .get(0);
+    drop(c);
+    let window = w.record(&session, "r-own-1", 1200, 300, now()).unwrap();
+    w.settle(&session, &window).unwrap();
+
+    let (door, _, _db) = door_of(w);
+    let me = principal(&person(USER));
+    let usage = data(&query(
+        &door,
+        "usage.summary",
+        &Json::obj([("limit", Json::int(50))]),
+        &me,
+    ));
+    let windows = match usage.get("windows") {
+        Some(Json::Array(a)) => a,
+        other => panic!("expected windows array, got {other:?}"),
+    };
+    let by_agent = match usage.get("byAgent") {
+        Some(Json::Array(a)) => a,
+        other => panic!("expected byAgent array, got {other:?}"),
+    };
+    assert_eq!(
+        windows[0].get("agentId"),
+        Some(&Json::str(&session_agent_id))
+    );
+    assert_eq!(windows[0].get("agentName"), Some(&Json::str("TEST helper")));
+    assert_eq!(by_agent[0].get("key"), Some(&Json::str(&session_agent_id)));
+    assert_eq!(by_agent[0].get("name"), Some(&Json::str("TEST helper")));
+}
+
+/// intafaced#10080, the hunt's own test: a window sealed in USDT and owed after the partner refused, retried after the
+/// fee asset changed, earned in USDT and collected in the new asset. The seal froze the asset with the amount
+/// (`migrations/0002_catalogue_charged_asset.sql`), so the retry earns, collects and announces in the sealed one.
+#[test]
+fn retry_collects_the_asset_the_window_was_sealed_in() {
+    let mut w = world_or_skip!(partner_world("10"));
+    let (session, window) = w.ran(USER);
+    w.door.with(|s| s.refuse = Some("insufficient_funds"));
+    assert_eq!(
+        owed_reason(w.settle(&session, &window)),
+        "insufficient_funds"
+    );
+
+    w.m.fee_asset_id = "TEST-OTHER".to_owned();
+    w.door.with(|s| s.refuse = None);
+    assert!(w.settle(&session, &window).unwrap().settled);
+
+    let assets: Vec<String> = w
+        .ledger
+        .0
+        .lock()
+        .unwrap()
+        .journal
+        .iter()
+        .filter_map(|recipe| match recipe {
+            Recipe::ChargeEarn { asset_id, .. } | Recipe::ChargeCollect { asset_id, .. } => {
+                Some(asset_id.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(assets, [ASSET, ASSET]);
+    let announced: String =
+        w.db.client()
+            .query_one(
+                "SELECT envelope::jsonb->'payload'->>'assetId' FROM agents.event_outbox",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+    assert_eq!(announced, ASSET);
+}
+
+/// Issue #4550: an ambiguous concurrent retry that arrives after another settle already recorded the immutable
+/// receipt in `usage_windows` returns `settled: false` with the original stored `charge_tx_id`.
+#[test]
+fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
+    let mut w = world_or_skip!(custodial_world());
+    let (session, window) = w.ran(USER);
+    let pool_url = w.db.url.clone();
+    let session_for_hook = session.clone();
+    let window_for_hook = window.clone();
+
+    struct RacingLedger {
+        pool_url: String,
+        session: String,
+        window: String,
+    }
+    impl Ledger for RacingLedger {
+        fn post_recipe(&self, _recipe: &Recipe) -> Result<String, LedgerError> {
+            // Simulate a peer worker winning the race and recording the original immutable receipt before we
+            // reach `record_charge`.
+            let mut c = Client::connect(&self.pool_url, NoTls).unwrap();
+            c.execute(
+                "UPDATE agents.usage_windows SET charge_tx_id = 'tx-original', paid_by = 'ledger'
+                  WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL",
+                &[&self.session, &self.window],
+            )
+            .unwrap();
+            Ok("tx-racer".to_owned())
+        }
+    }
+
+    w.m.ledger = Box::new(RacingLedger {
+        pool_url,
+        session: session_for_hook,
+        window: window_for_hook,
+    });
+    let res = w.settle(&session, &window).unwrap();
+    assert!(!res.settled);
+    assert_eq!(res.charge_tx_id.as_deref(), Some("tx-original"));
+    assert_eq!(w.window_row(&session).0.as_deref(), Some("tx-original"));
 }

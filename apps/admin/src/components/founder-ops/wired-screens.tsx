@@ -49,8 +49,6 @@ const merchantLink = (merchantId: string): ReactNode => (
   </a>
 );
 
-// ── F02 Live monitor ─────────────────────────────────────────────────────────
-
 const KINDS = [
   ['payments', 'Payments'],
   ['payouts', 'Payouts'],
@@ -187,8 +185,6 @@ export function LiveView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F03 Risk board ───────────────────────────────────────────────────────────
-
 export function RiskView({ data, path }: { data: OpsData; path: string }) {
   const risk = data.risk;
   if (!risk) return null;
@@ -324,8 +320,6 @@ export function RiskView({ data, path }: { data: OpsData; path: string }) {
   );
 }
 
-// ── F05 Merchants, newest first ──────────────────────────────────────────────
-
 export function RecentMerchantsView({ data, path, query }: { data: OpsData; path: string; query: Query | undefined }) {
   const recent = data.recent;
   if (!recent) return null;
@@ -378,8 +372,6 @@ export function RecentMerchantsView({ data, path, query }: { data: OpsData; path
     </Card>
   );
 }
-
-// ── F32 Disputes and F37 Payouts across merchants ───────────────────────────
 
 function Filters({
   path,

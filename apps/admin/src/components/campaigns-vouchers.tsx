@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { VOUCHER_LIST_LIMIT, type Campaign, type CampaignVoucher } from '@intafaced/contracts/campaigns-catalogue';
 import { formatWhen } from '@/lib/as-of';
 import { fetchVouchers, postRuleAction } from '@/lib/campaigns-ops/builder-browser';
@@ -35,7 +36,7 @@ export function CampaignVouchers({ campaign }: { campaign: Campaign }) {
     } else setFailed(`${answer.title}. ${answer.body}${answer.code ? ` (${answer.code})` : ''}`);
   }, [campaign.id]);
   // Read again whenever the campaign's live revision changes, so the list sits beside the revision shown above it.
-  useEffect(() => void read(), [read, campaign.revision]);
+  useResource(() => read(), `campaign-vouchers:${campaign.id}:${campaign.revision}`);
 
   const issue = async () => {
     setBusy(true);

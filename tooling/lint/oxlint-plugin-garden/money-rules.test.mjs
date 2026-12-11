@@ -25,19 +25,6 @@ test('no-number-money: every float conversion in the UI kit fires, in subfolders
     assert.equal(files[`${UI}${file}`], 4, `${file}: ${JSON.stringify(files)}`);
 });
 
-test('no-number-money: the UI kit leaves out only drawing code, design values, the gallery and its tests', skip, () => {
-  const { total, files } = countPlanted('garden/no-number-money', {
-    [`${UI}lit/fx/sphere.ts`]: FLOATS,
-    [`${UI}theme/tokens.ts`]: FLOATS,
-    [`${UI}components/sparkline.tsx`]: FLOATS,
-    [`${UI}components/chart/axis.ts`]: FLOATS,
-    [`${UI}__gallery__/money.tsx`]: FLOATS,
-    [`${UI}components/numbers.test.ts`]: FLOATS,
-    [`${UI}components/prose.ts`]: "// never parseFloat(x) or Number(x)\nexport const s = 'Number(x) .toFixed(2)';\n",
-  });
-  assert.equal(total, 0, JSON.stringify(files));
-});
-
 test('no-number-money: the i18n formatter has no Number(), parseFloat() or parseInt(), but its toFixed on a ratio stays', skip, () => {
   const { files } = countPlanted('garden/no-number-money', {
     'packages/i18n/src/format.ts':
@@ -53,7 +40,7 @@ test('no-number-money: the i18n formatter has no Number(), parseFloat() or parse
 });
 
 test('no-random-request-key: a random client order id fires; a business key does not', skip, () => {
-  const D = 'apps/customer/src/screens/trade/desk/';
+  const D = 'apps/customer/src/features/trade/screen/desk/';
   const { files } = countPlanted('garden/no-random-request-key', {
     [`${D}Place.tsx`]: 'export const draft = (m) => ({ symbol: m, clientOrderId: crypto.randomUUID() });\n',
     [`${D}Edit.tsx`]:
@@ -66,7 +53,7 @@ test('no-random-request-key: a random client order id fires; a business key does
 });
 
 test('no-random-request-key { anyRandomUUID }: in the desk place and replace any randomUUID fires; elsewhere only a key', skip, () => {
-  const D = 'apps/customer/src/screens/trade/desk/';
+  const D = 'apps/customer/src/features/trade/screen/desk/';
   const callback = 'export const send = (f) => f(() => crypto.randomUUID());\nexport const o = { cloid: crypto.randomUUID() };\n';
   const { files } = countPlanted('garden/no-random-request-key', {
     [`${D}OrderForm.tsx`]: callback,

@@ -3,7 +3,7 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { TradeError } from '../spot/types.js';
 import { assertParentHasNoMoneyFields, FORBIDDEN_PARENT_MONEY_KEYS, presentAlgoProgress } from './present.js';
 import { planTwapSlices } from './schedule.js';
-import { acceptableForAlgo, algoMarkMissing, withinPriceBand } from './mark-gate.js';
+import { acceptableForAlgo, withinPriceBand } from './mark-gate.js';
 import { TwapEngine, type TwapEnginePorts } from './twap-engine.js';
 import { MemoryTwapParentStore, type TwapParentRecord } from './parent-store.js';
 import { persistAlgoMutation } from './hydrate-on-mutate.js';
@@ -96,12 +96,6 @@ describe('planTwapSlices', () => {
 });
 
 describe('mark-gate (prices.ts vocabulary)', () => {
-  it('refuses missing mark', () => {
-    const c = algoMarkMissing(MARKET);
-    expect(c.ok).toBe(false);
-    expect(c.code).toBe('trade.algo_mark_missing');
-  });
-
   it('refuses stale / non-positive / future marks', () => {
     const now = new Date('2026-08-07T12:00:00Z');
     expect(acceptableForAlgo({ marketId: MARKET, price: 0n, asOf: now, quality: 'mid' }, now).ok).toBe(false);
@@ -298,16 +292,6 @@ describe('TwapEngine — D-S-04 done bar', () => {
     const after = await engine.tick(parent.id);
     expect(after).toEqual({ kind: 'idle', reason: 'cancelled' });
     expect(ports.placed).toHaveLength(1);
-  });
-
-  it('progress filledQty is only the sum supplied from real fills', () => {
-    const ports = makePorts();
-    const engine = new TwapEngine(ports);
-    const parent = engine.create(USER, baseInput(), LOT);
-    const view = presentAlgoProgress(parent, parseAmount('0.003'));
-    expect(view.filledQty).toBe('0.003');
-    // Parent still has no filledQty field
-    expect('filledQty' in parent).toBe(false);
   });
 });
 
@@ -642,10 +626,28 @@ describe('TwapEngine — tickAll isolation (W4 C2)', () => {
       }),
       LOT,
     );
-    await engine.tickAll();
+    const reports = await engine.tickAll();
     // Bad parent threw; good parent still placed one child.
     expect(engine.get(good.id)!.children).toHaveLength(1);
     expect(ports.placed.length).toBe(1);
+    // The pass answers each parent's tick: the bad one failed, the good one placed (the bot pass door's answer).
+    expect(reports.map((r) => r.result.kind)).toEqual(['failed', 'placed']);
+    expect(reports[1]!.id).toBe(good.id);
+  });
+
+  it("a halted symbol's parent answers paused_by_platform in the pass and places nothing, even when its slice is due", async () => {
+    const ports = makePorts({ platformHalted: async (parent) => parent.symbol === 'ETH/USDT' });
+    const engine = new TwapEngine(ports);
+    const parent = engine.create(
+      USER,
+      baseInput({ totalQty: parseAmount('0.004'), durationMs: 8_000, sliceIntervalMs: 2_000, symbol: 'ETH/USDT' }),
+      LOT,
+    );
+    ports.advance(10_000);
+    const reports = await engine.tickAll();
+    expect(reports).toEqual([{ id: parent.id, result: { kind: 'idle', reason: 'paused_by_platform' } }]);
+    expect(ports.placed).toEqual([]);
+    expect(engine.get(parent.id)!.status).toBe('active');
   });
 });
 
@@ -667,11 +669,6 @@ describe('VWAP and POV engines', () => {
     const first = await engine.tick(parent.id);
     expect(first.kind).toBe('placed');
     if (first.kind === 'placed') expect(first.child.qty).toBe(plan[0]);
-  });
-
-  it('VWAP refuses an all-zero lookback rather than inventing equal slices', () => {
-    const engine = new TwapEngine(makePorts());
-    expect(() => engine.create(USER, baseInput({ kind: 'vwap', volumeProfile: [0n, 0n, 0n, 0n, 0n] }), LOT)).toThrow(/immature/);
   });
 
   it('POV places participation of observed interval volume; zero tape is a miss', async () => {

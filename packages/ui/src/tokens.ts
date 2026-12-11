@@ -8,7 +8,7 @@
  * The CSS custom properties in tokens.css are generated from these same values
  * — see tokens.test.ts, which fails if the two ever drift apart.
  *
- * ── Why black, and why orange ───────────────────────────────────────────────
+ * ── Why black, and why orange
  *
  * True black, not a tinted near-black. A trading screen is mostly numbers on a
  * background, and any hue in that background competes with the only two colours

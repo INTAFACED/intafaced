@@ -15,7 +15,7 @@ import { Failure, Panel, Read } from './agent-room/parts';
  * One of the person's own agents (/agents/<id>) is drawn on the kit in `agent-room/`; these names stay here for the
  * routes, the Agents room and the tests that reach them through this file.
  */
-export { OwnAgentPage, PaymentMethod, Refusal, ownAgentId } from './agent-room/own-agent';
+export { OwnAgentPage, Refusal, ownAgentId } from './agent-room/own-agent';
 
 /** What a failed write says: the service's refusal in words, or the app's own account of a write it could not confirm. */
 function Answer({ failed }: { failed: Failed }) {

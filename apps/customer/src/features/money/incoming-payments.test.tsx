@@ -40,6 +40,14 @@ describe('incoming payments', () => {
     expect(html).toMatch(/Arrived .+\./);
   });
 
+  it('keeps every amount at the end of its own row, however long (#12876)', () => {
+    const html = renderToStaticMarkup(<IncomingRows lines={[line(), line({ id: 'line-2', kind: 'deposit', amount: '4000' })]} />);
+    const rows = html.match(/<div class="[^"]*"[^>]*data-testid="incoming-line">/g) ?? [];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain('lt-row-nowrap');
+    expect(html.match(/class="lt-stack-tight lt-grow"/g)).toHaveLength(2);
+  });
+
   it('says plainly when nothing came in, and the four rules', () => {
     expect(renderToStaticMarkup(<IncomingRows lines={[]} />)).toContain('No money has come into your account yet.');
     const rules = renderToStaticMarkup(<IncomingRules />);

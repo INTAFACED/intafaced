@@ -113,11 +113,15 @@ export function Dim({ children }: { children: React.ReactNode }) {
   return <span className="lt-market-hero-dim">{children}</span>;
 }
 
+export function MarketHeroSkeleton() {
+  return <div className="lt-market-hero lt-market-bone-block" data-size="hero" aria-hidden="true" />;
+}
+
 /** The board at its final size while the markets load: the hero and a row of `tiles` movers, so nothing moves. */
 export function MarketBoardSkeleton({ tiles = 6, className, ...rest }: Div & { tiles?: number }) {
   return (
     <div {...rest} className={clsx('lt-market-board', className)} aria-hidden="true">
-      <div className="lt-market-hero lt-market-bone-block" data-size="hero" />
+      <MarketHeroSkeleton />
       <TileRow min="card">
         {Array.from({ length: tiles }, (_, index) => (
           <div key={index} className="lt-mover lt-market-bone-block" data-size="tile" />

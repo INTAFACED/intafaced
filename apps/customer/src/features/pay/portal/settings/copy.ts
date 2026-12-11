@@ -1,9 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
-import { w3cCopy as sharedW3cCopy } from '../w3c-copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
-import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
 
 /**
  * Words only the settings pages use. Add new settings wording here, never in the shared copy files. A key lives in this
@@ -16,7 +14,6 @@ const en = {
   pageTeam: 'Team and roles',
   purposeTeam: 'Who can see and do what on this account.',
   actInvite: 'Invite someone',
-  actRequestExport: 'Request an export',
   pageNotifications: 'Notifications',
   purposeNotifications: 'What needs your attention, and which kinds of message you want.',
   purposeNotificationPrefs: 'Choose which kinds of message you want to hear about.',
@@ -276,8 +273,6 @@ const en = {
   endpointsTitle: 'Webhook endpoints',
   endpointTitle: 'Endpoint detail',
   deliveriesTitle: 'Webhook deliveries',
-  authorityGap: 'API keys and webhook settings are not shown on this page.',
-  activeKeys: 'Active sandbox keys',
   neverUsed: 'Not used',
   revokeKey: 'Revoke sandbox key',
   deliveryQueued: 'Delivery queued',
@@ -286,8 +281,6 @@ const en = {
   settingsTitle: 'Business profile',
   settingsPurpose: 'Inspect account details, manage team access and choose business alerts.',
   notificationSettings: 'Notification preferences',
-  accountFacts: 'Account details',
-  accountMode: 'Merchant mode',
   preferenceChanged: 'Last saved',
   preferenceChangedBy: 'Last saved by {actor}',
   prefHistoryTitle: 'Change history',
@@ -323,17 +316,10 @@ const en = {
   sandboxPurpose: 'Try payments with test money before you go live.',
   docsTitle: 'Developer docs',
   docsPurpose: 'How to connect your systems: signing requests, webhooks and examples.',
-  analyticsTitle: 'Analytics',
-  analyticsPurpose: 'Payment volume over time, by day or week, for each asset.',
-  analyticsSoon: 'Volume over time is not shown on this page.',
-  analyticsFeesTitle: 'Fees',
-  analyticsFeesPurpose: 'What you paid in fees, and your effective rate.',
-  analyticsFeesSoon: 'Fees over time are not shown on this page.',
   securityTitle: 'Security',
   securityPurpose: 'Where you are signed in, and how your account is protected.',
   activityTitle: 'Activity',
   activityPurpose: 'Who changed what on your account, and when.',
-  activitySoon: 'Changes to your account are not recorded here.',
 } as const;
 
 export const settingsCopy = defineCopy('pay.portal.settings', en);
@@ -342,6 +328,4 @@ export const settingsMessages: Record<string, string> = en;
 
 /** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, settingsCopy, en);
-export const w3cCopy = mergeCopy(sharedW3cCopy, settingsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, settingsCopy, en);
-export const layoutCopy = mergeCopy(sharedLayoutCopy, settingsCopy, en);

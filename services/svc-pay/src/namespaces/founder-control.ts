@@ -5,17 +5,13 @@ import {
   founderPendingChangeListInputSchema,
   founderPendingChangeListSchema,
 } from '@intafaced/contracts/founder-admin';
-import {
-  founderLimitRequestCloseInputSchema,
-  founderLimitRequestCloseResultSchema,
-  payoutApprovalSchema,
-} from '@intafaced/contracts/merchant-control';
+import { founderLimitRequestCloseInputSchema, founderLimitRequestCloseResultSchema } from '@intafaced/contracts/merchant-control';
 import { router } from '@intafaced/contracts/trpc';
 import type { ChangeOutcome } from '../control/changes.js';
 import { toContractApproval } from '../control/approvals.js';
 import { ControlError } from '../control/errors.js';
 import type { ControlService } from '../control/service.js';
-import { controlConfigureInputSchema, controlConfigureResultSchema, founderApprovalDecideInputSchema } from '../control/schemas.js';
+import { controlConfigureInputSchema, controlConfigureResultSchema } from '../control/schemas.js';
 import { guarded } from './control-errors.js';
 import { notBuilt } from './errors.js';
 import type { founderProcedure } from './founder-procedure.js';
@@ -29,6 +25,7 @@ import {
   PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
   PAY_FOUNDER_ADMIN_APPROVALS_LIST,
   PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
@@ -174,12 +171,11 @@ export function createFounderControlRouter(founder: Founder, control: ControlSer
         ),
     }),
     approvals: router({
-      decide: founder
-        .input(founderApprovalDecideInputSchema)
-        .output(payoutApprovalSchema)
-        .mutation(({ ctx, input }) =>
-          guarded(async () => toContractApproval(await control.approvals.founderDecide(founderIdOf(ctx), input))),
-        ),
+      decide: mountRecord(
+        PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
+        ({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.founderDecide(founderIdOf(ctx), input))),
+        { refusalOf: payRefusal, founder },
+      ),
     }),
     /** Open limit-increase asks. Reading them does not change caps. Closing one does not either. */
     limitRequests: router({

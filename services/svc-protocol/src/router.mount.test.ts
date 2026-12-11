@@ -184,22 +184,6 @@ describe('svc-protocol mount — the public surface', () => {
     expect(health).not.toHaveProperty('custodial');
   });
 
-  it('serves health even when a forged principal was presented', async () => {
-    await expect(createProtocolRouter(stubDeps()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
-  });
-
-  it('reports factoryConfigured when factory and implementation are non-zero', async () => {
-    const deps = stubDeps({
-      chain: {
-        config: { chainId: CHAIN_ID, factory: FACTORY, implementation: IMPLEMENTATION },
-        isDeployed: async () => false,
-      },
-    });
-    await expect(createProtocolRouter(deps).createCaller(anonymous()).health()).resolves.toMatchObject({
-      factoryConfigured: true,
-    });
-  });
-
   it('refuses predictAddress when factory is zero', async () => {
     await expect(createProtocolRouter(stubDeps()).createCaller(anonymous()).predictAddress({ owner: OWNER })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
@@ -490,5 +474,59 @@ describe('swap builder refuses an unbounded minAmountOut before it builds callda
     expect(decoded.functionName).toBe('swapExactIn');
     expect(decoded.args[2]).toBe(floor);
     expect(built.to).toBe(POOL);
+  });
+});
+
+/**
+ * The blocklist gate keeps its own refusal through the v2 swap calls: a blocked token is FORBIDDEN /
+ * `protocol.token_blocked`, as `PROTOCOL_AMM_PATHS` and `PROTOCOL_AMM_BUILD_SWAP_V2` declare, never a chain outage.
+ */
+describe('amm v2 calls naming a blocked token refuse protocol.token_blocked', () => {
+  const BLOCKED = '0x7777777777777777777777777777777777777777';
+  const OTHER = '0x6666666666666666666666666666666666666666';
+  const api = createProtocolRouter(
+    stubDeps({
+      chain: { config: { chainId: CHAIN_ID, rpcUrl: 'http://localhost:8545', factory: ZERO, implementation: ZERO }, client: {} },
+      swapSlippageBps: () => 100,
+      swapV2: () => ({
+        router: '0x2222222222222222222222222222222222222222',
+        sovereignPermit: '0x3333333333333333333333333333333333333333',
+        wrappedNative: '0x4444444444444444444444444444444444444444',
+      }),
+      compliance: {
+        store: {},
+        trustDesk: { blockedAmong: async (_chainId: number, tokens: readonly string[]) => tokens.filter((t) => t === BLOCKED) },
+      },
+    }),
+  ).createCaller(anonymous());
+
+  /** The refusal itself, caught, so a wrong code fails this test's own assertion. */
+  const refusal = (call: Promise<unknown>) =>
+    call.then(
+      () => null,
+      (err: unknown) => err,
+    );
+
+  it('amm.paths refuses FORBIDDEN / protocol.token_blocked', async () => {
+    expect(
+      await refusal(api.amm.paths({ tokenIn: OTHER, tokenOut: BLOCKED, kind: 'exact_in', amount: '1000', hops: 1, maxHops: null })),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
+  });
+
+  it('amm.buildSwapV2 refuses FORBIDDEN / protocol.token_blocked', async () => {
+    expect(
+      await refusal(
+        api.amm.buildSwapV2({
+          owner: OWNER,
+          kind: 'exact_in',
+          path: [OTHER, BLOCKED],
+          pools: ['0x5555555555555555555555555555555555555555'],
+          amount: '1000',
+          slippageBps: 50,
+          deadline: '1900000000',
+          pull: 'allowance',
+        }),
+      ),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
   });
 });

@@ -12,6 +12,7 @@ import { lessonHref } from './academy-learning-state';
 import type { ActionControls } from './common';
 import { ACADEMY_UNPIN_LESSON } from '@intafaced/contracts/academy-unpin-lesson-procedures';
 import { ACADEMY_PIN_LESSON } from '@intafaced/contracts/academy-pin-lesson-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A lesson as the room read hands it back: the catalogue's own summary, as the contract declares it. */
 const pinnedLessonSchema = academyCurriculumSummarySchema;
@@ -136,14 +137,14 @@ function PinLessonForm({
 
 const dayOf = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'full' }, language).format(new Date(iso));
   } catch {
     return iso.slice(0, 10);
   }
 };
 const timeOf = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }

@@ -387,7 +387,7 @@ function RuleTable({ rule, feeOnly }: { rule: PricingRule; feeOnly: boolean }) {
   );
 }
 
-export function FeeCalculator({
+function FeeCalculator({
   portal,
   merchantId,
   assets,

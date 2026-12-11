@@ -61,8 +61,6 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 /** No order session is written while an owner value is blank (`auth/order-session.ts` `ready`). */
 const SESSION_UNSET = ['dex.auth.session_unset', 'dex.auth.lifetime_unset', 'dex.order.cap_unset'] as const;
 
-// ── Health ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /**
  * The internal book is ledger-settled: when it is on, its quotes are custodial and on the fiat plane, and it is never an
  * AMM (`quote/door-honesty.ts`).
@@ -114,8 +112,6 @@ export const DEX_HEALTH = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 export type DexHealth = z.output<typeof DEX_HEALTH.output>;
-
-// ── Quote ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Decimal string with at most 18 places: a JSON number would round the 18th decimal away. */
 const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are decimal strings with at most 18 decimal places');
@@ -229,7 +225,6 @@ export const DEX_QUOTE = defineProcedure({
 });
 export type DexQuote = z.output<typeof DEX_QUOTE.output>;
 
-// ── The order session and the wallet's orders (D-limit-dca-01 to -04) ─────────────────────────────────────────────
 // Every call is a mutation, so a token travels in a body and never in a URL an access log keeps.
 
 const WALLET = '0x' + 'a'.repeat(40);

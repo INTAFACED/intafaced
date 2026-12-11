@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-bank's `transfers.held` answer is declared in its router (services/svc-bank/src/router/shared.ts)
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { BANK_TRANSFERS_HELD } from '@intafaced/contracts/bank-transfers-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';

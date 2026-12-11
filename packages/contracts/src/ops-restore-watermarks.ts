@@ -51,11 +51,19 @@ export type RestoreWatermarkReadInput = z.infer<typeof restoreWatermarkReadInput
 export interface RestoreStampView {
   readonly service: string;
   readonly watermark: string;
+  /**
+   * The read's `integrity` when the stamp was taken; null or absent for a stamp recorded without one. A service whose
+   * position counts rows (identity) keeps its count through a same-count change such as a revoked approval, which moves
+   * only this digest, so a stamped one is judged too.
+   */
+  readonly integrity?: string | null;
 }
 
 export type RestoreDisagreeReason =
   | 'stamp_missing'
   | 'position_differs'
+  /** The position matches but the read's `integrity` differs from the one stamped with it. */
+  | 'integrity_differs'
   | 'written_after_cutoff'
   | 'read_missing'
   | 'cutoff_invalid'
@@ -91,17 +99,18 @@ type JointInput = {
 function joint(
   input: JointInput,
   cutValid: boolean,
-  judge: (read: RestoreWatermarkRead, stamp: string) => RestoreDisagreeReason | null,
+  judge: (read: RestoreWatermarkRead, stamp: string, stamped: RestoreStampView) => RestoreDisagreeReason | null,
 ): JointWatermark {
   const services = RESTORE_SERVICES.map((service): RestoreServiceVerdict => {
-    const stamp = input.stamps.findLast((s) => s.service === service)?.watermark ?? null;
+    const stamped = input.stamps.findLast((s) => s.service === service) ?? null;
+    const stamp = stamped?.watermark ?? null;
     const read = input.reads.findLast((r) => r.service === service) ?? null;
     const position = read?.position ?? null;
     const fail = (reason: RestoreDisagreeReason): RestoreServiceVerdict => ({ service, ok: false, reason, stamp, position });
     if (!cutValid) return fail('cutoff_invalid');
-    if (stamp === null) return fail('stamp_missing');
+    if (stamped === null || stamp === null) return fail('stamp_missing');
     if (read === null) return fail('read_missing');
-    const reason = judge(read, stamp);
+    const reason = judge(read, stamp, stamped);
     return reason === null ? { service, ok: true, reason: null, stamp, position } : fail(reason);
   });
   return { agree: services.every((s) => s.ok), cutOff: input.cutOff, services };
@@ -109,12 +118,13 @@ function joint(
 
 /**
  * The joint check on live reads. Agree only when every service has a stamp, a read, a read position equal to its stamp,
- * and no write after the cut-off.
+ * a read `integrity` equal to a stamped non-null one, and no write after the cut-off.
  */
 export function jointWatermark(input: JointInput): JointWatermark {
   const cut = Date.parse(input.cutOff);
-  return joint(input, !Number.isNaN(cut), (read, stamp) => {
+  return joint(input, !Number.isNaN(cut), (read, stamp, stamped) => {
     if (read.position !== stamp) return 'position_differs';
+    if (stamped.integrity != null && read.integrity !== stamped.integrity) return 'integrity_differs';
     if (read.lastWriteAt !== null && !(Date.parse(read.lastWriteAt) <= cut)) return 'written_after_cutoff';
     return null;
   });
@@ -164,6 +174,7 @@ const restoreServiceVerdictSchema = z.object({
     .enum([
       'stamp_missing',
       'position_differs',
+      'integrity_differs',
       'written_after_cutoff',
       'read_missing',
       'cutoff_invalid',

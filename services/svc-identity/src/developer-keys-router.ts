@@ -1,4 +1,4 @@
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
   DEVELOPER_KEY_REFUSALS,
   DEVELOPER_TEAM_REFUSAL_STATUS,
@@ -18,21 +18,11 @@ import {
 } from '@intafaced/contracts/identity-developer-keys-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
-import {
-  apiKeyCreateInputSchema,
-  apiKeyCreateOutputSchema,
-  apiKeySetExpiryInputSchema,
-  apiKeySetExpiryOutputSchema,
-  apiKeyRotateInputSchema,
-  apiKeyRotateOutputSchema,
-} from '@intafaced/contracts/api-keys';
 import { ApiKeyCallsError, listApiKeyCalls, recordApiKeyCall } from './auth/api-key-calls.js';
 import { AgentKeyApprovalError, holdAgentKeyAction, listAgentKeyApprovals } from './auth/agent-key-approvals.js';
 import { rotateDeveloperKey } from './auth/developer-key-rotate.js';
 import { LeakedKeyError, operatorKeyAudit, reportLeakedKey } from './ops/leaked-api-key.js';
 import { approveByPerson, RotationRequestError, waitingRotation } from './auth/key-rotation-requests.js';
-import { z } from 'zod';
-import { optionalFactorProof } from './auth/api-key-fresh-factor.js';
 import {
   createDeveloperKey,
   describeKeyScopes,
@@ -48,6 +38,12 @@ import {
 import { developerTeam, DeveloperTeamError, revokeOrgKey, setDeveloperRole } from './auth/developer-team.js';
 import { MintApiKeyPasskeyError } from './auth/mint-api-key-passkey.js';
 import { userCopy } from './user-copy.js';
+import {
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+} from '@intafaced/contracts/identity-developer-keys-records';
 
 /** The status each developer key refusal leaves with: the records' own table, which must name every code. */
 export const DEVELOPER_KEY_STATUS: Record<DeveloperKeyError['code'], TRPCError['code']> = DEVELOPER_KEY_REFUSALS;
@@ -280,23 +276,23 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
         codedRefusal,
       ),
 
-      create: scopedProcedure('identity:write')
-        .input(apiKeyCreateInputSchema.extend({ factorProof: optionalFactorProof }))
-        .output(apiKeyCreateOutputSchema)
-        .mutation(async ({ ctx, input }) => {
+      create: mountRecord(
+        IDENTITY_DEVELOPER_KEYS_CREATE,
+        async ({ ctx, input }) => {
           assertSignedInPerson(ctx.principal);
           try {
             return await createDeveloperKey(deps, ctx.principal, input);
           } catch (err) {
             refused(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /** A key can never move its own end date (or any key's): the delegate refusal comes before anything is read. */
-      setExpiry: scopedProcedure('identity:write')
-        .input(apiKeySetExpiryInputSchema.extend({ factorProof: optionalFactorProof }))
-        .output(apiKeySetExpiryOutputSchema)
-        .mutation(async ({ ctx, input }) => {
+      setExpiry: mountRecord(
+        IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+        async ({ ctx, input }) => {
           // T-8: a key principal gets the delegate refusal, as the older expire door gives it.
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: `${userCopy('auth.delegate_cannot_grant')} [auth.delegate_cannot_grant]` });
@@ -307,33 +303,37 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
           } catch (err) {
             refused(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /** A key can never rotate itself here: a key's own request goes through the approval door instead. */
-      rotate: scopedProcedure('identity:write')
-        .input(apiKeyRotateInputSchema.extend({ factorProof: optionalFactorProof }))
-        .output(apiKeyRotateOutputSchema)
-        .mutation(async ({ ctx, input }) => {
+      rotate: mountRecord(
+        IDENTITY_DEVELOPER_KEYS_ROTATE,
+        async ({ ctx, input }) => {
           assertSignedInPerson(ctx.principal);
           try {
             return await rotateDeveloperKey(deps, ctx.principal, input);
           } catch (err) {
             refused(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /** The owner, signed in on a device with a fresh passkey, approves a key's request: one replacement issues. */
-      approveRotation: scopedProcedure('identity:write')
-        .input(z.object({ requestId: z.string().uuid(), factorProof: optionalFactorProof }))
-        .output(apiKeyRotateOutputSchema)
-        .mutation(async ({ ctx, input }) => {
+      approveRotation: mountRecord(
+        IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+        async ({ ctx, input }) => {
           assertSignedInPerson(ctx.principal);
           try {
             return await approveByPerson(deps, ctx.principal, input);
           } catch (err) {
             rotationRefused(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
     }),
   });
 }

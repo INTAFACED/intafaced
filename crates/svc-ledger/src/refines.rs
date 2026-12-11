@@ -269,6 +269,16 @@ impl Refiner for LedgerRefines {
             }
             // `!/^-0(\.0+)?$/.test(v)` on svc-pay's signed decimals: a zero is never negative.
             "not_negative_zero" => Ok(!is_negative_zero(&v.js_string())),
+            // `new Set(rows.map((row) => row.assetId)).size === rows.length` on outside snapshot/statement/report balances.
+            "unique_balance_assets" => {
+                let Some(items) = v.as_array() else {
+                    return Ok(false);
+                };
+                let mut seen = std::collections::HashSet::with_capacity(items.len());
+                Ok(items
+                    .iter()
+                    .all(|item| seen.insert(item.get("assetId").js_string())))
+            }
             other => Err(format!("no refine named {other}")),
         }
     }

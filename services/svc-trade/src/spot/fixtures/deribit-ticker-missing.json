@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32602,
+    "data": {
+      "reason": "instrument not found",
+      "param": "instrument_name"
+    },
+    "message": "Invalid params"
+  }
+}

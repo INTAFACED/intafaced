@@ -22,11 +22,13 @@ import {
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
 import {
   liveApproveKey,
+  liveFundKey,
   liveLiquidateKey,
   liveOrderKey,
   liveStopKey,
@@ -40,6 +42,7 @@ import {
   type LiveRunStatePolicy,
   type LiveRunStore,
 } from './store.js';
+import { venueBoundPrice } from '../../venue/venue-price.js';
 
 /**
  * STOP, LIQUIDATE OR RECOVER A LIVE STRATEGY (J-algo-dev-07; AL-live-03, AL-live-04).
@@ -100,7 +103,8 @@ export type LiveRunCode =
   | 'quant.stop_unavailable'
   | 'quant.strategy_halted'
   | 'quant.halt_unavailable'
-  | 'quant.live_test_only';
+  | 'quant.live_test_only'
+  | 'quant.live_fund_refused';
 
 export class LiveRunError extends Error {
   constructor(
@@ -188,11 +192,25 @@ export interface LiveRunView {
   readonly createdAt: Date;
   readonly startedAt: Date | null;
   readonly stoppedAt: Date | null;
-  /** What the wallet is asked to sign next (the run's agent permission), if anything. */
+  /** What the wallet is asked to sign next (the run's funding move, then its agent permission), if anything. */
   readonly next: { readonly actionKey: string; readonly prepared: PreparedVenueAction; readonly signed: boolean } | null;
+  /**
+   * The run's one funding move from the person's main venue account into its sub-account (J-algo-dev-06 #8), as read on
+   * this answer: `to_sign` the wallet has not signed it; `unknown` it is signed but the venue does not list it (yet), so
+   * the same signed bytes are all that may be sent, never a second move; `moved` the venue lists it; `refused` the venue
+   * refused it and the run is abandoned. Null on a run started without one, and on a read that did not look.
+   */
+  readonly funding?: LiveRunFunding | null;
   readonly test: boolean;
   /** The risk desk's halt standing on this run's strategy (J-algo-dev-11), on the list and the run's own read. */
   readonly halt?: { readonly reason: string; readonly scope: 'one' | 'all'; readonly haltedAt: string } | null;
+}
+
+export interface LiveRunFunding {
+  readonly actionKey: string;
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly state: 'to_sign' | 'unknown' | 'moved' | 'refused';
 }
 
 export interface LiveOrderView {
@@ -262,12 +280,6 @@ function amountOf(raw: unknown, field: string, unset: LiveRunCode): Amount {
   }
   if (compare(v, ZERO) <= 0) fail('quant.live_request_invalid', `${field} must be more than zero`, 400, { field });
   return v;
-}
-
-function toStep(v: Amount, step: Amount, dir: 'up' | 'down'): Amount {
-  const r = v % step;
-  if (r === ZERO) return v;
-  return dir === 'down' ? v - r : v - r + step;
 }
 
 /** The person this run belongs to, as the door knows them, for what the supervisor does with no request in hand. */
@@ -404,8 +416,6 @@ export class LiveRuns {
     return { ...view, halt: halt ? { reason: halt.reason, scope: halt.scope, haltedAt: halt.haltedAt } : null };
   }
 
-  // ── the start (the run the journey starts from; the deploy wizard of J-algo-dev-06 asks this) ───────────────────
-
   /**
    * Starts a live run of the person's own strategy version on their own venue sub-account. Refused, before anything is
    * stored or asked of the wallet: live off, the owner's heartbeat interval blank, the restart attempts or the state
@@ -459,8 +469,20 @@ export class LiveRuns {
     const liveControl = req.liveControl === true;
     const owner = address(req.owner, 'owner');
     const subAccount = address(req.subAccount, 'subAccount');
+    // The amount the deploy wizard stated, moved once from the person's main venue account into the run's sub-account by
+    // their own wallet (J-algo-dev-06 #8). Absent: the sub-account was funded by the person beforehand, and no move is asked.
+    const fund =
+      req.fund === undefined || req.fund === null || (typeof req.fund === 'string' && req.fund.trim() === '')
+        ? null
+        : amountOf(req.fund, 'fund', 'quant.live_request_invalid');
     if (v.asset === null) fail('quant.live_cap_unset', 'the owner has published no asset a run cap is counted in', 422);
     const seed = this.seed();
+    const fundKey = liveFundKey(strategyId, runId);
+    const storedFund = await this.deps.door.stored(principal, fundKey);
+    const storedAmount = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent.amount : null;
+    if (storedFund && storedAmount !== fund) {
+      fail('quant.live_run_reused', `run ${runId} was started with another funding move; a new run needs a new id`, 409);
+    }
 
     const existing = await this.deps.store.find(principal.userId, runId);
     if (existing) {
@@ -472,7 +494,8 @@ export class LiveRuns {
         existing.cap !== cap ||
         existing.restartAttempts !== restartAttempts ||
         existing.statePolicy !== statePolicy ||
-        existing.liveControl !== liveControl
+        existing.liveControl !== liveControl ||
+        storedAmount !== fund
       ) {
         fail('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
       }
@@ -514,6 +537,28 @@ export class LiveRuns {
     if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
       fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
     }
+    // The funding move is stored under its key before the run's row, so a crash between the two leaves a move nobody
+    // signed (the retry finds it under the same key and asks for that one), never a run that forgot it owes one.
+    if (fund !== null && !storedFund) {
+      await this.deps.door.prepare(
+        principal,
+        {
+          owner,
+          subAccount: null,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'sub_account_transfer',
+            subAccount,
+            direction: 'into_sub_account',
+            asset: v.asset,
+            amount: fund,
+            moveKey: fundKey,
+          },
+          actionKey: fundKey,
+        },
+        { liveRun: true },
+      );
+    }
     const now = this.deps.now();
     const stored = await this.deps.store.insertOnce({
       userId: principal.userId,
@@ -547,7 +592,7 @@ export class LiveRuns {
     await this.log(
       stored,
       'deployed',
-      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}.`,
+      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}${fund === null ? '' : `, ${formatAmount(fund)} ${v.asset} to move into the sub-account`}.`,
     );
     return this.advance(principal, stored);
   }
@@ -556,6 +601,11 @@ export class LiveRuns {
   private async advance(principal: Principal, start: LiveRunRecord): Promise<LiveRunView> {
     let r = start;
     let next: LiveRunView['next'] = null;
+    const funded = await this.funding(principal, r);
+    if (funded.run) r = funded.run;
+    if (r.state === 'signing' && funded.next) {
+      return { ...this.view(r, funded.next, await this.isTest()), funding: funded.funding };
+    }
     if (r.state === 'signing') {
       const venue = await this.venue();
       const onVenue = (await venue.agents(this.sub(r))).value.some((x) => x.address.toLowerCase() === r.agentAddress);
@@ -573,21 +623,87 @@ export class LiveRuns {
           this.workers.add(this.id(r));
         }
       } else {
+        const approveKey = liveApproveKey(r.strategyId, r.runId);
+        const stored = await this.deps.door.stored(principal, approveKey);
+        const validUntil =
+          stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+            ? stored.prepared.intent.validUntil
+            : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
         const answer = await this.deps.door.prepare(
           principal,
           {
             owner: r.owner,
             subAccount: r.subAccount,
             signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil: null },
-            actionKey: liveApproveKey(r.strategyId, r.runId),
+            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
+            actionKey: approveKey,
           },
           { liveRun: true },
         );
         next = { actionKey: answer.actionKey, prepared: answer.prepared, signed: answer.signed };
       }
     }
-    return this.view(r, next, await this.isTest());
+    return { ...this.view(r, next, await this.isTest()), funding: funded.funding };
+  }
+
+  /**
+   * The run's funding move, read where it is recorded (J-algo-dev-06 #8). Whose funds are stranded if this crashes? None:
+   * the move is between two venue accounts the person's own wallet owns, and it is decided by the venue's own record of
+   * it, read by the signed action's nonce, never by what this process remembers.
+   *
+   *   · not signed: the wallet is asked to sign the move stored under the run's key (the same one on every retry);
+   *   · signed and listed by the venue: moved, once; the agent permission is asked for next;
+   *   · signed and not listed (a crash after the signature, or an answer that was lost): `unknown`. The same signed bytes
+   *     may be sent again (the venue applies one nonce once), but the wallet is never asked to sign a second move, and
+   *     nothing goes on until the venue lists it;
+   *   · refused by the venue (a definite answer): the run is abandoned; nothing ran and nothing moved.
+   */
+  private async funding(
+    principal: Principal,
+    r: LiveRunRecord,
+  ): Promise<{ funding: LiveRunFunding | null; next: LiveRunView['next']; run: LiveRunRecord | null }> {
+    const key = liveFundKey(r.strategyId, r.runId);
+    const stored = await this.deps.door.stored(principal, key);
+    if (!stored || stored.prepared.intent.kind !== 'sub_account_transfer') return { funding: null, next: null, run: null };
+    const intent = stored.prepared.intent;
+    const base = { actionKey: key, asset: intent.asset, amount: intent.amount };
+    if (r.state !== 'signing' && r.state !== 'abandoned') return { funding: { ...base, state: 'moved' }, next: null, run: null };
+    if (!stored.signature) {
+      if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+      return { funding: { ...base, state: 'to_sign' }, next: { actionKey: key, prepared: stored.prepared, signed: false }, run: null };
+    }
+    const outcome = stored.lastOutcome;
+    if (outcome?.definite && !outcome.accepted) {
+      const moved = await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+      if (moved.moved) {
+        await this.log(moved.run, 'funding_refused', `The venue refused the funding move: ${outcome.refusal.detail}. Nothing ran.`);
+      }
+      return { funding: { ...base, state: 'refused' }, next: null, run: moved.run };
+    }
+    if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+    let listed = false;
+    try {
+      const venue = await this.venue();
+      // A venue with no sub-account reads lists no move: `unknown`, and nothing goes on.
+      listed =
+        hasSubAccountReads(venue) &&
+        (await venue.transfer({ venueId: r.venueId, owner: r.owner, subAccount: null }, stored.prepared.nonce)).value !== null;
+    } catch (error) {
+      if (!(error instanceof VenueRefusalError)) throw error;
+      listed = false;
+    }
+    if (!listed) {
+      return { funding: { ...base, state: 'unknown' }, next: { actionKey: key, prepared: stored.prepared, signed: true }, run: null };
+    }
+    const events = await this.deps.store.events(r.userId, r.runId);
+    if (!events.some((e) => e.kind === 'funded')) {
+      await this.log(
+        r,
+        'funded',
+        `Your wallet moved ${formatAmount(intent.amount)} ${intent.asset} into the sub-account; the venue lists the move.`,
+      );
+    }
+    return { funding: { ...base, state: 'moved' }, next: null, run: null };
   }
 
   private async isTest(): Promise<boolean> {
@@ -598,6 +714,7 @@ export class LiveRuns {
   async submit(principal: Principal, runIdRaw: unknown, actionKey: unknown, signature: VenueSignature): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
     const key = typeof actionKey === 'string' ? actionKey.trim() : '';
+    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature });
     if (key !== liveApproveKey(r.strategyId, r.runId))
       fail('quant.live_request_invalid', `${JSON.stringify(key)} is not this run's agent permission`, 404);
     if (r.state !== 'signing')
@@ -606,6 +723,29 @@ export class LiveRuns {
     await this.assertNotFrozen(r, "signing this run's agent permission");
     await this.deps.door.submit(principal, key, signature, { liveRun: true });
     return this.advance(principal, (await this.deps.store.find(r.userId, r.runId))!);
+  }
+
+  /**
+   * The wallet's signature of the run's funding move (J-algo-dev-06 #8), sent under its key. Sent again, the door sends the
+   * same signed bytes or answers what the venue already answered; a lost answer is read back from the venue on the reply.
+   */
+  private async submitFunding(
+    principal: Principal,
+    { r, key, signature }: { r: LiveRunRecord; key: string; signature: VenueSignature },
+  ): Promise<LiveRunView> {
+    if (r.state !== 'signing') fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its funding move is no longer asked for`, 409);
+    await this.assertNotFrozen(r, "signing this run's funding move");
+    try {
+      await this.deps.door.submit(principal, key, signature, { liveRun: true });
+    } catch (error) {
+      // Not sent, or its answer lost: the venue's own record decides, read on the reply below.
+      if (!(error instanceof VenueRefusalError && error.refusal.code === 'venue_down')) throw error;
+    }
+    const view = await this.advance(principal, await this.run(r.userId, r.runId));
+    if (view.funding?.state === 'refused') {
+      fail('quant.live_fund_refused', 'the venue refused the funding move; the run is abandoned and nothing moved', 422);
+    }
+    return view;
   }
 
   async list(principal: Principal): Promise<readonly LiveRunView[]> {
@@ -664,14 +804,13 @@ export class LiveRuns {
     }
     return {
       ...(await this.withHalt(this.view(r, null, isTestVenue(venue.venue)), r.userId)),
+      funding: (await this.funding(principal, r)).funding,
       orders,
       venue: snapshot,
       venueError,
       log: await this.deps.store.events(r.userId, r.runId),
     };
   }
-
-  // ── orders ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   private signerFor(r: LiveRunRecord, venue: UserVenue) {
     let s = this.signers.get(r.agentAddress);
@@ -694,6 +833,7 @@ export class LiveRuns {
           marks: look,
           priceMarks: look,
           bounds: this.deps.values.bounds,
+          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
           now: this.deps.now,
         }),
         marks,
@@ -733,9 +873,18 @@ export class LiveRuns {
     const mid = await this.mid(venue, symbol);
     if (mid === null)
       fail('quant.order_rejected', `${symbol} has no two-sided book just now, so no worst price can be set; nothing was sent`, 422);
+    // On the venue's price rule, toward the mid: the tick and 5 significant figures.
     return side === 'buy'
-      ? toStep(div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'), market.tickSize, 'down')
-      : toStep(div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'), market.tickSize, 'up');
+      ? venueBoundPrice('buy', {
+          moved: div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'),
+          reference: mid,
+          tick: market.tickSize,
+        })
+      : venueBoundPrice('sell', {
+          moved: div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'),
+          reference: mid,
+          tick: market.tickSize,
+        });
   }
 
   /**
@@ -1116,8 +1265,6 @@ export class LiveRuns {
     return moved.run;
   }
 
-  // ── the supervisor and the process (#4, #5, #6) ───────────────────────────────────────────────────────────────
-
   /** TEST stacks only: the process running the run dies (it stops at once and writes no more heartbeat). */
   async killProcess(principal: Principal, runIdRaw: unknown): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
@@ -1354,8 +1501,10 @@ export class LiveRuns {
         continue;
       }
       const v = await this.deps.door.orderByKey(principal, o.actionKey);
-      if ((v.state === 'accepted' || v.state === 'refused') && v.state !== o.state)
-        await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      if (v.state === 'accepted' || v.state === 'refused') {
+        if (v.venueClientOrderId) this.signers.get(run.agentAddress)?.signer.settle(v.venueClientOrderId);
+        if (v.state !== o.state) await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      }
       read += 1;
     }
     const ordersNow = await this.deps.store.orders(run.userId, run.runId);

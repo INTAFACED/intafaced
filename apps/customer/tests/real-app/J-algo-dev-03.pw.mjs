@@ -77,6 +77,7 @@ const FOLDER = 'TEST momentum';
 
 test(`${J} #1 opens the strategy list: saved strategies with version and folder; an account with none sees an honest empty state`, async ({
   page,
+  stepPicture,
 }) => {
   const who = await signUp(page, 'jo');
   await verify(page, who);
@@ -105,10 +106,11 @@ test(`${J} #1 opens the strategy list: saved strategies with version and folder;
   await expect(row).toHaveAttribute('data-version', '1');
   await expect(row).toContainText('Version 1');
   await expect(row).toContainText('No folder');
+  await stepPicture();
   run.write({ strategyId: await row.getAttribute('data-id') });
 });
 
-test(`${J} #2 renames a strategy and moves it to a folder: the head changes and no version is added`, async ({ page }) => {
+test(`${J} #2 renames a strategy and moves it to a folder: the head changes and no version is added`, async ({ page, stepPicture }) => {
   const { strategyId } = run.read();
   if (!strategyId) throw new Error(`${J} #1 listed no strategy, so this step has nothing to rename`);
   await signIn(page, developer());
@@ -127,6 +129,8 @@ test(`${J} #2 renames a strategy and moves it to a folder: the head changes and 
   await expect(row).toHaveAttribute('data-folder', FOLDER);
   await expect(row).toHaveAttribute('data-version', '1');
   await expect(row).toContainText('TEST two moving averages');
+  // The step's screen: the saved note and the renamed, filed row still at version 1, before the reload clears the note.
+  await stepPicture();
   // It is filed: the folder filter shows it, and it survives a reload.
   await page.reload();
   await page
@@ -249,6 +253,7 @@ const SOURCE_TEMPLATE = {
 test(`${J} #4 opens a built-in template version and its source: readable and not editable; with no template published the list says none is published`, async ({
   page,
   founders,
+  stepPicture,
 }, testInfo) => {
   // Two TEST versions, one key each, so a second run replays them instead of stacking more.
   const first = await publishTemplate(founders, {
@@ -297,6 +302,8 @@ test(`${J} #4 opens a built-in template version and its source: readable and not
   // Reading the source put nothing in the form.
   await expect(page.getByLabel('Strategy name')).toHaveValue(formName);
   await expect(page.getByTestId('quant-template-used')).toHaveCount(0);
+  // The step's screen: the template's source, read only, before every template is withdrawn and restored.
+  await stepPicture();
 
   // With no template published, the list says so. The operator withdraws every listed template, so the service itself
   // answers with none; then each is restored with its versions, so the steps and journeys after this one find them.
@@ -354,6 +361,7 @@ async function versionRows(page, strategyId, count) {
 
 test(`${J} #5 deletes a strategy then restores it from the recycle bin: it moves out with its versions and returns with the same versions`, async ({
   page,
+  stepPicture,
 }) => {
   const { strategyId } = run.read();
   if (!strategyId) throw new Error(`${J} #1 listed no strategy, so this step has nothing to delete`);
@@ -405,6 +413,7 @@ test(`${J} #5 deletes a strategy then restores it from the recycle bin: it moves
   await expect(back).toHaveAttribute('data-folder', FOLDER);
   // The same versions: every one, each with its number, name, saved minute and note as before the delete.
   expect(await versionRows(page, strategyId, before.length)).toEqual(before);
+  await stepPicture();
 });
 
 /** The ids of the strategy's stored runs, as its page lists them: #3 ran one, so the list has loaded once a row shows. */
@@ -515,6 +524,7 @@ async function startPaper(page) {
 test(`${J} #6 starts a fourth concurrent run when the plan allows three: a refusal naming the resource with its used and allowed counts; zero refuses every create; unset reads "not set"`, async ({
   page,
   founders,
+  stepPicture,
 }) => {
   test.setTimeout(10 * 60_000);
   // A second TEST developer with one saved strategy: its paper runs are stored runs too, so the first developer's counts
@@ -547,6 +557,8 @@ test(`${J} #6 starts a fourth concurrent run when the plan allows three: a refus
   await expect(refusal).toHaveAttribute('data-resource', 'concurrent_runs');
   await expect(refusal).toHaveAttribute('data-kind', 'exceeded');
   await expect(refusal).toContainText('Your plan allows 3 concurrent runs: 3 used of 3 allowed. Nothing was added.');
+  // The step's screen: the refusal under the paper run form, before the reload and the zero and unset limits.
+  await stepPicture();
   await page.reload();
   await expect(paper.getByTestId('quant-paper-run')).toHaveCount(3);
   await expect(paper.locator('[data-testid="quant-paper-run"][data-state="running"]')).toHaveCount(3);
@@ -595,6 +607,7 @@ test(`${J} #6 starts a fourth concurrent run when the plan allows three: a refus
 test(`${J} #7 opens the usage view: counts for strategies, runs, storage and collaborators against the plan`, async ({
   page,
   founders,
+  stepPicture,
 }) => {
   const { strategyId } = run.read();
   if (!strategyId) throw new Error(`${J} #1 listed no strategy, so this step has nothing to count`);
@@ -658,6 +671,7 @@ test(`${J} #7 opens the usage view: counts for strategies, runs, storage and col
   expect(bytes).toBeGreaterThan(0);
   await expect(row('storage')).toHaveAttribute('data-used', String(bytes));
   await expect(row('storage').locator('td').first()).toHaveText(inWords(String(bytes), 'bytes'));
+  await stepPicture();
 });
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -682,6 +696,7 @@ async function quantDb(read) {
 test(`${J} #8 chooses a plan with more data freshness or execution priority: the plan page shows what each tier changes; with no tier published it says so`, async ({
   page,
   founders,
+  stepPicture,
 }) => {
   await signIn(page, developer());
   const door = await quotaDoor(founders);
@@ -741,6 +756,8 @@ test(`${J} #8 chooses a plan with more data freshness or execution priority: the
     await expect(choice.locator('li[data-row="priority"]')).toHaveText(
       'Execution priority class: not set now, Class 5 (a higher class starts first) on this tier',
     );
+    // The step's screen: both tiers side by side with what each changes, before they are withdrawn again.
+    await stepPicture();
   } finally {
     // Put the world back: both tiers withdrawn, so the next file's plan page lists none.
     await door.tier(fresher, { dataFreshnessSeconds: '0', priorityClass: '1', published: false });

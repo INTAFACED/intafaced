@@ -1,5 +1,7 @@
 // volt-room: /bank/ramps/new
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
+import { useEventListener, useMounted } from '../../../shared/outside';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -60,6 +62,8 @@ const METHOD_KEYS = {
   card: 'method_card',
   wallet_pay: 'method_wallet_pay',
 } as const;
+/** The rail's name in words: the person never reads the id `rail.card` or `rail.bank`. */
+const RAIL_KEYS = { 'rail.bank': 'rail_bank', 'rail.card': 'rail_card' } as const;
 
 /**
  * The exact text the person signs with their wallet to have a purchase delivered to it: svc-bank's
@@ -78,7 +82,7 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
+export function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const quote = row.quote;
   // The partner's ramp gave no fee: the fee and the pay amount are "not known", never 0, and the way to pay is not offered.
@@ -119,7 +123,9 @@ function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolea
       )}
       {row.blocker && (
         <small className="lt-muted" data-code={row.blocker}>
-          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: row.rail }), row.blocker, (code) => t('reference', { code }))}
+          {withCode(feeUnknown ? t('feeNotKnown') : t('railOff', { rail: t(RAIL_KEYS[row.rail]) }), row.blocker, (code) =>
+            t('reference', { code }),
+          )}
         </small>
       )}
     </div>
@@ -151,14 +157,14 @@ function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   );
 }
 
-function Outcome({ request }: { request: AddMoneyRequest }) {
+export function Outcome({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (request.status === 'refused') {
     const expired = request.refusalCode === EXPIRED;
     return (
       <Refused
         title={expired ? t('expiredTitle') : t('refusedTitle')}
-        body={expired ? t('expiredBody') : t('refusedBody', { rail: request.rail })}
+        body={expired ? t('expiredBody') : t('refusedBody', { rail: t(RAIL_KEYS[request.rail]) })}
         code={request.refusalCode}
         reference={shownCode(request.refusalCode) ? `${request.rail} · ${t('reference', { code: request.refusalCode! })}` : request.rail}
       />
@@ -290,40 +296,40 @@ function Tracker({ requestId, onSettled }: { requestId: string; onSettled: () =>
   const [request, setRequest] = useState<AddMoneyRequest | null>(null);
   const [failure, setFailure] = useState<Refusal | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let reads = 0;
-    let failures = 0;
-    const read = async () => {
+  // Following a new request, or the person's retry, is what restarts the reads; a run that settled or gave up stops.
+  const run = `${requestId}:${attempt}`;
+  const [stoppedRun, setStoppedRun] = useState<string | null>(null);
+  const live = useRef(run);
+  live.current = run;
+  const counts = useRef({ run: '', reads: 0, failures: 0 });
+  const mounted = useMounted();
+  useBackoffPoll(
+    stoppedRun === run ? null : run,
+    async () => {
+      const mine = run;
+      if (counts.current.run !== mine) counts.current = { run: mine, reads: 0, failures: 0 };
       const result = await api.call(BANK_ADD_MONEY_REQUEST, { requestId });
-      if (stopped) return;
-      reads += 1;
+      if (!mounted.current || live.current !== mine) return;
+      const count = counts.current;
+      count.reads += 1;
       if (result.ok) {
-        failures = 0;
+        count.failures = 0;
         setRequest(result.data);
         setFailure(null);
         const final = ['credited', 'returned', 'refused', 'delivered'];
         if (final.includes(result.data.status)) {
           onSettled();
-          return;
+          setStoppedRun(mine);
         }
       } else {
-        failures += 1;
+        count.failures += 1;
         setFailure(result);
         // A request that is not yours, or a bank that keeps refusing, is not read again on its own: retry is the person's.
-        if (failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') return;
+        if (count.failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') setStoppedRun(mine);
       }
-      timer = setTimeout(() => void read(), reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS);
-    };
-    void read();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-    // onSettled is the parent's refresh; following a new request is what restarts the reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, requestId, attempt]);
+    },
+    () => (counts.current.reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS),
+  );
   return (
     <Panel title={t('trackerTitle')} lead={t('trackerLead')}>
       {failure && !request ? (
@@ -348,7 +354,7 @@ function StatusWord({ request }: { request: AddMoneyRequest }) {
   if (request.status === 'pending') return <>{t('status_pending')}</>;
   if (request.status === 'opened') return <>{t('status_opened')}</>;
   if (request.status === 'opening') return <>{t('status_opening')}</>;
-  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: request.rail })}</>;
+  return <>{request.refusalCode === EXPIRED ? t('status_expired') : t('status_refused', { rail: t(RAIL_KEYS[request.rail]) })}</>;
 }
 
 function Requests() {
@@ -390,7 +396,7 @@ function Requests() {
   );
 }
 
-function AddMoney() {
+function AddMoney({ onAsked }: { onAsked: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const { api, profiles } = useSession();
   const wallet = useWallet();
@@ -410,7 +416,6 @@ function AddMoney() {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AddMoneyRequest | Refusal | null>(null);
-  const [revision, setRevision] = useState(0);
   // The request the person came back to from the payment page, or the one they just opened.
   const [followed, setFollowed] = useState<string | null>(() => {
     const id = new URLSearchParams(window.location.search).get('request');
@@ -418,13 +423,9 @@ function AddMoney() {
   });
   const [redirecting, setRedirecting] = useState(false);
   // Back from the payment page with the browser's back button, the page may come back as it was left: ready to ask again.
-  useEffect(() => {
-    const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) setRedirecting(false);
-    };
-    window.addEventListener('pageshow', shown);
-    return () => window.removeEventListener('pageshow', shown);
-  }, []);
+  useEventListener<PageTransitionEvent>(window, 'pageshow', (event) => {
+    if (event.persisted) setRedirecting(false);
+  });
   const ways = useBankRecord(BANK_ADD_MONEY_METHODS, ask ?? NO_ASK, ask !== null);
 
   const asset = assetId || assets[0] || '';
@@ -492,7 +493,7 @@ function AddMoney() {
     }
     // A final answer closes this request, so asking again is a new one. A failure keeps the id, so a retry is the same request.
     if (result.ok && result.data.status !== 'opening') setRequestId(crypto.randomUUID());
-    setRevision((n) => n + 1);
+    onAsked();
   }
 
   return (
@@ -619,30 +620,34 @@ function AddMoney() {
         </Panel>
       )}
 
-      {followed && <Tracker key={followed} requestId={followed} onSettled={() => setRevision((n) => n + 1)} />}
-
-      {/* A new request reads both lists again. */}
-      <IncomingPayments key={`in-${revision}`} />
-      <Requests key={revision} />
+      {followed && <Tracker key={followed} requestId={followed} onSettled={onAsked} />}
     </div>
   );
 }
 
-/** `/bank/ramps/new`: add money, on the flow template. */
+/**
+ * `/bank/ramps/new`: add money, on the flow template: the ask, the ways to pay and the tracker in the step, and the
+ * payments coming in and the person's requests beside it. A new request or a settled one reads both lists again.
+ */
 export function AddMoneyRoom() {
   const { t } = addMoneyCopy.useCopy();
+  const [revision, setRevision] = useState(0);
+  const asked = () => setRevision((n) => n + 1);
   return (
     <FlowTemplate
       title={t('title')}
       description={t('description')}
       state={READY}
+      section={<BankTabs />}
       step={
+        <WalletProvider>
+          <AddMoney onAsked={asked} />
+        </WalletProvider>
+      }
+      summary={
         <div className="lt-stack">
-          <BankTabs />
-          {/* The browser wallet's connection, so a purchase can be delivered straight to it (J-dex-protocol-05 #4). */}
-          <WalletProvider>
-            <AddMoney />
-          </WalletProvider>
+          <IncomingPayments key={`in-${revision}`} />
+          <Requests key={revision} />
         </div>
       }
     />

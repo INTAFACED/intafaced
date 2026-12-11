@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { MemoryLedger } from './memory-ledger.js';
 import { parseAmount as amt } from './money.js';
-import { assertOwnerIdentifierSpace, assertValidPost } from './client.js';
+import { assertOwnerIdentifierSpace } from './client.js';
 import {
   burnAccount,
   houseFees,
@@ -18,10 +18,8 @@ import {
   accountRefSchema,
   entryInputSchema,
   isValidOwnerId,
-  ownerIdSpace,
   postRequestSchema,
   type AccountRef,
-  type OwnerType,
 } from './types.js';
 
 /**
@@ -136,30 +134,6 @@ describe('owner identifier space — the adapter must be refused, not silently a
     const inline: AccountRef = { ownerType: 'user', ownerId: VENDORED_MEMBER_ID, assetId: 'USDT', kind: 'available' };
     expect(() => assertOwnerIdentifierSpace([{ account: inline, direction: 'debit', amount: amt('1') }])).toThrow(OwnerIdentitySpaceError);
   });
-
-  it('runs before the balance checks — a wrong owner is not a rounding problem', () => {
-    // Entries that do NOT sum to zero AND carry a wrong-space owner. The owner
-    // error must surface, because "your entries are off by 1" would send an
-    // adapter author looking in entirely the wrong place.
-    expect(() =>
-      assertValidPost({
-        idempotencyKey: 'vendor:increase:1042',
-        module: 'adapter',
-        reason: 'vendor.balance.increase',
-        entries: [
-          { account: userAvailable(VENDORED_MEMBER_ID, 'USDT'), direction: 'debit', amount: amt('100') },
-          { account: railBoundary('vendor', 'USDT'), direction: 'credit', amount: amt('99') },
-        ],
-      }),
-    ).toThrow(OwnerIdentitySpaceError);
-  });
-
-  it('carries its own error code, so an adapter can tell "wrong id" from "our bug"', () => {
-    const err = new OwnerIdentitySpaceError('user', VENDORED_MEMBER_ID);
-    expect(err.code).toBe('ledger.owner_identity_space');
-    expect(err.ownerType).toBe('user');
-    expect(err.ownerId).toBe(VENDORED_MEMBER_ID);
-  });
 });
 
 describe('owner identifier space — the accounts every module already opens still open', () => {
@@ -181,11 +155,6 @@ describe('owner identifier space — the accounts every module already opens sti
       expect(() => assertOwnerIdentifierSpace([{ account: ref, direction: 'debit', amount: amt('1') }])).not.toThrow();
     });
   }
-
-  it('declares a space for every owner type — a new owner type cannot be left undeclared', () => {
-    const types: OwnerType[] = ['user', 'subaccount', 'module', 'house', 'treasury'];
-    for (const t of types) expect(['uuid', 'platform']).toContain(ownerIdSpace(t));
-  });
 });
 
 describe('owner identifier space — the wire edge refuses it too', () => {

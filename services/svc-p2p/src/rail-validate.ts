@@ -33,7 +33,7 @@ export type RailMismatch = 'currency' | 'amount' | 'reference';
  * A bank renders a reference its own way: upper case, without the dashes. Only letters and digits are compared; a
  * shortened reference is the adapter's to resolve to its order before it answers.
  */
-export function normaliseReference(reference: string): string {
+function normaliseReference(reference: string): string {
   return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 

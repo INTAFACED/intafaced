@@ -9,14 +9,14 @@ import type { Part } from '@/lib/part';
 import type { PublishApproval } from './incidents-model';
 import { isRecord } from '@intafaced/contracts/guards';
 
-export const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceState = (typeof MAINTENANCE_STATES)[number];
 export const MAINTENANCE_TARGETS = ['verifying', 'completed', 'cancelled', 'in_progress'] as const;
 export type MaintenanceTarget = (typeof MAINTENANCE_TARGETS)[number];
 
 /** svc-notify's storage bounds for reminders: at most 10, each 1 minute to 30 days before the start. */
-export const REMINDERS_MAX = 10;
-export const REMINDER_MINUTES_MAX = 43_200;
+const REMINDERS_MAX = 10;
+const REMINDER_MINUTES_MAX = 43_200;
 
 export interface MaintenanceWindow {
   readonly notice: {

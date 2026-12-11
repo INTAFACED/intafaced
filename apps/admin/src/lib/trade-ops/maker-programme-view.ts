@@ -27,7 +27,7 @@ export const memberPayloadHash = (expectedVersion: string, member: MemberInput) 
 export const planPayloadHash = (market: string, expectedVersion: string, plan: PlanInput) =>
   sha(planApprovalBody(market, expectedVersion, plan));
 
-export interface VersionStamp {
+interface VersionStamp {
   readonly version: string;
   readonly operatorId: string;
   readonly approverId: string;
@@ -36,7 +36,7 @@ export interface VersionStamp {
 }
 export type TermsRow = TermsInput & VersionStamp;
 export type MemberRow = MemberInput & VersionStamp & { readonly termsVersion: string };
-export type PlanState = 'draft' | 'approved' | 'active' | 'exited';
+type PlanState = 'draft' | 'approved' | 'active' | 'exited';
 export type PlanRow = PlanInput & VersionStamp & { readonly market: string; readonly symbol: string; readonly state: PlanState };
 export interface MarketPlan {
   readonly market: string;

@@ -11,6 +11,7 @@ import type { SecurityJournal, SecurityKind } from './security-journal';
 export { credentialBytes, credentialId, credentialReference };
 export {
   finishSecurity,
+  finishSignOut,
   prepareSecurity,
   readSecurity,
   saveSecurity,
@@ -42,15 +43,25 @@ export function stepUpKind(kind: SecurityKind | undefined): 'options' | 'remove'
  * registerOptions/setup may change preparation state, but do not enroll a credential/enable MFA.
  * Registration invalidity precedes credential UPDATE; MFA invalidity/key checks precede account UPDATE.
  * Rank/dependency failures after those writes and global sign-out have no such refusal guarantee.
- * `auth.mfa_required` 403 is the factor gate (svc-identity factor-gate.ts): it refuses a session that has not passed a
- * second factor before any read-modify-write of the account's factors.
+ * `identity.step_up_required` and `identity.security_locked` (412) and `auth.mfa_required` (403) are
+ * factor-gate refusals (svc-identity factor-gate.ts) before any read-modify-write of the account's factors.
  */
+const factorGateRefusals: Readonly<Record<string, number>> = {
+  'auth.mfa_required': 403,
+  'identity.delegated_refused': 403,
+  'identity.step_up_required': 412,
+  'identity.step_up_expired': 412,
+  'identity.step_up_used': 412,
+  'identity.step_up_not_yours': 412,
+  'identity.step_up_target': 412,
+  'identity.security_locked': 412,
+};
 const preEffectRefusals: Readonly<Record<SecurityKind, Readonly<Record<string, number>>>> = {
-  options: { 'auth.not_found': 404, 'auth.mfa_required': 403 },
-  register: { 'auth.not_found': 404, 'auth.webauthn_invalid': 401, 'auth.mfa_required': 403 },
-  remove: { 'auth.not_found': 404, 'auth.mfa_required': 403 },
-  setup: { 'auth.totp_key_missing': 412, 'auth.not_found': 404, 'auth.mfa_already_enrolled': 409, 'auth.mfa_required': 403 },
-  confirm: { 'auth.mfa_invalid': 401, 'auth.totp_key_missing': 412, 'auth.mfa_required': 403 },
+  options: { 'auth.not_found': 404, ...factorGateRefusals },
+  register: { 'auth.not_found': 404, 'auth.webauthn_invalid': 401, ...factorGateRefusals },
+  remove: { 'auth.not_found': 404, ...factorGateRefusals },
+  setup: { 'auth.totp_key_missing': 412, 'auth.not_found': 404, 'auth.mfa_already_enrolled': 409, ...factorGateRefusals },
+  confirm: { 'auth.mfa_invalid': 401, 'auth.totp_key_missing': 412, ...factorGateRefusals },
   logout: {},
 };
 export function isPreEffectRefusal(kind: SecurityKind, answer: ApiResult<unknown>): boolean {
@@ -61,12 +72,19 @@ export function isPreEffectRefusal(kind: SecurityKind, answer: ApiResult<unknown
   return answer.reason === reason;
 }
 export type SecurityFamily = 'credentials' | 'authenticator' | 'sessions';
-export function securityFamily(kind: SecurityKind): SecurityFamily {
+function securityFamily(kind: SecurityKind): SecurityFamily {
   return kind === 'options' || kind === 'register' || kind === 'remove'
     ? 'credentials'
     : kind === 'setup' || kind === 'confirm'
       ? 'authenticator'
       : 'sessions';
+}
+/**
+ * Whether this change may be reviewed and sent now. Signing out everywhere again ends the same sessions, so an earlier
+ * sign-out whose answer never arrived never blocks another one; it still blocks single-session revocations.
+ */
+export function actionBlocked(journal: SecurityJournal, kind: SecurityKind): boolean {
+  return kind === 'logout' ? journal.failed : familyBlocked(journal, securityFamily(kind));
 }
 export function familyBlocked(journal: SecurityJournal, family: SecurityFamily): boolean {
   return (

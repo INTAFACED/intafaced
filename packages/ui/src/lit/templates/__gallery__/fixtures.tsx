@@ -6,7 +6,8 @@
 import * as React from 'react';
 import { AreaChart, Bars, Candles, LineChart, Parts, type Candle } from '../../components/b2-charts.js';
 import { TimeLine, type TimePoint } from '../../components/b2-time-chart.js';
-import { EqualChoice, KeyValue, Segmented, StatusChip, Tabs } from '../../components/b2-basics.js';
+import { EqualChoice, KeyValue, StatusChip, Tabs } from '../../components/b2-basics.js';
+import { Segmented } from '../../components/index.js';
 import { Table } from '../../components/b2-table.js';
 import { Receipt } from '../frame.js';
 import { formatMoney } from '../money.js';
@@ -39,7 +40,7 @@ export const galleryStates = [
 export type GalleryState = (typeof galleryStates)[number];
 
 /** The clock every gallery frame uses, so shots repeat byte for byte. */
-export const NOW = new Date('2026-10-26T10:47:00Z');
+const NOW = new Date('2026-10-26T10:47:00Z');
 
 export const HOLDINGS = [
   { assetId: 'GBP', amount: '5460.12' },
@@ -392,8 +393,6 @@ type RoomStateExtras = {
   legal?: Parameters<typeof OverviewTemplate>[0]['legal'];
   notices?: Parameters<typeof OverviewTemplate>[0]['notices'];
 };
-
-// ---- the eight rooms ----------------------------------------------------------------------------------------
 
 function Overview(c: Ctx) {
   const partial = c.state === 'partial';
@@ -1019,6 +1018,7 @@ function Desk(c: Ctx) {
           <Segmented
             label={t('Side')}
             value="buy"
+            onChange={() => undefined}
             options={[
               { value: 'buy', label: t('Buy') },
               { value: 'sell', label: t('Sell') },

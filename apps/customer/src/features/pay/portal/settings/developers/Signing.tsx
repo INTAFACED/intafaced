@@ -141,7 +141,7 @@ function OnOff({
   );
 }
 
-export function SigningSettings({
+function SigningSettings({
   api,
   keyId,
   requireSignature,
@@ -209,7 +209,7 @@ export function SigningSettings({
   );
 }
 
-export function RotateSecret({
+function RotateSecret({
   api,
   keyId,
   onSecret,
@@ -232,7 +232,7 @@ export function RotateSecret({
   );
 }
 
-export function AllowedIps({
+function AllowedIps({
   api,
   keyId,
   ipAllowlist = [],
@@ -359,7 +359,7 @@ export function AllowedIps({
   );
 }
 
-export function Recipe() {
+function Recipe() {
   const { t } = c.useCopy();
   const [lang, setLang] = useState<SnippetLanguage>('typescript');
   return (

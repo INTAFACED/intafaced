@@ -1,7 +1,7 @@
 import { compare, formatAmount, mul, type Amount } from '@intafaced/ledger-client/money';
 import type { EventBus } from '@intafaced/events';
 import type { UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
-import { isTestVenue, type PlaceUserOrderIntent, type UserVenue, type UserVenueMarket } from '@intafaced/venue-contracts';
+import { isTestVenue, venueSymbolBody, type PlaceUserOrderIntent, type UserVenue, type UserVenueMarket } from '@intafaced/venue-contracts';
 import type { VenueLimitVersion, VenueListingStore, VenueListingVersion, VenueRoutingState } from './venue-listing-store.js';
 
 /**
@@ -131,8 +131,6 @@ export class StoreVenueRoutingGate implements VenueRoutingGate {
   }
 }
 
-// ── The LOCAL TEST seed ─────────────────────────────────────────────────────
-
 /** The stack ids the LOCAL TEST seed records: labelled stack ids, not people, and two of them, as every row needs. */
 export const LOCAL_TEST_SEED_OPERATOR = 'LOCAL TEST stack seed' as const;
 export const LOCAL_TEST_SEED_APPROVER = 'LOCAL TEST stack seed approval' as const;
@@ -143,7 +141,7 @@ export function parseTestListings(raw: string | undefined): readonly string[] {
   if (text === '') return [];
   const symbols = text.split(',').map((s) => s.trim());
   for (const s of symbols) {
-    if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(s)) {
+    if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(venueSymbolBody(s))) {
       throw new Error(`TRADE_USER_VENUE_TEST_LISTINGS must be a comma list of venue symbols, got ${JSON.stringify(raw)}`);
     }
   }
@@ -197,6 +195,29 @@ export async function seedTestListings(
     });
     if (outcome === 'written') written.push(symbol);
   }
+  // A market this seed listed and no longer names is delisted from now, once, by the same stack ids: a stack whose
+  // database is kept (the beta) never keeps showing a market its seed dropped. A listing whose latest version an
+  // operator wrote, or one already delisted, is left as it is.
+  const named = new Set(symbols);
+  for (const latest of await store.latestListings(venue.venue.id)) {
+    if (named.has(latest.symbol) || latest.proposerId !== LOCAL_TEST_SEED_OPERATOR || latest.delistsAt !== null) continue;
+    const version = latest.version + 1;
+    await store.appendListing({
+      venueId: venue.venue.id,
+      symbol: latest.symbol,
+      version,
+      change: 'delisting',
+      opensAt: latest.opensAt,
+      delistsAt: now,
+      routing: latest.routing,
+      approvalId: `test-stack-delisting:${venue.venue.id}:${latest.symbol}:${version}`,
+      proposerId: LOCAL_TEST_SEED_OPERATOR,
+      approverId: LOCAL_TEST_SEED_APPROVER,
+      executorId: LOCAL_TEST_SEED_OPERATOR,
+      reason: 'LOCAL TEST seed: no longer in the TEST stack seed',
+      recordedAt: now,
+    });
+  }
   return written;
 }
 
@@ -245,8 +266,6 @@ export class TestListingSeed {
     return this.running;
   }
 }
-
-// ── The dated delisting notice ──────────────────────────────────────────────
 
 export interface VenueDelistingNotices {
   /** Hand one notice to the bus; throws when the bus did not take it (the row stays pending). */

@@ -7,8 +7,7 @@ import { Button, Segmented, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { isHiddenPath } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { categoryLabel, topicFromAddress } from './support-category';
@@ -38,6 +37,7 @@ import { readRatedTicketIds } from './support-calls';
 import { CATEGORY_VALUES, type Ticket } from './support-schemas';
 import type { SupportField, SupportFieldValue } from '@intafaced/contracts/support-forms';
 import { SUPPORT_MESSAGE_HEADERS_MAX } from '@intafaced/contracts/support-categories';
+import { localeNumber } from '@intafaced/i18n/display';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -228,7 +228,7 @@ export function Support({ path }: { path: string }) {
   return <ReadingTemplate {...frame} body={body} />;
 }
 
-export function RequestList({
+function RequestList({
   rows,
   ratedIds,
   onOpen,
@@ -319,7 +319,6 @@ function NewRequest({
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
-  const depositsHidden = isHiddenPath('/uc/recharge');
   const draft = follows ? followUpDraft(follows, copy.t('followUpPrefix')) : null;
   const [category, setCategory] = useState(() => draft?.category ?? topicFromAddress() ?? 'other'),
     [subject, setSubject] = useState(draft?.subject ?? drafted),
@@ -438,7 +437,7 @@ function NewRequest({
           label={copy.t('topicField')}
           value={category}
           onChange={setCategory}
-          options={CATEGORY_VALUES.filter((value) => !(depositsHidden && value === 'deposit_withdraw')).map((value) => ({
+          options={CATEGORY_VALUES.map((value) => ({
             value,
             label: categoryLabel(value),
           }))}
@@ -484,8 +483,8 @@ function NewRequest({
             {headersTooLong && (
               <p className="lt-refusal" role="alert" data-testid="support__headers-cap">
                 {copy.t('headersTooLong', {
-                  max: SUPPORT_MESSAGE_HEADERS_MAX.toLocaleString('en-US'),
-                  count: headers.trim().length.toLocaleString('en-US'),
+                  max: localeNumber(SUPPORT_MESSAGE_HEADERS_MAX, undefined, 'en-US'),
+                  count: localeNumber(headers.trim().length, undefined, 'en-US'),
                 })}
               </p>
             )}

@@ -369,6 +369,9 @@ fn learner<C: GenericClient>(c: &mut C, user_id: &str) -> Result<Learner, Refusa
 }
 
 /// `issueProgrammeCert`: the grant once, then the row as stored.
+/// `ON CONFLICT` names no key: the row has three unique keys, `(user_id, cert_id)`, `idempotency_key`
+/// (`cert:<user>:<cert>`, the same row) and `public_id` (128 random bits), and a target absorbs a clash only on the
+/// key it names, so two grants racing for the same row raised 23505 on `cert_grants_idempotency_uq` (#8907).
 fn issue<C: GenericClient>(
     c: &mut C,
     user_id: &str,
@@ -382,7 +385,7 @@ fn issue<C: GenericClient>(
         "INSERT INTO academy.cert_grants (user_id, cert_id, granted_at, idempotency_key, public_id, design_revision) \
          VALUES ($1::text::uuid, $2::text, $3::text::timestamptz, $4::text, $5::text, \
                  (SELECT active_revision FROM academy.cert_designs WHERE cert_id = $2::text)) \
-         ON CONFLICT (user_id, cert_id) DO NOTHING \
+         ON CONFLICT DO NOTHING \
          RETURNING user_id, cert_id, granted_at, idempotency_key, public_id",
         &[&user_id, &cert_id, &at(now), &key, &public_id],
     )?;
@@ -629,18 +632,4 @@ pub fn assert_catalog(defs: &[Definition]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// `programmeBySlug`.
-pub fn by_slug<'a>(defs: &'a [Definition], slug: &str) -> Option<&'a Definition> {
-    defs.iter().find(|d| d.slug == slug)
-}
-
-/// `unmetPrerequisites`: the prerequisite slugs the caller holds no active enrolment for.
-pub fn unmet(def: &Definition, active: &[String]) -> Vec<String> {
-    def.prerequisites
-        .iter()
-        .filter(|p| !active.contains(p))
-        .cloned()
-        .collect()
 }

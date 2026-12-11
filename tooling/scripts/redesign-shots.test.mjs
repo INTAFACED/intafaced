@@ -263,8 +263,8 @@ try {
       /absolute/,
     );
     assert.match(
-      validateRefs({ version: 1, routes: [{ ...goodRoute, references: [{ vendor: 'Binance', image: '/a.png' }] }] }).join(' '),
-      /OKX or Robinhood/,
+      validateRefs({ version: 1, routes: [{ ...goodRoute, references: [{ vendor: ' ', image: '/a.png' }] }] }).join(' '),
+      /needs a vendor/,
     );
     assert.match(validateRefs({ version: 1, routes: [{ ...goodRoute, path: 'home' }] }).join(' '), /path/);
     assert.match(validateRefs({ version: 1, routes: [{ ...goodRoute, milestone: 'M9' }] }).join(' '), /milestone/);
@@ -317,7 +317,7 @@ try {
   // ---- composer (pure) ----
   await test('referenceLabel and composer HTML follow the spec labels', () => {
     assert.equal(referenceLabel({ vendor: 'OKX' }), 'Reference: OKX, captured 2026-10-13');
-    assert.equal(referenceLabel({ vendor: 'Robinhood', captured: '2026-10-13' }), 'Reference: Robinhood, captured 2026-10-13');
+    assert.equal(referenceLabel({ vendor: 'Vendor B', captured: '2026-10-13' }), 'Reference: Vendor B, captured 2026-10-13');
     assert.equal(referenceLabel({ vendor: 'OKX', source: 'App Store poster' }), 'Reference: OKX, App Store poster');
     assert.equal(OURS_LABEL, 'INTAFACED (local test)');
     const html = buildComposerHtml({
@@ -399,7 +399,7 @@ try {
         oursPath: join(tmp, 'ours.png'),
         refPath: join(tmp, 'tall.png'),
         outPath: out,
-        refLabel: 'Reference: Robinhood, captured 2026-10-13',
+        refLabel: 'Reference: Vendor B, captured 2026-10-13',
         maxHeight: 1000,
       });
       assert.equal(dims(out).h, 48 + 1000);

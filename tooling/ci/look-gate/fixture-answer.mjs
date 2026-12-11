@@ -4,7 +4,9 @@
  * starting the gate.
  */
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
-import { trpc as result } from '../../../apps/customer/src/screens/money/money.fixtures.mjs';
+
+/** tRPC's answer envelope, written here so main's copy of the gate never depends on where a screen's fixtures sit. */
+const result = (data) => ({ result: { data } });
 
 /** For a reader that draws rooms as the gate does: which rooms render signed out, and the view a first visit lands on. */
 export const { SIGNED_OUT, VIEW } = world;

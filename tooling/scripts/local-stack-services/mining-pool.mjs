@@ -4,7 +4,7 @@ import { profileEnvFor } from '../owner-settings.mjs';
  * `LOCAL_STACK_MINING_POOL_PUBLISHED=off` on a start or restart leaves every owner value blank, as a deployment that has
  * published nothing runs, so the overview and connection refusals are read in the running app (J-more-catalogue-05 #1, #2).
  */
-export function miningPoolPublished() {
+function miningPoolPublished() {
   const asked = process.env.LOCAL_STACK_MINING_POOL_PUBLISHED;
   if (asked === undefined) return true;
   if (asked === 'off') return false;
@@ -15,7 +15,7 @@ export function miningPoolPublished() {
  * `LOCAL_STACK_MINING_POOL_POW=off` on a start or restart leaves the three proof-of-work values blank while the rest of
  * the TEST profile stays, so the blank refusal (`mining.pow_spec_unset`) is read in the running app (J-more-catalogue-05 #7).
  */
-export function miningPoolPow() {
+function miningPoolPow() {
   const asked = process.env.LOCAL_STACK_MINING_POOL_POW;
   if (asked === undefined) return true;
   if (asked === 'off') return false;
@@ -27,7 +27,7 @@ export function miningPoolPow() {
  * listener a journey starts, so the reachability test's "Timed out" and "Not reached" are each produced on purpose
  * (J-more-catalogue-05 #3). Loopback only; unset keeps the TEST profile's documentation address.
  */
-export function miningPoolProbeTarget() {
+function miningPoolProbeTarget() {
   const asked = process.env.LOCAL_STACK_MINING_POOL_PROBE_TARGET;
   if (asked === undefined) return {};
   const match = /^127\.0\.0\.1:(\d{1,5})$/.exec(asked);

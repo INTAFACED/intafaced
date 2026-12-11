@@ -14,6 +14,8 @@ import { RegistryLegalSlot as LegalSlot } from './legal/LegalSlot.js';
 import { formatMoney, reconcileParts, sumDecimals } from './money.js';
 import { HOLDINGS, ROOMS, galleryStates } from './__gallery__/fixtures.js';
 import type { ReviewData } from './types.js';
+import { lit } from '../tokens.js';
+import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 /** Rendered with the legal switch on, as launch prep will run it. */
@@ -386,6 +388,17 @@ describe('states never contradict themselves', () => {
     expect(html(<OverviewTemplate title="Home" state={states[3]} hero={null} needsYou={null} />)).toContain('Refresh to see needs you');
   });
 
+  it('a loading room with a note shows the note in its status line, and its skeletons stay', async () => {
+    const { MonitorTemplate } = await import('./templates.js');
+    const out = html(
+      <MonitorTemplate title="Positions" state={{ kind: 'loading', note: 'Reconnecting to the trading service.' }} figures={[]} />,
+    );
+    expect(out).toMatch(/<p class="lt-hint" role="status" data-loading-note="true">Reconnecting to the trading service\.<\/p>/);
+    expect(out).not.toContain('Loading Positions');
+    expect(out).toContain('aria-busy="true"');
+    expect(html(<MonitorTemplate title="Positions" state={{ kind: 'loading' }} figures={[]} />)).toContain('Loading Positions');
+  });
+
   it('behind a gate, no region of a ready room disappears: data shows locked, controls stay visible', () => {
     const LIVE = new Set(['rooms', 'help', 'index', 'contact', 'filters', 'toc']);
     const regions = (out: string) => new Set([...out.matchAll(/data-region="([^"]+)"/g)].map((m) => m[1] ?? ''));
@@ -427,11 +440,71 @@ describe('states never contradict themselves', () => {
     expect(css).toMatch(/:is\(button, a\)\.lt-chip \{\s*min-block-size: 24px;[^}]*\}/);
   });
 
+  it('a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)', () => {
+    // `button.lt-tab { font: inherit }` outranked `.lt-tab`'s label size and weight, so a room whose tabs are buttons
+    // (/academy) drew a larger row than one whose tabs are links (/academy/progress).
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const file of ['./templates.css', '../components/components.css']) {
+      const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+        selectors: (m[1] ?? '').split(',').map((s) => s.trim()),
+        body: m[2] ?? '',
+      }));
+      const typed = new Set<string>();
+      for (const r of rules) {
+        if (!/font-(?:size|weight)\s*:/.test(r.body)) continue;
+        for (const s of r.selectors) {
+          const m = /^\.([\w-]+)$/.exec(s);
+          if (m?.[1]) typed.add(m[1]);
+        }
+      }
+      const resets = rules.flatMap((r) =>
+        /(?:^|[\s;])font\s*:/.test(r.body)
+          ? r.selectors.filter((s) => {
+              const m = /^(?:button|a|input|select|textarea)\.([\w-]+)$/.exec(s);
+              return typed.has(m?.[1] ?? '');
+            })
+          : [],
+      );
+      expect(resets, `${file}: use font-family: inherit, not the font shorthand`).toEqual([]);
+    }
+  });
+
+  it("an empty table's message wraps, even in a dense table whose cells keep to one line (/otc on a phone at 130%)", () => {
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    expect(css).toMatch(/\.lt-table-dense td \{[^}]*white-space: nowrap;/);
+    const rules = [...css.matchAll(/\n\.lt-table tr\[data-empty\] td \{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).toMatch(/white-space: normal;/);
+  });
+
   it('a text link is an inline block, so its 24 px minimum holds for an <a> too (WCAG 2.5.8)', () => {
     const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
     const rule = css.match(/\n\.lt-link \{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/display: inline-block;/);
     expect(rule).toMatch(/min-block-size: max\(1\.5rem, 24px\);/);
+  });
+
+  it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
+    // Parts that draw one colour leave /money's coins impossible to tell apart in the bar. Each part is measured as the
+    // browser lays it on the page.
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    const drawn = [0, 1, 2, 3, 4].map((n) => {
+      const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
+      const m = /^(?:color-mix\(in srgb, )?var\(--lit-([a-z0-9-]+)\)(?: (\d+)%, transparent\))?$/.exec(rule.trim());
+      expect(m, `part ${n}: ${rule}`).not.toBeNull();
+      const value = lit[m![1] as keyof typeof lit];
+      expect(value, `part ${n}: --lit-${m![1]}`).toMatch(/^#[0-9a-f]{6}$/i);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+      return toHex(`rgba(${r}, ${g}, ${b}, ${Number(m![2] ?? 100) / 100})`, lit.page);
+    });
+    for (const [i, a] of drawn.entries()) {
+      expect(contrastRatio(a, lit.page), `part ${i} ${a} on the page`).toBeGreaterThanOrEqual(3);
+      expect(deltaE2000(a, lit['primary-bg']), `part ${i} ${a} is the main action's lime`).toBeGreaterThanOrEqual(20);
+      for (const [j, b] of drawn.entries()) {
+        if (j > i) expect(deltaE2000(a, b), `parts ${i} ${a} and ${j} ${b}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 
   it('the line key colours each line by the chart role the chart draws it with, and no raw colour', () => {
@@ -665,7 +738,7 @@ describe('sections that fold', () => {
     expect(out).toContain('role="region"');
     expect(out).toContain('TEST volume body');
     expect(out).not.toContain('TEST insights body');
-    const head = /<button type="button" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
     expect(out).toContain(`aria-labelledby="${head}"`);
   });
   it('draws nothing open when no section is named', () => {

@@ -71,7 +71,8 @@
   align-self: flex-start;
   padding: 4px 10px;
   border: 1px solid color-mix(in srgb, var(--if-warn) 45%, transparent);
-  border-radius: 999px;
+  /* Not a pill: on a phone the hint wraps to two lines and a pill's curved border runs under its text (#11477). */
+  border-radius: var(--if-radius-md);
   background: color-mix(in srgb, var(--if-warn) 9%, transparent);
   font-size: 12px;
   color: var(--if-warn);

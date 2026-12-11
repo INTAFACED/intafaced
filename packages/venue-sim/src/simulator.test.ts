@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { add, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   refuseTestVenueOutsideTest,
@@ -501,22 +501,6 @@ describe('TEST venue simulator: switches and labels', () => {
     expect(() => refuseTestVenueOutsideTest(w.sim.venue, 'prod')).toThrow(VenueRefusalError);
   });
 
-  it('the TEST all-fills read lists the fills of every account since a time, each with its account, oldest first', async () => {
-    const w = world();
-    w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:af');
-    w.sim.deposit(w.other, 'BTC', a('1'), 'chain:o:af');
-    await w.run(w.wallet, w.trader, order('BTC-USDC', 'buy', '60000', '0.1', 'order:trader:all-fills'));
-    await w.run(w.otherWallet, w.other, order('BTC-USDC', 'sell', '60000', '0.1', 'order:maker:all-fills'));
-    const all = w.sim.testAllFills(new Date(0)).value;
-    const mine = (await w.sim.fills(w.trader, new Date(0))).value;
-    const theirs = (await w.sim.fills(w.other, new Date(0))).value;
-    expect(all.map((x) => x.fill)).toEqual(expect.arrayContaining([...mine, ...theirs]));
-    expect(all).toHaveLength(mine.length + theirs.length);
-    expect(new Set(all.map((x) => x.owner))).toEqual(new Set([w.trader.owner.toLowerCase(), w.other.owner.toLowerCase()]));
-    expect(all.every((x) => x.subAccount === null)).toBe(true);
-    expect(w.sim.testAllFills(new Date(Date.now() + 60_000)).value).toEqual([]);
-  });
-
   it('venue down refuses every call and changes nothing', async () => {
     const w = world();
     w.sim.deposit(w.trader, 'USDC', a('1000'), 'chain:t:down');
@@ -528,24 +512,6 @@ describe('TEST venue simulator: switches and labels', () => {
     );
     w.sim.switches.venueDown = false;
     expect(balanceOf((await w.sim.balances(w.trader)).value, 'USDC').free).toBe(a('1000'));
-  });
-
-  it('unlistPerpetuals leaves every perpetual out of the market list, and back when it is off', async () => {
-    const w = world();
-    const kinds = async () => (await w.sim.markets(null)).value.map((m) => m.kind);
-    const before = await kinds();
-    expect(before).toContain('perpetual');
-    w.sim.switches.unlistPerpetuals = true;
-    const unlisted = await kinds();
-    expect(unlisted).not.toContain('perpetual');
-    expect(unlisted).toEqual(before.filter((k) => k !== 'perpetual'));
-    w.sim.switches.unlistPerpetuals = false;
-    expect(await kinds()).toEqual(before);
-  });
-
-  it('an unpublished fee is reported as not known, never as 0', async () => {
-    const sim = new TestVenueSimulator({ clock: () => new Date(0), markets: [{ ...SPOT, takerFeeBps: { known: false } }] });
-    expect((await sim.markets(null)).value[0]!.takerFeeBps).toEqual({ known: false });
   });
 
   it('an order type the market does not offer is refused before signing', async () => {
@@ -740,9 +706,34 @@ describe('TEST venue simulator: review regressions', () => {
     expect(await refusal(w.sim.prepare(w.trader, w.wallet.signer, perp('sell', '61000', '0.1', 'order:t:r5r', { reduceOnly: true })))).toBe(
       'not_offered',
     );
-    const flip = await w.run(w.wallet, w.trader, perp('sell', '60000', '0.2', 'order:t:r5f'));
-    expect(flip.outcome.definite && !flip.outcome.accepted && flip.outcome.refusal.code).toBe('not_offered');
     expect((await w.sim.positions(w.trader)).value.map((p) => [p.side, p.size])).toEqual([['long', a('0.1')]]);
+  });
+
+  it('an opening order against a position nets through zero: one fill closes it and opens the other side, the fee split by amount', async () => {
+    const w = world();
+    w.sim.deposit(w.trader, 'USDC', a('100000'), 'chain:t:r8');
+    w.sim.deposit(w.other, 'USDC', a('100000'), 'chain:o:r8');
+    await w.run(w.wallet, w.trader, tenX);
+    await w.run(w.otherWallet, w.other, tenX);
+    await w.run(w.otherWallet, w.other, perp('sell', '60000', '0.1', 'order:o:r8'));
+    await w.run(w.wallet, w.trader, perp('buy', '60000', '0.1', 'order:t:r8'));
+    // Both flip on one fill: the other's resting buy of 0.3 turns its short long, the trader's sell of 0.3 its long short.
+    const makerFlip = await w.run(w.otherWallet, w.other, perp('buy', '61000', '0.3', 'order:o:r8f'));
+    const before = balanceOf((await w.sim.balances(w.trader)).value, 'USDC').total;
+    const takerFlip = await w.run(w.wallet, w.trader, perp('sell', '61000', '0.3', 'order:t:r8f', { timeInForce: 'IOC' }));
+    expect((await w.sim.positions(w.trader)).value.map((p) => [p.side, p.size, p.entryPrice])).toEqual([['short', a('0.2'), a('61000')]]);
+    expect((await w.sim.positions(w.other)).value.map((p) => [p.side, p.size, p.entryPrice])).toEqual([['long', a('0.2'), a('61000')]]);
+    const [fill] = (await w.sim.fills(w.trader, new Date(0))).value.filter(
+      (f) => f.venueClientOrderId === takerFlip.prepared.venueClientOrderId,
+    );
+    expect(fill).toMatchObject({ side: 'sell', amount: a('0.3'), price: a('61000'), realisedPnl: a('100') });
+    const [makerFill] = (await w.sim.fills(w.other, new Date(0))).value.filter(
+      (f) => f.venueClientOrderId === makerFlip.prepared.venueClientOrderId,
+    );
+    expect(makerFill?.realisedPnl).toBe(a('-100'));
+    // The account's total moves by the closed part's result less the whole fill's fee; the new short's margin stays in it.
+    const after = balanceOf((await w.sim.balances(w.trader)).value, 'USDC').total;
+    expect(after).toBe(sub(add(before, a('100')), add(fill!.venueFee, fill!.builderFee)));
   });
 
   it('nonces keep rising when the clock stands still', async () => {
@@ -1071,17 +1062,6 @@ describe('TEST venue simulator: council round 3 follow-ups', () => {
     expect(again.definite && again.accepted && again.order?.status).toBe('open');
     expect((await w.sim.openOrders(w.trader)).value.length).toBe(1);
   });
-
-  it('the venue throws rather than ever report a balance below zero', async () => {
-    const w = world();
-    w.sim.deposit(w.trader, 'USDC', a('100'), 'chain:t:neg');
-    // Reach past the venue's own checks, as only a bug could, and let the next action find it.
-    const state = (w.sim as unknown as { accounts: Map<string, { balances: Map<string, { free: Amount }> }> }).accounts;
-    for (const s2 of state.values()) s2.balances.get('USDC')!.free = a('-1');
-    await expect(w.run(w.wallet, w.trader, { kind: 'approve_builder_fee', builder: '0xb11de4', maxFeeBps: a('1') })).rejects.toThrow(
-      /TEST simulator invariant/,
-    );
-  });
 });
 
 describe('TEST venue simulator: candles depth, since filter and seeded history', () => {
@@ -1108,24 +1088,46 @@ describe('TEST venue simulator: candles depth, since filter and seeded history',
     expect(tail.length).toBe(50);
     expect(tail[0]!.openAt.getTime()).toBe(since.getTime());
     expect(tail[0]!.openPrice).toBe(a('50250'));
+
+    const older = (await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: since })).value;
+    expect(older.map((c) => c.openPrice)).toEqual(Array.from({ length: 20 }, (_, i) => a(String(50230 + i))));
+    expect((await w.sim.candles('BTC-USDC', '1m', { limit: 20, openBefore: new Date(baseMs) })).value).toEqual([]);
+  });
+});
+
+describe("TEST venue simulator: a spot market's day (spotDays, #12980)", () => {
+  // Clock at 2026-11-08T12:00:00Z: the day is from 2026-11-07T12:00:00Z.
+  const at = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 8, h, m, 0));
+  const print = (price: string, amount: string, tradedAt: Date) => ({
+    price: a(price),
+    amount: a(amount),
+    takerSide: 'buy' as const,
+    tradedAt,
   });
 
-  it('refuses future timestamps and non-positive values in testSeedPrints', () => {
+  it("each spot market's high, low and volumes from its prints of the last 24 hours; a print before the day is not counted", async () => {
     const w = world();
-    const future = new Date(Date.UTC(2026, 10, 8, 12, 5, 0));
-    expect(() => w.sim.testSeedPrints('BTC-USDC', [{ price: a('60000'), amount: a('0.01'), takerSide: 'buy', tradedAt: future }])).toThrow(
-      /future/,
-    );
-    expect(() =>
-      w.sim.testSeedPrints('BTC-USDC', [
-        { price: a('0'), amount: a('0.01'), takerSide: 'buy', tradedAt: new Date(Date.UTC(2026, 10, 8, 11, 0, 0)) },
-      ]),
-    ).toThrow(/above zero/);
-    expect(() =>
-      w.sim.testSeedPrints('BTC-USDC', [
-        { price: a('60000'), amount: a('-1'), takerSide: 'sell', tradedAt: new Date(Date.UTC(2026, 10, 8, 11, 0, 0)) },
-      ]),
-    ).toThrow(/above zero/);
+    w.sim.testSeedPrints('BTC-USDC', [
+      print('70000', '5', new Date(Date.UTC(2026, 10, 7, 11, 59, 0))),
+      print('50000', '0.01', at(9)),
+      print('51000', '0.02', at(11, 30)),
+    ]);
+    const read = await w.sim.spotDays();
+    expect(read.value).toEqual([
+      { symbol: 'BTC-USDC', highPrice: a('51000'), lowPrice: a('50000'), baseVolume: a('0.03'), volume: a('1520') },
+    ]);
+  });
+
+  it('a market with no print in the day: zero volume, no high or low', async () => {
+    const w = world();
+    expect((await w.sim.spotDays()).value).toEqual([{ symbol: 'BTC-USDC', baseVolume: ZERO, volume: ZERO }]);
+  });
+
+  it('once a print from within the day has been let go, the day is not whole: no figures, never a part of one', async () => {
+    const w = world();
+    const many = Array.from({ length: 5_001 }, (_, i) => print('50000', '0.01', new Date(at(0).getTime() + i * 1_000)));
+    w.sim.testSeedPrints('BTC-USDC', many);
+    expect((await w.sim.spotDays()).value).toEqual([{ symbol: 'BTC-USDC' }]);
   });
 });
 

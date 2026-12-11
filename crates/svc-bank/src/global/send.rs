@@ -22,7 +22,7 @@ use service_kit::trpc::TrpcError;
 use sha2::{Digest, Sha256};
 
 use super::holds;
-use super::ports::{Corridor, FxQuote, Payout, PayoutAnswer, SWIFT_CHARGES};
+use super::ports::{Corridor, FxQuote, Payout, PayoutAnswer, PayoutLookup, SWIFT_CHARGES};
 use super::refusals::{PSP_BLOCKER, blocker, pay, refuse};
 use super::rules::{self, AccountKind, FieldContext};
 use super::{Deps, ms, one_line, require_text, units, uuid};
@@ -186,6 +186,8 @@ pub struct SendRow {
     pub refunded_at: Option<Instant>,
     pub recall_reason: Option<String>,
     pub recall_requested_at: Option<Instant>,
+    pub submit_attempted_at: Option<Instant>,
+    pub submit_refused_at: Option<Instant>,
     pub created_at: Instant,
     pub updated_at: Instant,
 }
@@ -196,11 +198,13 @@ pub fn send_cols() -> String {
         "id::text, user_id, idempotency_key, from_space_id::text, asset_id, amount, to_currency, recipient_id::text, \
          country, delivery_method, compliance, status, failure_code, failure_blocker, provider_ref, quote_rate, \
          quote_fee, quote_fee_asset, quote_receive, {}, quote_eta, quote_id::text, ledger_tx_id, cancelled_by, \
-         return_ref, returned_by, {}, refund_operator_id, {}, recall_reason, {}, {}, {}",
+         return_ref, returned_by, {}, refund_operator_id, {}, recall_reason, {}, {}, {}, {}, {}",
         ms("quote_valid_until"),
         ms("returned_at"),
         ms("refunded_at"),
         ms("recall_requested_at"),
+        ms("submit_attempted_at"),
+        ms("submit_refused_at"),
         ms("created_at"),
         ms("updated_at")
     )
@@ -248,8 +252,10 @@ impl SendRow {
             refunded_at: t(28)?,
             recall_reason: o(29)?,
             recall_requested_at: t(30)?,
-            created_at: must(31)?,
-            updated_at: must(32)?,
+            submit_attempted_at: t(31)?,
+            submit_refused_at: t(32)?,
+            created_at: must(33)?,
+            updated_at: must(34)?,
         })
     }
 
@@ -835,6 +841,13 @@ fn live_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow,
     .ok_or_else(|| refuse("bank.global_recipient_not_found"))
 }
 
+fn own_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
+    recipients_where(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])?
+        .into_iter()
+        .next()
+        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+}
+
 fn recipient_by_id(d: &Deps<'_>, id: &str) -> Result<RecipientRow, Refusal> {
     recipients_where(d, "id = $1::text::uuid", &[&id])?
         .into_iter()
@@ -1049,8 +1062,12 @@ fn send_by_key(d: &Deps<'_>, user_id: &str, key: &str) -> Result<Option<SendRow>
 
 /// `definite`: fails the send's row with a refusal that left nothing posted, and answers the refusal. A send whose
 /// forward entry is recorded is never failed: its outcome is unknown, unless the payout was refused (the entry is
-/// turned back first) or there was too little money.
+/// turned back first) or there was too little money. Once a payout submit was attempted, the send is never failed
+/// unless the rail confirmed nothing was paid (`submit_refused_at`).
 fn definite(d: &Deps<'_>, row: &SendRow, code: &str, detail: Option<&str>) -> Refusal {
+    if row.submit_attempted_at.is_some() && row.submit_refused_at.is_none() {
+        return refuse("bank.global_outcome_unknown");
+    }
     if row.ledger_tx_id.is_some()
         && code != "bank.global_payout_refused"
         && code != "bank.global_insufficient_funds"
@@ -1115,7 +1132,14 @@ pub fn send(d: &Deps<'_>, i: &SendAsk<'_>) -> Result<Json, Refusal> {
     }
     let compliance = canonical_compliance(i.compliance)?;
     let space = owned_space(d, i.user_id, i.from_space_id)?;
-    let recipient = live_recipient(d, i.user_id, i.recipient_id)?;
+    // A key that already holds a send is a retry of it: removing its recipient since must not stop the retry that
+    // `bank.global_outcome_unknown` asks for, so the person's own recipient is found removed or not. A new key still
+    // needs a live one.
+    let recipient = if send_by_key(d, i.user_id, &key)?.is_some() {
+        own_recipient(d, i.user_id, i.recipient_id)?
+    } else {
+        live_recipient(d, i.user_id, i.recipient_id)?
+    };
     // A lock id in any letter case is the same lock; it is kept as Postgres writes it, so a replay compares equal.
     let quote_id = i.quote_id.map(|q| js_trim(q).to_lowercase());
     if let Some(q) = &quote_id {
@@ -1267,8 +1291,57 @@ fn supplied(row: &SendRow) -> Vec<(String, String)> {
     }
 }
 
-/// `drive`: carries a recorded send as far as it can go, in the TypeScript's order of checks.
-fn drive(d: &Deps<'_>, mut row: SendRow, space: &Space, amount: Amount) -> Result<Json, Refusal> {
+/// Records that the rail confirmed nothing was paid under this send's key, reverses the forward entry, and fails it.
+fn confirm_refused(
+    d: &Deps<'_>,
+    row: &mut SendRow,
+    account: &LedgerAccount,
+    rail: &str,
+    amount: Amount,
+) -> Refusal {
+    let marked = with(d.store, |c| {
+        c.execute(
+            "UPDATE bank.global_sends SET submit_refused_at = now(), updated_at = now() \
+             WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NOT NULL",
+            &[&row.id],
+        )
+        .map_err(|e| pg(&e))
+    });
+    if !matches!(marked, Ok(1)) {
+        return refuse("bank.global_outcome_unknown");
+    }
+    row.submit_refused_at = Some(d.now);
+    if reverse_from_rail(d, &row.id, account, rail, amount).is_err() {
+        return refuse("bank.global_outcome_unknown");
+    }
+    definite(d, row, "bank.global_payout_refused", None)
+}
+
+/// `drive`: serializes concurrent drives of one send under a session advisory lock, reloads the row, and carries it as
+/// far as it can go. Already-settled or failed rows return without taking the lock.
+fn drive(d: &Deps<'_>, row: SendRow, space: &Space, amount: Amount) -> Result<Json, Refusal> {
+    if row.status == "failed" {
+        return Err(refuse(
+            row.failure_code
+                .as_deref()
+                .unwrap_or("bank.global_payout_unset"),
+        ));
+    }
+    if row.status != "submitted" && row.status != "cancelled" {
+        return Ok(row.view());
+    }
+    crate::loans::locks::with_lock(d.store, "bank.global.send", &row.id, || {
+        let row = must_send(d, &row.id)?;
+        drive_locked(d, row, space, amount)
+    })
+}
+
+fn drive_locked(
+    d: &Deps<'_>,
+    mut row: SendRow,
+    space: &Space,
+    amount: Amount,
+) -> Result<Json, Refusal> {
     if row.status == "failed" {
         return Err(refuse(
             row.failure_code
@@ -1481,35 +1554,81 @@ fn drive(d: &Deps<'_>, mut row: SendRow, space: &Space, amount: Amount) -> Resul
             }
         }
     }
-    let answer = p
-        .payout_submit(&Payout {
-            send_id: row.id.clone(),
-            idempotency_key: row.idempotency_key.clone(),
-            amount: row.amount.clone(),
-            asset_id: row.asset_id.clone(),
-            to_currency: row.to_currency.clone(),
-            recipient_id: row.recipient_id.clone(),
-            quote_id: lock.id.clone(),
-            rate: lock.rate.clone(),
-            receive_amount: lock.receive_amount.clone(),
-        })
-        .map_err(|_| refuse("bank.global_outcome_unknown"))?;
-    let (provider_ref, status) = match answer {
-        PayoutAnswer::Refused => {
-            reverse_from_rail(d, &row.id, &account, &rail, amount)
-                .map_err(|_| refuse("bank.global_outcome_unknown"))?;
-            return Err(definite(d, &row, "bank.global_payout_refused", None));
+    if row.submit_refused_at.is_some() {
+        reverse_from_rail(d, &row.id, &account, &rail, amount)
+            .map_err(|_| refuse("bank.global_outcome_unknown"))?;
+        return Err(definite(d, &row, "bank.global_payout_refused", None));
+    }
+    let prior_attempt = row.submit_attempted_at.is_some();
+    if !prior_attempt {
+        let marked = with(d.store, |c| {
+            c.execute(
+                "UPDATE bank.global_sends SET submit_attempted_at = now(), updated_at = now() \
+                 WHERE id = $1::text::uuid AND status = 'submitted' AND submit_attempted_at IS NULL",
+                &[&row.id],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if marked != 1 {
+            return Err(refuse("bank.global_outcome_unknown"));
         }
-        PayoutAnswer::Accepted {
-            provider_ref,
-            status,
-        } => (js_trim(&provider_ref).to_owned(), status),
+        row.submit_attempted_at = Some(d.now);
+    }
+    let resolved = if prior_attempt {
+        match p.payout_lookup(&row.id, &row.idempotency_key) {
+            Ok(PayoutLookup::Accepted {
+                provider_ref,
+                status,
+            }) => Some((js_trim(&provider_ref).to_owned(), status)),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let (provider_ref, status) = match resolved {
+        Some(done) => done,
+        None => {
+            let answer = p
+                .payout_submit(&Payout {
+                    send_id: row.id.clone(),
+                    idempotency_key: row.idempotency_key.clone(),
+                    amount: row.amount.clone(),
+                    asset_id: row.asset_id.clone(),
+                    to_currency: row.to_currency.clone(),
+                    recipient_id: row.recipient_id.clone(),
+                    quote_id: lock.id.clone(),
+                    rate: lock.rate.clone(),
+                    receive_amount: lock.receive_amount.clone(),
+                })
+                .map_err(|_| refuse("bank.global_outcome_unknown"))?;
+            match answer {
+                PayoutAnswer::Refused if !prior_attempt => {
+                    return Err(confirm_refused(d, &mut row, &account, &rail, amount));
+                }
+                PayoutAnswer::Refused => match p.payout_lookup(&row.id, &row.idempotency_key) {
+                    Ok(PayoutLookup::NotPaid) => {
+                        return Err(confirm_refused(d, &mut row, &account, &rail, amount));
+                    }
+                    Ok(PayoutLookup::Accepted {
+                        provider_ref,
+                        status,
+                    }) => (js_trim(&provider_ref).to_owned(), status),
+                    Ok(PayoutLookup::Unknown) | Err(_) => {
+                        return Err(refuse("bank.global_outcome_unknown"));
+                    }
+                },
+                PayoutAnswer::Accepted {
+                    provider_ref,
+                    status,
+                } => (js_trim(&provider_ref).to_owned(), status),
+            }
+        }
     };
     if provider_ref.is_empty() || units(&provider_ref) > 128 || !LEFT.contains(&status.as_str()) {
         return Err(refuse("bank.global_outcome_unknown"));
     }
     let valid_until = lock.valid_until.0;
-    with(d.store, |c| {
+    let updated = with(d.store, |c| {
         c.execute(
             &format!(
                 "UPDATE bank.global_sends SET status = $2, provider_ref = $3, ledger_tx_id = $4, quote_rate = $5, \
@@ -1533,6 +1652,9 @@ fn drive(d: &Deps<'_>, mut row: SendRow, space: &Space, amount: Amount) -> Resul
         )
         .map_err(|e| pg(&e))
     })?;
+    if updated != 1 {
+        return Err(refuse("bank.global_outcome_unknown"));
+    }
     Ok(must_send(d, &row.id)?.view())
 }
 
@@ -1556,16 +1678,18 @@ pub fn list(
     let rows = match cursor {
         Some(c) => {
             let (at, id) = decode_cursor(c)?;
+            // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
             sends_where(
                 d,
-                "user_id = $1 AND (created_at, id) < ($2::text::timestamptz, $3::text::uuid) \
-                 ORDER BY created_at DESC, id DESC LIMIT $4",
+                "user_id = $1 \
+                 AND (date_trunc('milliseconds', created_at), id) < ($2::text::timestamptz, $3::text::uuid) \
+                 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $4",
                 &[&user_id, &at, &id, &take],
             )?
         }
         None => sends_where(
             d,
-            "user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+            "user_id = $1 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $2",
             &[&user_id, &take],
         )?,
     };

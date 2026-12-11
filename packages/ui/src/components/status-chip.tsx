@@ -6,7 +6,7 @@ import { type Density, DEFAULT_DENSITY } from './density.js';
 import { type AsOf, type Freshness, asOfIso, formatAsOf, freshnessOf } from './freshness.js';
 import { useFreshnessClock } from './use-freshness-clock.js';
 
-export type ChipShape = 'dot' | 'ring' | 'dashed' | 'slashed';
+type ChipShape = 'dot' | 'ring' | 'dashed' | 'slashed';
 
 // Each kind has a colour, a shape and a word, so colour is never the only cue.
 const look: Record<Freshness, { tone: string; shape: ChipShape; label: string }> = {

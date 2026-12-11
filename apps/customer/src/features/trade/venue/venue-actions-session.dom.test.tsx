@@ -48,7 +48,12 @@ const venue = {
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
 vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
-vi.mock('../../protocol', async (actual) => ({ ...(await actual<typeof import('../../protocol')>()), useWallet: () => wallet }));
+const connect = async () => ({ ok: true });
+vi.mock('../../protocol', async (actual) => ({
+  ...(await actual<typeof import('../../protocol')>()),
+  useWallet: () => wallet,
+  useConnectWallet: () => connect,
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./VenueKit');
@@ -56,11 +61,12 @@ const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./Ve
 let host: HTMLDivElement;
 let root: Root;
 let actions: ReturnType<typeof useVenueActions>;
-function Probe({ session }: { session: SessionSigning | null }) {
-  actions = useVenueActions(OWNER, session);
+function Probe({ session, owner }: { session: SessionSigning | null; owner: string | null }) {
+  actions = useVenueActions(owner, session);
   return null;
 }
-const mount = (session: SessionSigning | null) => act(async () => root.render(<Probe session={session} />));
+const mount = (session: SessionSigning | null, owner: string | null = OWNER) =>
+  act(async () => root.render(<Probe session={session} owner={owner} />));
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -128,6 +134,17 @@ describe('the desk signs with a live trading session key', () => {
     expect(wallet.sign).not.toHaveBeenCalled();
   });
 
+  it('with no wallet on the venue’s network, nothing is prepared or signed, and the outcome says what to do', async () => {
+    await mount(null, null);
+    const result = await act(() => actions.run(order('order:d')));
+    expect(result).toEqual({
+      kind: 'wallet_failed',
+      message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
+    });
+    expect(venue.prepare).not.toHaveBeenCalled();
+    expect(wallet.sign).not.toHaveBeenCalled();
+  });
+
   it('on a venue the wallet signs, nothing changes: the owner signs in the wallet', async () => {
     await mount(null);
     await act(() => actions.run(order('order:c')));
@@ -145,6 +162,30 @@ describe('the desk signs with a live trading session key', () => {
     expect(venue.prepare.mock.calls[1]![0].signer).toEqual({ role: 'agent', address: AGENT });
     expect(venue.submit.mock.calls[1]![1]).toEqual(firstBytes);
     expect(wallet.sign).not.toHaveBeenCalled();
+  });
+
+  it('a cancel whose answer was lost says to press again; the next press, a new try at the door, is signed and sent (#13511)', async () => {
+    await mount({ tradesSignedBy: 'session_key', live });
+    const cancel = { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'order:sl' } as const;
+    venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl', input.signer));
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    const first = await act(() => actions.run(cancel));
+    expect(first).toMatchObject({ kind: 'unknown', cancel: true });
+    const { outcomeText } = await import('./venue-words');
+    const { venueCopy } = await import('./venue-copy');
+    const { t } = venueCopy.forLocale('en');
+    expect(outcomeText(t, first)).toBe(t('Outcome unknown cancel'));
+    expect(outcomeText(t, first)).toContain('Press again to send a new cancel');
+    // The door gives the next press a new try under its own key: fresh, unsigned. It is signed here and reaches the venue.
+    venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl:retry:2', input.signer));
+    const second = await act(() => actions.run(cancel));
+    expect(second).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
+    expect(venue.submit.mock.calls.map((c) => c[0])).toEqual(['cancel:order:sl', 'cancel:order:sl:retry:2']);
+    // An order's lost answer keeps its words: it is read back, never sent again.
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    const placed = await act(() => actions.run(order('order:h')));
+    expect(placed).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+    expect(outcomeText(t, placed)).toBe(t('Outcome unknown'));
   });
 
   it('a stored agent action whose key is no longer this tab’s live key is not signed', async () => {

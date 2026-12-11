@@ -1,6 +1,5 @@
 import { parseAmount } from '../../../shared/money';
-import type { Freshness, HaltScope, HaltStatus, Invitation, PaymentEvent, Series, Snapshot } from './schemas';
-import { capKinds } from './schemas';
+import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
 
 /**
  * Pure helpers for the merchant portal. Money here is only ever compared or formatted: amounts are decimal
@@ -70,8 +69,6 @@ export function bars(series: Series, assetCode: string, days: number, todayDay: 
   }));
 }
 
-// ---- onboarding -----------------------------------------------------------------------------------------
-
 export type StepState = 'todo' | 'current' | 'done' | 'waiting';
 
 export type Steps = {
@@ -88,10 +85,6 @@ export type Steps = {
 const BAD_NAME = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());
-
-export const pendingFor = (invitations: readonly Invitation[]) => invitations.length;
-
-// ---- shared --------------------------------------------------------------------------------------------
 
 /** A fresh request id. It is the key that makes a retry safe, so it is never made without randomness: no crypto, no id. */
 export function newRequestId(): string {
@@ -110,18 +103,16 @@ export function shortId(id: string): string {
   return id.length > 13 ? `${id.slice(0, 8)}…` : id;
 }
 
-// ---- payments (P06, P07) -------------------------------------------------------------------------------
-
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (value: string) => UUID.test(value);
 
 /** Page sizes the list reads accept: the service takes a limit up to 200 and no cursor. */
-export const LIST_LIMITS = [25, 50, 100, 200] as const;
+const LIST_LIMITS = [25, 50, 100, 200] as const;
 
-export const DEFAULT_LIMIT = 25;
+const DEFAULT_LIMIT = 25;
 
-export const MAX_LIMIT = 200;
+const MAX_LIMIT = 200;
 
 export const nextLimit = (current: number): number => LIST_LIMITS.find((n) => n > current) ?? MAX_LIMIT;
 
@@ -134,10 +125,6 @@ export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export const dayStart = (day: string): number | null => (DAY_RE.test(day) ? Date.parse(`${day}T00:00:00.000Z`) : null);
-
 /** Search looks only at what is already on screen: ids, references and method names. Case does not matter. */
 export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
   const needle = q.trim().toLowerCase();
@@ -149,10 +136,6 @@ export const compareAmounts = (a: string, b: string) => {
   const y = parseAmount(b);
   return x === y ? 0 : x < y ? -1 : 1;
 };
-
-export const assetsIn = (rows: ReadonlyArray<{ assetId: string }>): string[] => [...new Set(rows.map((r) => r.assetId))].sort();
-
-// ---- payment history -> plain timeline -----------------------------------------------------------------
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
@@ -233,8 +216,6 @@ export function nameHold(status: string, events: readonly PaymentEvent[]): NameH
 
 export type PayoutState = 'not_ready' | 'unknown' | 'ready' | 'awaiting_approval' | 'approved' | 'rejected' | 'paid_out' | 'failed';
 
-// ---- approvals (P31) -----------------------------------------------------------------------------------
-
 export type Span = { n: number; unit: 'minutes' | 'hours' | 'days' };
 
 /** A length of time in the largest sensible unit. Under a minute reads as zero minutes, which the copy turns into "just now". */
@@ -254,8 +235,6 @@ export function usagePct(used: string, limit: string): number {
   if (u >= l) return 100;
   return Number((u * 1000n) / l) / 10;
 }
-
-// ---- operation pauses (B11) ----------------------------------------------------------------------------
 
 export type ActiveHalt = { scope: HaltScope; level: 'global' | 'merchant' | 'rail'; railId?: string; changedAt: string | null };
 

@@ -13,8 +13,6 @@ use crate::errors::Refusal;
 
 /// `unique_violation`.
 pub const UNIQUE_VIOLATION: &str = "23505";
-/// `foreign_key_violation`.
-pub const FOREIGN_KEY_VIOLATION: &str = "23503";
 /// `serialization_failure`.
 pub const SERIALIZATION_FAILURE: &str = "40001";
 

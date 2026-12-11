@@ -1,20 +1,41 @@
-import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
-import { BrandIris, Panel } from '@intafaced/ui';
-import { DateOrInput } from '@intafaced/ui/lit';
+import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes } from 'react';
+import { BrandIris, Button as KitButton, DateOrInput, PanelHead, type ButtonProps as KitButtonProps } from '@intafaced/ui/lit';
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from './api';
 import { VerifyFirstNote } from './verify-first';
 import { uiCopy, uiMessage } from './ui-copy';
 import { refusalCopy } from '../data/refusals';
 import { canTryAgain, failureRawCode } from './failure-words';
-export { Panel };
+/**
+ * A titled panel in the lit kit: a section with its heading (level 2) and its tools on one line, then its body. `live`
+ * marks a streaming panel (`data-live`), as the older kit's panel did.
+ */
+export function Panel({
+  title,
+  actions,
+  live = false,
+  children,
+  className,
+  ...rest
+}: Omit<HTMLAttributes<HTMLElement>, 'title'> & { title?: ReactNode; actions?: ReactNode; live?: boolean; children: ReactNode }) {
+  return (
+    <section {...rest} className={className ? `lt-panel ${className}` : 'lt-panel'} data-live={live}>
+      {title ? <PanelHead title={title} aside={actions} /> : actions ? <div className="lt-panel-head">{actions}</div> : null}
+      {children}
+    </section>
+  );
+}
 export { canTryAgain };
 
-export function Button({
-  variant = 'primary',
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'chrome' }) {
-  return <button type="button" className={`button button--${variant} ${className}`} {...props} />;
+const KIT_TONE: Record<ButtonVariant, NonNullable<KitButtonProps['tone']>> = {
+  primary: 'primary',
+  secondary: 'secondary',
+  ghost: 'quiet',
+  danger: 'down',
+  chrome: 'primary',
+};
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'chrome';
+export function Button({ variant = 'primary', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+  return <KitButton tone={KIT_TONE[variant]} {...props} />;
 }
 export function Field({
   label,
@@ -36,7 +57,7 @@ export function Field({
         aria-describedby={describedBy}
       />
       {(hint || error) && (
-        <small id={`${id}-help`} className={error ? 'error-text' : ''}>
+        <small id={`${id}-help`} data-part={error ? 'error' : undefined}>
           {error ?? hint}
         </small>
       )}
@@ -72,12 +93,9 @@ export function Page({
 }
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="empty-state">
-      <span className="empty-mark" aria-hidden="true">
-        ↗
-      </span>
-      <h3>{title}</h3>
-      {children && <p>{children}</p>}
+    <div className="lt-empty">
+      <h3 className="lt-empty-title">{title}</h3>
+      {children && <p className="lt-empty-body">{children}</p>}
       {action}
     </div>
   );
@@ -88,10 +106,10 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
     // The gateway's own text is never shown for this answer: say plainly that the service is not connected here.
     return (
       <div data-testid="failure" className="lt-refusal" role="status">
-        <h3>
+        <h3 className="lt-refusal-title">
           <Copy k="not_mounted" />
         </h3>
-        <p>
+        <p className="lt-refusal-body">
           <Copy k="serviceNotConnected" />
         </p>
       </div>
@@ -106,8 +124,8 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
     const uncertain = result.reason === 'uncertain';
     return (
       <div data-testid="failure" className="lt-refusal" role={uncertain ? 'alert' : 'status'}>
-        <h3>{uncertain ? <Copy k="uncertain" /> : words.title}</h3>
-        <p>{uncertain ? <Copy k="gatewayUncertain" /> : words.body}</p>
+        <h3 className="lt-refusal-title">{uncertain ? <Copy k="uncertain" /> : words.title}</h3>
+        <p className="lt-refusal-body">{uncertain ? <Copy k="gatewayUncertain" /> : words.body}</p>
         {!uncertain && words.action && (
           <a className="lt-link" href={words.action.href}>
             {words.action.label}
@@ -124,10 +142,10 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
   }
   return (
     <div data-testid="failure" className="lt-refusal" role={result.reason === 'uncertain' ? 'alert' : 'status'}>
-      <h3>
+      <h3 className="lt-refusal-title">
         <Copy k={result.reason} />
       </h3>
-      <p lang={result.messageCopy ? languageFor(result.messageCopy.key) : undefined}>
+      <p className="lt-refusal-body" lang={result.messageCopy ? languageFor(result.messageCopy.key) : undefined}>
         {result.messageCopy ? uiMessage(result.messageCopy, requestedLocale) : result.message}
       </p>
       {result.reason === 'unauthorized' ? (
@@ -199,7 +217,7 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
   }, []);
   return (
     <dialog
-      className="dialog"
+      className="lt-dialog"
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -210,20 +228,28 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <header>
-        <h2 id={titleId}>{title}</h2>
-        <Button variant="ghost" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} onClick={onClose}>
+      <header className="lt-sheet-head">
+        <h2 id={titleId} className="lt-sheet-title">
+          {title}
+        </h2>
+        <KitButton
+          tone="bare"
+          className="lt-button lt-button-secondary"
+          aria-label={t('closeDialog')}
+          lang={languageFor('closeDialog')}
+          onClick={onClose}
+        >
           ×
-        </Button>
+        </KitButton>
       </header>
-      {children}
+      <div className="lt-sheet-body">{children}</div>
     </dialog>
   );
 }
 export function DataTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
-      <table>
+    <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={label}>
+      <table className="lt-table">
         <thead>
           <tr>
             {headers.map((head, index) => (
@@ -245,39 +271,5 @@ export function Stat({ label, value, note }: { label: ReactNode; value: ReactNod
       <strong className="lt-num">{value}</strong>
       {note && <small>{note}</small>}
     </div>
-  );
-}
-export function Icon({
-  name,
-  size = 20,
-}: {
-  name: 'search' | 'person' | 'chevron' | 'money' | 'trade' | 'pay' | 'more' | 'bell' | 'settings';
-  size?: number;
-}) {
-  const paths = {
-    search: 'm21 21-5-5M19 10a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
-    person: 'M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-    chevron: 'm7 10 5 5 5-5',
-    money: 'M3 7h18v13H3zM3 7V4h15M16 12h5v4h-5z',
-    trade: 'M4 20V4M4 20h17M7 15l4-5 4 3 6-8',
-    pay: 'M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4',
-    more: 'M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z',
-    bell: 'M18 8a6 6 0 0 0-12 0v8l-2 2h16l-2-2zM10 21h4',
-    settings: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-  };
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[name]} />
-    </svg>
   );
 }

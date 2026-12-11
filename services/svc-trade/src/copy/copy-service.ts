@@ -17,6 +17,7 @@ import { listSettlements, reconcileSettlements, sqlSettlementOversight } from '.
 import { NO_PAUSES, mirrorPausedReason, type PauseSnapshot } from './platform-pauses.js';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { requireScope, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
@@ -73,7 +74,6 @@ import {
   type CopyFollow,
   type PresentCopyFollow,
 } from './follows.js';
-import { TradeError } from '../spot/types.js';
 import { randomUUID } from 'node:crypto';
 import {
   assertMayFollow,
@@ -262,6 +262,11 @@ const LEADER_FILL_MISSING = 'Leader fill not found — refuse rather than invent
 
 export interface CopyServiceOptions {
   feeShareLaw?: CopyFeeShareLaw;
+  /**
+   * The ledger's `postRecipe` door, where a settled fee share names its recipes (`sweepFeesToRewards`, `rewardPay`) and
+   * the ledger builds the posts. Omitted → every settle refuses before anything is reserved or posted.
+   */
+  feeSharePoster?: RecipePoster;
   /** Tells the follower about a skip or a stop (`trade.copy.skipped` / `.stopped`, J-copy-bots-otc-03 #6). Omitted → nobody is told. */
   notices?: CopyNotices;
   /**
@@ -358,6 +363,9 @@ export interface CopyServiceOptions {
 export interface VenueFollowsPort {
   bind(followerId: string, followId: string, accountId: string, quoteAsset: string, at: Date): Promise<void>;
   copiedOrders(followId: string, followerId: string): Promise<CopyPosition[] | null>;
+  /** The follow's copies the venue still holds open (null: not a venue follow); the concurrency limit counts these. */
+  openCopies(followId: string, followerId: string): Promise<number | null>;
+  followResult(follow: CopyFollow, now: Date): Promise<FollowResult | null>;
 }
 
 type FollowRef = { followId: string };
@@ -411,7 +419,7 @@ type SettleFeeShareInput = {
 
 /** Blank / non-integer / out of 1..500 listMyFollows limit refuse. Never invent 50. */
 export const TRADE_LIST_MY_FOLLOWS_LIMIT_UNSET = 'trade.list_my_follows_limit_unset' as const;
-export const LIST_MY_FOLLOWS_LIMIT_MAX = 500;
+const LIST_MY_FOLLOWS_LIMIT_MAX = 500;
 
 export class ListMyFollowsLimitUnsetError extends Error {
   constructor(
@@ -462,6 +470,7 @@ export class CopyService {
   private readonly stepUp: StepUpCheck | null;
   private readonly notices: CopyNotices;
   private readonly venueFollows: VenueFollowsPort | null;
+  private readonly feeSharePoster: RecipePoster | null;
 
   constructor(
     private readonly ledger: LedgerClient,
@@ -469,6 +478,7 @@ export class CopyService {
   ) {
     this.accountAdmission = options.accountAdmission;
     this.feeShareLaw = options.feeShareLaw ?? UNPUBLISHED_COPY_FEE_SHARE_LAW;
+    this.feeSharePoster = options.feeSharePoster ?? null;
     this.jurisdictionLaw = options.jurisdictionLaw ?? UNPUBLISHED_COPY_JURISDICTION_LAW;
     this.now = options.now ?? (() => new Date());
     this.store = options.store ?? new MemoryCopyFollowStore();
@@ -631,8 +641,8 @@ export class CopyService {
               throw new CopyCloseError('Nothing copied is left open to close in this market', 'trade.copy_position_closed');
             }
           }
-          if (!closeOnly && follow.envelope.maxConcurrent !== undefined) {
-            assertCopyConcurrency(await store.countOpenMirrors(follow.followId), follow.envelope.maxConcurrent);
+          if (!closeOnly && prior.side === 'buy' && follow.envelope.maxConcurrent !== undefined) {
+            assertCopyConcurrency(await this.countOpenCopies(store, follow), follow.envelope.maxConcurrent);
           }
           if (!closeOnly && follow.envelope.maxDrawdown !== undefined) {
             const reading = await this.currentResultFigure(follow);
@@ -1095,7 +1105,21 @@ export class CopyService {
     }
     const fills = await this.listLeaderFillsSince!(follow.leaderId, follow.copyCursor, limit, follow.followId);
     for (const fill of fills) {
-      if (follow.envelope.permittedMarkets.includes(fill.marketId) && !(await this.store.getPlacedMirror(follow.followId, fill.fillId))) {
+      const leaderFillId = canonicalizeCopyFillId(fill.fillId);
+      const toCopy =
+        follow.envelope.permittedMarkets.includes(fill.marketId) && !(await this.store.getPlacedMirror(follow.followId, fill.fillId));
+      const skipped = toCopy ? await this.mirrorEvents.findSkip(follow.followId, leaderFillId) : null;
+      if (skipped) {
+        await this.releaseRefusedMirror(follow.followId, leaderFillId);
+        await this.notices.skipped({
+          followId: follow.followId,
+          leaderFillId,
+          reason: asCopySkipReason(skipped.code),
+          at: skipped.at,
+          followerId: follow.followerId,
+          leaderId: follow.leaderId,
+        });
+      } else if (toCopy) {
         try {
           const sessionLoss = await this.followSessionLoss(follow);
           await this.planMirrorForFollow(principal, {
@@ -1116,11 +1140,12 @@ export class CopyService {
           // once-per-fill index keeps it to one row.
           const skip = {
             followId: follow.followId,
-            leaderFillId: canonicalizeCopyFillId(fill.fillId),
+            leaderFillId,
             reason: copySkipReasonFor(err),
             at: this.now(),
           };
           await recordCopySkip(this.mirrorEvents, skip);
+          await this.releaseRefusedMirror(follow.followId, leaderFillId);
           // Told after the row is written and before the cursor moves: a crash between re-reads the fill, finds the row,
           // and tells again under the same key, which the bus and svc-notify keep to one notice.
           await this.notices.skipped({ ...skip, followerId: follow.followerId, leaderId: follow.leaderId });
@@ -1128,6 +1153,10 @@ export class CopyService {
       }
       await this.store.setCopyCursor(follow.followId, { at: fill.at, fillId: fill.fillId }, 'forward');
     }
+  }
+
+  private async releaseRefusedMirror(followId: string, leaderFillId: string): Promise<void> {
+    await this.store.runFollowExclusive(followId, (store) => store.releaseRefusedMirror(followId, leaderFillId));
   }
 
   /**
@@ -1160,6 +1189,15 @@ export class CopyService {
   private async flushPausedSkips(store: CopyFollowStore, follow: CopyFollow): Promise<void> {
     if (followRelationshipState(follow) !== 'PAUSED') return;
     await this.skipLeaderFillsWhilePaused(store, follow, 50, 20);
+  }
+
+  /**
+   * The follow's open copies for its concurrency limit: a venue follow's from the venue's own record of each copy, a
+   * book follow's from its orders (`countOpenMirrors`, where a missing order counts as open).
+   */
+  private async countOpenCopies(store: CopyFollowStore, follow: CopyFollow): Promise<number> {
+    const onVenue = this.venueFollows ? await this.venueFollows.openCopies(follow.followId, follow.followerId) : null;
+    return onVenue ?? (await store.countOpenMirrors(follow.followId));
   }
 
   private async readCopiedPositions(follow: CopyFollow) {
@@ -1678,6 +1716,9 @@ export class CopyService {
         throw new CopyError('sessionLoss must not be negative', 'trade.copy_envelope_invalid');
       }
       if (sessionLoss >= gated.envelope.maxLoss) {
+        if (followRelationshipState(follow) === 'ACTIVE') {
+          await store.saveFollow(applyCopyPause(follow));
+        }
         throw new CopyError(
           `Session loss ${formatAmount(sessionLoss)} exceeds follower loss cap ${formatAmount(gated.envelope.maxLoss)}`,
           'trade.copy_cap_exceeded',
@@ -1702,8 +1743,8 @@ export class CopyService {
       followerPrice: copyLimitPriceFromPlan(observation.qty, observation.notional),
       leaderPrice,
     });
-    if (!closeOnly && gated.envelope.maxConcurrent !== undefined) {
-      assertCopyConcurrency(await store.countOpenMirrors(follow.followId), gated.envelope.maxConcurrent);
+    if (!closeOnly && observation.side === 'buy' && gated.envelope.maxConcurrent !== undefined) {
+      assertCopyConcurrency(await this.countOpenCopies(store, follow), gated.envelope.maxConcurrent);
     }
 
     const current = await store.getExposure(follow.followId);
@@ -1857,14 +1898,23 @@ export class CopyService {
     };
   }
 
-  private async currentResultFigure(follow: CopyFollow): Promise<{ figure: Amount | null; missing: string | null }> {
-    if (this.readResultFigure) return this.readResultFigure(follow);
-    if (!this.sql) return { figure: null, missing: 'followResult' };
-    const result = await readFollowResult(this.sql, follow, {
+  private async readFollowResultFor(follow: CopyFollow): Promise<FollowResult | null> {
+    if (this.venueFollows) {
+      const onVenue = await this.venueFollows.followResult(follow, this.now());
+      if (onVenue) return onVenue;
+    }
+    if (!this.sql) return null;
+    return readFollowResult(this.sql, follow, {
       lookupFollowerFillFee: this.lookupFollowerFillFee,
       lookupMark: this.lookupMark,
       now: this.now(),
     });
+  }
+
+  private async currentResultFigure(follow: CopyFollow): Promise<{ figure: Amount | null; missing: string | null }> {
+    if (this.readResultFigure) return this.readResultFigure(follow);
+    const result = await this.readFollowResultFor(follow);
+    if (!result) return { figure: null, missing: 'followResult' };
     const figured = followResultFigure(result);
     return {
       figure: figured.figure === null ? null : parseAmount(figured.figure),
@@ -1906,7 +1956,7 @@ export class CopyService {
    * Attribute + settle leader fee-share for a follower fill via ledger-client.
    * Blank §8 rates → refuse. Cap / kill → typed skip or refuse.
    *
-   * ── Reserve-then-post (closes the concurrent over-pay race) ───────────────
+   * ── Reserve-then-post (closes the concurrent over-pay race)
    *
    * Order: attribute gross/capped intent → **atomic reserve** under the period
    * cap → post ledger with the reserved amount → **release** on ledger failure.
@@ -1979,6 +2029,7 @@ export class CopyService {
 
   private async settleFeeShareExclusive(store: CopyFollowStore, principal: Principal, input: SettleFeeShareInput) {
     const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    const poster = this.feeSharePoster;
     await this.refuseIfFollowRegionClosed(store, follow);
     if (follow.envelope.expiresAt.getTime() <= this.now().getTime()) {
       throw new CopyError('Copy session envelope has expired', 'trade.copy_key_expired');
@@ -1991,6 +2042,9 @@ export class CopyService {
       const key = `${follow.leaderId}:${follow.followerId}`;
       const period = await store.getPeriodStats(key);
       requirePublishedCopyFeeShareLaw(this.feeShareLaw);
+      if (!poster) {
+        throw new CopyError('No ledger door to settle fee shares on — refuse before reserving', 'trade.copy_settle_refused');
+      }
       const mirrored = await store.getMirroredFill(follow.followId, fillId);
       if (!mirrored) {
         throw new CopyError('Fill is not a copy-mirrored fill for this follow — refuse fee-share', 'trade.copy_settle_refused');
@@ -2086,7 +2140,7 @@ export class CopyService {
         skippedReason: null as null,
       };
       const plan = planCopyFeeShareSettle(finalAttribution);
-      await postCopyFeeShareSettle(this.ledger, plan);
+      await postCopyFeeShareSettle(poster, plan);
       return {
         fillId: finalAttribution.fillId,
         followId: follow.followId,
@@ -2122,13 +2176,11 @@ export class CopyService {
   /** Caller's own follow. Another account's id is not found. */
   async result(principal: Principal, followId: string): Promise<FollowResult> {
     requireScope(principal, 'trade:read');
-    if (!this.sql) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
+    if (!this.sql && !this.venueFollows) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
     const follow = await this.requireOwnedFollow(this.store, principal, followId);
-    return readFollowResult(this.sql, follow, {
-      lookupFollowerFillFee: this.lookupFollowerFillFee,
-      lookupMark: this.lookupMark,
-      now: this.now(),
-    });
+    const result = await this.readFollowResultFor(follow);
+    if (!result) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
+    return result;
   }
 
   /** Oldest first. Window and limit are required; a blank limit is refused. */

@@ -26,7 +26,6 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::{CallSigner, s2s_from_env};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use sha2::{Digest, Sha256};
 
 use self::identity::{IdentityRecovery, Verdict};
@@ -513,24 +512,47 @@ fn open(d: &Deps<'_>, heir: &str, owner: &str) -> Result<Json, Refusal> {
     Ok(Json::Object(fields))
 }
 
-/// `recoveryClaimSignatureSchema`'s output, field for field, in its order.
+/// `recoveryClaimSignatureSchema`'s output, field for field, in its order: a hybrid key's entry (#12959, its public key
+/// names an `alg`) as `{ publicKey: { alg, mldsa, p256: { kty, crv, x, y } }, signature: { alg, mldsa, p256 } }`, a P-256
+/// key's as `{ publicKey: { kty, crv, x, y }, signature }`. Identity checks every value; this only carries them.
 fn signatures_of(input: &Value) -> Json {
     let rows = input.get("signatures").as_array().unwrap_or_default();
+    let text = |v: &Value| Json::str(v.as_str().unwrap_or_default());
+    let jwk = |k: &Value| {
+        Json::obj([
+            ("kty", text(k.get("kty"))),
+            ("crv", text(k.get("crv"))),
+            ("x", text(k.get("x"))),
+            ("y", text(k.get("y"))),
+        ])
+    };
     Json::Array(
         rows.iter()
             .map(|s| {
                 let k = s.get("publicKey");
-                let text = |v: &Value| Json::str(v.as_str().unwrap_or_default());
+                if k.get("alg").as_str().is_some() {
+                    let sig = s.get("signature");
+                    return Json::obj([
+                        (
+                            "publicKey",
+                            Json::obj([
+                                ("alg", text(k.get("alg"))),
+                                ("mldsa", text(k.get("mldsa"))),
+                                ("p256", jwk(k.get("p256"))),
+                            ]),
+                        ),
+                        (
+                            "signature",
+                            Json::obj([
+                                ("alg", text(sig.get("alg"))),
+                                ("mldsa", text(sig.get("mldsa"))),
+                                ("p256", text(sig.get("p256"))),
+                            ]),
+                        ),
+                    ]);
+                }
                 Json::obj([
-                    (
-                        "publicKey",
-                        Json::obj([
-                            ("kty", text(k.get("kty"))),
-                            ("crv", text(k.get("crv"))),
-                            ("x", text(k.get("x"))),
-                            ("y", text(k.get("y"))),
-                        ]),
-                    ),
+                    ("publicKey", jwk(k)),
                     ("signature", text(s.get("signature"))),
                 ])
             })
@@ -862,11 +884,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })())
 }
 
-/// This part has no job door.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
@@ -907,6 +924,25 @@ mod tests {
                 "bank.recovery_staff_forbidden"
             );
         }
+    }
+
+    #[test]
+    fn a_hybrid_keys_signature_reaches_identity_whole_beside_a_p256_keys() {
+        let mldsa_key = "K".repeat(2603);
+        let mldsa_sig = "S".repeat(4412);
+        let p256_sig = "P".repeat(86);
+        let x = "X".repeat(43);
+        let y = "Y".repeat(43);
+        let signatures = format!(
+            r#"[{{"publicKey":{{"alg":"mldsa65+p256.v1","mldsa":"{mldsa_key}","p256":{{"kty":"EC","crv":"P-256","x":"{x}","y":"{y}"}}}},"signature":{{"alg":"mldsa65+p256.v1","mldsa":"{mldsa_sig}","p256":"{p256_sig}"}}}},{{"publicKey":{{"kty":"EC","crv":"P-256","x":"{x}","y":"{y}"}},"signature":"{p256_sig}"}}]"#
+        );
+        let input = Value::from_json(
+            &service_kit::json::parse(&format!(r#"{{"signatures":{signatures}}}"#)).unwrap(),
+        );
+        assert_eq!(
+            signatures_of(&input),
+            service_kit::json::parse(&signatures).unwrap()
+        );
     }
 
     #[test]

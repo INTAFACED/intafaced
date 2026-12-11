@@ -3,10 +3,12 @@
  *
  * Share of protocol trading fee only — never follower P&L.
  * Blank DIRECTION §8 leader_share_bps → refuse before any PostRequest.
- * When published: house fee → rewards pot → leader via ledger-client recipes.
+ * When published: house fee → rewards pot → leader, each named as a recipe on the ledger's `postRecipe` door
+ * (`sweepFeesToRewards`, `rewardPay`); the ledger builds the post.
  */
 
-import { formatAmount, mulBps, parseAmount, recipes, type Amount, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { logRefusalSpec } from '../refusal-spec-log.js';
 import { COPY_FEE_SHARE_RESIDUAL, CopyError } from './errors.js';
 import { requirePublishedCopyFeeShareLaw, type CopyFeeShareLaw } from './fee-share-law.js';
@@ -68,10 +70,10 @@ export interface FeeShareAttribution {
 
 export interface FeeShareSettlePlan {
   readonly attribution: FeeShareAttribution;
-  /** Sweep house trade fees into rewards pot (real revenue path). */
-  readonly sweep: PostRequest;
+  /** Sweep house trade fees into rewards pot (real revenue path): the recipe and inputs the ledger builds it from. */
+  readonly sweep: PostRecipeCall;
   /** Pay leader from rewards pot. */
-  readonly payout: PostRequest;
+  readonly payout: PostRecipeCall;
 }
 
 /**
@@ -169,8 +171,9 @@ export function copyFeeShareLedgerKeys(
 }
 
 /**
- * Build ledger posts for a non-zero attribution.
- * Path: houseFees(trade) → rewardsEngine → leader available (existing recipes).
+ * Name the ledger posts for a non-zero attribution, as door calls.
+ * Path: houseFees(trade) → rewardsEngine → leader available (existing recipes). Each call is built once with the door's
+ * own builder here, so inputs the ledger would refuse are refused before anything is reserved or sent.
  */
 export function planCopyFeeShareSettle(attribution: FeeShareAttribution): FeeShareSettlePlan {
   if (attribution.skippedReason !== null || attribution.cappedLeaderShare <= 0n) {
@@ -182,31 +185,30 @@ export function planCopyFeeShareSettle(attribution: FeeShareAttribution): FeeSha
   }
 
   const fillId = canonicalizeCopyFillId(attribution.fillId);
-  const windowId = copyFeeShareWindowId(fillId);
-  const rewardId = copyFeeShareRewardId(fillId, attribution.leaderId);
-
-  return {
-    attribution,
-    sweep: recipes.sweepFeesToRewards({
-      windowId,
-      sourceModule: 'trade',
-      assetId: attribution.assetId,
-      amount: attribution.cappedLeaderShare,
-    }),
-    payout: recipes.rewardPay({
-      rewardId,
+  const amount = formatAmount(attribution.cappedLeaderShare);
+  const sweep: PostRecipeCall = {
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: copyFeeShareWindowId(fillId), sourceModule: 'trade', assetId: attribution.assetId, amount },
+  };
+  const payout: PostRecipeCall = {
+    recipe: 'rewardPay',
+    input: {
+      rewardId: copyFeeShareRewardId(fillId, attribution.leaderId),
       userId: attribution.leaderId,
       assetId: attribution.assetId,
-      amount: attribution.cappedLeaderShare,
+      amount,
       reason: 'trade.copy.fee_share',
-    }),
+    },
   };
+  postRecipeRequest(sweep);
+  postRecipeRequest(payout);
+  return { attribution, sweep, payout };
 }
 
-/** Post settle plan in order. Idempotent via recipe keys. */
-export async function postCopyFeeShareSettle(ledger: LedgerClient, plan: FeeShareSettlePlan): Promise<void> {
-  await ledger.post(plan.sweep);
-  await ledger.post(plan.payout);
+/** Post settle plan in order, on the ledger's `postRecipe` door. Idempotent via recipe keys. */
+export async function postCopyFeeShareSettle(ledger: RecipePoster, plan: FeeShareSettlePlan): Promise<void> {
+  await ledger.postRecipe(plan.sweep);
+  await ledger.postRecipe(plan.payout);
 }
 
 /** Explicit ban — any P&L-linked fee is forbidden in v1 (SPEC §3). */

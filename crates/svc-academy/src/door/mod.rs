@@ -142,7 +142,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for an anonymous caller of a public call.
     pub principal: Option<&'a Principal>,
-    pub region: &'a str,
     /// The approval ids an approval-gated call checked before its slice ran.
     pub approval: Option<ApprovalIds>,
     pub now: Instant,
@@ -238,10 +237,6 @@ impl AcademyDoor {
     pub fn with_edge_key(mut self, key: EdgeKey) -> AcademyDoor {
         self.edge_key = Some(key);
         self
-    }
-
-    pub fn trusts_edge_key(&self) -> bool {
-        self.edge_key.is_some()
     }
 
     /// `GET /ready`'s body.
@@ -374,7 +369,6 @@ impl AcademyDoor {
             call,
             input,
             principal: principal.as_ref(),
-            region: &region,
             approval,
             now,
             store: &self.store,

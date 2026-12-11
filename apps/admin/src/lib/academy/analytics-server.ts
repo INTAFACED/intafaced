@@ -80,7 +80,7 @@ const COPY: Record<string, Omit<RefusalView, 'code' | 'changed'>> = {
   },
 };
 
-export function analyticsRefusal(code: string | null, status: number, uncertain = false): RefusalView {
+function analyticsRefusal(code: string | null, status: number, uncertain = false): RefusalView {
   const own = code ? COPY[code] : undefined;
   return own ? { ...own, code, changed: 'no' } : explainRefusal(code, status, uncertain);
 }

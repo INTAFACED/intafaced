@@ -63,3 +63,31 @@ export const IDENTITY_TOTP_MANAGE_RENAME = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+export const IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM = defineProcedure({
+  ...base,
+  name: 'identity.totpManage.replaceConfirm',
+  kind: 'mutation',
+  path: 'totpManage.replaceConfirm',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z
+    .object({
+      secret: z.string().min(16).max(128),
+      newCode: z.string().regex(/^\d{6}$/),
+      currentCode: code,
+      clientRequestId: requestId,
+      stepUpApprovalId: approvalId,
+    })
+    .strict(),
+  output: z.object({
+    replaced: z.literal(true),
+    recoveryCodeSpent: z.boolean(),
+    recoveryCodes: z.array(z.string()),
+    sessionsEnded: z.number().int().min(0),
+  }),
+  samples: [
+    { verdict: 'accept', input: { secret: 'placeholderxxxxx', newCode: '000000', currentCode: 'sample', clientRequestId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

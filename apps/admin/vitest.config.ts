@@ -15,7 +15,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  *   3. Does the rendered HTML an operator reads at 3am say which of those two
  *      happened? (`components/*.test.tsx`)
  *
- * ── Why `renderToStaticMarkup` and not jsdom ────────────────────────────────
+ * ── Why `renderToStaticMarkup` and not jsdom
  *
  * Same argument as `apps/web/vitest.config.ts`, and it applies harder here. The
  * bug being guarded against was in the SERVED HTML — a panel reading "ACCEPTING"
@@ -29,7 +29,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  * container and a pure view (see `components/ledger-ops.tsx`) and the view is
  * rendered directly in each state it can hold.
  *
- * ── `server-only` ──────────────────────────────────────────────────────────
+ * ── `server-only`
  *
  * `lib/control-plane-client.ts` imports `server-only`, whose entire body is a
  * `throw` under any condition except React's `react-server`. Next sets that

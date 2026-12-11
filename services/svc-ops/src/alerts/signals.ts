@@ -48,7 +48,7 @@ function compareDecimal(a: Decimal, b: Decimal): -1 | 0 | 1 {
 }
 
 /** True when the value is a plain decimal string this module can compare. */
-export function isDecimal(value: string): boolean {
+function isDecimal(value: string): boolean {
   return split(value) !== null;
 }
 

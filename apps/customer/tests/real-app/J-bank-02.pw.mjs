@@ -38,6 +38,8 @@ const WAYS = [
   ['card', 'Card', 'rail.card'],
   ['wallet_pay', 'Wallet pay', 'rail.card'],
 ];
+/** The rail each way to pay needs, as the sentence names it in words; the id itself is only the refusal's reference. */
+const RAIL_WORDS = { 'rail.bank': 'bank payments', 'rail.card': 'card payments' };
 
 /** Expected pay amount from the TEST rate stand-in's catalogue for one ask (exact decimal arithmetic, no float). */
 function cataloguePayAmount(country, method, asset, amount) {
@@ -312,7 +314,7 @@ test(`${J} #1 presses Add money: every way to pay with its fee and delivery esti
     await expect(row).toContainText(label);
     // No rate source on the stack: the fee, the arrival and the pay amount are blank, never a made-up zero.
     await expect(row.getByText('not set')).toHaveCount(3);
-    await expect(row).toContainText(`Needs a partner for ${rail}. It is switched off in this build.`);
+    await expect(row).toContainText(`Needs a partner for ${RAIL_WORDS[rail]}, which are switched off in this build.`);
     // A Bank refusal no step names ends in plain words; its code stays on data-code.
     await expect(row.locator('[data-code="bank.fiat_ramp_socket"]')).toHaveCount(1);
     await expect(row).not.toContainText('bank.fiat_ramp_socket');
@@ -340,7 +342,7 @@ test(`${J} #1 presses Add money: every way to pay with its fee and delivery esti
       await expect(row.getByText('not set')).toHaveCount(quote.deliveryEstimate === null ? 1 : 0);
     } else {
       await expect(row.getByText('not set')).toHaveCount(3);
-      await expect(row).toContainText(`Needs a partner for ${rail}. It is switched off in this build.`);
+      await expect(row).toContainText(`Needs a partner for ${RAIL_WORDS[rail]}, which are switched off in this build.`);
     }
   }
 });
@@ -554,7 +556,7 @@ test(`${J} #4 accepts a price after it ran out: refused as expired, nothing kept
   const holds = (await row.innerText()).match(/Price holds until: (.+)/)?.[1];
   // Every way it does not list stays refused by name: wallet pay, which it does not price from NL.
   const walletPay = page.getByTestId('method-wallet_pay');
-  await expect(walletPay).toContainText('Needs a partner for rail.card. It is switched off in this build.');
+  await expect(walletPay).toContainText('Needs a partner for card payments, which are switched off in this build.');
   await expect(walletPay.locator('[data-code="bank.fiat_ramp_socket"]')).toHaveCount(1);
   const confirm = await ask(page, 'bank_transfer');
   // The person stays on the review past the 20 seconds the TEST price holds, then asks.

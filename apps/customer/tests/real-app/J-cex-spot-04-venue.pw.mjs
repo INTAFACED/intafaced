@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext, twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
-import { EDGE, ORIGIN, api, fromUnits, fund, journeyState, toUnits, tool } from './stack.mjs';
+import { EDGE, ORIGIN, api, fromUnits, fund, journeyState, restartService, toUnits, tool } from './stack.mjs';
 import { awayBid, held, openDesk, openOrders, placements, previewed, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
@@ -170,22 +170,9 @@ async function waitForDoorMarket(client, owner, symbol) {
     .toBe(200);
 }
 
-/** Restarts trade with the door still on and `settings` set for this restart only. */
-function restartTrade(settings) {
-  const before = {};
-  for (const [k, v] of Object.entries(settings)) {
-    before[k] = process.env[k];
-    process.env[k] = v;
-  }
-  try {
-    tool('local-test-stack.mjs', 'restart', 'trade');
-  } finally {
-    for (const [k, v] of Object.entries(before)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  }
-}
+/** Restarts trade with the door still on and `settings` set for this restart only (`restartService`: awaited, so the
+ * next call through Edge never goes out on a socket Edge closed while trade restarted). */
+const restartTrade = (settings) => restartService('trade', settings);
 
 /** The own-book pair's published rules from the public market list. */
 async function ownBookRules(symbol) {
@@ -248,7 +235,8 @@ test(`${J} #2 reads the market's rules on the ticket and in the market list: tic
 
   // The market list the desk reads (our door's list of the markets INTAFACED shows) carries the venue's own figures,
   // our door names the venue on `/api/v1/venue/status`, and the desk's market switcher lists the pair on screen.
-  await expect(page.locator(`option[value="${symbol}"]`)).toHaveCount(1);
+  // The switcher is a select; a panel head's market search suggests the same pairs from a datalist, which switches nothing.
+  await expect(page.locator(`select option[value="${symbol}"]`)).toHaveCount(1);
   const customerClient = await api(c.account);
   const statusBody = (await customerClient.get('/api/v1/venue/status')).body;
   expect(statusBody.venue?.displayName).toBe(venue.displayName);
@@ -352,7 +340,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
   // blank, a market order on this step's fully ruled pair refuses by name, on the desk and at our door.
   const ruledBefore = await venueOwn(c.owner, ruled);
   try {
-    restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_TRADE_SLIPPAGE_CAP: 'off' });
+    await restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_TRADE_SLIPPAGE_CAP: 'off' });
     const market = { ...limitBuy(c.owner, ruled, '1', '20', 'no-protection'), type: 'market', timeInForce: 'IOC' };
     const refused = await client.post('/api/v1/venue/preview', { owner: c.owner, intent: market });
     expect(refused.status, JSON.stringify(refused.body).slice(0, 300)).toBeGreaterThanOrEqual(400);
@@ -374,7 +362,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
     }
 
     // A second blank owner protection (spread limit) also refuses by name at the door.
-    restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_TRADE_SPREAD_LIMIT: 'off' });
+    await restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_TRADE_SPREAD_LIMIT: 'off' });
     const spreadRefused = await client.post('/api/v1/venue/preview', {
       owner: c.owner,
       intent: { ...market, clientOrderKey: `${market.clientOrderKey}-spread` },
@@ -382,7 +370,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
     expect(spreadRefused.status, JSON.stringify(spreadRefused.body).slice(0, 300)).toBeGreaterThanOrEqual(400);
     expect(spreadRefused.body.intafacedCode).toBe('trade.spread_limit_unset');
   } finally {
-    restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
+    await restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
   }
 
   // Blank owner band, cap and minimum on a pair: each blank rule reads "Not published" on the desk and refuses with its

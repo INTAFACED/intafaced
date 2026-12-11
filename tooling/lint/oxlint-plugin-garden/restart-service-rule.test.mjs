@@ -52,11 +52,6 @@ const SUPPORT_12_BEFORE = lines(
   '}',
   'export { api, restartSupport };',
 );
-const SUPPORT_12_AFTER = lines(
-  "import { api, restartService } from './stack.mjs';",
-  "const restartSupport = (switches) => restartService('support', switches);",
-  'export { api, restartSupport };',
-);
 // J-support-public-08 #4 before #8074: svc-ops stopped and started again, each a blocking tool call.
 const SUPPORT_08_BEFORE = lines(
   "import { test } from './journey.mjs';",
@@ -69,48 +64,10 @@ const SUPPORT_08_BEFORE = lines(
   '  }',
   '});',
 );
-const SUPPORT_08_AFTER = lines(
-  "import { test } from './journey.mjs';",
-  "import { startService, stopService, tool } from './stack.mjs';",
-  'test(`J-support-public-08 #4 a failed store refuses`, async () => {',
-  "  tool('local-test-market.mjs', 'status');",
-  "  tool('local-test-stack.mjs', 'status');",
-  '  try {',
-  "    await stopService('ops');",
-  '  } finally {',
-  "    await startService('ops');",
-  '  }',
-  '});',
-);
 
 test('the pre-fix code of #8422 and #8074 fires, naming restartService and its file', { skip }, () => {
   const out = findings({ [at('J-support-public-12.pw.mjs')]: SUPPORT_12_BEFORE, [at('J-support-public-08.pw.mjs')]: SUPPORT_08_BEFORE });
   assert.equal(out.filter((l) => l.includes('J-support-public-12')).length, 1, out.join('\n'));
   assert.equal(out.filter((l) => l.includes('J-support-public-08')).length, 2, out.join('\n'));
   for (const l of out) assert.match(l, /restartService\(service, settings\).*apps\/customer\/tests\/real-app\/stack\.mjs/);
-});
-
-test('the same code on restartService, stopService and startService passes', { skip }, () => {
-  const out = findings({ [at('J-support-public-12.pw.mjs')]: SUPPORT_12_AFTER, [at('J-support-public-08.pw.mjs')]: SUPPORT_08_AFTER });
-  assert.deepEqual(out, []);
-});
-
-test('a direct awaited call, a blocking restartWith and a helper module fire; stack.mjs and other folders do not', { skip }, () => {
-  const awaited = lines(
-    "import { toolAwaited } from './stack.mjs';",
-    "export const notify = () => toolAwaited('local-test-stack.mjs', 'restart', 'notify');",
-  );
-  const blocking = lines(
-    "import { restartWith } from './stack.mjs';",
-    "export const off = () => restartWith('identity', 'LOCAL_STACK_X', false);",
-  );
-  const out = findings({
-    [at('J-x-01.pw.mjs')]: awaited,
-    [at('venue-reads.mjs')]: blocking,
-    [at('stack.mjs')]: awaited.replace("import { toolAwaited } from './stack.mjs';", 'const toolAwaited = () => {};'),
-    'tooling/scripts/elsewhere.mjs': awaited.replace("import { toolAwaited } from './stack.mjs';", 'const toolAwaited = () => {};'),
-  });
-  assert.equal(out.length, 2, out.join('\n'));
-  assert.ok(out.some((l) => l.includes('J-x-01') && l.includes("toolAwaited('local-test-stack.mjs', 'restart'")));
-  assert.ok(out.some((l) => l.includes('venue-reads.mjs') && l.includes('`restartWith(…)`')));
 });

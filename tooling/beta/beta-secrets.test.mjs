@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
 import { BETA_SETTINGS, betaEnvs, betaSecretPlan, generateValues, planText, secretUses, writeToGitHub } from './beta-secrets.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./beta-secrets.mjs', import.meta.url));
+const PUBLIC_TEST_AGENT_KEY_SEED = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8'))
+  .values.TRADE_AGENT_KEY_SEED.value;
 const posture = await tsImport('../../packages/config/src/production-posture.ts', import.meta.url);
 const betaPosture = await tsImport('../../packages/config/src/beta-posture.ts', import.meta.url);
 const config = await tsImport('../../packages/config/src/env.ts', import.meta.url);
@@ -43,6 +46,7 @@ test('the dry run lists every secret the beta services read at boot, by name, wi
     'POSTGRES_PASSWORD',
     'SVC_IDENTITY_DB_PASSWORD',
     'SVC_LEDGER_DB_PASSWORD',
+    'TRADE_AGENT_KEY_SEED',
   ])
     assert.ok(names.includes(n), `${n} is in the plan`);
   assert.equal(BETA_SETTINGS.INTERNAL_SERVICE_BODY_BIND, 'require');
@@ -86,6 +90,11 @@ test("the boot check passes on generated values: staging's posture refuses none 
   // The console's session key keeps the exact shape apps/admin/src/lib/founder-session.ts accepts.
   assert.match(values.get('ADMIN_SESSION_SECRET'), /^[A-Za-z0-9_-]{43}$/);
   assert.equal(Buffer.from(values.get('PAY_TRAVEL_RULE_MESSAGE_KEY'), 'base64').length, 32);
+  // Hosted stacks mint their own secret agent key seed, never the public TEST phrase.
+  const trade = envs.find((e) => e.name === 'trade').env;
+  assert.equal(trade.TRADE_AGENT_KEY_SEED, values.get('TRADE_AGENT_KEY_SEED'));
+  assert.notEqual(trade.TRADE_AGENT_KEY_SEED, PUBLIC_TEST_AGENT_KEY_SEED);
+  assert.match(trade.TRADE_AGENT_KEY_SEED, /^[0-9a-f]{64}$/);
 });
 
 test('the same boot check refuses a planted dev value, published password, TEST marker or soft body binding', () => {

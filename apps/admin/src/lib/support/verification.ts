@@ -19,7 +19,7 @@ import { isTicketId } from './model';
  */
 
 export type { SupportVerificationChecks };
-export const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
+const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
 export const CHECK_OWNER = SUPPORT_VERIFICATION_CHECK_OWNER;
 export const RECORD_KINDS = SUPPORT_VERIFICATION_RECORD_KINDS;
 export type RecordKind = (typeof RECORD_KINDS)[number];
@@ -102,7 +102,7 @@ const BY_CODE: Readonly<Record<string, (detail: string) => Entry>> = {
 };
 
 /** The text svc-support put after its code: the owner it waits on, or how many checks are matched. */
-export function detailAfter(code: string, message: string): string {
+function detailAfter(code: string, message: string): string {
   const at = message.indexOf(code);
   return at < 0 ? '' : message.slice(at + code.length).trim();
 }

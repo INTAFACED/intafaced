@@ -32,14 +32,12 @@ const en = {
   serverRequestTitle: 'Payment request',
   serverRequestLine: 'A request kept by the bank: paying it settles it once.',
   requestReason: 'The request service is not connected, so a request cannot be paid, rejected or expire. The link works as a payment link.',
-  // Scheduled
   scheduledTitle: 'Scheduled payments',
   scheduledLine: 'Payments set to go out on a date you pick.',
   scheduledNew: 'Schedule a payment',
   scheduledListTitle: 'Upcoming',
   scheduledEmpty: 'No scheduled payments.',
   scheduledReason: 'No service stores a payment for a later date, so a payment cannot be scheduled. Send pays now.',
-  // Contacts
   contactsTitle: 'Contacts',
   contactsLine: 'People you pay.',
   contactsRecentTitle: 'Paid from this device',
@@ -67,7 +65,6 @@ const en = {
   poolAmount: 'Target',
   poolPaid: 'Paid in',
   groupReason: 'Groups and pools are not stored by any service, so this one cannot be read or changed.',
-  // Payment
   paymentTitle: 'Payment',
   paymentLine: 'One payment from your history.',
   paymentReceipt: 'Open the receipt',
@@ -100,7 +97,6 @@ const en = {
   sentCheckAgain: 'Check again',
   sentPartnerReference: '{bank} reference',
   sentTransferId: 'Payment id',
-  // Claim
   claimTitle: 'Claim a payment',
   claimLine: 'Someone sent you money before you had an account.',
   claimStepsTitle: 'How a claim works',
@@ -108,7 +104,6 @@ const en = {
   claimButton: 'Claim this payment',
   claimReason:
     'Sending to someone without an account is not connected, so nothing can be claimed and this address names no payment. The code in the address is not shown or kept.',
-  // Cases
   casesTitle: 'Cases',
   casesLine: 'Problems you reported with a payment.',
   casesListTitle: 'Your cases',
@@ -121,7 +116,6 @@ const en = {
   caseMessages: 'Messages',
   caseMessagesEmpty: 'No messages.',
   caseReply: 'Reply',
-  // Limits
   limitsTitle: 'Send limits',
   limitsLine: 'How much you can send.',
   limitsPerPayment: 'Largest single payment',
@@ -129,14 +123,12 @@ const en = {
   limitsUsedToday: 'Sent today',
   limitsTier: 'Your verification level',
   limitsReason: 'No limits are published, so none is shown. A blank limit is never replaced by a guess.',
-  // Fees
   feesTitle: 'Fees',
   feesLine: 'What a payment costs.',
   feesSend: 'Send to a person',
   feesRequest: 'Receive by request',
   feesGlobal: 'Send abroad',
   feesReason: 'No fee is published, so none is shown. A fee appears on the payment itself only when one is published.',
-  // Preferences
   preferencesTitle: 'Pay preferences',
   preferencesLine: 'How you pay and get paid.',
   preferencesSection: 'Paying and getting paid',
@@ -145,7 +137,6 @@ const en = {
   prefFind: 'Let people find me by name, email or phone',
   prefReceipts: 'Send me a receipt for each payment',
   preferencesReason: 'Pay preferences are not stored by any service, so these controls are off and nothing is saved.',
-  // Scan
   scanTitle: 'Scan to pay',
   scanLine: 'Pay a person or a shop from a QR code.',
   scanCamera: 'Scan with the camera',

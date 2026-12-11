@@ -2,7 +2,7 @@ import type { HistoryQuery } from '../trade-api';
 
 /** The page sizes the order history offers; the service answers at most this many orders per page. */
 export const PAGE_SIZES = [20, 50, 100] as const;
-export const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 20;
 
 /** The order-history filters as the address holds them (`/trade/orders?side=buy&status=canceled&from=2026-10-01`). */
 export interface HistoryParams {
@@ -39,7 +39,7 @@ export function writeParams(params: HistoryParams): string {
 }
 
 /** Midnight at the start of a `YYYY-MM-DD` day in the person's own time, or null when it names no real day. */
-export function dayStart(day: string): Date | null {
+function dayStart(day: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return null;
   const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];

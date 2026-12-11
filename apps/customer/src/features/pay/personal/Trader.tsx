@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../../shared/object-key';
+import { useResource } from '../../../shared/resource';
 import type { ApiResult } from '../../../shared/api';
 import type { PersonalPayApi } from '../pay-api';
 import { id, type Reputation } from '../schemas';
 import { p2pDepth } from './p2p-depth-copy';
 import { makerSummary, splitDuration } from './p2p-model';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /** The most makers whose record is fetched for one board. A board is a window, not the whole market. */
 const MAX_TRADERS = 24;
@@ -25,15 +28,19 @@ export function useTraders(pay: PersonalPayApi, makerIds: readonly string[]): Tr
     ]),
   );
   const [records, setRecords] = useState<TraderRecords>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    for (const makerId of key ? key.split(',') : []) {
-      void pay.reputation(makerId, controller.signal).then((result) => {
-        if (!controller.signal.aborted) setRecords((previous) => ({ ...previous, [makerId]: result }));
-      });
-    }
-    return () => controller.abort();
-  }, [key, pay]);
+  useResource(
+    async (signal) => {
+      await Promise.all(
+        (key ? key.split(',') : []).map((makerId) =>
+          pay.reputation(makerId, signal).then((result) => {
+            if (!signal.aborted) setRecords((previous) => ({ ...previous, [makerId]: result }));
+          }),
+        ),
+      );
+      return { ok: true, data: null };
+    },
+    `pay:traders:${keyOf(pay)}:${key}`,
+  );
   return { ...notAsked, ...records };
 }
 
@@ -61,11 +68,11 @@ export function TraderSummary({ record }: { record: ApiResult<Reputation> | null
   if (!record.ok) return <span className="lt-hint">{t('traderRecordOff')}</span>;
   const summary = makerSummary(record.data);
   if (summary.kind === 'new') return <span className="lt-hint">{t('traderNew')}</span>;
-  const n = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 }).format(summary.orders);
+  const n = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale).format(summary.orders);
   // "1 order", "3 orders": the plural rule of the shown language, not a bare "s".
   const orders = t(new Intl.PluralRules(requestedLocale).select(summary.orders) === 'one' ? 'traderOrdersOne' : 'traderOrdersMany', { n });
   if (summary.kind === 'unfinished') return <span className="lt-hint">{t('traderRecordOpen', { orders })}</span>;
-  const rate = new Intl.NumberFormat(requestedLocale, { style: 'percent', maximumFractionDigits: 1 }).format(summary.completionRate);
+  const rate = numberFormatter({ style: 'percent', maximumFractionDigits: 1 }, requestedLocale).format(summary.completionRate);
   if (summary.releaseSecs === null) return <span className="lt-hint">{t('traderRecord', { orders, rate })}</span>;
   const parts = splitDuration(summary.releaseSecs);
   const time =

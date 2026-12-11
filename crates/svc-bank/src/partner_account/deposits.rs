@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use service_kit::json::Json;
 use service_kit::money::{format_amount, is_js_whitespace, js_trim, parse_amount};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use service_kit::time::{Instant, zod_datetime};
 
 use self::pay::{
@@ -922,11 +921,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "list" => list(w, user, input),
         _ => return None,
     })
-}
-
-/// This part has no job door.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

@@ -130,6 +130,18 @@ describe('More room sections and records (MC-order-01)', () => {
     expect(page('/launch')).toContain('Sign in to continue');
   });
 
+  it("draws the launch rooms' section tabs in the room's section slot, full width, never inside a narrow step or reading column (#11454)", () => {
+    for (const path of ['/launch/new', '/launch/check', '/launch/requirements']) {
+      const html = page(path);
+      const slot = html.indexOf('class="lt-room-section"');
+      const tabs = html.indexOf('aria-label="Launch sections"');
+      const firstRegion = html.indexOf('data-region=');
+      expect(slot, path).toBeGreaterThan(-1);
+      expect(tabs, path).toBeGreaterThan(slot);
+      expect(tabs, path).toBeLessThan(firstRegion);
+    }
+  });
+
   it('keeps the hooks J-more-catalogue-15 #1 finds /predict by, and its blockers word for word', () => {
     const html = page('/predict');
     expect(html).toContain('data-template="catalogue"');

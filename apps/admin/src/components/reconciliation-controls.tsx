@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
@@ -102,12 +103,10 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
     );
   }, []);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, 'reconciliation-controls');
 
   return (
     <ReconciliationControlsView
@@ -121,9 +120,7 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
   );
 }
 
-export type { ListView as ReconciliationListView };
-
-export interface ReconciliationControlsViewProps extends ReconciliationControlsProps {
+interface ReconciliationControlsViewProps extends ReconciliationControlsProps {
   readonly list: ListView;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
@@ -131,14 +128,7 @@ export interface ReconciliationControlsViewProps extends ReconciliationControlsP
 }
 
 /** The section in each state it can hold, rendered without effects so every state is a test. */
-export function ReconciliationControlsView({
-  list,
-  selectedId,
-  onSelect,
-  onRead,
-  treasuryParked,
-  userId,
-}: ReconciliationControlsViewProps) {
+function ReconciliationControlsView({ list, selectedId, onSelect, onRead, treasuryParked, userId }: ReconciliationControlsViewProps) {
   const controls = list.kind === 'ready' ? list.controls : [];
   const selected = controls.find((control) => control.id === selectedId) ?? null;
   const reading = list.kind === 'loading' || (list.kind === 'ready' && list.refreshing === true);
@@ -935,17 +925,15 @@ function RunHistory({ control }: { control: ReconciliationControlView }) {
     if (request === sequence.current) setView(next);
   }, [control.id]);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, `reconciliation-runs:${control.id}`);
 
   return <RunHistoryView control={control} view={view} onRead={() => void read()} />;
 }
 
-export function RunHistoryView({ control, view, onRead }: { control: ReconciliationControlView; view: RunsView; onRead: () => void }) {
+function RunHistoryView({ control, view, onRead }: { control: ReconciliationControlView; view: RunsView; onRead: () => void }) {
   return (
     <div className="rc-block" data-testid="rc-runs" data-control-id={control.id}>
       <div className="rc-head">

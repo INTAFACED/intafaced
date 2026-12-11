@@ -18,6 +18,7 @@ import { PERIOD_PRESETS, periodRange, type PeriodPreset } from '../periods';
 import { statementCentreCopy } from '../statement-centre-copy';
 import { transferDepthCopy } from '../transfer-depth-copy';
 import { AnalyticsBudgets, AnalyticsCompare } from './AnalyticsBudgets';
+import { LinkLine } from '../link-line';
 
 /**
  * `/bank/analytics` (J-bank-16, J-portfolio-11): the Bank's Analytics room on the monitor template: the way to the
@@ -47,14 +48,7 @@ function MovementChart({ inflow, outflow, assetId }: { inflow: string; outflow: 
 /** The way into the statement and export centre from Analytics. */
 function StatementsLink() {
   const { t } = statementCentreCopy.useCopy();
-  return (
-    <p className="lt-hint">
-      <a className="lt-link" href="/bank/statements">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine className="lt-hint" href="/bank/statements" label={t('open')} hint={t('openHint')} />;
 }
 /** A range is sent only while the read is on; this stands in for it while the read is off, and is never sent. */
 const NO_RANGE = { assetId: '', from: '', to: '' };

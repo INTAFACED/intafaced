@@ -1,0 +1,130 @@
+# The monthly test snap (project-state#4594): the 90-day rule (project-state row d76, REVIEW.md's 2026-12-08 entry) run
+# by itself. On the 1st of each month it regenerates tooling/ci/test-catches.json from GitHub, takes the test files the
+# list frees (tooling/ci/test-catches.mjs free: not caught, not a regression test, not a journey test), and deletes them
+# with the code only they reached (tooling/ci/test-snap.mjs, which keeps a test another kept file names or imports, one
+# whose bug its text or history shows in the window, and the tests reaching a file read by path). A cut stops at
+# LIMIT files and under the CI review's size, so one pull request carries it; the rest waits for the next month.
+# The pull request is opened with the INTAFACED App's token, so CI, its journeys and the CI review judge it as any other,
+# and it merges by auto-merge only when the merge seal holds; a red one is an orphan the pull hands to a builder.
+name: Test snap monthly
+
+on:
+  schedule:
+    - cron: '23 3 1 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: test-snap-monthly
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  LIMIT: 200
+
+jobs:
+  snap:
+    name: Delete the tests the 90-day rule frees
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ci-review # the App key's environment, limited to main
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    env:
+      APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }}
+    steps:
+      - name: Mint an intafaced pull-request token
+        id: app-token
+        if: env.APP_KEY_SET == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23lihKJK3UhiuiTgLa
+          private-key: ${{ secrets.INTAFACED_APP_KEY }}
+          owner: INTAFACED
+          repositories: intafaced
+          permission-contents: write
+          permission-pull-requests: write
+      # Whole history: test-catches.mjs reads the fixes' patches and test-snap.mjs each test's commits of the window.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Each test file's last catch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/ci/test-catches.mjs --repo "$GITHUB_REPOSITORY" --out tooling/ci/test-catches.json
+      # test-snap.mjs exits 3 when a file it would clear is read by path: it names the tests reaching that file
+      # (--keep-out), and the cut starts again from main without them.
+      - name: Cut
+        id: cut
+        run: |
+          set -uo pipefail
+          node tooling/ci/test-catches.mjs free --list tooling/ci/test-catches.json | head -n "$LIMIT" > "$RUNNER_TEMP/list.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/list.txt") test file(s) freed (at most $LIMIT a month)"
+          [ -s "$RUNNER_TEMP/list.txt" ] || { echo "nothing to cut"; exit 0; }
+          cp tooling/ci/test-catches.json "$RUNNER_TEMP/test-catches.json"
+          for attempt in 1 2 3 4 5 6 7 8; do
+            node tooling/ci/test-snap.mjs --list "$RUNNER_TEMP/list.txt" --keep-out "$RUNNER_TEMP/keep.txt"; rc=$?
+            [ "$rc" -ne 3 ] && break
+            grep -v -x -F -f "$RUNNER_TEMP/keep.txt" "$RUNNER_TEMP/list.txt" > "$RUNNER_TEMP/rest.txt" || true
+            mv "$RUNNER_TEMP/rest.txt" "$RUNNER_TEMP/list.txt"
+            git reset -q --hard && git clean -qfd
+            cp "$RUNNER_TEMP/test-catches.json" tooling/ci/test-catches.json
+          done
+          [ "$rc" -eq 0 ] || { echo "::error::test-snap.mjs left a finding for a person (exit $rc)"; exit 1; }
+          git add tooling/ci/test-catches.json
+          n=$(git diff --cached --name-only --diff-filter=D | grep -cE '\.(test|spec)\.' || true)
+          [ "$n" -gt 0 ] || { echo "every freed test stays"; exit 0; }
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+      - name: Typecheck what changed
+        if: steps.cut.outputs.count != ''
+        run: |
+          set -euo pipefail
+          filters=$(git diff --cached --name-only | awk -F/ '/^(services|packages|apps)\//{print $1"/"$2}' | sort -u | while read -r d; do
+            [ -f "$d/package.json" ] && node -p "'--filter='+require('./$d/package.json').name"
+          done)
+          pnpm turbo run typecheck $filters --output-logs=errors-only
+      - name: Open the pull request
+        if: steps.cut.outputs.count != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          APP_MINTED: ${{ steps.app-token.outputs.token != '' }}
+          COUNT: ${{ steps.cut.outputs.count }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          month=$(date -u +%Y-%m)
+          branch="test-snap/$month"
+          generated=$(node -p "require('./tooling/ci/test-catches.json').generatedAt")
+          git config user.name 'intafaced-test-snap'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -q -m "test: the monthly snap, $month: $COUNT test files that caught no bug in 90 days go, with the code only they reached (row d76, 90-day rule; project-state#4594)" -m "Cut by $RUN_URL"
+          # The CI review's own size rule: a cut it can't read whole waits for a person instead of failing its review.
+          node tooling/scripts/review-before-push.mjs --size --head HEAD --branch "$branch"
+          git push origin "HEAD:refs/heads/$branch"
+          {
+            echo "The monthly test snap (project-state#4594): $COUNT test files the 90-day rule frees go, with the code only they reached. Cut by $RUN_URL"
+            echo
+            echo "Test-change: d76 (90-day rule): every deleted test file has no entry in tooling/ci/test-catches.json (generated $generated); none is a journey test."
+            if [ "$APP_MINTED" != true ]; then
+              echo
+              echo "Opened with the run's own token (the App could not mint one), so no checks start until someone pushes to this branch."
+            fi
+          } > "$RUNNER_TEMP/body.md"
+          url=$(gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base main \
+            --title "test: the monthly snap, $month: $COUNT test files that caught no bug in 90 days (project-state#4594)" --body-file "$RUNNER_TEMP/body.md")
+          echo "$url"
+          gh pr merge "$url" --auto --squash

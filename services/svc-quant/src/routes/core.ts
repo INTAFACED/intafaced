@@ -172,105 +172,112 @@ export function organisationOf(input: { name?: unknown; folder?: unknown; descri
   return { name, folder, description };
 }
 
-/** svc-quant's one reader of its refusals for a record-mounted call: the `QuantError` `toTrpc` sent, by its code. */
-export const quantRefusal: RefusalOf = (err) =>
-  err instanceof TRPCError && err.cause instanceof QuantError ? { code: err.cause.code, error: err } : undefined;
+/**
+ * svc-quant's one reader of its refusals for a record-mounted call: a `QuantError` a handler throws, raw or already
+ * sent through `toTrpc`, as the refusal its record declares.
+ */
+export const quantRefusal: RefusalOf = (err) => {
+  if (err instanceof QuantError) return { code: err.code, error: trpcOf(err) };
+  return err instanceof TRPCError && err.cause instanceof QuantError ? { code: err.cause.code, error: err } : undefined;
+};
 
 export function toTrpc(err: unknown): never {
-  if (err instanceof QuantError) {
-    const code =
-      err.code === QUANT_STUDIO_NOT_FOUND ||
-      err.code === QUANT_RUN_NOT_FOUND ||
-      err.code === QUANT_SHARE_NOT_FOUND ||
-      err.code === QUANT_VERSION_NOT_FOUND ||
-      err.code === QUANT_TEMPLATE_NOT_FOUND ||
-      err.code === QUANT_LISTING_NOT_FOUND ||
-      err.code === QUANT_DISPUTE_NOT_FOUND
-        ? 'NOT_FOUND'
-        : err.code === QUANT_PERMISSION_DENIED ||
-            err.code === QUANT_LISTING_ACCESS_DENIED ||
-            err.code === QUANT_LISTING_SOURCE_PROTECTED ||
-            err.code === QUANT_APPROVAL_SELF_REVIEW ||
-            err.code === QUANT_APPROVAL_NOT_REVIEWER
-          ? 'FORBIDDEN'
-          : err.code === QUANT_EDIT_LOCKED ||
-              err.code === QUANT_LISTING_STALE ||
-              err.code === QUANT_MODERATION_STATE_INVALID ||
-              err.code === QUANT_IDEMPOTENCY_KEY_REUSED ||
-              err.code === QUANT_APPROVAL_HASH_STALE ||
-              err.code === QUANT_APPROVAL_DECIDED
-            ? 'CONFLICT'
-            : err.code === QUANT_SANDBOX_UNWIRED ||
-                err.code === QUANT_SANDBOX_MAX_OPS_UNSET ||
-                err.code === QUANT_SANDBOX_MAX_SOURCE_UNSET ||
-                err.code === QUANT_PAPER_FEE_UNSET ||
-                err.code === QUANT_BACKTEST_LAKE_MISSING ||
-                err.code === QUANT_BACKTEST_FILLS_MISSING ||
-                err.code === QUANT_STUDIO_LIST_LIMIT_UNSET ||
-                err.code === QUANT_TEMPLATE_LIST_LIMIT_UNSET ||
-                err.code === QUANT_RUN_UNFINISHED ||
-                err.code === QUANT_RUN_NOT_SIMULATED ||
-                err.code === QUANT_RUN_RESULT_CAP_UNSET ||
-                err.code === QUANT_RUN_RESULT_TOO_LARGE ||
-                err.code === QUANT_CLAIM_PNL_UNSET ||
-                err.code === QUANT_DISCLOSURE_UNSET ||
-                err.code === QUANT_EMBED_ORIGINS_UNSET ||
-                err.code === QUANT_SHARE_RATE_UNSET ||
-                err.code === QUANT_RELEASE_NOTE_LIMIT_UNSET ||
-                err.code === QUANT_SHARE_WINDOW_UNSET ||
-                err.code === QUANT_SHARE_RATE_LIMITED ||
-                err.code === QUANT_SIGNAL_RULES_SANDBOX ||
-                err.code === QUANT_QUOTA_UNSET ||
-                err.code === QUANT_QUOTA_EXCEEDED ||
-                err.code === QUANT_QUOTA_PROFILE_UNSET ||
-                err.code === QUANT_SANDBOX_LIMIT_UNSET ||
-                err.code === QUANT_GATE_CRITERIA_UNSET ||
-                err.code === QUANT_RISK_CAP_UNSET ||
-                err.code === QUANT_STAGE_TRANSITION_INVALID ||
-                err.code === QUANT_EDIT_LOCK_UNSET ||
-                err.code === QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED ||
-                err.code === QUANT_LIBRARY_LICENCES_UNSET ||
-                err.code === QUANT_REALISM_CHECKLIST_UNSET ||
-                err.code === QUANT_REALISM_CHECKLIST_UNACCEPTED ||
-                err.code === QUANT_LISTING_CHECK_FAILED ||
-                err.code === QUANT_REVIEW_NEEDS_RUN ||
-                err.code === QUANT_LIBRARY_QUEUE_LIMIT_UNSET ||
-                err.code === QUANT_LIVE_DISABLED ||
-                err.code === QUANT_LIVE_DEPLOY_UNAVAILABLE ||
-                err.code === QUANT_MONTECARLO_RUNS_UNSET ||
-                err.code === QUANT_MONTECARLO_MIN_TRADES_UNSET ||
-                err.code === QUANT_MONTECARLO_TRADES_INSUFFICIENT ||
-                err.code === QUANT_LAKE_STORE_UNSET ||
-                err.code === QUANT_LAKE_RETENTION_UNSET ||
-                err.code === QUANT_APPROVAL_POLICY_UNSET ||
-                err.code === QUANT_APPROVAL_REQUIRED ||
-                err.code === 'quant.venue_vault_unset'
-              ? 'PRECONDITION_FAILED'
-              : err.code === QUANT_DATABASE_URL_UNSET || err.code === QUANT_DATABASE_POOL_MAX_UNSET
-                ? 'PRECONDITION_FAILED'
-                : err.code === QUANT_STUDIO_RISK_BLOCK_REQUIRED ||
-                    err.code === QUANT_BACKTEST_WALK_FORWARD_REQUIRED ||
-                    err.code === QUANT_BACKTEST_SURFACE_REFUSED ||
-                    err.code === QUANT_ENVIRONMENT_REQUIRED ||
-                    err.code === QUANT_ENVIRONMENT_UNKNOWN ||
-                    err.code === QUANT_SIMULATED_AS_LIVE ||
-                    err.code === QUANT_CASH_UNSET ||
-                    err.code === QUANT_CLIENT_STRATEGY_ID_UNSET ||
-                    err.code === QUANT_IDEMPOTENCY_KEY_UNSET ||
-                    err.code === QUANT_IDEMPOTENCY_CONFLICT ||
-                    err.code === QUANT_STRATEGY_VERSION_UNSET ||
-                    err.code === QUANT_LIST_CURSOR_INVALID ||
-                    err.code === QUANT_OPS_RUNS_LIMIT_UNSET ||
-                    err.code === QUANT_OPS_RUNS_FROM_UNSET ||
-                    err.code === QUANT_OPS_RUNS_TO_UNSET ||
-                    err.code === QUANT_RISK_CAP_INVALID
-                  ? 'BAD_REQUEST'
-                  : err.code === 'quant.sandbox_timeout'
-                    ? 'TIMEOUT'
-                    : 'BAD_REQUEST';
-    throw new TRPCError({ code, message: err.message, cause: err });
-  }
+  if (err instanceof QuantError) throw trpcOf(err);
   throw err;
+}
+
+function trpcOf(err: QuantError): TRPCError {
+  const code =
+    err.code === QUANT_STUDIO_NOT_FOUND ||
+    err.code === QUANT_RUN_NOT_FOUND ||
+    err.code === QUANT_SHARE_NOT_FOUND ||
+    err.code === QUANT_VERSION_NOT_FOUND ||
+    err.code === QUANT_TEMPLATE_NOT_FOUND ||
+    err.code === QUANT_LISTING_NOT_FOUND ||
+    err.code === QUANT_DISPUTE_NOT_FOUND
+      ? 'NOT_FOUND'
+      : err.code === QUANT_PERMISSION_DENIED ||
+          err.code === QUANT_LISTING_ACCESS_DENIED ||
+          err.code === QUANT_LISTING_SOURCE_PROTECTED ||
+          err.code === QUANT_APPROVAL_SELF_REVIEW ||
+          err.code === QUANT_APPROVAL_NOT_REVIEWER
+        ? 'FORBIDDEN'
+        : err.code === QUANT_EDIT_LOCKED ||
+            err.code === QUANT_LISTING_STALE ||
+            err.code === QUANT_MODERATION_STATE_INVALID ||
+            err.code === QUANT_IDEMPOTENCY_KEY_REUSED ||
+            err.code === QUANT_APPROVAL_HASH_STALE ||
+            err.code === QUANT_APPROVAL_DECIDED
+          ? 'CONFLICT'
+          : err.code === QUANT_SANDBOX_UNWIRED ||
+              err.code === QUANT_SANDBOX_MAX_OPS_UNSET ||
+              err.code === QUANT_SANDBOX_MAX_SOURCE_UNSET ||
+              err.code === QUANT_PAPER_FEE_UNSET ||
+              err.code === QUANT_BACKTEST_LAKE_MISSING ||
+              err.code === QUANT_BACKTEST_FILLS_MISSING ||
+              err.code === QUANT_STUDIO_LIST_LIMIT_UNSET ||
+              err.code === QUANT_TEMPLATE_LIST_LIMIT_UNSET ||
+              err.code === QUANT_RUN_UNFINISHED ||
+              err.code === QUANT_RUN_NOT_SIMULATED ||
+              err.code === QUANT_RUN_RESULT_CAP_UNSET ||
+              err.code === QUANT_RUN_RESULT_TOO_LARGE ||
+              err.code === QUANT_CLAIM_PNL_UNSET ||
+              err.code === QUANT_DISCLOSURE_UNSET ||
+              err.code === QUANT_EMBED_ORIGINS_UNSET ||
+              err.code === QUANT_SHARE_RATE_UNSET ||
+              err.code === QUANT_RELEASE_NOTE_LIMIT_UNSET ||
+              err.code === QUANT_SHARE_WINDOW_UNSET ||
+              err.code === QUANT_SHARE_RATE_LIMITED ||
+              err.code === QUANT_SIGNAL_RULES_SANDBOX ||
+              err.code === QUANT_QUOTA_UNSET ||
+              err.code === QUANT_QUOTA_EXCEEDED ||
+              err.code === QUANT_QUOTA_PROFILE_UNSET ||
+              err.code === QUANT_SANDBOX_LIMIT_UNSET ||
+              err.code === QUANT_GATE_CRITERIA_UNSET ||
+              err.code === QUANT_RISK_CAP_UNSET ||
+              err.code === QUANT_STAGE_TRANSITION_INVALID ||
+              err.code === QUANT_EDIT_LOCK_UNSET ||
+              err.code === QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED ||
+              err.code === QUANT_LIBRARY_LICENCES_UNSET ||
+              err.code === QUANT_REALISM_CHECKLIST_UNSET ||
+              err.code === QUANT_REALISM_CHECKLIST_UNACCEPTED ||
+              err.code === QUANT_LISTING_CHECK_FAILED ||
+              err.code === QUANT_REVIEW_NEEDS_RUN ||
+              err.code === QUANT_LIBRARY_QUEUE_LIMIT_UNSET ||
+              err.code === QUANT_LIVE_DISABLED ||
+              err.code === QUANT_LIVE_DEPLOY_UNAVAILABLE ||
+              err.code === QUANT_MONTECARLO_RUNS_UNSET ||
+              err.code === QUANT_MONTECARLO_MIN_TRADES_UNSET ||
+              err.code === QUANT_MONTECARLO_TRADES_INSUFFICIENT ||
+              err.code === QUANT_LAKE_STORE_UNSET ||
+              err.code === QUANT_LAKE_RETENTION_UNSET ||
+              err.code === QUANT_APPROVAL_POLICY_UNSET ||
+              err.code === QUANT_APPROVAL_REQUIRED ||
+              err.code === 'quant.venue_vault_unset'
+            ? 'PRECONDITION_FAILED'
+            : err.code === QUANT_DATABASE_URL_UNSET || err.code === QUANT_DATABASE_POOL_MAX_UNSET
+              ? 'PRECONDITION_FAILED'
+              : err.code === QUANT_STUDIO_RISK_BLOCK_REQUIRED ||
+                  err.code === QUANT_BACKTEST_WALK_FORWARD_REQUIRED ||
+                  err.code === QUANT_BACKTEST_SURFACE_REFUSED ||
+                  err.code === QUANT_ENVIRONMENT_REQUIRED ||
+                  err.code === QUANT_ENVIRONMENT_UNKNOWN ||
+                  err.code === QUANT_SIMULATED_AS_LIVE ||
+                  err.code === QUANT_CASH_UNSET ||
+                  err.code === QUANT_CLIENT_STRATEGY_ID_UNSET ||
+                  err.code === QUANT_IDEMPOTENCY_KEY_UNSET ||
+                  err.code === QUANT_IDEMPOTENCY_CONFLICT ||
+                  err.code === QUANT_STRATEGY_VERSION_UNSET ||
+                  err.code === QUANT_LIST_CURSOR_INVALID ||
+                  err.code === QUANT_OPS_RUNS_LIMIT_UNSET ||
+                  err.code === QUANT_OPS_RUNS_FROM_UNSET ||
+                  err.code === QUANT_OPS_RUNS_TO_UNSET ||
+                  err.code === QUANT_RISK_CAP_INVALID
+                ? 'BAD_REQUEST'
+                : err.code === 'quant.sandbox_timeout'
+                  ? 'TIMEOUT'
+                  : 'BAD_REQUEST';
+  return new TRPCError({ code, message: err.message, cause: err });
 }
 
 export const costBreakdown = z

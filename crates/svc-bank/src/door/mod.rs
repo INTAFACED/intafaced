@@ -140,8 +140,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
-    /// `ctx.service`: the verified calling service, if any.
-    pub service: Option<&'a str>,
     pub region: &'a str,
     /// The jurisdiction check the door runs (`checkAccess`), for a handler that reports it (`safety.regionNotice`).
     pub jurisdiction: &'a Jurisdiction,
@@ -258,6 +256,10 @@ pub struct BankDoor {
     bank_api: crate::bank_api::Wiring,
     /// `TEST_AGE_DOOR`: whether `POST /internal/test/age` ages a record.
     test_age_open: bool,
+    /// `BANK_TEST_PARTNER_WRITES=tools`: a stack people reach on a public name, where a person's session never funds or
+    /// switches their own TEST partner (`testPartner.*` mutations); only the stack's own tools do, through the loopback
+    /// TEST door (`partner::tool_door`). Unset on a builder or CI stack, where a journey sets its own person up.
+    test_partner_tools_only: bool,
     /// Slice `partner-account`'s parts, built from the environment.
     partner_account: crate::partner_account::Wiring,
 }
@@ -281,6 +283,18 @@ fn unauthenticated_service() -> TrpcError {
         "UNAUTHORIZED",
         "This procedure is callable only by another INTAFACED service with valid service credentials (§2)",
     )
+}
+
+/// `BANK_TEST_PARTNER_WRITES`: unset or `people` lets a person's session fund and switch their own TEST partner (a
+/// builder or CI stack's journeys); `tools` keeps both to the stack's own tools (a stack on a public name, intafaced#12422).
+fn test_partner_tools_only(env: &BTreeMap<String, String>) -> Result<bool, String> {
+    match env.get("BANK_TEST_PARTNER_WRITES").map(|v| v.trim()) {
+        None | Some("" | "people") => Ok(false),
+        Some("tools") => Ok(true),
+        Some(other) => Err(format!(
+            "svc-bank: BANK_TEST_PARTNER_WRITES must be unset, people or tools (got {other:?})"
+        )),
+    }
 }
 
 impl BankDoor {
@@ -315,6 +329,7 @@ impl BankDoor {
             card_programme: crate::card_programme::Wiring::none(),
             bank_api: crate::bank_api::Wiring::none(),
             test_age_open: false,
+            test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
         })
     }
@@ -485,11 +500,6 @@ impl BankDoor {
     /// Slice `spaces`'s wiring.
     pub fn spaces(&self) -> &crate::spaces::Wiring {
         &self.spaces
-    }
-
-    /// Slice `transfers`'s wiring.
-    pub fn transfers(&self) -> &crate::transfers::Wiring {
-        &self.transfers
     }
 
     /// Slice `earn`'s owner values, built by the binary from the environment.
@@ -829,6 +839,15 @@ impl BankDoor {
         if let Some(res) = crate::test_age::answer(self, req, self.test_age_open) {
             return res;
         }
+        if let Some(res) = crate::partner::tool_door::answer(
+            self.partner.partner.as_ref(),
+            req,
+            peer,
+            || self.service(req, BodyBind::Require),
+            (self.now)(),
+        ) {
+            return res;
+        }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
             let now = (self.now)();
@@ -987,6 +1006,18 @@ impl BankDoor {
         );
         let service = self.service(req, self.services.trpc_bind);
         self.admit(call, principal.as_ref(), service.as_deref(), &region)?;
+        if self.test_partner_tools_only
+            && call.kind == Kind::Mutation
+            && call.path.starts_with("testPartner.")
+        {
+            return Err(crate::errors::to_trpc(
+                crate::partner::refuse(
+                    "bank.test_partner_tools_only",
+                    "On this stack only its own tools fund or switch a person's TEST partner account.",
+                ),
+                String::new,
+            ));
+        }
 
         // The input is read only now, after the middlewares, as tRPC reads it lazily.
         let raw = trpc::read_input(req, query)?;
@@ -1000,7 +1031,6 @@ impl BankDoor {
             call,
             input,
             principal: principal.as_ref(),
-            service: service.as_deref(),
             region: &region,
             jurisdiction: &self.jurisdiction,
             now,

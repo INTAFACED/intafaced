@@ -7,7 +7,6 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 import { developerFiles } from './developers-files';
 import { DOCS_PAGES, llmsTxt, markdownOf } from './developers-markdown';
-import { SECTIONS } from './developers-model';
 import {
   AUTH_REQUIRED,
   CALL_COST,
@@ -180,7 +179,7 @@ describe('the published route list matches what the services really mount', () =
     expect(repo('services/svc-edge/src/hardening.ts')).toContain(`export const EDGE_RATE_COST = ${CALL_COST} as const;`);
     // The window is an owner value identity publishes: the pages read it live and never hold a number of their own.
     expect(repo('services/svc-identity/src/auth/api-key-request-sign.ts')).not.toMatch(/REQUEST_SIGN_WINDOW_SECONDS = \d/);
-    expect(repo('apps/customer/src/features/developers/developers-signing.ts')).toContain("'requestSigningPolicy'");
+    expect(repo('apps/customer/src/features/developers/developers-signing.ts')).toContain('IDENTITY_REQUEST_SIGNING_POLICY');
     expect(repo('apps/customer/src/features/developers/developers-reference.ts')).not.toMatch(/WINDOW_SECONDS = \d/);
   });
 
@@ -289,13 +288,6 @@ describe('the machine-readable files', () => {
     expect(JSON.parse(files['collection.json']!)).toEqual(requestCollection());
     expect(files['llms.txt']).toBe(llmsTxt());
     for (const page of DOCS_PAGES) expect(files[`${page.slug}.md`]).toBe(markdownOf(page));
-  });
-
-  it('gives every written page of the portal a markdown variant, except the live pages', () => {
-    const written = SECTIONS.filter((section) => section.page && !['status', 'changelog'].includes(section.id)).map(
-      (section) => section.id,
-    );
-    expect(written.filter((id) => !DOCS_PAGES.some((page) => page.slug === id))).toEqual([]);
   });
 
   it('lists each page once in the docs index, each beside its markdown variant', () => {

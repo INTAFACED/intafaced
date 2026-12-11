@@ -28,7 +28,6 @@ use sha2::{Digest, Sha256};
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, Keys, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{self, Posting, rules};
 
@@ -69,8 +68,7 @@ pub fn fx_list(path: &[&str]) -> Vec<Json> {
 
 /// A fresh database with every migration applied.
 pub fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
@@ -128,6 +126,21 @@ fn fixed_ms() -> i64 {
 
 impl Kit {
     pub fn new(db: &TestDb, setup: &Setup<'_>) -> Kit {
+        Kit::with_clock(db, setup, system_seconds)
+    }
+
+    /// The kit whose door judges signatures by `clock` (seconds) while the book keeps the database's own time: a clock
+    /// behind the database's is a call that passed the door that long ago and has waited in the queue since.
+    pub fn with_clock(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64) -> Kit {
+        Kit::build(db, setup, clock, false)
+    }
+
+    /// The kit as production posture starts it: a name claimed under the shared secret binds like a key.
+    pub fn production(db: &TestDb, setup: &Setup<'_>) -> Kit {
+        Kit::build(db, setup, system_seconds, true)
+    }
+
+    fn build(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64, production: bool) -> Kit {
         let seeds: Vec<[u8; 32]> = setup
             .services
             .iter()
@@ -175,12 +188,13 @@ impl Kit {
             },
             setup.mode.is_some(),
             Some(Logger::new("warn", Box::new(log.clone()))),
-        );
+        )
+        .binding_claimed_names(production);
         let door = LedgerDoor::new(DoorConfig {
             internal_secret: SECRET.to_owned(),
             body_bind: BodyBind::Require,
             keys: setup.mode.map(|mode| Keys {
-                verifier: ServiceVerifier::new("svc-ledger", &keyring, system_seconds).unwrap(),
+                verifier: ServiceVerifier::new("svc-ledger", &keyring, clock).unwrap(),
                 mode,
             }),
             tokens: TokenConfig {
@@ -190,7 +204,7 @@ impl Kit {
                 key_id: None,
                 verify_only: Vec::new(),
             },
-            clock: system_seconds,
+            clock,
             store: db.store(),
             service_name: "svc-ledger".to_owned(),
             bus,
@@ -284,8 +298,13 @@ impl Kit {
 
     /// `POST <path>` under the shared secret, claiming `service`.
     pub fn shared(&self, service: &str, path: &str, body: &Json) -> (u16, Json) {
+        self.shared_at(service, path, body, system_seconds())
+    }
+
+    /// `POST <path>` under the shared secret, claiming `service`, signed at `seconds`.
+    pub fn shared_at(&self, service: &str, path: &str, body: &Json, seconds: i64) -> (u16, Json) {
         let text = body.compact();
-        let mut headers = legacy_headers(service, SECRET, &text, system_seconds()).unwrap();
+        let mut headers = legacy_headers(service, SECRET, &text, seconds).unwrap();
         headers.push(("content-type".to_owned(), "application/json".to_owned()));
         self.send_with(path, &text, &headers)
     }

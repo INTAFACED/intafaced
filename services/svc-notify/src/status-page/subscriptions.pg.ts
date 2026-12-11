@@ -2,7 +2,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { StatusSubscriberState } from '@intafaced/contracts';
-import type { Delivery, DeliveryStatus, Subscriber, SubscriberSummary, SubscriptionStore } from './subscriptions.js';
+import {
+  attemptsSpent,
+  type Delivery,
+  type DeliveryStatus,
+  type Subscriber,
+  type SubscriberSummary,
+  type SubscriptionStore,
+} from './subscriptions.js';
 
 type SubscriberRow = {
   id: string;
@@ -143,7 +150,7 @@ export class SqlSubscriptionStore implements SubscriptionStore {
   async settleDelivery(key: string, status: DeliveryStatus, refusalCode: string | null, at: Date, lease?: Date): Promise<void> {
     await this.sql`
       UPDATE notify.status_deliveries
-      SET status = ${status}, refusal_code = ${refusalCode}, attempts = attempts + 1, updated_at = ${at}, claimed_until = NULL
+      SET status = ${status}, refusal_code = ${refusalCode}, attempts = attempts + ${attemptsSpent(status)}, updated_at = ${at}, claimed_until = NULL
       WHERE key = ${key} AND status NOT IN ('accepted', 'refused')
         AND ${lease === undefined ? this.sql`TRUE` : this.sql`claimed_until = ${lease}`}
     `;

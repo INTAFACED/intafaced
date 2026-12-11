@@ -1,6 +1,7 @@
 // volt-room: /pay/subscriptions/new
 // volt-room: portal:subscription-new
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useLifetime } from '../../../../shared/lifetime';
 import { z } from 'zod';
 import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../../../session';
@@ -22,7 +23,7 @@ import { createSubscriptionWithRecovery, replaySubscriptionCreate } from './subs
 import { cadenceLabel, pathLabel } from './subscription-words';
 import { SubscriptionPriceFact, SubscriptionPricePicker, subscriptionPriceLabel } from '../catalog/SubscriptionPrice';
 
-export { NextRun, SubscriptionDetailView, SubscriptionsView } from './SubscriptionList';
+export { NextRun } from './SubscriptionList';
 
 type Subscription = z.infer<typeof subscriptionSchema>;
 type Mandate = z.infer<typeof mandateSchema>;
@@ -80,16 +81,10 @@ function SubscriptionRecovery({
   onKnown: (subscription: Subscription) => void;
   onSettled?: (result: ApiResult<Subscription>) => void;
 }) {
-  const mounted = useRef(true);
+  const mounted = useLifetime();
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   return (
     <div className="lt-stack">
       {/* One message about the unconfirmed request: the latest check's answer replaces the general notice. */}
@@ -126,7 +121,7 @@ function SubscriptionRecovery({
   );
 }
 
-export function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
+function SubscriptionTerms({ mandate: m, path }: { mandate: Mandate; path: string }) {
   return (
     <Details
       values={[
@@ -163,7 +158,7 @@ function CreateSubscription({ portal, merchantId, pay }: { portal: PortalApi; me
   );
 }
 
-export function CreateSubscriptionView({
+function CreateSubscriptionView({
   mandates,
   subscriptions,
   posture,
@@ -189,7 +184,14 @@ export function CreateSubscriptionView({
   const path = recoveredPath ?? draftPath;
   // The catalogue price chosen for this mandate; a create being recovered keeps the one it was sent with.
   const [draftPrice, setPrice] = useState('');
-  useEffect(() => setPrice(''), [mandateId]);
+  // The mandate whose create reply was lost and is said so by the review itself (it is forgotten when the choice changes).
+  const [uncertainShown, setUncertainShown] = useState('');
+  const [chosen, setChosen] = useState(mandateId);
+  if (chosen !== mandateId) {
+    setChosen(mandateId);
+    setPrice('');
+    setUncertainShown('');
+  }
   const recoveredPrice = recovered ? (recovered.priceId ?? '') : undefined;
   const priceId = recoveredPrice ?? draftPrice;
   const [created, setCreated] = useState('');
@@ -205,9 +207,6 @@ export function CreateSubscriptionView({
     mandates.status === 'ready' ? mandates.data.filter((m) => m.status === 'active' && (!taken.has(m.id) || m.id === mandateId)) : [];
   const selected = choices.find((m) => m.id === mandateId);
   const locked = Boolean(pay && mandateId && pay.guard.status(`${pay.authority!.userId}:subscription-create:${mandateId}`));
-  // The mandate whose create reply was lost and is said so by the review itself (it is forgotten when the choice changes).
-  const [uncertainShown, setUncertainShown] = useState('');
-  useEffect(() => setUncertainShown(''), [mandateId]);
   const allowed = posture.status === 'ready' && posture.data.paths.some((p) => p.path === path && p.charge !== 'refuse');
   return (
     <div className="lt-stack">

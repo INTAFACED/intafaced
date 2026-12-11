@@ -10,6 +10,7 @@ import {
 } from './help-centre.mjs';
 import { signUp } from './desk.mjs';
 import { api, ORIGIN } from './stack.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-support-public-02, in the running app (docs/roadmap/journeys.json): a person who found no answer in the help centre
 // sends one request to support and follows it at its own address. Tests titled "J-support-public-02 #<n>" prove a step.
@@ -98,6 +99,7 @@ test(`${J} #2 signed out, the request button asks for a sign-in, keeps the searc
   await expect(prompt).toBeVisible();
   await expect(main.getByRole('textbox', { name: 'Search answers' })).toHaveValue(WORDS);
   await prompt.getByRole('link', { name: 'Sign in' }).click();
+  await usePassword(page);
   await page.fill('input[name=identifier]', shared.who.email);
   await page.fill('input[name=password]', shared.who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();

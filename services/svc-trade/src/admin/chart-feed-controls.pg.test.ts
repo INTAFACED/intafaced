@@ -25,6 +25,7 @@ import {
   type ChartFeedAction,
   type ChartFeedOwnerValues,
 } from './chart-feed-controls.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -77,12 +78,19 @@ describe('chart feed source and symbol control (C-ops-03 (b)(c))', () => {
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.operator_audit, trade.operator_requests, trade.chart_feed_controls, trade.chart_feed_state,
       trade.fills, trade.orders, trade.positions, trade.markets RESTART IDENTITY CASCADE`;
-    const trade = new TradeService(db.sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 150,
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    });
+    const trade = new TradeService(
+      db.sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 150,
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      },
+    );
     for (const symbol of [BTC, 'ETH/USDT']) {
       const [base, quote] = symbol.split('/') as [string, string];
       await trade.listMarket({

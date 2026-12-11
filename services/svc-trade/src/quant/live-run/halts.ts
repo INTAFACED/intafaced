@@ -156,15 +156,15 @@ function idFor(key: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-export const actionTypeOf = (op: HaltOp) =>
+const actionTypeOf = (op: HaltOp) =>
   op === 'halt_all' ? QUANT_HALT_ALL_ACTION : op === 'restore' ? QUANT_RESTORE_ACTION : QUANT_RESTORE_ALL_ACTION;
 
 /** The state a change starts from, as the approval binds it: every strategy running, one halt standing, or some halted. */
-export const expectedVersionOf = (op: HaltOp, haltId: string | null) =>
+const expectedVersionOf = (op: HaltOp, haltId: string | null) =>
   op === 'halt_all' ? 'running' : op === 'restore' ? `halt:${haltId}` : 'halted';
 
 /** What an approval binds: the request, its operation, the halt it lifts and its reason. The console hashes the same. */
-export function haltApprovalPayload(input: { requestId: string; op: HaltOp; haltId: string | null; reason: string }) {
+function haltApprovalPayload(input: { requestId: string; op: HaltOp; haltId: string | null; reason: string }) {
   return {
     actionType: actionTypeOf(input.op),
     requestId: input.requestId,

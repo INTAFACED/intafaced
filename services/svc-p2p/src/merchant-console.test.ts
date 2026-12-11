@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-08 (J-p2p-05 #4): an offline maker's ads, or a scheduled one's outside every window, are off the board
@@ -50,7 +51,8 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
   let instruments!: InstrumentService;
   let p2p!: P2pService;
 
-  const service = () => new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, deadlines: DEADLINES });
+  const service = () =>
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, deadlines: DEADLINES });
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });

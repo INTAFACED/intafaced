@@ -12,9 +12,9 @@ import { OPS_IDENTITY_UNWIRED, OPS_SUPPORT_UNWIRED } from './codes.js';
  * could be fetched later. OpsService identity/support sources are hardcoded
  * `{ status: 'absent' }` regardless of the URL. Name that on /ready.
  */
-export const OPS_IDENTITY_UNPROBED = 'ops.identity_unprobed' as const;
-export const OPS_SUPPORT_UNPROBED = 'ops.support_unprobed' as const;
-export const OPS_SOURCE_HARDCODED_ABSENT = 'hardcoded-absent' as const;
+const OPS_IDENTITY_UNPROBED = 'ops.identity_unprobed' as const;
+const OPS_SUPPORT_UNPROBED = 'ops.support_unprobed' as const;
+const OPS_SOURCE_HARDCODED_ABSENT = 'hardcoded-absent' as const;
 
 export type OpsHardcodedAbsentSource = typeof OPS_SOURCE_HARDCODED_ABSENT;
 
@@ -35,12 +35,12 @@ function urlIsSet(url: string | undefined): boolean {
   return (url?.trim() ?? '').length > 0;
 }
 
-export function identityUrlHonesty(url: string | undefined): IdentityHonesty {
+function identityUrlHonesty(url: string | undefined): IdentityHonesty {
   if (!urlIsSet(url)) return { status: 'absent', code: OPS_IDENTITY_UNWIRED };
   return { status: 'configured', code: OPS_IDENTITY_UNPROBED };
 }
 
-export function supportUrlHonesty(url: string | undefined): SupportHonesty {
+function supportUrlHonesty(url: string | undefined): SupportHonesty {
   if (!urlIsSet(url)) return { status: 'absent', code: OPS_SUPPORT_UNWIRED };
   return { status: 'configured', code: OPS_SUPPORT_UNPROBED };
 }

@@ -1,4 +1,4 @@
-import { formatAmount, mulBps, sub, type Amount } from '../money.js';
+import { formatAmount, mulBps, parseAmount, sub, type Amount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import {
@@ -161,8 +161,6 @@ function marginPots(input: { userId: string; assetId: string; positionId: string
     collateral: positionCollateralAccount(input.userId, input.assetId, input.positionId),
   };
 }
-
-// ── Deposits & withdrawals ───────────────────────────────────────────────────
 
 export interface DepositInput {
   userId: string;
@@ -368,8 +366,6 @@ export function withdrawReturned(input: WithdrawInput): PostRequest {
     ],
   };
 }
-
-// ── Trading ──────────────────────────────────────────────────────────────────
 
 export interface TradeFillInput {
   fillId: string;
@@ -635,8 +631,6 @@ export function marketMakerMakerFill(input: MarketMakerMakerFillInput): PostRequ
   };
 }
 
-// ── Futures margin (§5.2 / trade.futures) ────────────────────────────────────
-//
 // Pure recipes only — no mark price, no liquidation engine. svc-trade posts
 // these when positions open/close/adjust. Insurance fund path is for realized
 // losses that the user's margin cannot cover (engine decides amounts).
@@ -697,7 +691,17 @@ export function futuresMarginAdd(input: FuturesMarginInput & { sequence: number 
  * margin still pays its fee from what the pot holds. The engine names both
  * amounts; this recipe never chooses a rate.
  */
-export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: number; fee?: Amount }): PostRequest {
+export function futuresMarginRelease(
+  input: FuturesMarginInput & {
+    sequence?: number;
+    /**
+     * Names the release in its key in place of `sequence`, for a release that is one fill's or one settlement's own
+     * fact (`<root>:release`): the key is `futures.margin.release:<positionId>:<releaseId>`.
+     */
+    releaseId?: string;
+    fee?: Amount;
+  },
+): PostRequest {
   const fee = input.fee ?? 0n;
   if (typeof fee !== 'bigint' || fee < 0n) throw new InvalidEntryError('futures margin release fee must not be negative');
   if (fee === 0n) requirePositive('futures margin release amount', input.amount);
@@ -706,7 +710,7 @@ export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: nu
   }
   const pots = marginPots(input);
   return {
-    idempotencyKey: `futures.margin.release:${input.positionId}:${input.sequence ?? 0}`,
+    idempotencyKey: `futures.margin.release:${input.positionId}:${input.releaseId ?? input.sequence ?? 0}`,
     module: 'trade',
     reason: 'futures.margin.release',
     meta: {
@@ -873,8 +877,6 @@ export function futuresInsuranceTopup(input: { topupId: string; assetId: string;
   };
 }
 
-// ── P2P escrow (§6.2) ────────────────────────────────────────────────────────
-
 export interface EscrowInput {
   tradeId: string;
   sellerId: string;
@@ -977,8 +979,6 @@ export function escrowRefund(input: EscrowInput & { resolution?: string; ruling?
   };
 }
 
-// ── Payments (§6.1) ──────────────────────────────────────────────────────────
-//
 // Three recipes cover the whole gateway money path, and they are deliberately
 // staged rather than collapsed into one:
 //
@@ -1217,8 +1217,6 @@ export function merchantProceedsPayoutReverse(input: MerchantProceedsPayoutInput
   };
 }
 
-// ── Token: staking, emissions, burn (§4.3) ───────────────────────────────────
-
 export interface StakeInput {
   stakeId: string;
   userId: string;
@@ -1297,8 +1295,6 @@ export function burn(input: BurnInput): PostRequest {
   };
 }
 
-// ── Fees & rewards ───────────────────────────────────────────────────────────
-
 export type FeeChargeInput = {
   chargeId: string;
   userId: string;
@@ -1344,6 +1340,7 @@ export function feeCharge(input: FeeChargeInput): PostRequest {
   const discount = mulBps(input.grossTokenAmount, input.discountBps, 'ceil');
   const net = sub(input.grossTokenAmount, discount);
   requirePositive('discounted fee amount', net);
+  parseAmount(net);
 
   return {
     idempotencyKey: `fee:${input.module}:${input.chargeId}`,
@@ -1403,8 +1400,6 @@ export function rewardPay(input: RewardPayInput): PostRequest {
   };
 }
 
-// ── Lending (§8.1) ───────────────────────────────────────────────────
-//
 // Moved to ./loans.ts, and REWRITTEN rather than relocated. Three stubs used to
 // live here — `collateralLock`, `collateralRelease` and `liquidate`. Nothing in
 // the monorepo called any of them, and a loan could not have been built on them:

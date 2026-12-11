@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentEvalsCopy, hasEvalWords } from './agent-evals-copy';
 import {
@@ -13,6 +13,7 @@ import {
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Evaluations page (AG-testing-02). Every answer is svc-agents': the stored test set (a visible warning
@@ -154,7 +155,9 @@ function Evaluations({
         <p role="alert">{t('noTestSet')}</p>
       ) : (
         <section aria-label={t('testSetTitle')}>
-          <h3>{t('testSetTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('testSetTitle')}
+          </Text>
           <p className="lt-muted">{t('testSetCount', { count: String(evals.testSet.length) })}</p>
         </section>
       )}
@@ -166,7 +169,9 @@ function Evaluations({
           void start();
         }}
       >
-        <h3>{t('startTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('startTitle')}
+        </Text>
         {cases.length === 0 ? <p className="lt-muted">{t('noCases')}</p> : null}
         {cases.map((entry, index) => {
           const n = String(index + 1);
@@ -236,7 +241,9 @@ function Evaluations({
 
       {latest ? (
         <section aria-label={t('latestTitle')}>
-          <h3>{t('latestTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('latestTitle')}
+          </Text>
           <p>
             {t('score')}: <strong data-testid="eval-score">{latest.score}%</strong> · {t('verdict')}:{' '}
             <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong> · TEST
@@ -269,14 +276,16 @@ function Evaluations({
         </section>
       ) : null}
 
-      <h3>{t('runsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('runsTitle')}
+      </Text>
       <DataTable
         label={t('runsTitle')}
         headers={[t('colWhen'), t('colCases'), t('colRepeats'), t('colThreshold'), t('colScore'), t('colVerdict'), t('colLabel')]}
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>{new Date(run.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(run.createdAt))}</td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>

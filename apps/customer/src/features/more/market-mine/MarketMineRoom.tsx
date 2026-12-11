@@ -15,7 +15,7 @@ import {
   type MarketListing,
   type MarketPurchase,
 } from '@intafaced/contracts/market-procedures';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet, Tabs, TextAreaField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
@@ -36,6 +36,7 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from '../market-room/market-calls';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
@@ -92,8 +93,7 @@ export function MarketMineRoom() {
     `refund-requests:${userId}:true:false`,
   );
   const preferences = usePreferences();
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const vendor = useResource(
       (signal) => api.call(MARKET_MINE, undefined, { signal, accept: (row) => !row || row.userId === userId }),
       `vendor:${userId}:true:false`,
@@ -229,7 +229,9 @@ export function MarketMineRoom() {
                     <div className="lt-grid">
                       {rows.map((row) => (
                         <article className="lt-stack" key={row.id}>
-                          <h3 lang="und">{row.title}</h3>
+                          <KitText as="h3" variant="label" lang="und">
+                            {row.title}
+                          </KitText>
                           <p className="lt-hint" lang="und">
                             {row.description}
                           </p>
@@ -460,7 +462,9 @@ export function MarketMineRoom() {
           </Section>
           {/* Drawn in a div rather than a nested section so the list region stays the sole section holding the Refund requests heading (J-more-catalogue-02 #6). */}
           <div className="lt-stack">
-            <h2>{copyText('market.refund.requests')}</h2>
+            <KitText as="h2" variant="heading">
+              {copyText('market.refund.requests')}
+            </KitText>
             <p className="lt-muted">
               <Text k="market.refund.requests.meaning" />
             </p>

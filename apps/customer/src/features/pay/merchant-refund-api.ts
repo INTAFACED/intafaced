@@ -9,6 +9,8 @@ import {
 import { parseAmount } from '../../shared/money';
 import type { PayBusinessAuthority } from './pay-api';
 import * as s from './schemas';
+import { refundInputSchema } from '@intafaced/contracts/customer-pay-schemas';
+import { refundOriginalSchema } from './merchant-refund-api-stored';
 import { isTokenRefused } from './portal/access/step-up-store';
 import { PAY_PAYMENT_GET, PAY_PAYMENT_HISTORY, PAY_PAYMENT_REFUND } from '@intafaced/contracts/pay-payment-procedures';
 
@@ -23,16 +25,13 @@ export type RefundSnapshot = {
   known: RefundReceipt | null;
 };
 export type RefundLookup = { receipt: RefundReceipt | null; count: number; cleanupPending: boolean };
-const inputSchema = z.object({ paymentId: s.id, amount: s.positiveAmount, refundId: z.string().min(1).max(200) });
+const inputSchema = refundInputSchema;
 
 // The existing payment operation shares this codec/key with authorize/capture.
 // Legacy pending records cannot reconstruct a missing original refund identity.
 function decode(raw: string): Original {
   if (raw === 'pending' || raw === 'uncertain') return { status: 'uncertain' };
-  const result = z
-    .object({ status: z.literal('uncertain'), reference: z.string().min(1).max(200).optional() })
-    .strict()
-    .parse(JSON.parse(raw));
+  const result = refundOriginalSchema.parse(JSON.parse(raw));
   return result;
 }
 function refusal(

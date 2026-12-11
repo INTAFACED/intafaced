@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 612] = [
+pub static CODES: [Row; 622] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -503,6 +503,30 @@ pub static CODES: [Row; 612] = [
     },
     Row {
         code: "bank.security_lock_unset",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.capability_inactive",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.capability_required",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.kyc_gates_unavailable",
+        trpc: "SERVICE_UNAVAILABLE",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.kyc_gates_unset",
         trpc: "PRECONDITION_FAILED",
         copy: None,
         suffix: false,
@@ -1086,6 +1110,12 @@ pub static CODES: [Row; 612] = [
     Row {
         code: "bank.test_partner_off",
         trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.test_partner_tools_only",
+        trpc: "FORBIDDEN",
         copy: None,
         suffix: false,
     },
@@ -2238,6 +2268,36 @@ pub static CODES: [Row; 612] = [
     Row {
         code: "bank.card_control_not_found",
         trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.partner_send_address_invalid",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.partner_send_address_not_ready",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.partner_send_over_withdrawable",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.partner_send_fee_not_known",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.partner_send_fee_changed",
+        trpc: "CONFLICT",
         copy: None,
         suffix: false,
     },

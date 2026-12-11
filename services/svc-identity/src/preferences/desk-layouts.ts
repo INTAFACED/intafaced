@@ -2,7 +2,7 @@
  * The account's saved desk layouts (`trade.desk.layouts`, C-workspace-02, J-charts-desk-07 #3 to #5). The shape lives in
  * `@intafaced/contracts/desk-layouts-preferences`; this file checks it and the owner's limits:
  *
- * - layouts per account: a write that adds a layout needs it set, and refuses past it;
+ * - layouts per account, both desks' together: a write that adds a layout needs it set, and refuses past it;
  * - the deleted layouts kept for restoring, and for how many days: a write that deletes a layout needs both set, keeps no
  *   more than the count, and a layout comes back from the deleted list only inside the days.
  *
@@ -10,7 +10,12 @@
  * Growth is measured against the stored record, so a write that adds nothing (a rename, an autosave, a delete within the
  * limits) is judged only on what it changes. A view setting only: nothing here is read by an authorisation or a money path.
  */
-import { DESK_LAYOUTS_NAMESPACE, deskLayoutsValueSchema, type DeskLayoutsValue } from '@intafaced/contracts/desk-layouts-preferences';
+import {
+  DESK_LAYOUTS_NAMESPACE,
+  deskLayoutCount,
+  deskLayoutsValueSchema,
+  type DeskLayoutsValue,
+} from '@intafaced/contracts/desk-layouts-preferences';
 import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
 
 export { DESK_LAYOUTS_NAMESPACE };
@@ -65,9 +70,10 @@ export function checkDeskLayoutGrowth(
     if (Date.parse(deleted.deletedAt) + limits.restoreDays * DAY_MS < now.getTime()) refuse(DESK_LAYOUT_RESTORE_EXPIRED);
   }
 
-  if (next.layouts.length > before.layouts.length) {
+  const count = deskLayoutCount(next);
+  if (count > deskLayoutCount(before)) {
     if (limits.layoutCap === null) refuse(DESK_LAYOUT_CAP_UNSET);
-    if (next.layouts.length > limits.layoutCap) refuse(DESK_LAYOUT_CAP_EXCEEDED);
+    if (count > limits.layoutCap) refuse(DESK_LAYOUT_CAP_EXCEEDED);
   }
 
   const newlyDeleted = next.deleted.filter((layout) => !storedDeleted.has(layout.id));

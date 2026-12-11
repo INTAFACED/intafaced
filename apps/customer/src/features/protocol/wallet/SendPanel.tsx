@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
 import { useApi } from '../../session';
@@ -62,18 +62,22 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const listed = pairs.resource.status === 'ready' ? pairs.resource.data.tokens : [];
   const askedListed = askedToken ? listed.find((entry) => entry.address.toLowerCase() === askedToken.toLowerCase()) : undefined;
   const [token, setToken] = useState('');
-  useEffect(() => {
+  const [askedSeen, setAskedSeen] = useState<typeof askedListed>(undefined);
+  if (askedListed !== askedSeen) {
+    setAskedSeen(askedListed);
     if (askedListed) setToken(askedListed.address);
-  }, [askedListed]);
+  }
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState(prefilledTo);
-  // A new pre-filled address (another scanned code) replaces the old one and closes any review of the old one.
-  useEffect(() => {
-    setTo(prefilledTo);
-    setReviewing(false);
-  }, [prefilledTo]);
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // A new pre-filled address (another scanned code) replaces the old one and closes any review of the old one.
+  const [prefilledSeen, setPrefilledSeen] = useState(prefilledTo);
+  if (prefilledTo !== prefilledSeen) {
+    setPrefilledSeen(prefilledTo);
+    setTo(prefilledTo);
+    setReviewing(false);
+  }
   const [typed, setTyped] = useState('');
   const [contract, setContract] = useState<Contract>('checking');
   const [ticked, setTicked] = useState(false);

@@ -363,13 +363,13 @@ export function firedFrame(input: {
 
 /** Mass-success without reaching trade — the lie this lease must not tell. */
 export function wouldInventCodMassSuccess(value: unknown): boolean {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const rec = value as Record<string, unknown>;
+  const rec = asRecord(value);
+  if (!rec) return false;
   if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
     if (rec.complete === true && rec.tradeReached !== true) return true;
     if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
       const invented = rec.targets.some(
-        (t) => t !== null && typeof t === 'object' && (t as { outcome?: unknown }).outcome === 'APPLIED' && rec.tradeReached !== true,
+        (t) => typeof t === 'object' && t !== null && 'outcome' in t && t.outcome === 'APPLIED' && rec.tradeReached !== true,
       );
       if (invented) return true;
     }
@@ -380,7 +380,8 @@ export function wouldInventCodMassSuccess(value: unknown): boolean {
 
 export function wouldInventCodMassSuccessFrame(frame: string): boolean {
   try {
-    return wouldInventCodMassSuccess(JSON.parse(frame) as unknown);
+    const parsed: unknown = JSON.parse(frame);
+    return wouldInventCodMassSuccess(parsed);
   } catch {
     return false;
   }

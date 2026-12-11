@@ -11,9 +11,9 @@ import { createGreeksAdapter, NATIVE_ENV, type GreeksAdapter, type VanillaEurope
 export { NATIVE_ENV };
 
 export const GREEKS_WHAT_IF_PATH = '/api/v1/greeks/what-if' as const;
-export const GREEKS_NATIVE_UNLINKED = 'trade.greeks_native_unlinked' as const;
+const GREEKS_NATIVE_UNLINKED = 'trade.greeks_native_unlinked' as const;
 
-export const GREEK_KEYS = ['npv', 'delta', 'gamma', 'vega', 'theta'] as const;
+const GREEK_KEYS = ['npv', 'delta', 'gamma', 'vega', 'theta'] as const;
 
 export type WhatIfGreeksOk = {
   readonly ok: true;

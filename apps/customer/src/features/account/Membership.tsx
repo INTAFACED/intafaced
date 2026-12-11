@@ -15,10 +15,9 @@ import { IDENTITY_MEMBERSHIP_OFFER } from '@intafaced/contracts/identity-members
  * its price and perks and nothing to press.
  */
 
-export { membershipOfferSchema };
-export type MembershipOffer = z.infer<typeof membershipOfferSchema>;
+type MembershipOffer = z.infer<typeof membershipOfferSchema>;
 
-export function MembershipView({ offer }: { offer: MembershipOffer }) {
+function MembershipView({ offer }: { offer: MembershipOffer }) {
   const { t } = copy.useCopy();
   if (!offer.offered) {
     return (
@@ -60,7 +59,7 @@ export function MembershipView({ offer }: { offer: MembershipOffer }) {
   );
 }
 
-export function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
+function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <MembershipView offer={resource.data} />;

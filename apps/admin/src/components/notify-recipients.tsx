@@ -103,7 +103,7 @@ function ReleaseForm({ row, onDone }: { row: RecipientRow; onDone: (reply: Relea
   );
 }
 
-export function RecipientTable({
+function RecipientTable({
   read,
   notConnected,
   onChanged,
@@ -200,7 +200,7 @@ export function RecipientTable({
 }
 
 /** What happened to the last release, kept on screen after the list reloads (the row that was released leaves the list). */
-export function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
+function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
   if (reply.ok)
     return (
       <p className="dk-why" role="status" data-testid="release-done">
@@ -252,20 +252,22 @@ export function RecipientsPanel({ initial, notConnected }: { initial: Recipients
         Addresses svc-notify sends to, by state. Quarantine counts only terminal failures. Releasing lets the next notification try the
         address again; it does not resend anything.
       </p>
-      <div className="dk-row" role="tablist" aria-label="Recipient state">
-        {RECIPIENT_STATES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={tab === s}
-            className="adm-btn"
-            data-active={tab === s}
-            onClick={() => choose(s)}
-          >
-            {TAB_LABEL[s]}
-          </button>
-        ))}
+      <div className="dk-row">
+        <div className="dk-row" role="tablist" aria-label="Recipient state">
+          {RECIPIENT_STATES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={tab === s}
+              className="adm-btn"
+              data-active={tab === s}
+              onClick={() => choose(s)}
+            >
+              {TAB_LABEL[s]}
+            </button>
+          ))}
+        </div>
         <button type="button" className="adm-btn" onClick={() => void load(tab)} disabled={loading}>
           {loading ? 'Reading…' : 'Refresh'}
         </button>

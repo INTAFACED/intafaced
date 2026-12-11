@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROMETHEUS_CONTENT_TYPE, REQUESTS_TOTAL, REQUEST_DURATION_SECONDS, parseExposition } from '@intafaced/telemetry';
@@ -67,18 +67,35 @@ interface Booted {
 
 /** Poll until the process is listening, or give up loudly. */
 async function waitForBoot(proc: ChildProcess, url: string, log: () => string): Promise<void> {
+  const exited = new AbortController();
+  const closed = new Promise<void>((resolve) => {
+    if (proc.exitCode !== null) {
+      exited.abort();
+      resolve();
+      return;
+    }
+    proc.once('close', () => {
+      exited.abort();
+      resolve();
+    });
+  });
   const deadline = Date.now() + 60_000;
   let last = '';
   while (Date.now() < deadline) {
-    if (proc.exitCode !== null) {
-      throw new Error(`svc-edge exited with ${proc.exitCode} before listening:\n${log()}`);
+    if (exited.signal.aborted) {
+      await closed;
+      throw new Error(`svc-edge exited with ${proc.exitCode ?? proc.signalCode} before listening:\n${log()}`);
     }
     try {
       // Bounded: whatever else holds the port may accept and never answer.
-      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2_000) });
+      // Also aborts on child close so an EADDRINUSE exit does not sit out the 2 s poll.
+      const res = await fetch(`${url}/health`, {
+        signal: AbortSignal.any([AbortSignal.timeout(2_000), exited.signal]),
+      });
       if (res.ok) return;
       last = `status ${res.status}`;
     } catch (err) {
+      if (exited.signal.aborted) continue;
       last = err instanceof Error ? err.message : String(err);
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -159,45 +176,6 @@ beforeAll(async () => {
 afterAll(async () => {
   child?.kill();
   child = null;
-});
-
-describe('the boot survives its port being taken', () => {
-  it('boots again on a fresh port when another process took the first one', async () => {
-    // Hold a port, as another process on the runner did in the failing run, and
-    // hand exactly that port to the first attempt.
-    const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
-    const taken = (holder.address() as AddressInfo).port;
-    const picked: number[] = [];
-    const pickPort = async () => {
-      const port = picked.length === 0 ? taken : await freePort();
-      picked.push(port);
-      return port;
-    };
-
-    let booted: Booted | null = null;
-    try {
-      booted = await bootEdge(pickPort);
-      expect(picked[0]).toBe(taken);
-      expect(picked).toHaveLength(2);
-      expect(booted.base).toBe(`http://127.0.0.1:${picked[1]}`);
-      expect((await fetch(`${booted.base}/health`)).ok).toBe(true);
-    } finally {
-      booted?.child.kill();
-      await new Promise<void>((resolve) => holder.close(() => resolve()));
-    }
-  }, 90_000);
-
-  it('still fails at once when the only port it may use is taken', async () => {
-    const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
-    const taken = (holder.address() as AddressInfo).port;
-    try {
-      await expect(bootEdge(async () => taken, 1)).rejects.toThrow(/exited with 1 before listening[\s\S]*EADDRINUSE/);
-    } finally {
-      await new Promise<void>((resolve) => holder.close(() => resolve()));
-    }
-  }, 90_000);
 });
 
 describe('the deployed svc-edge serves /metrics', () => {

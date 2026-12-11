@@ -37,7 +37,8 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
 
 /**
  * The venue's own prices on each spot market it lists (J-cex-spot-14 #8): svc-trade's public `GET /api/v1/venue/tickers`,
- * the last print, best bid and ask and the 24h range and volume from the venue's own book and tape. Re-read on the same
+ * the last print and best bid and ask from the venue's own tape and book, and the 24h range and volume as the venue
+ * publishes them (null where it publishes none). Re-read on the same
  * 30 seconds as the market states.
  */
 export function useVenueTickers(): Loadable<VenueTickersRead> {
@@ -50,18 +51,22 @@ export function useVenueTickers(): Loadable<VenueTickersRead> {
   );
 }
 
-/** A venue ticker as a markets-list price row: what the venue publishes, and null (never zero) for what it does not. */
+/**
+ * A venue ticker as a markets-list price row: what the venue publishes, and null (never zero) for what it does not. A
+ * perpetual has no last print here: its price is the venue's mark, and its 24h move is from the venue's own price 24
+ * hours ago.
+ */
 export function venueTickerRow(t: VenueTickerRow): TickerRow {
   return {
     symbol: t.symbol,
-    last: t.last,
+    last: t.last ?? t.mark ?? null,
     bid: t.bid,
     ask: t.ask,
-    open24h: null,
+    open24h: t.open ?? null,
     high24h: t.high,
     low24h: t.low,
-    change24h: null,
-    changePct24h: null,
+    change24h: t.change ?? null,
+    changePct24h: t.changePct ?? null,
     baseVolume24h: t.baseVolume,
     quoteVolume24h: t.quoteVolume,
     windowStart: null,
@@ -101,20 +106,25 @@ export function venueListingOf(m: VenueMarketState): ListingState {
   return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
 }
 
-/** A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN. */
+/**
+ * A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN,
+ * and not a tokenized equity (no equity licence is named, J-cex-spot-14 #10).
+ */
 export function venueMarketRow(m: VenueMarketState): MarketRow {
   const listing = venueListingOf(m);
   return {
     symbol: m.symbol,
     base: m.baseAsset,
     quote: m.quoteAsset,
-    orderable: listing === 'open',
+    orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
     minAmount: null,
     listedAt: m.listing.opensAt,
     listing,
     delistsAt: m.listing.delistsAt,
+    assetClass: m.assetClass ?? null,
+    venue: true,
   };
 }
 

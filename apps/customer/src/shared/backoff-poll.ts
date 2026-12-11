@@ -5,13 +5,14 @@
  * moving the timer.
  *
  * The loop belongs to `key`: a new key, `null` or leaving the screen stops it, and a check that ends after that schedules
- * nothing. The latest `check` and `nextWait` run, so a room passes fresh closures every render.
+ * nothing; `check` gets a signal that aborts then, so a read it started is dropped too. The latest `check` and `nextWait`
+ * run, so a room passes fresh closures every render.
  */
 import { useEffect, useRef } from 'react';
 
 export function useBackoffPoll(
   key: string | null,
-  check: () => Promise<void>,
+  check: (signal: AbortSignal) => Promise<void>,
   nextWait: () => number,
   wake?: (now: () => void) => () => void,
 ): void {
@@ -20,16 +21,16 @@ export function useBackoffPoll(
   useEffect(() => {
     if (key === null) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
+    const controller = new AbortController();
     const loop = async () => {
-      await latest.current.check();
-      if (stopped) return;
+      await latest.current.check(controller.signal);
+      if (controller.signal.aborted) return;
       timer = setTimeout(() => void loop(), latest.current.nextWait());
     };
     void loop();
-    const unwake = latest.current.wake?.(() => void latest.current.check());
+    const unwake = latest.current.wake?.(() => void latest.current.check(controller.signal));
     return () => {
-      stopped = true;
+      controller.abort();
       clearTimeout(timer);
       unwake?.();
     };

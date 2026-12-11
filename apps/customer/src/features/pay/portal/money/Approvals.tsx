@@ -35,7 +35,7 @@ import {
   type RoleLike,
 } from './model';
 
-export const payoutHref = (settlementId: string) => `/pay/payouts/${encodeURIComponent(settlementId)}`;
+const payoutHref = (settlementId: string) => `/pay/payouts/${encodeURIComponent(settlementId)}`;
 const noNames: ReadonlyMap<string, string> = new Map();
 
 /** Where a payout would go, in words: "Wallet 0x1234…abcd · Crypto network". Empty when the request does not say. */
@@ -59,7 +59,7 @@ function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: stri
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
   const test = useTestMode();
-  const now = useNow();
+  const now = useNow(30_000);
   const names = useMemberNames(portal);
   const me = portal.userId;
   const filters = useListFilters();

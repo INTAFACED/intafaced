@@ -26,14 +26,14 @@ import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
 export { addressOf };
-export { fullSnippet, linkState, settleDeactivate } from './link-model';
+export { settleDeactivate } from './link-model';
 export { LinksView } from './LinkList';
 
 /**
  * An after-payment page the service will take: it parses as an address, is https, and names a host (the same test as
  * svc-pay's `parseLinkConfirmation`).
  */
-export function isHttpsPage(value: string): boolean {
+function isHttpsPage(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === 'https:' && parsed.hostname.length > 0 && parsed.href.startsWith('https://');
@@ -52,7 +52,7 @@ export function expiryIso(local: string): string {
 }
 
 /** Matches the mounted createLink input, with a stricter UI requirement to pair a fixed amount and its asset. */
-export const createLinkInputSchema = z
+const createLinkInputSchema = z
   .object({
     merchantId: s.id,
     label: z.string().trim().min(1).max(120),
@@ -149,7 +149,7 @@ function LinkRecovery({
   );
 }
 
-export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
+function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
   const { t } = w3cCopy.useCopy();
   const [form, setForm] = useState({
     label: '',

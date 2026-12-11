@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { parsesAs, type ApiResult } from '../../shared/api';
 import { customerRoomHref } from '../../app/navigation';
 import { useResource } from '../../shared/resource';
+import { useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
 import { useSession } from '../session';
 import type { Listing } from './trade-api';
@@ -142,21 +144,13 @@ function OwnerAlerts({ userId, market, onClose }: { userId: string; market: List
   } | null>(null);
   const key = storageKey(userId);
   const [stored, setStored] = useState<Stored>(() => readMarker(key));
-  const alive = useRef(true),
-    running = useRef(false),
+  const running = useRef(false),
     controller = useRef<AbortController | null>(null);
-  useEffect(() => {
-    alive.current = true;
-    const changed = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setStored(readMarker(key));
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      alive.current = false;
-      controller.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [key]);
+  // While the dialog is on screen for this account; leaving it aborts the read a confirm has in flight.
+  const alive = useLifetime(() => controller.current?.abort(), key);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (event.key === key || event.key === null) setStored(readMarker(key));
+  });
   const rows =
     read.resource.status === 'ready'
       ? read.resource.data.items.filter(

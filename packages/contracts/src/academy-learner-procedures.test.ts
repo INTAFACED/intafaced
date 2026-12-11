@@ -2,7 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  ACADEMY_ADMIN_SAVE_COURSE_QUIZ,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
+} from './academy-admin-records.js';
 import { ACADEMY_LEARNER_PROCEDURES } from './academy-learner-procedures.js';
+import { ACADEMY_PAPER_DRILL_RESULT } from './academy-paper-drill-procedures.js';
 import { NO_INPUT } from './procedure.js';
 
 /**
@@ -58,10 +64,19 @@ function inputOf(c: Case): unknown {
   return base;
 }
 
+/** Records outside the learner file whose input was brought to the door's verdicts here, held to them the same way. */
+const HELD = [
+  ...ACADEMY_LEARNER_PROCEDURES,
+  ACADEMY_PAPER_DRILL_RESULT,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
+  ACADEMY_ADMIN_SAVE_COURSE_QUIZ,
+];
+
 describe('academy learner records', () => {
   it('reach zod verdict for verdict on every recorded input of the door', () => {
     const wrong: string[] = [];
-    for (const record of ACADEMY_LEARNER_PROCEDURES) {
+    for (const record of HELD) {
       const mine = cases.filter((c) => c[0] === record.path);
       expect(mine.length, record.path).toBeGreaterThan(0);
       for (const c of mine) {

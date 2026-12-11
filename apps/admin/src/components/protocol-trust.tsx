@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import {
   ADDRESS_LABEL_KINDS,
   HUMAN_TOKEN_TIERS,
@@ -882,9 +883,7 @@ export function ProtocolTrust() {
       setLost(true);
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useResource(() => reload(), 'protocol-trust');
   const wait = TRUST_TAB_WAITS[tab];
   return (
     <div className="dk-stack" data-testid="protocol-trust">

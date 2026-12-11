@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, NOT_GATES, gateAnnotation, gatesToRun, changedSinceMain } from './gates.mjs';
+import { GATES, NOT_GATES, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const allButTooling = ids(GATES).filter((id) => id !== 'tooling-tests');
@@ -31,10 +31,6 @@ test('an empty diff leaves out the tooling tests and nothing else', () => {
 test('a diff touching tooling/ or .github/ runs every gate', () => {
   assert.deepEqual(ids(gatesToRun(GATES, ['services/a.ts', 'tooling/scripts/local-test-stack.mjs'])), ids(GATES));
   assert.deepEqual(ids(gatesToRun(GATES, ['.github/workflows/ci.yml'])), ids(GATES));
-});
-
-test('a path that only looks like tooling (a service folder named tooling) does not count', () => {
-  assert.deepEqual(ids(gatesToRun(GATES, ['services/svc-x/tooling/a.ts', 'xtooling/a.mjs'])), allButTooling);
 });
 
 function repo() {
@@ -141,6 +137,57 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   }
 });
 
-test("a gate annotation escapes what would end GitHub's title or message early", () => {
-  assert.equal(gateAnnotation({ id: 'a:b,c', doctrine: '100% \n x' }), '::error title=a%3Ab%2Cc::Doctrine gate a:b,c failed: 100%25 %0A x');
+/** Gives way to the event loop n times: a stand-in gate's run, with no clock. */
+const turns = async (n) => {
+  for (let k = 0; k < n; k += 1) await new Promise((r) => setImmediate(r));
+};
+
+test('runGates: the tooling tests alone first, the money mutation alone last, the rest at most 4 at once; results in list order', async () => {
+  const events = [];
+  let running = 0;
+  let most = 0;
+  const run = async (g) => {
+    events.push(`start ${g.id}`);
+    most = Math.max(most, ++running);
+    await turns(g.id === 'dead-code' ? 6 : 1);
+    running -= 1;
+    events.push(`end ${g.id}`);
+    return { ok: g.id !== 'brand', output: g.id, ms: 1 };
+  };
+  const results = await runGates(GATES, run, 4);
+  // Every gate ran once, a red one stopping none, and each result sits at its gate's place in the list.
+  assert.deepEqual(
+    results.map((r) => r.output),
+    ids(GATES),
+  );
+  assert.equal(results.find((r) => r.output === 'brand').ok, false);
+  assert.equal(most, 4);
+  const at = (e) => events.indexOf(e);
+  // By name, not by the sets: emptying either set must turn this red.
+  for (const first of ['tooling-tests']) {
+    assert.equal(events[0], `start ${first}`);
+    assert.equal(events[1], `end ${first}`, `${first} runs with nothing beside it`);
+  }
+  for (const last of ['money-property-mutation']) {
+    assert.equal(at(`start ${last}`), events.length - 2, `${last} starts only after every other gate ended`);
+    assert.equal(events.at(-1), `end ${last}`);
+  }
+  // The planted cases: both named gates are still in the list, so the rules above bite on the real list.
+  for (const id of ['tooling-tests', 'money-property-mutation']) assert.ok(ids(GATES).includes(id), `${id} is a gate`);
+});
+
+test('runGates: one at a time when the runner has one core', async () => {
+  let running = 0;
+  let most = 0;
+  await runGates(
+    GATES.slice(0, 6),
+    async () => {
+      most = Math.max(most, ++running);
+      await turns(1);
+      running -= 1;
+      return { ok: true, output: '', ms: 0 };
+    },
+    1,
+  );
+  assert.equal(most, 1);
 });

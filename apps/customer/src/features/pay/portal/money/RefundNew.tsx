@@ -95,9 +95,7 @@ function PickPayment({ portal, merchantId, onPick }: { portal: PortalApi; mercha
           {found.resource.data.items.filter(refundable).map((p) => (
             <li key={p.id} className="lt-row lt-row-between">
               <div className="lt-stack-tight">
-                <strong>
-                  {p.customerRef?.trim() || p.description?.trim() || t('paymentName', { when: shortDay(p.createdAt, locale) })}
-                </strong>
+                <strong>{p.customerRef?.trim() || t('paymentName', { when: shortDay(p.createdAt, locale) })}</strong>
                 <MoneyText value={p.capturedAmount} asset={p.assetId} test={test} />
                 <small className="lt-muted">
                   {t('rnRefundable')}{' '}
@@ -146,7 +144,7 @@ function RefundStep({
                     [
                       t('mnColPayment'),
                       <a className="lt-link" href={`/pay/payments/${encodeURIComponent(p.id)}`}>
-                        {p.customerRef?.trim() || p.description?.trim() || t('rnOpenPayment')}
+                        {p.customerRef?.trim() || t('rnOpenPayment')}
                       </a>,
                     ],
                     [t('rnCaptured'), <MoneyText value={p.capturedAmount} asset={p.assetId} test={test} />],

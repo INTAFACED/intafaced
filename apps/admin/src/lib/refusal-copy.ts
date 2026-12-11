@@ -857,6 +857,11 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity approves only a verification that is still pending; this one was already decided or has lapsed. Nothing was approved.',
     next: 'Read the person’s verification cases again to see its state.',
   },
+  'kyc.screening_held': {
+    title: 'Held on a sanctions match',
+    body: 'Identity refused because this account has an undecided sanctions match. No verification request for this person can be approved while the match is held.',
+    next: 'Resolve the sanctions screening hold before approving any verification for this account.',
+  },
   'action_approval.consume_failed': {
     title: 'Identity refused to release the approval',
     body: 'Most often the second founder has not approved yet, or the approval expired. The command was not run.',
@@ -901,6 +906,16 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'The console is not set up to reach the ledger',
     body: 'The edge address or the treasury credential is missing on this deployment, so nothing was sent.',
     next: 'Ask engineering to configure the console. Nothing was changed.',
+  },
+  'admin.treasury_holder_unreadable': {
+    title: 'This console cannot tell whose treasury credential it holds',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to, and this console cannot read that founder from the credential. Nothing was sent rather than record the change under a name nobody checked.',
+    next: 'Issue the console a treasury credential that names its founder (a signed token with their id).',
+  },
+  'admin.treasury_holder_mismatch': {
+    title: 'Treasury changes go out under the treasury credential, which is not yours',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to. That is another founder on this console, so nothing was sent rather than record your change under their name.',
+    next: 'Ask the founder who holds the treasury credential to do this step, or have it issued to you. You can still approve their requests.',
   },
   'edge.ledger_unreachable': {
     title: 'The edge cannot reach the ledger',

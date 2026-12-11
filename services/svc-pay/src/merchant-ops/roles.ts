@@ -146,6 +146,8 @@ export function rolesWithPermission(permission: MerchantPermission): MerchantRol
 export interface MerchantCaller {
   readonly merchantId: string;
   readonly userId: string;
+  /** Session id from the signed principal (`sid`), required for same-person step-up checks. */
+  readonly sessionId?: string | undefined;
   readonly role: MerchantRole;
   /** True for a long-lived `ifc_` key. */
   readonly viaApiKey: boolean;
@@ -153,7 +155,7 @@ export interface MerchantCaller {
   readonly interactive: boolean;
 }
 
-type CallerPrincipal = Pick<Principal, 'userId' | 'kid'> & Partial<Pick<Principal, 'mfa' | 'sub_account'>>;
+type CallerPrincipal = Pick<Principal, 'userId' | 'kid'> & Partial<Pick<Principal, 'sid' | 'mfa' | 'sub_account'>>;
 
 /** An interactive, MFA-verified, first-party session: the only kind that may change who holds which role. */
 export function isInteractivePrincipal(principal: CallerPrincipal): boolean {
@@ -172,15 +174,16 @@ export function assertPermission(caller: MerchantCaller, permission: MerchantPer
 export async function resolveMerchantCaller(sql: Sql, principal: CallerPrincipal): Promise<MerchantCaller> {
   const viaApiKey = principal.kid !== undefined;
   const interactive = isInteractivePrincipal(principal);
+  const sessionId = principal.sid;
   const owned = await sql<Array<{ id: string }>>`SELECT id FROM pay.merchants WHERE user_id = ${principal.userId} LIMIT 1`;
-  if (owned[0]) return { merchantId: owned[0].id, userId: principal.userId, role: 'owner', viaApiKey, interactive };
+  if (owned[0]) return { merchantId: owned[0].id, userId: principal.userId, sessionId, role: 'owner', viaApiKey, interactive };
   const member = await sql<Array<{ merchant_id: string; role: TeamRole }>>`
     SELECT m.merchant_id, m.role
       FROM pay.merchant_team_members m
      WHERE m.user_id = ${principal.userId} AND m.status = 'active'
      LIMIT 1`;
   if (!member[0]) throw new MerchantOpsError('pay.merchant_ops_not_merchant', 'forbidden');
-  return { merchantId: member[0].merchant_id, userId: principal.userId, role: member[0].role, viaApiKey, interactive };
+  return { merchantId: member[0].merchant_id, userId: principal.userId, sessionId, role: member[0].role, viaApiKey, interactive };
 }
 
 /**

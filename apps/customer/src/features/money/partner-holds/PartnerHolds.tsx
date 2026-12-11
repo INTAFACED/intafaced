@@ -23,6 +23,25 @@ const partnerHoldsCopy = defineCopy('partner-holds', {
 });
 
 /**
+ * What the partner says can be withdrawn now, read from the same record its Withdraw shows, so the figure at the top of
+ * Money and the one in Withdraw are the partner's one figure. An amount the partner does not report is null.
+ */
+export type PartnerWithdrawable =
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'none' }
+  | { state: 'read'; label: string; rows: Array<{ asset: string; amount: string | null }> };
+
+export function usePartnerWithdrawable(): PartnerWithdrawable {
+  const read = useBankRecord(BANK_PARTNER_HOLDS, undefined);
+  if (read.resource.status === 'loading') return { state: 'reading' };
+  if (read.resource.status === 'failed') return { state: 'unread' };
+  const data = read.resource.data;
+  if (!data.held) return { state: 'none' };
+  return { state: 'read', label: data.label, rows: data.balances.map((b) => ({ asset: b.assetId, amount: b.withdrawable })) };
+}
+
+/**
  * What the partner still holds back of the person's purchases through it, and so what they can withdraw now from their
  * balance there (J-wallet-01 #3). Shown only to a person whose money the partner holds; everyone else sees nothing here.
  */

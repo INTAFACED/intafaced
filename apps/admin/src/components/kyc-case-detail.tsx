@@ -9,7 +9,7 @@ import type { ReadOutcome, ReadSpec } from '@/lib/ops-desk/types';
 import './desk.css';
 
 /** The code the page carries when identity's answer holds no case with this id for this person. */
-export const KYC_CASE_NOT_FOUND = 'ops.kyc_case_not_found';
+const KYC_CASE_NOT_FOUND = 'ops.kyc_case_not_found';
 
 export interface KycCaseDetailProps {
   readonly userId: string;

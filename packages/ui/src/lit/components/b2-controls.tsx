@@ -8,8 +8,7 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
-
-// ---- Popover -------------------------------------------------------------------------------------------------
+import { usePortalContainer } from '../../components/portal-container.js';
 
 export function Popover(props: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
@@ -37,8 +36,9 @@ export function PopoverContent({
   size = 'md',
   ...props
 }: PopoverContentProps) {
+  const container = usePortalContainer();
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
@@ -60,10 +60,16 @@ export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Pro
   return <PopoverPrimitive.Title data-slot="popover-title" className={clsx('lt-pop-title', className)} {...props} />;
 }
 
-// ---- Tooltip -------------------------------------------------------------------------------------------------
+/** A tooltip opens after 500ms and closes after 200ms, as the redesign's do. */
+const TOOLTIP_OPEN_DELAY_MS = 500;
+const TOOLTIP_CLOSE_DELAY_MS = 200;
 
-export function TooltipProvider({ delay = 300, ...props }: TooltipPrimitive.Provider.Props) {
-  return <TooltipPrimitive.Provider delay={delay} {...props} />;
+export function TooltipProvider({
+  delay = TOOLTIP_OPEN_DELAY_MS,
+  closeDelay = TOOLTIP_CLOSE_DELAY_MS,
+  ...props
+}: TooltipPrimitive.Provider.Props) {
+  return <TooltipPrimitive.Provider delay={delay} closeDelay={closeDelay} {...props} />;
 }
 
 export function Tooltip(props: TooltipPrimitive.Root.Props) {
@@ -81,8 +87,9 @@ export function TooltipContent({
   align = 'center',
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="lt-layer">
         <TooltipPrimitive.Popup data-slot="tooltip-content" className={clsx('lt-tip', className)} {...props} />
       </TooltipPrimitive.Positioner>
@@ -90,10 +97,14 @@ export function TooltipContent({
   );
 }
 
-// ---- Chart overlay: marks drawn over a chart's canvas at the chart's own pixel positions ------------------------
-
 /** A layer over a drawn chart: fills its host, lets the pointer through except on its marks. */
-export function ChartOverlay({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function ChartOverlay({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  /** The overlay as drawn, for a room that lays its marks out against the other labels over the chart. */
+  ref?: React.Ref<HTMLDivElement>;
+}) {
   return <div {...props} className={clsx('lt-chart-overlay', className)} />;
 }
 
@@ -111,19 +122,27 @@ export type ChartMarkProps = Omit<React.HTMLAttributes<HTMLElement>, 'style'> & 
   as?: 'div' | 'button';
   /** A button mark that can't be used right now. */
   disabled?: boolean;
+  /** The drawn mark, for a room that lays marks out by their measured size (two labels near one price). */
+  ref?: React.RefCallback<HTMLElement>;
 };
 
 /** One mark on a ChartOverlay, placed at the chart's coordinates; buy and sell read `data-side`. */
-export function ChartMark({ kind, y, x, as = 'div', disabled, className, ...props }: ChartMarkProps) {
+export function ChartMark({ kind, y, x, as = 'div', disabled, className, ref, ...props }: ChartMarkProps) {
   const style: React.CSSProperties = { insetBlockStart: `${y}px`, ...(x === undefined ? {} : { insetInlineStart: `${x}px` }) };
   if (as === 'button')
     return (
-      <button type="button" {...props} disabled={disabled} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />
+      <button
+        type="button"
+        {...props}
+        ref={ref}
+        disabled={disabled}
+        data-mark={kind}
+        className={clsx('lt-chart-mark', className)}
+        style={style}
+      />
     );
-  return <div {...props} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />;
+  return <div {...props} ref={ref} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />;
 }
-
-// ---- Split grid: panels the person resizes by dragging the borders between them ----------------------------------
 
 /** The border track between two panels, in CSS pixels: wide enough to take a pointer. */
 const SPLIT_BORDER = '8px';
@@ -133,18 +152,25 @@ export type SplitGridProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'style'>
   cols: readonly number[];
   /** Each row's share (fr), one or two. */
   rows: readonly number[];
+  /** The panels meet at a hairline; the border between them still takes the pointer either side of it. */
+  hairline?: boolean;
 };
 
-const tracks = (shares: readonly number[]) => (shares.length > 1 ? shares.map((s) => `${s}fr`).join(` ${SPLIT_BORDER} `) : '1fr');
+const tracks = (shares: readonly number[], border: string) => (shares.length > 1 ? shares.map((s) => `${s}fr`).join(` ${border} `) : '1fr');
 
 /** A grid of one, two or four panels with draggable borders (`SplitBorder`) between them; the room keeps the shares. */
-export const SplitGrid = React.forwardRef<HTMLDivElement, SplitGridProps>(function SplitGrid({ cols, rows, className, ...props }, ref) {
+export const SplitGrid = React.forwardRef<HTMLDivElement, SplitGridProps>(function SplitGrid(
+  { cols, rows, hairline = false, className, ...props },
+  ref,
+) {
+  const border = hairline ? '1px' : SPLIT_BORDER;
   return (
     <div
       {...props}
       ref={ref}
       className={clsx('lt-split', className)}
-      style={{ gridTemplateColumns: tracks(cols), gridTemplateRows: tracks(rows) }}
+      data-hairline={hairline || undefined}
+      style={{ gridTemplateColumns: tracks(cols, border), gridTemplateRows: tracks(rows, border) }}
     />
   );
 });
@@ -191,8 +217,6 @@ export function SplitBorder({ axis, className, ...props }: SplitBorderProps) {
     />
   );
 }
-
-// ---- Column widths: a table's columns the person resizes ---------------------------------------------------------
 
 /**
  * A table's column widths, in CSS pixels, as the person dragged them (undefined: the table's own). Goes first inside

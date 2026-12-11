@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { Campaigns } from './Campaigns';
 import { LaunchJourney, LaunchParticipation } from './LaunchRooms';
 import { MiningRooms, RewardsView, SharesView, WorkersView } from './MiningRooms';
 import type { Resource } from '../../shared/resource';
@@ -37,12 +36,6 @@ vi.mock('../session', async (original) => {
 });
 
 describe('rooms with no backing service', () => {
-  it('Campaigns opens on the catalogue reading the published campaigns, not on an empty list', () => {
-    const html = renderToStaticMarkup(<Campaigns />);
-    expect(html).toContain('Reading the published campaigns');
-    expect(html).not.toContain('No campaign can be listed');
-    expect(html).not.toContain('Coming soon');
-  });
   it('Launch lays out seven issuer steps and blocks all but the check and the draft', () => {
     const html = renderToStaticMarkup(<LaunchJourney onTab={() => undefined} />);
     expect((html.match(/depth-step depth-step--/g) ?? []).length).toBe(7);
@@ -205,23 +198,6 @@ describe('rooms with no backing service', () => {
     );
     expect(none).toContain('No worker name matches this filter');
     expect(none).not.toContain('You have no workers yet');
-  });
-  it('Mining workers say so when the pool lists none', () => {
-    const read = {
-      resource: {
-        status: 'ready' as const,
-        data: {
-          asOf: '2026-10-18T03:00:00.000Z',
-          windowMinutes: 60,
-          workers: [],
-          defaultDifficulty: null,
-          defaultDifficultyReason: 'mining.default_difficulty_unset' as const,
-          nextCursor: null,
-        },
-      },
-      reload: () => undefined,
-    };
-    expect(renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />)).toContain('You have no workers yet');
   });
   it('Mining shares add the windows exactly and number them instead of printing ids', () => {
     const read = {

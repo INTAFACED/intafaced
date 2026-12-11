@@ -5,11 +5,14 @@
  * function here, which passes itself as `svc`.
  */
 import type { Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { recordFundsPending } from './funds.js';
 import { assertCategoryAllows, merchantCategoryRule } from '../onboarding-policy/category.js';
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import {
   CaptureReconcileError,
+  captureLedgerKey,
   runCaptureReconcile,
   type BookedCaptureCompletion,
   type CaptureReconcileInput,
@@ -17,16 +20,26 @@ import {
   type CaptureReconcileReport,
 } from '../capture-reconcile.js';
 import { randomUUID } from 'node:crypto';
-import { withPaymentAdmission, type PreparedPaymentOperation } from '../payment-admission.js';
+import { withPaymentAdmission, type PreparedLifecyclePaymentOperation } from '../payment-admission.js';
 import { FRESH, type GuardReplay } from '../seams/guards.js';
-import { formatAmount, mulBps, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  houseFees,
+  LedgerError,
+  merchantFeeReceivableAccount,
+  mulBps,
+  parseAmount,
+  partnerFeeReceivableAccount,
+  type Amount,
+  type LedgerTx,
+} from '@intafaced/ledger-client';
 import { isSandboxRailId } from '../sandbox-key-routing.js';
 import { isRailHealthBlockingCode, railReasonCode, type PaymentIntent, type RailResult } from '../rails/rail-adapter.js';
 import { PayoutAdmissionError, stable } from '../payout-admission.js';
 import { assertNoPayerNameHold, holdOnPayerNames } from '../payer-name/holds.js';
-import { receivingAddressOf } from '../receiving-wallet/wallet.js';
+import { allocateReceivingAddress, receivingAddressOf, requireReceivingWallet } from '../receiving-wallet/wallet.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
-import type { PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
+import type { MerchantRecord, PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
 import {
   PayError,
   appendEvent,
@@ -36,6 +49,7 @@ import {
   instrumentFor,
   lockPayment,
   paymentCreationPayload,
+  paymentCustodyFor,
   partnerFeeBpsOf,
   paymentFeeBpsOf,
   railPayload,
@@ -43,8 +57,6 @@ import {
   refuseUnusableRail,
   toPayment,
 } from './internal.js';
-
-// ── Payment lifecycle ──────────────────────────────────────────────────────
 
 /**
  * `created`. Nothing has been asked of a rail yet and no value has moved.
@@ -92,7 +104,7 @@ export async function createPayment(
 
   // Resolved now so an unknown or incapable rail fails before a payment row
   // exists, rather than at authorize time with a buyer watching.
-  svc.rails.require(input.railAdapter, 'authorize');
+  const adapter = svc.rails.require(input.railAdapter, 'authorize');
 
   if (input.profileId) {
     const profiles = await svc.sql<Array<{ id: string }>>`
@@ -112,27 +124,40 @@ export async function createPayment(
       sandboxKey: input.keyEnv === 'sandbox',
     });
   }
-  return svc.admitPaymentOperation(
+  const custody = paymentCustodyFor(svc.custodyLayer, adapter);
+  return admitPaymentOperation(
+    svc,
     {
       paymentId,
       merchantId: input.merchantId,
       kind: 'payment.create',
       authority: input.identityAuthority,
       payload: paymentCreationPayload(input, paymentId),
+      beforeIdentityAdmit: async (tx, merchant) => {
+        if (await svc.existingPaymentCreation(tx, input, paymentId)) return;
+        if (custody === 'merchant_wallet') {
+          paymentFeeBpsOf(merchant, svc.defaultFeeBps);
+          await requireReceivingWallet(tx, input.merchantId);
+        }
+        if (custody === 'partner') partnerFeeBpsOf(svc.partnerFeeBps, adapter.id);
+      },
     },
     async (tx, admitted) => {
       // Merchant lock and the guard already ran in admitPaymentOperation.
       const existing = await svc.existingPaymentCreation(tx, input, paymentId);
       if (existing) return existing;
-      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox' });
-      return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n };
+      if (custody === 'merchant_wallet') paymentFeeBpsOf(await svc.getMerchant(input.merchantId, tx), svc.defaultFeeBps);
+      if (custody === 'partner') partnerFeeBpsOf(svc.partnerFeeBps, adapter.id);
+      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox', custody });
+      if (custody === 'merchant_wallet') await allocateReceivingAddress(tx, input.merchantId, row.id);
+      return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n, customerRef: input.customerRef ?? null };
     },
   );
 }
 
 export async function admitPaymentOperation<T>(
   svc: PayServiceInternal,
-  input: PreparedPaymentOperation,
+  input: PreparedLifecyclePaymentOperation & { beforeIdentityAdmit?: (tx: Queryable, merchant: MerchantRecord) => Promise<void> },
   effect: (tx: Queryable, admitted: boolean) => Promise<T>,
 ): Promise<T> {
   try {
@@ -140,7 +165,11 @@ export async function admitPaymentOperation<T>(
       svc.sql,
       svc.identityOperationAdmission,
       input,
-      async (tx) => svc.assertMerchantActive(await svc.lockMerchantEligibility(tx, input.merchantId)),
+      async (tx) => {
+        const merchant = await svc.lockMerchantEligibility(tx, input.merchantId);
+        svc.assertMerchantActive(merchant);
+        if (input.beforeIdentityAdmit) await input.beforeIdentityAdmit(tx, merchant);
+      },
       // Seam: runs inside the effect transaction on both the identity and the
       // no-identity path, so no admission skips it, and at ONE point in the lock
       // order on both (seams/guards.ts): merchant row, guard, payment row. With
@@ -187,10 +216,13 @@ const BEYOND_CAPTURE: ReadonlySet<string> = new Set(['captured', 'settled', 'ref
 export async function classifyPaymentAdmission(
   svc: PayServiceInternal,
   tx: Queryable,
-  input: PreparedPaymentOperation,
+  input: PreparedLifecyclePaymentOperation,
 ): Promise<GuardReplay> {
-  const rows = await tx<Array<{ status: PaymentStatus }>>`SELECT status FROM pay.payments WHERE id=${input.paymentId}`;
-  const status = rows[0]?.status;
+  const rows = await tx<Array<{ status: PaymentStatus; custody: PaymentRow['custody']; rail_adapter: string }>>`
+    SELECT status, custody, rail_adapter FROM pay.payments WHERE id=${input.paymentId}
+  `;
+  const row = rows[0];
+  const status = row?.status;
   if (!status) return FRESH;
   if (input.kind === 'payment.create') return { kind: 'replay', reason: 'payment_exists' };
   const beyondCapture = BEYOND_CAPTURE.has(status);
@@ -198,7 +230,10 @@ export async function classifyPaymentAdmission(
     return beyondCapture || status === 'authorized' ? { kind: 'replay', reason: 'already_authorized' } : FRESH;
   }
   if (beyondCapture) return { kind: 'replay', reason: 'already_captured' };
-  if (status === 'authorized' && (await svc.ledger.getTxByKey(`payment.capture:${input.paymentId.toLowerCase()}`)))
+  if (
+    status === 'authorized' &&
+    (await svc.ledger.getTxByKey(captureLedgerKey({ id: input.paymentId, custody: row.custody, rail_adapter: row.rail_adapter })))
+  )
     return { kind: 'recovery', reason: 'ledger_already_booked' };
   return FRESH;
 }
@@ -529,24 +564,30 @@ export async function capture(
             throw new PayError(`Payment ${row.id} has no rail reference to capture`, 'pay.invalid_transition');
           }
 
-          // Launch money model (OWNER 226): a payment held by the business's own wallet or by the partner books only our
-          // fee on it, under the payment's own key. Read before the rail is asked, so a blank fee refuses with nothing done.
-          const outside = (row.custody ?? 'platform') !== 'platform';
-          const feePost = outside ? await outsideCustodyFeePost(svc, tx, row, authorized) : null;
+          // Launch money model (OWNER 226): outside-custody capture adopts an already-booked fee before reading the current rate.
+          const custody = row.custody ?? 'platform';
+          const outside = custody !== 'platform';
+          const bookedFee =
+            custody === 'merchant_wallet' || custody === 'partner'
+              ? await existingOutsideCustodyFee(svc, { ...row, custody }, authorized)
+              : null;
+          const feeCall = outside && !bookedFee ? await outsideCustodyFeeCall(svc, tx, row, authorized) : null;
 
           // Before the rail and before the ledger. A sandbox key's capture
           // recipe debits live clearing; refusing here posts nothing.
           svc.refuseSandboxLive(
             options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)),
-            feePost ??
-              recipes.paymentCapture({
-                paymentId: row.id,
-                merchantId: row.merchant_id,
-                assetId: row.currency,
-                amount: authorized,
-                rail: row.rail_adapter,
-                railRef: row.rail_ref,
-              }),
+            postRecipeRequest(
+              feeCall ??
+                paymentCaptureCall({
+                  paymentId: row.id,
+                  merchantId: row.merchant_id,
+                  assetId: row.currency,
+                  amount: authorized,
+                  rail: row.rail_adapter,
+                  railRef: row.rail_ref,
+                }),
+            ).request,
           );
 
           const adapter = svc.rails.require(row.rail_adapter, 'capture');
@@ -578,15 +619,12 @@ export async function capture(
             );
           }
 
-          // The payer's money is booked only when it is in our custody. Held outside, only our fee is posted, once; a fee
-          // that rounds to nothing posts nothing.
+          // Outside custody books only our fee once (adopting an existing post); a zero fee posts nothing.
           const posted = outside
-            ? feePost
-              ? await postPayLedger(svc.ledger, feePost)
-              : null
-            : await postPayLedger(
+            ? (bookedFee ?? (feeCall ? await postPayRecipe(svc.ledger, feeCall) : null))
+            : await postPayRecipe(
                 svc.ledger,
-                recipes.paymentCapture({
+                paymentCaptureCall({
                   paymentId: row.id,
                   merchantId: row.merchant_id,
                   assetId: row.currency,
@@ -610,6 +648,7 @@ export async function capture(
             ledgerTxId: posted?.id ?? null,
             amount: result.amount,
             railRef: result.railRef,
+            ...(bookedFee ? { postedAt: bookedFee.postedAt } : {}),
           });
           span.setAttribute('intafaced.amount', formatAmount(result.amount));
           return view;
@@ -625,7 +664,7 @@ export async function capture(
 /**
  * What a capture does after the ledger post has succeeded: count intake, append
  * the captured event, project the status, close the checkout. No ledger post.
- * `capture` calls it after `postPayLedger`. The authorized-capture reconciler
+ * `capture` calls it after `postPayRecipe`. The authorized-capture reconciler
  * calls it when that key is already on the book.
  */
 export async function finishBookedCapture(
@@ -652,9 +691,11 @@ export async function finishBookedCapture(
   await tx`UPDATE pay.payments SET status = 'captured', updated_at = now() WHERE id = ${row.id}`;
   // Same transaction as the capture. A hosted checkout that says "paid" out of
   // step with the book is the failure this feature exists to avoid.
-  await completeCheckoutSession(tx, row.id);
+  await completeCheckoutSession(tx, { id: row.id, amount: booked.amount, currency: row.currency });
   return svc.view(tx, { ...row, status: 'captured' });
 }
+
+const PricingHistoryRow = z.object({ from_fee_bps: z.number().int() });
 
 /**
  * Finish `authorized` payments whose ledger capture key already exists.
@@ -673,9 +714,42 @@ export async function reconcileAuthorizedCaptures(
         lockMerchant: async (tx, merchantId) => {
           await svc.lockMerchantEligibility(tx, merchantId);
         },
-        complete: (tx, row, booked) => svc.finishBookedCapture(tx, row as PaymentRow, booked),
+        complete: async (tx, row, booked) => {
+          if (booked.funds?.state === 'pending') {
+            await recordFundsPending(tx, row.id, {
+              ...(booked.funds.availableOn ? { availableOn: booked.funds.availableOn } : {}),
+              source: 'rail.capture',
+            });
+          }
+          return svc.finishBookedCapture(tx, row as PaymentRow, booked);
+        },
         onReconciled: (view) => {
           if (view.status === 'captured') svc.notifyPaymentEvent('payment.captured', view as PaymentView);
+        },
+        feeBpsFor: async (tx, row, asOf) => {
+          if (row.custody === 'merchant_wallet') {
+            if (asOf) {
+              const history = PricingHistoryRow.array().parse(
+                await tx`
+                  SELECT from_fee_bps
+                    FROM pay.merchant_pricing_events
+                   WHERE merchant_id = ${row.merchant_id}
+                     AND created_at > ${asOf}
+                   ORDER BY created_at ASC, seq ASC
+                   LIMIT 1
+                `,
+              );
+              if (history[0]) return history[0].from_fee_bps;
+            }
+            return paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps);
+          }
+          return partnerFeeBpsOf(svc.partnerFeeBps, row.rail_adapter);
+        },
+        queryRailCapture: async (railAdapter, railRef) => {
+          if (!svc.rails.has(railAdapter)) return { status: 'unknown' };
+          const adapter = svc.rails.get(railAdapter);
+          if (typeof adapter.queryCapture !== 'function') return { status: 'unknown' };
+          return adapter.queryCapture(railRef);
         },
       },
       input,
@@ -698,6 +772,127 @@ function pendingReceived(result: RailResult): Amount {
   }
 }
 
+function paymentCaptureCall(input: {
+  paymentId: string;
+  merchantId: string;
+  assetId: string;
+  amount: Amount;
+  rail: string;
+  railRef: string;
+}): PostRecipeCall {
+  return {
+    recipe: 'paymentCapture',
+    input: {
+      paymentId: input.paymentId,
+      merchantId: input.merchantId,
+      assetId: input.assetId,
+      amount: formatAmount(input.amount),
+      rail: input.rail,
+      railRef: input.railRef,
+    },
+  };
+}
+
+/**
+ * A previously booked outside-custody fee for this payment, read back by its idempotency key before capture reads the
+ * current rate. Verifies key, module, reason, the exact two fee legs (`fees:pay` debit and business/partner receivable
+ * credit in `row.currency` with a positive amount within `authorized`), and any metadata present (HTTP `getTxByKey`
+ * returns `meta: {}`). Refuses `pay.ledger_receipt_mismatch` if the key holds a transaction that does not match.
+ */
+async function existingOutsideCustodyFee(
+  svc: PayServiceInternal,
+  row: PaymentRow & { custody: 'merchant_wallet' | 'partner' },
+  authorized: Amount,
+): Promise<LedgerTx | null> {
+  const key = captureLedgerKey({ id: row.id, custody: row.custody, rail_adapter: row.rail_adapter });
+  const booked = await svc.ledger.getTxByKey(key);
+  if (!booked) return null;
+
+  const refuse = () => new LedgerError('Ledger acknowledgement does not match the original payment request', 'pay.ledger_receipt_mismatch');
+  const expectedReason = row.custody === 'merchant_wallet' ? 'merchant_fee.earned' : 'partner_fee.earned';
+  if (
+    typeof booked.id !== 'string' ||
+    !booked.id.trim() ||
+    typeof booked.hash !== 'string' ||
+    !booked.hash.trim() ||
+    !(booked.postedAt instanceof Date) ||
+    !Number.isFinite(booked.postedAt.getTime()) ||
+    booked.idempotencyKey !== key ||
+    booked.module !== 'pay' ||
+    booked.reason !== expectedReason ||
+    !Array.isArray(booked.entries) ||
+    booked.entries.length !== 2
+  ) {
+    throw refuse();
+  }
+
+  const houseFeesAccountId = (await svc.ledger.balance(houseFees('pay', row.currency))).accountId;
+  const receivableAccountId = (
+    await svc.ledger.balance(
+      row.custody === 'merchant_wallet'
+        ? merchantFeeReceivableAccount('pay', row.merchant_id, row.currency)
+        : partnerFeeReceivableAccount(row.rail_adapter, row.currency),
+    )
+  ).accountId;
+  if (!houseFeesAccountId || !receivableAccountId || houseFeesAccountId === receivableAccountId) throw refuse();
+
+  const debit = booked.entries.find((e) => e.direction === 'debit' && e.accountId === houseFeesAccountId);
+  const credit = booked.entries.find((e) => e.direction === 'credit' && e.accountId === receivableAccountId);
+  if (
+    !debit ||
+    !credit ||
+    debit.txId !== booked.id ||
+    credit.txId !== booked.id ||
+    debit.assetId !== row.currency ||
+    credit.assetId !== row.currency ||
+    debit.amount !== credit.amount ||
+    debit.amount <= 0n ||
+    debit.amount > authorized
+  ) {
+    throw refuse();
+  }
+
+  if (!outsideFeeMetaMatches(row, booked.meta, { authorized, fee: debit.amount })) throw refuse();
+  return booked;
+}
+
+function outsideFeeMetaMatches(
+  row: Pick<PaymentRow, 'id' | 'merchant_id' | 'rail_adapter'> & { custody: 'merchant_wallet' | 'partner' },
+  meta: LedgerTx['meta'] | undefined,
+  amounts: { readonly authorized: Amount; readonly fee: Amount },
+): boolean {
+  const metaPayment = meta?.paymentId;
+  if (metaPayment !== undefined && (typeof metaPayment !== 'string' || metaPayment.toLowerCase() !== row.id.toLowerCase())) {
+    return false;
+  }
+  if (row.custody === 'merchant_wallet') {
+    const metaMerchant = meta?.merchantId;
+    if (metaMerchant !== undefined && (typeof metaMerchant !== 'string' || metaMerchant.toLowerCase() !== row.merchant_id.toLowerCase())) {
+      return false;
+    }
+  } else {
+    const metaPartner = meta?.partnerId;
+    if (metaPartner !== undefined && (typeof metaPartner !== 'string' || metaPartner !== row.rail_adapter)) return false;
+  }
+  const metaGross = meta?.grossAmount;
+  if (metaGross !== undefined) {
+    if (typeof metaGross !== 'string') return false;
+    let parsedGross: Amount;
+    try {
+      parsedGross = parseAmount(metaGross);
+    } catch {
+      return false;
+    }
+    if (parsedGross !== amounts.authorized) return false;
+  }
+  const metaRate = meta?.rateBps;
+  if (metaRate !== undefined) {
+    if (typeof metaRate !== 'number' || !Number.isInteger(metaRate) || metaRate <= 0 || metaRate > 10_000) return false;
+    if (mulBps(amounts.authorized, metaRate, 'floor') !== amounts.fee) return false;
+  }
+  return true;
+}
+
 /**
  * Our fee on a payment held outside our book (launch money model, OWNER 226; J-merchant-04's Money line): the business owes
  * it on a payment to its own wallet (`merchantFeeEarn`), the acquiring partner on one it took (`partnerFeeEarn`, the rail
@@ -706,32 +901,38 @@ function pendingReceived(result: RailResult): Amount {
  * rate in that partner's contract (`PAY_PARTNER_FEE_BPS`; unset refuses `pay.partner_fee_rate_unset`), never the business's
  * price. Null when the fee rounds to nothing.
  */
-export async function outsideCustodyFeePost(
+async function outsideCustodyFeeCall(
   svc: PayServiceInternal,
   tx: Queryable,
   row: PaymentRow,
   gross: Amount,
-): Promise<import('@intafaced/ledger-client').PostRequest | null> {
+): Promise<PostRecipeCall | null> {
   const bps =
     row.custody === 'merchant_wallet'
       ? paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps)
       : partnerFeeBpsOf(svc.partnerFeeBps, row.rail_adapter);
   if (mulBps(gross, bps, 'floor') === 0n) return null;
   return row.custody === 'merchant_wallet'
-    ? recipes.merchantFeeEarn({
-        module: 'pay',
-        merchantId: row.merchant_id,
-        paymentId: row.id,
-        assetId: row.currency,
-        grossAmount: gross,
-        rate: { bps },
-      })
-    : recipes.partnerFeeEarn({
-        partnerId: row.rail_adapter,
-        module: 'pay',
-        paymentId: row.id,
-        assetId: row.currency,
-        grossAmount: gross,
-        rate: { bps },
-      });
+    ? {
+        recipe: 'merchantFeeEarn',
+        input: {
+          module: 'pay',
+          merchantId: row.merchant_id,
+          paymentId: row.id,
+          assetId: row.currency,
+          grossAmount: formatAmount(gross),
+          rate: { bps },
+        },
+      }
+    : {
+        recipe: 'partnerFeeEarn',
+        input: {
+          partnerId: row.rail_adapter,
+          module: 'pay',
+          paymentId: row.id,
+          assetId: row.currency,
+          grossAmount: formatAmount(gross),
+          rate: { bps },
+        },
+      };
 }

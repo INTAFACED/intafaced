@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     const parked = alertWritesParked(session);
     if (parked) return answer({ ok: false, code: parked.code, message: parked.title, detail: parked.body }, 409);
   }
-  const result = body.send ? await body.send(session) : await resolveAlert(opsAlertResolveInputSchema.parse(body.input));
+  const result = body.send ? await body.send(session) : await resolveAlert(session, opsAlertResolveInputSchema.parse(body.input));
   switch (result.kind) {
     case 'ok':
       if (result.data.alert.id !== (body.input as { alertId: string }).alertId)

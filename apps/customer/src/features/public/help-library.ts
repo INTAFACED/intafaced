@@ -1,17 +1,12 @@
 import { z } from 'zod';
-import { contractProcedure } from '../../shared/contract-call';
 import { helpArticle } from './help-guards';
 
-/** One section's published answers the reader may see. */
-export const helpSectionRead = contractProcedure('support', 'kbSection', {
-  input: z.object({ sectionId: z.string().min(1), limit: z.number().int().positive() }),
-  output: z.object({
-    category: z.object({ id: z.string(), name: z.string() }),
-    section: z.object({ id: z.string(), name: z.string() }),
-    articles: z.array(helpArticle),
-  }),
+/** One section's answers as the reader may see them: every article published, each id not blank. */
+export const helpSectionAnswer = z.object({
+  category: z.object({ id: z.string(), name: z.string() }),
+  section: z.object({ id: z.string(), name: z.string() }),
+  articles: z.array(helpArticle),
 });
-
 /** The page size a section page asks for. A section with more shows the first page and says so. */
 export const HELP_SECTION_WINDOW = 100;
 

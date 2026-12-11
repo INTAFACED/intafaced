@@ -1,7 +1,7 @@
 // volt-room: /trade/orders/:id
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
-import { Button, EmptyState } from '@intafaced/ui/lit';
+import { Button, EmptyState, Text } from '@intafaced/ui/lit';
 import { dec } from '../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
@@ -9,13 +9,14 @@ import { refusalCopy } from '../../../data/refusals';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { useDeskMarkets } from '../../../screens/trade/desk/data';
-import { fillFeeRate, fillRole } from '../../../screens/trade/desk/fill-detail';
-import { changeLine } from '../../../screens/trade/desk/order-changes';
-import { baseOf, orderStatus, precisionOf, quoteOf, type Precision } from '../../../screens/trade/desk/OrderTables';
-import { quotePlaces } from '../../../screens/trade/desk/text';
-import { dayTime } from '../../../screens/trade/desk/time';
+import { held, useResource } from '../../../shared/resource';
+import { deskCopy } from '../screen/desk/copy';
+import { useDeskMarkets } from '../screen/desk/data';
+import { fillFeeRate, fillRole } from '../screen/desk/fill-detail';
+import { changeLine } from '../screen/desk/order-changes';
+import { baseOf, orderStatus, precisionOf, quoteOf, type Precision } from '../screen/desk/OrderTables';
+import { quotePlaces } from '../screen/desk/text';
+import { dayTime } from '../screen/desk/time';
 import { useSession } from '../../session';
 import { createTradeApi, isTerminalOrder, ORDER_TRADES_LIMIT, type Order, type OrderChange } from '../trade-api';
 import { orderReason } from './order-reason';
@@ -214,31 +215,23 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const markets = useDeskMarkets();
   const marketList = markets.status === 'ready' ? markets.data : null;
   const precision = useMemo(() => precisionOf(marketList ?? []), [marketList]);
-  const [order, setOrder] = useState<Read<Order>>({ status: 'loading' });
-  const [fills, setFills] = useState<Read<Trade[]>>({ status: 'loading' });
-  const [changes, setChanges] = useState<Read<OrderChange[]>>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [cancelled, setCancelled] = useState<Cancelled | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const settle =
-      <T,>(set: (read: Read<T>) => void) =>
-      (result: ApiResult<T>) => {
-        if (!signal.aborted) set(result.ok ? { status: 'ready', data: result.data } : { status: 'failed', failure: result });
-      };
-    setOrder({ status: 'loading' });
-    setFills({ status: 'loading' });
-    setChanges({ status: 'loading' });
-    void tradeApi.orderById(orderId, signal).then(settle(setOrder));
-    void tradeApi.orderTrades(orderId, signal).then(settle(setFills));
-    void tradeApi.changes(orderId, signal).then(settle(setChanges));
-    return () => controller.abort();
-  }, [orderId, userId, revision]);
+  const key = `${orderId}:${userId ?? ''}:${revision}`;
+  const order: Read<Order> = useResource(
+    (signal) => (userId ? tradeApi.orderById(orderId, signal) : held<never>()),
+    `order:${key}`,
+  ).resource;
+  const fills: Read<Trade[]> = useResource(
+    (signal) => (userId ? tradeApi.orderTrades(orderId, signal) : held<never>()),
+    `order-fills:${key}`,
+  ).resource;
+  const changes: Read<OrderChange[]> = useResource(
+    (signal) => (userId ? tradeApi.changes(orderId, signal) : held<never>()),
+    `order-changes:${key}`,
+  ).resource;
 
   const back = (
     <a className="lt-link" href="/trade/orders">
@@ -388,7 +381,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           </div>
         )}
         <section className="lt-stack">
-          <h2>{t('fillsHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('fillsHeading')}
+          </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('fillsLoading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('fillsFailed')}</p> : null}
           {fills.status === 'ready' ? (
@@ -409,7 +404,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           ) : null}
         </section>
         <section className="lt-stack">
-          <h2>{t('changesHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('changesHeading')}
+          </Text>
           <Changes read={changes} tick={tick} t={t} />
         </section>
       </div>

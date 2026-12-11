@@ -28,14 +28,14 @@ const B = { handle: 'local_test_founder_b', userId: 'user-b', token: 'tok-b' };
 const PARTNER = 'TEST partner bank';
 const VENUE = 'TEST venue simulator';
 const ok = (data) => ({ status: 200, json: { result: { data } }, text: '' });
-const refused = (code) => ({ status: 400, json: { error: { data: { cause: { code } } } }, text: code });
+const refused = (code, status = 400) => ({ status, json: { error: { data: { cause: { code } } } }, text: code });
 const add = (x, y) => String(Number(x) + Number(y));
 
 /**
  * A stand-in stack: the TEST partner pays in once per fund id and moves a payment once per transfer id, svc-notify files
  * one row per payment, the TEST venue credits once per reference, and the TEST chain funds a wallet with no TEST ETH.
  */
-function stack({ fileRow = true, ledgerMove = false, venue = true } = {}) {
+function stack({ fileRow = true, ledgerMove = false, venue = true, stepUpRequired = false, rejectFirstTotp = false } = {}) {
   const state = {
     t: Date.parse('2026-11-24T00:00:00.000Z'),
     wallet: null,
@@ -51,11 +51,24 @@ function stack({ fileRow = true, ledgerMove = false, venue = true } = {}) {
     drafts: [],
     publishKeys: [],
     writes: [],
+    totpCalls: 0,
+    totpRefusals: 0,
+    stepUpBegins: [],
+    stepUpApprovals: new Set(),
   };
   const tokenOf = (token) => (token === A.token ? A : token === B.token ? B : assert.fail(`unknown token ${token}`));
   const home = {
     founder: A,
-    sender: B,
+    sender: {
+      ...B,
+      async totp() {
+        state.totpCalls += 1;
+        return String(100000 + state.totpCalls);
+      },
+      totpRefused() {
+        state.totpRefusals += 1;
+      },
+    },
     now: () => (state.t += 1_000),
     sleep: async () => {},
     async wallet() {
@@ -99,14 +112,36 @@ function stack({ fileRow = true, ledgerMove = false, venue = true } = {}) {
           }
           return ok({ label: PARTNER, assetId: input.assetId, balance: state.partner[who.userId], asOf: new Date(state.t).toISOString() });
         }
+        if (proc === 'stepUp.begin') {
+          assert.equal(mod, 'identity');
+          assert.equal(who, B);
+          state.stepUpBegins.push(input);
+          return ok({ challengeId: `ch-${state.stepUpBegins.length}`, totp: true });
+        }
+        if (proc === 'stepUp.complete') {
+          assert.equal(mod, 'identity');
+          assert.equal(who, B);
+          assert.match(input.totpCode, /^\d{6}$/);
+          if (rejectFirstTotp && state.totpCalls === 1) return refused('auth.mfa_invalid', 401);
+          const approvalId = `approval-${state.stepUpApprovals.size + 1}`;
+          state.stepUpApprovals.add(approvalId);
+          return ok({ stepUpApprovalId: approvalId });
+        }
         if (proc === 'transfers.toUser') {
           assert.equal(who, B);
-          assert.deepEqual(input, {
+          const { stepUpApprovalId, ...rest } = input;
+          assert.deepEqual(rest, {
             transferId: HOME_TRANSFER_ID,
             fromSpaceId: 'space-user-b',
             toUserId: A.userId,
             amount: HOME_TRANSFER_AMOUNT,
           });
+          if (stepUpRequired) {
+            if (!stepUpApprovalId) return refused('bank.step_up_required', 412);
+            assert.equal(state.stepUpApprovals.delete(stepUpApprovalId), true, `unexpected step-up approval ${stepUpApprovalId}`);
+          } else {
+            assert.equal(stepUpApprovalId, undefined);
+          }
           if (ledgerMove)
             return ok({ ledgerTxId: 'tx-1', partnerMove: null, amount: input.amount, note: null, reference: null, requestId: null });
           if (!state.transfers.has(input.transferId)) {
@@ -176,6 +211,50 @@ test('apply gives founder a a TEST wallet, TEST venue funds and a TEST partner b
   assert.equal(state.partner['user-b'], add(HOME_SENDER_AMOUNT, `-${HOME_TRANSFER_AMOUNT}`));
   assert.equal(state.notices.length, 1);
   assert.equal(state.inbox.length, 1);
+  assert.equal(state.totpCalls, 0);
+});
+
+test('when svc-bank requires money-out step-up, apply confirms with founder b’s bound TOTP approval and retries the send', async () => {
+  const { home, state } = stack({ stepUpRequired: true });
+  assert.deepEqual(await applyHome(home), APPLIED);
+  assert.equal(state.totpCalls, 1);
+  assert.deepEqual(state.stepUpBegins, [
+    {
+      scope: 'bank.step_up.transfers.toUser',
+      purpose: 'transfers.toUser',
+      target: A.userId,
+      amount: HOME_TRANSFER_AMOUNT,
+      fields: {
+        transferId: HOME_TRANSFER_ID,
+        fromSpaceId: 'space-user-b',
+        toUserId: A.userId,
+        assetId: HOME_PARTNER_ASSET,
+        amount: HOME_TRANSFER_AMOUNT,
+      },
+    },
+  ]);
+  assert.equal(state.transfers.size, 1);
+  assert.equal(state.inbox.length, 1);
+  // A second apply confirms step-up again and still moves nothing a second time.
+  const again = await applyHome(home);
+  assert.equal(state.totpCalls, 2);
+  assert.equal(state.transfers.size, 1);
+  assert.equal(state.partner['user-a'], add(HOME_PARTNER_AMOUNT, HOME_TRANSFER_AMOUNT));
+  assert.equal(again[2], APPLIED[2]);
+});
+
+test('a refused TOTP step during stepUp.complete advances the sender’s step and retries once on the same challenge', async () => {
+  const { home, state } = stack({ stepUpRequired: true, rejectFirstTotp: true });
+  assert.deepEqual(await applyHome(home), APPLIED);
+  assert.equal(state.stepUpBegins.length, 1);
+  assert.equal(state.totpRefusals, 1);
+  assert.equal(state.totpCalls, 2);
+});
+
+test('when svc-bank requires step-up and the sender has no second-factor helper, apply fails by name', async () => {
+  const { home } = stack({ stepUpRequired: true });
+  delete home.sender.totp;
+  await assert.rejects(applyHome(home), /local_test_founder_b cannot confirm bank transfers\.toUser step-up without a second factor/);
 });
 
 test('a second apply makes nothing new: no second funding, venue credit, partner pay-in, payment, notice or row', async () => {

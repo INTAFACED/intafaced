@@ -15,18 +15,7 @@ import { ACADEMY_WITHDRAW_RESIDENCY } from '@intafaced/contracts/academy-withdra
 import { ACADEMY_APPLY_RESIDENCY } from '@intafaced/contracts/academy-apply-residency-procedures';
 import { callAs } from '../../shared/api';
 import { ACADEMY_MY_RESIDENCIES } from '@intafaced/contracts/academy-my-residencies-procedures';
-const uuid = z.string().guid(),
-  residency = z.object({
-    id: uuid,
-    userId: uuid,
-    cohortSlug: z.string(),
-    statement: z.string(),
-    status: z.enum(['applied', 'accepted', 'rejected', 'withdrawn']),
-    appliedAt: z.string(),
-    decidedAt: z.string().nullable(),
-    decidedBy: uuid.nullable(),
-    decisionNote: z.string().nullable(),
-  });
+import { residency } from '@intafaced/contracts/customer-more-academyprogrammes';
 export function AcademyProgrammes({ action }: { action: ProgrammeAction }) {
   const api = useApi(),
     { userId } = useSession();

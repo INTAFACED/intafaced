@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as React from 'react';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MarketHeader, MarketTable, MarketTile, MoverTile, StatStrip, type MarketRow } from '../index.js';
+import { MarketHeader, MarketTable, type MarketRow } from '../index.js';
 
 const labels = { caption: 'Markets', market: 'Market', price: 'Price', change: '24h', trend: '7 days', volume: 'Volume' };
 const btc: MarketRow = {
@@ -16,138 +17,77 @@ const btc: MarketRow = {
 };
 
 describe('MarketTable', () => {
-  it('draws a market with its name, end-aligned figures, its line and a link to its desk', () => {
-    const html = renderToStaticMarkup(
-      <MarketTable labels={labels} rows={[btc]} action={() => <a href="/t">Trade</a>} actionLabel="Trade" />,
-    );
-    expect(html).toContain('class="lt-market-symbol">BTC</span>');
-    expect(html).toContain('class="lt-market-full">Bitcoin</span>');
-    expect(html).toContain('href="/trade/spot/BTC-USD"');
-    expect(html).toMatch(/data-label="Price" data-align="end">.*\$97,240\.12/);
-    expect(html).toContain('data-direction="up"');
-    expect(html).toContain('lt-spark');
-    expect(html).toContain('$41.2B');
-    expect(html).toContain('class="lt-market-action"');
-  });
-
-  it('leaves out the line and volume columns when no row has them', () => {
-    const html = renderToStaticMarkup(<MarketTable labels={labels} rows={[{ ...btc, trend: undefined, volume: undefined }]} />);
-    expect(html).not.toContain('7 days');
-    expect(html).not.toContain('Volume');
-  });
-
-  it('holds its shape with placeholder rows while loading, and says it is busy', () => {
-    const html = renderToStaticMarkup(<MarketTable labels={labels} rows={[]} loadingRows={3} />);
-    expect(html).toContain('aria-busy="true"');
-    expect(html.match(/lt-market-bone/g)).toHaveLength(3);
-    expect(html).toContain('data-loading="true"');
-  });
-
   it('shows an unknown price as a dash, never a made-up figure', () => {
     expect(renderToStaticMarkup(<MarketTable labels={labels} rows={[{ ...btc, price: null }]} />)).toContain('—');
   });
 });
 
-describe('MoverTile', () => {
-  it('draws a mover as a link with its change toned by its sign', () => {
-    const html = renderToStaticMarkup(<MoverTile symbol="DOGE" price="0.38120" change="−4.94%" trend={['2', '1']} href="/m/DOGE" />);
-    expect(html).toContain('<a class="lt-mover" href="/m/DOGE">');
-    expect(html).toContain('data-direction="down"');
+describe('MarketTable as a desk watchlist', () => {
+  const eth: MarketRow = { id: 'ETH-USD', symbol: 'ETH', price: '$3,100.00', change: null };
+  const desk = (extra: Partial<React.ComponentProps<typeof MarketTable>> = {}) =>
+    renderToStaticMarkup(
+      <MarketTable
+        labels={{ caption: 'Markets', market: 'Market', price: 'Mark' }}
+        rows={[btc, eth]}
+        numbered="#"
+        columns={[{ key: 'oi', label: 'Open interest', align: 'end', sortType: 'decimal', cell: (r) => `oi-${r.id}` }]}
+        sort={{ columnId: 'oi', direction: 'desc' }}
+        onSort={() => undefined}
+        selected="ETH-USD"
+        onSelect={() => undefined}
+        pickLabel={(r) => `${r.id} · TEST venue`}
+        dense
+        {...extra}
+      />,
+    );
+
+  it('keeps extra figure columns marked and visible with their labels on a phone (#12596)', () => {
+    const html = desk();
+    expect(html).toMatch(/<td[^>]*data-extra="true"[^>]*data-label="Open interest"[^>]*>.*oi-BTC-USD/);
+    // Core cells (rank, market, mark) stay without data-extra, and plain tables' trend/volume/action do too.
+    expect(html).not.toMatch(/data-extra="true"[^>]*data-label="Mark"/);
+    const plain = renderToStaticMarkup(
+      <MarketTable labels={labels} rows={[btc]} action={() => <a href="/t">Trade</a>} actionLabel="Trade" />,
+    );
+    expect(plain).not.toContain('data-extra');
+    // Phone rules keep data-extra cells out of display: none and show them labelled below the row's headline.
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
+    const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
+    const marketSection = phone.slice(0, phone.indexOf('\n/* On a phone a row of market tiles'));
+    expect(marketSection).toMatch(/td\[data-extra\] \{[^}]*display: flex;/);
+    expect(marketSection).toMatch(/td\[data-extra\]::before \{[^}]*content: attr\(data-label\);/);
+    expect(marketSection).not.toMatch(/:not\(\[data-change\]\) \.lt-table td:nth-child\(4\)\s*\{/);
+    expect(marketSection).not.toMatch(/td:nth-child\(n \+ [45]\)\s*[,{]/);
   });
 });
 
-describe('StatStrip', () => {
-  it('draws label-over-figure pairs, keeps test ids, tones by sign and dashes an unknown', () => {
-    const html = renderToStaticMarkup(
-      <StatStrip
-        label="Contract"
-        cells={[
-          { key: 'mark', label: 'Mark', value: '97,240.12', 'data-testid': 'mark' },
-          { key: 'funding', label: 'Funding 1h', value: '+0.0012%', tone: 'up' },
-          { key: 'oi', label: 'Open interest', value: null },
-          { key: 'family', label: 'Family', value: 'Perpetual', num: false },
-        ]}
-      />,
+describe('a phone-width table keeps its header for screen readers (#14561)', () => {
+  it('hides a thead from sight only, never with display: none, which drops its column headers and row group', () => {
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const heads = [...css.matchAll(/([^{}]*\bthead)\s*\{([^}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
+    expect(heads.map((h) => h.sel)).toEqual(
+      expect.arrayContaining(['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]),
     );
-    expect(html).toContain('<dl class="lt-stat-strip" aria-label="Contract">');
-    expect(html).toContain('<dt>Mark</dt><dd class="lt-num" dir="ltr" data-testid="mark">97,240.12</dd>');
-    expect(html).toContain('data-direction="up"');
-    expect(html).toContain('<dt>Open interest</dt><dd class="lt-num" dir="ltr">—</dd>');
-    expect(html).toContain('<dt>Family</dt><dd>Perpetual</dd>');
+    for (const { sel, body } of heads) {
+      expect(body, sel).not.toMatch(/display:\s*none/);
+      if (/position:\s*absolute/.test(body)) expect(body, sel).toMatch(/clip-path:\s*inset\(50%\)/);
+    }
+  });
+
+  it("takes the hidden header's sort keys out of reach and names each column with its words alone", () => {
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const head of ['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]) {
+      const rule = (part: string) => css.match(new RegExp(`${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${part}\\s*\\{([^}]*)\\}`))?.[1];
+      expect(rule('\\.lt-sort'), head).toMatch(/display:\s*none/);
+      expect(rule('th\\[data-said\\]::before'), head).toMatch(/content:\s*attr\(data-said\)/);
+    }
   });
 });
 
 describe('MarketHeader', () => {
-  it('names the market, draws the last price with its change, then its figures and aside', () => {
-    const html = renderToStaticMarkup(
-      <MarketHeader
-        label="Market"
-        asset="BTC"
-        symbol="BTC-PERP"
-        name="Bitcoin perpetual"
-        badges={<span className="lt-test">TEST</span>}
-        price="97,240.12"
-        change="+1.84%"
-        priceTestId="venue-last"
-        stats={[{ key: 'bid', label: 'Best bid', value: '97,240.00' }]}
-        aside="As of 10:41"
-        data-testid="market-header"
-      />,
-    );
-    expect(html).toContain('<section class="lt-market-header" aria-label="Market" data-testid="market-header">');
-    expect(html).toContain('BTC-PERP');
-    expect(html).toContain('data-testid="venue-last"');
-    expect(html).toContain('data-direction="up"');
-    expect(html).toContain('<dt>Best bid</dt>');
-    expect(html).toContain('As of 10:41');
-  });
-
   it('draws a dash, never a zero, when there is no print', () => {
     const html = renderToStaticMarkup(<MarketHeader label="Market" asset="PURR" symbol="PURR/USDC" price={null} change={null} />);
     expect(html).toContain('data-unknown="true"');
     expect(html).not.toContain('lt-stat-strip');
-  });
-
-  it('leaves out a 24h change the venue does not publish, so no dash sits beside the price', () => {
-    const html = renderToStaticMarkup(<MarketHeader label="Market" asset="PURR" symbol="PURR/USDC" price="4.5342" change={null} />);
-    expect(html).not.toContain('data-slot="pct"');
-    expect(html).toContain('4.5342');
-  });
-});
-
-describe('MoverTile quote', () => {
-  it('draws the quote side quieter after the symbol, so two pairs of one coin read apart', () => {
-    const html = renderToStaticMarkup(<MoverTile symbol="BTC" quote="USDT" price="65,337.43" change="+0.47%" />);
-    expect(html).toContain('<span class="lt-market-symbol">BTC</span><span class="lt-market-full">/USDT</span>');
-  });
-});
-
-describe('big figures draw their cents as the look sets them', () => {
-  it('splits two-place cents on a tile price, keeps a coin price whole, and leaves a table price full', () => {
-    expect(renderToStaticMarkup(<MoverTile symbol="BTC" price="$64,827.55" change="+0.47%" />)).toContain(
-      '$64,827<span class="lt-cents">.55</span>',
-    );
-    expect(renderToStaticMarkup(<MoverTile symbol="PURR" price="0.21840" change="+12.46%" />)).toContain('>0.21840</span>');
-    const table = renderToStaticMarkup(<MarketTable labels={labels} rows={[btc]} />);
-    expect(table).toContain('$97,240.12');
-    expect(table).not.toContain('lt-cents');
-  });
-});
-
-describe('MarketTile', () => {
-  it('draws the pair, its change and its last price, and marks the market the desk is on', () => {
-    const html = renderToStaticMarkup(<MarketTile symbol="BTC-USD" price="97,240.12" change="+1.84%" selected />);
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain('<span class="lt-market-symbol">BTC-USD</span>');
-    expect(html).toContain('+1.84%');
-    expect(html).toContain('lt-market-tile-price');
-  });
-
-  it('leaves out a price and a change the venue does not publish, never a dash', () => {
-    const html = renderToStaticMarkup(<MarketTile symbol="PURR/USDC" price={null} change={null} />);
-    expect(html).toContain('aria-pressed="false"');
-    expect(html).not.toContain('data-slot="pct"');
-    expect(html).not.toContain('lt-market-tile-price');
-    expect(html).not.toContain('data-unknown');
   });
 });

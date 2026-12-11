@@ -1,5 +1,5 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { tokenProposalClosedSchema, tokenProposalViewSchema, tokenTallySchema } from '@intafaced/contracts/token-governance';
 import {
@@ -13,6 +13,8 @@ import {
 } from '@intafaced/contracts/token-procedures';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
+import { useEventListener, useNow } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { currentPreferences, usePreferences } from '../../shared/preferences';
@@ -48,6 +50,7 @@ import {
   type VoteChoice,
 } from './token-ballot';
 import './token-governance.css';
+import { Text as KitText } from '@intafaced/ui/lit';
 /** The stake statuses `listStakes` filters by. */
 const STAKE_STATUSES = ['all', 'active', 'pending', 'closed'] as const;
 const proposalSchema = tokenProposalViewSchema.extend({ id: proposalIdSchema });
@@ -84,21 +87,13 @@ function ballotFor(actor: string | null): SavedBallot {
 }
 export function useSavedBallot(actor: string | null) {
   const [, update] = useState(0);
-  useEffect(() => {
-    const storage = (event: StorageEvent) => {
-      if (actor && (event.key === ballotKey(actor) || event.key === `intafaced:more:pending:${actor}:token` || event.key === null))
-        update((revision) => revision + 1);
-    };
-    const changed = (event: Event) => {
-      if (actor && (event as CustomEvent<string>).detail === actor) update((revision) => revision + 1);
-    };
-    window.addEventListener('storage', storage);
-    window.addEventListener('intafaced:token:ballot-updated', changed);
-    return () => {
-      window.removeEventListener('storage', storage);
-      window.removeEventListener('intafaced:token:ballot-updated', changed);
-    };
-  }, [actor]);
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (actor && (event.key === ballotKey(actor) || event.key === `intafaced:more:pending:${actor}:token` || event.key === null))
+      update((revision) => revision + 1);
+  });
+  useEventListener(pageWindow(), 'intafaced:token:ballot-updated', (event) => {
+    if (actor && (event as CustomEvent<string>).detail === actor) update((revision) => revision + 1);
+  });
   return ballotFor(actor);
 }
 function saveBallot(ballot: Ballot) {
@@ -108,15 +103,11 @@ function saveBallot(ballot: Ballot) {
 }
 export function useOriginalProposal(actor: string | null) {
   const [state, setState] = useState(() => ({ actor, id: selectedFor(actor), saved: true, revision: 0 }));
-  useEffect(() => {
-    setState({ actor, id: selectedFor(actor), saved: true, revision: 0 });
-    const changed = (event: StorageEvent) => {
-      if (actor && event.key === selectionKey(actor))
-        setState((current) => ({ actor, id: selectedFor(actor), saved: true, revision: current.revision + 1 }));
-    };
-    window.addEventListener('storage', changed);
-    return () => window.removeEventListener('storage', changed);
-  }, [actor]);
+  if (state.actor !== actor) setState({ actor, id: selectedFor(actor), saved: true, revision: 0 });
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (actor && event.key === selectionKey(actor))
+      setState((current) => ({ actor, id: selectedFor(actor), saved: true, revision: current.revision + 1 }));
+  });
   return {
     id: state.actor === actor ? state.id : '',
     saved: state.actor !== actor || state.saved,
@@ -434,17 +425,13 @@ function BallotContext({ saved, choose }: { saved: SavedBallot; choose: (id: str
 export function useProposalPane(id: string, action: Pick<KitAction, 'stage' | 'disabled'>, ballot: SavedBallot) {
   const api = useApi(),
     { userId } = useSession();
-  const [now, setNow] = useState(Date.now);
+  const now = useNow(1000);
   const [version, setVersion] = useState(0);
   const [ballotOutcome, setBallotOutcome] = useState<BallotOutcome>(null);
   const [preflight, setPreflight] = useState<{
     detail: Resource<z.infer<ReturnType<typeof proposalDetailSchema>>>;
     power: Resource<ProposalPower>;
   } | null>(null);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
   const detail = useResource(
     (signal) => api.call(TOKEN_GET_PROPOSAL, { proposalId: id }, { signal, accept: detailReads(id) }),
     `proposal:${userId}:${id}`,
@@ -663,7 +650,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               ]}
             />
             <section className="token-proposal-section">
-              <h3>{G.t('body')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('body')}
+              </KitText>
               <pre className="token-proposal-body" lang="und">
                 {JSON.stringify(p.body, null, 2)}
               </pre>
@@ -673,7 +662,9 @@ function Proposal({ id, action, ballot }: { id: string; action: ReturnType<typeo
               <ChoiceTallyView choices={p.choices} tally={p.choiceTally} closedRanked={p.status === 'closed_ranked'} />
             )}
             <section className="token-proposal-section" hidden={p.votingType !== 'basic'}>
-              <h3>{G.t('tally')}</h3>
+              <KitText as="h3" variant="label">
+                {G.t('tally')}
+              </KitText>
               <dl className="token-tally">
                 {[
                   ['for', p.tally.forWeight],

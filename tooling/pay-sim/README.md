@@ -40,7 +40,8 @@ and cannot exceed 120 seconds. Each effect checks the deadline. SQL connection,
 statement and lock waits are limited to 3 seconds, 5 seconds and 1 second. Expiry
 or Ctrl-C cancels tracked clients and cleans up only the generated
 `pay_sim_<random UUID>_test` database; there is no database enumeration or stale
-database sweep. Dropping that database has its own budget: 3 seconds to connect
+database sweep. Creating that database may take 20 seconds, which a busy shared
+test server needed. Dropping it has its own budget: 3 seconds to connect
 and 9 seconds for the drop, whose forced checkpoint is slow on a busy shared test
 server. A cleanup failure refuses a pass report. A final CLI watchdog terminates
 at deadline plus 17 seconds (startup headroom, then the cleanup connect and drop)

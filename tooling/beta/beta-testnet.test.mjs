@@ -12,9 +12,13 @@ import {
   UNKNOWN_AFTER_MS,
   liveDeps,
   readTestnet,
+  info,
   judgeAccount,
+  judgeLive,
+  JUDGE_LIVE_MS,
   testnetCandidates,
   testnetKey,
+  testnetAddress,
   testnetStep,
   units,
 } from './beta-testnet.mjs';
@@ -69,19 +73,23 @@ function world({ wallets = {}, funderFree = '286', dispatchFails = 0, crashOnDis
 }
 const cand = (userId, token = alice) => ({ userId, email: `${token}.${userId}@local-test.invalid`, token });
 
-test('only an invited account holding Full, with no send yet and under the per-person cap, is a candidate', () => {
+test('only an invited account cleared to trade, with no send yet and under the per-person cap, is a candidate', () => {
   const users = [
     { id: 'u1', email: `${alice}.1@local-test.invalid` },
     { id: 'u2', email: `${bob}.1@local-test.invalid` }, // uninvited
-    { id: 'u3', email: `${alice}.3@local-test.invalid` }, // unverified
+    { id: 'u3', email: `${alice}.3@local-test.invalid` }, // cleared by the trading checks alone (a basic record)
+    { id: 'u5', email: `${alice}.5@local-test.invalid` }, // held, or not checked
     { id: 'u4', email: 'pubx@local-test.invalid' }, // made on the box
   ];
   const approved = new Map([...full('u1', 'u2', 'u4'), ['u3', new Set(['basic'])]]);
   assert.deepEqual(
     testnetCandidates({ users, approved, tokens, accounts: {} }).map((c) => c.userId),
-    ['u1'],
+    ['u1', 'u3'],
   );
-  assert.deepEqual(testnetCandidates({ users, approved, tokens, accounts: { k: { userId: 'u1', token: alice } } }), []);
+  assert.deepEqual(
+    testnetCandidates({ users, approved, tokens, accounts: { k: { userId: 'u1', token: alice } } }).map((c) => c.userId),
+    ['u3'],
+  );
   // The cap counts every record the person's accounts hold, sent or not; accounts with no record take no place under it,
   // so a person's earlier accounts that never made a wallet don't shut out a later one.
   const many = Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, email: `${alice}.${i}@local-test.invalid` }));
@@ -235,7 +243,7 @@ test("the daily check's own fresh accounts are not held by the per-person cap; a
   const approved = full(...users.map((u) => u.id));
   const records = Object.fromEntries([1, 2, 3].map((i) => [`k${i}`, { userId: `j${i}`, token: judge, state: 'sent' }]));
   assert.deepEqual(
-    testnetCandidates({ users, approved, tokens: local, accounts: records }).map((c) => c.userId),
+    testnetCandidates({ users, approved, tokens: local, accounts: records, now: Date.UTC(2026, 10, 25, 10, 10) }).map((c) => c.userId),
     ['j4', 'j5'],
   );
   // The step sends to a fourth judge account although the invite holds three records.
@@ -259,6 +267,9 @@ test('a funder under the grant sends nothing and says so once in round.log', asy
   assert.equal(w.records().length, 0);
   assert.equal(w.lines.length, 1);
   assert.match(w.lines[0], new RegExp(`NOT sent to ${addr(1)}: the funder ${FUNDER} holds 24.99 free TEST USDC, under 25`));
+  // The line says how the funder refills, so nobody asks a person for a faucet deposit already made (#11030).
+  assert.match(w.lines[0], /its one faucet claim is spent/);
+  assert.match(w.lines[0], /only a send from another funded testnet account refills it/);
   w.done();
 });
 
@@ -275,4 +286,105 @@ test('amounts are compared as scaled integers, and the live reads sum perps and 
   const deps = liveDeps({ fetchImpl });
   assert.equal(await deps.usdcAt(addr(1)), '306.5');
   assert.equal(await deps.spotFree(FUNDER), '284.5');
+});
+
+test('a testnet read the shared address answers 429 is tried again after 2, 4 and 8 s; a fourth 429 stops the pass', async () => {
+  const run = async (codes) => {
+    const waits = [];
+    let calls = 0;
+    const fetchImpl = async () => {
+      const status = codes[calls++] ?? 200;
+      return { ok: status === 200, status, json: async () => ({ calls }) };
+    };
+    try {
+      return { out: await info({ type: 'spotClearinghouseState', user: '0xa' }, fetchImpl, async (ms) => waits.push(ms)), waits, calls };
+    } catch (e) {
+      return { error: e.message, waits, calls };
+    }
+  };
+  assert.deepEqual(await run([429, 429, 200]), { out: { calls: 3 }, waits: [2000, 4000], calls: 3 });
+  assert.deepEqual(await run([429, 429, 429, 429]), {
+    error: 'testnet info spotClearinghouseState: HTTP 429',
+    waits: [2000, 4000, 8000],
+    calls: 4,
+  });
+  assert.deepEqual(await run([500]), { error: 'testnet info spotClearinghouseState: HTTP 500', waits: [], calls: 1 });
+});
+
+test("a judge account whose walk has ended is never sent: the walk's passkey is gone, so the grant would strand", () => {
+  const judge = 'zenyoda33-0123456789';
+  const at = Date.UTC(2026, 10, 25, 14, 2);
+  const email = `${judge}.ready202611251402@local-test.invalid`;
+  assert.equal(judgeLive(email, at + 60_000), true);
+  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS), true);
+  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS + 1), false);
+  assert.equal(judgeLive(email, at - JUDGE_LIVE_MS - 60_000), false, 'a stamp far in the future is not live either');
+  assert.equal(judgeLive(`${judge}.demo1@local-test.invalid`, at), false);
+  const users = [
+    { id: 'old', email },
+    { id: 'new', email: `${judge}.ready202611260000@local-test.invalid` },
+    { id: 'demo', email: `${judge}.demo1@local-test.invalid` },
+  ];
+  const approved = full('old', 'new', 'demo');
+  assert.deepEqual(
+    testnetCandidates({ users, approved, tokens: new Set([judge]), accounts: {}, now: Date.UTC(2026, 10, 26, 0, 5) }).map((c) => c.userId),
+    ['new', 'demo'],
+    'the ended walk is skipped; a live walk and an ordinary account of the invite are not',
+  );
+});
+
+test("a tester's own browser wallet, connected and signed for, is the address sent to when they made no embedded wallet (#11067)", () => {
+  const live = (address, connectedAt, status = 'live') => ({
+    address,
+    chainId: 421614,
+    connectedAt,
+    expiresAt: '2026-12-27T00:00:00.000Z',
+    status,
+    holdsKey: false,
+  });
+  // The app's own wallet wins: it is the one Money and the desk offer first.
+  assert.equal(testnetAddress({ embedded: addr(1), connections: [live(addr(2), '2026-11-27T09:00:00.000Z')] }), addr(1));
+  // No embedded wallet: the newest live connection the person signed for on /wallet/venue.
+  assert.equal(
+    testnetAddress({
+      embedded: null,
+      connections: [
+        live(addr(2), '2026-11-27T08:00:00.000Z'),
+        live(addr(3), '2026-11-27T09:00:00.000Z'),
+        live(addr(4), '2026-11-27T10:00:00.000Z', 'expired'),
+      ],
+    }),
+    addr(3),
+  );
+  // An expired or blocked (sanctions) connection is never sent to; with none live there is no address yet.
+  assert.equal(
+    testnetAddress({
+      embedded: null,
+      connections: [live(addr(4), '2026-11-27T10:00:00.000Z', 'expired'), live(addr(5), '2026-11-27T10:00:00.000Z', 'blocked')],
+    }),
+    null,
+  );
+  assert.equal(testnetAddress({ embedded: null, connections: [] }), null);
+  assert.equal(testnetAddress({ embedded: null, connections: undefined }), null);
+});
+
+test('a send the venue accepted is counted as delivered and never re-sent even if the recipient moved the balance and the run ended badly', async () => {
+  const w = world({ wallets: { u1: addr(1) } });
+  w.deps.runAccepted = async (id) => id === '1001';
+  await w.step([cand('u1')]);
+  assert.equal(w.dispatches.length, 1);
+  // The venue accepted the send, the recipient immediately moved or locked the funds (so balance reads 0),
+  // and the workflow run ended in failure.
+  w.runs.get('1001').status = 'completed';
+  w.runs.get('1001').conclusion = 'failure';
+  w.balances.set(addr(1), '0');
+  await w.step([]);
+  assert.equal(w.records()[0].state, 'sent');
+  // Even after the retry interval passes multiple times, the funder never re-sends it.
+  for (let i = 0; i < MAX_TRIES; i++) {
+    w.clock += RETRY_AFTER_MS * 2;
+    await w.step([cand('u1')]);
+  }
+  assert.equal(w.dispatches.length, 1);
+  w.done();
 });

@@ -10,11 +10,11 @@ import { PAY_MERCHANT_METRICS_PARTNER_TERMS } from '@intafaced/contracts/pay-mer
  * business (reserve rule, who covers a chargeback shortfall, the currencies it offers, its instant payout). A term the
  * partner has not given is `{ known: false }` and reads "not known", never zero (CUSTODY-DELTA §1.3; OWNER 226).
  */
-export const partnerTermsSchema = merchantPartnerTermsSchema;
+const partnerTermsSchema = merchantPartnerTermsSchema;
 export type PartnerTerms = z.infer<typeof partnerTermsSchema>;
 
 /** No acquiring partner on this deployment: there is no partner to have said anything. */
-export const PARTNER_TERMS_UNAVAILABLE = 'pay.partner_terms_unavailable';
+const PARTNER_TERMS_UNAVAILABLE = 'pay.partner_terms_unavailable';
 registerRefusals({ [PARTNER_TERMS_UNAVAILABLE]: () => mc.t('rPartnerTermsUnavailable') });
 
 export const partnerTermsApi = ({ queryRecord }: PortalTools) => ({

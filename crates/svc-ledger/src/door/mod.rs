@@ -814,7 +814,10 @@ impl LedgerDoor {
                 ),
             )));
         };
-        if auth.scheme == Some("keypair") && !callers_of(door).contains(&service.as_str()) {
+        // A key proves the caller; in production posture a name claimed under the shared secret is held to the same
+        // list (`Posting::binding_claimed_names`), so no service calls a door that is not its own.
+        let binds = auth.scheme == Some("keypair") || self.cfg.posting.claimed_names_bind;
+        if binds && !callers_of(door).contains(&service.as_str()) {
             return answer(errors::http_error(&Failure::ledger(
                 errors::CALLER_FORBIDDEN,
                 format!("Caller {service} may not call {door}."),
@@ -833,6 +836,7 @@ impl LedgerDoor {
             Some(Mode::Keypair) => "keypair",
             _ => "dual",
         };
+        let signed_at_s = s2s_verify::signed_at(&incoming, auth.scheme);
         if route.slice == Slice::PostRecipe {
             let sent = match body {
                 Body::Absent => None,
@@ -844,6 +848,7 @@ impl LedgerDoor {
                 Some(&caller),
                 mode,
                 sent,
+                signed_at_s,
             ) {
                 Ok(receipt) => answer((200, receipt)),
                 Err(failure) => answer(errors::http_error(&failure)),
@@ -874,6 +879,7 @@ impl LedgerDoor {
                     Some(&caller),
                     mode,
                     &parsed,
+                    signed_at_s,
                 ) {
                     Ok(ack) => answer((200, ack)),
                     Err(failure) => answer(errors::http_error(&failure)),

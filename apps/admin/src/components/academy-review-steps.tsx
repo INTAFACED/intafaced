@@ -18,7 +18,7 @@ const rowsOf = (assignment: AcademyAdminAssignment): Row[] =>
   assignment.review?.rubric?.criteria.map((c) => ({ name: c.name, levels: c.levels.join(', ') })) ?? [{ name: '', levels: '' }];
 
 /** "0, 1, 2" as levels; blanks dropped. svc-academy checks they rise and are decimals. */
-export const levelsOf = (typed: string): string[] =>
+const levelsOf = (typed: string): string[] =>
   typed
     .split(',')
     .map((level) => level.trim())

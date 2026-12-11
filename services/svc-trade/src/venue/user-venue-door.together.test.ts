@@ -104,6 +104,7 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
         now: () => new Date(),
         listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
         slippageCapBps: 50,
+        closeSlippageBps: 1000,
       }),
     };
   }
@@ -134,6 +135,18 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
   it('status says how many orders the venue takes in one signed action', async () => {
     expect(await door(together.url).d.status()).toMatchObject({ available: true, ordersPerAction: 10 });
     expect(await door(alone.url).d.status()).toMatchObject({ available: true, ordersPerAction: 1 });
+  });
+
+  it("a venue whose orders a trading session's key signs: the desk signs each order on its own, as only the owner's wallet signs them together", async () => {
+    // Hyperliquid takes several orders in one action, but its orders are signed by the session key, an agent, which this
+    // door never lets sign orders together: the desk is told 1, so it never offers what the door would refuse.
+    together.sim.declareTradesSignedBy('session_key');
+    try {
+      expect(await door(together.url).d.status()).toMatchObject({ available: true, tradesSignedBy: 'session_key', ordersPerAction: 1 });
+    } finally {
+      together.sim.declareTradesSignedBy(null);
+    }
+    expect(await door(together.url).d.status()).toMatchObject({ available: true, ordersPerAction: 10 });
   });
 
   it('one signature: both orders carry our builder fee, each is answered, a retry is the stored action and places nothing new', async () => {

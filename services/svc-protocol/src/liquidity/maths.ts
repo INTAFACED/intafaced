@@ -41,6 +41,14 @@ export function sharesFor(supply: bigint, r0: bigint, r1: bigint, a0: bigint, a1
   return s0 < s1 ? s0 : s1;
 }
 
+/**
+ * The share of the pool a deposit minting `shares` holds once it lands: of the supply after the mint, which on the first
+ * deposit also holds the 1,000 shares the pool locks at the zero address (pool `mint`, AMM-6).
+ */
+export function shareOfPoolAfter(supply: bigint, shares: bigint): number {
+  return bpsOf(shares, (supply === 0n ? MINIMUM_LIQUIDITY : supply) + shares);
+}
+
 /** The pool's swap output with the fee on the input: the one mirror of the pool's `_getAmountOut`. */
 export { getAmountOut as amountOut } from '../amm/math.js';
 

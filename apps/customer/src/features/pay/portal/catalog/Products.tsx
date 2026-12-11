@@ -1,6 +1,7 @@
 // volt-room: /pay/products/new
 // volt-room: portal:product-new
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { useBlobUrlLifetime } from '../../../../shared/object-url';
 import { Button, Field } from '@intafaced/ui/lit';
 import { PRODUCT_TYPES, type ProductImageRules } from '@intafaced/contracts/merchant-catalog';
 import { navigate } from '../../../../app/location';
@@ -15,8 +16,6 @@ import { useCatalogMode } from './mode';
 import { catalogCopy as c } from './copy';
 import { blankProduct, checkImage, draftProblem, imageRequestId, productBody, sizeText, type ProductDraft } from './model';
 
-export { ProductList } from './ProductList';
-
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 const IMAGE_NOTE_OK = 'lt-note-good';
 const IMAGE_NOTE_BAD = 'lt-callout lt-callout-bad';
@@ -26,7 +25,7 @@ export function ProductNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="products.read">{() => <ProductCreate portal={portal} />}</FlowRoom>;
 }
 
-export function ProductCreate({ portal }: { portal: PortalApi }) {
+function ProductCreate({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const rules = useResource((signal) => portal.productImageRules(signal), 'portal:catalog:image-rules');
@@ -176,7 +175,7 @@ function ImagePicker({
   const [busy, setBusyState] = useState(false);
   // The picked file shows from the browser's own copy; nothing is fetched back to preview it.
   const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  useBlobUrlLifetime(preview);
   const setBusy = (value: boolean) => {
     setBusyState(value);
     onBusy(value);

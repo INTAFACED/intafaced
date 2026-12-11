@@ -1,13 +1,13 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import { SCREENS } from '@/lib/founder-ops/screens';
 
 export function PageFinder() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-  const [ready, setReady] = useState(false);
   // Ctrl K belongs to the console-wide command palette, which lists these pages too; this button stays for the merchant desk.
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   return (
     <>
       <button

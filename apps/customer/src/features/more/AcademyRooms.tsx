@@ -10,8 +10,10 @@ import {
   ACADEMY_ROOM,
   ACADEMY_SESSION,
   ACADEMY_START_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_ROOM_KINDS,
-  academySessionSchema,
 } from '@intafaced/contracts/academy-learner-procedures';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
@@ -277,16 +279,11 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                               />
                             ),
                             run: () =>
-                              api.mutate(
-                                'academy',
-                                'scheduleSession',
-                                {
-                                  roomId: selected,
-                                  title: title.trim(),
-                                  startsAt: new Date(starts).toISOString(),
-                                },
-                                academySessionSchema,
-                              ),
+                              api.call(ACADEMY_SCHEDULE_SESSION, {
+                                roomId: selected,
+                                title: title.trim(),
+                                startsAt: new Date(starts).toISOString(),
+                              }),
                             done: detail.reload,
                           });
                         }}
@@ -319,16 +316,11 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                               />
                             ),
                             run: () =>
-                              api.mutate(
-                                'academy',
-                                'invite',
-                                {
-                                  roomId: selected,
-                                  userId: invite,
-                                  ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
-                                },
-                                z.object({ ok: z.literal(true) }),
-                              ),
+                              api.call(ACADEMY_INVITE, {
+                                roomId: selected,
+                                userId: invite,
+                                ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
+                              }),
                           });
                         }}
                       >
@@ -514,12 +506,11 @@ function Scene({ id, action }: { id: string; action: ActionControls }) {
                         </p>
                       ),
                       run: () =>
-                        api.mutate(
-                          'academy',
-                          'updateScene',
-                          { sessionId: id, scene: next, expectedFingerprint: d.session.sceneFingerprint },
-                          academySessionSchema,
-                        ),
+                        api.call(ACADEMY_UPDATE_SCENE, {
+                          sessionId: id,
+                          scene: next,
+                          expectedFingerprint: d.session.sceneFingerprint,
+                        }),
                       done: () => {
                         setPoint(null);
                         data.reload();

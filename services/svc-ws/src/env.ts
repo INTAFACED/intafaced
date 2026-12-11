@@ -1,14 +1,6 @@
 import { z } from 'zod';
 import { baseEnvSchema, httpEnvSchema, loadEnv, natsEnvSchema, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
-
-/**
- * Credentials this process must never take. Pin-tested in `env.isolation.test.ts`.
- *
- * Public depth/tape require no identity credentials. Private reads use optional
- * JWT verification and dedicated IDENTITY_OWNERSHIP_SECRET read authentication, never
- * a principal-signing key or identity database connection.
- */
-export const FORBIDDEN_SERVICE_CREDENTIALS = ['INTERNAL_SERVICE_SECRET', 'EDGE_PRINCIPAL_SECRET', 'DATABASE_URL'] as const;
+import { normalizeIp } from './private/caller-ip.js';
 
 /**
  * svc-ws environment.
@@ -194,6 +186,24 @@ const schema = baseEnvSchema
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
+      /**
+       * The reverse proxy in front of the doors, as exact IP addresses (comma-separated; no CIDR, no `true`).
+       * Unset: the per-IP guard and a key's IP allowlist on the private and drop-copy doors read the TCP peer. Set: a
+       * listed peer's `x-forwarded-for` names the caller (`publicCallerIp`). Behind a proxy without it, every caller
+       * shares the proxy's one per-IP budget and a key bound to a real address is refused.
+       */
+      WS_TRUST_PROXY: z
+        .string()
+        .optional()
+        .transform((v) =>
+          (v ?? '')
+            .split(',')
+            .map((a) => a.trim())
+            .filter(Boolean),
+        )
+        .refine((list) => list.every((a) => normalizeIp(a) !== null), {
+          message: 'WS_TRUST_PROXY takes exact IP addresses only, comma-separated',
+        }),
 
       /**
        * Owner-published private / drop-copy max open sockets per authenticated
@@ -383,51 +393,6 @@ const schema = baseEnvSchema
       ),
     }),
   );
-
-/** Keys this service's own schema layer declares (excludes shared base/nats/otel). */
-export const SVC_WS_OWN_ENV_KEYS = [
-  'SERVICE_NAME',
-  'EDGE_ALLOWED_ORIGINS',
-  'IDENTITY_URL',
-  'IDENTITY_OWNERSHIP_SECRET',
-  'HTTP_PORT',
-  'MATCHING_URL',
-  'TRADE_URL',
-  'WS_DEPTH_LIMIT',
-  'WS_POLL_INTERVAL_MS',
-  'WS_MARKETS_LIST_LIMIT',
-  'WS_MARKETS_REFRESH_MS',
-  'WS_HIGH_WATER_BYTES',
-  'WS_MAX_LAG_TICKS',
-  'WS_MAX_CONNECTIONS',
-  'WS_MAX_NEW_CONNECTIONS_PER_MINUTE',
-  'WS_PER_IP_MAX_CONNECTIONS',
-  'WS_PER_IP_STORMS_BEFORE_BAN',
-  'WS_PER_IP_BAN_SECONDS',
-  'WS_PRIVATE_MAX_CONNECTIONS_PER_USER',
-  'WS_HEARTBEAT_MS',
-  'WS_TRADE_RECENT_LIMIT',
-  'WS_TRADES_DURABLE',
-  'INTAFACED_SBE_JAVA',
-  'WS_STATUS_READ_SECRET',
-  'JWT_ACCESS_SECRET',
-  'JWT_ISSUER',
-  'JWT_AUDIENCE',
-  'WS_PRIVATE_ORDERS_DURABLE',
-  'WS_DROP_COPY_DURABLE',
-  'WS_DROP_COPY_RECENT_LIMIT',
-  'WS_GATEWAY_ENABLED',
-  'WS_MUX_MAX_SUBSCRIPTIONS',
-  'WS_MUX_MAX_OPS_PER_SECOND',
-  'WS_MUX_MAX_SEATS',
-  'WS_MUX_IDLE_MS',
-  'WS_TICKER_THROTTLE_MS',
-  'WS_TICKER_POLL_MS',
-  'WS_CANDLE_POLL_MS',
-  'WS_COD_MIN_LEASE_MS',
-  'WS_COD_MAX_LEASE_MS',
-  'WS_MARK_FRESHNESS_SECONDS',
-] as const;
 
 export const env = loadEnv(schema);
 export type Env = typeof env;

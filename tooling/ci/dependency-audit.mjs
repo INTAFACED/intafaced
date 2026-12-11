@@ -98,19 +98,11 @@ export const DEPENDENCY_FILES = [
 
 /**
  * Advisories in the tree that cannot be updated yet. The thirteen entries frozen when this gate was installed
- * (2026-08-06) have all left the tree and their lines are deleted.
+ * (2026-08-06) have all left the tree and their lines are deleted, as has RUSTSEC-2026-0620 (curve25519-dalek is 5.1.0).
  *
  * `note` is the reason it is still here: a path, and the work it is waiting on.
  */
-const KNOWN = {
-  'GHSA-fc5q-39xc-vjpf': {
-    severity: 'high',
-    module: 'picomatch',
-    note:
-      'vitest, vite and @tailwindcss/vite > picomatch (dev dependencies only; `pnpm why picomatch -r --prod` is empty). ' +
-      'Test and build tooling; never runs in a service. No patched picomatch exists yet (affected <= 4.0.7, the latest).',
-  },
-};
+const KNOWN = {};
 
 /** The changed files that decide the tree or the frozen list; any of them holds the PR to the full ratchet. */
 export function dependencyChanges(changedFiles) {

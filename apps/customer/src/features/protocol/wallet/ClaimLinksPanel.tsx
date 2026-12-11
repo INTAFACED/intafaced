@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { encodeFunctionData, formatUnits, parseAbi } from 'viem';
+import { encodeFunctionData, parseAbi } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ProtocolClaimLink } from '@intafaced/contracts/protocol-wallet-tx';
 import { Button, Select } from '@intafaced/ui/lit';
@@ -13,10 +13,11 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
 import { recordSent } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
-import { tokenLabel, toBaseUnits, toHexValue } from './transfer';
+import { tokenAmount, tokenLabel, toBaseUnits, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet, waitMined } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export const CLAIM_ESCROW_CALLS = parseAbi([
   'function approve(address spender, uint256 amount) returns (bool)',
@@ -26,12 +27,12 @@ export const CLAIM_ESCROW_CALLS = parseAbi([
 ]);
 
 /** The claim link: the link key's address in the path, the key itself in the fragment, which browsers never send. */
-export const claimLinkUrl = (origin: string, id: string, key: string) => `${origin}/wallet/claim/${id}#${key}`;
+const claimLinkUrl = (origin: string, id: string, key: string) => `${origin}/wallet/claim/${id}#${key}`;
 
-/** An amount in a token's own decimals, or base units when the token did not say. No float. */
-export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>): string {
+/** An amount in a token's own decimals, or its base units said as base units when the token did not say. No float. */
+export function linkAmount(link: Pick<ProtocolClaimLink, 'amount' | 'token'>, rawUnits: (amount: string) => string): string {
   const name = link.token.name ?? link.token.symbol ?? shortAddress(link.token.address);
-  const amount = link.token.decimals === null ? link.amount : formatUnits(BigInt(link.amount), link.token.decimals);
+  const amount = tokenAmount(link.amount, link.token.decimals, rawUnits);
   return `${amount} ${name}`;
 }
 
@@ -67,7 +68,7 @@ export function ClaimLinksPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [gate, setGate] = useState<{ needed: Extract<SigningGate, { kind: 'needed' }>; resume: () => void } | null>(null);
 
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   const bounds = config.resource.status === 'ready' ? config.resource.data : null;
   const minMinutes = bounds ? Math.ceil(bounds.minExpirySeconds / 60) : null;
   const maxMinutes = bounds ? Math.floor(bounds.maxExpirySeconds / 60) : null;
@@ -274,7 +275,7 @@ export function ClaimLinksPanel() {
           ) : (
             list.map((link) => (
               <tr key={link.id} data-claim-link={link.id}>
-                <td className="lt-num">{linkAmount(link)}</td>
+                <td className="lt-num">{linkAmount(link, (amount) => t('rawUnitsOf', { amount }))}</td>
                 <td>{when(link.expiresAt)}</td>
                 <td data-state={link.state}>
                   {link.state === 'claimed'

@@ -16,12 +16,12 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 
 /** The allowlisted blocker for an outside market feed that is not configured. */
-export const NOT_CONNECTED_FEED_MARKET = 'feed.market' as const;
+const NOT_CONNECTED_FEED_MARKET = 'feed.market' as const;
 
 /** Refusal codes of this file. `feed.market` is the NotConnected code, not a service error. */
-export const INDEX_PARAMS_UNSET = 'trade.index_params_unset';
-export const INDEX_STALE = 'trade.index_stale';
-export const INDEX_BELOW_FLOOR = 'trade.index_below_floor';
+const INDEX_PARAMS_UNSET = 'trade.index_params_unset';
+const INDEX_STALE = 'trade.index_stale';
+const INDEX_BELOW_FLOOR = 'trade.index_below_floor';
 
 export type IndexRefusalCode = typeof INDEX_PARAMS_UNSET | typeof INDEX_STALE | typeof INDEX_BELOW_FLOOR;
 
@@ -55,17 +55,6 @@ export type IndexFeedResult =
 /** Public venue books, one quote per source. */
 export interface IndexFeed {
   read(input: { marketId: string; sourceIds: readonly string[]; at: Date }): Promise<IndexFeedResult>;
-}
-
-/** Thrown by callers that cannot continue without a feed. The feed port itself returns a typed result. */
-export class NotConnectedError extends Error {
-  readonly code: typeof NOT_CONNECTED_FEED_MARKET;
-
-  constructor(code: typeof NOT_CONNECTED_FEED_MARKET = NOT_CONNECTED_FEED_MARKET, message?: string) {
-    super(message ?? `${code}: the outside index venue feed is not connected`);
-    this.name = 'NotConnectedError';
-    this.code = code;
-  }
 }
 
 /** The feed on main: nothing configured, so every read is NotConnected `feed.market`. */

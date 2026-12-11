@@ -1,13 +1,15 @@
 // volt-room: /status/confirm
 // volt-room: /status/unsubscribe
 import { useState } from 'react';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+} from '@intafaced/contracts/notify-status-page-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { useLinkToken } from './status-link-token';
+import { useLinkToken } from '../../shared/link-token';
 import { useDataEnv } from '../../data/hooks';
-import { writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
-import { statusSubscriptionConfirm, statusUnsubscribe } from './status';
 import { DEAD, ManageSubscription, StatusManageRoom, type View } from './StatusManage';
 import { statusSubscribeCopy } from './status-subscribe-copy';
 
@@ -37,14 +39,14 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
     setBusy(true);
     setRefusal(null);
     if (mode === 'confirm') {
-      const answer = await writeContract(api, statusSubscriptionConfirm, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM, { token });
       if (answer.ok) {
         const { manageToken: next, ...rest } = answer.data;
         setManageToken(next);
         setView(rest);
       } else setRefusal(answer);
     } else {
-      const answer = await writeContract(api, statusUnsubscribe, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE, { token });
       if (answer.ok) setView(answer.data);
       else setRefusal(answer);
     }

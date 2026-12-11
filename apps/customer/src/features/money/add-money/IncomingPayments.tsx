@@ -43,8 +43,8 @@ export function IncomingRows({ lines, more = false }: { lines: readonly Incoming
   return (
     <div className="lt-rows">
       {lines.map((line) => (
-        <div className="lt-row lt-row-between" key={line.id} data-testid="incoming-line">
-          <div className="lt-stack-tight">
+        <div className="lt-row lt-row-between lt-row-nowrap" key={line.id} data-testid="incoming-line">
+          <div className="lt-stack-tight lt-grow">
             <strong>
               <What line={line} />
             </strong>

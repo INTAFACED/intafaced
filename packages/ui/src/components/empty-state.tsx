@@ -65,7 +65,7 @@ const sizeClass: Record<EmptyStateSize, string> = {
 };
 
 /** The lime primary button belongs to a plain empty region only; refused and unavailable get a quieter one. */
-export function resolveActionVariant(
+function resolveActionVariant(
   state: EmptyStateVariant,
   requested: EmptyStateActionVariant | undefined,
   fallback: EmptyStateActionVariant,

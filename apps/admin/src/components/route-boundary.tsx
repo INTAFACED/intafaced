@@ -23,7 +23,7 @@ export interface RouteBoundaryCopy {
   readonly follow: string;
 }
 
-export const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
+const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
   loading: {
     kind: 'loading',
     chip: 'loading',

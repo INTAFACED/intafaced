@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { removedAtExit } from '../../scripts/temp-dir.test-util.mjs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -27,10 +28,10 @@ import {
   writeSchemas,
 } from './index.mjs';
 import { answerFromCallers } from './answer.mjs';
-import { applyEdits, forget, freeNames, load, resolveRelative, text } from './ast.mjs';
+import { applyEdits, cachedFiles, forget, freeNames, load, resolveRelative, text } from './ast.mjs';
 import { findSites } from './sites.mjs';
 import { closureOf } from './closure.mjs';
-import { CALL_METHOD, callMethodFor, doublesIn } from './doubles.mjs';
+import { CALL_METHOD, callMethodFor, callsByRecord, doublesIn } from './doubles.mjs';
 import { accessText, armsOf, callsOf } from './door.mjs';
 import { canon, doorTree, knowRefines, recordsToHold, treeOf } from './door-check.mjs';
 import { bankAccepted, doorAccepts, samplesFor } from './samples.mjs';
@@ -48,7 +49,7 @@ test('a record is named by its module and path, a leading segment that repeats t
 });
 
 test('a service whose Rust port is in flight is refused, by name, before anything is read; one not started or switched is not', () => {
-  const root = mkdtempSync(join(tmpdir(), 'call-records-port-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-port-')));
   for (const d of ['crates/svc-agents', 'services/svc-agents', 'services/svc-bank', 'crates/svc-academy'])
     mkdirSync(join(root, d), { recursive: true });
   assert.match(portInFlight('svc-agents', root) ?? '', /svc-agents's Rust port is in flight/);
@@ -119,7 +120,7 @@ function agentsRepo(root) {
 }
 
 test('--callers-only moves a caller of a service mid-port to a record written from its router, leaves a near case, and never touches the service or its crate', () => {
-  const root = mkdtempSync(join(tmpdir(), 'call-records-callers-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-callers-')));
   const git = agentsRepo(root);
   const index = join(root, 'tooling/codemod/call-records/index.mjs');
   const run = (...a) => execFileSync('node', [index, '--module', 'agents', ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
@@ -161,10 +162,13 @@ test('--callers-only moves a caller of a service mid-port to a record written fr
   assert.doesNotMatch(record, /const idInput/, 'the record imports the copy already in the shared file, never declares it again');
   assert.match(record, /import \{[^}]*\bidInput\b[^}]*\} from ["']\.\/agents-call-schemas\.js["']/);
   assert.match(record, /access: \{ caller: ["']scope["'], scope: ["']agents:read["'] \}/);
+  // A new records file says the codemod wrote it in a doc comment, as every records file does.
+  assert.match(record, /^\/\*\* Written by tooling\/codemod\/call-records from the router/m);
+  assert.doesNotMatch(record, /^\/\/ Written by/m);
 });
 
 test("--door: the router read from the commit before its deletion keeps one copy of a shared helper, and access is the door's", () => {
-  const root = mkdtempSync(join(tmpdir(), 'call-records-callers-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-callers-')));
   const git = agentsRepo(root);
   // The switch: the door serves the calls (svc-agents' calls.rs, nested Scoped), and services/svc-agents is deleted.
   const row = (path) =>
@@ -213,7 +217,7 @@ test("--door: the router read from the commit before its deletion keeps one copy
 test('a helper the shared file names another way lands beside its record once: an earlier copy there with the same text is the one', () => {
   // svc-pay's founderAdmin.ops.notes run: the router's `id` clashes with pay-call-schemas.ts's own `id`, so it goes to the
   // record file, which an earlier run already gave the same `id`. Writing it again broke the contracts build.
-  const root = mkdtempSync(join(tmpdir(), 'call-records-here-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-here-')));
   const here = new URL('.', import.meta.url).pathname;
   const mark = '// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
   const files = {
@@ -278,7 +282,7 @@ test('a helper name taken in the record file or the shared file never lands twic
   // svc-pay on main (weed project-state#3759): registries and deposit freezes each declare their own networkIdSchema under
   // founderAdmin.*; deposit travel rules declare a userIdSchema the founder-admin record file already holds; mandateView
   // reads pay-subscription-procedures' amountSchema, which the shared file declares otherwise.
-  const root = mkdtempSync(join(tmpdir(), 'call-records-clash-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-clash-')));
   const here = new URL('.', import.meta.url).pathname;
   const files = {
     'services/svc-agents/src/errors.ts': 'export const refusalOf: RefusalOf = () => undefined;\n',
@@ -441,7 +445,7 @@ test('a helper name taken in the record file or the shared file never lands twic
 
 /** svc-agents mid-port: its router, one caller of each procedure, and the contracts files given, planned with --write. */
 function cycleRun(prefix, router, contracts) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), prefix)));
   const here = new URL('.', import.meta.url).pathname;
   const files = {
     'services/svc-agents/src/errors.ts': 'export const refusalOf: RefusalOf = () => undefined;\n',
@@ -563,7 +567,7 @@ test('a record whose import would close a cycle both ways stays by name, named; 
 
 test('the report plans a door service from the commit before its TypeScript was deleted, refuses one in flight, and skips a name no service has', async () => {
   const { howToPlan } = await import('./report.mjs');
-  const root = mkdtempSync(join(tmpdir(), 'call-records-how-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-how-')));
   for (const d of [
     'crates/svc-agents',
     'services/svc-agents/src',
@@ -583,7 +587,7 @@ test('the report plans a door service from the commit before its TypeScript was 
 });
 
 test('an import read only as a JSX tag or a re-export stays; one nothing reads goes', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'a.tsx');
   writeFileSync(
     file,
@@ -607,7 +611,7 @@ test('an import read only as a JSX tag or a re-export stays; one nothing reads g
 });
 
 test('a re-export no other file imports once the run is written is dropped; one still imported stays', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'service.ts');
   writeFileSync(
     file,
@@ -624,7 +628,7 @@ test('a re-export no other file imports once the run is written is dropped; one 
 });
 
 test("an importer counts only when its import resolves to the file: another folder's schemas.ts is not it", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   mkdirSync(join(dir, 'portal'));
   writeFileSync(join(dir, 'schemas.ts'), 'export const a = 1;\n');
   writeFileSync(join(dir, 'portal/schemas.ts'), 'export const a = 1;\n');
@@ -641,8 +645,43 @@ test("an importer counts only when its import resolves to the file: another fold
   assert.equal(importsFile(join(dir, 'portal/own.ts'), join(dir, 'schemas.ts'), 'schemas', 'b'), true);
 });
 
+test('the scan holds only the parses its sites point into, and an importer check holds none (project-state#3674)', () => {
+  // Every app file's parse held for the whole run took it to 3.9 GB on the box, over the builder's 1.5 GB.
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-held-')));
+  const put = (rel, lines) => {
+    mkdirSync(dirname(join(repo, rel)), { recursive: true });
+    writeFileSync(join(repo, rel), `${lines.join('\n')}\n`);
+  };
+  const money = 'apps/customer/src/features/money';
+  put(`${money}/contracts.ts`, ["import { z } from 'zod';", "export const bankReads = { 'cards.list': z.array(z.string()) };"]);
+  put(`${money}/components.tsx`, [
+    "import { bankReads } from './contracts';",
+    'export function useBankRead(p, i, e = true) { return bankReads[p]; }',
+  ]);
+  put(`${money}/Cards.tsx`, [
+    "import { useBankRead } from './components';",
+    "export const Cards = () => useBankRead('cards.list', {}, open);",
+  ]);
+  put(`${money}/Plain.tsx`, ['export const Plain = () => 1;']);
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  execFileSync('git', ['add', '.'], { cwd: repo });
+
+  const sites = findSites(repo).filter((s) => s.shape === 'useBankRead');
+  assert.equal(sites.length, 1);
+  const held = cachedFiles();
+  assert.ok(held.has(join(repo, `${money}/Cards.tsx`)), 'the file a site is in stays parsed');
+  assert.ok(held.has(join(repo, `${money}/contracts.ts`)), "the file the site's schema is read from stays parsed");
+  assert.ok(!held.has(join(repo, `${money}/Plain.tsx`)), 'a file that gave no site is let go');
+  // A site's node is still the one a later load returns, so its parent can be read.
+  assert.ok(load(sites[0].file).parents.has(sites[0].node));
+
+  const importer = join(repo, `${money}/components.tsx`);
+  assert.equal(importsFile(importer, join(repo, `${money}/contracts.ts`), 'contracts', 'bankReads'), true);
+  assert.ok(!cachedFiles().has(importer), 'an importer is read once and let go');
+});
+
 test('a namespace import names each member it reads, so a schema whose last `s.x` reader moved is seen', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   writeFileSync(join(dir, 'schemas.ts'), 'export const a = 1;\nexport const b = 2;\n');
   const file = join(dir, 'api.ts');
   writeFileSync(file, "import * as s from './schemas';\nexport const f = () => s.a + s.b;\n");
@@ -654,7 +693,7 @@ test('a namespace import names each member it reads, so a schema whose last `s.x
 });
 
 test("a schema's free names leave out property keys, member names and its own parameters", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'b.ts');
   writeFileSync(file, 'const s = z.object({ amount: amountString, n: z.number().refine((v) => v > LIMIT) });\n');
   const p = load(file);
@@ -669,7 +708,7 @@ test('the step scripts load without running', async () => {
 });
 
 test("a caller's own check on the answer is found, through its consts, so the call is left for its check to move to `accept`", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'c.ts');
   writeFileSync(
     file,
@@ -689,7 +728,7 @@ test("a caller's own check on the answer is found, through its consts, so the ca
 });
 
 test("a test's API client double gets a call that sends the record to its own query or mutate", async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'a.test.ts');
   writeFileSync(file, 'export const api = { query: () => 1, mutate: () => 2 };\nexport const done = { query: 1, mutate: 2, call: 3 };\n');
   assert.equal(doublesIn(file).out.length, 1, 'a double with call already is left');
@@ -713,7 +752,7 @@ test("a test's API client double gets a call that sends the record to its own qu
 });
 
 test('a useApi mock with only mutate (or only query) gets a call to it, and the other kind is refused as before', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'b.test.tsx');
   writeFileSync(
     file,
@@ -745,8 +784,19 @@ test('a useApi mock with only mutate (or only query) gets a call to it, and the 
   assert.throws(() => reads.call(record), /no mutate/);
 });
 
+test("a call kept on its caller's own schema (callAs) is a record call, so the doubles reaching it get a call", () => {
+  // svc-identity's run (part 9): language-sync.ts and view-sync.ts were left as `callAs(options.api(), RECORD, ...)`, the
+  // doubles step saw no record caller, and their tests' doubles failed on `api.call is not a function`.
+  assert.ok(callsByRecord('const r = await callAs(options.api(), IDENTITY_PREFERENCES_GET, { namespace }, displaySchema);'));
+  assert.ok(callsByRecord('return callAs(api, IDENTITY_LIST_ORGS, undefined, orgsOut, { signal });'));
+  assert.ok(callsByRecord('return api.call(NOTIFY_ALERTS, { limit: 100 });'));
+  // callAs's own declaration and a call by name are not.
+  assert.ok(!callsByRecord('export async function callAs<R extends AppProcedure, T>(\n  api: Pick<ApiClient, "call">,\n  record: R,'));
+  assert.ok(!callsByRecord("api.query('identity', 'preferences.get', input, schema)"));
+});
+
 test("a schema the caller's own function builds is an answer check, so its call stays", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'f.ts');
   writeFileSync(
     file,
@@ -759,7 +809,7 @@ test("a schema the caller's own function builds is an answer check, so its call 
 });
 
 test("a page builder imported from contracts is the routers' schema, not the caller's own function", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'f.ts');
   writeFileSync(
     file,
@@ -772,7 +822,7 @@ test("a page builder imported from contracts is the routers' schema, not the cal
 });
 
 test('a useBankRead, payCall and founderEdgeCall call each moves to its record form, its other arguments kept', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const put = (path, lines) => {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -849,7 +899,7 @@ test('a useBankRead, payCall and founderEdgeCall call each moves to its record f
 });
 
 test("the Business API's calls, named by their call alone, are svc-pay's and move to its record form; a near shape stays", () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const put = (path, lines) => {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -902,7 +952,7 @@ test("the Business API's calls, named by their call alone, are svc-pay's and mov
 
 test("the portal's tools and validatedMutation, each caller naming its call alone, move one by one to the record form beside them; near shapes stay", async () => {
   const { toolFormsIn } = await import('./tool-forms.mjs');
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const put = (path, lines) => {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -1008,7 +1058,7 @@ test("the portal's tools and validatedMutation, each caller naming its call alon
 
 test('a portal caller whose schema only refines the answer keeps it in queryRecordAs/listRecordAs; a built or changing schema, or the settings tools, stay', async () => {
   const { toolFormsIn } = await import('./tool-forms.mjs');
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const put = (path, lines) => {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -1075,7 +1125,7 @@ test('a portal caller whose schema only refines the answer keeps it in queryReco
 });
 
 test('a name imported from a contracts subpath is read from that file, though another contracts file exports the name too', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const put = (path, lines) => {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -1101,7 +1151,7 @@ test('a name imported from a contracts subpath is read from that file, though an
 
 test('a Business API test double gets the record form of each method it has; an API client double does not', async () => {
   const { businessDoubleEdits } = await import('./pay-business.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'a.test.ts');
   writeFileSync(
     file,
@@ -1218,7 +1268,7 @@ test('the deep report counts what each service run moved, never what its plan wo
 
 test('the router reader follows a builder member, an imported builder and both branches of a switch, and names a path two branches define', async () => {
   const { procedures } = await import('./router.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-svc-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-svc-')));
   const { mkdirSync } = await import('node:fs');
   mkdirSync(join(dir, 'src'));
   writeFileSync(
@@ -1251,7 +1301,7 @@ test('the router reader follows a builder member, an imported builder and both b
 
 test('the router reader follows a re-exported factory and a factory parameter to the router its call passes, and still names a parameter no call binds', async () => {
   const { procedures } = await import('./router.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-svc-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-svc-')));
   mkdirSync(join(dir, 'src/parts'), { recursive: true });
   writeFileSync(
     join(dir, 'src/parts/router.ts'),
@@ -1303,7 +1353,7 @@ test('the router reader follows a re-exported factory and a factory parameter to
 
 test('an ops-desk read beside readOf is a site the codemod moves to ...readOf(RECORD)', async () => {
   const { deskReadSite } = await import('./sites.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'catalog.ts');
   writeFileSync(
     file,
@@ -1351,7 +1401,7 @@ test('an ops-desk read beside readOf is a site the codemod moves to ...readOf(RE
 
 test('a table its own founderCall sends by `spec.procedure` is a site, the whole table or none of it', async () => {
   const { opsEntrySites } = await import('./sites.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const write = (name, lines) => {
     const file = join(dir, name);
     writeFileSync(file, [...lines, ''].join('\n'));
@@ -1384,7 +1434,7 @@ test('a table its own founderCall sends by `spec.procedure` is a site, the whole
 
 test('a call naming one of two paths by `? :` is a site per branch, its input written out or none', async () => {
   const { findSites } = await import('./sites.mjs');
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-repo-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-repo-')));
   mkdirSync(join(repo, 'apps/customer/src'), { recursive: true });
   writeFileSync(
     join(repo, 'apps/customer/src/holds.ts'),
@@ -1428,7 +1478,7 @@ test('a call naming one of two paths by `? :` is a site per branch, its input wr
 test('a call named by a template over a closed set the code lists is one site per value, written back as one call; an open one stays, named', async () => {
   const { callText } = await import('./index.mjs');
   const { fanIn } = await import('./fan.mjs');
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-fan-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-fan-')));
   mkdirSync(join(repo, 'apps/customer/src'), { recursive: true });
   mkdirSync(join(repo, 'apps/admin/src/lib'), { recursive: true });
   // A union written on the parameter, an alias of an `as const` list in another file, and a const: each a closed set.
@@ -1504,7 +1554,7 @@ test('a call named by a template over a closed set the code lists is one site pe
 
 test("a guard behind the service's own function or const options is copied whole onto its record; one that checks more names its check, or keeps its call, named", async () => {
   const { procedures, chainOf } = await import('./router.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-guards-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-guards-')));
   const { mkdirSync } = await import('node:fs');
   mkdirSync(join(dir, 'src'));
   writeFileSync(
@@ -1595,7 +1645,7 @@ test("an anyScope or signedIn guard handed the service's own check as its option
   const { procedures, chainOf } = await import('./router.mjs');
   const { partsFor } = await import('./guard-check.mjs');
   const { reasonOf } = await import('./report.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-option-check-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-option-check-')));
   const { mkdirSync } = await import('node:fs');
   mkdirSync(join(dir, 'src'));
   writeFileSync(
@@ -1669,7 +1719,7 @@ test("a guard whose one check runs inside the service's own error mapper names i
   const { procedures, chainOf } = await import('./router.mjs');
   const { partsFor } = await import('./guard-check.mjs');
   const { reasonOf } = await import('./report.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-wrapped-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-wrapped-')));
   const { mkdirSync } = await import('node:fs');
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'src/kit.ts'), 'export async function mappedElsewhere(fn) { return fn(); }\n');
@@ -1733,7 +1783,7 @@ test("a guard whose one check runs inside the service's own error mapper names i
 test("a procedure on the service's own founderProcedure names caller founder and mounts with that guard; a near shape is read as what it is", async () => {
   const { procedures, chainOf } = await import('./router.mjs');
   const { founderPartsFor } = await import('./founder-guard.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-founder-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-founder-')));
   mkdirSync(join(dir, 'src'));
   writeFileSync(
     join(dir, 'src/founder-procedure.ts'),
@@ -1845,7 +1895,7 @@ test("a record naming its service's own check mounts with the router file's part
 
 test('portable: a refused z.unknown() is followed from the record to its source and becomes jsonValueSchema', async () => {
   const { plan, parseWhy } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'views.ts'),
     [
@@ -1871,7 +1921,7 @@ test('portable: a refused z.unknown() is followed from the record to its source 
   assert.equal(parseWhy(why).findings.length, 3);
   const { edits, left } = plan({ views: why }, [record]);
   const f = edits.get(join(dir, 'views.ts'));
-  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema']);
+  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema.optional().nonoptional()']);
   // An answer's refinement with no words to quote stays, named.
   assert.deepEqual(
     left.map((l) => l.at),
@@ -1898,7 +1948,7 @@ test('portable: a leading lookahead that bars one character of the class after i
   for (const s of new Set(all)) assert.equal(b.test(s), a.test(s), s);
   // Followed from a record to the regex where it is written, through a named schema.
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'channels.ts'),
     [
@@ -1929,7 +1979,7 @@ test('portable: a leading lookahead that bars one character of the class after i
 
 test('portable: an answer refinement with a message is named in the record, once for every place one schema sits', async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'caps.ts'),
     [
@@ -1958,9 +2008,160 @@ test('portable: an answer refinement with a message is named in the record, once
   );
 });
 
+test("portable: an answer refinement whose words are zod 4's `error`, under a chain adding none (`.regex`), is named (svc-pay's wire amount)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
+  writeFileSync(
+    join(dir, 'wire.ts'),
+    [
+      "import { z } from 'zod';",
+      "export const unsignedAmountSchema = z.string().refine((v) => !v.startsWith('-'), { error: 'Expected an unsigned exact decimal string', abort: true });",
+      'export const amount = unsignedAmountSchema.regex(/^\\d+$/);',
+      'export const invoiceSchema = z.object({ amount });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'wire-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { invoiceSchema } from './wire.js';",
+      "export const R = defineProcedure({ name: 'x.invoice', input: NO_INPUT, output: invoiceSchema, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan({ r: `x.invoice.output cannot be exported without losing meaning: x.invoice.output.amount ${refine}` }, [
+    record,
+  ]);
+  assert.deepEqual(left, []);
+  assert.deepEqual(
+    [...edits.get(record).edits.values()].map((e) => e.text),
+    [', outputChecks: { unsigned_amount_holds: { at: "output.amount", says: "Expected an unsigned exact decimal string" } }'],
+  );
+});
+
+test("portable: a refine whose words are a const, in its file or imported, is named in those words (svc-pay's NO_SECRET_MESSAGE)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
+  writeFileSync(join(dir, 'words.ts'), "export const SHORT = 'a code is short';\n");
+  writeFileSync(
+    join(dir, 'reason.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { SHORT } from './words.js';",
+      "const NO_SECRET_MESSAGE = 'registries.secret_like_value: credentials are never stored in a registry';",
+      'const noSecret = (v: string) => !v.includes("sk_");',
+      'export const reasonSchema = z.string().trim().min(3).refine(noSecret, NO_SECRET_MESSAGE);',
+      'export const codeSchema = z.string().refine((v) => v.length < 9, { error: SHORT });',
+      'export const inputSchema = z.object({ reason: reasonSchema, code: codeSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'reason-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './reason.js';",
+      "export const R = defineProcedure({ name: 'x.freeze', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.freeze.input cannot be exported without losing meaning: input.reason ${refine}; input.code ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(
+    written,
+    /reason_holds: \{ at: "input\.reason", says: "registries\.secret_like_value: credentials are never stored in a registry" \}/,
+  );
+  assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
+});
+
+test("portable: a refine whose message object is a const is named in its words (svc-pay's restrictedOnlyMessage)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
+  writeFileSync(join(dir, 'words.ts'), "export const ONE = { error: 'one of a or b' };\n");
+  writeFileSync(
+    join(dir, 'category.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { ONE } from './words.js';",
+      "const restrictedOnlyMessage = { message: 'extras belong to a restricted category only', path: ['class'] };",
+      'const restrictedOnly = (c: { class: string; extra: number }) => c.class === "restricted" || c.extra === 0;',
+      'export const inputSchema = z.object({ class: z.string(), extra: z.number(), docs: z.array(z.string().refine((v) => v.length > 2, "a document is 3 or more characters")) }).strict().refine(restrictedOnly, restrictedOnlyMessage);',
+      'export const pickSchema = z.object({ a: z.string().optional(), b: z.string().optional() }).refine((v) => !!v.a !== !!v.b, ONE);',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'category-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema, pickSchema } from './category.js';",
+      "export const R = defineProcedure({ name: 'x.preview', input: inputSchema, output: NO_INPUT, samples: [] });",
+      "export const P = defineProcedure({ name: 'x.pick', input: pickSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    {
+      r: `x.preview.input cannot be exported without losing meaning: input ${refine}; input.docs[] ${refine}`,
+      p: `x.pick.input cannot be exported without losing meaning: input ${refine}`,
+    },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /input_holds: \{ at: "input", says: "extras belong to a restricted category only" \}/);
+  assert.match(written, /pick_holds: \{ at: "input", says: "one of a or b" \}/);
+  // An element's check is named by the key its list sits under, not as an answer.
+  assert.match(written, /docs_holds: \{ at: "input\.docs\[\]", says: "a document is 3 or more characters" \}/);
+});
+
+test("portable: a refine whose words are a template is named in them, a helper's parameters filled from each call (svc-pay's words(3, 2000))", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
+  writeFileSync(
+    join(dir, 'kyb.ts'),
+    [
+      "import { z } from 'zod';",
+      'const MAX = 120;',
+      'const words = (min: number, max: number) =>',
+      '  z.string().trim().refine((t) => t.length >= min && t.length <= max, `${min} to ${max} characters`);',
+      'export const nameSchema = z.string().refine((v) => v.length <= MAX, { message: `A name must be 1 to ${MAX} characters` });',
+      'export const inputSchema = z.object({ text: words(3, 2000), note: words(1, 2000).nullish(), name: nameSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'kyb-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './kyb.js';",
+      "export const R = defineProcedure({ name: 'x.ask', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.ask.input cannot be exported without losing meaning: input.text ${refine}; input.note ${refine}; input.name ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /text_holds: \{ at: "input\.text", says: "3 to 2000 characters" \}/);
+  assert.match(written, /note_holds: \{ at: "input\.note", says: "1 to 2000 characters" \}/);
+  assert.match(written, /name_holds: \{ at: "input\.name", says: "A name must be 1 to 120 characters" \}/);
+});
+
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'state.ts'),
     [
@@ -2001,7 +2202,7 @@ test("portable: a refinement under .nullable() is the wrapped schema's, named on
 
 test("portable: an input refinement with a message is named in the record's checks, with a placeholder sample per check; a .superRefine with no written message is left, named", async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'review.ts'),
     [
@@ -2045,7 +2246,7 @@ test("portable: an input refinement with a message is named in the record's chec
 
 test('portable: a .superRefine is named in the words of each issue it raises, its function inline, local or imported; one issue with no written words leaves it', async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
   writeFileSync(
     join(dir, 'rules.ts'),
     [
@@ -2129,6 +2330,22 @@ test('samples: each input check the record names gets an input that check alone 
     // Refused by that check's own words only, so the JSON export (which carries it only by name) accepts it.
     assert.deepEqual([...new Set(r.error.issues.map((i) => `${i.code} ${i.message}`))], [`custom ${checks[name].says}`], name);
   }
+  // A check on a list's element, the list empty in every candidate whose other fields let it hold one (a list only a
+  // restricted kind may fill): the element is tried with the list given one.
+  const listed = z
+    .object({
+      kind: z.enum(['plain', 'restricted']),
+      docs: z.array(z.string().refine((v) => v.length > 2, 'a document is 3 or more characters')).max(5),
+    })
+    .refine((v) => v.kind === 'restricted' || v.docs.length === 0, 'only a restricted kind lists documents');
+  const docs = Function(
+    `return ${samplesFor({ name: 'x.docs', path: 'p', input: listed, checks: { docs_holds: { at: 'input.docs[]', says: 'a document is 3 or more characters' } } })}`,
+  )();
+  const refused = docs.find((d) => d.by === 'docs_holds').input;
+  assert.deepEqual(
+    listed.safeParse(refused).error.issues.map((i) => i.message),
+    ['a document is 3 or more characters'],
+  );
   // A check no candidate input trips alone is named, never guessed.
   assert.throws(
     () => samplesFor({ name: 'x.never', path: 'p', input: z.object({ a: z.string() }), checks: { never: { at: 'input', says: 'never' } } }),
@@ -2177,7 +2394,7 @@ test("a door's match arms: a pattern over lines, each arm to the next, a literal
 });
 
 test("a door's calls.rs rows read as kind, the record's access (or why none) and guarded; a row it can't read stops it", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'door-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'door-')));
   mkdirSync(join(dir, 'src/door'), { recursive: true });
   const row = (path, kind, access, guarded) =>
     `Call { path: "${path}", kind: Kind::${kind}, access: Access::${access}, guarded: ${guarded}, }`;
@@ -2268,6 +2485,38 @@ test("a door's calls.rs rows read as kind, the record's access (or why none) and
     assert.equal(bankCalls[path].access, null, path);
     assert.match(bankCalls[path].why, /which this reader does not map to a record's/, path);
   }
+  // svc-bank's job twins and its reads open to either of two scopes. Before, both were named "Access::Job" and "Access::AnyScope,
+  // which this reader does not map to a record's", and the run stopped on the records already written for them.
+  const other = (path, access) =>
+    `    Call {\n        path: "${path}",\n        kind: Kind::Mutation,\n        access: ${access},\n        slice: Slice::Ops,\n        has_input: true,\n    },`;
+  writeFileSync(
+    join(dir, 'src/door/calls.rs'),
+    [
+      other('ops.runDueTransfers', 'Access::Job'),
+      other(
+        'ops.customerBalances',
+        'Access::AnyScope {\n            scopes: &["admin:read", "admin:treasury"],\n            person: false,\n        }',
+      ),
+      other('ops.personal', 'Access::AnyScope {\n            scopes: &["admin:read"],\n            person: true,\n        }'),
+    ].join('\n'),
+  );
+  assert.match(Object.fromEntries(callsOf(dir, 'bank'))['ops.runDueTransfers'].why, /Access::Job/, 'no mod.rs: the job row stays named');
+  writeFileSync(
+    join(dir, 'src/door/mod.rs'),
+    `            Access::Job => match service {\n                None => Err(unauthenticated_service()),\n                Some("svc-bank") => Ok(()),\n                Some(_) => Err(forbidden("ops job is callable only as svc-bank")),\n            },`,
+  );
+  const jobs = Object.fromEntries(callsOf(dir, 'bank'));
+  assert.deepEqual(jobs['ops.runDueTransfers'].access, {
+    caller: 'service',
+    callers: ['svc-bank'],
+    forbidden: 'ops job is callable only as svc-bank',
+  });
+  assert.equal(
+    accessText(jobs['ops.runDueTransfers'].access),
+    "{ caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' }",
+  );
+  assert.deepEqual(jobs['ops.customerBalances'].access, { caller: 'anyScope', scopes: ['admin:read', 'admin:treasury'] });
+  assert.equal(jobs['ops.personal'].access, null, 'an anyScope a person alone may call has no record form');
   writeFileSync(join(dir, 'src/door/calls.rs'), 'Call { path: "c", kind: Kind::Query, guarded: true, }');
   assert.throws(() => callsOf(dir, 'x'), /can't read/);
 });
@@ -2280,6 +2529,27 @@ test("a record's input is held to the door's tree: the same zod parts match, one
   ];
   assert.equal(canon(treeOf(z.strictObject({ slug: z.string().min(1) }))), canon(doorTree(nodes, 0)));
   assert.notEqual(canon(treeOf(z.strictObject({ slug: z.string().min(2) }))), canon(doorTree(nodes, 0)));
+});
+
+test("a door's unknown is held by a record's z.json(), the any value a JSON body holds, and by nothing narrower", async () => {
+  const { z } = await contractsZod();
+  const nodes = [
+    {
+      t: 'object',
+      shape: [
+        ['key', 1],
+        ['value', 2],
+      ],
+      catchall: 'strict',
+    },
+    { t: 'enum', values: ['fees'] },
+    { t: 'unknown' },
+  ];
+  const door = canon(doorTree(nodes, 0));
+  assert.equal(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json().optional() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.union([z.string(), z.number()]) }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.lazy(() => z.string()) }))), door);
 });
 
 test("a door record is held as the door names it: a refine whatever its arrow's parentheses, a fixed length, and each record the run wrote", async () => {
@@ -2325,10 +2595,18 @@ test("svc-bank's replay gives each call the first input its door let through; on
   assert.deepEqual(bank.get('salary.form'), { currency: 'xxx' });
   assert.deepEqual(bank.get('salary.details'), {});
   assert.equal(bank.has('analytics.compare'), false, 'its recorded sample is refused by every caller');
+  // A call the replay never got past the door (weed project-state#3724: a bill file, a wallet's signature) takes the input
+  // written by hand in record-samples.json; before, its record was left and with it every caller of its room's wrapper.
+  assert.deepEqual(bank.get('businessPayouts.prepareRun'), { payrollId: '22222222-2222-4222-8222-222222222222', period: '2026-11' });
+  assert.equal(
+    [...bank.keys()].some((k) => k.startsWith('//')),
+    false,
+    'the file says why in a key no call has',
+  );
 });
 
 test('a type a record reads is imported as a type (contracts builds with verbatimModuleSyntax), beside the value it types', () => {
-  const root = mkdtempSync(join(tmpdir(), 'call-records-type-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-type-')));
   const git = agentsRepo(root);
   // svc-agents' coach.runSession: its refusal codes are a type and a list of that type, both moved to the shared file.
   writeFileSync(
@@ -2358,7 +2636,7 @@ test('a type a record reads is imported as a type (contracts builds with verbati
 });
 
 test('a schema const the moved call left unread goes, and the one it read after it; one still read or impure stays, and an export no file imports loses its export', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'prune-schemas-fixture.ts');
   writeFileSync(
     file,
@@ -2382,7 +2660,7 @@ test('a schema const the moved call left unread goes, and the one it read after 
 });
 
 test('a builder or guard object only the moved calls read goes; one still read, exported or not plain stays', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'call-records-builders-')), 'router.ts');
+  const file = join(removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-builders-'))), 'router.ts');
   writeFileSync(
     file,
     [
@@ -2408,7 +2686,7 @@ test('a builder or guard object only the moved calls read goes; one still read, 
 });
 
 test('a schema built on an imported schema, and the literal list only it read, go once no one reads them', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'call-records-imported-')), 'screen.tsx');
+  const file = join(removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-imported-'))), 'screen.tsx');
   writeFileSync(
     file,
     [
@@ -2435,7 +2713,7 @@ test('a schema built on an imported schema, and the literal list only it read, g
 });
 
 test('a name a service file re-exports is followed to where it is declared, renamed or not, and a renamed declaration is named', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-reexport-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-reexport-')));
   const put = (path, lines) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -2478,7 +2756,7 @@ test('a name a service file re-exports is followed to where it is declared, rena
 });
 
 test('a generic helper moves with its own type parameter; a package import moves when contracts depends on it, and one that depends on contracts stays, named', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-outside-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-outside-')));
   const put = (path, lines) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -2514,7 +2792,7 @@ test('a generic helper moves with its own type parameter; a package import moves
 });
 
 test("a schema picked by the service's settings is named as such, not as a name nobody declares", () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-settings-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-settings-')));
   mkdirSync(join(repo, 'packages/contracts/src'), { recursive: true });
   writeFileSync(join(repo, 'packages/contracts/src/wire.ts'), 'export const unused = 1;\n');
   writeFileSync(join(repo, 'packages/contracts/package.json'), JSON.stringify({ dependencies: { zod: '^4' } }));
@@ -2538,7 +2816,7 @@ test("a schema picked by the service's settings is named as such, not as a name 
 
 test("portable: a door answer's Date becomes its ISO string; a mounted service's stays named", async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   writeFileSync(
     join(dir, 'grants.ts'),
     [
@@ -2582,7 +2860,7 @@ test("portable: a door answer's Date becomes its ISO string; a mounted service's
 });
 
 test('a customer call whose own schema only refuses an answer moves through callAs, keeping that schema; one that transforms it stays', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-checked-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-checked-')));
   const file = join(repo, 'apps/customer/src/features/more/Agents.tsx');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
@@ -2618,7 +2896,7 @@ test('a customer call whose own schema only refuses an answer moves through call
 test('a re-run whose records already exist (no record file changes) skips the file-list steps and still runs the rest', () => {
   // The failure it prevents: on 22 Nov 2026 a layer branch re-ran the identity run after main's (#9593) had written the
   // record; prettier was handed no paths and failed, and build, procedures:write and doubles were skipped.
-  const root = mkdtempSync(join(tmpdir(), 'call-records-rerun-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-rerun-')));
   const dir = join(root, 'tooling/codemod/call-records');
   const bin = join(root, 'bin');
   const log = join(root, 'calls.log');
@@ -2670,7 +2948,7 @@ test('a re-run whose records already exist (no record file changes) skips the fi
 });
 
 test("a call whose router writes no answer schema takes its callers' one pure zod schema; callers that disagree, check or parse with none keep it", () => {
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-answer-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-answer-')));
   const file = join(repo, 'apps/customer/src/features/session/passkey.ts');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
@@ -2732,6 +3010,29 @@ test("a caller's answer schema read through a namespace import (`p.teamSchema`) 
     closure.moved.map((m) => m.name),
     ['role', 'teamSchema'],
   );
+});
+
+test("a namespace member its file re-exports from contracts (`export { catalogueSchema } from '@intafaced/contracts/x'`) is that contracts name, not `*`", () => {
+  const dir = 'apps/customer/src/features/pay/portal/settings/developers';
+  const repo = plantRepo('call-records-namespace-reexport-', {
+    'packages/contracts/src/pay-portal-schemas.ts': [
+      "import { z } from 'zod';",
+      'export const catalogueSchema = z.object({ events: z.array(z.string()) });',
+    ],
+    [`${dir}/schemas.ts`]: ["export { catalogueSchema } from '@intafaced/contracts/pay-portal-schemas';"],
+    [`${dir}/client.ts`]: [
+      "import * as s from './schemas';",
+      "export const a = (api) => api.query('pay', 'merchantOps.webhooks.catalogue', {}, s.catalogueSchema);",
+    ],
+  });
+  const sites = findSites(repo).filter((x) => x.path === 'merchantOps.webhooks.catalogue');
+  assert.equal(sites.length, 1);
+  const taken = answerFromCallers(repo, sites, { schemaOf: schemaArgOf, checksOf: answerChecks });
+  assert.ok(taken.output, taken.why);
+  assert.equal(text(taken.output.p, taken.output.node), 'catalogueSchema', 'the record writes the name, not the namespace');
+  const closure = closureOf(repo, [{ ...taken.output, where: 'merchantOps.webhooks.catalogue output' }]);
+  assert.deepEqual(closure.problems, [], 'before: "* is not a declaration in .../schemas.ts"');
+  assert.equal(closure.fromContracts.get('catalogueSchema')?.imported, 'catalogueSchema');
 });
 
 test("a caller reading its answer schema from the map by name (`bankReads['x']`) parses with the schema useBankRead('x') does: one schema, the map's entry (#3755)", () => {
@@ -2863,7 +3164,7 @@ test("a portal list's answer is a page of the row schema its callers name, throu
 
 /** A scratch repo with these files, committed so `git ls-files` sees them. */
 function plantRepo(prefix, files) {
-  const repo = mkdtempSync(join(tmpdir(), prefix));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), prefix)));
   for (const [path, lines] of Object.entries(files)) {
     mkdirSync(join(repo, dirname(path)), { recursive: true });
     writeFileSync(join(repo, path), `${lines.join('\n')}\n`);
@@ -3125,7 +3426,7 @@ test("a map read of a hand schema whose call has a record reads the record's sch
 test('a wrapper that sends the call name it is handed, or a spec whose procedure it sends, is a site per caller string, moved whole; a near shape stays, named', async () => {
   const { callText } = await import('./index.mjs');
   const { wrapperIn } = await import('./wrapper.mjs');
-  const repo = mkdtempSync(join(tmpdir(), 'call-records-wrapper-'));
+  const repo = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-wrapper-')));
   mkdirSync(join(repo, 'apps/customer/src/shared'), { recursive: true });
   writeFileSync(join(repo, 'apps/customer/src/shared/api.ts'), 'export const callAs = () => undefined;\n');
   const file = join(repo, 'apps/customer/src/contacts.ts');
@@ -3159,6 +3460,9 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
     // handed on in what it returns: its callers are not all here
     'handed.ts':
       "export function tools(api: any) { const query = (procedure: string) => api.query('pay', procedure, undefined, s); return { query }; }",
+    // its hook's holder handed on whole, to no component of the file that takes it apart
+    'held-whole.ts':
+      "function useChange() { const run = (procedure: string) => api.mutate('pay', procedure, {}, s); return { busy: false, run }; }\nexport function Room() { const change = useChange(); log(change); return change.run('a.b'); }",
     // a caller names the call by a variable
     'variable.ts':
       "const w = (api: any, procedure: string) => api.mutate('pay', procedure, {}, s);\nexport const c = (api: any, p: string) => w(api, p);",
@@ -3167,6 +3471,31 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
       "type S = { procedure: string };\nconst go = (api: any, x: S) => api.mutate('pay', x.procedure, {}, s);\nexport const c = (api: any) => { const x = { procedure: 'a.b' }; log(x.procedure); return go(api, x); };",
   };
   for (const [f, body] of Object.entries(near)) writeFileSync(join(repo, 'apps/customer/src', f), `${body}\n`);
+  // The business rooms' shape (svc-bank, weed project-state#3724): a read whose wrapper also keys its cache by the name,
+  // and a write sender a hook returns, called through what holds it, in the room and in a form handed it as a prop, one
+  // caller choosing between two calls by a `? :`.
+  const hook = join(repo, 'apps/customer/src/hook.tsx');
+  writeFileSync(
+    hook,
+    [
+      'function useBank(procedure: string, input: unknown) {',
+      "  return useResource((signal: any) => api.query('bank', procedure, input, s, { signal }), `bank:${procedure}:x`);",
+      '}',
+      'function useChange() {',
+      "  const run = (procedure: string, body: unknown) => api.mutate('bank', procedure, body, s);",
+      '  return { busy: false, run };',
+      '}',
+      'export function Room({ on }: { on: boolean }) {',
+      "  const list = useBank('a.list', {});",
+      '  const change = useChange();',
+      "  void change.run('a.set', {});",
+      "  void change.run(on ? 'a.on' : 'a.off', {});",
+      '  return <Form change={change} busy={change.busy} />;',
+      '}',
+      "function Form({ change }: { change: any }) { return <b onClick={() => change.run('a.form', {})} />; }",
+      '',
+    ].join('\n'),
+  );
   execFileSync('git', ['init', '-q'], { cwd: repo });
   execFileSync('git', ['add', '.'], { cwd: repo });
   const sites = findSites(repo);
@@ -3178,7 +3507,13 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
     'apps/customer/src/contacts.ts wrapper identity contacts.remove 1/2 moves',
     'apps/customer/src/contacts.ts wrapper identity keys.add 0/2 moves',
     'apps/customer/src/contacts.ts wrapper identity keys.revoke 1/2 moves',
-    'apps/customer/src/handed.ts query pay ? - call name passed through a wrapper: its wrapper query takes its call name by a parameter, and apps/customer/src/handed.ts:1 hands query on rather than calling it',
+    'apps/customer/src/handed.ts query pay ? - call name passed through a wrapper: its wrapper query takes its call name by a parameter, and apps/customer/src/handed.ts:1 hands query on rather than calling it: its hook tools is exported, and the codemod follows what it returns only in its file',
+    'apps/customer/src/held-whole.ts mutate pay ? - call name passed through a wrapper: its wrapper run takes its call name by a parameter, and apps/customer/src/held-whole.ts:1 hands run on rather than calling it: apps/customer/src/held-whole.ts:2 hands change, which holds it, on whole',
+    'apps/customer/src/hook.tsx wrapper bank a.form 3/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.list 0/1 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.off 2/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.on 1/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.set 0/4 moves',
     'apps/customer/src/page.ts wrapper identity contacts.list 0/1 moves',
     "apps/customer/src/spec-read.ts mutate pay ? - call name passed through a wrapper: apps/customer/src/spec-read.ts:3 reads a spec's procedure for more than sending it",
     'apps/customer/src/spec-read.ts procedure-prop undefined a.b - `procedure:` names its call by a string',
@@ -3205,6 +3540,14 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
   assert.match(out, /=> callAs\(api, change\.procedure, change\.body, s\);$/m);
   assert.match(out, /send\(api, \{ procedure: KEYS_ADD, body: \{\} \}\);$/m);
   assert.deepEqual([...changes.of(file).imports.get('./shared/api')], ['callAs', 'type AppProcedure']);
+  const hooked = applyEdits(load(hook).src, changes.of(hook).edits);
+  assert.match(hooked, /^function useBank\(procedure: AppProcedure, input: unknown\) \{$/m);
+  assert.match(hooked, /callAs\(api, procedure, input, s, \{ signal \}\), `bank:\$\{procedure\.path\}:x`\);$/m, 'the key reads the path');
+  assert.match(hooked, /const run = \(procedure: AppProcedure, body: unknown\) => callAs\(api, procedure, body, s\);$/m);
+  assert.match(hooked, /useBank\(A_LIST, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(A_SET, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(on \? A_ON : A_OFF, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(A_FORM, \{\}\)/);
   const page = applyEdits(load(join(repo, 'apps/customer/src/page.ts')).src, changes.of(join(repo, 'apps/customer/src/page.ts')).edits);
   assert.match(page, /read\(api, CONTACTS_LIST\);$/m);
   assert.equal(typeof callText, 'function');
@@ -3264,7 +3607,7 @@ test("the report matches each finding at a helper's caller to the site there, an
 });
 
 test('the shared schema file reads a declaration it already holds where it stands, and imports one from another contracts file', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-schemas-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-schemas-')));
   const file = join(dir, 'trade-call-schemas.ts');
   writeFileSync(file, "import { z } from 'zod';\n\nexport const decimal = z.string();\n");
   const closure = {
@@ -3298,7 +3641,7 @@ test('an assetId field the codemod appends to contracts starts from assetIdSchem
 
 test('the router reader follows an optional part (`...ext?.merchant`) and a property of a switch-built object (`ready ? build() : null`), and names a member it cannot read', async () => {
   const { procedures } = await import('./router.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-svc-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-svc-')));
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(
     join(dir, 'src/portal.ts'),
@@ -3340,30 +3683,52 @@ test('the router reader follows an optional part (`...ext?.merchant`) and a prop
   );
 });
 
+test("a screen's type error keeps its calls on their callers' own schemas before any is left by name (svc-trade, whose run left 21 of 23)", async () => {
+  const { settleErrors } = await import('./run.mjs');
+  const moved = [{ path: 'copy.deskStatus' }, { path: 'copy.listMyFollows' }, { path: 'bots.grid.get' }];
+  // The error sits by copy.deskStatus's caller, but copy.listMyFollows' answer type causes it (CopyRoom.tsx reads both).
+  const owners = new Map([['apps/customer/src/features/trade/screen/copybots/CopyRoom.tsx', new Map([['copy.deskStatus', 'TS2322']])]]);
+  const keep = {};
+  const skip = {};
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(keep), ['copy.deskStatus']);
+  assert.deepEqual(skip, {}, 'the first round left the call by name, and every call that error named with it');
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(keep).sort(), ['bots.grid.get', 'copy.deskStatus', 'copy.listMyFollows']);
+  assert.deepEqual(skip, {}, 'an error its owners being kept did not clear keeps every moved call before leaving one');
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(skip), ['copy.deskStatus']);
+  assert.match(skip['copy.deskStatus'].why, /even through its callers' own schemas: TS2322/);
+  // The service's own handler that no longer fits its record is left at once: no caller's schema mends it.
+  const svcSkip = {};
+  settleErrors(new Map([['services/svc-trade/src/router.ts', new Map([['bots.grid.get', 'TS2345']])]]), moved, {}, svcSkip);
+  assert.match(svcSkip['bots.grid.get'].why, /handler no longer typechecks/);
+});
+
 test("a run's new type error is owned by the moved call whose caller is in its file, or in a file it reaches by imports; one with neither is owned by none", async () => {
   const { ownersOf } = await import('./run.mjs');
   const moved = [
-    { path: 'copy.list', files: ['apps/customer/src/screens/trade/copybots/api.ts'] },
-    { path: 'grid.get', files: ['apps/customer/src/screens/trade/copybots/GridRoom.tsx'] },
-    { path: 'otc.quote', files: ['apps/customer/src/screens/trade/otc/data.ts'] },
+    { path: 'copy.list', files: ['apps/customer/src/features/trade/screen/copybots/api.ts'] },
+    { path: 'grid.get', files: ['apps/customer/src/features/trade/screen/copybots/GridRoom.tsx'] },
+    { path: 'otc.quote', files: ['apps/customer/src/features/trade/screen/otc/data.ts'] },
   ];
   const sources = {
-    'apps/customer/src/screens/trade/copybots/CopyRoom.tsx': "import { listCopies } from './api.js';\n",
+    'apps/customer/src/features/trade/screen/copybots/CopyRoom.tsx': "import { listCopies } from './api.js';\n",
     'apps/customer/src/shared/view-sync.ts': "import { x } from '../features/other.js';\n",
-    'apps/customer/src/screens/trade/otc/model.test.ts': "import { quote } from './model.js';\n",
-    'apps/customer/src/screens/trade/otc/model.ts': "import type { Quote } from './data';\n",
-    'apps/customer/src/screens/trade/otc/data.ts': '',
-    'apps/customer/src/screens/trade/terminal/index.tsx': "import { createRoomApi } from '../copybots/api';\n",
-    'apps/customer/src/screens/trade/copybots/api.ts': '',
+    'apps/customer/src/features/trade/screen/otc/model.test.ts': "import { quote } from './model.js';\n",
+    'apps/customer/src/features/trade/screen/otc/model.ts': "import type { Quote } from './data';\n",
+    'apps/customer/src/features/trade/screen/otc/data.ts': '',
+    'apps/customer/src/features/trade/screen/terminal/index.tsx': "import { createRoomApi } from '../copybots/api';\n",
+    'apps/customer/src/features/trade/screen/copybots/api.ts': '',
   };
   const err = (file, msg) => ({ file, key: `${file}: ${msg}`, text: `${file}(3,7): ${msg}` });
   const owners = ownersOf(
     [
-      err('apps/customer/src/screens/trade/copybots/GridRoom.tsx', "error TS2339: Property 'exits' does not exist"),
-      err('apps/customer/src/screens/trade/copybots/CopyRoom.tsx', 'error TS2322: Type A is not assignable to type B'),
+      err('apps/customer/src/features/trade/screen/copybots/GridRoom.tsx', "error TS2339: Property 'exits' does not exist"),
+      err('apps/customer/src/features/trade/screen/copybots/CopyRoom.tsx', 'error TS2322: Type A is not assignable to type B'),
       err('apps/customer/src/shared/view-sync.ts', 'error TS2322: Type C is not assignable to type D'),
-      err('apps/customer/src/screens/trade/otc/model.test.ts', 'error TS2345: Argument of type E'),
-      err('apps/customer/src/screens/trade/terminal/index.tsx', 'error TS2322: Type F'),
+      err('apps/customer/src/features/trade/screen/otc/model.test.ts', 'error TS2345: Argument of type E'),
+      err('apps/customer/src/features/trade/screen/terminal/index.tsx', 'error TS2322: Type F'),
     ],
     moved,
     (f) => {
@@ -3372,15 +3737,15 @@ test("a run's new type error is owned by the moved call whose caller is in its f
     },
   );
   assert.deepEqual(
-    [...owners.get('apps/customer/src/screens/trade/copybots/GridRoom.tsx')],
+    [...owners.get('apps/customer/src/features/trade/screen/copybots/GridRoom.tsx')],
     [['grid.get', "error TS2339: Property 'exits' does not exist"]],
   );
-  assert.deepEqual([...owners.get('apps/customer/src/screens/trade/copybots/CopyRoom.tsx').keys()], ['copy.list']);
+  assert.deepEqual([...owners.get('apps/customer/src/features/trade/screen/copybots/CopyRoom.tsx').keys()], ['copy.list']);
   assert.equal(owners.has('apps/customer/src/shared/view-sync.ts'), false);
   // Two imports away: the test reads the model, which reads the moved file's type.
-  assert.deepEqual([...owners.get('apps/customer/src/screens/trade/otc/model.test.ts').keys()], ['otc.quote']);
+  assert.deepEqual([...owners.get('apps/customer/src/features/trade/screen/otc/model.test.ts').keys()], ['otc.quote']);
   // A folder's index.tsx resolves its imports from its own folder.
-  assert.deepEqual([...owners.get('apps/customer/src/screens/trade/terminal/index.tsx').keys()], ['copy.list']);
+  assert.deepEqual([...owners.get('apps/customer/src/features/trade/screen/terminal/index.tsx').keys()], ['copy.list']);
 });
 
 test("a run's new type error leaves only the moved call the code around it names: in its caller's file the call it sits in, in a screen the api member it calls; with none named, every candidate", async () => {
@@ -3478,11 +3843,15 @@ test("a type error in the run's own service is owned by the record mounted aroun
   assert.equal(owners.has(audit), false);
 });
 
-test('a credential-named uuid field gets no sample, since a uuid cannot say it is a placeholder: its record stays by name, and no token literal is written', async () => {
+test('a credential-named uuid field is sampled as the nil uuid, which carries nothing (the secret scan lets only it through, under `token`, in a record schema); any other uuid keeps its own', async () => {
   const { z } = await contractsZod();
-  assert.throws(
-    () => samplesFor({ name: 'identity.affiliates.redeem', path: 'p', input: z.object({ token: z.string().uuid() }) }),
-    /no accepted input found/,
+  assert.match(
+    samplesFor({ name: 'identity.affiliates.redeem', path: 'p', input: z.object({ token: z.string().uuid() }) }),
+    /"token":"00000000-0000-0000-0000-000000000000"/,
+  );
+  assert.match(
+    samplesFor({ name: 'identity.affiliates.shareHits', path: 'p', input: z.object({ token: z.string().guid() }) }),
+    /"token":"0{8}-0{4}-0{4}-0{4}-0{12}"/,
   );
   assert.match(
     samplesFor({ name: 'x.get', path: 'p', input: z.object({ id: z.string().uuid() }) }),
@@ -3490,10 +3859,64 @@ test('a credential-named uuid field gets no sample, since a uuid cannot say it i
   );
 });
 
+test("a credential-named field with a fixed-length pattern gets a placeholder padded to the pattern's length (svc-identity's 43-character selfie handoff token)", async () => {
+  const { z } = await contractsZod();
+  const text = samplesFor({
+    name: 'identity.kyc.selfie.handoff.check',
+    path: 'p',
+    input: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict(),
+  });
+  assert.match(text, new RegExp(`"token":"placeholder${'x'.repeat(32)}"`));
+});
+
+test('a string field a refine narrows is tried with every candidate, past the first few (an exact instant, svc-identity developerKeys.setExpiry)', async () => {
+  const { z } = await contractsZod();
+  const exact = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v) && new Date(v).toISOString() === v;
+  const input = z.object({ keyId: z.string().guid(), expiresAt: z.string().refine(exact, 'ISO instant') }).strict();
+  assert.match(samplesFor({ name: 'identity.developerKeys.setExpiry', path: 'p', input }), /"expiresAt":"2026-01-01T00:00:00.000Z"/);
+});
+
+test("portable: a refine in a shape built from spread key lists and a keyed map (`Object.fromEntries([...A, ...B].map((k) => [k, MAP[k].nullable()]))`) is followed to the map's own schema", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-')));
+  writeFileSync(
+    join(dir, 'details.ts'),
+    [
+      "import { z } from 'zod';",
+      "const PROTECTED = ['dateOfBirth'] as const;",
+      "const OPEN = ['city'] as const;",
+      'const KEYS = [...PROTECTED, ...OPEN] as const;',
+      "const birthDate = z.string().refine((v) => v >= '1900-01-01', 'a real date of birth');",
+      'const values = { dateOfBirth: birthDate, city: z.string() } as const;',
+      'export const detailsSchema = z.object(Object.fromEntries(KEYS.map((key) => [key, values[key].nullable()])) as { dateOfBirth: z.ZodNullable<typeof birthDate>; city: z.ZodNullable<z.ZodString> }).strict();',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'details-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { detailsSchema } from './details.js';",
+      "export const R = defineProcedure({ name: 'x.details', input: NO_INPUT, output: detailsSchema.partial(), samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { details: `x.details.output cannot be exported without losing meaning: x.details.output.dateOfBirth ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  assert.deepEqual(
+    [...edits.get(record).edits.values()].map((e) => e.text),
+    [', outputChecks: { birth_date_holds: { at: "output.dateOfBirth", says: "a real date of birth" } }'],
+  );
+});
+
 test("a caller's schema that names fewer fields than the answer keeps it (callAs), else stays by name", async () => {
   const { fieldsOf, droppedFields } = await import('./narrow.mjs');
   const { keepNarrowing } = await import('./index.mjs');
-  const root = mkdtempSync(join(tmpdir(), 'call-records-narrow-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-narrow-')));
   const dir = join(root, 'apps/customer/src/features/session');
   mkdirSync(dir, { recursive: true });
   // The past mistake (identity's auth.refresh): the page's session schema drops the refresh token the router answers with.
@@ -3557,7 +3980,7 @@ test("a caller's schema that names fewer fields than the answer keeps it (callAs
 
 test('an answer schema imported, or re-exported, from another file is read by its fields', async () => {
   const { fieldsOf } = await import('./narrow.mjs');
-  const root = mkdtempSync(join(tmpdir(), 'call-records-narrow-import-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-narrow-import-')));
   writeFileSync(
     join(root, 'schemas.ts'),
     "import { z } from 'zod';\nexport const sessionOutput = z.object({ accessToken: z.string(), refreshToken: z.string() });\n",
@@ -3570,7 +3993,7 @@ test('an answer schema imported, or re-exported, from another file is read by it
 
 test('a founder call whose answer goes to .safeParse() is read softly: it stays by name', async () => {
   const { softlyParsed } = await import('./narrow.mjs');
-  const root = mkdtempSync(join(tmpdir(), 'call-records-soft-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-soft-')));
   const file = join(root, 'founder-session.ts');
   // The past mistake (admin's staffTestStatus): an answer it can't read is "not staff" (403), a record call's is a 502.
   writeFileSync(
@@ -3596,7 +4019,7 @@ test('a founder call whose answer goes to .safeParse() is read softly: it stays 
 });
 
 test('a const with only query that the test hands on as `api` (a mocked useSession) gets a call too', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'm.test.tsx');
   // The past miss (identity's membership.offer): `useSession: () => ({ userId, api })`, the double a const of its own.
   writeFileSync(
@@ -3613,7 +4036,7 @@ test('a const with only query that the test hands on as `api` (a mocked useSessi
 
 test("a desk read imports readOf from its one home, never from the ops desk's server-only entry", async () => {
   const { deskReadSite } = await import('./sites.mjs');
-  const root = mkdtempSync(join(tmpdir(), 'call-records-desk-read-'));
+  const root = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-desk-read-')));
   const dir = join(root, 'apps/admin/src/lib/account-search');
   mkdirSync(dir, { recursive: true });
   // The past mistake (admin's account search): `import type { ReadSpec } from '@/lib/ops-desk'`, read by a client
@@ -3639,7 +4062,7 @@ test('report --service: only the services it names, in order; an unknown or miss
 
 test('portable: follows z.lazy(() => schema) and a single-return helper function returning a refined schema', async () => {
   const { plan } = await import('./portable.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-lazy-helper-'));
+  const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-portable-lazy-helper-')));
   writeFileSync(
     join(dir, 'schemas.ts'),
     [
@@ -3701,17 +4124,29 @@ test('samples: distinct uuids, prefixed regex, multi-nullable object, duplicate 
   });
   assert.match(prefixed, /"id":"announcement:[0-9a-f]{16}"/);
   assert.match(prefixed, /"snapshot":"[a-f0-9]{64}"/);
-  // A credential-named `key` field whose pattern cannot carry a self-declaring placeholder gets no sample,
-  // so the codemod never writes a literal that trips tooling/ci/secret-scan.mjs.
-  assert.throws(
-    () =>
-      samplesFor({
-        name: 'ops.announcements.save',
-        path: 'announcements.save',
-        input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
-      }),
-    /no accepted input found/,
-  );
+  // A `key` business key gets the one value tooling/ci/secret-scan.mjs reads as empty: its prefix and one digit repeated.
+  const businessKey = samplesFor({
+    name: 'ops.announcements.save',
+    path: 'announcements.save',
+    input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
+  });
+  assert.match(businessKey, /"key":"announcement:0{16}"/);
+  // A credential-named field whose pattern cannot carry a self-declaring placeholder or that empty form gets no sample,
+  // so the codemod never writes a literal that trips the secret scan.
+  for (const [field, pattern] of [
+    ['key', /^[0-9a-f]{64}$/],
+    ['secret', /^announcement:[0-9a-f]{16,64}$/],
+    ['key', /^correct-horse-battery-staple-more-words:[0-9a-f]{8}$/],
+  ])
+    assert.throws(
+      () =>
+        samplesFor({
+          name: 'ops.announcements.save',
+          path: 'announcements.save',
+          input: z.object({ [field]: z.string().regex(pattern) }),
+        }),
+      /no accepted input found/,
+    );
 
   const multiNullable = samplesFor({
     name: 'ops.stage',
@@ -3792,8 +4227,8 @@ test('samples: distinct uuids, prefixed regex, multi-nullable object, duplicate 
 
 test('ownersOf: a screen calling createRoomApi whose error names one method leaves only that method, not every method of the factory', async () => {
   const { ownersOf } = await import('./run.mjs');
-  const api = 'apps/customer/src/screens/trade/rooms/api.ts';
-  const screen = 'apps/customer/src/screens/trade/rooms/QuoteDesk.tsx';
+  const api = 'apps/customer/src/features/trade/screen/rooms/api.ts';
+  const screen = 'apps/customer/src/features/trade/screen/rooms/QuoteDesk.tsx';
   const moved = [
     { path: 'otc.deskStatus', record: 'TRADE_OTC_DESK_STATUS', files: [api] },
     { path: 'rfq.quote', record: 'TRADE_RFQ_QUOTE', files: [api] },
@@ -3831,4 +4266,88 @@ test('ownersOf: a screen calling createRoomApi whose error names one method leav
     return sources[f];
   });
   assert.deepEqual([...owners.get(screen).keys()], ['rfq.quote']);
+});
+
+test("samples: a digit pattern (`^\\d{6}$`, an alternation's first branch) and a refine wanting one optional field each get an accepted input", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's auth.confirmEmailCode and totp.confirm: a six-digit code the class-only pattern sampler never wrote.
+  const code = samplesFor({
+    name: 'identity.auth.confirmEmailCode',
+    path: 'p',
+    input: z.object({
+      code: z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/),
+    }),
+  });
+  assert.match(code, /verdict: 'accept', input: \{"code":"000000"\}/);
+  const either = samplesFor({ name: 'x.either', path: 'p', input: z.object({ c: z.string().regex(/^(\d{6}|[0-9A-F]{5}-[0-9A-F]{5})$/) }) });
+  assert.match(either, /"c":"000000"/);
+  // svc-identity's stepUp.complete: exactly one of its optional factors, so `{ challengeId }` alone is refused.
+  const one = samplesFor({
+    name: 'identity.stepUp.complete',
+    path: 'p',
+    input: z
+      .object({
+        challengeId: z.string().guid(),
+        totpCode: z
+          .string()
+          .regex(/^\d{6}$/)
+          .optional(),
+        recoveryCode: z.string().min(6).optional(),
+      })
+      .strict()
+      .refine((v) => [v.totpCode, v.recoveryCode].filter(Boolean).length === 1),
+  });
+  assert.match(one, /verdict: 'accept', input: \{"challengeId":"[0-9a-f-]{36}","totpCode":"000000"\}/);
+});
+
+test("portable: a required z.unknown()'s replacement refuses an absent key in z.unknown()'s own words, and exports as any JSON", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's preferences.set: `{}` was answered 400 with `expected nonoptional` for `value`; z.json() alone says
+  // `invalid_union` there, which the wire replay reads as a changed body.
+  const was = z.object({ namespace: z.string(), value: z.unknown() }).strict();
+  const now = z.object({ namespace: z.string(), value: z.json().optional().nonoptional() }).strict();
+  for (const input of [{}, { namespace: 'x' }, { namespace: 'x', value: null }, { namespace: 'x', value: { a: [1] } }])
+    assert.deepEqual(now.safeParse(input).error?.issues, was.safeParse(input).error?.issues, JSON.stringify(input));
+  const json = z.toJSONSchema(now, { io: 'input' });
+  assert.deepEqual(json.required, ['namespace', 'value']);
+});
+
+test('a nested object whose refine wants one of its optional fields is tried with each set (svc-identity accountControls.detailsEdit `changes`)', async () => {
+  const { z } = await contractsZod();
+  const changes = z
+    .object({ legalName: z.string().min(1).nullable(), city: z.string().nullable() })
+    .partial()
+    .strict()
+    .refine((c) => Object.keys(c).length > 0, 'at least one detail');
+  const text = samplesFor({
+    name: 'identity.accountControls.detailsEdit',
+    path: 'p',
+    input: z.object({ reason: z.string(), changes }).strict(),
+  });
+  assert.match(text, /"changes":\{"legalName":"USDC"\}/);
+});
+
+test('an input any JSON value fits is refused only when sent with none (svc-identity staff.invite, whose handler reads the body itself)', async () => {
+  const { z } = await contractsZod();
+  assert.match(samplesFor({ name: 'identity.staff.invite', path: 'p', input: z.json() }), /\{ verdict: 'refuse' \}\]$/);
+  assert.throws(() => samplesFor({ name: 'x.any', path: 'p', input: z.unknown() }), /no refused input among/);
+});
+
+test("an input check on a pattern-checked field is refused alone by the pattern's plainest match (a date of birth's `0000-00-00`)", async () => {
+  const { z } = await contractsZod();
+  const birth = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => v >= '1900-01-01', 'a real date of birth');
+  const input = z.object({ changes: z.object({ legalName: z.string(), dateOfBirth: birth.nullable() }).partial().strict() }).strict();
+  const text = samplesFor({
+    name: 'x.edit',
+    path: 'p',
+    input,
+    checks: { birth_holds: { at: 'input.changes.dateOfBirth', says: 'a real date of birth' } },
+  });
+  assert.match(text, /by: 'birth_holds', input: \{"changes":\{[^}]*"dateOfBirth":"0000-00-00"\}\}/);
 });

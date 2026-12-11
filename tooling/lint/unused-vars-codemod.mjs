@@ -52,7 +52,7 @@ function lint(config, paths, extra = [], env = process.env) {
 }
 
 /** The findings this codemod fixes, as { "<abs file>": [{ kind, name, line }] }, and how many of the rule's it leaves. */
-export function targetsOf(diagnostics) {
+function targetsOf(diagnostics) {
   const targets = {};
   let left = 0;
   for (const d of diagnostics) {

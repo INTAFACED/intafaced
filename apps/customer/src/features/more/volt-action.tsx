@@ -58,7 +58,6 @@ function ActionFailure({ result, lang }: { result: Failed; lang?: string }) {
 export function useKitAction(room: string, recovery?: { recover: (reference: string) => Promise<ApiResult<unknown>>; done?: () => void }) {
   const action = useActionState(room, recovery);
   const {
-    userId,
     language,
     running,
     failure,
@@ -151,13 +150,6 @@ export function useKitAction(room: string, recovery?: { recover: (reference: str
     <Sheet open title={present(request.title)} onClose={() => dismiss(request)}>
       <div className="lt-stack">
         <KitPresented value={request.content} />
-        <p className="lt-hint">
-          {copyText('common.acting.as.account')}
-          <code className="lt-code" lang="zxx">
-            {userId}
-          </code>
-          {copyText('common.the.service.enforces.your.scope.and.jurisdiction')}
-        </p>
         <div className="lt-actions">
           <Button tone="secondary" onClick={() => dismiss(request)}>
             {copyText('common.back')}

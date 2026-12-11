@@ -7,11 +7,11 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { fmtAmount } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
-import { CloseAllDialog } from '../../../screens/trade/futures/close-all/CloseAllDialog';
+import { CloseAllDialog } from '../screen/futures/close-all/CloseAllDialog';
 import type { Loadable } from '../../../data/types';
-import { useOpenPositions } from '../../../screens/trade/futures/data';
-import { closeAllPlan, stateOf } from '../../../screens/trade/futures/model';
-import { futuresRefusal, isPlaneOff } from '../../../screens/trade/futures/refusals';
+import { useOpenPositions } from '../screen/futures/data';
+import { closeAllPlan, stateOf } from '../screen/futures/model';
+import { futuresRefusal, isPlaneOff } from '../screen/futures/refusals';
 import { FailureNote, Section, Waiting } from '../../more';
 import { createTradeApi } from '../trade-api';
 import { useVenueMode } from '../use-venue-mode';
@@ -148,7 +148,7 @@ export function RiskControl() {
         explain={<p className="lt-hint">{t('explain')}</p>}
       />
     );
-  if (mode.mode === 'checking')
+  if (mode.mode === 'checking' && !mode.retrying)
     return (
       <MonitorTemplate
         title={t('title')}

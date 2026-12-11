@@ -15,12 +15,12 @@ import { createJobHost, type JobHost } from '../futures/job-host.js';
 import { materializeClosedCandles, queryCandlesFromFills } from './candles.js';
 
 /** Blank / all-invalid timeframes refuse. Never invent 1m. */
-export const TRADE_CANDLE_JOBS_TIMEFRAMES_UNSET = 'trade.candle_jobs_timeframes_unset' as const;
+const TRADE_CANDLE_JOBS_TIMEFRAMES_UNSET = 'trade.candle_jobs_timeframes_unset' as const;
 /** Blank / non-integer / out of 1..1000 limit refuse. Never invent 500. */
-export const TRADE_CANDLE_JOBS_LIMIT_UNSET = 'trade.candle_jobs_limit_unset' as const;
-export const CANDLE_JOBS_LIMIT_MAX = 1000;
+const TRADE_CANDLE_JOBS_LIMIT_UNSET = 'trade.candle_jobs_limit_unset' as const;
+const CANDLE_JOBS_LIMIT_MAX = 1000;
 
-export class CandleJobsUnsetError extends Error {
+class CandleJobsUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_CANDLE_JOBS_TIMEFRAMES_UNSET | typeof TRADE_CANDLE_JOBS_LIMIT_UNSET,
@@ -72,7 +72,7 @@ export interface CandleJobsHandle {
 }
 
 /** Owner-published job window. Missing / null / non-int / out of 1..max refuses. Never invent 500. */
-export function publishedCandleJobsLimit(value: number | undefined | null): number {
+function publishedCandleJobsLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > CANDLE_JOBS_LIMIT_MAX) {
     throw new CandleJobsUnsetError('candle jobs limit is unset — refuse to invent 500', TRADE_CANDLE_JOBS_LIMIT_UNSET);
   }

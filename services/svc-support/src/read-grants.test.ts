@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportTicket } from '@intafaced/contracts';
-import { MemoryReadGrantBook, ReadGrants, type ReadOwners } from './read-grants.js';
+import { createReadOwners, MemoryReadGrantBook, ReadGrants, type ReadOwners } from './read-grants.js';
 import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
 
@@ -101,5 +101,33 @@ describe("a customer's grant for support to read", () => {
     expect(book.rows).toEqual([{ ticketId: TICKET, kind: 'balance', readBy: OPERATOR, readAt: clock.at.toISOString() }]);
     expect(trail.map((row) => [row.action, row.kind, row.outcome, row.operator])).toEqual([['disclosure', 'balance', 'read', OPERATOR]]);
     expect(JSON.stringify([book.rows, book.grants, trail])).not.toContain('"20"');
+  });
+});
+
+describe('with the custody layer off, where a linked withdrawal went is svc-trade’s answer', () => {
+  const SECRET = 'TEST-support-internal-secret-0123456789abcdef';
+  const venue = async (ask: { userId: string; withdrawalIds: string[] }) =>
+    ask.withdrawalIds.map((withdrawalId) => ({ withdrawalId, destination: { kind: 'wallet', ref: '0xabc' } }));
+
+  it('asks svc-trade’s venue withdrawals door, never svc-pay, and answers its destination under the grant', async () => {
+    const owners = createReadOwners({ payUrl: 'http://pay.invalid', internalSecret: SECRET, venueWithdrawals: venue });
+    expect(owners.destinations).toBe(venue);
+    const { reads, book } = desk(owners);
+    await reads.grant(CUSTOMER, { ticketId: TICKET, seconds: 60 });
+    const answer = await reads.read(OPERATOR, TICKET, 'destination');
+    expect(answer).toMatchObject({
+      kind: 'destination',
+      withdrawals: [{ withdrawalId: W1, destination: { kind: 'wallet', ref: '0xabc' } }],
+    });
+    expect(book.rows.map((r) => r.kind)).toEqual(['destination']);
+  });
+
+  it('with no svc-trade to ask, the destination read refuses naming its owner, even with svc-pay wired', async () => {
+    const owners = createReadOwners({ payUrl: 'http://pay.invalid', internalSecret: SECRET, venueWithdrawals: null });
+    expect(owners.destinations).toBeUndefined();
+    const { reads, book } = desk(owners);
+    await reads.grant(CUSTOMER, { ticketId: TICKET, seconds: 60 });
+    await expect(reads.read(OPERATOR, TICKET, 'destination')).rejects.toMatchObject({ code: 'support.disclosure_unwired' });
+    expect(book.rows).toEqual([]);
   });
 });

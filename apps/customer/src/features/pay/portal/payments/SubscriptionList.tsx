@@ -81,7 +81,7 @@ export function SubscriptionsRoom({
  * (the service moves the date forward as each run is recorded), so it says so instead of naming a time that has gone.
  */
 export function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
-  const now = useNow();
+  const now = useNow(30_000);
   const { requestedLocale } = uiCopy.useCopy();
   if (status !== 'active') return <>{c.t('noNextRun')}</>;
   const due = Date.parse(nextRunAt);
@@ -101,7 +101,7 @@ function CycleChip({ status }: { status: Cycle['status'] }) {
 
 /** When the figures were read, and a calm warning once they are more than five minutes old. */
 function ReadStamp({ at }: { at: string | null }) {
-  const now = useNow();
+  const now = useNow(30_000);
   if (!at) return null;
   return (
     <div className="lt-stack" role="status">
@@ -160,20 +160,6 @@ type SubscriptionsViewProps = {
   loadMore: () => void;
   reload: () => void;
 };
-
-/** The subscriptions page, every region in one column: the same parts the room hands its template. */
-export function SubscriptionsView(props: SubscriptionsViewProps) {
-  const slots = useSubscriptionSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.tools}
-      {slots.filters}
-      {slots.summary}
-      {slots.list}
-      {slots.export}
-    </div>
-  );
-}
 
 /** The regions of the subscriptions list for the record-list template. */
 function useSubscriptionSlots({ list, mandates, filters, mandateId, loadMore, reload }: SubscriptionsViewProps): RecordListSlots {
@@ -379,7 +365,7 @@ function SubscriptionRelated({
   );
 }
 
-export function SubscriptionDetailView({
+function SubscriptionDetailView({
   subscription,
   mandate,
   cycles,

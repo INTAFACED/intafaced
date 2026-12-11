@@ -967,15 +967,28 @@ pub fn list_runs(store: &Store, input: &Json) -> Result<Json, ControlError> {
 
 // ── the book a run reads ──────────────────────────────────────────────────────────────────────────────────────────
 
+/// `committedBy(readAt)`: the transaction `t` is in the sequence prefix committed by the instant bound as `$<param>`
+/// (ISO text): every `seq` before the first one posted after it. `posted_at` is the posting process's clock, which may
+/// run backwards between two posts; `seq` is the commit order, so a snapshot is a prefix, never a set of rows picked by
+/// their own clocks (#11657; the chain walk in `reconcile.rs` and the restore watermark in `ops_reads.rs` take the same
+/// cut). The cut is uncorrelated, so Postgres reads it once per statement.
+pub fn committed_by(param: usize) -> String {
+    format!(
+        "t.seq < COALESCE((SELECT MIN(seq) FROM ledger_tx WHERE posted_at > ${param}::text::timestamptz),
+                          9223372036854775807)"
+    )
+}
+
 /// `existedAt(sql, readAt)`: in the set at the instant bound as `$<param>` (ISO text): created by then on the database
-/// clock, or holding an entry posted by then on the posting clock. The posted side is one uncorrelated `IN`, which
-/// Postgres hashes once, never a per-account `EXISTS` (issue #8044).
+/// clock, or holding an entry in the sequence prefix committed by then ([`committed_by`]). The posted side is one
+/// uncorrelated `IN`, which Postgres hashes once, never a per-account `EXISTS` (issue #8044).
 pub fn existed_at(param: usize) -> String {
     format!(
         "(created_at <= ${param}::text::timestamptz OR id IN (
            SELECT e.account_id FROM ledger_entries e JOIN ledger_tx t ON t.id = e.tx_id
-            WHERE t.posted_at <= ${param}::text::timestamptz
-         ))"
+            WHERE {}
+         ))",
+        committed_by(param)
     )
 }
 
@@ -1142,11 +1155,14 @@ fn balances_at(
     }
     let rows = c
         .query(
-            "SELECT DISTINCT ON (e.account_id) e.account_id::text, e.balance_after::text
-               FROM ledger_entries e
-               JOIN ledger_tx t ON t.id = e.tx_id
-              WHERE e.account_id = ANY($1::text[]::uuid[]) AND t.posted_at <= $2::text::timestamptz
-              ORDER BY e.account_id, e.id DESC",
+            &format!(
+                "SELECT DISTINCT ON (e.account_id) e.account_id::text, e.balance_after::text
+                   FROM ledger_entries e
+                   JOIN ledger_tx t ON t.id = e.tx_id
+                  WHERE e.account_id = ANY($1::text[]::uuid[]) AND {}
+                  ORDER BY e.account_id, e.id DESC",
+                committed_by(2)
+            ),
             &[&ids, &read_at],
         )
         .map_err(|e| e.to_string())?;
@@ -1178,13 +1194,16 @@ fn replayed_at(
     }
     let rows = c
         .query(
-            "SELECT e.account_id::text,
-                    COALESCE(SUM(CASE WHEN e.direction = 'debit' THEN e.amount ELSE -e.amount END), 0)::text
-               FROM ledger_entries e
-               JOIN ledger_tx t ON t.id = e.tx_id
-              WHERE e.account_id = ANY($1::text[]::uuid[])
-                AND ($2::text IS NULL OR t.posted_at <= $2::text::timestamptz)
-              GROUP BY e.account_id",
+            &format!(
+                "SELECT e.account_id::text,
+                        COALESCE(SUM(CASE WHEN e.direction = 'debit' THEN e.amount ELSE -e.amount END), 0)::text
+                   FROM ledger_entries e
+                   JOIN ledger_tx t ON t.id = e.tx_id
+                  WHERE e.account_id = ANY($1::text[]::uuid[])
+                    AND ($2::text IS NULL OR {})
+                  GROUP BY e.account_id",
+                committed_by(2)
+            ),
             &[&ids, &read_at],
         )
         .map_err(|e| e.to_string())?;
@@ -1450,6 +1469,13 @@ fn evaluate(
     Ok((v, book.account_ids))
 }
 
+fn has_duplicate_asset(balances: &[(String, String)]) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(balances.len());
+    balances
+        .iter()
+        .any(|(asset, _)| !seen.insert(asset.as_str()))
+}
+
 fn amount_of(list: &Amounts) -> impl Fn(&str) -> Amount + '_ {
     move |id| {
         list.iter()
@@ -1527,8 +1553,19 @@ fn judge(
     let ledger_totals = judge::sum_by_asset(&book.accounts, &amount_of(&book.balances))?;
 
     if row.replays() {
-        // Each account's last balance_after against its entries at the instant; at the current instant the cached column
-        // is also checked against the snapshot's entries account by account.
+        // Each account's last balance_after against its entries at the instant, account by account (so opposite errors
+        // never cancel at a past instant either); at the current instant the cached column is also checked against the
+        // snapshot's entries account by account.
+        let mut pairs = vec![judge::DriftPair {
+            observed: &book.balances,
+            replayed: &book.replayed,
+        }];
+        if let Some(drift) = &book.drift {
+            pairs.push(judge::DriftPair {
+                observed: &drift.cached,
+                replayed: &drift.replayed,
+            });
+        }
         let replay_rows = judge::with_drift(
             judge::equal_assets(
                 &ledger_totals,
@@ -1538,7 +1575,7 @@ fn judge(
                 true,
             )?,
             &book.accounts,
-            book.drift.as_ref(),
+            &pairs,
             tolerance,
         )?;
         let mut assets = replay_rows;
@@ -1741,14 +1778,24 @@ fn judge(
     } else {
         None
     };
+    if has_duplicate_asset(&balances) {
+        return Ok(verdict(
+            Status::Error,
+            side,
+            SOURCE_UNAVAILABLE,
+            Vec::new(),
+            if outside_template {
+                "unavailable"
+            } else {
+                "not_applicable"
+            },
+            empty(),
+        ));
+    }
     let mut expected: Totals = Vec::new();
     for (asset, amount) in &balances {
         if only_asset.as_ref().is_none_or(|o| o == asset) {
-            let v = parse_amount(amount)?;
-            match expected.iter_mut().find(|(a, _)| a == asset) {
-                Some((_, slot)) => *slot = v,
-                None => expected.push((asset.clone(), v)),
-            }
+            expected.push((asset.clone(), parse_amount(amount)?));
         }
     }
     // A snapshot that names no as-of stays unset: its age is unknown, and the ledger's time is not its time.
@@ -1872,8 +1919,9 @@ fn unset_rows(totals: &Totals, tolerance: Option<&Tolerance>) -> Result<Vec<Evid
 
 /// A control over `reports`: the ledger's own records at each named place against that reporter's own report for the
 /// same instant, each with its as-of. A reporter with no report published by then is `not_reported` and one with no
-/// address `unset`: either leaves the run UNSET, never a match. A report that cannot be read is ERROR. Each reporter is
-/// judged on its own accounts, and the per-asset rows on the sums, so a break at one place never cancels another's.
+/// address `unset`: either leaves the run UNSET when no reporting side failed, never a match. A report that cannot be
+/// read is ERROR. Each reporter is judged on its own accounts, and the per-asset rows on the sums, so a break at one
+/// place never cancels another's.
 fn judge_reports(
     set: &Json,
     book: &Book,
@@ -1887,6 +1935,7 @@ fn judge_reports(
     let only_asset = text(set, "assetId");
     let mut sides: Vec<Json> = Vec::new();
     let mut each: Vec<Evidence> = Vec::new();
+    let mut reported_rows: Vec<Evidence> = Vec::new();
     let mut expected: Totals = Vec::new();
     let mut not_reported = false;
     let mut unset = false;
@@ -1929,26 +1978,35 @@ fn judge_reports(
                 ("not_reported".to_owned(), unset_rows(&ledger, tolerance)?)
             }
             ReportRead::Reported { as_of, balances } => {
+                if has_duplicate_asset(&balances) {
+                    return Ok(verdict(
+                        Status::Error,
+                        "outside",
+                        SOURCE_UNAVAILABLE,
+                        Vec::new(),
+                        "unavailable",
+                        sources_json(&read_at, "unset", "unset"),
+                    ));
+                }
                 let mut figures: Totals = Vec::new();
                 for (asset, amount) in &balances {
                     if only_asset.as_ref().is_none_or(|o| o == asset) {
-                        let v = parse_amount(amount)?;
-                        match figures.iter_mut().find(|(a, _)| a == asset) {
-                            Some((_, slot)) => *slot = v,
-                            None => figures.push((asset.clone(), v)),
+                        figures.push((asset.clone(), parse_amount(amount)?));
+                    }
+                }
+                for (asset, v) in &figures {
+                    match expected.iter_mut().find(|(a, _)| a == asset) {
+                        Some((_, slot)) => {
+                            *slot = slot.checked_add(*v).ok_or_else(|| {
+                                "a reconciliation figure does not fit the ledger's arithmetic"
+                                    .to_owned()
+                            })?;
                         }
-                        match expected.iter_mut().find(|(a, _)| a == asset) {
-                            Some((_, slot)) => {
-                                *slot = slot.checked_add(v).ok_or_else(|| {
-                                    "a reconciliation figure does not fit the ledger's arithmetic"
-                                        .to_owned()
-                                })?;
-                            }
-                            None => expected.push((asset.clone(), v)),
-                        }
+                        None => expected.push((asset.clone(), *v)),
                     }
                 }
                 let rows = judge::equal_assets(&ledger, &figures, tolerance, false, false)?;
+                reported_rows.extend(rows.iter().cloned());
                 (as_of, rows)
             }
         };
@@ -1965,6 +2023,20 @@ fn judge_reports(
     }
     let sources_seen = sources_json(&read_at, "unset", "unset");
     if unset || not_reported {
+        // A proven break on any reporting side fails ahead of an unset or not-reported sibling.
+        if judge::fold_assets(&each, true)? == Status::Fail {
+            return Ok(Verdict {
+                reports: Some(sides),
+                ..verdict(
+                    Status::Fail,
+                    "outside",
+                    "",
+                    reported_rows,
+                    "snapshot",
+                    sources_seen,
+                )
+            });
+        }
         return Ok(Verdict {
             reports: Some(sides),
             ..verdict(
@@ -2434,11 +2506,7 @@ fn run_scheduled_period(
         iso(bounds.start)
     );
     if let Some((existing, _)) = existing_run(store, &operation_id)? {
-        // A terminal row is done; a started one is a crash between open and finish: resume it.
-        if existing.status == "started" {
-            resume_scheduled(store, row, &existing, sources)?;
-        }
-        return Ok(());
+        return adopt_scheduled(store, row, &existing, sources);
     }
     let actor = Actor {
         actor_id: SCHEDULED_ACTOR.to_owned(),
@@ -2450,20 +2518,19 @@ fn run_scheduled_period(
         .filter(|m| !schema::js_trim(m).is_empty());
     let Some(margin) = margin else {
         let fp = fingerprint(&row.id, &iso(due), "unset", SCHEDULED_REASON);
-        let opened = open_run(
-            store,
-            row,
-            &Opening {
-                actor: &actor,
-                reason: SCHEDULED_REASON,
-                operation_id: &operation_id,
-                fingerprint: &fp,
-                as_of: due,
-                read_at: due,
-                margin: "unset",
-                period: bounds,
-            },
-        )?;
+        let opening = Opening {
+            actor: &actor,
+            reason: SCHEDULED_REASON,
+            operation_id: &operation_id,
+            fingerprint: &fp,
+            as_of: due,
+            read_at: due,
+            margin: "unset",
+            period: bounds,
+        };
+        let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+            return Ok(());
+        };
         finish_run(store, &opened.id, &margin_error(&iso(due)), &[])?;
         return Ok(());
     };
@@ -2477,21 +2544,54 @@ fn run_scheduled_period(
         schedule::read_instant(due, margin)?
     };
     let fp = fingerprint(&row.id, &iso(due), margin, SCHEDULED_REASON);
-    let opened = open_run(
-        store,
-        row,
-        &Opening {
-            actor: &actor,
-            reason: SCHEDULED_REASON,
-            operation_id: &operation_id,
-            fingerprint: &fp,
-            as_of: due,
-            read_at,
-            margin,
-            period: bounds,
-        },
-    )?;
+    let opening = Opening {
+        actor: &actor,
+        reason: SCHEDULED_REASON,
+        operation_id: &operation_id,
+        fingerprint: &fp,
+        as_of: due,
+        read_at,
+        margin,
+        period: bounds,
+    };
+    let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+        return Ok(());
+    };
     resume_run(store, row, &opened, sources, items_rail.is_none())?;
+    Ok(())
+}
+
+/// A scheduled period's row, opened by this tick; `None` when another replica's tick opened it first (the unique
+/// operation id refused this insert) and its row was adopted, as the operator path `run` adopts a raced run.
+fn open_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    opening: &Opening<'_>,
+    sources: &dyn Sources,
+) -> Result<Option<RunRow>, ControlError> {
+    match open_run(store, row, opening) {
+        Ok(opened) => Ok(Some(opened)),
+        Err(ControlError::Store(e)) if e.code.as_deref() == Some("23505") => {
+            match existing_run(store, opening.operation_id)? {
+                Some((raced, _)) => adopt_scheduled(store, row, &raced, sources).map(|()| None),
+                None => Err(ControlError::Store(e)),
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// A period's stored row: a terminal row is done; a started one is a crash between open and finish, or a peer
+/// replica's run in flight: finishing it is guarded on `started`, so whichever finish lands first stands.
+fn adopt_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    existing: &RunRow,
+    sources: &dyn Sources,
+) -> Result<(), ControlError> {
+    if existing.status == "started" {
+        resume_scheduled(store, row, existing, sources)?;
+    }
     Ok(())
 }
 
@@ -2511,4 +2611,562 @@ fn resume_scheduled(
     }
     resume_run(store, row, existing, sources, true)?;
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "a test: a failure is the point"
+)]
+mod tests {
+    use super::*;
+
+    struct StubSources {
+        outside: SnapshotRead,
+        rail: SnapshotRead,
+        parity: SnapshotRead,
+        venue_report: ReportRead,
+        partner_report: ReportRead,
+    }
+
+    impl Sources for StubSources {
+        fn outside_balance(&self, _: i64) -> SnapshotRead {
+            self.outside.clone()
+        }
+        fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
+            self.rail.clone()
+        }
+        fn parity(&self, _: i64) -> SnapshotRead {
+            self.parity.clone()
+        }
+        fn report(&self, _: i64, reporter: &str, _: &str) -> ReportRead {
+            match reporter {
+                "venue" => self.venue_report.clone(),
+                "partner" => self.partner_report.clone(),
+                _ => ReportRead::Unset,
+            }
+        }
+    }
+
+    fn report_sources(venue: ReportRead, partner: ReportRead) -> StubSources {
+        StubSources {
+            outside: SnapshotRead::Unset,
+            rail: SnapshotRead::Unset,
+            parity: SnapshotRead::Unset,
+            venue_report: venue,
+            partner_report: partner,
+        }
+    }
+
+    fn tol_zero() -> Tolerance {
+        Tolerance {
+            default: Some("0".to_owned()),
+            by_asset: Vec::new(),
+        }
+    }
+
+    fn reports_set() -> Json {
+        Json::obj([
+            ("mode", Json::str("query")),
+            (
+                "reports",
+                Json::obj([("venue", Json::str("v1")), ("partner", Json::str("p1"))]),
+            ),
+        ])
+    }
+
+    fn two_side_book() -> (Book, Totals) {
+        let accounts = vec![
+            ("a-venue-usdc".to_owned(), "USDC".to_owned()),
+            ("a-partner-usdc".to_owned(), "USDC".to_owned()),
+        ];
+        let owners = vec![
+            (
+                "a-venue-usdc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            ("a-partner-usdc".to_owned(), "partner-reserve:p1".to_owned()),
+        ];
+        let balances = vec![
+            ("a-venue-usdc".to_owned(), parse_amount("-1000").unwrap()),
+            ("a-partner-usdc".to_owned(), parse_amount("-500").unwrap()),
+        ];
+        let totals = judge::sum_by_asset(&accounts, &amount_of(&balances)).unwrap();
+        let book = Book {
+            accounts,
+            owners,
+            account_ids: vec!["a-partner-usdc".to_owned(), "a-venue-usdc".to_owned()],
+            balances,
+            replayed: Vec::new(),
+            drift: None,
+        };
+        (book, totals)
+    }
+
+    #[test]
+    fn judge_reports_fails_when_venue_has_proven_break_even_if_partner_is_unset_or_not_reported() {
+        let set = reports_set();
+        let (book, totals) = two_side_book();
+        let tol = tol_zero();
+        let at_ms = 1_767_225_600_000;
+        let as_of = "2026-01-01T00:00:00.000Z".to_owned();
+
+        // Venue shows a proven 800 USDC break (-1000 vs -200); partner is Unset or NotReported.
+        for (label, partner_read, expected_as_of) in [
+            ("unset", ReportRead::Unset, "unset"),
+            ("not_reported", ReportRead::NotReported, "not_reported"),
+        ] {
+            let sources = report_sources(
+                ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-200".to_owned())],
+                },
+                partner_read,
+            );
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(
+                v.status,
+                Status::Fail,
+                "proven 800 USDC venue break must return FAIL when partner is {label}"
+            );
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.error_code, "");
+            assert_eq!(v.outside_side, "snapshot");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].asset_id, "USDC");
+            assert_eq!(v.assets[0].observed, Some(parse_amount("-1000").unwrap()));
+            assert_eq!(v.assets[0].expected, Some(parse_amount("-200").unwrap()));
+            assert_eq!(v.assets[0].difference, Some(parse_amount("-800").unwrap()));
+            let sides = v.reports.as_ref().unwrap();
+            assert_eq!(sides.len(), 2);
+            assert_eq!(text(&sides[1], "asOf").as_deref(), Some(expected_as_of));
+        }
+
+        // Symmetry: partner has a proven break while venue is Unset or NotReported.
+        for (label, venue_read) in [
+            ("unset", ReportRead::Unset),
+            ("not_reported", ReportRead::NotReported),
+        ] {
+            let sources = report_sources(
+                venue_read,
+                ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-100".to_owned())],
+                },
+            );
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(
+                v.status,
+                Status::Fail,
+                "proven 400 USDC partner break must return FAIL when venue is {label}"
+            );
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].difference, Some(parse_amount("-400").unwrap()));
+        }
+
+        // When the reporting side matches and no side failed, an unset or not-reported sibling still yields UNSET.
+        for (partner_read, expected_code) in [
+            (ReportRead::Unset, ""),
+            (ReportRead::NotReported, NOT_REPORTED),
+        ] {
+            let sources = report_sources(
+                ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-1000".to_owned())],
+                },
+                partner_read,
+            );
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(v.status, Status::Unset);
+            assert_eq!(v.error_code, expected_code);
+            assert_eq!(v.outside_side, "unset");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].observed, Some(parse_amount("-1500").unwrap()));
+            assert_eq!(v.assets[0].expected, None);
+        }
+    }
+
+    #[test]
+    fn judge_reports_fails_when_venue_omits_or_adds_an_asset_while_partner_is_unset_or_not_reported()
+     {
+        let set = reports_set();
+        let tol = tol_zero();
+        let at_ms = 1_767_225_600_000;
+        let as_of = "2026-01-01T00:00:00.000Z".to_owned();
+
+        let accounts = vec![
+            ("a-venue-usdc".to_owned(), "USDC".to_owned()),
+            ("a-venue-btc".to_owned(), "BTC".to_owned()),
+            ("a-partner-usdc".to_owned(), "USDC".to_owned()),
+            ("a-partner-eth".to_owned(), "ETH".to_owned()),
+        ];
+        let owners = vec![
+            (
+                "a-venue-usdc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            (
+                "a-venue-btc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            ("a-partner-usdc".to_owned(), "partner-reserve:p1".to_owned()),
+            ("a-partner-eth".to_owned(), "partner-reserve:p1".to_owned()),
+        ];
+        let balances = vec![
+            ("a-venue-usdc".to_owned(), parse_amount("-1000").unwrap()),
+            ("a-venue-btc".to_owned(), parse_amount("-1").unwrap()),
+            ("a-partner-usdc".to_owned(), parse_amount("-500").unwrap()),
+            ("a-partner-eth".to_owned(), parse_amount("-5").unwrap()),
+        ];
+        let totals = judge::sum_by_asset(&accounts, &amount_of(&balances)).unwrap();
+        let book = Book {
+            accounts,
+            owners,
+            account_ids: vec![
+                "a-partner-eth".to_owned(),
+                "a-partner-usdc".to_owned(),
+                "a-venue-btc".to_owned(),
+                "a-venue-usdc".to_owned(),
+            ],
+            balances,
+            replayed: Vec::new(),
+            drift: None,
+        };
+
+        // Venue matches USDC and omits BTC; partner is Unset or NotReported -> FAIL with missing: outside on BTC.
+        for partner_read in [ReportRead::Unset, ReportRead::NotReported] {
+            let sources = report_sources(
+                ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-1000".to_owned())],
+                },
+                partner_read,
+            );
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(v.status, Status::Fail);
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.outside_side, "snapshot");
+            assert_eq!(judge::compared_of(&v.assets), 1);
+            let btc = v.assets.iter().find(|a| a.asset_id == "BTC").unwrap();
+            assert_eq!(btc.missing, Some("outside"));
+            assert_eq!(btc.observed, Some(parse_amount("-1").unwrap()));
+            assert_eq!(btc.expected, None);
+        }
+
+        // Venue reports ETH (-2) that venue's ledger does not hold (even though unset partner holds ETH -5) -> FAIL with missing: ledger.
+        let sources = report_sources(
+            ReportRead::Reported {
+                as_of,
+                balances: vec![
+                    ("USDC".to_owned(), "-1000".to_owned()),
+                    ("BTC".to_owned(), "-1".to_owned()),
+                    ("ETH".to_owned(), "-2".to_owned()),
+                ],
+            },
+            ReportRead::Unset,
+        );
+        let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+        assert_eq!(v.status, Status::Fail);
+        assert_eq!(v.phase, "outside");
+        let eth = v.assets.iter().find(|a| a.asset_id == "ETH").unwrap();
+        assert_eq!(eth.missing, Some("ledger"));
+        assert_eq!(eth.observed, None);
+        assert_eq!(eth.expected, Some(parse_amount("-2").unwrap()));
+    }
+
+    fn control_row(template: &str, account_set: Json) -> ControlRow {
+        ControlRow {
+            id: "11111111-1111-4111-8111-111111111111".to_owned(),
+            builtin: false,
+            builtin_key: None,
+            template: template.to_owned(),
+            check_kind: None,
+            state: "active".to_owned(),
+            explanation: "test".to_owned(),
+            labels: Json::Array(Vec::new()),
+            schedule: None,
+            severity: Some("critical".to_owned()),
+            period: Some("hour".to_owned()),
+            tolerance: Some(Json::obj([("default", Json::str("0"))])),
+            margin: Some("0".to_owned()),
+            account_set,
+            threshold: None,
+            version: 1,
+            resumed_at_ms: None,
+        }
+    }
+
+    fn read_at_ms() -> i64 {
+        v8_date_parse("2026-12-03T00:00:00.000Z").unwrap()
+    }
+
+    #[test]
+    fn duplicate_asset_rows_in_outside_snapshot_must_not_read_a_900_usdc_gap_as_pass() {
+        let set = Json::obj([
+            ("mode", Json::str("query")),
+            ("ownerType", Json::str("treasury")),
+        ]);
+        let row = control_row("outside_balance", set.clone());
+        let book = Book {
+            accounts: vec![("acc-1".to_owned(), "USDC".to_owned())],
+            owners: Vec::new(),
+            account_ids: vec!["acc-1".to_owned()],
+            balances: vec![("acc-1".to_owned(), parse_amount("-100").unwrap())],
+            replayed: Vec::new(),
+            drift: None,
+        };
+        let sources = StubSources {
+            outside: SnapshotRead::Snapshot {
+                as_of: Some("2026-12-03T00:00:00.000Z".to_owned()),
+                balances: vec![
+                    ("USDC".to_owned(), "-900".to_owned()),
+                    ("USDC".to_owned(), "-100".to_owned()),
+                ],
+            },
+            rail: SnapshotRead::Unset,
+            parity: SnapshotRead::Unset,
+            venue_report: ReportRead::Unset,
+            partner_report: ReportRead::Unset,
+        };
+        let v = judge(
+            &Store::Down("unused".to_owned()),
+            &row,
+            &set,
+            &book,
+            read_at_ms(),
+            &sources,
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Error);
+        assert_eq!(v.phase, "outside");
+        assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
+        assert_eq!(v.outside_side, "unavailable");
+    }
+
+    #[test]
+    fn duplicate_asset_rows_in_rail_statement_and_source_parity_are_refused_as_error() {
+        let dup = SnapshotRead::Snapshot {
+            as_of: Some("2026-12-03T00:00:00.000Z".to_owned()),
+            balances: vec![
+                ("USDC".to_owned(), "-900".to_owned()),
+                ("USDC".to_owned(), "-100".to_owned()),
+            ],
+        };
+        let book = Book {
+            accounts: vec![("acc-1".to_owned(), "USDC".to_owned())],
+            owners: Vec::new(),
+            account_ids: vec!["acc-1".to_owned()],
+            balances: vec![("acc-1".to_owned(), parse_amount("-100").unwrap())],
+            replayed: Vec::new(),
+            drift: None,
+        };
+
+        // Per-rail statement
+        let rail_set = Json::obj([
+            ("mode", Json::str("query")),
+            ("rail", Json::str("crypto-native")),
+        ]);
+        let rail_row = control_row("outside_balance", rail_set.clone());
+        let sources = StubSources {
+            outside: SnapshotRead::Unset,
+            rail: dup.clone(),
+            parity: SnapshotRead::Unset,
+            venue_report: ReportRead::Unset,
+            partner_report: ReportRead::Unset,
+        };
+        let v = judge(
+            &Store::Down("unused".to_owned()),
+            &rail_row,
+            &rail_set,
+            &book,
+            read_at_ms(),
+            &sources,
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Error);
+        assert_eq!(v.phase, "outside");
+        assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
+        assert_eq!(v.outside_side, "unavailable");
+
+        // Asset-scoped control still refuses a duplicate on an out-of-scope asset
+        let scoped_set = Json::obj([
+            ("mode", Json::str("query")),
+            ("rail", Json::str("crypto-native")),
+            ("assetId", Json::str("USDC")),
+        ]);
+        let scoped_row = control_row("outside_balance", scoped_set.clone());
+        let scoped_sources = StubSources {
+            outside: SnapshotRead::Unset,
+            rail: SnapshotRead::Snapshot {
+                as_of: Some("2026-12-03T00:00:00.000Z".to_owned()),
+                balances: vec![
+                    ("ETH".to_owned(), "-1".to_owned()),
+                    ("ETH".to_owned(), "-2".to_owned()),
+                    ("USDC".to_owned(), "-100".to_owned()),
+                ],
+            },
+            parity: SnapshotRead::Unset,
+            venue_report: ReportRead::Unset,
+            partner_report: ReportRead::Unset,
+        };
+        let v = judge(
+            &Store::Down("unused".to_owned()),
+            &scoped_row,
+            &scoped_set,
+            &book,
+            read_at_ms(),
+            &scoped_sources,
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Error);
+        assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
+
+        // source_parity
+        let parity_set = Json::obj([
+            ("mode", Json::str("query")),
+            ("ownerType", Json::str("treasury")),
+        ]);
+        let parity_row = control_row("source_parity", parity_set.clone());
+        let parity_sources = StubSources {
+            outside: SnapshotRead::Unset,
+            rail: SnapshotRead::Unset,
+            parity: dup,
+            venue_report: ReportRead::Unset,
+            partner_report: ReportRead::Unset,
+        };
+        let v = judge(
+            &Store::Down("unused".to_owned()),
+            &parity_row,
+            &parity_set,
+            &book,
+            read_at_ms(),
+            &parity_sources,
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Error);
+        assert_eq!(v.phase, "parity");
+        assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
+        assert_eq!(v.outside_side, "not_applicable");
+    }
+
+    #[test]
+    fn duplicate_asset_rows_in_outside_report_are_refused_as_error_and_two_reporters_still_sum() {
+        let set = Json::obj([
+            ("mode", Json::str("query")),
+            (
+                "reports",
+                Json::obj([
+                    ("venue", Json::str("hl-main")),
+                    ("partner", Json::str("p-main")),
+                ]),
+            ),
+        ]);
+        let tol = Tolerance {
+            default: Some("0".to_owned()),
+            by_asset: Vec::new(),
+        };
+
+        // Single reporter with repeated USDC must fail closed as ERROR, never disagreeing between per-reporter and aggregate.
+        let dup_book = Book {
+            accounts: vec![("acc-v".to_owned(), "USDC".to_owned())],
+            owners: vec![("acc-v".to_owned(), "venue-builder-fee:hl-main".to_owned())],
+            account_ids: vec!["acc-v".to_owned()],
+            balances: vec![("acc-v".to_owned(), parse_amount("-1000").unwrap())],
+            replayed: Vec::new(),
+            drift: None,
+        };
+        let dup_set = Json::obj([
+            ("mode", Json::str("query")),
+            ("reports", Json::obj([("venue", Json::str("hl-main"))])),
+        ]);
+        let dup_totals =
+            judge::sum_by_asset(&dup_book.accounts, &amount_of(&dup_book.balances)).unwrap();
+        let dup_sources = StubSources {
+            outside: SnapshotRead::Unset,
+            rail: SnapshotRead::Unset,
+            parity: SnapshotRead::Unset,
+            venue_report: ReportRead::Reported {
+                as_of: "2026-12-03T00:00:00.000Z".to_owned(),
+                balances: vec![
+                    ("USDC".to_owned(), "-900".to_owned()),
+                    ("USDC".to_owned(), "-100".to_owned()),
+                ],
+            },
+            partner_report: ReportRead::Unset,
+        };
+        let v = judge_reports(
+            &dup_set,
+            &dup_book,
+            &dup_totals,
+            read_at_ms(),
+            &dup_sources,
+            Some(&tol),
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Error);
+        assert_eq!(v.phase, "outside");
+        assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
+        assert_eq!(v.outside_side, "unavailable");
+
+        // Two distinct reporters each reporting USDC once still sum cleanly into the aggregate and PASS.
+        let both_book = Book {
+            accounts: vec![
+                ("acc-v".to_owned(), "USDC".to_owned()),
+                ("acc-p".to_owned(), "USDC".to_owned()),
+            ],
+            owners: vec![
+                ("acc-v".to_owned(), "venue-builder-fee:hl-main".to_owned()),
+                ("acc-p".to_owned(), "partner-reserve:p-main".to_owned()),
+            ],
+            account_ids: vec!["acc-v".to_owned(), "acc-p".to_owned()],
+            balances: vec![
+                ("acc-v".to_owned(), parse_amount("-900").unwrap()),
+                ("acc-p".to_owned(), parse_amount("-100").unwrap()),
+            ],
+            replayed: Vec::new(),
+            drift: None,
+        };
+        let both_totals =
+            judge::sum_by_asset(&both_book.accounts, &amount_of(&both_book.balances)).unwrap();
+        let both_sources = StubSources {
+            outside: SnapshotRead::Unset,
+            rail: SnapshotRead::Unset,
+            parity: SnapshotRead::Unset,
+            venue_report: ReportRead::Reported {
+                as_of: "2026-12-03T00:00:00.000Z".to_owned(),
+                balances: vec![("USDC".to_owned(), "-900".to_owned())],
+            },
+            partner_report: ReportRead::Reported {
+                as_of: "2026-12-03T00:00:00.000Z".to_owned(),
+                balances: vec![("USDC".to_owned(), "-100".to_owned())],
+            },
+        };
+        let v = judge_reports(
+            &set,
+            &both_book,
+            &both_totals,
+            read_at_ms(),
+            &both_sources,
+            Some(&tol),
+        )
+        .unwrap();
+        assert_eq!(v.status, Status::Pass);
+        assert_eq!(v.assets.len(), 1);
+        assert_eq!(v.assets[0].expected, Some(parse_amount("-1000").unwrap()));
+        assert_eq!(v.assets[0].difference, Some(Amount::ZERO));
+    }
 }

@@ -15,7 +15,7 @@ import type { RecipeName } from './index.js';
  * skips the matrix fails CI.
  */
 
-export type FeeRevenueRecipeClosure = {
+type FeeRevenueRecipeClosure = {
   kind: 'recipe';
   recipe: RecipeName;
   /** `houseFees(<module>, …)` slug when the path collects or draws a fee pot. */
@@ -23,7 +23,7 @@ export type FeeRevenueRecipeClosure = {
   note: string;
 };
 
-export type FeeRevenueSocketClosure = {
+type FeeRevenueSocketClosure = {
   kind: 'socket';
   /**
    * Tracker id (`socket.*` / product row) or a DIRECTION residual pointer
@@ -197,8 +197,7 @@ export const FEE_REVENUE_PATHS = {
   'pay.conversion_fee_spread_reverse': {
     kind: 'recipe',
     recipe: 'fxConversionReverse',
-    feeModule: 'pay',
-    note: 'Reverses a below-minimum conversion fill onto house inventory. Venue-boundary legs stay on the original booking.',
+    note: 'Settles a below-minimum conversion fill directly from the hold onto house inventory with both venue legs. It does not touch userAvailable or houseFees(pay).',
   },
   'pay.conversion_late_fill': {
     kind: 'recipe',
@@ -296,8 +295,6 @@ export const FEE_REVENUE_PATHS = {
   },
 } as const satisfies Record<string, FeeRevenueClosure>;
 
-export type FeeRevenuePathId = keyof typeof FEE_REVENUE_PATHS;
-
 /**
  * Every recipe whose implementation posts `houseFees(...)`.
  * Keep in lockstep with recipe sources — the inventory test re-derives this
@@ -323,7 +320,6 @@ export const RECIPES_TOUCHING_HOUSE_FEES = [
   'merchantSettlement',
   'fxConversion',
   'fxConversionLateFill',
-  'fxConversionReverse',
   'withdrawSettle',
   'feeCharge',
   'sweepFeesToRewards',

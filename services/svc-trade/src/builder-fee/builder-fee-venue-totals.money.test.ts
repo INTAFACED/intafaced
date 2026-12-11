@@ -11,6 +11,8 @@ import {
 import { postBuilderFees } from './builder-fee-poster.js';
 import { builderFeeRecon } from './builder-fee-recon.js';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * OWNER 288 change 1e, acceptance tests 7 and 8 of `changes/b1-launch-postings.md` (project-state), and J-derivatives-17
@@ -85,12 +87,12 @@ function venueWith(fills: UserVenueFill[], totals: Totals): () => Promise<UserVe
   return async () => venue;
 }
 
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 let store: InMemoryBuilderFeeStore;
 const accounts = (): BuilderFeeAccount[] => [{ userId: USER, account: A, since }];
 beforeEach(() => {
   claims = [];
-  ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+  ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
   store = new InMemoryBuilderFeeStore(accounts);
 });
 const ours = async (_v: string, _a: UserVenueAccount, ids: readonly string[]) => new Set(ids);
@@ -227,7 +229,7 @@ describe("the venue's own totals decide (OWNER 288 change 1e)", () => {
       ['not_known', BUILDER, 'venue_not_known'],
       ['refused', BUILDER, 'venue_refused'],
     ] as const) {
-      ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+      ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
       store = new InMemoryBuilderFeeStore(accounts);
       const v = await recon(twoFills(), totals, builder);
       expect(v, reason).toMatchObject({

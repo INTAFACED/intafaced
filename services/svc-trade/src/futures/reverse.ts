@@ -20,14 +20,19 @@ import { randomUUID } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
-import { FILL_WAIT_CODES, type MatchedOrderView, type PlaceMatchedOrderInput } from './matched-orders.js';
+import {
+  FILL_WAIT_CODES,
+  MATCHED_ORDER_FINAL,
+  type MatchedOrderStatus,
+  type MatchedOrderView,
+  type PlaceMatchedOrderInput,
+} from './matched-orders.js';
 import { FuturesError } from './position-service.js';
 
 export type ReverseStatus = 'closing' | 'opening' | 'done' | 'opened_part' | 'closed_only' | 'close_incomplete' | 'refused';
 
 const WORKING = new Set<ReverseStatus>(['closing', 'opening']);
 /** The states a book order ends in. */
-const FINAL = new Set(['filled', 'cancelled', 'rejected', 'refused']);
 /** Refusals that pass on their own (the position is mid-fill, the engine has not answered): the request tries again. */
 const PASSING = new Set([...FILL_WAIT_CODES, 'trade.futures_submit_unknown', 'authority.unavailable']);
 
@@ -108,7 +113,7 @@ interface RequestRow {
 
 interface OrderRow {
   id: string;
-  status: string;
+  status: MatchedOrderStatus;
   qty: string;
   filled_qty: string;
   engine_filled_qty: string | null;
@@ -146,7 +151,7 @@ function legFills(order: OrderRow): { settled: Amount; engine: Amount | null } {
 
 /** A leg that has ended with every fill the engine made settled. */
 function legEnded(order: OrderRow): boolean {
-  if (!FINAL.has(order.status)) return false;
+  if (!MATCHED_ORDER_FINAL[order.status]) return false;
   const { settled, engine } = legFills(order);
   return engine != null && settled >= engine;
 }

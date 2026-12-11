@@ -11,11 +11,12 @@ import { catalogCopy as c } from './copy';
 import { SettingsRoom } from '../volt/SettingsRoom';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Empty, EntityList, Failure, Freshness, Loading, MoreFooter, Section, SelectField } from '../volt/parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The time zone this browser runs in: a sensible first choice for a store's own. */
 const browserZone = () => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }
@@ -26,13 +27,13 @@ const browserZone = () => {
  * that manage products add a store and archive or reopen one; a store is never deleted. Each product's page says where
  * it is sold.
  */
-export function Stores({ portal }: { portal: PortalApi }) {
+function Stores({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const [shown, setShown] = useUrlParam('status', 'active');
   const status = shown === 'archived' ? 'archived' : 'active';
   const list = useServerList(
-    (f, cursor, signal) => portal.stores(f.status, cursor, signal),
+    (f, cursor, signal) => portal.stores(f.status === 'archived' ? 'archived' : 'active', cursor, signal),
     { status },
     (s: MerchantStore) => s.id,
   );

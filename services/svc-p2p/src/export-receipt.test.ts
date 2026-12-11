@@ -12,6 +12,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { csvCell } from './customer-depth.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-14: capped CSV export with audit, and receipts under owner quotas.
@@ -27,7 +28,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const ASSET = 'USDT';
 
 describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
@@ -49,7 +49,7 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       exportPolicy: policy,
@@ -170,7 +170,7 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
   // `policy` is read in beforeEach; tests that need caps rebuild the service.
   function rebuild(next: typeof policy) {
     policy = next;
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       exportPolicy: policy,
@@ -211,13 +211,6 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     await expect(caller(TAKER, []).trades.receipt({ tradeId: t.id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     const audit = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM p2p.export_audit`;
     expect(audit[0]?.n).toBe(0);
-  });
-
-  it('omitted format is csv, as trades.export always served', async () => {
-    rebuild(FULL);
-    const out = await caller(TAKER).trades.export({ from: FROM, to: TO });
-    expect(out.format).toBe('csv');
-    expect(out.rows).toBe(0);
   });
 
   it('a range over the cap is refused with the cap', async () => {

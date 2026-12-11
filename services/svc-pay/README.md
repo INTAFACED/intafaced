@@ -216,6 +216,8 @@ PAY_CRYPTO_SIGNER=testnet     # test chains only; a provider signer is injected 
 PAY_CRYPTO_ASSETS=ETH:native  # or ETH:native,USDT:0x…:6
 ```
 
+With the custody layer off (`LEDGER_CUSTODY_LAYER` unset or `off`, the launch model), the signer and the deposit source may be left unset: the chain is then **watch-only**. It watches a business's own receiving wallet and the watcher captures payments there; every send refuses `pay.signer_unset` before any claim, and every address of ours (`acceptanceAddress`, customer deposits) refuses `pay.deposit_source_unset`. With custody on, a missing signer or source still refuses to boot.
+
 That builds `EvmLiveChain` (`src/rails/evm-chain.ts`, `posture: 'live'`), starts the in-process watcher that POSTs signed webhooks with `PAY_CRYPTO_WEBHOOK_SECRET`, and makes `crypto-native` a live rail. Staging/prod then **omit** `card-sandbox` by default (`shouldRegisterCardSandbox`) so the boot posture gate can pass without `PAY_ALLOW_SANDBOX_RAILS`.
 
 **Why sandbox gates still matter.** A withdrawal settled against a sandbox rail debits the user's real ledger balance, writes a fabricated reference into `withdrawals.rail_ref`, and answers `status: 'sent'`. The books still balance — only custody reconciliation can see the lie.
@@ -232,7 +234,7 @@ That builds `EvmLiveChain` (`src/rails/evm-chain.ts`, `posture: 'live'`), starts
 - A **production** (or public testnet) RPC, not only compose anvil — anvil proves the wiring; it is not a chain decision.
 - A real provider for the hot wallet signer and the deposit address source (HSM or signing service). Neither a key nor a seed phrase is a setting; the testnet implementations refuse mainnet, staging and prod.
 - Live boot wires `PostgresBroadcastStore` (`pay.crypto_broadcasts`, migration 0004 + `signed_raw` in 0012) for multi-replica claim→putSigned→sendRaw→put. `MemoryBroadcastStore` remains the unit/local default when no store is passed to `defaultChainFor` in `dev`/`test`. staging/prod live chain **refuses to build** without a store — two replicas on the in-memory journal can double-send. DIRECTION §3.1 / D26-P1-P9: the signed raw is journalled **before** `eth_sendRawTransaction`; crash-resume rebroadcasts the identical payload (`claim` → `resume`) instead of signing a second spend. Put-before-receipt still closes the wait-for-inclusion window.
-- Live boot also wires `PostgresChainWatcherCursorStore` (`pay.chain_watcher_cursors`, migration 0017) so the in-process watcher persists last-seen (block, tx hash, log index). A crash that re-drains the same finalization does not POST a second credit. No live chain config → no live chain → watcher never starts; `/pay` deposits stay a named refuse, not an invented inbound.
+- Live boot also wires `PostgresChainWatcherCursorStore` (`pay.chain_watcher_cursors`, migration 0017) so the in-process watcher persists last-seen (block, tx hash, log index). A crash that re-drains the same finalization does not POST it again. The cursor never passes an inbound still undelivered (a failed delivery, or one whose receipt read failed that refresh), so a restart may re-POST a later one, which the book drops by its delivery id. No live chain config → no live chain → watcher never starts; `/pay` deposits stay a named refuse, not an invented inbound.
 - **Card acquiring** — sponsor bank / BIN. Still a §13 commercial socket; `card-sandbox` is never it.
 
 `/ready` and `railHealth` both carry `mode` now, because `healthy: true` was accurate and useless — a sandbox is reliably healthy at simulating.

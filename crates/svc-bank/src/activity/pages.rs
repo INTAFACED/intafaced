@@ -4,8 +4,9 @@
 //! ledger's schema is strict. A failure is an `Err`, never an empty page: "no activity" and "we could not ask" must not
 //! look alike.
 //!
-//! The TEST fault (`BANK_ACTIVITY_TEST_FAULT=on`, J-home-ia-01 #5) makes every read of the feed fail; boot refuses it
-//! outside an explicit dev or test process ([`test_fault`]).
+//! The TEST fault (`BANK_ACTIVITY_TEST_FAULT=on`, J-home-ia-01 #5) makes every read of the feed fail, the partner's
+//! record of a partner-held person's history included ([`HistoryPages::is_test_fault`]); boot refuses it outside an
+//! explicit dev or test process ([`test_fault`]).
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -65,6 +66,10 @@ pub struct Page {
 /// The port over `historyPage`. An `Err` is a read that failed; its words are for the log only.
 pub trait HistoryPages: Send + Sync {
     fn page(&self, request: &PageRequest) -> Result<Page, String>;
+    /// True only for the TEST fault: the feed then fails the partner's history too, which is no ledger read.
+    fn is_test_fault(&self) -> bool {
+        false
+    }
 }
 
 /// Nothing wired: every read fails.
@@ -82,6 +87,10 @@ pub struct FailingPages;
 impl HistoryPages for FailingPages {
     fn page(&self, _: &PageRequest) -> Result<Page, String> {
         Err("BANK_ACTIVITY_TEST_FAULT: the ledger history read fails (TEST)".to_owned())
+    }
+
+    fn is_test_fault(&self) -> bool {
+        true
     }
 }
 

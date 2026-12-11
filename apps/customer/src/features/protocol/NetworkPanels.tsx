@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { canAddToWallet, NETWORK_PARAMS_UNSET, routerIsSunset, type NetworkEntry } from '@intafaced/contracts/protocol-networks';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
+import { useDiscoveredWallets } from '../../shared/wallet-discovery';
 import type { ApiResult } from '../../shared/api';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Failure, Loading, Panel } from './volt/parts';
 import { createProtocolApi, type Deployments, type ProtocolApi } from './api';
 import { protocolCopy as copy } from './copy';
 import { ContractLookup } from './contracts/ContractLookup';
-import { discoverWallets, toHexChainId, type DiscoveredWallet } from './wallet/eip1193';
+import { toHexChainId } from './wallet/eip1193';
 
 type Translate = ReturnType<typeof copy.forLocale>['t'];
 
@@ -45,7 +46,7 @@ function usePublishedApi(): ProtocolApi {
 }
 
 /** The EIP-3085 request a wallet needs to add this network. Only built from published fields. */
-export function addChainParams(network: NetworkEntry) {
+function addChainParams(network: NetworkEntry) {
   if (!canAddToWallet(network)) return null;
   return {
     chainId: toHexChainId(network.chainId),
@@ -54,12 +55,6 @@ export function addChainParams(network: NetworkEntry) {
     rpcUrls: network.rpcUrls,
     ...(network.explorerUrls ? { blockExplorerUrls: network.explorerUrls } : {}),
   };
-}
-
-function useWallets(): DiscoveredWallet[] {
-  const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
-  useEffect(() => discoverWallets(window, setWallets), []);
-  return wallets;
 }
 
 function NoneListed({ t, list }: { t: Translate; list: 'gas' | 'faucets' | 'ecosystem' }) {
@@ -71,7 +66,7 @@ function NoneListed({ t, list }: { t: Translate; list: 'gas' | 'faucets' | 'ecos
 }
 
 function NetworkCard({ network, t }: { network: NetworkEntry; t: Translate }) {
-  const wallets = useWallets();
+  const { wallets } = useDiscoveredWallets();
   const [state, setState] = useState<'idle' | 'added' | 'declined' | 'failed'>('idle');
   const params = addChainParams(network);
   const provider = wallets[0]?.provider;

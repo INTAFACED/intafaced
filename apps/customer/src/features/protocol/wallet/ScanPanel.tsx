@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
+import { useQrCamera, type CodeDetectorClass } from '../../../shared/qr-camera';
 import { networkLabel } from '../blockers';
 import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
@@ -12,12 +13,8 @@ import { useWallet } from './WalletProvider';
 /** The relay project id is an owner setting; blank means nothing can connect through a relay (as on the overview). */
 const relayProjectId: string = ((import.meta.env.VITE_WALLET_RELAY_PROJECT_ID as string | undefined) ?? '').trim();
 
-interface Detector {
-  detect(source: CanvasImageSource): Promise<Array<{ rawValue: string }>>;
-}
-type DetectorClass = new (options: { formats: string[] }) => Detector;
-const detectorClass = (): DetectorClass | null => {
-  const found = (globalThis as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
+const detectorClass = (): CodeDetectorClass | null => {
+  const found = (globalThis as { BarcodeDetector?: CodeDetectorClass }).BarcodeDetector;
   return typeof found === 'function' && typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function'
     ? found
     : null;
@@ -61,42 +58,17 @@ export function ScanPanel() {
     navigate(`/wallet/send?${query.toString()}`);
   };
 
-  // The camera loop reads through the latest `read`, so a wallet connected while the camera runs is the one asked.
-  const latestRead = useRef(read);
-  latestRead.current = read;
-
-  useEffect(() => {
-    if (camera !== 'on' || !Detector) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    const detector = new Detector({ formats: ['qr_code'] });
-    void (async () => {
-      try {
-        const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        stream = opened;
-        // Stopped while the browser was still asking: release the camera it just gave.
-        if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
-        video.current.srcObject = stream;
-        await video.current.play();
-        while (!stopped && video.current) {
-          const [first] = await detector.detect(video.current);
-          if (first?.rawValue) {
-            setCamera('off');
-            setText(first.rawValue);
-            void latestRead.current(first.rawValue);
-            return;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 300));
-        }
-      } catch {
-        if (!stopped) setCamera('denied');
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [camera, Detector]);
+  // The camera reads through the latest `read`, so a wallet connected while the camera runs is the one asked.
+  useQrCamera(
+    camera === 'on' ? Detector : null,
+    video,
+    (raw) => {
+      setCamera('off');
+      setText(raw);
+      void read(raw);
+    },
+    () => setCamera('denied'),
+  );
 
   return (
     <Panel title={t('scanTitle')}>

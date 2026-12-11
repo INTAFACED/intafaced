@@ -22,6 +22,19 @@ export const extendedPublicKeySchema = z
 
 export const receivingWalletGetInputSchema = z.object({}).strict();
 
+export const receivingWalletPendingSchema = z
+  .object({
+    family: receivingWalletFamilySchema,
+    /** The staged replacement key, waiting out the hold before new payments use it. */
+    extendedPublicKey: z.string(),
+    /** The address at child index 0 of the staged key. */
+    firstAddress: z.string(),
+    /** When the staged key replaces the current one for new payments. */
+    activatesAt: z.string().datetime(),
+  })
+  .strict();
+export type ReceivingWalletPending = z.infer<typeof receivingWalletPendingSchema>;
+
 export const receivingWalletSchema = z
   .object({
     /** False until the owner sets it: crypto at hosted checkout is then refused with `pay.receiving_wallet_unset`. */
@@ -34,6 +47,8 @@ export const receivingWalletSchema = z
     savedAt: z.string().datetime().nullable(),
     /** 0 when never set. A save names the version it was made from. */
     version: z.number().int().min(0),
+    /** A confirmed change waiting out the hold (`PAY_DESTINATION_HOLD_SECONDS`), or null when none is pending. */
+    pending: receivingWalletPendingSchema.nullable(),
   })
   .strict();
 export type ReceivingWallet = z.infer<typeof receivingWalletSchema>;
@@ -45,11 +60,16 @@ export const receivingWalletSaveInputSchema = z
     expectedVersion: z.number().int().min(0),
     family: receivingWalletFamilySchema,
     extendedPublicKey: z.string().trim().min(1).max(200),
+    /** Single-use same-person step-up approval minted for `pay.step_up.receivingWallet.save`, bound to this key. */
+    stepUpApprovalId: z.string().max(128).nullish(),
   })
   .strict();
 export type ReceivingWalletSaveInput = z.infer<typeof receivingWalletSaveInputSchema>;
 
 export const receivingWalletSavedSchema = z.object({ wallet: receivingWalletSchema, replayed: z.boolean() }).strict();
+
+export const receivingWalletCancelPendingInputSchema = z.object({}).strict();
+export const receivingWalletCancelledSchema = z.object({ wallet: receivingWalletSchema, cancelled: z.boolean() }).strict();
 
 /**
  * A business's money held outside our book (launch money model): in its own wallet, or with the acquiring partner, per

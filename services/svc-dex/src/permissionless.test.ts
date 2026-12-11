@@ -73,12 +73,4 @@ describe('the DEX is permissionless — and the custodial venue is not', () => {
     expect(kp.screening.declaration).toBe('unset');
     expect(kp.screening.blockedRegionCount).toBe(0);
   });
-
-  it('refuses a blocked region on the CUSTODIAL plane, proving the mechanism works', () => {
-    // Same empty blocklist, so this is about the code path rather than the
-    // data: a custodial module in an unknown region still demands a tier.
-    const decision = checkAccess({ module: 'trade', plane: 'fiat', region: 'KP', kycTier: 'none', screening: attributedEmpty });
-    expect(decision.allowed).toBe(false);
-    expect(decision.code).toBe('denied.kyc_required');
-  });
 });

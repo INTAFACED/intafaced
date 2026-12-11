@@ -81,7 +81,7 @@ export function assertPrivatePositionWireHonest(value: unknown): void {
     throw new Error('ws-private: refused invented positions blotter on wire');
   }
   if (value === null || typeof value !== 'object') return;
-  const rec = value as Record<string, unknown>;
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   if (rec.channel !== 'positions') return;
   if (rec.type === 'snapshot') {
     assertPrivatePositionSnapshotHonest(rec);
@@ -108,7 +108,7 @@ function assertPrivatePositionRowHonest(row: unknown): void {
   if (row === null || typeof row !== 'object') {
     throw new Error('ws-private: position row must be an object');
   }
-  const rec = row as Record<string, unknown>;
+  const rec: Record<string, unknown> = Object.fromEntries(Object.entries(row));
   for (const key of Object.keys(rec)) {
     if (key === 'channel') continue;
     if (!PRIVATE_POSITION_WIRE_KEY_SET.has(key)) {

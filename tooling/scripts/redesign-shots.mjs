@@ -8,7 +8,7 @@
 //  - Only ever talks to http(s)://127.0.0.1 (the local test stack). Anything else exits 2 before a browser starts.
 //  - Test credentials are read from ~/.intafaced/local-test-stack/world-accounts.json at run time, are typed into
 //    the sign-in form only, and are never printed, logged or written to report.json.
-//  - Reference images (OKX / Robinhood) are read from the evidence folder and composed OUTSIDE the repo: an --out
+//  - Reference images (each named by its vendor in the refs file) are read from the evidence folder and composed OUTSIDE the repo: an --out
 //    directory inside this repository is refused.
 //  - Stub flows (M2/M3) never place orders or move money; they skip with a message.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,18 +24,18 @@ export const REPO_ROOT = resolve(HERE, '..', '..');
 // ---------------------------------------------------------------------------------------------
 // Constants (spec 7.4)
 // ---------------------------------------------------------------------------------------------
-export const MILESTONES = ['M1', 'M2', 'M3'];
-export const ALLOWED_HOST = '127.0.0.1';
-export const DEFAULT_BASE = stackUrl('customer');
-export const REQUEST_BUDGET_PER_MIN = 120;
+const MILESTONES = ['M1', 'M2', 'M3'];
+const ALLOWED_HOST = '127.0.0.1';
+const DEFAULT_BASE = stackUrl('customer');
+const REQUEST_BUDGET_PER_MIN = 120;
 export const OURS_LABEL = 'INTAFACED (local test)';
-export const CAPTURE_DATE = '2026-10-13';
-export const BANNED_WORDS_SOURCE = 'unavailable|not connected|restricted|fixture|lifecycle';
+const CAPTURE_DATE = '2026-10-13';
+const BANNED_WORDS_SOURCE = 'unavailable|not connected|restricted|fixture|lifecycle';
 export const BANNED_WORDS_RE = new RegExp(BANNED_WORDS_SOURCE, 'i');
 // Exactly the expression in spec 7.4 step 2 (U+2212 minus sign, U+2014 em dash, U+2022 bullets).
 export const MONEY_RE = /^[−+]?[$]?[\d,]+(\.\d+)?[%A-Z ]*$|^—$|^••••$/;
-export const LIME_RGB = [200, 246, 74]; // #C8F64A
-export const VIEWPORTS = {
+const LIME_RGB = [200, 246, 74]; // #C8F64A
+const VIEWPORTS = {
   desktopFirst: { width: 1440, height: 900, name: '1440x900' },
   laptop: { width: 1280, height: 800, name: '1280x800' },
   phone: { width: 390, height: 844, name: '390x844' },
@@ -67,7 +67,7 @@ export class UsageError extends Error {
 // ---------------------------------------------------------------------------------------------
 // Arguments and guards
 // ---------------------------------------------------------------------------------------------
-export const USAGE = `Usage: node tooling/scripts/redesign-shots.mjs --milestone M1|M2|M3 --base ${DEFAULT_BASE} --out <dir> --refs <redesign-refs.json>
+const USAGE = `Usage: node tooling/scripts/redesign-shots.mjs --milestone M1|M2|M3 --base ${DEFAULT_BASE} --out <dir> --refs <redesign-refs.json>
 Options:
   --milestone  M1, M2 or M3 (required)
   --base       local app origin; must be http(s)://127.0.0.1[:port] (default ${DEFAULT_BASE})
@@ -304,7 +304,7 @@ export function validateRefs(refs) {
     if (typeof r.path !== 'string' || !r.path.startsWith('/')) problems.push(`${w}: path must start with /`);
     if (!Array.isArray(r.references)) problems.push(`${w}: references must be an array (may be empty)`);
     for (const ref of r.references ?? []) {
-      if (!['OKX', 'Robinhood'].includes(ref.vendor)) problems.push(`${w}: reference vendor must be OKX or Robinhood`);
+      if (typeof ref.vendor !== 'string' || !ref.vendor.trim()) problems.push(`${w}: reference needs a vendor`);
       for (const k of ['image', 'full']) {
         if (ref[k] !== undefined && !isAbsolute(ref[k])) problems.push(`${w}: reference ${k} must be an absolute path`);
       }
@@ -348,7 +348,7 @@ export function pickAccount(file, wanted) {
   return { key: preferred[0], email: preferred[1].email, password: preferred[1].password };
 }
 
-export function loadAccount(wanted, home = homedir()) {
+function loadAccount(wanted, home = homedir()) {
   const path = join(home, '.intafaced', 'local-test-stack', 'world-accounts.json');
   if (!existsSync(path)) throw new UsageError(`Test accounts file not found: ${path}. Run the local world seed first.`);
   return pickAccount(JSON.parse(readFileSync(path, 'utf8')), wanted);
@@ -363,7 +363,7 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-export function toDataUrl(path) {
+function toDataUrl(path) {
   const mime = MIME[extname(path).toLowerCase()];
   if (!mime) throw new Error(`Unsupported image type: ${path}`);
   return `data:${mime};base64,${readFileSync(path).toString('base64')}`;
@@ -814,7 +814,7 @@ async function runRedirect(ctx, d) {
 
 // Flow stubs: M2/M3 flows move money (orders, conversions, transfers) so they stay stubs until their screens
 // exist and an Opus reviewer has passed the money path. Each stub reports whether its entry screen exists yet.
-export const FLOWS = {
+const FLOWS = {
   M1: [
     {
       // Critic H3: a link with a "#" used to be handed to the browser, which reloaded the page and dropped the
@@ -941,7 +941,7 @@ function summarize(routes, redirects, flows) {
   return { ...counts, total: counts.pass + counts.fail + counts.skip, topFailures };
 }
 
-export async function main(argv) {
+async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);

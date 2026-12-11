@@ -7,9 +7,16 @@
  *                                                         a kind the venue takes answers the unsigned order for the wallet
  *                                                         (sent through /api/v1/venue/submit); one it lacks answers 201 armed
  *                                                         on our engine
+ *   POST   /api/v1/venue/protections/breakeven          { owner, symbol, clientOrderId, signer? }: the fee-adjusted
+ *                                                         breakeven of the open perp position and the unsigned actions,
+ *                                                         in order, that leave exactly one reduce-only stop there
+ *   POST   /api/v1/venue/protections/move               { owner, symbol, venueClientOrderId, triggerPrice, signer? }: the
+ *                                                         one unsigned action that moves a resting stop or take profit in
+ *                                                         place, on a venue that moves trigger orders in place
  *   DELETE /api/v1/venue/protections/:id                an engine stop that has not fired
  *   GET    /api/v1/venue/protection-agent?owner=        the protection key and whether the venue lists it approved
- *   POST   /api/v1/venue/protection-agent/prepare       { owner }: the unsigned approval of that key, for the wallet
+ *   POST   /api/v1/venue/protection-agent/prepare       { owner }: the unsigned approval (or renewal) of that key, for the wallet
+ *   POST   /api/v1/venue/protection-agent/revoke        { owner }: stops our signing, cancels armed engine stops, and prepares revoke_agent
  *
  * Reads need trade:read, writes trade:write, and every route the trade jurisdiction. Amounts travel as decimal strings.
  * A refusal answers its code as `error` and `intafacedCode`, with its words as `message`.
@@ -20,7 +27,7 @@ import { encodeVenueWire } from '@intafaced/venue-contracts';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { ProtectionError, type VenueProtections } from './protections.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
 export const PROTECTIONS_PATH = '/api/v1/venue/protections';
 
@@ -30,11 +37,9 @@ export function attachProtectionRoutes(
   // The request's region, recorded on an engine stop: the engine checks trading from it again before it sends.
   deps: UserVenueRestDeps & { readonly regionOf?: (req: FastifyRequest) => string },
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    // A key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {
@@ -89,6 +94,20 @@ export function attachProtectionRoutes(
     );
   });
 
+  app.post(`${PROTECTIONS_PATH}/breakeven`, privateWrite, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:write');
+    if (!principal) return;
+    // Nothing is sent: each step is signed by the person and sent through /api/v1/venue/submit, in order.
+    return answer(reply, (p) => p.breakeven(principal, raw(req)));
+  });
+
+  app.post(`${PROTECTIONS_PATH}/move`, privateWrite, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:write');
+    if (!principal) return;
+    // Nothing is sent: the person signs the one move and sends it through /api/v1/venue/submit.
+    return answer(reply, (p) => p.move(principal, raw(req)));
+  });
+
   app.delete<{ Params: { id: string } }>(`${PROTECTIONS_PATH}/:id`, privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
@@ -106,5 +125,12 @@ export function attachProtectionRoutes(
     if (!principal) return;
     const owner = raw(req).owner;
     return answer(reply, (p) => p.prepareAgent(principal, typeof owner === 'string' ? owner : ''));
+  });
+
+  app.post('/api/v1/venue/protection-agent/revoke', privateWrite, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:write');
+    if (!principal) return;
+    const owner = raw(req).owner;
+    return answer(reply, (p) => p.revokeAgent(principal, typeof owner === 'string' ? owner : ''));
   });
 }

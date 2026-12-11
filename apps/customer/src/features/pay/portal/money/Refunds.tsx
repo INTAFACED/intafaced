@@ -44,7 +44,7 @@ import { type PayRefundItem as RefundItem, payRefundStatusSchema } from '@intafa
 
 type Words = ReturnType<typeof mc.useCopy>['t'];
 
-export const refundHref = (id: string) => `/pay/refunds/${encodeURIComponent(id)}`;
+const refundHref = (id: string) => `/pay/refunds/${encodeURIComponent(id)}`;
 const TONE: Record<RefundItem['status'], StatusTone> = { posted: 'action', settled: 'done', reversed: 'failed' };
 export function RefundChip({ status }: { status: RefundItem['status'] }) {
   const { t } = mc.useCopy();
@@ -250,8 +250,6 @@ function Refunds({ portal, merchantId }: { portal: PortalApi; merchantId: string
     </div>
   );
 }
-
-// ---- detail ---------------------------------------------------------------------------------------------
 
 /** `/pay/refunds/:id`: what went back to the customer, from where, and what happened to it. */
 function RefundDetail({ portal, refundId }: { portal: PortalApi; refundId: string }) {

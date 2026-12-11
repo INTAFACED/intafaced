@@ -22,6 +22,7 @@ const market = (symbol: string, cap: string | null, kind: 'spot' | 'perpetual' =
   kind,
   baseAsset: 'BTC',
   quoteAsset: 'USDC',
+  marginBalance: kind === 'perpetual' ? 'USDC' : null,
   orderTypes: ['limit'],
   timeInForce: ['GTC'],
   marginModes: [],

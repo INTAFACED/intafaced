@@ -36,8 +36,11 @@ const READER = { caller: 'scope', scope: 'token:read', module: 'token' } as cons
 const ANY_READER = { caller: 'scope', scope: 'token:read' } as const;
 /** A member who stakes and votes, on the token module's jurisdiction check. */
 const STAKER = { caller: 'scope', scope: 'token:stake', module: 'token' } as const;
-/** Any signed-in account: the handler decides between a staker and an operator (`token:stake` or `admin:write`). */
-const SIGNED_IN = { caller: 'signedIn' } as const;
+/**
+ * Any signed-in account on the token module's jurisdiction check: the handler decides, through `requireScope`, between a
+ * staker (`token:stake`) and an operator (`admin:write`, or `admin:treasury` with two-factor).
+ */
+const SIGNED_IN = { caller: 'signedIn', module: 'token' } as const;
 /** A member's read the console reads too: the first of `token:read` and `admin:read` the caller holds. */
 const MEMBER_OR_OPERATOR = { caller: 'anyScope', scopes: ['token:read', 'admin:read'] } as const;
 /** The console's reads and the founders' two-person writes. */
@@ -234,7 +237,6 @@ export const TOKEN_BURNED_SUPPLY = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Governance (MC-token-02, MC-token-03): the space, proposals, votes, voting power and delegation, and the founders'
 // settings and roles. Every refusal below is a `TokenError` code svc-token's `toTrpcError` sends with the status named; the
 // founders' approval and step-up refusals (`DualControlError`, `ActionApprovalConsumeError`, `StepUpCheckError`) are not
@@ -382,6 +384,7 @@ export const TOKEN_EDIT_PROPOSAL = defineProcedure({
   access: SIGNED_IN,
   refusals: freeze({
     'token.proposal_not_found': 'NOT_FOUND',
+    'token.proposal_not_allowed': 'FORBIDDEN',
     'token.proposal_not_editable': 'PRECONDITION_FAILED',
     'token.proposal_title_invalid': 'BAD_REQUEST',
     'token.proposal_window': 'BAD_REQUEST',

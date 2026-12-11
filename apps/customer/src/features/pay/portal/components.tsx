@@ -1,14 +1,14 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, type ReactNode } from 'react';
+import { useLifetime } from '../../../shared/lifetime';
+import { keyOf } from '../../../shared/object-key';
 import type { ApiResult } from '../../../shared/api';
 import { MoneyDisplay } from './presentation';
-import { Button, StateBlock } from '@intafaced/ui';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { DateTime } from './ui/DateTime';
 import { activeHalts, type PayoutState } from './model';
 import { portalCopy } from './copy';
-import { StatusChip } from './ui/StatusChip';
 import { CopyReference } from './ui/CopyReference';
 import { uiCopy } from './ui/copy';
-import type { ChipKind } from './ui/status-vocabulary';
 import { NotLiveCard } from './chrome/NotLiveCard';
 import { isNotLive, notLiveReason, refusalText, refusalTitle } from './refusal';
 import type { AssetAmount, HaltScope, HaltStatus } from './schemas';
@@ -40,7 +40,7 @@ export function RefusalOnceProvider({ children }: { children: ReactNode }) {
 export function useSaidOnce(key: string): () => boolean {
   const once = useContext(RefusalOnce);
   const id = useId();
-  useEffect(() => () => once?.release(key, id), [once, key, id]);
+  useLifetime(() => once?.release(key, id), `${keyOf(once)}|${key}|${id}`);
   return () => !once || once.claim(key, id);
 }
 
@@ -51,7 +51,7 @@ export function PortalLoading({ rows = 3, label }: { rows?: number; label?: stri
 }
 
 /** A feature that is not live yet. One calm card; see NotLiveCard. */
-export const NotLive = NotLiveCard;
+const NotLive = NotLiveCard;
 
 /**
  * A refusal in plain words. When the service has not switched the feature on, it is a card naming the blocker instead:
@@ -85,7 +85,7 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
-          <Button variant="secondary" onClick={retry}>
+          <Button tone="secondary" onClick={retry}>
             {t('tryAgain')}
           </Button>
         )
@@ -119,11 +119,6 @@ export function Money({ value, asset }: { value: string; asset: string }) {
       <MoneyDisplay value={value} asset={asset} unit={asset} />
     </span>
   );
-}
-
-/** One shared vocabulary per entity (B4): the words come from `ui/StatusChip`. Kept under this name for existing pages. */
-export function Chip({ kind, value }: { kind: ChipKind; value: string }) {
-  return <StatusChip entity={kind} value={value} />;
 }
 
 export function SelectField({
@@ -187,8 +182,6 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-// ---- W3b -------------------------------------------------------------------------------------------------
-
 /** A figure or setting nobody has configured. It is never a zero and never a default. */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();
@@ -238,33 +231,6 @@ export function HaltBanner({
         );
       })}
     </div>
-  );
-}
-
-/** Ordered steps with no clock where the service keeps none: it says so once instead of inventing times. */
-export function Steps({
-  items,
-  label,
-}: {
-  items: ReadonlyArray<{ title: string; detail?: string; state: 'done' | 'current' | 'todo' | 'bad' }>;
-  label: string;
-}) {
-  const { t } = portalCopy.useCopy();
-  return (
-    <ol className="pp-timeline pp-steps-list" aria-label={label}>
-      {items.map((item, i) => (
-        <li key={i} className={`pp-stepitem pp-stepitem--${item.state}`}>
-          <span className="pp-timeline-dot" aria-hidden="true" />
-          <div>
-            <strong>
-              {item.title}
-              <span className="lt-sr"> ({t(`stepItem_${item.state}` as 'stepItem_done')})</span>
-            </strong>
-            {item.detail && <p className="lt-muted">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 

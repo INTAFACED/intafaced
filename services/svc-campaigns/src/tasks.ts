@@ -386,8 +386,6 @@ export class TaskService {
     this.now = options.now ?? (() => new Date());
   }
 
-  // ── Events ────────────────────────────────────────────────────────────────
-
   /**
    * One settled fill. Idempotent: progress rows are keyed by the fill id, and a completion is written once. Returns how
    * many campaigns it moved, for the logs.
@@ -622,8 +620,6 @@ export class TaskService {
     return decided;
   }
 
-  // ── Customer (own account only) ───────────────────────────────────────────
-
   async progress(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<TaskProgress> {
     const row = await this.taskCampaign(input.campaignId);
     const tasks = row.tasks!;
@@ -824,8 +820,10 @@ export class TaskService {
     if (holdSeconds === null) throw new CampaignsError('campaigns.hold_period_unset', 'This campaign has no hold period set');
     const terms = lockTermsOf(tasks);
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again; it keeps what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const closes = new Date(completion.completed_at.getTime() + tasks.claimWindowSeconds * 1000);
     if (!served && now >= closes) {
       await this.write(row, input.accountId, key, 'forfeited', 'campaigns.claim_expired', null, terms);
@@ -841,7 +839,7 @@ export class TaskService {
       const made = await this.write(row, input.accountId, key, 'withheld', `account.${who.status}`, null, terms);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const holdUntil = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const holdUntil = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (holdUntil && !owesReward({ form: terms.form, asset: row.reward_asset ?? '' })) {
@@ -1026,8 +1024,6 @@ export class TaskService {
     });
   }
 
-  // ── Welcome checklist (CM-rewards-hub-03) ─────────────────────────────────
-
   /**
    * An account signed up (`identity.user.created`): its welcome window opens then, under the welcome campaign that was
    * live at that moment (the one started last), or none. Written once; a redelivered sign-up changes nothing.
@@ -1191,9 +1187,11 @@ export class TaskService {
     if (existing && existing.state !== 'withheld') return { reward: await this.record(existing), created: false };
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Rewards cannot be paid: the ledger is not connected');
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again, and it
-    // keeps the terms it was claimed under.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again, and it keeps the terms it was
+    // claimed under and what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const window = welcomeWindowOf(account.signed_up_at, campaign.tasks, now);
     if (!served) {
       if (window.state === 'unset') throw new CampaignsError('campaigns.window_unset', 'This welcome checklist has no window set');
@@ -1223,7 +1221,7 @@ export class TaskService {
       const made = await this.write(row, account.account_id, key, 'withheld', `account.${who.status}`, null, terms, period);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const until = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const until = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (until && !owesReward({ form: terms.form, asset: terms0.asset })) {
@@ -1251,8 +1249,6 @@ export class TaskService {
     if (!campaign) return null;
     return { account, campaign, events: new Map(rows.map((r) => [r.event, r.occurred_at])) };
   }
-
-  // ── Operators (campaigns:ops) ─────────────────────────────────────────────
 
   /** The payout board (J-campaigns-19 #1 #2): every intent by where it stands, with its keys and its payment. Read only. */
   payoutBoard(input: { campaignId?: string }): Promise<PayoutBoard> {
@@ -1357,8 +1353,6 @@ export class TaskService {
     >`SELECT *, amount::text AS amount FROM campaigns.pot_fundings ORDER BY created_at DESC LIMIT 200`;
     return rows.map(toFunding);
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   /** A task campaign a customer may see, with steps. Anything else reads `campaign.unknown`, or `campaigns.no_tasks`. */
   private async taskCampaign(id: string): Promise<TaskCampaignRow> {

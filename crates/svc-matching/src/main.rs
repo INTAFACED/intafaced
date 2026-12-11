@@ -234,11 +234,13 @@ fn serve(
     let Some(server) = server else {
         return Err("svc-matching did not listen".to_owned());
     };
+    // The port it holds: HTTP_PORT=0 asks the system for a free one, which only this line names.
+    let bound = server.server_addr().to_ip().map_or(port, |a| a.port());
     let resting = door.engine().resting_order_count();
     let n = |v: usize| Json::int(i64::try_from(v).unwrap_or(i64::MAX));
     log.info(
         vec![
-            ("port", Json::int(i64::from(port))),
+            ("port", Json::int(i64::from(bound))),
             ("records", n(recovered.records)),
             ("markets", n(recovered.markets)),
             ("restingOrders", n(resting)),

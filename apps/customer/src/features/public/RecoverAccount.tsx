@@ -1,5 +1,7 @@
 // volt-room: /recover-account
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLinkToken } from '../../shared/link-token';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -18,19 +20,11 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 export function RecoverAccount() {
   const { t } = supportRecoveryCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(location.search).get('token')?.trim() ?? '').current;
+  const token = useLinkToken();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function recover() {
     if (busy) return;

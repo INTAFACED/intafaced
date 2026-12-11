@@ -98,12 +98,12 @@ export interface FraudEvaluationInput {
   readonly scoreSource?: string | null;
 }
 
-export const FRAUD_THRESHOLD_UNPUBLISHED = 'pay.fraud_threshold_unpublished' as const;
+const FRAUD_THRESHOLD_UNPUBLISHED = 'pay.fraud_threshold_unpublished' as const;
 
 export type FraudScoreErrorCode = 'pay.fraud_score_source_blank' | 'pay.fraud_score_invented';
 
 /** Thrown when a score source is blank or an inventable rate/magnitude is supplied. */
-export class FraudScoreError extends Error {
+class FraudScoreError extends Error {
   constructor(
     message: string,
     readonly code: FraudScoreErrorCode,
@@ -118,9 +118,9 @@ export class FraudScoreError extends Error {
  * Inventable score fields — never defaulted, never synthesised.
  * Approval/decline rates and chargeback magnitudes are caller/PSP facts or absent.
  */
-export const FORBIDDEN_FRAUD_SCORE_FIELDS = ['approvalRate', 'declineRate', 'chargebackMagnitude', 'chargebackRate'] as const;
+const FORBIDDEN_FRAUD_SCORE_FIELDS = ['approvalRate', 'declineRate', 'chargebackMagnitude', 'chargebackRate'] as const;
 
-export function assertNoInventedFraudScores(bag: object): void {
+function assertNoInventedFraudScores(bag: object): void {
   const rec = bag as Record<string, unknown>;
   for (const key of FORBIDDEN_FRAUD_SCORE_FIELDS) {
     if (Object.prototype.hasOwnProperty.call(rec, key) && rec[key] !== undefined) {
@@ -137,7 +137,7 @@ function scoreSourcePresent(value: string | null | undefined): boolean {
  * Fail-closed when a score source key is present but blank.
  * Omitted key = rule-only evaluation (no model invented).
  */
-export function assertFraudScoreSourceNotBlank(input: FraudEvaluationInput): void {
+function assertFraudScoreSourceNotBlank(input: FraudEvaluationInput): void {
   if (!Object.prototype.hasOwnProperty.call(input, 'scoreSource')) return;
   if (scoreSourcePresent(input.scoreSource)) return;
   throw new FraudScoreError(
@@ -290,9 +290,4 @@ export function evaluateFraud(input: FraudEvaluationInput): FraudDecision {
   }
 
   return { outcome, reasons, skippedDisabled };
-}
-
-/** True when a decision is allowed to auto-act without a human review queue. */
-export function isAutoDecline(decision: FraudDecision): boolean {
-  return decision.outcome === 'decline' && decision.reasons.length > 0;
 }

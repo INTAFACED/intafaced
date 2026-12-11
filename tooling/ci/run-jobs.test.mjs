@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { JOBS_PAGE, jobsPage, runJobs, runJobsSync } from './run-jobs.mjs';
+import { JOBS_PAGE, jobsPage, runJobs, runJobsSync, runJobsUntil } from './run-jobs.mjs';
 
 // A reply like GitHub's after a re-run (project-state#3258): 502 past 30 a page, else the page asked.
 function github(all) {
@@ -56,6 +56,26 @@ test('a page with no jobs list makes the read null; a failed page throws as its 
   await assert.rejects(() => runJobs('/r/runs/1/jobs', async () => ({ total_count: 9999, jobs: jobsOf(30) })), /not whole/);
 });
 
+test('#13349 runJobsUntil: a page that holds a job it stops at ends the read; with none, the list is read whole', async () => {
+  const running = (n, at) => jobsOf(n).map((j) => ({ ...j, status: j.id === at ? 'in_progress' : 'completed' }));
+  const going = (j) => j.status !== 'completed';
+  // A journeys run of 75 jobs with a shard still going on page 1: one read, not three.
+  let gh = github(running(75, 12));
+  let got = await runJobsUntil('/repos/o/r/actions/runs/1/jobs?filter=latest', gh.get, going);
+  assert.equal(got.whole, false);
+  assert.equal(got.jobs.length, 30);
+  assert.deepEqual(gh.asked, ['/repos/o/r/actions/runs/1/jobs?filter=latest&per_page=30&page=1']);
+  // The only job still going is on the last page: every page is read, as runJobs reads them.
+  gh = github(running(75, 70));
+  got = await runJobsUntil('/repos/o/r/actions/runs/1/jobs?filter=latest', gh.get, going);
+  assert.deepEqual([got.whole, got.jobs.length, gh.asked.length], [true, 75, 3]);
+  // Planted: none going reads all 75, whole, the same list runJobs gives.
+  gh = github(running(75, 0));
+  got = await runJobsUntil('/repos/o/r/actions/runs/1/jobs', gh.get, going);
+  assert.deepEqual(got, { jobs: await runJobs('/repos/o/r/actions/runs/1/jobs', github(running(75, 0)).get), whole: true });
+  assert.equal(await runJobsUntil('/r/runs/1/jobs', async () => ({ message: 'Not Found' }), going), null);
+});
+
 // Every reader of a run's jobs list goes through runJobs (or, in a workflow, gh api --paginate at per_page=30).
 const RUN_JOBS = /(?:runs|attempts)\/(?:\$\{[^}]+\}|\$\w+|\d+)\/jobs(?![\w/-])/g;
 function strays(files) {
@@ -67,7 +87,7 @@ function strays(files) {
       RUN_JOBS.lastIndex = 0;
       const ok = path.endsWith('.yml')
         ? /per_page=30\b/.test(line) && /--paginate/.test(line + lines[i + 1])
-        : /runJobs(Sync)?\(/.test(lines[i - 1] + line) && !/per_page=/.test(line);
+        : /runJobs(Sync|Until)?\(/.test(lines[i - 1] + line) && !/per_page=/.test(line);
       if (!ok) out.push(`${path}:${i + 1}: read a run's jobs with runJobs from tooling/ci/run-jobs.mjs (pages of 30)`);
     });
   }
@@ -75,7 +95,10 @@ function strays(files) {
 }
 
 test("no reader asks a run's jobs list by itself (project-state#3258)", () => {
-  const paths = execFileSync('git', ['ls-files', 'tooling/*.mjs', '.github/workflows/*.yml'], { encoding: 'utf8' })
+  const paths = execFileSync('git', ['ls-files', 'tooling/*.mjs', '.github/workflows/*.yml'], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((p) => p && !p.endsWith('.test.mjs') && p !== 'tooling/ci/run-jobs.mjs');
   assert.ok(paths.length > 50, 'the scan read the tree');

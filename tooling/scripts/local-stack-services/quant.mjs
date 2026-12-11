@@ -9,6 +9,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     ...c('svc-quant', PORTS.quant),
     DATABASE_URL: dbUrl('svc_quant', secrets),
     TRADE_URL: urlOf('trade'),
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes a teammate's edit lock lapse now instead of
+    // waiting out its TEST 45 s (J-algo-dev-08 #3). svc-quant refuses to start with it outside APP_ENV dev/test or under
+    // NODE_ENV=production, and reads the stack's service secret only to check the door's signed calls.
+    TEST_AGE_DOOR: 'on',
     ...profileEnvFor('quant', 'dev'),
     // A stack no journey runs on (the beta link) captures the lake less often: every 2 s, its reads of trade's public
     // routes kept svc-trade and svc-matching busy with nobody on the stack (project-state #3857).

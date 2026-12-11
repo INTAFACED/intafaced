@@ -103,8 +103,6 @@ export const actionApprovalPoliciesReadSchema = z.object({
 });
 export type ActionApprovalPoliciesRead = z.infer<typeof actionApprovalPoliciesReadSchema>;
 
-// ── Setting a row in the console (OPS-change-control-01, J-ops-console-09 #1) ─────────────────────────────────
-
 /**
  * Two founders set one governed type's row in the console: one asks, a different founder approves the exact row, and
  * identity spends that approval once when the row is written. It is a founder-only fixed-rule type (it is not itself

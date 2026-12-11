@@ -8,6 +8,7 @@ import { Users } from 'lucide-react';
 import { RecordTable } from '../../shared/record/record-parts';
 import { referralInviteesCopy } from './referral-invitees-copy';
 import { CAMPAIGNS_REFERRAL_INVITEES } from '@intafaced/contracts/campaigns-referral-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The referrer's invitees on /uc/promotion/mypromotion (CM-referral-02, J-campaigns-06 #1 #2): each one's place in the
@@ -22,13 +23,16 @@ const COLUMN = { verified: 'colVerified', deposited: 'colDeposited', traded: 'co
 function useWhen() {
   const { renderedLocale } = referralInviteesCopy.useCopy();
   return useMemo(() => {
-    const f = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const f = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      },
+      renderedLocale,
+    );
     return (iso: string) => f.format(new Date(iso));
   }, [renderedLocale]);
 }

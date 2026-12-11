@@ -10,10 +10,16 @@ import {
   RELEASE_JOB,
   TOUCH_JOB,
   decide,
+  budgetSpent,
   deferWhy,
   dispatchBusy,
   mainWaiting,
   toRelease,
+  windowRuns,
+  RELEASE_MAX,
+  RELEASE_PAGE,
+  RELEASE_WINDOW_MS,
+  strandedWhy,
 } from './main-first.mjs';
 
 const touch = (status, marked, deferred = false) => [
@@ -200,4 +206,168 @@ test('the release: the newest deferred run per branch and event, completed, rece
   };
   const refused = await toRelease([...runs, big], refusedOf, now).catch(() => 'stopped');
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
+  // Each deferred run goes as it is found, and once the deadline passes nothing more is read (main's run 48039996650,
+  // 8 Dec 2026: the release timed out reading, let nothing go, and ended main's green run `cancelled`).
+  const gone = [];
+  let t = 0;
+  const slowOf = async (id) => ((t += 60_000), rjobs[id]);
+  const got = await toRelease(runs, slowOf, now, { release: async (id) => gone.push(id), deadline: 90_000, clock: () => t });
+  assert.deepEqual(gone, [27, 21], 'each run found went before the time ran out, and none was read after');
+  assert.deepEqual(got, gone);
+});
+
+test('the release reads every run in its window, page by page, not the newest 100 alone (project-state#2548, 5 Dec 2026)', async () => {
+  // 5 Dec 2026: #13496's run 47492541252 was deferred at 07:14 UTC and 119 runs were created after it before main's
+  // release at 08:55; that release read one page of 100, never saw it, and the pull request's seal failed closed.
+  const now = Date.parse('2026-12-05T08:55:28Z');
+  const at = (m) => new Date(now - m * 60_000).toISOString();
+  const old = { id: 1, head_branch: 'fix/13339', event: 'pull_request', status: 'completed', created_at: at(107) };
+  const newer = Array.from({ length: 119 }, (_, i) => ({
+    id: 1000 - i,
+    head_branch: `j/${i}`,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: at(i * 0.5),
+  }));
+  const all = [...newer, old]; // newest first, as GitHub lists them
+  const asked = [];
+  const page = async (n) => {
+    asked.push(n);
+    return { workflow_runs: all.slice((n - 1) * RELEASE_PAGE, n * RELEASE_PAGE) };
+  };
+  const jobsOf = async (id) => touch('completed', false, id === 1);
+  // Planted: the one page the release read before misses the deferred run.
+  assert.deepEqual(await toRelease((await page(1)).workflow_runs, jobsOf, now), [], 'one page saw the old run');
+  asked.length = 0;
+  const runs = await windowRuns(page, now);
+  assert.equal(runs.length, 120, 'every run in the window');
+  assert.deepEqual(asked, [1, 2], 'it reads until a short page');
+  assert.deepEqual(await toRelease(runs, jobsOf, now), [1], 'the deferred run is released');
+  // A full page reaching past the window stops the read: nothing older could be released.
+  const past = Array.from({ length: RELEASE_PAGE }, (_, i) => ({ id: i, created_at: at(i * 5) }));
+  asked.length = 0;
+  await windowRuns(async (n) => (asked.push(n), { workflow_runs: past }), now);
+  assert.deepEqual(asked, [1], 'it read past the window');
+  // GitHub ends a filtered list at 1000 runs: at most 10 pages.
+  asked.length = 0;
+  const fresh = Array.from({ length: RELEASE_PAGE }, (_, i) => ({ id: i, created_at: at(0) }));
+  await windowRuns(async (n) => (asked.push(n), { workflow_runs: fresh }), now);
+  assert.equal(asked.length, 10, 'it read past 1000 runs');
+});
+
+test('the release fits its 10-minute limit on a crowded window: candidates read 8 at once, one jobs page each (#14697)', async () => {
+  // 8 Dec 2026: main's run 48039996650 found 1141 runs in its 6-hour window, about 400 branches' newest, read each
+  // one's whole jobs list in turn, and hit its 10-minute limit before letting any deferred run go. Read by name here so
+  // this file loads on the code before the fix and fails there by its own assert.
+  const { releaseJobs, RELEASE_READS = 8 } = await import('./main-first.mjs');
+  const now = Date.parse('2026-12-08T10:37:53Z');
+  const at = (s) => new Date(now - s * 1000).toISOString();
+  const runs = Array.from({ length: 400 }, (_, i) => ({
+    id: 5000 + i,
+    head_branch: `fix/${i}`,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: at(400 - i), // id order is oldest first
+  }));
+  const deferredIds = new Set(runs.filter((_, i) => i % 7 === 0).map((r) => r.id));
+  let inFlight = 0;
+  let peak = 0;
+  const jobsOf = async (id) => {
+    peak = Math.max(peak, ++inFlight);
+    await new Promise((r) => setImmediate(r));
+    inFlight--;
+    return touch('completed', false, deferredIds.has(id));
+  };
+  const want = [...deferredIds].sort((a, b) => a - b).slice(0, RELEASE_MAX);
+  // Planted: one read at a time, as the release read before; each read waits on the one before it.
+  assert.deepEqual(await toRelease(runs, jobsOf, now, { reads: 1 }), want);
+  assert.equal(peak, 1, 'the planted release read more than one run at once');
+  peak = 0;
+  assert.deepEqual(await toRelease(runs, jobsOf, now, { reads: RELEASE_READS }), want, 'oldest first, at most RELEASE_MAX, as before');
+  assert.equal(peak, RELEASE_READS, 'the release still reads one run at a time');
+  // Reading 8 at once, each run found still goes as it is found, and no read starts once the deadline has passed.
+  let t = 0;
+  let readAfter = 0;
+  const gone = [];
+  const timed = async (id) => {
+    if (t > 60_000) readAfter++;
+    await new Promise((r) => setImmediate(r));
+    t += 1_000;
+    return touch('completed', false, deferredIds.has(id));
+  };
+  const timedOut = await toRelease(runs, timed, now, {
+    reads: RELEASE_READS,
+    deadline: 60_000,
+    clock: () => t,
+    release: async (id) => gone.push(id),
+  });
+  assert.equal(readAfter, 0, `${readAfter} reads started after the deadline`);
+  assert.ok(timedOut.length > 0 && timedOut.length < want.length, `released ${timedOut.length} of ${want.length}`);
+  assert.deepEqual(
+    [...gone].sort((a, b) => a - b),
+    timedOut,
+    'each run found went',
+  );
+  // A 429 stops it: no read starts after the refusal, and the release throws.
+  let after = 0;
+  let refusedYet = false;
+  const refusing = async (id) => {
+    if (refusedYet) after++;
+    await new Promise((r) => setImmediate(r));
+    if (id === 5100) {
+      refusedYet = true;
+      throw new Error('GitHub 429 on /actions/runs/5100/jobs: stopping, not retrying');
+    }
+    return touch('completed', false, false);
+  };
+  assert.equal(await toRelease(runs, refusing, now, { reads: RELEASE_READS }).catch(() => 'stopped'), 'stopped');
+  assert.ok(after < RELEASE_READS, `${after} reads started after the 429`);
+  // Each candidate costs one page: its touch job is the run's first job, so a 90-shard run's other pages go unread.
+  const big = [touch('completed', false, true)[0], ...Array.from({ length: 95 }, (_, i) => ({ name: `Journeys (shard ${i + 1} of 90)` }))];
+  const asked = [];
+  const getJson = async (path) => {
+    asked.push(path);
+    const page = Number(/[?&]page=(\d+)/.exec(path)[1]);
+    return { total_count: big.length, jobs: big.slice((page - 1) * 30, page * 30) };
+  };
+  const got = await releaseJobs(7, getJson);
+  assert.equal(asked.length, 1, `read ${asked.length} pages of run 7's jobs`);
+  assert.match(asked[0], /^\/actions\/runs\/7\/jobs\?filter=latest&per_page=30&page=1$/);
+  assert.deepEqual(await toRelease([{ ...runs[0], id: 7 }], async () => got, now), [7], 'its touch job marks it deferred');
+  // A page that holds no jobs list makes the read null, passed over as before.
+  assert.equal(await releaseJobs(8, async () => ({ message: 'Server Error' })), null);
+});
+
+test("a pull request's run whose pick met a spent API budget is deferred, targeted and re-run alike (#13110, run 47314023784)", async () => {
+  const answer = (status, remaining) => async () => new Response('{}', { status, headers: { 'x-ratelimit-remaining': remaining } });
+  const spent = () => budgetSpent(answer(403, '0'));
+  // Planted: without the check, the run went on with the CANARY alone on both attempts.
+  assert.equal(await deferWhy({ attempt: '1', targeted: true, main: async () => null }), null);
+  for (const attempt of ['1', '2'])
+    assert.match(await deferWhy({ attempt, targeted: true, main: async () => null, budget: spent }), /hourly API budget is spent/);
+  // Any other answer is not the budget: the run goes on as before.
+  for (const ok of [answer(200, '900'), answer(403, '900'), answer(502, '')])
+    assert.equal(await deferWhy({ targeted: true, main: async () => null, budget: () => budgetSpent(ok) }), null);
+});
+
+test('strandedWhy: a deferred run past the release window is let go when main is not waiting (#13221)', async () => {
+  const now = Date.parse('2026-12-06T16:09:00Z');
+  const run = { id: 47382776475, created_at: '2026-12-04T17:03:16Z' };
+  // The fault: toRelease, main's release, never lets it go (created 47 h before the release).
+  assert.deepEqual(
+    await toRelease(
+      [{ ...run, head_branch: 'fix/13181', event: 'pull_request', status: 'completed' }],
+      async () => assert.fail('not read'),
+      now,
+    ),
+    [],
+  );
+  assert.match(await strandedWhy(run, async () => null, now), /deferred run 47382776475 was created 47 h ago/);
+  // Planted: main waiting, or a run main's release still reads, or an unreadable date: left alone.
+  assert.equal(await strandedWhy(run, async () => "main's run 9 is queued for a runner", now), null);
+  let asked = false;
+  const young = { id: 1, created_at: new Date(now - RELEASE_WINDOW_MS + 60_000).toISOString() };
+  assert.equal(await strandedWhy(young, async () => ((asked = true), null), now), null);
+  assert.equal(asked, false, 'a run in the window costs no read of main');
+  assert.equal(await strandedWhy({ id: 2 }, async () => null, now), null);
 });

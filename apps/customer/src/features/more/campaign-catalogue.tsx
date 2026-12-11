@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { CAMPAIGN_TYPES, CATALOGUE_CAMPAIGN_STATES, type CampaignType, type CampaignView } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Select } from '@intafaced/ui/lit';
+import { Select, Text } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { Gift } from 'lucide-react';
 import { campaignCatalogueCopy } from './campaign-catalogue-copy';
 import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from '@intafaced/contracts/campaigns-catalogue-procedures';
 import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-participation-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The campaign rooms read from svc-campaigns (CM-campaign-types-01, J-campaigns-01): the catalogue at /campaigns, one
@@ -20,14 +21,17 @@ import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-par
 export function useWhen() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (isoTime: string) => format.format(new Date(isoTime));
   }, [renderedLocale]);
 }
@@ -35,7 +39,7 @@ export function useWhen() {
 export function useWeekdays() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, { weekday: 'long', timeZone: 'UTC' });
+    const format = dateTimeFormatter({ weekday: 'long', timeZone: 'UTC' }, renderedLocale);
     // 2026-10-19 is a Monday.
     return (days: readonly number[]) => days.map((d) => format.format(new Date(Date.UTC(2026, 9, 18 + d)))).join(', ');
   }, [renderedLocale]);
@@ -80,7 +84,9 @@ export function CampaignCatalogue() {
   return (
     <div className="lt-stack">
       <section>
-        <h2>{t('catalogueTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('catalogueTitle')}
+        </Text>
         <div className="lt-actions">
           <Select
             label={t('colType')}
@@ -117,7 +123,9 @@ export function CampaignCatalogue() {
         </div>
       </section>
       <section>
-        <h2>{t('typesTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('typesTitle')}
+        </Text>
         {catalogue.resource.status === 'ready' ? (
           <dl className="lt-kv" aria-label={t('typesLabel')} data-testid="campaign-types">
             {catalogue.resource.data.types.map((row) => (
@@ -176,7 +184,9 @@ export function MyCampaigns() {
   const mine = useResource((signal) => api.call(CAMPAIGNS_PARTICIPATION_MINE, undefined, { signal }), 'campaigns-mine');
   return (
     <section>
-      <h2>{t('mineTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('mineTitle')}
+      </Text>
       <div data-testid="campaigns-mine">
         {mine.resource.status === 'loading' ? (
           <LoadingLine label={t('mineLoading')} />

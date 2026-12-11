@@ -3,7 +3,7 @@
  * (method schema + merchant decide). A typed-in second name is not this.
  */
 import { createHash } from 'node:crypto';
-import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { createIdentityApprovalClient as createSharedIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 
@@ -58,8 +58,14 @@ export function stubApprovalConsumer(approverId: string): ActionApprovalConsumer
   };
 }
 
-export function createIdentityApprovalClient(baseUrl: string, internalSecret: string): ActionApprovalConsumer {
+/** `s2s` is the service's own key once S2S is on (undefined: the shared secret alone); keypair mode refuses a call without it. */
+export function createIdentityApprovalClient(
+  baseUrl: string,
+  internalSecret: string,
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
+): ActionApprovalConsumer {
   return createSharedIdentityApprovalClient({
+    s2s,
     service: 'svc-p2p',
     baseUrl,
     internalSecret,

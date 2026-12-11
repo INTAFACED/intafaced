@@ -4,10 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { parseSync } from 'oxc-parser';
 
 const cache = new Map();
+/** The files `touching` is recording loads for, when it is. */
+let touched;
 
 /** One source file, parsed once per run: its text, its program and the parent of every node. */
 export function load(file) {
   const abs = resolve(file);
+  touched?.add(abs);
   const hit = cache.get(abs);
   if (hit) return hit;
   const src = readFileSync(abs, 'utf8');
@@ -20,8 +23,27 @@ export function load(file) {
   return parsed;
 }
 
-/** Forgets a file, after an edit is written. */
+/** Forgets a file, after an edit is written, or once nothing holds its nodes. */
 export const forget = (file) => cache.delete(resolve(file));
+
+/** The files parsed and held now. */
+export const cachedFiles = () => new Set(cache.keys());
+
+/** A file's text, from its parse when it has one, without parsing it. */
+export const sourceOf = (file) => cache.get(resolve(file))?.src ?? readFileSync(resolve(file), 'utf8');
+
+/** Runs `fn`, returning what it returned and every file it loaded (an outer `touching` sees them too). */
+export function touching(fn) {
+  const outer = touched;
+  const mine = new Set();
+  touched = mine;
+  try {
+    return [fn(), mine];
+  } finally {
+    touched = outer;
+    if (outer) for (const f of mine) outer.add(f);
+  }
+}
 
 /** Every node under `node`, parent first. `visit` returning false skips a node's children. */
 export function walk(node, visit, parent = null) {
@@ -92,6 +114,18 @@ function scopesOf(p, node) {
 
 /** What a name means where it is used: a declaration in an enclosing scope, a parameter, an import, or nothing. */
 export function bindingOf(p, node, name) {
+  // The name in `export { x } from './y'` is y's x: an import, though the file declares nothing of that name.
+  const sp = p.parents.get(node);
+  const reexport = sp?.type === 'ExportSpecifier' && sp.local === node ? p.parents.get(sp) : undefined;
+  if (reexport?.type === 'ExportNamedDeclaration' && reexport.source)
+    return {
+      kind: 'import',
+      from: reexport.source.value,
+      imported: name,
+      statement: reexport,
+      specifier: sp,
+      typeOnly: reexport.exportKind === 'type' || sp.exportKind === 'type',
+    };
   for (const scope of scopesOf(p, node)) {
     const fn = p.parents.get(scope);
     const owner =

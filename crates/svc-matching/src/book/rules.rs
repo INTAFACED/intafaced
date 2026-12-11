@@ -279,14 +279,6 @@ pub fn mass_cancel_session_refuse(session_id: Option<&str>) -> Option<Reject> {
     })
 }
 
-/// `missingSessionRefuse`.
-pub fn missing_session_refuse() -> Reject {
-    Reject::new(
-        "missing_session",
-        "session identity is required; the engine does not invent a session",
-    )
-}
-
 /// One live order a mass cancel may pull.
 pub struct LiveOwned<'a> {
     pub order_id: &'a str,

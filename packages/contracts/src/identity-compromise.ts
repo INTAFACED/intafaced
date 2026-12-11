@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withOwnerProof } from './identity-call-schemas.js';
 
 /**
  * svc-identity `account.compromised.*` (I-signin-sessions-28, J-identity-13 #3 to #5): "my account is compromised".
@@ -31,7 +32,7 @@ export const COMPROMISE_NOTE_KINDS = ['stolen_funds'] as const;
 /** The longest stolen-funds report identity keeps, in characters. */
 export const COMPROMISE_NOTE_MAX = 4_000;
 
-export const compromiseStartInputSchema = z.object({ password: z.string().min(1).max(200) }).strict();
+export const compromiseStartInputSchema = withOwnerProof({});
 export const compromiseStartOutputSchema = z.object({
   caseId: z.string().uuid(),
   openedAt: z.string(),

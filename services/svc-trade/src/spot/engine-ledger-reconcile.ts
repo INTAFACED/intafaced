@@ -6,7 +6,7 @@
  * (destructive cancel probe, no schedule). Stranded money stayed silent
  * unless a human POSTed.
  *
- * ── What this does ──────────────────────────────────────────────────────────
+ * ── What this does
  *
  * 1. Load open/pending rows from `trade.orders`.
  * 2. Read each order's real ledger hold (`holdAccountOf`) — never the
@@ -15,7 +15,7 @@
  * 4. **Refuse findings write nothing** — log / metrics / alert only.
  * 5. **Auto-delete only** `counterpart_unfunded_engine_missing` when the row
  *    is still `pending` and `updated_at` is at least
- *    `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` old. A younger row may still
+ *    `POST_IN_FLIGHT_BOUND_SECONDS` old. A younger row may still
  *    have an `order.hold` post in flight; deleting it strands the hold
  *    when that post commits.
  * 6. **A cancel's engine miss past the in-flight bound** (`engine_absent_since`, nothing heard since) moves the
@@ -24,7 +24,7 @@
  *    engine `GET /markets`. Symmetric diff is log/alert only — never invents
  *    a listing, never deletes a market, never moves value.
  *
- * ── What this deliberately does NOT do ──────────────────────────────────────
+ * ── What this deliberately does NOT do
  *
  * - Call `reconcileOrder` (operator single-order tool: engine-miss refunds
  *   only when `trade.fills` prove empty; unknown is fail-closed, hold stays).
@@ -36,11 +36,11 @@
  * Job host: `engine-ledger-reconcile-jobs.ts` · default OFF.
  */
 import type { Sql } from 'postgres';
-import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type LedgerClient, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from './buyback-order.js';
 import type { CounterpartOrder, EngineMarketList, ReconcileFinding, ReconcileReport } from './matching-client.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { OrderStatus } from './types.js';
+import { spotOrderMove } from './order-status.js';
 
 /** Wire state for matching — three values, not trade's six-status enum. */
 export function mapOrderStatusToCounterpartState(status: OrderStatus): CounterpartOrder['state'] {
@@ -63,6 +63,8 @@ export interface TradeOrderClaim {
   readonly holdAsset: string;
   /** Live hold balance as scaled bigint. */
   readonly holdAmount: Amount;
+  /** Database clock captured before reading the hold balance, used to bound pending deletes. */
+  readonly ledgerReadAt?: string;
 }
 
 /** Build the engine-facing claim. `funded` is hold > 0 only. */
@@ -169,7 +171,7 @@ export interface EngineLedgerReconcileTickResult {
   readonly deleted: readonly string[];
   /**
    * Orders moved to `recovery_required` (`RECONCILIATION_REQUIRED`) this tick, hold kept: a cancel found the engine
-   * without them (`engine_absent_since`) at least `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` ago and neither a fill nor the
+   * without them (`engine_absent_since`) at least `POST_IN_FLIGHT_BOUND_SECONDS` ago and neither a fill nor the
    * engine's cancel event has closed them since (#7025).
    */
   readonly markedRecoveryRequired: readonly string[];
@@ -206,6 +208,7 @@ type OpenPendingRow = {
   qty: string;
   filled_qty: string;
   hold_asset: string;
+  ledger_read_at?: string;
 };
 
 /**
@@ -218,7 +221,7 @@ export async function loadTradeOrderClaims(
 ): Promise<TradeOrderClaim[]> {
   const capped = Math.min(Math.max(Math.floor(limit), 1), RECONCILE_ORDER_PAGE_LIMIT);
   const rows = await sql<OpenPendingRow[]>`
-    SELECT id, user_id, market_id, status, qty::text, filled_qty::text, hold_asset
+    SELECT id, user_id, market_id, status, qty::text, filled_qty::text, hold_asset, now()::text AS ledger_read_at
       FROM trade.orders
      WHERE status IN ('pending', 'open', 'recovery_required')
      ORDER BY created_at ASC
@@ -241,6 +244,7 @@ export async function loadTradeOrderClaims(
       userId: row.user_id,
       holdAsset: row.hold_asset,
       holdAmount: hold,
+      ...(row.ledger_read_at ? { ledgerReadAt: row.ledger_read_at } : {}),
     });
   }
   return claims;
@@ -279,14 +283,16 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
 
   if (doDelete) {
     for (const orderId of plan.deleteUnfundedPendingIds) {
-      // Re-check: still pending, and old enough that an in-flight hold post
-      // (25s ledger timeout, 7 min trust window) can no longer commit.
-      // A hold that lands after the plan read keeps a younger row.
+      const readAt = claimsById.get(orderId)?.ledgerReadAt;
+      if (!readAt) continue;
+      // Re-check: still pending, and old enough before the ledger read started
+      // that an in-flight hold post (25s ledger timeout, 7 min trust window)
+      // can no longer commit after that zero-hold read.
       const rows = await deps.sql<{ id: string }[]>`
         DELETE FROM trade.orders
          WHERE id = ${orderId}
            AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+           AND updated_at <= ${readAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
         RETURNING id
       `;
       if (rows.length > 0) deleted.push(orderId);
@@ -301,12 +307,12 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
       ? []
       : await deps.sql<{ id: string }[]>`
     UPDATE trade.orders
-       SET status = 'recovery_required',
+       SET status = ${spotOrderMove('recovery_needed', ['pending', 'open'])},
            recovery_reason = 'RECONCILIATION_REQUIRED',
            reconciliation_key = 'trade.order.reconcile:' || id::text || ':RECONCILIATION_REQUIRED',
            updated_at = now()
      WHERE status IN ('pending', 'open')
-       AND engine_absent_since <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+       AND engine_absent_since <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id::text AS id
   `;
 

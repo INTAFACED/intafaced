@@ -123,7 +123,7 @@ export function createComplianceRouter(store: ComplianceStore | undefined, now: 
           const entries = await Promise.all(
             rows.map(async ({ inbox, favourite }) => {
               const { members: _members, ...visible } = inbox;
-              return { inbox: visible, member: true, favourite, openCount: await s.openCount(inbox.id, at) };
+              return { inbox: visible, member: true, favourite, openCount: await s.openCount(inbox.id, inbox.filter, at) };
             }),
           );
           return { inboxes: entries };

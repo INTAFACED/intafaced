@@ -13,12 +13,12 @@ import {
   mayStartMarginCallGrace,
   planLadderLiquidation,
   planLadderRung,
-  summarizeLadder,
   type FuturesLadderPolicy,
   type LadderRung,
 } from './maintenance-ladder.js';
 import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import type { LiquidationPosition } from './liquidation-planner.js';
+import { callKey } from './close-calls.js';
 
 /**
  * 1 500–2 000 fast-check runs. Five local runs peaked at 346 ms on
@@ -29,7 +29,6 @@ import type { LiquidationPosition } from './liquidation-planner.js';
 const LADDER_PROPERTY_TIMEOUT_MS = 30_000;
 
 const USER = '11111111-1111-4111-8111-111111111111';
-const SCALE = 10n ** 18n;
 
 function position(over: Partial<LiquidationPosition> = {}): LiquidationPosition {
   return {
@@ -375,7 +374,7 @@ describe('planLadderLiquidation', () => {
     expect(decision.reason).toBe('ladder_partial');
     expect(decision.residualRelease).toBe(0n);
     expect(decision.marginRemaining).toBe(position().margin - decision.fromMargin);
-    expect(decision.recipes.map((r) => r.reason)).toEqual(['futures.loss.realized']);
+    expect(decision.calls.map((c) => c.recipe)).toEqual(['futuresRealizeLoss']);
   });
 
   it('releases residual margin only on a rung that closes the position', () => {
@@ -424,9 +423,9 @@ describe('planLadderLiquidation', () => {
     // liquidationId re-used across rungs would otherwise ledger-dedupe and
     // leave margin stranded while size shrinks. Full close keeps `:loss` alone.
     if (decision.closesPosition) {
-      expect(decision.recipes[0]!.idempotencyKey).toBe('futures.loss:liq:pos-1:2026-08-08T00:00:loss');
+      expect(callKey(decision.calls[0]!)).toBe('futures.loss:liq:pos-1:2026-08-08T00:00:loss');
     } else {
-      expect(decision.recipes[0]!.idempotencyKey).toBe(
+      expect(callKey(decision.calls[0]!)).toBe(
         `futures.loss:liq:pos-1:2026-08-08T00:00:loss:partial:${formatAmount(decision.sizeClosed)}:${formatAmount(position().size)}`,
       );
     }
@@ -438,26 +437,7 @@ describe('planLadderLiquidation', () => {
       policy: WIDE_POLICY,
     });
     if (!replay.liquidate) throw new Error('expected replay rung');
-    expect(replay.recipes[0]!.idempotencyKey).toBe(decision.recipes[0]!.idempotencyKey);
-  });
-
-  it('summarises a skip and a rung distinguishably', () => {
-    const healthy = planLadderLiquidation({
-      liquidationId: 'liq-4',
-      position: position(),
-      markPrice: amt('100'),
-      depthNotional: DEEP,
-      policy: DEFAULT_FUTURES_LADDER_POLICY,
-    });
-    expect(summarizeLadder(healthy)).toContain('skip');
-    const rung = planLadderLiquidation({
-      liquidationId: 'liq-5',
-      position: position(),
-      markPrice: amt('93'),
-      depthNotional: DEEP,
-      policy: WIDE_POLICY,
-    });
-    expect(summarizeLadder(rung)).toContain('ladder_partial');
+    expect(callKey(replay.calls[0]!)).toBe(callKey(decision.calls[0]!));
   });
 });
 
@@ -696,15 +676,6 @@ describe('ladder properties', { timeout: LADDER_PROPERTY_TIMEOUT_MS }, () => {
       }),
       { numRuns: 1_500 },
     );
-  });
-});
-
-/** Kept out of the assertions above: proves the fixtures are the size we think. */
-describe('fixture sanity', () => {
-  it('the default position is a 10× long on a notional of 1 000', () => {
-    expect(formatAmount(mul(position().size, position().entryPrice, 'ceil'))).toBe('1000');
-    expect(mul(position().margin, amt('10'), 'floor')).toBe(mul(position().size, position().entryPrice, 'ceil'));
-    expect(SCALE).toBe(10n ** 18n);
   });
 });
 

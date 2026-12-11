@@ -83,7 +83,7 @@ fn mount(secret: &str) -> MatchingDoor {
 /// The door's journal, copied record for record.
 fn copy_journal(door: &MatchingDoor) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in door.engine().journal().read() {
+    for r in door.engine().journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -97,6 +97,7 @@ fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()

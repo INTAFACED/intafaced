@@ -9,6 +9,12 @@ export interface Options {
  * for a forced checkpoint, which on a busy shared test server (a CI shard dropping many databases) is slow.
  */
 export const CLEANUP_DROP_MS = 9_000;
+/**
+ * How long creating a run's own TEST database may take (database.ts). On a busy shared test server (other packages
+ * dropping databases, each forcing a checkpoint) CREATE DATABASE outlasts the work clients' 5 s statement wait. The
+ * run's deadline still bounds it.
+ */
+export const CREATE_DATABASE_MS = 20_000;
 /** The cleanup connection's own connect wait, inside the cleanup budget. */
 export const CLEANUP_CONNECT_S = 3;
 /** The CLI watchdog's margin past the deadline: startup (module import), the cleanup connect and the drop. */

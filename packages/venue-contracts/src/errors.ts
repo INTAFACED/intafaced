@@ -78,7 +78,7 @@ export class VenueUnavailableError extends Error {
  * that exists and the owner has issued keys, `TradeAdapter` and `AccountAdapter`
  * have nothing to authenticate with — and this is the error they throw.
  *
- * ── Why this is loud rather than a plausible rejection ──────────────────────
+ * ── Why this is loud rather than a plausible rejection
  *
  * The tempting alternative is to return `{ status: 'rejected' }`, which type-
  * checks and lets a caller proceed. It is the worst option available: an

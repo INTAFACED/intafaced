@@ -234,7 +234,7 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(journal.read())`: the engine's cold start over this journal.
+/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,

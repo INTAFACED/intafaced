@@ -29,8 +29,6 @@ export function cleanAmount(raw: string | null | undefined): string | null {
   return value !== null && value > 0n ? text : null;
 }
 
-// ── Payment links ───────────────────────────────────────────────────────────────────────────────────────────────
-
 /** What a payment link asks Send to fill in. The payer still reviews and confirms every field. */
 export interface PaymentRequest {
   /** The payee: a handle (no @) or an Account ID. */
@@ -46,7 +44,7 @@ export interface PaymentRequest {
 /** The characters a signed pay code is made of, with room to spare. Anything else is dropped, never sent. */
 const PAY_QR = /^[A-Za-z0-9._-]{1,200}$/;
 
-export function payee(raw: string | null | undefined): { to: string; kind: 'handle' | 'accountId' } | null {
+function payee(raw: string | null | undefined): { to: string; kind: 'handle' | 'accountId' } | null {
   if (typeof raw !== 'string') return null;
   const text = raw.trim().replace(/^@/, '');
   if (UUID.test(text)) return { to: text.toLowerCase(), kind: 'accountId' };
@@ -113,14 +111,12 @@ export function parseRequestLink(raw: string, origin: string): PaymentRequest | 
   }
 }
 
-// ── What this device remembers ──────────────────────────────────────────────────────────────────────────────────
-
 export interface MemoryStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-export const browserStorage = (): MemoryStorage | null => {
+const browserStorage = (): MemoryStorage | null => {
   try {
     return globalThis.localStorage ?? null;
   } catch {
@@ -272,8 +268,6 @@ export function removeRequest(userId: string, id: string, storage: MemoryStorage
     storage,
   );
 }
-
-// ── Prefill for the Send card ───────────────────────────────────────────────────────────────────────────────────
 
 export interface Source {
   id: string;

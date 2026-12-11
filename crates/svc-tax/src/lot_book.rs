@@ -7,8 +7,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::json::Json;
 use crate::lot_engine::{
-    CarriedFrom, CarriedIn, LotSource, MethodSource, Movement, SaleRules, Side, ValuedAt,
-    run_lot_engine,
+    CarriedFrom, CarriedIn, EngineRun, LotSource, MethodSource, Movement, SaleRules, Side,
+    ValuedAt, run_lot_engine,
 };
 use crate::own_moves::OwnMove;
 use crate::ports::{DayChoice, EngineMethod, Fill, LotPick, OwnSpace};
@@ -653,7 +653,11 @@ pub struct BookInput<'a> {
     pub include_transfers: bool,
 }
 
-fn movements_of(fills: &[Fill], residuals: &mut BTreeSet<&'static str>) -> Vec<Movement> {
+pub(crate) fn movements_of(
+    fills: &[Fill],
+    space: Option<&str>,
+    residuals: &mut BTreeSet<&'static str>,
+) -> Vec<Movement> {
     let mut out = Vec::new();
     for fill in fills {
         let received = &fill.received;
@@ -668,7 +672,7 @@ fn movements_of(fills: &[Fill], residuals: &mut BTreeSet<&'static str>) -> Vec<M
                 source: LotSource::Trade,
                 reason: "trade.fill".to_owned(),
                 valued_at: None,
-                space: None,
+                space: space.map(str::to_owned),
                 carried: None,
             },
         };
@@ -695,6 +699,7 @@ fn movements_of(fills: &[Fill], residuals: &mut BTreeSet<&'static str>) -> Vec<M
                 side: Side::Dispose {
                     proceeds_usd: received_par.then_some(received.amount),
                     moved_out: false,
+                    space: space.map(str::to_owned),
                 },
             });
         }
@@ -750,10 +755,83 @@ fn fee_of(fill: &Fill) -> (BookFee, Option<Amount>) {
     )
 }
 
-struct FeePart {
+pub(crate) struct FeePart {
     sale_key: Option<String>,
     makes_lot: bool,
     usd: Option<Amount>,
+}
+
+pub(crate) struct FeeMeta {
+    sale_fees: HashMap<String, BookFee>,
+    sale_markets: HashMap<String, String>,
+    lot_fees: HashMap<String, BookFee>,
+    fee_parts: Vec<FeePart>,
+}
+
+impl FeeMeta {
+    pub(crate) fn from_fills(fills: &[Fill]) -> Self {
+        let mut sale_fees: HashMap<String, BookFee> = HashMap::new();
+        let mut sale_markets: HashMap<String, String> = HashMap::new();
+        let mut lot_fees: HashMap<String, BookFee> = HashMap::new();
+        let mut fee_parts: Vec<FeePart> = Vec::new();
+        for fill in fills {
+            if is_par(&fill.received.asset_id)
+                && fill.paid.as_ref().is_some_and(|p| is_par(&p.asset_id))
+            {
+                continue;
+            }
+            let (fee, usd) = fee_of(fill);
+            let makes_lot = !is_par(&fill.received.asset_id);
+            let sale_key = fill
+                .paid
+                .as_ref()
+                .filter(|p| !is_par(&p.asset_id))
+                .map(|p| format!("{}|{}", fill.tx_id, p.asset_id));
+            if makes_lot {
+                lot_fees.insert(
+                    format!("{}|{}", fill.tx_id, fill.received.asset_id),
+                    fee.clone(),
+                );
+            }
+            if let (Some(key), Some(paid)) = (&sale_key, &fill.paid) {
+                sale_fees.insert(key.clone(), fee);
+                if is_par(&fill.received.asset_id) {
+                    sale_markets.insert(
+                        key.clone(),
+                        format!(
+                            "{}/{}",
+                            paid.asset_id.to_uppercase(),
+                            fill.received.asset_id.to_uppercase()
+                        ),
+                    );
+                }
+            }
+            fee_parts.push(FeePart {
+                sale_key,
+                makes_lot,
+                usd,
+            });
+        }
+        Self {
+            sale_fees,
+            sale_markets,
+            lot_fees,
+            fee_parts,
+        }
+    }
+}
+
+pub(crate) struct AssembleInput<'a> {
+    pub held: &'a HashMap<String, Amount>,
+    pub method: EngineMethod,
+    pub preview: bool,
+    pub choices: Option<BookChoices>,
+    pub truncated: bool,
+    pub outside_inflows: &'a [String],
+    pub now: Instant,
+    pub spaces: Option<BookSpaces>,
+    pub space_held: Option<&'a [SpaceHeld]>,
+    pub include_transfers: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -770,7 +848,7 @@ pub fn build_lot_book(input: BookInput<'_>) -> LotBook {
         residuals.insert(TAX_LOT_BOOK_INCOMPLETE);
     }
     let include = input.include_transfers;
-    let mut movements = movements_of(input.fills, &mut residuals);
+    let mut movements = movements_of(input.fills, None, &mut residuals);
     for out in input.withdrawals {
         if is_par(&out.asset_id) {
             continue;
@@ -783,51 +861,11 @@ pub fn build_lot_book(input: BookInput<'_>) -> LotBook {
             side: Side::Dispose {
                 proceeds_usd: out.value_usd,
                 moved_out: true,
+                space: None,
             },
         });
     }
-    let mut sale_fees: HashMap<String, BookFee> = HashMap::new();
-    let mut sale_markets: HashMap<String, String> = HashMap::new();
-    let mut lot_fees: HashMap<String, BookFee> = HashMap::new();
-    let mut fee_parts: Vec<FeePart> = Vec::new();
-    for fill in input.fills {
-        if is_par(&fill.received.asset_id)
-            && fill.paid.as_ref().is_some_and(|p| is_par(&p.asset_id))
-        {
-            continue;
-        }
-        let (fee, usd) = fee_of(fill);
-        let makes_lot = !is_par(&fill.received.asset_id);
-        let sale_key = fill
-            .paid
-            .as_ref()
-            .filter(|p| !is_par(&p.asset_id))
-            .map(|p| format!("{}|{}", fill.tx_id, p.asset_id));
-        if makes_lot {
-            lot_fees.insert(
-                format!("{}|{}", fill.tx_id, fill.received.asset_id),
-                fee.clone(),
-            );
-        }
-        if let (Some(key), Some(paid)) = (&sale_key, &fill.paid) {
-            sale_fees.insert(key.clone(), fee);
-            if is_par(&fill.received.asset_id) {
-                sale_markets.insert(
-                    key.clone(),
-                    format!(
-                        "{}/{}",
-                        paid.asset_id.to_uppercase(),
-                        fill.received.asset_id.to_uppercase()
-                    ),
-                );
-            }
-        }
-        fee_parts.push(FeePart {
-            sale_key,
-            makes_lot,
-            usd,
-        });
-    }
+    let meta = FeeMeta::from_fills(input.fills);
     for inflow in input.inflows {
         if is_par(&inflow.asset_id) {
             continue;
@@ -892,6 +930,36 @@ pub fn build_lot_book(input: BookInput<'_>) -> LotBook {
     let transfer = |s: LotSource| s.is_transfer();
     let apart: Option<&dyn Fn(LotSource) -> bool> = if include { None } else { Some(&transfer) };
     let run = run_lot_engine(&movements, rules, input.override_price_per_unit, apart);
+    assemble_lot_book(
+        &run,
+        &meta,
+        residuals,
+        AssembleInput {
+            held: input.held,
+            method: input.method,
+            preview: input.preview,
+            choices: input.choices,
+            truncated: input.truncated,
+            outside_inflows: input.outside_inflows,
+            now: input.now,
+            spaces: input.spaces,
+            space_held: input.space_held,
+            include_transfers: include,
+        },
+    )
+}
+
+pub(crate) fn assemble_lot_book(
+    run: &EngineRun,
+    meta: &FeeMeta,
+    mut residuals: BTreeSet<&'static str>,
+    input: AssembleInput<'_>,
+) -> LotBook {
+    let include = input.include_transfers;
+    let sale_fees = &meta.sale_fees;
+    let sale_markets = &meta.sale_markets;
+    let lot_fees = &meta.lot_fees;
+    let fee_parts = &meta.fee_parts;
     let lot_counted: HashMap<&str, bool> = run
         .lots
         .iter()
@@ -1193,7 +1261,7 @@ pub fn build_lot_book(input: BookInput<'_>) -> LotBook {
         .map(|s| (format!("{}|{}", s.tx_id, s.asset_id), s))
         .collect();
     let mut fees_usd: Option<Amount> = Some(Amount::ZERO);
-    for part in &fee_parts {
+    for part in fee_parts {
         let sale = part.sale_key.as_ref().and_then(|k| sale_by_key.get(k));
         if !part.makes_lot && sale.is_some_and(|s| s.counted == Counted::None) {
             continue;

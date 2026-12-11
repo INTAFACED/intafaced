@@ -4,7 +4,6 @@
  * Operators process screening hits / review cases. This file is the pure
  * disposition model only — no DB, no UI, no partner invent, no sanctions list.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * A queue that can mark a case `partner_cleared` without a screening partner

@@ -2,7 +2,7 @@ import { createPublicClient, defineChain, http } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 import { assertValidBlock, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
 import { decodeVenueLogs, type RawLog } from './decode.js';
-import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress } from './availability.js';
+import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress, rpcUrlForShow } from './availability.js';
 import { lookupExplorerTx, readBlockTransactions, transactionHashes } from './explorer-txs.js';
 import { readBlockInternal, TraceAttempts } from './internal-txs.js';
 import { readAccount, readBalance, readTokenBalances } from './address-state.js';
@@ -13,9 +13,7 @@ import { withSpan } from '../../tracing.js';
 /**
  * THE REAL EVM `ChainSource` — SOCKET §13 `socket.evm-rpc`, closed here.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS REAL AND WHAT IS STILL A SOCKET
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * REAL: everything in this file. It walks a chain over a real JSON-RPC endpoint,
  * reads real block hashes and real parent hashes, pulls real logs, and hands the
@@ -31,9 +29,7 @@ import { withSpan } from '../../tracing.js';
  * indexer one. This adapter does not depend on which events it decodes: swap the
  * ABI and every line below is unchanged.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * READ-ONLY BY CONSTRUCTION
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A `PublicClient` and nothing else. There is no `WalletClient` in this service,
  * no key in `env.ts`, and no function on `venueAbi` that changes state — the ABI
@@ -41,11 +37,9 @@ import { withSpan } from '../../tracing.js';
  * by accident (§16.10). `sovereignty.test.ts` asserts all of that over the
  * shipped tree on every run.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE THREE DECISIONS WORTH READING
- * ═══════════════════════════════════════════════════════════════════════════
  *
- * ── 1. Logs are fetched BY BLOCK HASH, never by block number ────────────────
+ * ── 1. Logs are fetched BY BLOCK HASH, never by block number
  *
  * `eth_getLogs({ blockHash })`, not `{ fromBlock, toBlock }`. This is the single
  * most important line in the file.
@@ -61,7 +55,7 @@ import { withSpan } from '../../tracing.js';
  * Asking by hash cannot do that. The hash names one block; if that block is gone
  * the node says so and the height is simply retried.
  *
- * ── 2. A failure NEVER comes back as `null` ─────────────────────────────────
+ * ── 2. A failure NEVER comes back as `null`
  *
  * `ChainSource.head()` uses `null` for "this source has no chain to report", and
  * the ingest loop reads that as *nothing to do* — idle, no error, no halt. That
@@ -75,7 +69,7 @@ import { withSpan } from '../../tracing.js';
  * `null` from here means exactly one thing: the chain answered, and there is no
  * block at that height yet.
  *
- * ── 3. The venue's code is re-read on every pass ────────────────────────────
+ * ── 3. The venue's code is re-read on every pass
  *
  * `eth_getLogs` against an address with no contract on it returns `[]`. Not an
  * error — a perfectly formed empty answer, forever. Project that and every read
@@ -217,7 +211,8 @@ export class EvmChainSource implements ChainSource {
     }
 
     this.chainId = config.chainId;
-    this.rpcUrl = config.rpcUrl;
+    // Only the transport sees the raw URL; every message and the probe answer name the credential-free form.
+    this.rpcUrl = rpcUrlForShow(config.rpcUrl);
     this.venue = config.venue;
 
     const chain = defineChain({
@@ -233,7 +228,7 @@ export class EvmChainSource implements ChainSource {
       // holds the poll interval open while it does.
       transport: http(config.rpcUrl, { timeout: config.requestTimeoutMs ?? 10_000, retryCount: 0 }),
     }) as PublicClient;
-    this.#tokens = new TokenMetaReader(this.client, config.rpcUrl);
+    this.#tokens = new TokenMetaReader(this.client, this.rpcUrl);
     this.#traceClient = createPublicClient({
       chain,
       transport: http(config.rpcUrl, { timeout: TRACE_TIMEOUT_MS, retryCount: 0, maxResponseBodySize: TRACE_MAX_BYTES }),
@@ -360,7 +355,6 @@ export class EvmChainSource implements ChainSource {
       );
     }
 
-    // ── The reorg-safe fetch. See decision 1 in the class header. ────────────
     const logs = (await this.#read(`logsFor(${hash})`, 'indexer.chain.getLogs', async () =>
       this.client.getLogs({ address: this.venue, blockHash: hash }),
     )) as unknown as RawLog[];

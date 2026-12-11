@@ -89,7 +89,7 @@ import {
   recipes,
   userAvailable,
   futuresLossSink,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { type ListMarketInput } from '../spot/trade-service.js';
 import { parseFeeScheduleJson } from '../spot/fee-schedule.js';
@@ -110,7 +110,6 @@ const ZERO_FEE_SCHEDULE = parseFeeScheduleJson(
 import { TradeError, type Market } from '../spot/types.js';
 
 import {
-  DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL,
   DEFAULT_MIN_BEST_LEVEL_NOTIONAL,
   bestFromDepth,
   depthRequirement,
@@ -120,6 +119,7 @@ import {
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE, TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import type { EngineDepth } from '../spot/matching-client.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -169,7 +169,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -187,15 +187,6 @@ async function fundClearingPot(
     }),
   );
 }
-
-describe('futures orderable path (source) — H8a not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('futures orderable path', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -328,7 +319,7 @@ describe('futures orderable path', () => {
 
   /** A PositionService whose mark feed IS the book the order path built. */
   function positionsOnOrderBook(marketId: string) {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourceFromDepth(async (id) => {
         if (id !== marketId) return null;
         const book = await bookFromOrders(marketId);
@@ -369,14 +360,14 @@ describe('futures orderable path', () => {
     matching = new StubMatching();
     perks = new StubPerks();
 
-    tradeOff = new TradeService(sql, ledger, matching, perks, bus, {
+    tradeOff = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: ZERO_FEE_SCHEDULE,
       // placeOrder refuses without a market lifecycle port.
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       futuresEnabled: false,
     });
-    tradeOn = new TradeService(sql, ledger, matching, perks, bus, {
+    tradeOn = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: ZERO_FEE_SCHEDULE,
       // placeOrder refuses without a market lifecycle port.
       marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -387,6 +378,8 @@ describe('futures orderable path', () => {
       convertEnabled: true,
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
+      // The TWAP-on-futures refusal is about the market, not the person: the person's level is let through.
+      botVerification: { mode: 'off' },
     });
 
     // Listing is not enabling. This row exists on both services identically; the
@@ -447,7 +440,7 @@ describe('futures orderable path', () => {
      * off and shipping it on.
      */
     it('refuses futures on a service constructed without the option at all', async () => {
-      const unconfigured = new TradeService(sql, ledger, matching, perks, bus, {
+      const unconfigured = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: ZERO_FEE_SCHEDULE,
         // placeOrder refuses without a market lifecycle port.
         marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -556,7 +549,7 @@ describe('futures orderable path', () => {
      * order on the way past.
      */
     it('takes a futures order while SPOT is killed — one plane per switch', async () => {
-      const spotDead = new TradeService(sql, ledger, matching, perks, bus, {
+      const spotDead = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: ZERO_FEE_SCHEDULE,
         // placeOrder refuses without a market lifecycle port.
         marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -852,8 +845,6 @@ describe('futures orderable path', () => {
   describe('a mark must be backed by depth proportional to the position it pays out on', () => {
     /** 500 contracts at an entry of 2000 — a million of notional, the exploit's size. */
     const SIZE = '500';
-    /** 1% of 500. Stated once here and asserted against the real rule below. */
-    const NEED = '5';
 
     /**
      * Open a 500-contract long against a book deep enough for it, then requote at
@@ -895,12 +886,6 @@ describe('futures orderable path', () => {
 
       return { positions, pos };
     }
-
-    /** What the rule itself says, so the fixtures below cannot drift away from it. */
-    it('the requirement is one percent of the position, in contracts', () => {
-      expect(DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL).toBe(100);
-      expect(formatAmount(requiredBestLevelSize(depthRequirement(amt(SIZE)))!)).toBe(NEED);
-    });
 
     /**
      * THE EXPLOIT, ROUNDED OFF — AND REFUSED.

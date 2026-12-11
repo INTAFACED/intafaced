@@ -409,17 +409,6 @@ pub enum LadderAction {
     Liquidate,
 }
 
-impl LadderAction {
-    /// The TypeScript's string: `none`, `margin-call`, `liquidate`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            LadderAction::None => "none",
-            LadderAction::MarginCall => "margin-call",
-            LadderAction::Liquidate => "liquidate",
-        }
-    }
-}
-
 /// `LadderRung`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LadderRung {

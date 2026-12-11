@@ -6,6 +6,7 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export type SupportEvent = SupportTicketEvent;
 
@@ -14,7 +15,7 @@ export type SupportEvent = SupportTicketEvent;
  * ticket and, when a customer acted, by its owner; each once, in rising order; and a status on a row only when it is a
  * real status change. An answer that breaks any of these reads as unverified and nothing of it is shown.
  */
-export const supportEventsAccepted =
+const supportEventsAccepted =
   (ticketId: string, limit: number, ownerId: string) =>
   (rows: readonly SupportTicketEvent[]): boolean =>
     rows.length <= limit &&
@@ -27,7 +28,7 @@ export const supportEventsAccepted =
         : row.fromStatus === null && row.toStatus === null,
     );
 
-export function hasSupportEventGap(rows: SupportEvent[]) {
+function hasSupportEventGap(rows: SupportEvent[]) {
   return rows.some((row, index) => row.sequence !== (index === 0 ? 1 : rows[index - 1]!.sequence + 1));
 }
 
@@ -90,7 +91,7 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                         <Copy k={event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user'} />
                         {' · '}
                         <time dateTime={event.occurredAt} lang={requestedLocale}>
-                          {new Date(event.occurredAt).toLocaleString(requestedLocale)}
+                          {localeDateTime(new Date(event.occurredAt), undefined, requestedLocale)}
                         </time>
                       </p>
                       {event.kind === 'status_changed' && event.fromStatus && event.toStatus && (

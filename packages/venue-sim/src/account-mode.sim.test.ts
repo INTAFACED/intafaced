@@ -74,7 +74,10 @@ async function world() {
   const mode = async () => (await sim.accountMode(account)).value;
   const fig = (rows: readonly { asset: string; total: bigint }[] | null, asset: string) =>
     formatAmount(rows?.find((r) => r.asset === asset)?.total ?? 0n);
-  return { sim, run, order, move, mode, fig, maker, makerAccount, person, account };
+  const advance = (ms: number) => {
+    now += ms;
+  };
+  return { sim, run, order, move, mode, fig, advance, maker, makerAccount, person, account };
 }
 
 describe('TEST venue account mode (J-derivatives-29)', () => {
@@ -163,5 +166,72 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
 
     w.sim.testAccountMode(w.account, { unreported: true });
     expect((await w.mode()).mode).toBeNull();
+  });
+
+  it("offers portfolio margin by the venue's own rule and figures, switched by one signed action; refused, naming what holds the account back (J-derivatives-25 #13 #14)", async () => {
+    const w = await world();
+    const pm = () => w.mode().then((m) => m.portfolioMargin!);
+    const toPm = (key: string): VenueIntent => ({ kind: 'set_account_mode', mode: 'portfolio_margin', changeKey: key });
+    // 500 USDC is not more than the rule's 10000 USDC: not eligible, and a signed switch is refused before it lands.
+    expect(await pm()).toMatchObject({
+      minAccountValue: a('10000'),
+      asset: 'USDC',
+      accountValue: a('500'),
+      blocking: ['account value 500 USDC is not more than 10000 USDC'],
+      eligible: false,
+    });
+    expect((await pm()).rule).toMatch(/more than 10000 USDC, and no open positions, open orders or active TWAP orders/);
+    await expect(w.sim.prepare(w.account, w.person.signer, toPm('account-mode:jd25:low'))).rejects.toThrow(
+      /not eligible for portfolio margin: account value 500 USDC is not more than 10000 USDC/,
+    );
+    // An open order holds it back too, named as the venue counts it.
+    w.sim.deposit(w.account, 'USDC', a('10000'), 'chain:jd25:more');
+    await w.run(w.person, w.account, w.move('perps_to_spot', '10', 'class-move:jd25:spot'));
+    const rest = await w.run(w.person, w.account, w.order('buy', '0.001', '1000', 'order:jd25:rest', 'GTC'));
+    expect(rest.outcome).toMatchObject({ accepted: true });
+    expect(await pm()).toMatchObject({ accountValue: a('10500'), blocking: ['1 open order'], eligible: false });
+  });
+
+  it('switches an eligible account to portfolio margin by one signed action', async () => {
+    const w = await world();
+    w.sim.deposit(w.account, 'USDC', a('10000'), 'chain:jd25:eligible');
+    expect((await w.mode()).portfolioMargin).toMatchObject({ accountValue: a('10500'), blocking: [], eligible: true });
+    const yes = await w.run(w.person, w.account, { kind: 'set_account_mode', mode: 'portfolio_margin', changeKey: 'account-mode:jd25:pm' });
+    expect(yes.outcome).toMatchObject({ accepted: true });
+    expect((await w.mode()).mode).toBe('portfolio_margin');
+    // The same signed switch again changes nothing more.
+    expect(await w.sim.submit(yes.prepared, yes.signature)).toEqual(yes.outcome);
+    expect((await w.mode()).mode).toBe('portfolio_margin');
+  });
+});
+
+describe('the daily action count (J-derivatives-29 #9 #10, #9964)', () => {
+  it('a new day on the venue clock clears yesterday’s count and its cap', async () => {
+    let now = Date.UTC(2026, 10, 20, 12);
+    const sim = new TestVenueSimulator({ clock: () => new Date(now), markets: TEST_VENUE_MARKETS });
+    const owner = '0x0000000000000000000000000000000000000001';
+    const account: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
+    sim.testAccountMode(account, { actionsToday: 50_000 });
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    // Later the same day the count stands.
+    now = Date.UTC(2026, 10, 20, 23, 59, 59);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    now = Date.UTC(2026, 10, 21, 0, 0, 0);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(0);
+  });
+
+  it('an account capped yesterday places an order today, and that order is today’s first action', async () => {
+    const w = await world();
+    w.sim.testAccountMode(w.account, { mode: 'unified', actionsToday: 50_000 });
+    const capped = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:capped', 'GTC'));
+    expect(capped.outcome).toMatchObject({ accepted: false, refusal: { code: 'venue_rejected' } });
+
+    w.advance(24 * 60 * 60 * 1000);
+    const next = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:next-day', 'GTC'));
+    expect(next.outcome).toMatchObject({ accepted: true });
+    expect((await w.mode()).actions?.usedToday).toBe(1);
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(1);
   });
 });

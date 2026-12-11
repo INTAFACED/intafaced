@@ -64,8 +64,11 @@ export function NetworkView({
                 href={(r) => `/pay/network/${encodeURIComponent(r.id)}`}
                 columns={[
                   { header: t('colSub'), cell: (r) => <strong>{nodeName(r, t('subWord'))}</strong> },
-                  { header: p('colStatus'), cell: (r) => <Chip kind="merchant" value={r.status} /> },
-                  { header: t('fVerification'), cell: (r) => <Chip kind="kyb" value={r.kybStatus} /> },
+                  { header: p('colStatus'), cell: (r) => (r.status === null ? t('notSet') : <Chip kind="merchant" value={r.status} />) },
+                  {
+                    header: t('fVerification'),
+                    cell: (r) => (r.kybStatus === null ? t('notSet') : <Chip kind="kyb" value={r.kybStatus} />),
+                  },
                   { header: t('colFee'), cell: (r) => (r.feeBps === null ? t('notSet') : bpsPercent(r.feeBps)) },
                   { header: t('colAdded'), cell: (r) => <DateTime value={r.createdAt} /> },
                 ]}

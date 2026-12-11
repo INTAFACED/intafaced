@@ -1,11 +1,12 @@
 // volt-room: /dex/pools/new
-import { useEffect, useId, useMemo, useState } from 'react';
-import { POOL_FEE_CAP_BPS } from '@intafaced/contracts/protocol-liquidity';
+import { useId, useMemo, useState } from 'react';
+import { POOL_FEE_CAP_BPS, type LiquidityPoolExists } from '@intafaced/contracts/protocol-liquidity';
 import { Button, Field } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { useWhenSet } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
 import { ServiceOffNotice } from '../../../shared/service-off';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
@@ -70,19 +71,18 @@ export function NewPool() {
   const usableFee = feeBps !== null && feeProblem === null && feeBps <= POOL_FEE_CAP_BPS ? feeBps : null;
 
   // Whether the pair already has a pool at this fee, read whenever the pair or the fee changes.
-  const [exists, setExists] = useState<{ key: string; pool: string | null } | null>(null);
   const existsKey = a && b && a.address !== b.address && usableFee !== null ? `${a.address}:${b.address}:${usableFee}` : null;
-  useEffect(() => {
-    if (!existsKey || !a || !b || usableFee === null) return;
-    const controller = new AbortController();
-    void liquidity.poolExists({ tokenA: a.address, tokenB: b.address, feeBps: usableFee }, controller.signal).then((answer) => {
-      if (controller.signal.aborted) return;
-      if (answer.ok) setExists({ key: existsKey, pool: answer.data.exists ? answer.data.pool : null });
-      else if (isNoNetwork(answer)) setProblem({ notice: true });
-    });
-    return () => controller.abort();
-  }, [existsKey, liquidity]); // eslint-disable-line react-hooks/exhaustive-deps
-  const existing = exists && exists.key === existsKey ? exists.pool : null;
+  const exists = useResource(
+    (signal) =>
+      existsKey && a && b && usableFee !== null
+        ? liquidity.poolExists({ tokenA: a.address, tokenB: b.address, feeBps: usableFee }, signal)
+        : held<LiquidityPoolExists>(),
+    `liquidity:new:exists:${existsKey ?? ''}`,
+  );
+  useWhenSet(exists.resource.status === 'failed' ? exists.resource.failure : null, (failure) => {
+    if (isNoNetwork(failure)) setProblem({ notice: true });
+  });
+  const existing = exists.resource.status === 'ready' && exists.resource.data.exists ? exists.resource.data.pool : null;
 
   const create = async () => {
     if (!a || !b || unitsA === null || unitsB === null || usableFee === null || !wallet.address) return;

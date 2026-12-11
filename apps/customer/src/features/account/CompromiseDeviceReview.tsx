@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { Button } from '@intafaced/ui/lit';
 import { Failure } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { defineCopy } from '../../shared/i18n';
 import { useCompromiseCase } from './Compromised';
 import { IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED } from '@intafaced/contracts/identity-account-procedures';

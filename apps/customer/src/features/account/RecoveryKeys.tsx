@@ -1,23 +1,30 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { RECOVERY_LABEL_MAX, recoveryViewSchema, type RecoveryKeyChange, type RecoveryView } from '@intafaced/contracts/identity-recovery';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, TextArea } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { recoveryKeysCopy as copy } from './recovery-keys-copy';
 import { cleanHandle, resolveHandle } from '../../data/identity';
 import { makeRecoveryKey, recoveryPlanTarget, recoveryStepUp, shortFingerprint, type MadeRecoveryKey } from './recovery-keys';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
-import { IDENTITY_RECOVERY_KEYS_LIST } from '@intafaced/contracts/identity-recovery-procedures';
+import {
+  IDENTITY_RECOVERY_KEYS_LIST,
+  IDENTITY_RECOVERY_KEYS_ADD,
+  IDENTITY_RECOVERY_PLAN_SET,
+  IDENTITY_RECOVERY_KEYS_REVOKE,
+} from '@intafaced/contracts/identity-recovery-procedures';
+import { callAs, type AppProcedure } from '../../shared/api';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 /** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
 type Change = {
   change: RecoveryKeyChange;
-  procedure: 'recovery.keys.add' | 'recovery.keys.revoke' | 'recovery.plan.set';
+  procedure: AppProcedure;
   target: string;
   clientRequestId: string;
   body: Record<string, unknown>;
@@ -51,26 +58,22 @@ export function RecoveryKeys() {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<RecoveryView | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_RECOVERY_KEYS_LIST, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `recovery-keys:${userId}`,
   );
-  useEffect(() => {
-    if (resource.status === 'ready') setView(resource.data);
-  }, [resource]);
+  const [seenReady, setSeenReady] = useState<typeof resource | null>(null);
+  if (resource.status === 'ready' && resource !== seenReady) {
+    setSeenReady(resource);
+    setView(resource.data);
+  }
 
   const clear = () => (setFailure(null), setProblem(null), setNote(null));
   const send = (change: Change, stepUpApprovalId?: string) =>
-    api.mutate(
-      'identity',
+    callAs(
+      api,
       change.procedure,
       { ...change.body, clientRequestId: change.clientRequestId, ...(stepUpApprovalId ? { stepUpApprovalId } : {}) },
       recoveryViewSchema,
@@ -138,7 +141,7 @@ export function RecoveryKeys() {
     element.reset();
     await attempt({
       change: 'add',
-      procedure: 'recovery.keys.add',
+      procedure: IDENTITY_RECOVERY_KEYS_ADD,
       target: key.fingerprint,
       clientRequestId: `recovery:add:${key.fingerprint}`,
       body: { kind: 'key', label, publicKey: key.publicKey },
@@ -167,7 +170,7 @@ export function RecoveryKeys() {
     // An older server with no lookup, or a failed one, leaves the check to identity, after the confirmation.
     await attempt({
       change: 'plan',
-      procedure: 'recovery.plan.set',
+      procedure: IDENTITY_RECOVERY_PLAN_SET,
       target: recoveryPlanTarget(handle, threshold),
       clientRequestId: `recovery:${recoveryPlanTarget(handle, threshold)}`,
       body: { heirHandle: handle, threshold },
@@ -229,10 +232,14 @@ export function RecoveryKeys() {
               {t('madeUnsure')}
             </p>
           )}
-          <label className="lt-field">
-            <span>{t('madeField', { label: shown.label })}</span>
-            <textarea readOnly rows={3} value={shown.key.text} lang="zxx" data-security-sensitive="true" />
-          </label>
+          <TextArea
+            label={t('madeField', { label: shown.label })}
+            readOnly
+            rows={3}
+            value={shown.key.text}
+            lang="zxx"
+            data-security-sensitive="true"
+          />
           <div className="lt-actions">
             <Button
               tone="secondary"
@@ -334,7 +341,7 @@ export function RecoveryKeys() {
                   onClick={() =>
                     void attempt({
                       change: 'revoke',
-                      procedure: 'recovery.keys.revoke',
+                      procedure: IDENTITY_RECOVERY_KEYS_REVOKE,
                       target: key.id,
                       clientRequestId: `recovery:revoke:${key.id}`,
                       body: { keyId: key.id },

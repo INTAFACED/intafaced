@@ -46,6 +46,7 @@ import {
   assetRowMatches,
   needsFullTier,
   openProposal,
+  lifecycleMarkets,
   openableMarkets,
   operatorIdentity,
   refusalText,
@@ -568,6 +569,20 @@ assert.deepEqual(
   picked.map((m) => m.symbol),
   ['BTC/USDT', 'TSES/USD'],
 );
+
+// A paper option has no book to open, but needs its lifecycle published to take a paper order. A live one gets neither.
+{
+  const option = { ...base, spot: false, option: true, symbol: 'TESTBTC55000C/USDC' };
+  assert.deepEqual(openableMarkets([{ ...option, paper: true }]), []);
+  assert.deepEqual(
+    lifecycleMarkets([
+      { ...base, symbol: 'BTC/USDT' },
+      { ...option, paper: true },
+      { ...option, symbol: 'LIVE' },
+    ]).map((m) => m.symbol),
+    ['BTC/USDT', 'TESTBTC55000C/USDC'],
+  );
+}
 
 // TEST spot listings: labelled TEST, no dollar side needed, quoted by the market maker unless named unquoted, and opened
 // like any spot book.

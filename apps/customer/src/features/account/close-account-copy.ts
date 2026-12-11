@@ -48,4 +48,3 @@ const messages = {
 } as const;
 
 export const closeAccountCopy = defineCopy('account.close', messages);
-export type CloseCopyKey = keyof typeof messages;

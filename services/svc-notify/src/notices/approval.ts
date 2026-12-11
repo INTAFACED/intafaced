@@ -23,7 +23,7 @@ export function noticeApprovalConsumerFromProcessEnv(s2s?: S2sKey): NoticeApprov
 }
 
 /** The shared identity approval client: one bounded call, key-signed once svc-notify has a key, CONSUMED echo checked. */
-export function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s?: S2sKey): NoticeApprovalConsumer {
+function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s?: S2sKey): NoticeApprovalConsumer {
   const client = createIdentityApprovalClient({
     service: 'svc-notify',
     baseUrl,

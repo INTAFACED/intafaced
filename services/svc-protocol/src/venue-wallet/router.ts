@@ -1,12 +1,17 @@
+import { createHash } from 'node:crypto';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
   PROTOCOL_VENUE_WALLET_CHALLENGE,
+  PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_OPEN,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_VENUE_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
+import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
+import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { getAddress as toChecksum, type Address } from 'viem';
 import { WALLET_SESSION_UNSET, WALLET_SIGNATURE_NOT_OWNER } from '../address-book/session.js';
 import {
@@ -18,9 +23,12 @@ import {
   WALLET_SANCTIONED,
   WALLET_SANCTIONS_UNSET,
   authorizeVenueAction,
+  checkVenueWalletLive,
   connectionStatus,
   issueVenueChallenge,
+  madeWalletVerdict,
   openVenueConnection,
+  screenVenueWalletAddress,
   type VenueConnectionDeps,
   type VenueConnectionRefusalCode,
   type VenueConnectionRecord,
@@ -36,6 +44,13 @@ import {
  */
 export interface VenueWalletRouterDeps extends VenueConnectionDeps {
   now?: () => Date;
+  /**
+   * Spends one paid signature for the Connect message the person's wallet is about to sign (embedded-wallet
+   * paid-signatures.ts); a refusal means no message is written. Absent, nothing is counted.
+   */
+  spend?: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
+  /** Recorded embedded wallets, so `venueWallet.check` admits a person's own non-disconnected, unsanctioned embedded wallet. */
+  embedded?: Pick<EmbeddedWalletStore, 'find'>;
 }
 
 /** How each refusal reaches the wire. Unlisted codes (an invalid challenge, an unlisted origin) are BAD_REQUEST. */
@@ -80,8 +95,13 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
   };
   return router({
     challenge: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHALLENGE, ({ ctx, input }) =>
-      guarded(() => {
-        const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, now());
+      guarded(async () => {
+        const at = now();
+        const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, at);
+        const key = `venue-connect:${createHash('sha256').update(issued.challenge).digest('hex').slice(0, 32)}`;
+        await deps.spend?.({ userId: ctx.principal.userId, address: input.address, key, now: at }).catch((err: unknown) => {
+          throw embeddedWalletTrpcError(err);
+        });
         return { message: issued.message, challenge: issued.challenge, expiresAt: issued.expiresAt.toISOString() };
       }),
     ),
@@ -95,7 +115,8 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
       guarded(async () => {
         const at = now();
         const rows = await deps.store.list(ctx.principal.userId, deps.chainId());
-        return { connections: rows.map((row) => out(row, at, deps.sanctions())) };
+        const made = await madeWalletVerdict(deps, ctx.principal.userId, at);
+        return { connections: rows.map((row) => out(row, at, deps.sanctions())), made };
       }),
     ),
     disconnect: mountProtocolRecord(PROTOCOL_VENUE_WALLET_DISCONNECT, ({ ctx, input }) =>
@@ -109,6 +130,8 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
     authorize: mountProtocolRecord(PROTOCOL_VENUE_WALLET_AUTHORIZE, ({ ctx, input }) =>
       guarded(() => authorizeVenueAction(deps, { userId: ctx.principal.userId, ...input }, now())),
     ),
+    check: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHECK, ({ input }) => guarded(() => checkVenueWalletLive(deps, input, now()))),
+    screen: mountProtocolRecord(PROTOCOL_VENUE_WALLET_SCREEN, ({ input }) => guarded(() => screenVenueWalletAddress(deps, input))),
   });
 }
 

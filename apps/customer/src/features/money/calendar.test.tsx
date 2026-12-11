@@ -4,7 +4,12 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { ItemList, MonthGrid, Sources } from './calendar/Calendar';
+vi.mock('./components', async (original) => {
+  const real = await original<typeof import('./components')>();
+  return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
+});
+import { CalendarRoom, ItemList, MonthGrid, Sources } from './calendar/Calendar';
+import { useBankRecord } from './components';
 import { type CalendarItem, type CalendarView } from './contracts';
 import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
 import { asAssetId } from '@intafaced/contracts/asset-id';
@@ -111,5 +116,22 @@ describe('the money calendar', () => {
     expect(html).toMatch(/data-testid="cal-source-loans" data-state="not_set" data-code="bank.loan_schedule_unset"/);
     expect(html).not.toMatch(/>[^<]*bank\.[a-z_]+/);
     expect(html).not.toContain('in this build');
+  });
+
+  it('a partial source cannot certify an empty month (#9749)', () => {
+    vi.mocked(useBankRecord).mockReturnValueOnce({
+      resource: {
+        status: 'ready',
+        data: view({
+          items: [],
+          sources: [{ source: 'standing_orders', state: 'ok', count: 0, code: null, complete: false }],
+        }),
+      },
+      reload: vi.fn(),
+    });
+    const html = renderToStaticMarkup(<CalendarRoom />);
+    expect(html).toContain('Only the first 50 records were read');
+    expect(html).not.toContain('Nothing is dated in');
+    expect(html).toContain('Nothing to show here.');
   });
 });

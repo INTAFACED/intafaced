@@ -1,5 +1,5 @@
 .money-loan-record h3 {
-  font-size: var(--if-text-xl);
+  font-size: var(--lit-type-figure-size);
   line-height: var(--leading-32);
   font-weight: var(--font-weight-semibold);
 }
@@ -7,9 +7,9 @@
   display: flex;
   align-items: center;
   gap: var(--if-space-8);
-  padding: var(--spacing-24, var(--if-space-6)) 0;
-  border-top: 1px solid var(--color-divider);
-  border-bottom: 1px solid var(--color-divider);
+  padding: var(--if-space-6) 0;
+  border-block-start: 1px solid var(--lit-line-strong);
+  border-block-end: 1px solid var(--lit-line-strong);
 }
 .money-loan-risk-value {
   display: flex;
@@ -19,8 +19,8 @@
   flex-shrink: 0;
 }
 .money-loan-risk h4 {
-  color: var(--color-muted);
-  font-size: var(--if-text-base);
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
   line-height: var(--leading-22);
   font-weight: var(--font-weight-regular);
 }
@@ -31,16 +31,16 @@
   overflow-wrap: anywhere;
 }
 .money-loan-risk .money-loan-risk-message {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
+  font-size: 1.2143rem;
+  line-height: 1.5714rem;
 }
 .money-loan-risk-detail {
   min-width: 0;
-  font-size: var(--text-15);
-  line-height: var(--if-leading-md);
+  font-size: var(--lit-type-notice-size);
+  line-height: 1.4286rem;
 }
 .money-loan-status {
-  font-size: var(--if-text-base);
+  font-size: 0.9286rem;
   line-height: var(--leading-22);
 }
 @media (max-width: 600px) {

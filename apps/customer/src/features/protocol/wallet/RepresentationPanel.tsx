@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { useState } from 'react';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { Panel } from '../volt/parts';
+import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import type { ProtocolApi, RepresentationStatus } from '../api';
 import { isRegionBlocked } from '../region';
@@ -33,13 +33,7 @@ export function RepresentationPanel({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   // An edit to the form closes this panel; an accept still in flight then ends quietly instead of starting a signature.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const end = (result: RepresentationEnd) => {
     if (mounted.current) onEnd(result);
   };
@@ -71,7 +65,9 @@ export function RepresentationPanel({
         <p className="lt-hint">{t('reprNote')}</p>
         <blockquote data-representation-text>{status.text}</blockquote>
         <p className="lt-hint">{t('reprVersion', { version: status.version })}</p>
-        <Checkbox label={t('reprAgree')} checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+        <Checkbox checked={agreed} onCheckedChange={(checked) => setAgreed(checked)}>
+          {t('reprAgree')}
+        </Checkbox>
         <Button tone="primary" disabled={!agreed || busy} onClick={() => void accept()}>
           {t('reprAccept')}
         </Button>

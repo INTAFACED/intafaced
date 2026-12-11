@@ -1,3 +1,4 @@
+import './algo.css';
 import type { ReactNode } from 'react';
 import { AlgoHome } from './AlgoHome';
 import { StrategiesRoom } from './StrategiesRoom';

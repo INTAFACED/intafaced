@@ -85,6 +85,7 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
         <div className="adm-field">
           <label htmlFor="team-course">Course</label>
           <select
+            className="adm-select"
             id="team-course"
             value={courseId ?? ''}
             onChange={(e) => router.push(`/academy-ops/ambassadors/roles${e.target.value ? `?courseId=${e.target.value}` : ''}`)}
@@ -171,18 +172,29 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
             >
               <div className="adm-field">
                 <label htmlFor="team-account">Account id</label>
-                <input id="team-account" value={account} maxLength={36} onChange={(e) => setAccount(e.target.value)} />
+                <input
+                  className="adm-input"
+                  id="team-account"
+                  value={account}
+                  maxLength={36}
+                  onChange={(e) => setAccount(e.target.value)}
+                />
               </div>
               <div className="adm-field">
                 <label htmlFor="team-kind">Change</label>
-                <select id="team-kind" value={kind} onChange={(e) => setKind(e.target.value === 'revoke' ? 'revoke' : 'assign')}>
+                <select
+                  className="adm-select"
+                  id="team-kind"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value === 'revoke' ? 'revoke' : 'assign')}
+                >
                   <option value="assign">Give the role</option>
                   <option value="revoke">Take the role</option>
                 </select>
               </div>
               <div className="adm-field">
                 <label htmlFor="team-role">Role</label>
-                <select id="team-role" value={role} onChange={(e) => setRole(e.target.value)}>
+                <select className="adm-select" id="team-role" value={role} onChange={(e) => setRole(e.target.value)}>
                   {allRoles.map((r) => (
                     <option key={r.ref} value={r.ref}>
                       {r.name}
@@ -192,7 +204,7 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
               </div>
               <div className="adm-field">
                 <label htmlFor="team-reason">Why</label>
-                <input id="team-reason" value={why} maxLength={500} onChange={(e) => setWhy(e.target.value)} />
+                <input className="adm-input" id="team-reason" value={why} maxLength={500} onChange={(e) => setWhy(e.target.value)} />
               </div>
               <button type="submit" className="adm-btn" disabled={busy}>
                 Propose the change
@@ -217,6 +229,7 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
                         Why switch {r.name} {r.active ? 'off' : 'on'}
                       </label>
                       <input
+                        className="adm-input"
                         id={`switch-${r.ref}`}
                         value={switchWhy[r.ref] ?? ''}
                         maxLength={500}
@@ -258,7 +271,13 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
           >
             <div className="adm-field">
               <label htmlFor="team-role-name">Role name</label>
-              <input id="team-role-name" value={roleName} maxLength={48} onChange={(e) => setRoleName(e.target.value)} />
+              <input
+                className="adm-input"
+                id="team-role-name"
+                value={roleName}
+                maxLength={48}
+                onChange={(e) => setRoleName(e.target.value)}
+              />
             </div>
             <fieldset className="dk-row">
               <legend>Permissions</legend>
@@ -275,7 +294,13 @@ export function AcademyTeamDesk({ initial }: { initial: TeamView | null }) {
             </fieldset>
             <div className="adm-field">
               <label htmlFor="team-role-reason">Why this role</label>
-              <input id="team-role-reason" value={roleWhy} maxLength={500} onChange={(e) => setRoleWhy(e.target.value)} />
+              <input
+                className="adm-input"
+                id="team-role-reason"
+                value={roleWhy}
+                maxLength={500}
+                onChange={(e) => setRoleWhy(e.target.value)}
+              />
             </div>
             <button type="submit" className="adm-btn" disabled={busy}>
               Save role

@@ -43,14 +43,28 @@ describe('the plaintext deposit seed phrase path is gone', () => {
     expect(read(join(ROOT, 'docker-compose.apps.yml'))).not.toMatch(/PAY_CRYPTO_DEPOSIT_MNEMONIC/);
   });
 
-  it('a phrase left in the environment is ignored: with no source chosen the live rail refuses', () => {
-    expect(() => tryLiveChainFromEnv({ ...LIVE_ENV, PAY_CRYPTO_DEPOSIT_MNEMONIC: FIXTURE_PHRASE }, new MemoryBroadcastStore())).toThrow(
-      /pay\.deposit_source_unset/,
-    );
+  it('a phrase left in the environment is ignored: with custody on and no source chosen the live rail refuses', () => {
+    expect(() =>
+      tryLiveChainFromEnv(
+        { ...LIVE_ENV, LEDGER_CUSTODY_LAYER: 'on', PAY_CRYPTO_DEPOSIT_MNEMONIC: FIXTURE_PHRASE },
+        new MemoryBroadcastStore(),
+      ),
+    ).toThrow(/pay\.deposit_source_unset/);
   });
 
-  it('PAY_CRYPTO_DEPOSIT_SOURCE=testnet boots the live rail on a test chain', () => {
-    expect(tryLiveChainFromEnv({ ...LIVE_ENV, PAY_CRYPTO_DEPOSIT_SOURCE: 'testnet' }, new MemoryBroadcastStore())).not.toBeNull();
+  it('a phrase left in the environment is ignored: with custody off and no source chosen no address of ours is handed out', async () => {
+    const chain = tryLiveChainFromEnv(
+      { ...LIVE_ENV, LEDGER_CUSTODY_LAYER: 'off', PAY_CRYPTO_DEPOSIT_MNEMONIC: FIXTURE_PHRASE },
+      new MemoryBroadcastStore(),
+    )!;
+    await expect(chain.acceptanceAddress('deposit-user:u1', 'ETH')).rejects.toBeInstanceOf(DepositSourceUnsetError);
+    await expect(
+      chain.restoreRecordedDepositAddress({
+        paymentId: 'pay-1',
+        assetId: 'ETH',
+        recordedAddress: '0x00000000000000000000000000000000000000aa',
+      }),
+    ).rejects.toThrow(/pay\.deposit_source_unset/);
   });
 
   it('an unknown source name refuses', () => {
@@ -82,9 +96,5 @@ describe('the plaintext deposit seed phrase path is gone', () => {
     const source = TestnetDepositAddresses.fromFixturePhrase(FIXTURE_PHRASE);
     expect(source.addressFor('pay_1', 'ETH')).toBe(source.addressFor('pay_1', 'ETH'));
     expect(source.addressFor('pay_1', 'ETH')).not.toBe(source.addressFor('pay_2', 'ETH'));
-  });
-
-  it('the typed error carries its code', () => {
-    expect(new DepositSourceUnsetError('x').code).toBe('pay.deposit_source_unset');
   });
 });

@@ -60,7 +60,7 @@ describe('token action-approval consume', () => {
     }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const client = createIdentityApprovalClient('http://identity.test', 's'.repeat(32));
+      const client = createIdentityApprovalClient('http://identity.test', 's'.repeat(32), undefined);
       const got = await client.consume({
         approvalId: 'appr-1',
         operationId: 'op-1',
@@ -91,7 +91,7 @@ describe('token action-approval consume', () => {
         vi.fn(async () => ({ ok: true, json: async () => ({ result: { data: { json: { ...consumed, ...change } } } }) })),
       );
       try {
-        const client = createIdentityApprovalClient('http://identity.test', 's'.repeat(32));
+        const client = createIdentityApprovalClient('http://identity.test', 's'.repeat(32), undefined);
         await expect(client.consume(request)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
       } finally {
         vi.unstubAllGlobals();
@@ -106,7 +106,7 @@ describe('token action-approval consume', () => {
     }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      await createIdentityApprovalClient('http://identity.test', 's'.repeat(32)).consume(request);
+      await createIdentityApprovalClient('http://identity.test', 's'.repeat(32), undefined).consume(request);
       expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
     } finally {
       vi.unstubAllGlobals();

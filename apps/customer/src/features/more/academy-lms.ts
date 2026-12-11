@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import type { AcademyCertDefinition, AcademyCertProgress } from '@intafaced/contracts/academy-learner-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Academy learning-management logic. Pure functions only: everything here is derived from what
@@ -94,7 +95,6 @@ export type Tracking = {
   definitions: readonly CertDefinition[];
   progress: readonly CertProgressRow[];
 };
-export const emptyTracking: Tracking = { recorded: new Set(), pending: new Set(), grants: [], definitions: [], progress: [] };
 
 /** Recorded: completed on this account. Pending: a certificate requires it and it is not recorded. Open: neither. */
 export type LessonStatus = 'recorded' | 'pending' | 'open';
@@ -126,7 +126,7 @@ export function lessonStatus(slug: string, tracking: Tracking): LessonStatus {
   return 'open';
 }
 
-export const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
+const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
 
 export type PathSummary = {
   path: AcademyPath;
@@ -253,7 +253,7 @@ export function rememberLastLesson(owner: string | null | undefined, slug: strin
 
 export type CertificateState = 'earned' | 'revoked' | 'ready' | 'issuing' | 'in-progress' | 'not-started';
 
-export function certificateState(progress: CertProgressRow | undefined, grant: CertGrant | undefined): CertificateState {
+function certificateState(progress: CertProgressRow | undefined, grant: CertGrant | undefined): CertificateState {
   if (grant?.status === 'revoked') return 'revoked';
   if (grant || progress?.granted) return 'earned';
   if (!progress) return 'not-started';
@@ -327,7 +327,7 @@ export function parseVerifyCode(raw: string): { kind: 'code'; code: string } | {
 }
 
 /** A grant reference as it appears on a certificate: `cert:<account>:<certificate>`. */
-export function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
+function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
   const match = /^cert:([0-9a-f-]{36}):([a-z0-9][a-z0-9-]{0,63})$/i.exec(raw.trim());
   return match ? { ok: true, certId: match[2]! } : { ok: false };
 }
@@ -343,7 +343,7 @@ export function formatDay(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+    return dateTimeFormatter({ dateStyle: 'long', timeZone: 'UTC' }, locale).format(date);
   } catch {
     return iso.slice(0, 10);
   }
@@ -354,7 +354,7 @@ export function formatMoment(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date) + ' UTC';
+    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale).format(date) + ' UTC';
   } catch {
     return iso.slice(0, 16).replace('T', ' ') + ' UTC';
   }

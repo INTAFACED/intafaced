@@ -9,6 +9,7 @@ import { SupportService } from './support-service.js';
 import { MemorySupportStore } from './store.js';
 import { KbAuthoring } from './kb-authoring.js';
 import { MemoryKbReviewBook } from './kb-review.js';
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 /** SP-kb-01: categories and sections made by staff, articles typed as text, read signed out. J-support-public-01 #3, #5. */
 
@@ -43,7 +44,7 @@ async function desk() {
     undefined,
     undefined,
     undefined,
-    undefined,
+    founderApproves(),
     helpCentre,
     library,
     undefined,
@@ -51,7 +52,7 @@ async function desk() {
     new KbAuthoring(store, new MemoryKbReviewBook()),
   );
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
-    router.createCaller(await ctx(userId, scopes));
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const staff = await as(LEAD);
   await staff.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
   const reviewer = await as(REVIEWER);

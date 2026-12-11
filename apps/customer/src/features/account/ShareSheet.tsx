@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { Loading } from './kit-parts';
 import { useSession } from '../session';
 import { type ShareSurface as Surface } from '../public';
@@ -10,11 +10,10 @@ import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '
 
 // One-tap share (RC-campaigns-06, J-campaigns-05 #2): a signed share tag for the person's live invitation link, one per
 // surface, and the visits each surface counted. The tag never makes a link; the link has its own reviewed request above.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** The address a tag opens: the invitation page, which counts the visit and then shows the invitation. */
-export function shareTagHref(tag: string): string {
+function shareTagHref(tag: string): string {
   return `${location.origin}/invite?tag=${encodeURIComponent(tag)}`;
 }
 
@@ -84,12 +83,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           </Button>
         </div>
       )}
-      {href && (
-        <label className="lt-field">
-          <span>{t(`link_${surface}`)}</span>
-          <input readOnly value={href} lang="zxx" />
-        </label>
-      )}
+      {href && <Field label={t(`link_${surface}`)} readOnly value={href} lang="zxx" />}
       {done && (
         <p role="status">
           <Copy k={done} />

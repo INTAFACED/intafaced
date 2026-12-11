@@ -9,6 +9,7 @@ import { calendarSources, type CalendarItem, type CalendarSource, type CalendarV
 import { BankTabs, bankRoomProps } from '../bank-frame/BankFrame';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { calendarCopy } from '../calendar-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** `/bank/calendar`: everything dated, inside the Transfers room (J-bank-06 #5), on the monitor template. */
 export function CalendarRoom() {
@@ -49,7 +50,7 @@ type Zone = ReturnType<typeof currentPreferences>['timeZone'];
 /** The day an instant falls on in the person's chosen zone, `YYYY-MM-DD`: the grid, the list and the month all use it. */
 function dayIn(iso: string | Date, zone: Zone): string {
   const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(new Date(iso));
 }
 
 /** The UTC dates to ask for so every instant of `month` in any zone is inside: a day either side. */
@@ -71,7 +72,7 @@ function daysIn(month: string): number {
 
 function monthName(month: string): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return dateTimeFormatter({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 function reasonOf(t: Copy, code: string | null): string {
@@ -327,9 +328,9 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
             const inMonth = data.items.filter((i) => dayIn(i.date, zone).startsWith(month));
             const items = inMonth.filter((i) => !hidden.has(i.source));
             if (items.length === 0) {
-              // Never claim an empty month the page cannot know is empty: a kind that was hidden or could not be read
-              // may hold something.
-              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable');
+              // Never claim an empty month the page cannot know is empty: a kind that was hidden, could not be read or
+              // was read only in part may hold something.
+              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable' || !s.complete);
               const body = inMonth.length > 0 ? t('emptyFiltered') : unread ? t('emptyPartial') : t('emptyBody');
               return (
                 <EmptyState title={inMonth.length > 0 || unread ? t('emptyShown') : t('empty', { month: monthName(month) })} body={body} />

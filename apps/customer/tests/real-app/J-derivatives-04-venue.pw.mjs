@@ -18,6 +18,7 @@ import {
 } from './venue.mjs';
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -126,9 +127,11 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
   const t = ticket(page);
   const Side = side === 'long' ? 'Long' : 'Short';
   await t.getByRole('button', { name: Side, exact: true }).click();
-  await t.getByRole('button', { name: 'Limit', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
+  await moreOrderOptions(t);
   await t.getByRole('textbox', { name: 'Label (optional)', exact: true }).fill(label);
   await t.getByRole('button', { name: `Review ${side}`, exact: true }).click();
   const sheet = page.getByTestId('venue-review');
@@ -575,7 +578,7 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
         })
       ).legs.every((l) => l.accepted),
     ).toBe(true);
-  expect(await venueOpen(s.owner)).toEqual([]);
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
   await ledgerUntouched(s);
 });
 
@@ -606,7 +609,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect.poll(async () => (await venueOrder(s.owner, x1)).status, { timeout: 20_000 }).toBe('canceled');
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x1)).locked).toBe('0');
-  expect((await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort()).toEqual([l1, l2, x2, x3, x4].sort());
+  await expect
+    .poll(async () => (await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort(), { timeout: 15_000 })
+    .toEqual([l1, l2, x2, x3, x4].sort());
 
   // By ids in a batch, as a bot sends it through the door: each id answered by the venue, an unknown one reported, the
   // rest cancelled.
@@ -641,14 +646,14 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
     ],
   });
   expect(sent.body.outcome.legs[1].refusal.detail).toContain(unknown);
-  expect((await venueOrder(s.owner, x2)).status).toBe('canceled');
+  await expect.poll(async () => (await venueOrder(s.owner, x2)).status, { timeout: 15_000 }).toBe('canceled');
 
   // By id in a batch, from the desk: the one selected, answered on its own line.
   await page.getByRole('checkbox', { name: `Select order ${x3}`, exact: true }).check();
   await page.getByRole('button', { name: 'Cancel selected (1)', exact: true }).click();
   await expect(ask).toContainText('Cancel the orders you selected?');
   asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText(`${PERP} ${x3}: cancelled on the venue`, { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -676,7 +681,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   });
   await page.getByRole('button', { name: `Cancel all in ${PERP} (1)`, exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order in ${PERP}?`);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toContainText(`${PERP} ${x4}: cancelled on the venue`, { timeout: 20_000 });
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
@@ -684,8 +689,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect(page.getByRole('button', { name: 'Cancel all: spot only', exact: true })).toHaveCount(0);
 
   // Every order ended exactly once, its lock released; nothing rests.
-  expect(await venueOpen(s.owner)).toEqual([]);
-  for (const id of [l1, l2, x1, x2, x3, x4]) expect(await venueOrder(s.owner, id)).toMatchObject({ status: 'canceled', locked: '0' });
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
+  for (const id of [l1, l2, x1, x2, x3, x4])
+    await expect.poll(async () => await venueOrder(s.owner, id), { timeout: 15_000 }).toMatchObject({ status: 'canceled', locked: '0' });
   await ledgerUntouched(s);
 });
 
@@ -819,10 +825,11 @@ test(`${J} #6 with a take-profit and a stop-loss for the whole position resting,
   }
   const triggers = async () => (await venueOpen(s.owner)).filter((o) => o.symbol === TRIGGER_PERP && o.trigger);
 
-  // One take profit and one stop loss for the whole position rest together, with part ones beside them.
+  // One take profit and one stop loss for the whole position rest together, with part ones beside them. The part take
+  // profit rests first, so the whole take profit armed after it shows a part one doesn't count against it.
+  await armOnVenue('Take profit', '0.04', '3250');
   await armOnVenue('Take profit', '0.1', '3200');
   await armOnVenue('Stop loss', '0.1', '2800');
-  await armOnVenue('Take profit', '0.04', '3250');
   const whole = (o) => sameDecimal(o.remaining, '0.1');
   const before = await triggers();
   expect(before.map((o) => [o.trigger.role, whole(o)]).sort()).toEqual([

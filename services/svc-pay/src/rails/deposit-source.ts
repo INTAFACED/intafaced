@@ -10,6 +10,14 @@ import { TESTNET_CHAIN_IDS } from './evm-signer.js';
  * yet (owner decision 2026-10-19), so the one implementation here is
  * `TestnetDepositAddresses`.
  */
+export interface DerivedDepositAddress {
+  readonly address: Address;
+  /** Non-negative derivation slot identity recorded in the durable address journal. */
+  readonly index: bigint;
+  /** Canonical derivation path for operator recovery and import verification. */
+  readonly path: string;
+}
+
 export interface DepositAddressSource {
   /** Short label for the boot log, e.g. `testnet`. */
   readonly kind: string;
@@ -17,6 +25,17 @@ export interface DepositAddressSource {
   supportsChain(chainId: number): boolean;
   /** Pure function of the payment: a restart or another replica gives the same address. */
   addressFor(paymentId: string, assetId: string): Address;
+  /**
+   * Structured derivation with explicit index and path identity. `collisionOffset` (default 0)
+   * advances to a deterministic alternate slot only when a durable journal records that the
+   * primary slot is already owned by another payment.
+   */
+  deriveAddress?(paymentId: string, assetId: string, collisionOffset?: number): DerivedDepositAddress;
+  /**
+   * Verify that a claimed `(address, index, path)` really derives from this source before an
+   * operator import is accepted into the durable journal.
+   */
+  verifyAssignment?(assignment: DerivedDepositAddress): boolean;
 }
 
 export class DepositSourceUnsetError extends Error {
@@ -67,10 +86,34 @@ export class TestnetDepositAddresses implements DepositAddressSource {
    * Two 31-bit path levels from one keccak digest (62 bits), so two payments
    * sharing an address is about 2^-62 per pair rather than 2^-31.
    */
-  addressFor(paymentId: string, assetId: string): Address {
+  deriveAddress(paymentId: string, assetId: string, collisionOffset = 0): DerivedDepositAddress {
+    if (!Number.isInteger(collisionOffset) || collisionOffset < 0) {
+      throw new Error(`collisionOffset must be a non-negative integer (got ${collisionOffset})`);
+    }
     const digest = BigInt(keccak256(toBytes(`${paymentId}:${assetId}`)));
-    const high = Number((digest >> 31n) & 0x7fff_ffffn);
-    const low = Number(digest & 0x7fff_ffffn);
-    return mnemonicToAccount(this.phrase, { path: `m/44'/60'/0'/${high}/${low}` }).address;
+    const baseIndex = digest & 0x3fff_ffff_ffff_ffffn;
+    const index = (baseIndex + BigInt(collisionOffset)) & 0x3fff_ffff_ffff_ffffn;
+    const high = Number((index >> 31n) & 0x7fff_ffffn);
+    const low = Number(index & 0x7fff_ffffn);
+    const path = `m/44'/60'/0'/${high}/${low}` as const;
+    return {
+      address: mnemonicToAccount(this.phrase, { path }).address,
+      index,
+      path,
+    };
+  }
+
+  addressFor(paymentId: string, assetId: string): Address {
+    return this.deriveAddress(paymentId, assetId, 0).address;
+  }
+
+  verifyAssignment(assignment: DerivedDepositAddress): boolean {
+    if (assignment.index < 0n || assignment.index > 0x3fff_ffff_ffff_ffffn) return false;
+    const high = Number((assignment.index >> 31n) & 0x7fff_ffffn);
+    const low = Number(assignment.index & 0x7fff_ffffn);
+    const expectedPath = `m/44'/60'/0'/${high}/${low}` as const;
+    if (assignment.path !== expectedPath) return false;
+    const derived = mnemonicToAccount(this.phrase, { path: expectedPath }).address;
+    return derived.toLowerCase() === assignment.address.toLowerCase();
   }
 }

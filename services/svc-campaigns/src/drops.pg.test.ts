@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -253,7 +254,7 @@ if (!db) {
     beforeEach(async () => {
       await db!.truncateAll();
       book = new MemoryLedger();
-      const ledger: LedgerClient = {
+      const ledger: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
           return book.post(request);
@@ -277,7 +278,7 @@ if (!db) {
       await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
       saga = new PayoutSaga({
         sql: db!.sql,
-        ledger,
+        ledger: campaignsLedgerOver(ledger),
         reconcileAfterSeconds: 0,
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });

@@ -99,6 +99,9 @@ pub struct Posting {
     pub engine: EngineOptions,
     /// The service runs with per-service keys (`dual` or `keypair`).
     pub keys_configured: bool,
+    /// Production posture: a name claimed under the shared secret is held to that service's door callers and recipe
+    /// grants as a key-signed caller is, instead of only counted ([`Posting::binding_claimed_names`]).
+    pub claimed_names_bind: bool,
     /// Where binding violations and detect-mode mismatches are logged; none logs nothing.
     pub log: Option<Logger>,
     counts: Mutex<BindingCounts>,
@@ -128,21 +131,19 @@ impl Posting {
             custody_layer_on,
             engine,
             keys_configured,
+            claimed_names_bind: false,
             log,
             counts: Mutex::new(BindingCounts::default()),
         }
     }
 
-    /// `callerBindingCount(reason, service)`: how many violations of this kind this process has seen.
-    pub fn binding_count(&self, why: Why, service: Option<&str>) -> u64 {
-        let c = self
-            .counts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        c.counts
-            .get(&(why.as_str(), service.unwrap_or("").to_owned()))
-            .copied()
-            .unwrap_or(0)
+    /// In production posture (`is_production_posture`), a service calling under the shared secret is held to the door
+    /// callers and recipe grants of the name it claims, as a key-signed service is: a service posting outside its
+    /// grant, or calling a door that is not its own (`operatorReverse` is svc-ops' alone), is refused, not only counted.
+    /// Local and test stacks keep counting, so their scripts may still post under a name on no list.
+    pub fn binding_claimed_names(mut self, on: bool) -> Posting {
+        self.claimed_names_bind = on;
+        self
     }
 
     /// `callerBindingCounts()`: every violation count this process holds, as `(reason, service, count)`, the service
@@ -266,17 +267,21 @@ pub fn acknowledgement(tx: &Posted) -> Json {
 }
 
 /// `postChecked` then `LedgerService.post`: the body as the door's schema parsed it, and who sent it (none for a
-/// direct call, which stays on the recipe gate). `mode` is `S2S_AUTH_MODE` as the warnings name it.
+/// direct call, which stays on the recipe gate). `mode` is `S2S_AUTH_MODE` as the warnings name it; `signed_at_s` is
+/// when the caller signed the call, as the door verified it (none for a direct call).
 pub fn post(
     store: &Store,
     p: &Posting,
     caller: Option<&Caller>,
     mode: &str,
     body: &Json,
+    signed_at_s: Option<i64>,
 ) -> Result<Json, Failure> {
-    let r = rules::read_post(body).map_err(|_| Failure::Fault)?;
+    let mut r = rules::read_post(body).map_err(|_| Failure::Fault)?;
+    r.signed_at_s = signed_at_s;
     if let Some(caller) = caller {
-        let (seen, judged) = gate::apply_binding(caller, &r, p.keys_configured);
+        let (seen, judged) =
+            gate::apply_binding(caller, &r, p.keys_configured, p.claimed_names_bind);
         p.observe(&seen, mode);
         judged?;
     }

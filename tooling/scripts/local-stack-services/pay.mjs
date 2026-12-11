@@ -1,3 +1,4 @@
+import { startCustodyLayer } from '../local-test-state.mjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,10 +19,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     // through `local-test-stack.mjs bank-transfer`. svc-pay refuses this secret outside APP_ENV dev or test.
     PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET: secrets.payBankTransferWebhook,
     PAY_CRYPTO_WATCHER_ENABLED: 'false', // no chain RPC in the local stack
-    // The custody switch (OWNER 226), the same value as svc-ledger's (ledger.mjs): on, for the journeys marked Later.
+    // The custody switch (OWNER 226), the same value as svc-ledger's (ledger.mjs, startCustodyLayer): on, for the journeys
+    // marked Later.
     // `LOCAL_STACK_PAY_CUSTODY_LAYER=off` on a restart runs svc-pay as at launch, so hosted checkout pays the business's own
     // wallet or the partner and books only our fee (J-merchant-04); the ledger's own switch is not changed by it.
-    LEDGER_CUSTODY_LAYER: process.env.LOCAL_STACK_PAY_CUSTODY_LAYER === 'off' ? 'off' : 'on',
+    LEDGER_CUSTODY_LAYER: process.env.LOCAL_STACK_PAY_CUSTODY_LAYER === 'off' ? 'off' : startCustodyLayer(),
     // LOCAL-TEST: our fee rate with the TEST bank, the only partner on this stack (tooling/profiles/test-owner-values/pay.json),
     // never an owner's contract rate. `LOCAL_STACK_PAY_PARTNER_FEE=off` on a restart leaves it blank, so the refusal shows.
     ...(process.env.LOCAL_STACK_PAY_PARTNER_FEE === 'off' ? {} : { PAY_PARTNER_FEE_BPS: 'bank-transfer-sandbox=250' }),
@@ -41,6 +43,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_OVERLAP_MAX === 'off' ? {} : { PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS: '600' }),
     // The retry policy: retries 5, 10 and 20 seconds apart, short enough for a journey to watch (#7, #10). Blank sends nothing.
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_RETRY_POLICY === 'off' ? {} : { PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS: '5,10,20' }),
+    // The TEST age door (packages/service-kit test-age.ts): a journey runs a waiting webhook delivery's claim lease down to
+    // its last seconds instead of waiting it out (J-developer-10 #8). svc-pay refuses to start with it outside APP_ENV dev or
+    // test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     // Resend and recover reach back 7 days; `LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW=<seconds>` shortens it for a restart (#10).
     PAY_WEBHOOK_RESEND_WINDOW_SECONDS: /^[1-9][0-9]*$/.test(process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW ?? '')
       ? process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW

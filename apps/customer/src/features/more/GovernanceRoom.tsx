@@ -17,14 +17,25 @@ import { useResource } from '../../shared/resource';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, Text } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Details, Limit } from './catalogue-parts';
 import { EmptyNote, KitRead, ScrollTable, Section } from './volt-parts';
 import { governanceRoomCopy } from './governance-room-copy';
+import { paperRefusal } from './action-state';
+import { usePaperMode } from './paper-context';
 import { TOKEN_VOTING_TYPES, type TokenVotingType } from '@intafaced/contracts/token-governance';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+
+/**
+ * The room's one way to send a write: in the simulated view (`?simulated=true`) it answers the paper refusal and sends
+ * nothing, as `useAction` does for the other More rooms.
+ */
+function useWrite() {
+  const paper = usePaperMode();
+  return <R,>(send: () => Promise<R>): Promise<R | Refusal> => (paper ? Promise.resolve(paperRefusal()) : send());
+}
 type T = ReturnType<typeof governanceRoomCopy.forLocale>['t'];
 
 const KINDS = ['listing', 'fee_param', 'curriculum', 'grant'] as const;
@@ -178,7 +189,9 @@ export function GovernanceProposals({
   return (
     <Section className="lt-stack">
       <div className="lt-toolbar">
-        <h2>{t('proposals')}</h2>
+        <Text as="h2" variant="heading">
+          {t('proposals')}
+        </Text>
         <Button tone="secondary" onClick={() => setComposing((open) => !open)} aria-expanded={composing}>
           {t('newProposal')}
         </Button>
@@ -236,7 +249,9 @@ export function GovernanceProposals({
                       {row.cancel ? (
                         <>
                           <br />
-                          <small data-testid="proposal-cancel-reason">{t('cancelled_reason', { reason: row.cancel.reason })}</small>
+                          <Text as="small" variant="label" data-testid="proposal-cancel-reason">
+                            {t('cancelled_reason', { reason: row.cancel.reason })}
+                          </Text>
                         </>
                       ) : null}
                     </td>
@@ -292,13 +307,14 @@ export function GovernanceProposals({
 
 function SpaceCard({ home, t, onChanged }: { home: Home; t: T; onChanged: () => void }) {
   const api = useApi();
+  const write = useWrite();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
   // A follow press always asks to follow: pressing it again (or from a page that was out of date) changes nothing.
   async function follow() {
     setBusy(true);
     setFailure(null);
-    const result = await api.call(TOKEN_FOLLOW_SPACE, { following: true });
+    const result = await write(() => api.call(TOKEN_FOLLOW_SPACE, { following: true }));
     setBusy(false);
     if (!result.ok) setFailure(result);
     onChanged();
@@ -311,7 +327,9 @@ function SpaceCard({ home, t, onChanged }: { home: Home; t: T; onChanged: () => 
         {home.following ? t('following') : t('follow')}
       </Button>
       <p>
-        <small>{t('followHint')}</small>
+        <Text as="small" variant="label">
+          {t('followHint')}
+        </Text>
       </p>
       {failure && <p role="alert">{refusalWords(failure, t)}</p>}
     </>
@@ -334,6 +352,7 @@ function ProposalForm({
   onClose: () => void;
 }) {
   const api = useApi();
+  const write = useWrite();
   const [kind, setKind] = useState<(typeof KINDS)[number] | ''>(editing?.kind ?? '');
   const [votingType, setVotingType] = useState<TokenVotingType>('basic');
   const [choices, setChoices] = useState('');
@@ -356,10 +375,8 @@ function ProposalForm({
         opensAt: opens !== localValue(editing.opensAt) ? instant(opens) : undefined,
         closesAt: closes !== localValue(editing.closesAt) ? instant(closes) : undefined,
       };
-      const result = await api.call(
-        TOKEN_EDIT_PROPOSAL,
-        { proposalId: editing.id, title, bodyMd: body, ...window },
-        { accept: instantsRead },
+      const result = await write(() =>
+        api.call(TOKEN_EDIT_PROPOSAL, { proposalId: editing.id, title, bodyMd: body, ...window }, { accept: instantsRead }),
       );
       setBusy(false);
       setOutcome(result.ok ? { ok: true } : { ok: false, failure: result });
@@ -386,19 +403,21 @@ function ProposalForm({
       setBusy(false);
       return;
     }
-    const result = await api.call(
-      TOKEN_CREATE_PROPOSAL,
-      {
-        kind,
-        body: {},
-        handle,
-        title,
-        bodyMd: body,
-        ...(votingType !== 'basic' ? { votingType, choices: choiceList } : {}),
-        ...(discussion ? { discussionLink: discussion } : {}),
-        ...window,
-      },
-      { accept: instantsRead },
+    const result = await write(() =>
+      api.call(
+        TOKEN_CREATE_PROPOSAL,
+        {
+          kind,
+          body: {},
+          handle,
+          title,
+          bodyMd: body,
+          ...(votingType !== 'basic' ? { votingType, choices: choiceList } : {}),
+          ...(discussion ? { discussionLink: discussion } : {}),
+          ...window,
+        },
+        { accept: instantsRead },
+      ),
     );
     setBusy(false);
     setOutcome(result.ok ? { ok: true } : { ok: false, failure: result });
@@ -407,32 +426,26 @@ function ProposalForm({
   }
   return (
     <form aria-label={name} onSubmit={(e) => void submit(e)} className="lt-stack">
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       {access && <p role="note">{accessNote(access, t)}</p>}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('kind')}</span>
-          <select value={kind} onChange={(e) => setKind(KINDS.find((k) => k === e.target.value) ?? '')} required>
-            <option value="">{t('chooseKind')}</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(k)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('kind')}
+          value={kind}
+          onChange={(value) => setKind(KINDS.find((k) => k === value) ?? '')}
+          required
+          options={[{ value: '', label: t('chooseKind') }, ...KINDS.map((k) => ({ value: k, label: t(k) }))]}
+        />
       )}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('votingType')}</span>
-          <select value={votingType} onChange={(e) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === e.target.value) ?? 'basic')}>
-            {TOKEN_VOTING_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(type)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('votingType')}
+          value={votingType}
+          onChange={(value) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === value) ?? 'basic')}
+          options={TOKEN_VOTING_TYPES.map((type) => ({ value: type, label: t(type) }))}
+        />
       )}
       {!editing && votingType !== 'basic' && (
         <>
@@ -467,6 +480,7 @@ function ProposalForm({
  */
 function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal; onDone: () => void; onClose: () => void }) {
   const api = useApi();
+  const write = useWrite();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: true } | { ok: false; failure: Refusal } | null>(null);
@@ -474,7 +488,7 @@ function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal
     event.preventDefault();
     setBusy(true);
     setOutcome(null);
-    const result = await api.call(TOKEN_GOVERNANCE_CANCEL, { proposalId: proposal.id, reason }, { accept: instantsRead });
+    const result = await write(() => api.call(TOKEN_GOVERNANCE_CANCEL, { proposalId: proposal.id, reason }, { accept: instantsRead }));
     setBusy(false);
     setOutcome(result.ok ? { ok: true } : { ok: false, failure: result });
     if (result.ok || result.reason === 'uncertain') onDone();
@@ -482,7 +496,9 @@ function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal
   const name = t('cancelFor', { title: proposal.title ?? t('untitled') });
   return (
     <form aria-label={name} onSubmit={(e) => void submit(e)} className="lt-stack">
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       <p role="note">{t('cancelNote')}</p>
       <TextAreaField label={t('cancelReason')} value={reason} onChange={setReason} />
       <p className="lt-muted">{t('cancelReasonHint')}</p>
@@ -503,6 +519,7 @@ function CancelForm({ t, proposal, onDone, onClose }: { t: T; proposal: Proposal
 export function GovernanceDelegation() {
   const t = useWords();
   const api = useApi();
+  const write = useWrite();
   const { userId } = useSession();
   const read = useResource((signal) => api.call(TOKEN_DELEGATION, undefined, { signal }), `gov-delegation:${userId}`);
   const [delegatee, setDelegatee] = useState('');
@@ -511,7 +528,7 @@ export function GovernanceDelegation() {
   async function delegate() {
     setBusy(true);
     setFailure(null);
-    const result = await api.call(TOKEN_DELEGATE, { delegateeUserId: delegatee.trim() || null });
+    const result = await write(() => api.call(TOKEN_DELEGATE, { delegateeUserId: delegatee.trim() || null }));
     setBusy(false);
     if (!result.ok) setFailure(result);
     read.reload();

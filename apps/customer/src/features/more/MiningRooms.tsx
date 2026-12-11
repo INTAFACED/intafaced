@@ -4,7 +4,7 @@ import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { Button, DataTable, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Read, Select } from './common';
 import { DisabledAction, Journey, StatRow, type JourneyStep } from './depth-kit';

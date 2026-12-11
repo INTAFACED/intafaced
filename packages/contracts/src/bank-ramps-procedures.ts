@@ -340,3 +340,89 @@ export const BANK_RAMPS_OFFRAMPS = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+const partnerSendAsk = {
+  assetId: assetIdSchema.trim().min(1).max(16),
+  networkId: z.string().trim().min(1).max(32),
+  address: z.string().trim().min(1).max(128),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,18})?$/),
+};
+const SEND_SAMPLE = { assetId: 'USDT', networkId: 'base', address: '0x00000000000000000000000000000000000000aa', amount: '25' };
+
+/**
+ * The partner's terms for a send out of the partner bank to an outside address: the network's label, the partner's
+ * own fee on top (null while it does not say it), what leaves the balance and what arrives. Moves nothing. Refused
+ * while no partner holds the person's money, for a network the registry does not open for the coin, an address that is
+ * not one on that network or is on the fraud or sanctions list (a blank list refuses), and an amount that with its fee
+ * is past what the partner lets go now.
+ */
+export const BANK_RAMPS_PARTNER_SEND_QUOTE = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.quote',
+  kind: 'query',
+  path: 'ramps.partnerSend.quote',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z.object(partnerSendAsk).strict(),
+  output: z.object({
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    networkLabel: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString.nullable(),
+    total: amountString.nullable(),
+    arrives: amountString,
+    withdrawable: amountString,
+    heldAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: SEND_SAMPLE },
+    { verdict: 'refuse', input: { ...SEND_SAMPLE, amount: '-1' } },
+  ],
+});
+
+/**
+ * One send out of the partner bank to an outside address, carried out by the partner for the person under the request's
+ * business key: the amount to the address and the partner's fee, once. `fee` is the fee the person read; a fee that has
+ * changed since is refused (`bank.partner_send_fee_changed`), and one the partner does not say is never sent
+ * (`bank.partner_send_fee_not_known`). A retry under the same request answers the send already made, and one asking another
+ * coin, network, address or amount under it is refused (`bank.partner_move_conflict`). The ledger posts nothing.
+ */
+export const BANK_RAMPS_PARTNER_SEND_START = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.start',
+  kind: 'mutation',
+  path: 'ramps.partnerSend.start',
+  access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
+  refusals: {},
+  input: z
+    .object({
+      requestId: z.guid(),
+      ...partnerSendAsk,
+      fee: z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d{1,18})?$/),
+    })
+    .strict(),
+  output: z.object({
+    requestId: z.string(),
+    moveId: z.string(),
+    status: z.literal('sent'),
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString,
+    heldAt: z.string(),
+    sentAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', ...SEND_SAMPLE, fee: '1' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

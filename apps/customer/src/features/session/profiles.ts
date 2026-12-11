@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import type { businessListSchema } from './business-schema';
 
 export const PERSONAL_PROFILE = 'personal';
-export const businessProfileId = (accountId: string): string => `business:${accountId}`;
+const businessProfileId = (accountId: string): string => `business:${accountId}`;
 
 export interface BusinessProfile {
   /** The profile id, `business:<account id>`. */

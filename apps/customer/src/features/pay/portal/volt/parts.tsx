@@ -97,15 +97,22 @@ export function NotLive({
 }) {
   chromeCopy.useCopy();
   return (
-    <section data-testid="pfo-soon" className="lt-held" aria-label={title ?? reason} data-needs={needs} data-code={code}>
+    <section
+      data-testid="pfo-soon"
+      className="lt-refusal"
+      data-refusal="parked"
+      aria-label={title ?? reason}
+      data-needs={needs}
+      data-code={code}
+    >
       <p>{reason}</p>
       {code && (
         <p className="lt-ref">
           <code>{code}</code>
         </p>
       )}
-      {title && <h3>{title}</h3>}
-      {children && <p>{children}</p>}
+      {title && <h3 className="lt-refusal-title">{title}</h3>}
+      {children && <p className="lt-refusal-body">{children}</p>}
     </section>
   );
 }
@@ -634,7 +641,7 @@ export function FilterRow({
 /** "Updated 2 min ago", once per page. Past the stale line it adds a calm note. */
 export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSeconds?: number }) {
   const { t } = uiCopy.useCopy();
-  const now = useNow();
+  const now = useNow(30_000);
   if (!asOf) return null;
   const age = ageSeconds(asOf, now, lagSeconds);
   const text =

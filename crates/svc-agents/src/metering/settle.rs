@@ -49,12 +49,13 @@ pub fn session(pool: &Pool, session_id: &str) -> Result<Option<Session>, StoreEr
 }
 
 /// `meteringOffSettlementStub`.
-pub fn metering_off_stub(session_id: &str, window_id: &str) -> Settlement {
+pub fn metering_off_stub(session_id: &str, window_id: &str, asset_id: &str) -> Settlement {
     Settlement {
         session_id: session_id.to_owned(),
         window_id: window_id.to_owned(),
         charge_key: charge_key_for(session_id, window_id),
         amount: Amount::ZERO,
+        asset_id: asset_id.to_owned(),
         charge_tx_id: None,
         settled: false,
     }
@@ -98,7 +99,7 @@ pub fn usage_settled_envelope(
                 ("userId", Json::str(user_id)),
                 ("windowId", Json::str(s.window_id.clone())),
                 ("amount", Json::str(format_amount(s.amount))),
-                ("assetId", Json::str(m.fee_asset_id.clone())),
+                ("assetId", Json::str(s.asset_id.clone())),
                 ("chargeKey", Json::str(s.charge_key.clone())),
             ]),
         ),
@@ -122,7 +123,7 @@ pub fn settle_window(
     };
     // D26-P1-A6: never a charge while metering is off, leftover windows included.
     if !m.enabled {
-        return Ok(metering_off_stub(session_id, window_id));
+        return Ok(metering_off_stub(session_id, window_id, &m.fee_asset_id));
     }
     let result = meter::settle(m, pool, session_id, &session.user_id, window_id, now)?;
     // Only a settlement that happened is logged: a repeat finds the window sealed and appends nothing.
@@ -132,7 +133,7 @@ pub fn settle_window(
                 "agents.usage.settled",
                 vec![
                     audit::param("amount", format_amount(result.amount)),
-                    audit::param("asset", m.fee_asset_id.clone()),
+                    audit::param("asset", result.asset_id.clone()),
                 ],
             )
         } else {

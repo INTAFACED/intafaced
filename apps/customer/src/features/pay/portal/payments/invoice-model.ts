@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import { MAX_AMOUNT, SCALE } from '@intafaced/money-math';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { newRequestId } from '../model';
-import { checkoutAddressFor } from './checkout-address';
 import type { Invoice, InvoiceDisplayStatus, InvoiceStatus } from './schemas';
 
 /** Why an amount typed into the invoice form can't be sent, or null when it can. The service rejects the same cases. */
@@ -44,16 +43,27 @@ export const blankDraft = (assetId: string): InvoiceDraft => ({
   lineItems: [],
 });
 
+/** A typed unsigned decimal as the ledger's scaled bigint, or null when it is malformed or too large for an amount (numeric(38,18)). */
+function scaled(raw: string): bigint | null {
+  const value = raw.trim();
+  if (!/^\d+(\.\d{1,18})?$/.test(value)) return null;
+  const [whole = ''] = value.split('.');
+  if (whole.replace(/^0+/, '').length > 20) return null;
+  return parseAmount(value);
+}
+
 /** Quantity times unit price, exact at the ledger's 18 decimals. Anything that does not land exactly is a problem, never rounded. */
 export type LineProblem = 'description' | 'quantity' | 'unitAmount' | 'places';
 export function lineProblem(line: LineDraft): LineProblem | null {
   const description = line.description.trim();
   if (description.length < 1 || description.length > 500 || CONTROL.test(description)) return 'description';
   const quantity = line.quantity.trim();
-  if (!/^\d+(\.\d{1,18})?$/.test(quantity) || !/[1-9]/.test(quantity)) return 'quantity';
+  const quantityScaled = /[1-9]/.test(quantity) ? scaled(quantity) : null;
+  if (quantityScaled === null) return 'quantity';
   const unit = line.unitAmount.trim();
-  if (!/^\d+(\.\d{1,18})?$/.test(unit)) return 'unitAmount';
-  const product = parseAmount(quantity) * parseAmount(unit);
+  const unitScaled = scaled(unit);
+  if (unitScaled === null) return 'unitAmount';
+  const product = quantityScaled * unitScaled;
   if (product % SCALE !== 0n) return 'places';
   if (product / SCALE > MAX_AMOUNT) return 'unitAmount';
   // a free credit takes nothing off the total, so the service refuses it
@@ -68,7 +78,7 @@ export function lineAmount(line: LineDraft): string | null {
   return formatAmount(line.kind === 'credit' ? -magnitude : magnitude);
 }
 
-/** The exact total of every line, or null while any line has a problem or there are none. */
+/** The exact total of every line, or null while any line has a problem, there are none, or the total is too large for an amount. */
 export function linesTotal(lines: readonly LineDraft[]): string | null {
   if (lines.length === 0) return null;
   let total = 0n;
@@ -77,7 +87,7 @@ export function linesTotal(lines: readonly LineDraft[]): string | null {
     if (each === null) return null;
     total += parseAmount(each);
   }
-  return formatAmount(total);
+  return total > MAX_AMOUNT || total < -MAX_AMOUNT ? null : formatAmount(total);
 }
 
 /** The amount the invoice will carry: the lines' total when there are lines, else the typed amount. */
@@ -86,7 +96,10 @@ export const draftAmount = (draft: InvoiceDraft): string =>
 
 export type DraftField = 'assetId' | 'amount' | 'customerRef' | 'customerEmail' | 'description' | 'dueDate' | 'lineItems';
 export type DraftProblems = Partial<
-  Record<DraftField, 'empty' | 'format' | 'places' | 'zero' | 'long' | 'control' | 'email' | 'past' | 'lines' | 'total' | 'tooManyLines'>
+  Record<
+    DraftField,
+    'empty' | 'format' | 'places' | 'zero' | 'long' | 'control' | 'email' | 'past' | 'lines' | 'total' | 'totalTooLarge' | 'tooManyLines'
+  >
 >;
 /** Every problem with a draft, keyed by field. An empty object means it can be reviewed. */
 export function draftProblems(draft: InvoiceDraft, today: string = localDay(new Date())): DraftProblems {
@@ -95,7 +108,11 @@ export function draftProblems(draft: InvoiceDraft, today: string = localDay(new 
   if (draft.lineItems.length > 0) {
     if (draft.lineItems.length > MAX_INVOICE_LINES) out.lineItems = 'tooManyLines';
     else if (draft.lineItems.some((line) => lineProblem(line))) out.lineItems = 'lines';
-    else if (parseAmount(linesTotal(draft.lineItems) ?? '0') <= 0n) out.lineItems = 'total';
+    else {
+      const total = linesTotal(draft.lineItems);
+      if (total === null) out.lineItems = 'totalTooLarge';
+      else if (parseAmount(total) <= 0n) out.lineItems = 'total';
+    }
   } else {
     const amount = amountProblem(draft.amount);
     if (amount) out.amount = amount;
@@ -155,9 +172,6 @@ export function invoiceEvents(invoice: Invoice): Array<{ at: string; key: Timeli
   if (invoice.voidedAt) events.push({ at: invoice.voidedAt, key: 'voided' });
   return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
-
-/** The address a customer opens to pay. It exists only for the one call that minted the token. */
-export const hostedLinkUrl = checkoutAddressFor;
 
 /** Payments that could settle an invoice: paid, in the same asset, for exactly its amount. The service checks the same three things. */
 export function matchingPayments<T extends { status: string; assetId: string; amount: string }>(

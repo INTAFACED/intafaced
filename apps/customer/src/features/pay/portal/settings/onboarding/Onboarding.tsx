@@ -176,7 +176,7 @@ export type OnboardingViewProps = {
 };
 
 /** The three steps' states, from the service's progress when it answers and from the account record when it does not. */
-export function stepStates(props: Pick<OnboardingViewProps, 'merchant' | 'kyb' | 'progress' | 'saved'>) {
+function stepStates(props: Pick<OnboardingViewProps, 'merchant' | 'kyb' | 'progress' | 'saved'>) {
   const progress = props.progress.status === 'ready' ? props.progress.data : null;
   const kybStatus = progress?.kybStatus ?? (props.kyb.status === 'ready' && props.kyb.data ? props.kyb.data.kybStatus : null);
   const destination = progress ? progress.destination.present : props.saved !== null;
@@ -185,7 +185,7 @@ export function stepStates(props: Pick<OnboardingViewProps, 'merchant' | 'kyb' |
   return { ...base, business, progress, kybStatus, destination };
 }
 
-export function OnboardingView(props: OnboardingViewProps) {
+function OnboardingView(props: OnboardingViewProps) {
   const { t } = portalCopy.useCopy();
   const { t: a } = accountCopy.useCopy();
   const { merchant } = props;

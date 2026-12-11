@@ -8,6 +8,7 @@ import {
   VenueOrEngineDepthSource,
   VenueOrEngineMarketDirectory,
   VenueOrEngineTickerSource,
+  VENUE_TICKERS_KEEP_MS,
 } from './venue-source.js';
 
 const jsonRes = (status: number, body: unknown) =>
@@ -53,12 +54,19 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     await expect(srcOff.snapshot('BTC-USDC', 20)).resolves.toEqual(engineSnap);
     expect(engine.snapshot).toHaveBeenCalledTimes(1);
 
+    // An own-engine market UUID goes straight to our engine without probing the venue with a non-symbol id.
+    const uuid = '00000000-0000-4000-8000-000000000001';
+    venueFetch.mockClear();
+    await expect(srcOn.snapshot(uuid, 20)).resolves.toEqual(engineSnap);
+    expect(venueFetch).not.toHaveBeenCalled();
+    expect(engine.snapshot).toHaveBeenCalledTimes(2);
+
     const srcErr = new VenueOrEngineDepthSource(engine, { tradeUrl: 'http://trade', fetch: serverErrorFetch() });
     await expect(srcErr.snapshot('BTC-USDC', 20)).rejects.toBeInstanceOf(DepthSourceError);
-    expect(engine.snapshot).toHaveBeenCalledTimes(1);
+    expect(engine.snapshot).toHaveBeenCalledTimes(2);
   });
 
-  it('VenueOrEngineMarketDirectory resolves slash and dash venue symbols when on and falls back on door_off', async () => {
+  it('VenueOrEngineMarketDirectory resolves slash and dash venue symbols alongside own-engine markets, and falls back on door_off', async () => {
     const engine: MarketDirectory = {
       refresh: vi.fn(async () => undefined),
       idForSymbol: vi.fn((s) => (s === 'BTC/USDT' ? 'eng-1' : null)),
@@ -70,12 +78,43 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     expect(dir.idForSymbol('T14-USDC')).toBe('T14-USDC');
     expect(dir.idForSymbol('T14/USDC')).toBe('T14-USDC');
     expect(dir.symbolFor('T14-USDC')).toBe('T14-USDC');
-    expect(engine.refresh).not.toHaveBeenCalled();
+    // Own-engine markets stay resolvable while the venue door is on (e.g. BTC/USDT on the spot desk).
+    expect(dir.idForSymbol('BTC/USDT')).toBe('eng-1');
+    expect(dir.symbolFor('eng-1')).toBe('BTC/USDT');
+    expect(engine.refresh).toHaveBeenCalledTimes(1);
 
     const dirOff = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: doorOffFetch() });
     await dirOff.refresh();
-    expect(engine.refresh).toHaveBeenCalledTimes(1);
+    expect(engine.refresh).toHaveBeenCalledTimes(2);
     expect(dirOff.idForSymbol('BTC/USDT')).toBe('eng-1');
+  });
+
+  it('VenueOrEngineMarketDirectory logs engine refresh errors via options.log instead of swallowing them', async () => {
+    const engine: MarketDirectory = {
+      refresh: vi.fn(async () => {
+        throw new Error('engine down');
+      }),
+      idForSymbol: vi.fn(() => null),
+      symbolFor: vi.fn(() => null),
+    };
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const fetchOn = vi.fn(async () => jsonRes(200, { value: { markets: [{ symbol: 'T14-USDC', baseAsset: 'T14', quoteAsset: 'USDC' }] } }));
+    const dir = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: fetchOn, log });
+    await dir.refresh();
+    expect(dir.idForSymbol('T14-USDC')).toBe('T14-USDC');
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith({ err: expect.stringContaining('engine down') }, 'ws: engine market directory refresh failed');
+
+    log.warn.mockClear();
+    const dirVenueFail = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: serverErrorFetch(), log });
+    await dirVenueFail.refresh();
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenNthCalledWith(1, { err: expect.any(String) }, 'ws: venue market directory refresh failed');
+    expect(log.warn).toHaveBeenNthCalledWith(
+      2,
+      { err: expect.stringContaining('engine down') },
+      'ws: engine market directory refresh failed',
+    );
   });
 
   it('VenueOrEngineTickerSource and VenueOrEngineCandleSource read venue when on, fall back on door_off, surface 500', async () => {
@@ -144,5 +183,32 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
 
     const csErr = new VenueOrEngineCandleSource(candleEngine, { tradeUrl: 'http://trade', fetch: serverErrorFetch() });
     await expect(csErr.latest('BTC-USDC', '1m', 0, 5)).rejects.toBeInstanceOf(MuxSourceError);
+  });
+
+  // Catches: svc-ws reading the venue's tickers on every 1 s mux poll again, which spends the venue's per-minute request weight (one venue read per listed spot market each time) until a desk's market read is refused HTTP 429; the other tests here read once, and types and lint can't count reads.
+  it('a minute of 1 s ticker polling reads the venue at most once per keep, and never keeps a failure', async () => {
+    let now = 0;
+    const tickers = { 'BTC-USDC': { symbol: 'BTC-USDC', last: '60000', bid: '59990', ask: '60010', spread: '20', volume: '5' } };
+    let failNext = false;
+    const fetchVenue = vi.fn(async () =>
+      failNext ? jsonRes(500, { code: 'Internal', message: 'boom' }) : jsonRes(200, { value: tickers }),
+    );
+    const engine: TickerSource = { fetch: vi.fn(async () => []) };
+    const source = new VenueOrEngineTickerSource(engine, { tradeUrl: 'http://trade', fetch: fetchVenue, now: () => now });
+    for (let second = 0; second < 60; second++) {
+      expect(await source.fetch()).toMatchObject([{ symbol: 'BTC-USDC', last: '60000' }]);
+      now += 1_000;
+    }
+    expect(fetchVenue).toHaveBeenCalledTimes(60_000 / VENUE_TICKERS_KEEP_MS);
+
+    // A failed read is not kept: the next poll reads the venue again.
+    now += VENUE_TICKERS_KEEP_MS;
+    failNext = true;
+    await expect(source.fetch()).rejects.toBeInstanceOf(MuxSourceError);
+    failNext = false;
+    const before = fetchVenue.mock.calls.length;
+    await expect(source.fetch()).resolves.toHaveLength(1);
+    expect(fetchVenue).toHaveBeenCalledTimes(before + 1);
+    expect(engine.fetch).not.toHaveBeenCalled();
   });
 });

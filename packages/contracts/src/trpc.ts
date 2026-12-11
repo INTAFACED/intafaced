@@ -96,7 +96,10 @@ export type OperatorAuthority = (ctx: Context & { principal: Principal }) => Pro
  * router, so a test can refuse a procedure that names nobody (`protectedProcedure`, which checks only that some
  * principal is present).
  */
-export type CallerRule = 'public' | 'scope' | 'person' | 'operator' | 'service' | 'jurisdiction';
+export type CallerRule = 'public' | 'scope' | 'person' | 'operator' | 'service' | 'jurisdiction' | 'scope-or-service';
+
+export type ScopeOrServiceCaller =
+  { readonly kind: 'service'; readonly service: string } | { readonly kind: 'principal'; readonly principal: Principal };
 
 export interface ProcedureMeta {
   caller?: CallerRule;
@@ -129,13 +132,14 @@ const RETRY_AFTER_CODES = new Set([
   'identity.resend_too_soon',
   'auth.email_confirm_resend_too_soon',
   'auth.email_confirm_code_locked',
+  'identity.phone_code_too_soon',
 ]);
 
 /**
  * `retryAfterSeconds` of a refusal in `RETRY_AFTER_CODES` (`auth.too_many_attempts`, `auth.email_confirm_rate_limited`,
  * `kyc.attempts_exhausted`, `identity.self_freeze_lift_too_soon`, `identity.resend_too_soon` from both the sign-up and
  * the code sign-in resend, `auth.email_confirm_resend_too_soon` and `auth.email_confirm_code_locked` from the Account
- * email confirmation), so a client can show "try again in N minutes" or "in N s".
+ * email confirmation, and `identity.phone_code_too_soon` from linking a phone in Security), so a client can show "try again in N minutes" or "in N s".
  */
 export function retryAfterSecondsOf(cause: unknown): number | undefined {
   if (!cause || typeof cause !== 'object' || !('code' in cause) || typeof cause.code !== 'string' || !RETRY_AFTER_CODES.has(cause.code)) {
@@ -375,8 +379,16 @@ const P2P_LIMIT_CODES = new Set<string>([
   'p2p.edit_quota_reached',
   // P-ads-merchant-08: the ad's maker is away; `until` is when their hours open again (null when offline with no schedule).
   'p2p.maker_offline',
+  'p2p.posting_threshold_not_met',
+  'p2p.config_unset',
+  'p2p.methods_over_cap',
+  'p2p.requirement_not_met',
   ...P2P_FIELD_CODES,
 ]);
+/** The codes whose refusal names one check with the caller's value and the target (`check`, `current`, `required`). */
+const P2P_CHECK_CODES = new Set<string>(['p2p.posting_threshold_not_met', 'p2p.requirement_not_met']);
+const P2P_CHECK_ID = /^[a-z][a-z_]{0,39}$/;
+const P2P_CHECK_VALUE = /^[A-Za-z0-9.]{1,40}$/;
 const DELIST_REASONS: ReadonlySet<string> = new Set(P2P_DELIST_REASONS);
 const P2P_LIMIT_DECIMALS = ['cap', 'min', 'max', 'remaining', 'windowHours', 'available', 'shortBy', 'openTrades'] as const;
 const P2P_LIMIT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
@@ -404,6 +416,13 @@ export interface P2pLimitDetails {
   ruleClass?: string;
   /** On a payment destination's field refusal (format, missing, invalid) only: the method field's key, never its value. */
   field?: string;
+  /**
+   * On `p2p.posting_threshold_not_met` and `p2p.requirement_not_met` only: the unmet check's id, the caller's value
+   * (absent when it cannot be read) and the target, as the checklist shows them.
+   */
+  check?: string;
+  current?: string;
+  required?: string;
 }
 
 /**
@@ -445,6 +464,13 @@ export function p2pLimitOf(cause: unknown): P2pLimitDetails | undefined {
       return undefined;
     }
     out.field = row.field;
+  }
+  for (const key of ['check', 'current', 'required'] as const) {
+    const value = row[key];
+    if (value === undefined) continue;
+    const shape = key === 'check' ? P2P_CHECK_ID : P2P_CHECK_VALUE;
+    if (!P2P_CHECK_CODES.has(cause.code) || typeof value !== 'string' || !shape.test(value)) return undefined;
+    out[key] = value;
   }
   if (row.openTradeIds !== undefined) {
     const ids = row.openTradeIds;
@@ -749,6 +775,32 @@ export function serviceProcedureFor(callers: readonly string[], options: { reado
   });
 }
 
+export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions, 'person'> = {}) {
+  return t.procedure.meta({ caller: 'scope-or-service' }).use(async ({ ctx, next }) => {
+    let caller: ScopeOrServiceCaller;
+    if (ctx.service) {
+      caller = { kind: 'service', service: ctx.service };
+    } else {
+      if (!ctx.principal) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      }
+      const authedCtx = { ...ctx, principal: ctx.principal };
+      refuseKeyOrSubAccount(authedCtx, guards);
+      try {
+        requireScope(authedCtx.principal, scope);
+        if (guards.tier) requireTier(authedCtx.principal, guards.tier);
+      } catch (err) {
+        refuseGuard(err);
+      }
+      await assertLiveOwnerPayScope(authedCtx, scope);
+      refuseJurisdiction(authedCtx, guards);
+      if (guards.check) await guards.check(authedCtx);
+      caller = { kind: 'principal', principal: authedCtx.principal };
+    }
+    return next({ ctx: { ...ctx, caller } });
+  });
+}
+
 /**
  * Jurisdiction gate for procedures with no principal — public checkout pages,
  * hosted Lane A surfaces, marketing endpoints. Authenticated procedures use
@@ -838,7 +890,7 @@ export function procedureCallers(r: AnyRouter): {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-const CALLER_RULES: readonly CallerRule[] = ['public', 'scope', 'person', 'operator', 'service', 'jurisdiction'];
+const CALLER_RULES: readonly CallerRule[] = ['public', 'scope', 'person', 'operator', 'service', 'jurisdiction', 'scope-or-service'];
 
 function callerOf(meta: unknown): CallerRule | undefined {
   if (typeof meta !== 'object' || meta === null || !('caller' in meta)) return undefined;

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CommandPalette } from '@/components/command-palette';
 import { AnnouncementBanner } from '@/components/announcement-banner';
+import { ConsoleControls } from '@/components/console-controls';
 import { ConsoleModeBanner } from '@/components/console-mode-banner';
 import { ConsoleSearch } from '@/components/console-search';
 import { Nav } from '@/components/nav';
@@ -42,9 +43,11 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
         <FounderSessionBar csrf={session.csrf} userId={session.userId} expiresAt={session.expiresAt} />
       </header>
       <main className="adm-main">
-        <ConsoleModeBanner view={consoleMode.view} />
-        <AnnouncementBanner view={announcement} timeZone={prefs.timeZone.value} />
-        {children}
+        <ConsoleControls>
+          <ConsoleModeBanner view={consoleMode.view} />
+          <AnnouncementBanner view={announcement} timeZone={prefs.timeZone.value} />
+          {children}
+        </ConsoleControls>
       </main>
     </div>
   );

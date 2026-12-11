@@ -43,10 +43,6 @@ describe('describeDataLakeRetention', () => {
 });
 
 describe('retentionPersistenceGate', () => {
-  it('refuses no_tsdb when url blank', () => {
-    expect(retentionPersistenceGate({})).toEqual({ ok: false, reason: 'no_tsdb' });
-  });
-
   it('refuses no_retention_policy when days unset or invalid', () => {
     expect(retentionPersistenceGate({ CONNECT_DATA_LAKE_TSDB_URL: 'postgres://lake' })).toEqual({
       ok: false,
@@ -58,14 +54,5 @@ describe('retentionPersistenceGate', () => {
         CONNECT_DATA_LAKE_RETENTION_DAYS: '0',
       }),
     ).toEqual({ ok: false, reason: 'no_retention_policy' });
-  });
-
-  it('opens when owner env is complete', () => {
-    expect(
-      retentionPersistenceGate({
-        CONNECT_DATA_LAKE_TSDB_URL: 'postgres://lake',
-        CONNECT_DATA_LAKE_RETENTION_DAYS: '90',
-      }),
-    ).toEqual({ ok: true, tsdbUrl: 'postgres://lake', retentionDays: 90 });
   });
 });

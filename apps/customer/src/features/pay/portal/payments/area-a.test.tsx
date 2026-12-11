@@ -195,6 +195,8 @@ describe('disputes rows', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: null,
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
   };
   function Harness({ items }: { items: Dispute[] }) {
     const filters = useListFilters();

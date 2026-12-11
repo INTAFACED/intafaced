@@ -40,7 +40,7 @@ export function TierUsage({ portal, merchantId }: { portal: PortalApi; merchantI
   );
 }
 
-export function UsageRows({ rows }: { rows: readonly UsageRow[] }) {
+function UsageRows({ rows }: { rows: readonly UsageRow[] }) {
   const { t } = c.useCopy();
   if (rows.length === 0) return <p className="lt-hint">{t('noLimits')}</p>;
   return (

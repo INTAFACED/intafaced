@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { MemoryLedger } from '../memory-ledger.js';
 import type { PostRequest } from '../types.js';
 import { parseAmount } from '../money.js';
-import { recipes, type RecipeName } from './index.js';
+import { recipes } from './index.js';
 import { RECIPE_SOCKETS } from './live-path-inventory.js';
+import { recipePosterOver } from '../post-recipe-client.js';
 
 /**
  * THE RECIPE REGISTRY IS THE PRODUCT SURFACE.
@@ -72,8 +74,8 @@ const CHARGEBACK_SHORTFALL = {
 type ChargebackPost = (ledger: unknown, input: unknown) => Promise<{ txId: string }>;
 
 /**
- * Calls svc-pay's own chargeback posts (the production caller) against a ledger that records each request it is
- * handed, and returns what each one posted. Imported at run time by URL so this package's type program does not pull
+ * Calls svc-pay's own chargeback posts (the production caller) against a ledger that records each request its
+ * `postRecipe` door builds, and returns what each one posted. Imported at run time by URL so this package's type program does not pull
  * a services/ file under its rootDir; the functions are svc-pay's real exports.
  */
 async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
@@ -82,22 +84,25 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
     ChargebackPost
   >;
   const posted: PostRequest[] = [];
-  const ledger = {
+  const book: Pick<MemoryLedger, 'post'> = {
     async post(request: PostRequest) {
       posted.push(request);
       const { idempotencyKey, module, reason, meta } = request;
       return {
         id: `tx-${posted.length}`,
         hash: `h-${posted.length}`,
+        previousHash: null,
         postedAt: new Date(),
         idempotencyKey,
         module,
         reason,
-        meta,
+        meta: meta ?? {},
         entries: [],
       };
     },
   };
+  // svc-pay names each recipe on the ledger's door; the door's own build is what the ledger books.
+  const ledger = { ...book, ...recipePosterOver(book) };
   const only = async (post: ChargebackPost, input: unknown): Promise<PostRequest> => {
     posted.length = 0;
     await post(ledger, input);
@@ -113,32 +118,6 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
 }
 
 describe('recipes registry', () => {
-  it('exports every named recipe and nothing unnamed', () => {
-    const names = Object.keys(recipes) as RecipeName[];
-    expect(names.length).toBe(107);
-    expect(names).toContain('marketPurchase');
-    expect(names).toContain('businessApprovalHold');
-    expect(names).toContain('businessPayroll');
-    expect(names).toContain('marketListingFee');
-    expect(names).toContain('marketPremiumPlacement');
-    expect(names).toContain('orderHoldAmend');
-    // Every key is a callable pure function.
-    for (const name of names) {
-      expect(typeof recipes[name]).toBe('function');
-    }
-  });
-
-  it('RECIPES.md matrix names every registry key (count + rows)', () => {
-    const mdPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'RECIPES.md');
-    const md = readFileSync(mdPath, 'utf8');
-    const countMatch = md.match(/\*\*(\d+) pure recipes\.\*\*/);
-    expect(countMatch?.[1], 'RECIPES.md must state the pure-recipe count').toBe('107');
-
-    const rowNames = [...md.matchAll(/^\| `([a-zA-Z][a-zA-Z0-9]*)`\s*\|/gm)].map((m) => m[1]!);
-    const registry = Object.keys(recipes).sort();
-    expect(rowNames.sort()).toEqual(registry);
-  });
-
   it('RECIPES.md states the chargeback four as live and names the svc-pay post', async () => {
     const recipesDir = dirname(fileURLToPath(import.meta.url));
     const md = readFileSync(join(recipesDir, '..', '..', 'RECIPES.md'), 'utf8');

@@ -236,8 +236,6 @@ export class DropService {
     return this.options.tgeSchedule();
   }
 
-  // ── Operator (campaigns:ops) ────────────────────────────────────────────────
-
   async createSeason(input: { name: string; startsAt: string; endsAt: string; actor: string }): Promise<Season> {
     const startsAt = parseWindowTime(input.startsAt, 'The season start');
     const endsAt = parseWindowTime(input.endsAt, 'The season end');
@@ -334,8 +332,6 @@ export class DropService {
     ]);
     return { seasons: seasons.map(toSeason), drops: drops.map(toDrop) };
   }
-
-  // ── Customer (own account only; the account comes from the principal) ─────
 
   async room(accountId: string, forwarded?: Record<string, string>): Promise<DropRoom> {
     // The person's own read: a claimed drop's reward with no wallet yet is given their connected wallet here.

@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { placeInstruction } from '../../src/screens/trade/desk/ticket/scale-flow';
+import { placeInstruction } from '../../src/features/trade/screen/desk/ticket/scale-flow';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { orderSchema } from '../../src/features/trade/trade-api';
-import { resendOrder } from '../../src/screens/trade/desk/resend';
+import { resendOrder } from '../../src/features/trade/screen/desk/resend';
 import { BASE, QUOTE, SYMBOL, balance, draft, orderOf, reviewAndPlace } from './desk';
 import { newCustomer, fund, ledgerAvailable, until, type Customer } from './stack';
 

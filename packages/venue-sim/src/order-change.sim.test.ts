@@ -20,7 +20,12 @@ const a = parseAmount;
 const BTC = 'BTC-USDC';
 const ETH = 'ETH-USDC';
 
-function world(opts: { amendsInPlace?: boolean; cancelsPerAction?: number } = { amendsInPlace: true, cancelsPerAction: 20 }) {
+function world(
+  opts: { amendsInPlace?: boolean; cancelsPerAction?: number; replacesCarryBuilderFee?: boolean } = {
+    amendsInPlace: true,
+    cancelsPerAction: 20,
+  },
+) {
   let now = Date.UTC(2026, 10, 16, 8, 0, 0);
   const sim = new TestVenueSimulator({ clock: () => new Date((now += 1000)), markets: TEST_VENUE_MARKETS, chainId: 84532, ...opts });
   const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet order-change trader')));
@@ -199,6 +204,32 @@ describe('TEST venue simulator: changing and cancelling resting orders (J-cex-sp
     const again = await w.run({ kind: 'replace_order', symbol: BTC, venueClientOrderId: cloid(w, 'gone'), order: buy('gone2') });
     expect(again).toMatchObject({ accepted: false, refusal: { code: 'unknown_order' } });
     expect(await byId(w, cloid(w, 'gone2'))).toBeNull();
+  });
+
+  it('declared as carrying no builder fee on a replacement, refuses one that carries it, as the venue does (#12904)', async () => {
+    expect(world().sim.venue.replacesCarryBuilderFee).toBeUndefined();
+    const w = world({ replacesCarryBuilderFee: false });
+    expect(w.sim.venue.replacesCarryBuilderFee).toBe(false);
+    await w.run(buy('fee'));
+    const withFee = buy('fee2', {
+      price: a('49000'),
+      builderFee: { builder: '0x00000000000000000000000000000000000000b9', feeBps: a('1') },
+    });
+    const refused = w.sim.prepare(
+      w.account,
+      { role: 'owner', address: w.account.owner },
+      {
+        kind: 'replace_order',
+        symbol: BTC,
+        venueClientOrderId: cloid(w, 'fee'),
+        order: withFee,
+      },
+    );
+    expect(await refusalOf(refused)).toBe('not_offered');
+    expect(await byId(w, cloid(w, 'fee'))).toMatchObject({ status: 'open', price: a('50000') });
+    expect(
+      await w.run({ kind: 'replace_order', symbol: BTC, venueClientOrderId: cloid(w, 'fee'), order: buy('fee2', { price: a('49000') }) }),
+    ).toMatchObject({ accepted: true });
   });
 
   it('cancels a batch in one signed action: each answered, an unknown id reported, the rest cancelled and their locks freed', async () => {

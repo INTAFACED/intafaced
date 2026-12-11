@@ -5,6 +5,7 @@
  *   GET /api/v1/history/datasets                — published dataset manifests with completeness, gaps, checksum & corrections
  *   GET /api/v1/history/datasets/:id/download   — gzipped NDJSON bytes + X-Content-SHA256 header
  *
+ * The schemas name where the files come from: our own book, or with it off the outside venue's public prints and book.
  * Public, read-only, rate-limited at svc-edge. No account identifier or order id is ever exposed.
  */
 import type { FastifyInstance } from 'fastify';
@@ -22,7 +23,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function registerHistoryRestRoutes(app: FastifyInstance, history: HistoryDatasetsPort | undefined): void {
   app.get('/api/v1/history/schemas', publicRead, async (_req, reply) => {
-    return reply.code(200).send(publishedHistorySchemas());
+    return reply.code(200).send(publishedHistorySchemas(history?.source ?? 'own_book'));
   });
 
   app.get<{ Querystring: { symbol?: string; kind?: string; day?: string } }>('/api/v1/history/datasets', publicRead, async (req, reply) => {

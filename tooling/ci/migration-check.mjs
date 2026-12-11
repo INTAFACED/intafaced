@@ -122,6 +122,7 @@ function mainMigrations(paths) {
   try {
     const out = execFileSync('git', ['ls-tree', '-r', '--name-only', 'origin/main', '--', ...paths], {
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return new Set(

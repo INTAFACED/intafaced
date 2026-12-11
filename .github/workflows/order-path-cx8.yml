@@ -25,7 +25,7 @@ on:
       # Trade journeys (pnpm journeys:trade) run in the same job, after the smoke.
       - 'apps/customer/src/features/trade/**'
       - 'apps/customer/src/shared/api.ts'
-      - 'apps/customer/src/screens/trade/desk/resend.ts'
+      - 'apps/customer/src/features/trade/screen/desk/resend.ts'
       - 'apps/customer/tests/journeys/**'
       - 'apps/customer/vitest.journeys.config.ts'
       - 'tooling/scripts/journey-fund.mjs'
@@ -60,14 +60,14 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U intafaced -d intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced -d intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -89,6 +89,10 @@ jobs:
             wget -q -O- http://127.0.0.1:8222/healthz && break
             sleep 1
           done
+
+      # The service database goes with the job, so it skips crash durability, as main CI's do (#10680).
+      - name: Test Postgres skips crash durability
+        run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
 
       - name: Bootstrap schemas (same as main CI Tests)
         env:

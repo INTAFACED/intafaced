@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { academyReviewStateSchema, type AcademyReviewState, type AcademyReviewTask } from '@intafaced/contracts/academy-courses';
+import { useRef, useState } from 'react';
+import { type AcademyReviewState, type AcademyReviewTask } from '@intafaced/contracts/academy-courses';
 import { Button, Radio } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -10,12 +10,13 @@ import { byteSize } from './AcademyAssignment';
 import { Waiting } from './volt-parts';
 import { ACADEMY_PEER_REVIEW } from '@intafaced/contracts/academy-peer-review-procedures';
 import { ACADEMY_PEER_REVIEW_FILE } from '@intafaced/contracts/academy-peer-review-file-procedures';
+import { ACADEMY_SUBMIT_PEER_REVIEW } from '@intafaced/contracts/academy-submit-peer-review-procedures';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
 
 /** The count line: peer reviews done of those due, the self review still to do, or all done. Pure. */
-export function reviewCountLine(state: AcademyReviewState, t: T): string {
+function reviewCountLine(state: AcademyReviewState, t: T): string {
   if (state.stage === 'done') return t('rvDone');
   if (state.stage === 'off') return t('rvOff');
   if (state.peer && state.peerCount !== null) return t('rvCount', { done: state.peerDone, count: state.peerCount });
@@ -23,7 +24,7 @@ export function reviewCountLine(state: AcademyReviewState, t: T): string {
 }
 
 /** The file of a review task as the browser opens it: a classmate's under a neutral name, never their own. */
-export function reviewFileName(task: AcademyReviewTask, contentType: string): string {
+function reviewFileName(task: AcademyReviewTask, contentType: string): string {
   const extension = contentType === 'application/pdf' ? 'pdf' : contentType === 'image/png' ? 'png' : 'bin';
   return task.kind === 'self' && task.file?.fileName ? task.file.fileName : `classmate-${task.ordinal ?? 1}.${extension}`;
 }
@@ -32,7 +33,7 @@ export function reviewFileName(task: AcademyReviewTask, contentType: string): st
  * The work under review and one radio group per criterion of its rubric. A criterion left open is named here and
  * nothing is sent; the page never guesses a level. Pure but for the chosen levels.
  */
-export function ReviewForm({
+function ReviewForm({
   task,
   sending,
   onSend,
@@ -127,7 +128,11 @@ export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handed
   const [answered, setAnswered] = useState<AcademyReviewState | null>(null);
   const inFlight = useRef(false);
   const ready = view.resource.status === 'ready' ? view.resource.data : null;
-  useEffect(() => setAnswered(null), [ready]);
+  const [seenReady, setSeenReady] = useState(ready);
+  if (seenReady !== ready) {
+    setSeenReady(ready);
+    setAnswered(null);
+  }
   const state = answered ?? ready;
 
   if (view.resource.status === 'failed' && !answered)
@@ -144,7 +149,7 @@ export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handed
     setSending(true);
     setRefused(null);
     setUncertain(false);
-    const sent = await api.mutate('academy', 'submitPeerReview', { itemId, taskId: task.id, marks }, academyReviewStateSchema);
+    const sent = await api.call(ACADEMY_SUBMIT_PEER_REVIEW, { itemId, taskId: task.id, marks });
     inFlight.current = false;
     setSending(false);
     if (sent.ok) return setAnswered(sent.data);
