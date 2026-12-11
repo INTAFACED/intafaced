@@ -107,7 +107,12 @@ export function liveTape(symbol: string, limit: number): LiveRead<TradesRead> {
   };
 }
 
-export function useVenueTape(symbol: string, limit: number) {
+export function useVenueTape(symbol: string, limit: number, enabled = true) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.trades(symbol, limit, signal), `venue-tape:${symbol}`, VENUE_POLL_MS, liveTape(symbol, limit));
+  return useVenueRead(
+    (signal) => venue.trades(symbol, limit, signal),
+    enabled ? `venue-tape:${symbol}` : null,
+    VENUE_POLL_MS,
+    liveTape(symbol, limit),
+  );
 }
