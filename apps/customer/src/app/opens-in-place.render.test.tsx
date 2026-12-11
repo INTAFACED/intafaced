@@ -60,7 +60,7 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/platform', 'Home · INTAFACED'],
     ['/uc/trade', 'Display · INTAFACED'],
   ] as const) {
-    // Catches: App redirecting a deleted address or drawing its old room instead of its target in place (#15059); App's routing is not typed against the room table and no other test renders these addresses.
+    // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
       await open(path);
       await vi.waitFor(() => expect(document.title).toBe(title), { timeout: 60_000 });
