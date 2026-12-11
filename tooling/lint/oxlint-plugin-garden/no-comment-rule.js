@@ -7,7 +7,7 @@ const relative = (file) => {
 };
 
 const MESSAGE =
-  'a comment outside the keep-list: say it in a name, a type or a test, or delete it. Kept: directives and suppressions with their reason, licences, links, JSDoc types in JS, markers tools read, and an External: line naming a vendor, browser or protocol constraint';
+  'a comment outside the keep-list: say it in a name, a type or a test, or delete it. Kept: directives and suppressions with their reason, licences, links, JSDoc types in JS, markers tools read, the label of a test-stack value starting LOCAL TEST or SMOKE RIG ONLY, and an External: line naming a vendor, browser or protocol constraint';
 
 const noComment = {
   meta: { type: 'suggestion', docs: { description: 'Code says what it does in names; a comment stays only on the keep-list.' } },
